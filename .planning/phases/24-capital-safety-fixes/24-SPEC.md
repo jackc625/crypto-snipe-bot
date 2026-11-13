@@ -44,7 +44,7 @@ Measured on 2026-11-13 at `3b7f30c` (`main`, after the Phase 23 merge):
 
 2. **RED→GREEN proof and independent re-run**: Each fix is proven mechanically, and someone other than its author re-runs the proof.
    - Current: Phase 23 left a RED test (a `knownBug` claim) for every confirmed S0/S1. There is no fix-revert proof tool, and the roadmap's "separate reviewer" is undefined.
-   - Target: A committed script takes a finding ID. It undoes only that finding's fix commits in `src/` (and `scripts/` or `dashboard/` where the fix lives), and runs the finding's real-path test, which must fail on its correct-behavior assertion. It then restores the fix, and the test must pass. At every wave gate an agent that wrote none of the wave's fixes re-runs the script for every finding closed in that wave, in a clean checkout, and commits the output under the phase directory.
+   - Target (amended 2026-11-13 by the operator during `/gsd-plan-phase 24`: each fix is proven at its own commit, not on the wave-gate tree): A committed script takes a finding ID and finds its fix commits through their `Fixes:` trailers. It proves the fix **at the finding's own last fix commit**. The RED tree is that commit with only that finding's fix changes in `src/` (and `scripts/` or `dashboard/` where the fix lives) reversed; everything else, tests included, stays as committed there. The finding's real-path test must fail there on its correct-behavior assertion. The GREEN tree is that commit as committed, and the test must pass. Because the proof sits at the fix's own position, later commits never affect whether the reversal applies. Separately, the full railed suite passes at the wave-gate head, which shows every fix still holds. At every wave gate an agent that wrote none of the wave's fixes re-runs the script for every finding closed in that wave, in a clean checkout, and commits the output under the phase directory.
    - Acceptance: AC-09 to AC-15.
 
 3. **Candidate triage before fixing**: The 14 group-C candidates are proven or disproven before any fix touches them.
@@ -154,12 +154,13 @@ Measured on 2026-11-13 at `3b7f30c` (`main`, after the Phase 23 merge):
 - [ ] AC-08: A new S0/S1 found mid-phase is re-surfaced to the operator at once and owned by a decimal phase 24.x unless the operator rules otherwise. A new S2–S4 is registered with the executor's grade and joins the population only if it sits on a Phase 24 card; otherwise its owner is Phase 29.
 
 **R2 — Proof and re-run**
-- [ ] AC-09: For each `fixed` entry, the revert script's RED run fails on the finding's correct-behavior assertion. A setup error, type error, import error or timeout counts as a failed proof.
+*R2 was amended on 2026-11-13 by the operator (proof at each fix's own commit). AC-09 and AC-12 keep their meaning. AC-11 and AC-14 are rewritten below.*
+- [ ] AC-09: For each `fixed` entry, the proof script's RED run fails on the finding's correct-behavior assertion. A setup error, type error, import error or timeout counts as a failed proof.
 - [ ] AC-10: RED and GREEN each run twice in a row, and any disagreement between the two runs fails the proof.
-- [ ] AC-11: A revert that does not apply cleanly on the wave-gate tree fails the proof. It is never treated as a pass.
+- [ ] AC-11: The proof runs at the finding's own last fix commit, never on the wave-gate tree, so later commits cannot affect it. A reversal that does not apply cleanly there fails the proof and is never treated as a pass. Separately, the full railed suite passes at the wave-gate head.
 - [ ] AC-12: A fix that deletes code (for example `simulateSell`) is proven by restoring the deleted code and showing its test fails.
 - [ ] AC-13: An entry closed without a fix commit (NOT-A-BUG, escalation or duplicate) is reported by the script as "no fix commit", never as a passing proof.
-- [ ] AC-14: When one fix closes several findings, the script proves each finding's own test. When one finding needs several commits, they are reverted together.
+- [ ] AC-14: When one fix closes several findings, the script proves each finding's own test. When one finding needs several commits, those commits are consecutive (no other commit between them) and are reversed together at the last of them.
 - [ ] AC-15: Every wave gate has a committed re-run output, produced in a clean checkout by an agent that wrote none of that wave's fixes, covering every entry closed in the wave.
 
 **R3 — Candidate triage**
@@ -259,7 +260,7 @@ Measured on 2026-11-13 at `3b7f30c` (`main`, after the Phase 23 merge):
 | concurrency | R1 | ✅ covered | AC-07 (merged-tree gate), AC-08 (new findings mid-phase) |
 | adjacency | R2 | ✅ covered | AC-14 (one fix, several findings; several commits, one finding) |
 | empty | R2 | ✅ covered | AC-12 (deletion fix), AC-13 (no fix commit) |
-| ordering | R2 | ✅ covered | AC-11 (unclean revert fails) |
+| ordering | R2 | ✅ covered | AC-11 (proof at the fix's own commit; an unclean reversal fails; full suite at the wave-gate head) |
 | idempotency (added) | R2 | ✅ covered | AC-10 (each side run twice) |
 | adjacency | R3 | ✅ covered | AC-18 (duplicate candidate) |
 | empty | R3 | ✅ covered | AC-17 (unreproducible candidate) |

@@ -161,3 +161,11 @@ Research found two premises that needed the operator. Both were asked in plain l
 | The OD-14 fork replay has only a V2 rug sample and the LADYS position (research C6). How should V3 coverage be handled? | Capture a V3 rug first (gap notice if none usable) / V2 + LADYS only, record the gap under D-49 | Capture a V3 rug first (D-55) |
 
 Open Question 3 needed no ruling: a file copy of the live database holds 2 trades, both `sold`, and no `exit_state` rows.
+
+## Plan-phase follow-up 2 (2026-11-13): plan shape and R2
+
+The first plan set came back as 59 plans in 50 waves. One revision pass took it to 64 plans in 54 waves. The operator rejected this as far too much machinery for bugs already known to exist: 56 of the 110 entries already have a Phase 23 test that reproduces the bug.
+
+| Question | Options offered | Operator's choice |
+|----------|-----------------|-------------------|
+| How to cut the overhead | 1. Group the plans by subsystem, same fixes and per-fix commits. 2. Change R2 to prove each fix at its own commit, not on the wave-gate tree (SPEC change). 3. Drop no-safety ceremony: per-plan threat models, API-coverage `COVERAGE.md`, author-side full proofs, VALIDATION.md | 1 and 2 (D-56 and "Plan shape"). Not 3. The planner decides the plan count. |
