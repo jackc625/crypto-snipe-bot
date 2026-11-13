@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "updated_at": "2026-11-09T14:59:19.360Z",
-    "version": 4
+    "updated_at": "2026-11-13T08:06:52.533Z",
+    "version": 7
   },
   "entries": {
     "src/main.ts": {
@@ -84,13 +84,13 @@
     "src/chainRegistry.ts": {
       "exports": [
         "CHAIN_TEMPLATES",
+        "HARDCODED_V2_ALLOWLIST",
+        "HARDCODED_V3_ALLOWLIST",
         "buildChainRegistry",
         "getEnabledChains",
         "createChainContext",
         "isDexV2",
-        "isDexV3",
-        "HARDCODED_V2_ALLOWLIST",
-        "HARDCODED_V3_ALLOWLIST"
+        "isDexV3"
       ],
       "imports": [
         "./utils/provider",
@@ -126,10 +126,14 @@
         "fallbackSlippagePct",
         "computePublicMinOut",
         "isRoutinePaused",
+        "_resetRoutinePauseForTesting",
         "submitPrivateSell",
         "executeFullSell",
         "enqueueExit",
+        "_setSellExecutorForTesting",
         "setExitWorkerWatchdog",
+        "_setExitWatchdogForTesting",
+        "_resetExitWorkerForTesting",
         "executePartialSell",
         "dispatchPartialSell",
         "formatExitReason",
@@ -419,6 +423,7 @@
         "releaseSellLock",
         "tryEnqueuePosition",
         "releasePositionQueue",
+        "_resetSellLocksForTesting",
         "registerStopLoss",
         "registerTakeProfit",
         "registerTimedSell",
@@ -456,6 +461,15 @@
     },
     "src/utils/tokenSafety.ts": {
       "exports": [
+        "checkHoneypot",
+        "isBlacklistedToken",
+        "isLiquidityLocked",
+        "checkTokenMetadata",
+        "simulateSwap",
+        "isLiquiditySufficient",
+        "isKnownBadToken",
+        "hasMaxWalletOrTxLimits",
+        "simulateSell",
         "checkHoneypotForChain",
         "isLiquidityLockedForChain",
         "isBlacklistedTokenForChain",
@@ -463,10 +477,7 @@
         "simulateSwapForChain",
         "isLiquiditySufficientForChain",
         "isKnownBadTokenForChain",
-        "hasMaxWalletOrTxLimitsForChain",
-        "checkHoneypot",
-        "isLiquidityLocked",
-        "simulateSell"
+        "hasMaxWalletOrTxLimitsForChain"
       ],
       "imports": [
         "./safetyProviders/goplus",
@@ -530,6 +541,10 @@
     },
     "src/anti-rug/detector.ts": {
       "exports": [
+        "_setEvaluateRugSignalsForTesting",
+        "_resetRegistryForTesting",
+        "_clearPendingV3BurnForTesting",
+        "_getPendingV3BurnForTesting",
         "registerAntiRugPosition",
         "unregisterAntiRugPosition",
         "getRegisteredPositions",
@@ -562,7 +577,8 @@
         "incrementCircuitBreaker",
         "isCircuitBreakerTripped",
         "resetCircuitBreaker",
-        "getRecentTriggers"
+        "getRecentTriggers",
+        "_resetForTesting"
       ],
       "imports": [
         "../utils/notifier",
@@ -597,7 +613,16 @@
       "type": "script"
     },
     "scripts/check-vi-mock-paths.ts": {
-      "exports": [],
+      "exports": [
+        "loadResolverOptions",
+        "resolveSpecifier",
+        "collectViBindings",
+        "isViReceiver",
+        "mockMethodOf",
+        "literalSpecifier",
+        "checkViMockPaths",
+        "collectSourceFiles"
+      ],
       "imports": [
         "typescript"
       ],
@@ -609,6 +634,140 @@
         "@openzeppelin/contracts"
       ],
       "type": "module"
+    },
+    "src/utils/mevStrategies/types.ts": {
+      "exports": [
+        "applyGasMultiplier"
+      ],
+      "imports": [
+        "ethers"
+      ],
+      "type": "type-def"
+    },
+    "scripts/check-realpath-mocks.ts": {
+      "exports": [
+        "loadAllowList",
+        "viMemberOf",
+        "checkRealpathMocks",
+        "collectReachedFiles",
+        "checkVitestConfig",
+        "collectRealpathFiles",
+        "selfTestCases",
+        "run",
+        "REALPATH_ROOT",
+        "ALLOWED_MODULES"
+      ],
+      "imports": [
+        "typescript",
+        "fs",
+        "path"
+      ],
+      "type": "script"
+    },
+    "scripts/check-signing-census.ts": {
+      "exports": [],
+      "imports": [
+        "typescript",
+        "child_process",
+        "scripts/signing-census-exceptions.json"
+      ],
+      "type": "script"
+    },
+    "scripts/check-commit-taxonomy.ts": {
+      "exports": [
+        "PROTECTED_DIR",
+        "judgeHistory",
+        "gateMain"
+      ],
+      "imports": [
+        "child_process",
+        "fs"
+      ],
+      "type": "script"
+    },
+    "scripts/check-recordings-compared.ts": {
+      "exports": [
+        "RECORDINGS_PREFIX",
+        "RECORD_DIRNAME",
+        "OUTCOMES",
+        "defaultRecordsRoot",
+        "trackedRecordings",
+        "readRunRecord",
+        "runIdFromLog",
+        "soleRunId",
+        "judge",
+        "gate",
+        "gateCode"
+      ],
+      "imports": [
+        "child_process",
+        "crypto",
+        "fs"
+      ],
+      "type": "script"
+    },
+    "scripts/update-recordings.ts": {
+      "exports": [
+        "runUpdate"
+      ],
+      "imports": [
+        "child_process",
+        "../test/realpath/recordingsScan"
+      ],
+      "type": "script"
+    },
+    "scripts/triage-report.ts": {
+      "exports": [
+        "TRIAGE_DIR",
+        "acknowledgementSet",
+        "loadRegister",
+        "analyze",
+        "buildReport",
+        "main"
+      ],
+      "imports": [
+        "../.planning/audit/tools/lib"
+      ],
+      "type": "script"
+    },
+    "scripts/red-proof-bot-wiring.ts": {
+      "exports": [
+        "WIRING_TEST",
+        "testNumberOf",
+        "wiringNumber",
+        "judgeMutantRun",
+        "judgeControlRun",
+        "proveWiring"
+      ],
+      "imports": [
+        "child_process",
+        "crypto"
+      ],
+      "type": "script"
+    },
+    "test/realpath/harness/chain.ts": {
+      "exports": [
+        "HARNESS_KEY",
+        "harnessState",
+        "nextSeq",
+        "encodeResult",
+        "revertWith",
+        "revertReason",
+        "REVERT_EMPTY",
+        "installSeams",
+        "FakeWebSocket",
+        "isRelayHttpReply",
+        "FakeNode",
+        "logMatches",
+        "labelAddress"
+      ],
+      "imports": [
+        "node:module",
+        "node:events",
+        "node:http",
+        "./capture"
+      ],
+      "type": "test"
     }
   }
 }

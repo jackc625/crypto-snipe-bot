@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "updated_at": "2026-11-09T14:59:20.370Z",
-    "version": 3
+    "updated_at": "2026-11-13T08:04:20.787Z",
+    "version": 5
   },
   "entries": {
     "overview": {
@@ -65,14 +65,22 @@
       "keys": "Wallet from env via src/utils/provider.ts getWallet; src/main.ts derives only the address for the lock and uses fixed error text so a rejected key is never echoed"
     },
     "testing": {
-      "framework": "Vitest unit, integration and fork projects (vitest.config.ts); Hardhat for contracts (hardhat.config.ts)",
-      "rails": "test/rails/ setup files plus src-layer tripwires: VITEST selects a temp DB and refuses the live data folder (src/utils/dbPath.ts), skips .env (src/config.ts) and refuses Telegram sends (src/utils/notifier.ts). src/main.ts refuses to start with VITEST set",
-      "ci": ".github/workflows/test.yml: unit, integration, vi.mock specifier gate, .todo ban, tsc on three tsconfigs; Hardhat, Slither and Mythril gates on contracts/** changes"
+      "framework": "Vitest projects unit, integration, realpath, fork (vitest.config.ts); Hardhat for contracts (hardhat.config.ts)",
+      "rails": "test/rails/ setup files plus src-layer tripwires: VITEST selects a temp DB and refuses the live data folder (src/utils/dbPath.ts), skips .env (src/config.ts), refuses Telegram sends (src/utils/notifier.ts); src/main.ts refuses to start with VITEST set",
+      "ci": ".github/workflows/test.yml: unit, integration, realpath, check:recordings-compared --sole-run, check:realpath-mocks, check:census (+ floor history, full clone), check:commits, vi.mock specifier gate, .todo ban, tsc on three tsconfigs; Hardhat, Slither, Mythril on contracts/** changes"
     },
     "conventions": {
-      "naming": "camelCase modules, _resetXForTesting test hooks",
+      "naming": "camelCase modules; _resetXForTesting / _setXForTesting test hooks (exitEngine, exitManager, anti-rug detector and circuitBreaker, nonceAuthority)",
       "file-organization": "src/ top-level domain modules, src/guards/ load-time guards, src/utils/ infrastructure, src/anti-rug/ and src/api/ subsystems",
       "imports": "Relative TS imports, CommonJS output via tsc. Import order in src/bot.ts is load-bearing: guards/directEntry must stay first. require.main guards must be re-checked under any ESM conversion"
+    },
+    "component:RealPathHarness": {
+      "path": "test/realpath/harness/ (chain.ts, world.ts, capture.ts, serializer.ts, loopback.ts, telegram.ts, knownBug.ts), test/realpath/recordings/",
+      "responsibility": "Runs real src modules with no mocks: installSeams fakes chain RPC, HTTP and Telegram at the transport layer; captures timelines and compares them to tracked recordings. Characterization and triage scenarios in test/realpath/scenarios/ and test/realpath/triage/"
+    },
+    "component:SafetyNetGates": {
+      "path": "scripts/check-realpath-mocks.ts, scripts/check-signing-census.ts, scripts/signing-census-exceptions.json, scripts/check-commit-taxonomy.ts, scripts/check-recordings-compared.ts, scripts/update-recordings.ts, scripts/triage-report.ts, scripts/red-proof-*.ts",
+      "responsibility": "TypeScript-API and git-based CI gates guarding the test safety net: mock ban in realpath, signing-call census with exception floor, audit-ID commit taxonomy, recordings compared, triage report from .planning/audit register, RED-proof runs of wiring and conversions"
     }
   }
 }

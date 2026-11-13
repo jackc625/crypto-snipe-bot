@@ -201,3 +201,51 @@
 - **params:** --root
 - **file:** package.json
 - **description:** CI gate: every vi.mock-family specifier must resolve to a real module
+
+## `CLI npm run test:realpath`
+
+- **method:** CLI
+- **path:** npm run test:realpath
+- **params:** 
+- **file:** vitest.config.ts
+- **description:** Vitest realpath project: real modules over the test/realpath/harness seams (installSeams in test/realpath/harness/chain.ts)
+
+## `CLI npm run check:realpath-mocks`
+
+- **method:** CLI
+- **path:** npm run check:realpath-mocks
+- **params:** 
+- **file:** scripts/check-realpath-mocks.ts
+- **description:** CI gate: no mocks under test/realpath/; realpath project may carry only the ethers CommonJS alias
+
+## `CLI npm run check:census`
+
+- **method:** CLI
+- **path:** npm run check:census
+- **params:** 
+- **file:** scripts/check-signing-census.ts
+- **description:** CI gate: signing-call census vs scripts/signing-census-exceptions.json; --check-floor-history walks git history
+
+## `CLI npm run check:commits`
+
+- **method:** CLI
+- **path:** npm run check:commits
+- **params:** 
+- **file:** scripts/check-commit-taxonomy.ts
+- **description:** CI gate: commit messages cite AUD-<AREA>-<NNN> or OD-<n> IDs per taxonomy
+
+## `CLI npm run check:recordings-compared`
+
+- **method:** CLI
+- **path:** npm run check:recordings-compared
+- **params:** 
+- **file:** scripts/check-recordings-compared.ts
+- **description:** CI gate: tracked recordings under test/realpath/recordings/ were compared in the run (--sole-run)
+
+## `CLI npm run recordings:update`
+
+- **method:** CLI
+- **path:** npm run recordings:update
+- **params:** 
+- **file:** scripts/update-recordings.ts
+- **description:** Regenerate real-path recordings

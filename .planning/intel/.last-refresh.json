@@ -1,11 +1,11 @@
 {
   "hashes": {
-    "file-roles.json": "735e95142c58d90decfa494261765b36b549e5eab817272daac4ce078c3882f8",
-    "api-map.json": "e089c68130ee14153eae6001a1377d7626ee4c5ce11cafea07ba14ef1d3f8725",
-    "dependency-graph.json": "c0ad2867bfe1986674a0de10620d0607fc598b207ee61762f1122cccfc8847a0",
-    "arch-decisions.json": "811c54e5bd55c79d690eb52c129f4b05f63bd98bc4ddf48edcf97c83e2e3970b",
-    "stack.json": "a0b22bd6402c6f4748feb5113882f7626c7dd2136ca342e9441a7f87765fc642"
+    "file-roles.json": "9125437ebe92ed06f7499b2bc1f5fbc6ad9ec480fb150d510bf0eeafcb919336",
+    "api-map.json": "ff1918ceea8c16fb1fe9752c30c9e89c26ebd47754f93ceae5066b6f7369b8b0",
+    "dependency-graph.json": "02b937ecf503dd306544532db79926305730924d3ee5417d8922508ab0085472",
+    "arch-decisions.json": "d8d5e51084c04120f258eb6176fcdfc03e6943fbfea9e3be7adca1a94b512fd1",
+    "stack.json": "15c4ef1ba0a531799ca6b63e15bc4e718ec6e0f8a4206a59633a47170bc8c87d"
   },
-  "timestamp": "2026-11-09T14:59:26.375Z",
+  "timestamp": "2026-11-13T08:07:27.207Z",
   "version": 1
 }
