@@ -153,11 +153,19 @@ Card files are `.planning/audit/decisions/OD-<n>.json`. Each still reads `"statu
   - AUD-TX-030: the Flashbots legacy-fee branch sends the helper's clamped fee.
 - **D-53 (OD-9 and OD-10, for later phases):** OD-9 is **delete-after-audit**: `raceTelemetry.ts` and its test are deleted in the Phase 25 dead-code wave, unless the Phase 32 OD-19 discussion wants it rebuilt. OD-10 is **honor-after-redaction**. Because D-50 puts logger-level redaction in Phase 29, honouring `LOG_LEVEL` from `.env` moves from Phase 25 to Phase 29, right after its logger redaction. Phase 24 records this roadmap edit: the `LOG_LEVEL` part of CLEAN-04 and Phase 25 success criterion 1 move to Phase 29.
 
+### Rulings after research (plan-phase, 2026-11-13)
+
+Research (`24-RESEARCH.md` corrections C3 and C6, Open Questions 1–3) found two premises that needed the operator. Both were put to the operator in plain language during `/gsd-plan-phase 24` and ruled as below.
+
+- **D-54 (preflight writes the live database; new finding with real alternatives, so a new card records this ruling): make preflight not write.** `npm run preflight` imports `src/preflight.ts`, which imports `src/utils/db.ts`. At import that opens `data/bot.db` read-write, sets the WAL pragmas and runs `migrateSchema`, which writes `user_version` every time (`src/utils/dbSchema.ts:216`). Evidence: the Phase 23 UAT test 1 "read-only preflight" (2026-11-13 00:10) added a page-1 frame to the live `data/bot.db-wal`. All six tables were unchanged, checked on file copies against the SAFE-01 backup. Phase 24 registers this as a new finding with a new card recording this ruling, and fixes it before the R10 operator step. Preflight must open the live database without any write (no pragma write, no `user_version` write, no migration). It reports a pending schema upgrade instead of applying it. The live database is upgraded only by a deliberate, separate step that takes a fresh backup first, never as a side effect of a check. R10 is then a true read-only check. — **Reversibility:** costly — the operator's preflight command changes meaning, and a new upgrade step joins the runbook.
+- **D-55 (no V3 rug sample for the OD-14 replay): capture a V3 rug first.** `test/fork/fixtures/rugs/eth-v3-CANDIDATE.json` has null token, pool and fork block, and only `eth-v2-horse.json` is filled. Before the OD-14 replay, a task finds a real Uniswap V3 liquidity-removal rug on mainnet and records it as a fixture. The replay then covers the V2 HORSE rug, the V3 rug and the LADYS position. If no usable V3 rug can be found, a plain-language gap notice goes to the operator before the D-28 fix lands (the D-49 rule). Any step that needs the archive RPC URL (`ETH_FORK_RPC_URL`, shell only, holds an API key) is run by the operator in their own shell, never by an agent.
+- **Open Question 3 (existing open positions under D-30), informational, no ruling needed:** on 2026-11-13 a file copy of the live database holds 2 trades, both `sold`, and 0 `exit_state` rows, so no open position needs D-30 re-baselining today. The R9 real-DB check still reports any open position at fix time; if one exists, it is re-baselined as an unbaselined monitor (D-29) with an alert that its stop-loss history resets.
+
 ### Traceability edits this phase must make (SPEC in-scope list)
 - ROADMAP: Phase 25 criterion 6 no longer lists UFV-01..09, and each UFV owner reads Phase 24 (AC-55). The `LOG_LEVEL` / OD-10 item moves from Phase 25 (criterion 1, Wave 3, Operator decisions) to Phase 29 (D-53).
 - REQUIREMENTS: the CLEAN-04 `LOG_LEVEL` clause maps to Phase 29 (D-53).
 - STATE.md: the deliberate-buy interim rule is updated once AUD-BUY-001 and AUD-ANTIRUG-025 are `fixed` with R2 proofs (AC-35); D-24 changes how a deliberate buy is run.
-- New cards are created and recorded as ruled for AUD-TX-026 (D-07), AUD-TX-027 (D-18) and group H (D-51).
+- New cards are created and recorded as ruled for AUD-TX-026 (D-07), AUD-TX-027 (D-18), group H (D-51) and the preflight database write (D-54).
 - Every ruled card file and OPERATOR-DECISIONS.md record its ruling before its wave (AC-45).
 
 ### Claude's Discretion

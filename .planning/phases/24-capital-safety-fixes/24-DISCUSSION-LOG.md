@@ -150,3 +150,14 @@ These were stated to the operator as the planner's judgment. They were not discu
 - Minimum remaining LP-lock duration — Phase 29 threshold review
 - Revisit the anti-rug 0 floor before enabling BSC, Base or Arbitrum
 - OD-57 remainder (logger-level redaction, log audit, key rotation, AUD-TX-014) and then OD-10 `LOG_LEVEL` — Phase 29
+
+## Plan-phase follow-up (2026-11-13)
+
+Research found two premises that needed the operator. Both were asked in plain language during `/gsd-plan-phase 24`.
+
+| Question | Options offered | Operator's choice |
+|----------|-----------------|-------------------|
+| `npm run preflight` upgrades the live database's schema as a side effect (research C3; Phase 23 UAT test 1 wrote a page-1 frame to `data/bot.db-wal` on 2026-11-13 00:10, data unchanged). How should Phase 24 handle it? | Make preflight not write (new finding + card, fixed before R10; upgrade only by a deliberate backed-up step) / Keep it, back up first (fresh SAFE-01 backup, R9 on it, then R10 upgrades the live DB) | Make preflight not write (D-54) |
+| The OD-14 fork replay has only a V2 rug sample and the LADYS position (research C6). How should V3 coverage be handled? | Capture a V3 rug first (gap notice if none usable) / V2 + LADYS only, record the gap under D-49 | Capture a V3 rug first (D-55) |
+
+Open Question 3 needed no ruling: a file copy of the live database holds 2 trades, both `sold`, and no `exit_state` rows.
