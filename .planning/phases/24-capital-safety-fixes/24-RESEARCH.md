@@ -541,6 +541,8 @@ Today's buy path computes `minOut = expectedOut - (expectedOut * BigInt(slippage
 
 ### Pattern 12: Revert-proof script (R2)
 
+> **Superseded by D-56 (2026-11-13, operator):** the proof no longer reverses a finding's fix on the wave-gate tree. It runs at the finding's own last fix commit, reversing only that finding's fix changes in `src/`, `scripts/` and `dashboard/` there, and requires a finding's fix commits to be consecutive; there is no `--check` mode and no three-way apply. The full railed suite at each wave-gate head separately shows every fix still holds (AC-11). The authoritative description is `24-FIX-PROTOCOL.md` section 3 ("How the proof works") and plan 24-02. The text below is the original research, kept for the record.
+
 `scripts/revert-proof.ts <FINDING-ID> [--check] [--out <file>]`:
 1. Refuse a dirty tree; record the HEAD SHA and tree hash.
 2. Find the finding's fix commits: non-merge `behavior:` commits whose message cites the ID (the same strict ID matching as `check-commit-taxonomy.ts`). None → print "no fix commit" and exit non-zero for the proof (AC-13).
@@ -597,6 +599,8 @@ This phase migrates stored data and moves a lock location, so runtime state matt
 ## Common Pitfalls
 
 ### Pitfall 1: A later commit makes an earlier fix unrevertible
+> **Superseded by D-56 (2026-11-13, operator):** each finding is proven at its own last fix commit, so a later commit can no longer make an earlier fix unrevertible, and plans no longer add refactor commits, split table rows or order fixes for that reason. What remains from this pitfall is Pitfall 6: a converted test must reach its assertion through code that exists at the fix's parent commit. Kept below for the record.
+
 **What goes wrong:** the R2 script reverts AUD-X's commits on the wave-gate tree, but a later commit edited the same hunks or imports a symbol only AUD-X introduced, so the revert conflicts (AC-11 fail) or the test dies on an import error (AC-09 fail).
 **How to avoid:** behavior-neutral infrastructure first (new tables, new lock structures with today's semantics, new modules with no consumers), then one small `behavior:` commit per finding that switches behavior; tests live under `test/` and are never reverted. Run `revert-proof --check` for every finding already fixed in the wave at the end of each plan.
 **Warning signs:** a plan's tasks say "refactor and fix X" in one commit; two findings' fixes edit the same function body.
@@ -769,6 +773,8 @@ R9 mechanics: `scripts/backup-state.ts --verify <dated folder>` first; copy `bot
 ## Open Questions (RESOLVED)
 
 All five questions are settled (2026-11-13): Q1 and Q2 by operator rulings recorded in `24-CONTEXT.md` §"Rulings after research", Q3 as an informational fact in the same section, Q4 and Q5 by plans. Each is marked in place below.
+
+> **Plan numbers below refer to the superseded 64-plan set.** The phase was re-planned into 21 plans (operator direction and D-56, 2026-11-13); `24-FIX-PROTOCOL.md` sections 12 (entry → plan) and 13 (ruling → plan) give the current plans. For the names used below: old 24-43 and 24-42 are now 24-14; 24-59 and 24-58 are now 24-21; 24-11, 24-12, 24-13 and 24-60 are now 24-04; 24-06 is now part of 24-02; 24-47 is now 24-17; 24-02 and 24-04 are now 24-02; 24-14 is now 24-05.
 
 1. **R10 preflight migrates the live database (C3, Pitfall 5).** — **RESOLVED by D-54** (24-CONTEXT §Rulings after research: make preflight not write). Implemented by 24-01 (finding AUD-DB-026 and card OD-74 recorded), 24-43 (read-only preflight that reports a pending upgrade, and the backed-up `npm run db:upgrade`), and 24-59 (the R10 operator run on the read-only preflight, after a fresh verified backup and with the baseline manifest compare).
    - What we know: `src/preflight.ts:49` imports `./utils/db`, which runs `migrateSchema` at import on `data/bot.db`.

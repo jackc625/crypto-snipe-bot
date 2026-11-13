@@ -335,82 +335,39 @@ Plans:
 **Conventions**: D-STOP-THE-LINE (CAP-17 is the closer; a new capital bug found mid-fix becomes a decimal phase, not a fix-in-flight); D-NONCE-AUTHORITY-ALL (the priority lane lives inside the lock, not around it; buys, sells, and approvals all go through `withNonceLock`); D-ROLLBACK (no flag restores old lock semantics or fail-open minOut; dead approve paths are deleted outright); D-EVIDENCE-BAR (closure is RED→GREEN real-path evidence; fork replay proves calldata and accounting, not inclusion; no live claim before Phase 32); D-FORK-REHEARSAL; D-ALERTS; D-ENV-EXAMPLE [USER-BINDING]; D-TEST-BOTH.
 **Operator decisions**: OD-6, OD-11, and OD-14 to OD-18 are batched in this phase's discussion, each decided before its wave. OD-25 is needed only if a risk default changes. A CAP-15 card is needed if approvals stay public. OD-9 and OD-10 may be batched here too, since Phase 25 needs them.
 **Research flag**: Yes (per-finding research; AsyncLocalStorage lock-held enforcement and priority-lane design; write-ahead intent row and boot reconciliation; single per-chain WS-owner design for H1/H2; OD-14 fork replay).
-**Plans**: 64 plans in 54 execution waves (fix plans run one per wave so every fix commit is gated alone; shared execution rules in `24-FIX-PROTOCOL.md`; plans 24-60..24-64 were split out at the plan-check revision and are listed below in execution order)
+**Plans**: 21 plans in 21 execution waves, grouped by subsystem and run one at a time in number order (risk is isolated per commit: one `behavior:` commit per finding, each proven at its own last fix commit per D-56; shared execution rules in `24-FIX-PROTOCOL.md`, which maps every population entry and ruling to its plan)
 
 Plans:
-**Phase Wave 0: rulings, register check, proof tooling, triage, fork run** (execution waves 1-4)
+**Phase Wave 0: rulings, tooling, triage, fork run** (execution waves 1-4)
 - [ ] 24-01-PLAN.md — Record every ruling D-01..D-55 in its card; register AUD-DB-025 (group H) and AUD-DB-026 (D-54); cards OD-71..OD-74; UFV owners to Phase 24, OD-10/LOG_LEVEL to Phase 29
-- [ ] 24-02-PLAN.md — Frozen 107-entry population file and `check.ts --stage phase24 [--through-wave]`
-- [ ] 24-03-PLAN.md — `fixedBug` helper, set-triage `--phase 24`, AC-06 knownBug flip gate
-- [ ] 24-04-PLAN.md — `scripts/revert-proof.ts` (R2, worktree mode) and the Phase 24 wave gate
-- [ ] 24-05-PLAN.md — Shared strict numeric env parser (no consumers) and the AC-62 `.env.example` gate
-- [ ] 24-06-PLAN.md — Phase 24 database baseline (SAFE-01 drift diagnosed) and the R9 real-DB-copy check
-- [ ] 24-07-PLAN.md — Triage AUD-ANTIRUG-006, -019, -020, -021
-- [ ] 24-08-PLAN.md — Triage AUD-EXIT-006, -011, -018
-- [ ] 24-09-PLAN.md — Triage AUD-EXIT-017, -020, -023
-- [ ] 24-10-PLAN.md — Triage AUD-BUY-014, AUD-DB-015, AUD-TX-018, AUD-TX-020
-- [ ] 24-11-PLAN.md — Fail-loud fork helpers, one redactor for fork failure text, results extractor, UFV-07 check, read-only capture script
-- [ ] 24-60-PLAN.md — Fork checks UFV-06, UFV-08, UFV-09, the OD-14 replay (V2 HORSE, V3 rug, LADYS), D-34 taxed token, D-42 V3 lock count
-- [ ] 24-12-PLAN.md — Operator capture of the V3 rug and taxed-token fixtures (D-55, D-34)
-- [ ] 24-13-PLAN.md — Operator's first real fork run (R8) and the D-49 premise check
+- [ ] 24-02-PLAN.md — Phase 24 tooling: frozen population and `check.ts --stage phase24 [--through-wave]`, `fixedBug`, set-triage `--phase 24`, AC-06 flip gate, `revert-proof.ts` (proof at each fix's own commit, D-56), wave gate, shared env parser and AC-62 gate, database baseline and R9 check
+- [ ] 24-03-PLAN.md — Triage of all 14 group-C candidates before any fix touches them
+- [ ] 24-04-PLAN.md — Fork helpers, redactor, capture script and the seven checks; operator fixture capture (D-55, D-34) and first real fork run (R8); D-49 premise table
 
-**Phase Wave A: nonce authority, containment, process lock, WebSocket owner** (execution waves 5-17)
-- [ ] 24-14-PLAN.md — Lock rebuild: re-entrancy throws (AUD-TX-001), bounded waits remove the waiter (D-06)
-- [ ] 24-15-PLAN.md — Boot order and static network: AUD-BUY-038, AUD-EXIT-019, AUD-TX-028
-- [ ] 24-16-PLAN.md — RPC/relay timeouts and wait classification: AUD-TX-008, -011, -012, -029, -020
-- [ ] 24-17-PLAN.md — Crash classes at source: AUD-TX-009, AUD-BUY-005, AUD-API-008
-- [ ] 24-18-PLAN.md — Global unhandledRejection handler with a shutdown once-guard; startup escalation (OD-6)
-- [ ] 24-19-PLAN.md — Priority lane: AUD-TX-003, AUD-EXIT-014
-- [ ] 24-20-PLAN.md — Machine-wide process lock (AUD-TX-026), probe beside the DB (AUD-DB-025)
-- [ ] 24-62-PLAN.md — Migration step list with numbered slots; DB owner (AUD-DB-015, if confirmed)
-- [ ] 24-21-PLAN.md — WebSocket owner's creator with an error listener: AUD-ANTIRUG-002; shared chunked getLogs helper
-- [ ] 24-61-PLAN.md — One reconnect loop per chain with every old alert, broadcast, heartbeat and backfill kept: AUD-ANTIRUG-001, AUD-BUY-008, AUD-ANTIRUG-008 (reconnect alerts)
-- [ ] 24-22-PLAN.md — AUD-ANTIRUG-025 through the owner; AC-42 reconnect cases
-- [ ] 24-63-PLAN.md — Truthful anti-rug health, monitor-all on an allowlist RPC failure: rest of AUD-ANTIRUG-008
-- [ ] 24-23-PLAN.md — Wave A gate: independent R2 re-runs, full suite, census ratchet
+**Phase Wave A: nonce authority, containment, process lock, WebSocket owner** (execution waves 5-8)
+- [ ] 24-05-PLAN.md — Nonce lock and signing-path bounds: AUD-TX-001, -008, -011, -012, -029, -020, -009, -003 (bounded waits, priority lane), AUD-EXIT-014
+- [ ] 24-06-PLAN.md — Boot, containment, process exclusion: AUD-BUY-038, AUD-EXIT-019, AUD-TX-028, AUD-BUY-005, AUD-API-008, global handler, AUD-TX-026, AUD-DB-025, AUD-DB-015 (if confirmed)
+- [ ] 24-07-PLAN.md — WebSocket owner: AUD-ANTIRUG-002, -001, AUD-BUY-008, AUD-ANTIRUG-008, AUD-ANTIRUG-025; AC-42 reconnect cases
+- [ ] 24-08-PLAN.md — Wave A gate: independent R2 re-runs, full suite, census ratchet
 
-**Phase Wave B: buy path, settings, accounting, fees, deliberate buy, redaction, read-only preflight** (execution waves 18-38)
-- [ ] 24-24-PLAN.md — Risk and config keys through the shared parser: AUD-DB-001, AUD-API-003
-- [ ] 24-25-PLAN.md — Exit and anti-rug keys: AUD-ANTIRUG-017, AUD-EXIT-016, AUD-EXIT-022
-- [ ] 24-26-PLAN.md — Status lifecycle (schema): AUD-DB-003, AUD-API-001
-- [ ] 24-27-PLAN.md — Wei units and cost-basis risk (schema): AUD-DB-002, AUD-DB-013
-- [ ] 24-28-PLAN.md — Chain capital cap and dashboard risk: AUD-DB-014, AUD-API-016, AUD-API-017
-- [ ] 24-29-PLAN.md — Write-ahead buy intents (schema), boot reconciliation, kill points: AUD-DB-021, AUD-DB-004
-- [ ] 24-30-PLAN.md — Chain-truth buy outcome, inserted-id links, shutdown drain: AUD-BUY-002, AUD-BUY-020
-- [ ] 24-31-PLAN.md — Claim and reservation: AUD-BUY-004, AUD-BUY-010, AUD-EXIT-018
-- [ ] 24-32-PLAN.md — Telegram intake: AUD-BUY-006, -021, -017
-- [ ] 24-33-PLAN.md — Buy floors: AUD-BUY-003 (+ D-27 deliberate leg), AUD-BUY-033
-- [ ] 24-34-PLAN.md — V3 depth, wrapped-native filter, rescan: AUD-BUY-015, -027, -019
-- [ ] 24-35-PLAN.md — GoPlus token query and 80% lock share: AUD-BUY-016, AUD-BUY-028
-- [ ] 24-36-PLAN.md — Dead approve paths and dead gates: AUD-BUY-007 (floor 22), -013, -032, -014
-- [ ] 24-37-PLAN.md — Fee basis: AUD-TX-007, -027, -021
-- [ ] 24-38-PLAN.md — Leg-aware fees and total ceilings: AUD-TX-010, -019, -016
-- [ ] 24-39-PLAN.md — Replacement bids and per-attempt rebuild: AUD-TX-018, -030, AUD-BUY-018
-- [ ] 24-40-PLAN.md — Bounded settle under the lock: AUD-TX-002, AUD-BUY-025, AUD-EXIT-009, AUD-EXIT-010
-- [ ] 24-41-PLAN.md — Deliberate buy inside the main bot: AUD-BUY-001 (S0), AUD-SCRIPTS-004, AUD-BUY-030
-- [ ] 24-42-PLAN.md — Secret redaction and preflight key reporting: AUD-DB-009, AUD-DB-010
-- [ ] 24-43-PLAN.md — Read-only preflight and backed-up `db:upgrade`: AUD-DB-026, AUD-DB-006
-- [ ] 24-44-PLAN.md — Wave B gate and the AC-35 deliberate-buy rule update
+**Phase Wave B: buy path, settings, accounting, fees, deliberate buy, redaction, read-only preflight** (execution waves 9-15)
+- [ ] 24-09-PLAN.md — Risk limits and settings (status lifecycle, wei units, buy gas schema): AUD-DB-001, AUD-API-003, AUD-ANTIRUG-017, AUD-EXIT-016, -022, AUD-DB-003, AUD-API-001, AUD-DB-002, -013, -014, AUD-API-016, -017
+- [ ] 24-10-PLAN.md — Buy records and exclusivity (write-ahead buy intents schema, kill points, claim and reservation): AUD-DB-021, AUD-DB-004, AUD-BUY-002, -020, -004, -010, AUD-EXIT-018 (if confirmed)
+- [ ] 24-11-PLAN.md — Buy intake, floors and safety gates: AUD-BUY-006, -021, -017, -003 (+ D-27 deliberate legs), -033, -015, -027, -019, -016, -028, -007 (floor 22), -013, -032, -014 (if confirmed)
+- [ ] 24-12-PLAN.md — Fee model and bounded settle: AUD-TX-007, -027, -021, -010, -019, -016, -018 (if confirmed), -030, AUD-BUY-018, AUD-TX-002, AUD-BUY-025, AUD-EXIT-009, AUD-EXIT-010
+- [ ] 24-13-PLAN.md — Deliberate buy inside the main bot: AUD-BUY-001 (S0), AUD-SCRIPTS-004, AUD-BUY-030
+- [ ] 24-14-PLAN.md — Operator preflight path (secret redaction, key reporting, read-only preflight, backed-up `db:upgrade`): AUD-DB-009, -010, -026, -006
+- [ ] 24-15-PLAN.md — Wave B gate and the AC-35 deliberate-buy rule update
 
-**Phase Wave C: exit, anti-rug, dashboard controls** (execution waves 39-52)
-- [ ] 24-45-PLAN.md — Sell floors: AUD-EXIT-001, -026, -006
-- [ ] 24-46-PLAN.md — Private capped approvals: AUD-EXIT-004, AUD-BUY-029, AUD-EXIT-024, -011
-- [ ] 24-47-PLAN.md — Pricing and arming (schema): AUD-EXIT-002, -003, -015
-- [ ] 24-48-PLAN.md — Monitor hardening: AUD-EXIT-005, -021
-- [ ] 24-49-PLAN.md — Exit outcomes and stored DEX: AUD-EXIT-007, -013
-- [ ] 24-50-PLAN.md — Crash-safe exit records: AUD-EXIT-025, -017, -020, -023
-- [ ] 24-51-PLAN.md — Dashboard Stop/Start: AUD-API-002, AUD-BUY-011
-- [ ] 24-52-PLAN.md — Dashboard sells and Emergency Sell All job: AUD-EXIT-008, AUD-API-004, AUD-API-015
-- [ ] 24-53-PLAN.md — Anti-rug dispatch and retry: AUD-ANTIRUG-003, -004, -021
-- [ ] 24-54-PLAN.md — Backfill and chunked pollers: AUD-ANTIRUG-005, -018, AUD-BUY-036
-- [ ] 24-55-PLAN.md — V3 anti-rug signals: AUD-ANTIRUG-006, -019, -020
-- [ ] 24-56-PLAN.md — Breaker persistence (schema): AUD-ANTIRUG-010
-- [ ] 24-64-PLAN.md — Persisted dry-run evidence with its 1-hour outcome, and an honest review panel (schema): AUD-DASH-003
-- [ ] 24-57-PLAN.md — Wave C gate
+**Phase Wave C: exit, anti-rug, dashboard controls** (execution waves 16-20)
+- [ ] 24-16-PLAN.md — Exit sells, floors and approvals: AUD-EXIT-001, -026, -006 (if confirmed), -004, AUD-BUY-029, AUD-EXIT-024, -011 (if confirmed)
+- [ ] 24-17-PLAN.md — Exit monitor, outcomes and records (exit_state schema; D-37 operator decision if needed): AUD-EXIT-002, -003, -015, -005, -021, -007, -013, -025, -017/-020/-023 (if confirmed)
+- [ ] 24-18-PLAN.md — Dashboard chain controls and sell buttons (Emergency Sell All job): AUD-API-002, AUD-BUY-011, AUD-EXIT-008, AUD-API-004, -015
+- [ ] 24-19-PLAN.md — Anti-rug detection, recovery and evidence (breaker and dry-run evidence schema): AUD-ANTIRUG-003, -004, -021 (if confirmed), -005, -018, AUD-BUY-036, AUD-ANTIRUG-006/-019/-020 (if confirmed), -010, AUD-DASH-003
+- [ ] 24-20-PLAN.md — Wave C gate
 
-**Phase Wave D: closer** (execution waves 53-54)
-- [ ] 24-58-PLAN.md — Final R9, AC-49 scan, operator review of open candidates, final `--stage phase24` PASS
-- [ ] 24-59-PLAN.md — R10 operator preflight on the real `.env`; successor seal SEAL-24
+**Phase Wave D: closer** (execution wave 21)
+- [ ] 24-21-PLAN.md — Final R9, AC-49 scan, operator review of open candidates, final `--stage phase24` PASS; R10 operator preflight on the real `.env`; successor seal SEAL-24
 
 ### Phase 25: Behavior-Neutral Cleanup & Dependencies
 **Goal**: The codebase is normalized, formatted, and de-junked, with dead code and import cycles removed. Contracts tooling lives in its own package on Hardhat 2. Every runtime dependency is at latest, with zero production vulnerabilities and a clean install that does not need `--legacy-peer-deps`. Every step is provably behavior-neutral except two cited fixes: `LOG_LEVEL` and the honeypot alert text.
