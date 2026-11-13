@@ -3,6 +3,7 @@
 **Written by:** the Phase 24 planner, 2026-11-13. **Read by:** every Phase 24 executor before its first task, and by the plan checker.
 **Binding inputs:** `24-SPEC.md` (R1..R13, AC-01..AC-75), `24-CONTEXT.md` (D-01..D-55), `24-RESEARCH.md` (C1..C11, Patterns 1..13, Pitfalls 1..12), `24-PATTERNS.md`.
 A plan's own text wins over this file only where the plan says so explicitly.
+**Revised:** 2026-11-13 after the plan check (five checkers): plans 24-60..24-64 were split out of 24-11, 24-20, 24-21 and 24-56; AUD-ANTIRUG-008 moved from Wave C to Wave A; section 3 gained the three-way revert rules, sections 6 and 7 the refactor-commit and slot rules, and section 14 records plan sizes. Plan numbers 24-60..24-64 sit out of numeric order; the execution order is the `wave` field (and the ROADMAP list), never the number.
 
 ---
 
@@ -41,6 +42,11 @@ Order inside a task. Do not reorder.
 1. **Read** the finding JSON (`.planning/audit/findings/<ID>.json`: `title`, `files`, `evidence`, `sibling_sites_checked`, `triage`), its card (`.planning/audit/decisions/OD-n.json`, now `decided`), the ruling `D-xx` in `24-CONTEXT.md`, and the finding's test.
 2. **RED first.** If the finding already has a `knownBug` claim (section 12 lists where), run that test file and confirm it passes (the bug still reproduces exactly as recorded). If it has none, write one now in `test/realpath/triage/<ID>.test.ts` (or the lead finding's file for a shared root cause, D-10), Phase 23 form (`knownBug(ctx, '<ID>', { claim, correct, observed, actual, expectedPlain, actualPlain })`, one call per claim), commit it as `test(24-NN):`, then record it with `set-triage.ts --id <ID> --phase 24 --outcome confirmed --test-id <ID> --note "<one line>"`. A setup error, type error, timeout or changed value is not a RED proof (AC-09).
 3. **Infrastructure first** when the fix needs new types, modules, tables or data structures: land them in a `refactor(24-NN):` commit that keeps today's behavior. The full realpath suite must still pass with every `knownBug` still reproducing. This keeps each later `behavior:` commit small and separately revertible (Pitfall 1).
+   **Keep a later edit off an earlier fix's lines.** The R2 revert is a three-way merge (`git apply -R --3way`, plan 24-04). Measured on this machine's git 2.56: it applies cleanly when a later commit's edit is separated from the reverted hunk by at least one unchanged line, and CONFLICTS (AC-11 fail) when a later commit edits the same line, the directly adjacent line, or appends right after the earlier fix's last line (two table rows or two array entries added one after the other by two different fixes conflict). So:
+   - (a) Rows of shared tables (`ENV_NUMBER_SPECS`, `CHAIN_ENV_NUMBER_SPECS`, `ENV_RULE_KEYS`) and tooling entries (`R9_ASSERTIONS` in `scripts/check-real-db-migration.ts`) go in a `refactor(24-NN):` / `chore(24-NN):` commit with no `Fixes:` trailer, never in the behavior commit (section 6 and 7).
+   - (b) Migration steps go on their own numbered slot line (section 7).
+   - (c) Code: when a fix needs a region an earlier Phase 24 fix in the same wave changed (or the line next to it), first land a `refactor(24-NN):` commit that gives the new change its own place (a named function, a separate statement after a blank line) with today's behavior, then edit only that place. Plans 24-26, 24-27, 24-29 and 24-41 name such extractions up front.
+   Where a plan's action text puts a spec row or an `R9_ASSERTIONS` entry inside its behavior commit, rule (a) wins: move it into a refactor/chore commit just before.
 4. **The fix** is one `behavior(24-NN):` commit per finding (one commit may fix several findings only when one change fixes them all; it then carries one `Fixes:` trailer per finding). In the SAME commit:
    - convert the finding's `knownBug` calls to `fixedBug(ctx, '<ID>', { claim, correct, actual })` (`test/realpath/harness/fixedBug.ts`, plan 24-03). `correct` stays byte-for-byte or becomes STRICTER, never looser (AC-68). Every later assertion in that test that pinned the buggy shape is replaced by its correct-behavior counterpart, and the commit body lists each old→new mapping. Nothing is deleted without a counterpart.
    - add the marker line `// closes-finding: <ID>` next to the converted assertion.
@@ -50,7 +56,7 @@ Order inside a task. Do not reorder.
 6. **Gates after the commit** (all must exit 0):
    - the finding's own test file (quick command, section 9);
    - the AC-06 flip gate `scripts/check-knownbug-flips.ts --head`: any `knownBug` that now reads "looks fixed" must belong to a finding the HEAD commit's `Fixes:` trailers name. An unnamed flip means this fix also fixed another finding: amend nothing; make a follow-up `behavior:` commit that names it, converts its test and records it, if (and only if) it is in the population or sits on the same card; otherwise stop and report under section 5;
-   - `scripts/revert-proof.ts <ID> --check`, and `--check` for every finding this wave already fixed (a later commit must never make an earlier fix unrevertible, AC-11);
+   - `scripts/revert-proof.ts <ID> --check`, and `scripts/revert-proof.ts --check-wave <W>` for every finding this wave already fixed (a later commit must never make an earlier fix unrevertible, AC-11). If a `--check` fails after your commit, undo your commit locally (`git reset --soft HEAD~1`; it is unpushed), land the separating `refactor(24-NN):` commit of step 3 (c) and re-run `--check-wave` on it, then re-apply your change on top and check again; never resolve a revert conflict by editing the earlier fix;
    - `npm run check:census` after any change near a signing call.
 7. **At the end of the plan**, run the full proof once for each finding the plan fixed: `scripts/revert-proof.ts <ID>` (RED twice on the labelled assertion, GREEN twice, tree restored). The independent re-run that counts for AC-15 is done by the wave gate, not by the author.
 
@@ -60,7 +66,8 @@ A finding closed WITHOUT a fix commit (NOT-A-BUG, `duplicate_of`, escalation) is
 
 - The 14 group-C candidates are triaged in plans 24-07..24-10, before any fix commit touches them (AC-16). Each ends `confirmed` (a `knownBug` RED test), `NOT-A-BUG` (written evidence; all 14 are S2/S3, so no operator ruling is needed, AC-72 binds only S0/S1), `duplicate_of` an entry that closes with it (AC-18), or `unreproduced`.
 - An `unreproduced` candidate gets NO fix commit, stays open, and is listed for the operator review in plan 24-58 (AC-17). It never defaults to NOT-A-BUG.
-- A plan that lists a candidate as "fix if confirmed" skips that task when the candidate is NOT-A-BUG, duplicate or unreproduced, and says so in its SUMMARY.
+- A plan that lists a candidate as "fix if confirmed" skips that task's FIX COMMIT when the candidate is NOT-A-BUG, duplicate or unreproduced, and says so in its SUMMARY; the task's verify (which carries the end-of-plan full proofs of the plan's other fixed findings and the census) still runs.
+- `unreproduced` is for the 14 group-C candidates only. A ruled population finding (groups A, B, D-H) ends fixed with proof; when the harness cannot model the exact trigger, model what the bot observes at the RPC surface (for example a receipt read that returns a different block hash, or a log served only by a rescan range) or extend the harness in its own `test(24-NN):` commit with a self-test.
 - No S0/S1 entry closes NOT-A-BUG without a recorded operator ruling (AC-72).
 
 ## 5. What goes back to the operator (and what never does)
@@ -71,8 +78,8 @@ Standing instruction (2026-11-11): executors grade, register and continue. **No 
 |---------|------|-------|
 | A new S0/S1 found mid-phase | D-STOP-THE-LINE, AC-08: register it, then notify at once; it is owned by a decimal phase 24.x unless the operator rules otherwise. Do not fix it in flight. A new S2–S4 is registered with your grade; it joins the population only if it sits on a Phase 24 card, else its owner is Phase 29. | any task |
 | An executor finds real alternatives on a fix recorded "one obvious fix" (D-52 list) | AC-47: that fix pauses for an operator ruling; the executor does not pick | the fix task |
-| A fork result contradicts a D-49 premise, or D-55 finds no usable V3 rug | D-49 / AC-54 / D-55: notice before the dependent fix lands | 24-13 |
-| R9 finds a `trades` row with no `dex_name` | D-37: notice before the D-37 fix | 24-49 |
+| A fork result contradicts a D-49 premise, or D-55 finds no usable V3 rug | D-49 / AC-54 / D-55: notice before the dependent fix lands | 24-12, 24-13 |
+| R9 finds a `trades` row with no `dex_name` | D-37: notice before the D-37 fix | 24-49 (Task 2 runs R9, Task 3 asks) |
 | A candidate stays `unreproduced` | AC-17: operator review | 24-58 |
 | A key in the real `.env` fails the new rules | R10 / AC-60 | 24-59 |
 
@@ -80,14 +87,16 @@ Standing instruction (2026-11-11): executors grade, register and continue. **No 
 
 - Every numeric risk, config, dashboard, exit and anti-rug key is read through ONE parser, `readEnvNumber(key)` in `src/utils/envNumber.ts` (plan 24-05), from ONE spec table `ENV_NUMBER_SPECS` (key → default, min, max, integer, allowZero, one-line description). `undefined` and `''` (and whitespace) mean the documented default (D-19). Anything else must match the whole string as a decimal number (integer-only where `integer`), so `abc`, `ten`, `10abc`, `NaN`, `Infinity`, `60s` fail; out-of-range fails; the error names the key, the value and the allowed range; boot refuses (AC-31).
 - A consumer moves to the parser in the `behavior:` commit of the finding it fixes. Defaults do not change (D-20).
+- A new spec row (and its `.env.example` / `test/.env.test` lines) lands in a `refactor(24-NN):` commit before the behavior commit that first reads it (section 3, rule (a)): a row nobody reads changes no behavior and no recording (the env snapshot lists only variables read by the config, chain-registry and risk-gate modules), and the next plan's row can then never sit on the line after a reverted fix. Only if the envMatrix run shows that the row itself changes a recording does it move into the behavior commit, and then `--check-wave` must pass.
 - Every new or changed key goes into `.env.example` AND `test/.env.test` in the same commit (`test/unit/rails/envExampleSync.test.ts` requires identical key sets), with the default value and a one-line description on the line(s) directly above it (AC-62, enforced by the test plan 24-05 adds). A key the bot requires with no default (`TELEGRAM_ALLOW_MODE`) is documented as REQUIRED with its allowed values.
 - A parsing change re-records the env snapshot (`test/realpath/recordings/env/*.json`) in the same `behavior:` commit: `npm run recordings:update -- test/realpath/env/envMatrix.test.ts`.
 - No env flag or runtime switch may restore old behavior (AC-69, D-ROLLBACK). Test seams are function parameters or harness hooks that no env var, CLI flag or config file can reach.
 
 ## 7. Schema steps and R9 (D-08, D-12, D-21, D-23, D-29/D-30, D-36, D-43, D-45)
 
-- Plan 24-20 converts `migrateSchema` (`src/utils/dbSchema.ts`) into an ordered step list (each step: `version`, `up(db)`, its own transaction, sets `user_version` to its own number), `CURRENT_SCHEMA_VERSION` derived from the last step. The conversion keeps the final unconditional `user_version` write so it is behavior-neutral (AUD-DB-006's `knownBug` must still reproduce until plan 24-43).
-- Each later stored-data change is its OWN step (own version number, assigned in landing order; do not hard-code numbers in advance), so each finding's fix stays separately revertible. Expected order: owner (24-20, only if AUD-DB-015 is confirmed) → status lifecycle (24-26) → wei units (24-27) → buy intents (24-29) → exit_state rebuild (24-47) → tier storage (24-50, only if needed) → breaker state and dry-run evidence (24-56).
+- Plan 24-62 converts `migrateSchema` (`src/utils/dbSchema.ts`) into an ordered step list (each step: `version`, `up(db)`, its own transaction, sets `user_version` to its own number), `CURRENT_SCHEMA_VERSION` derived from the last step. The conversion keeps the final unconditional `user_version` write so it is behavior-neutral (AUD-DB-006's `knownBug` must still reproduce until plan 24-43). After the v7 entry the list holds ten numbered slot comment lines, `// schema step slot 1` .. `// schema step slot 10`.
+- Each later stored-data change is its OWN step (own version number, assigned in landing order; do not hard-code numbers in advance), so each finding's fix stays separately revertible. The k-th Phase 24 step inserts its whole entry (version and inline `up` body) on the lines directly after `// schema step slot k`, so an unchanged slot line always separates two steps (section 3, rule (b)). Expected order: owner (24-62, only if AUD-DB-015 is confirmed) → status lifecycle (24-26) → wei units and buy gas (24-27) → buy intents (24-29) → exit_state rebuild (24-47) → tier storage (24-50, only if needed) → breaker state (24-56) → dry-run evidence (24-64).
+- A step's golden fixture goes in the step's own commit (test/ is never reverted); its `R9_ASSERTIONS` entry goes in a separate `chore(24-NN):` commit right after it (section 3, rule (a)); then R9 runs.
 - Each step adds a golden fixture `test/realpath/migrations/fixtures/schema-v<N>.json` in its `behavior:` commit and is proven by R9 in the same plan: `scripts/check-real-db-migration.ts --expect-version <N>` (plan 24-06) under `scripts/verify-prod-untouched.ts`, extended with that version's assertions in `R9_ASSERTIONS`. R9 proves: backup hash manifest re-verified; copy (with its WAL) built outside `data/`; migrated; same row count per table; the expected risk-query values for existing rows; kill-switch state unchanged; second migration changes nothing; a build at version N−1 refuses the migrated copy (`DB_REFUSED_NEWER_SCHEMA`); copy deleted on every exit path; live `data/` byte-identical (AC-56..AC-59).
 - Every schema step is one-way (CONTEXT rates D-08, D-12, D-21, D-23, D-43, D-45 one-way; already settled by the operator, so no new checkpoint).
 - The live database stays at schema 7 for the whole phase (AC-74). After plan 24-43 the bot refuses to start on an older schema and names `npm run db:upgrade` (D-54); the operator does not run it in Phase 24.
@@ -118,7 +127,8 @@ Every line starts with `export PATH="/c/Users/jackc/AppData/Local/nvm/v22.16.0:$
 | Unit tests | `node node_modules/vitest/vitest.mjs run --project unit <files>` |
 | Re-record | `node node_modules/ts-node/dist/bin.js scripts/update-recordings.ts <vitest filters>` |
 | R9 | `node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts -- node node_modules/ts-node/dist/bin.js scripts/check-real-db-migration.ts --expect-version <N>` |
-| Wave gate | `bash .planning/phases/24-capital-safety-fixes/gate/wave-gate.sh <W> <outdir>` |
+| Revert check, whole wave | `node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts --check-wave <A|B|C|D>` |
+| Wave gate | `bash .planning/phases/24-capital-safety-fixes/gate/wave-gate.sh <W> <outdir>` (creates `<outdir>`) |
 
 ## 10. Wave gate procedure (plans 24-23, 24-44, 24-57, and the final check in 24-58)
 
@@ -134,13 +144,13 @@ Every line starts with `export PATH="/c/Users/jackc/AppData/Local/nvm/v22.16.0:$
 
 | Key | Default | Why | Plan |
 |-----|---------|-----|------|
-| `NONCE_LOCK_WAIT_MS` | 300000 | Longest legitimate routine hold ≈ 4 buy attempts × (3 target blocks × 12 s + 45 s confirm + 15 s RPC) ≈ 384 s worst, 240 s typical | 24-14 |
+| `NONCE_LOCK_WAIT_MS` | 450000 | Longest legitimate routine hold ≈ 4 buy attempts × (3 target blocks × 12 s + 45 s confirm + 15 s RPC) ≈ 384 s worst, 240 s typical; the bound sits above the worst legitimate hold (+≈ 1 min) so a routine waiter behind a legitimate buy escalation is never failed; a genuinely stuck holder is bounded by D-04's per-call timeouts | 24-14 |
 | `NONCE_LOCK_PRIORITY_WAIT_MS` | 150000 | Anti-rug waiter: one "can no longer land" window (≈ 51 s) behind a routine holder, or one private attempt + public fallback (≈ 120 s) behind another anti-rug sell | 24-14 |
 | `PUBLIC_TX_WAIT_MS` | 60000 | ≈ 5 ETH blocks before the D-05 same-nonce replacement | 24-40 |
 | replacement bump (code constant, not a key) | +12.5% on both `maxFeePerGas` and `maxPriorityFeePerGas` | geth refuses a replacement under +10% on both fields | 24-39, 24-40 |
 | `<PREFIX>_CONFIRM_DEPTH` | 3 (every chain) | today's public route waits `tx.wait(3)` | 24-16 |
-| `RPC_TIMEOUT_MS` | 15000 (existing key, now wired; its `.env.example` text "Promise.race frees a hung call" is corrected) | `.env.example:237` | 24-16 |
-| `EXIT_NULL_QUOTE_ALERT_COUNT` | 6 | 6 × 5 s poll = 30 s | 24-47 |
+| `RPC_TIMEOUT_MS` | 15000 (existing key, now wired; its "Promise.race frees a hung call" text is corrected in `.env.example` and in the `src/config.ts` key list) | `.env.example:237`, `src/config.ts:181` | 24-16 |
+| `EXIT_NULL_QUOTE_ALERT_COUNT` | 6 | 6 × 5 s poll = 30 s; one key for both streaks: the sell quote (D-28, no floor) and the price probe (D-29) | 24-45 (adds it), 24-47 |
 | `<PREFIX>_ANTIRUG_RETRY_BLOCKS` | ETH 25; other chains sized to 300 s at the template block time | several full escape attempts | 24-53 |
 | `eth_getLogs` chunk | existing `<PREFIX>_ANTIRUG_BACKFILL_CAP_BLOCKS` (ETH 10, others 500) | C11, no new key | 24-54 |
 | `<PREFIX>_FACTORY_RESCAN_BLOCKS` | ETH 3; others sized to ≈ 36 s | D-16 | 24-34 |
@@ -175,10 +185,11 @@ Group letters are the SPEC's. "test" names the file that holds the entry's `know
 | AUD-API-008 | A | S1 | — / D-52 | 24-17 | triage/AUD-API-008 |
 | AUD-TX-026 | E | S3 | OD-71 (new) / D-07 | 24-20 | new |
 | AUD-DB-025 (group H, new) | H | executor grades | OD-73 (new) / D-51 | 24-20 | new |
-| AUD-DB-015 | C | S2 | OD-59 / D-08 | 24-20 (if confirmed) | triage (24-10) |
+| AUD-DB-015 | C | S2 | OD-59 / D-08 | 24-62 (if confirmed) | triage (24-10) |
 | AUD-ANTIRUG-002 | A | S1 | OD-11 / D-38 | 24-21 | triage/AUD-ANTIRUG-002 |
-| AUD-ANTIRUG-001 | A | S1 | OD-11, OD-51 / D-38 | 24-21 | triage/AUD-ANTIRUG-001 |
-| AUD-BUY-008 | A | S1 | OD-11 / D-38 | 24-21 | triage/AUD-BUY-008 |
+| AUD-ANTIRUG-001 | A | S1 | OD-11, OD-51 / D-38 | 24-61 | triage/AUD-ANTIRUG-001 |
+| AUD-BUY-008 | A | S1 | OD-11 / D-38 | 24-61 | triage/AUD-BUY-008 |
+| AUD-ANTIRUG-008 | B (moved to Wave A) | S2 | OD-52 / D-44 | 24-63 (closes it; its reconnect-alert claim is fixed earlier by 24-61's owner commit, which carries a `Fixes:` trailer too) | new (24-61 writes it) |
 | AUD-ANTIRUG-025 | A | S1 | — / D-52, D-38 | 24-22 | triage/AUD-ANTIRUG-025 |
 | AUD-DB-001 | A | S1 | OD-25 / D-19, D-20 | 24-24 | triage/AUD-DB-001 |
 | AUD-API-003 | B | S3 | OD-25 / D-20 | 24-24 | new |
@@ -266,41 +277,55 @@ Group letters are the SPEC's. "test" names the file that holds the entry's `know
 | AUD-ANTIRUG-019 | C | S3 | OD-49 / D-42 | 24-55 (if confirmed) | triage (24-07) |
 | AUD-ANTIRUG-020 | C | S3 | OD-49 / D-42 | 24-55 (if confirmed) | triage (24-07) |
 | AUD-ANTIRUG-010 | B | S2 | OD-50 / D-43 | 24-56 | new |
-| AUD-ANTIRUG-008 | B | S2 | OD-52 / D-44 | 24-56 | new |
-| AUD-DASH-003 | B | S2 | OD-67 / D-45 | 24-56 | new |
+| AUD-DASH-003 | B | S2 | OD-67 / D-45 | 24-64 | new |
 | AUD-SCRIPTS-002 | A′ | S1 | OD-68 / ESC-SCRIPTS-01 (Phase 29) | 24-58 (verify the escalation; its `knownBug` stays, C9 test-row edit in 24-41) | triage/AUD-SCRIPTS-002 |
 
-Waves for the register check (`--through-wave`): 0 = none closed; A = 24-14..24-22; B = 24-24..24-43; C = 24-45..24-56; D = AUD-SCRIPTS-002. Counts: A 21, B 53 (incl. the two D-54 additions, AUD-BUY-020, and AUD-EXIT-010 which closes with the settle helper in 24-40), C 35, D 1 → 107 frozen + 3 additions = 110.
+Waves for the register check (`--through-wave`): 0 = none closed; A = 24-14..24-22 plus 24-61, 24-62, 24-63; B = 24-24..24-43; C = 24-45..24-56 plus 24-64; D = AUD-SCRIPTS-002. Counts: A 22 (incl. AUD-ANTIRUG-008, moved from C because its first fix commit is the WebSocket owner in 24-61 and every fix commit of a finding must sit in its own wave's gate tree for the R2 proof), B 53 (incl. the two D-54 additions, AUD-BUY-020, and AUD-EXIT-010 which closes with the settle helper in 24-40), C 34, D 1 → 107 frozen + 3 additions = 110.
 
 ## 13. Decision → plan map (every ruling is recorded in 24-01 before any fix commit, AC-45)
 
 | Ruling | Plans | | Ruling | Plans |
 |--------|-------|-|--------|-------|
 | D-01 | 24-17, 24-18 | | D-29 | 24-47 |
-| D-02 | 24-14, 24-19, 24-31 | | D-30 | 24-13, 24-47 |
+| D-02 | 24-14, 24-19, 24-31 | | D-30 | 24-60, 24-13, 24-45, 24-47 |
 | D-03 | 24-19, 24-53 | | D-31 | 24-46 |
 | D-04 | 24-16, 24-17, 24-40 | | D-32 | 24-45, 24-46 |
 | D-05 | 24-40 | | D-33 | 24-15, 24-48 |
-| D-06 | 24-14 | | D-34 | 24-08, 24-11..13, 24-45 |
+| D-06 | 24-14 | | D-34 | 24-08, 24-11, 24-60, 24-12, 24-13, 24-45 |
 | D-07 | 24-01, 24-20 | | D-35 | 24-49 |
-| D-08 | 24-10, 24-20 | | D-36 | 24-40, 24-49, 24-50 |
+| D-08 | 24-10, 24-62 | | D-36 | 24-40, 24-49, 24-50 |
 | D-09 | 24-33, 24-45 | | D-37 | 24-06, 24-49 |
-| D-10 | 24-32, 24-42 | | D-38 | 24-21, 24-22 |
+| D-10 | 24-32, 24-42 | | D-38 | 24-21, 24-61, 24-22 |
 | D-11 | 24-32 | | D-39 | 24-51 |
-| D-12 | 24-29, 24-30, 24-41 | | D-40 | 24-13, 24-53 |
+| D-12 | 24-29, 24-30, 24-31, 24-41 | | D-40 | 24-60, 24-13, 24-53 |
 | D-13 | 24-31 | | D-41 | 24-54 |
-| D-14 | 24-13, 24-34, 24-35, 24-36 | | D-42 | 24-13, 24-55 |
+| D-14 | 24-11, 24-13, 24-34, 24-35, 24-36 | | D-42 | 24-60, 24-13, 24-55 |
 | D-15 | 24-35 | | D-43 | 24-56 |
-| D-16 | 24-34, 24-39 | | D-44 | 24-56 |
-| D-17 | 24-37, 24-38, 24-46, 24-52 | | D-45 | 24-56 |
+| D-16 | 24-34, 24-39 | | D-44 | 24-61, 24-63 |
+| D-17 | 24-37, 24-38, 24-46, 24-52 | | D-45 | 24-64 |
 | D-18 | 24-01, 24-37 | | D-46 | 24-51 |
 | D-19 | 24-05, 24-24, 24-25 | | D-47 | 24-52 |
 | D-20 | 24-05, 24-24 | | D-48 | 24-52 |
-| D-21 | 24-27, 24-28 | | D-49 | 24-11, 24-13 |
+| D-21 | 24-26, 24-27, 24-28 | | D-49 | 24-11, 24-60, 24-13 |
 | D-22 | 24-25 | | D-50 | 24-42 |
 | D-23 | 24-26 | | D-51 | 24-01, 24-20 |
-| D-24 | 24-41, 24-44 | | D-52 | 24-15..24-17, 24-22, 24-33, 24-36, 24-39, 24-40, 24-54 |
+| D-24 | 24-41, 24-44 | | D-52 | 24-15..24-17, 24-22, 24-33, 24-36, 24-39, 24-40, 24-54, 24-60 (UFV-08) |
 | D-25 | 24-41 | | D-53 | 24-01 |
 | D-26 | 24-41 | | D-54 | 24-01, 24-43, 24-59 |
-| D-27 | 24-33 | | D-55 | 24-11, 24-12 |
-| D-28 | 24-13, 24-45 | | | |
+| D-27 | 24-33 | | D-55 | 24-11, 24-60, 24-12 |
+| D-28 | 24-60, 24-13, 24-45, 24-47 | | | |
+
+## 14. Plan size and context (recorded at the plan-check revision, 2026-11-13)
+
+The plan estimates are raw guesses (`estimate-calibration`: factor 1, 0 samples, confidence low) and most sit above the 100k smart-zone budget the checker uses. Executors run with a 1,000,000-token context window (`.planning/config.json` `context_window`), so the largest plan (about 160k) uses about 16% of it; no plan risks running out of context mid-plan. The operator prefers few large waves with risk isolated at plan and commit level, and dislikes ceremony, so plans were split only where a checker named a concrete overload or where a blocker fix added a whole duty:
+
+| Plan | Decision | Why |
+|------|----------|-----|
+| 24-11 | split → 24-11 (helpers, redactor, extractor, UFV-07, capture script) + 24-60 (six fork checks) | 12 files and three separate concerns |
+| 24-20 | split → 24-20 (process lock, DB probe) + 24-62 (migration step list with slots, DB owner) | three subsystems; the lock fix also gained the integration-test move |
+| 24-21 | split → 24-21 (owner's creator, AUD-ANTIRUG-002, chunk helper) + 24-61 (single reconnect loop with every old duty kept, AUD-ANTIRUG-001, AUD-BUY-008, AUD-ANTIRUG-008's reconnect claim) | the blocker fix adds the alert, broadcast, heartbeat and backfill duties and three re-targeted test files |
+| 24-56 | split by finding → 24-56 (AUD-ANTIRUG-010), 24-63 (AUD-ANTIRUG-008, moved to Wave A), 24-64 (AUD-DASH-003 with the outcome writer and panel) | 22 files, three findings, two schema steps |
+| 24-16 | kept whole (about 150k, 20 entries of which 10 are finding JSONs and tests) | one subsystem (the signing path's waits), five small findings fixed in order on one helper set |
+| 24-38 | kept whole (about 150k, 21 entries) | one fee model; its three findings change the same leg-aware strategy code, so splitting would add plans without separating risk |
+| 24-41 | kept whole (about 160k, 17 entries) | the S0 and its two siblings share one startup flow; splitting would put three commits on one function across plans; Pitfall 1 is handled inside the plan by the refactor-first functions |
+| all others | kept whole | 70k-150k each on a 1M-token window; each is one subsystem with 2-3 tasks |

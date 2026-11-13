@@ -766,26 +766,28 @@ R9 mechanics: `scripts/backup-state.ts --verify <dated folder>` first; copy `bot
 | A8 | Anti-rug retry bound 25 blocks, null-quote alert after 6, rescan 3 blocks | Bounds | Alert noise or slower detection; adjustable |
 | A9 | `C:\ProgramData` exists on the operator machine at that drive letter | Pattern 7 | Verified on this machine only; a different system drive would need a different constant |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **R10 preflight migrates the live database (C3, Pitfall 5).**
+All five questions are settled (2026-11-13): Q1 and Q2 by operator rulings recorded in `24-CONTEXT.md` §"Rulings after research", Q3 as an informational fact in the same section, Q4 and Q5 by plans. Each is marked in place below.
+
+1. **R10 preflight migrates the live database (C3, Pitfall 5).** — **RESOLVED by D-54** (24-CONTEXT §Rulings after research: make preflight not write). Implemented by 24-01 (finding AUD-DB-026 and card OD-74 recorded), 24-43 (read-only preflight that reports a pending upgrade, and the backed-up `npm run db:upgrade`), and 24-59 (the R10 operator run on the read-only preflight, after a fresh verified backup and with the baseline manifest compare).
    - What we know: `src/preflight.ts:49` imports `./utils/db`, which runs `migrateSchema` at import on `data/bot.db`.
    - What's unclear: whether the operator accepts that the R10 step applies all Phase 24 migrations (one-way, and the `main` build then refuses the DB), or wants preflight made read-only (a behavior change with its own finding and ruling).
    - Recommendation: re-surface to the operator before Wave D as a plain notice. Safest path: register it as a finding, rule it, and at minimum take a fresh SAFE-01 backup immediately before R10 and run R9 on that backup.
 
-2. **V3 rug fixture for the OD-14 replay (C6).**
+2. **V3 rug fixture for the OD-14 replay (C6).** — **RESOLVED by D-55** (24-CONTEXT §Rulings after research: capture a V3 rug first). Implemented by 24-11 (read-only capture script), 24-12 (the operator's capture run, or the operator's acknowledged gap recorded verbatim), 24-60 (the OD-14 replay's V3 case, which fails by name unless a fixture or an acknowledgement exists) and 24-13 (the D-49 premise check).
    - What we know: only the V2 HORSE rug fixture is populated.
-   - Recommendation: run the replay on V2 and the LADYS position; report V3 coverage as a gap to the operator under D-49 (capturing a V3 rug needs a real removal transaction found on an archive node).
+   - Recommendation: run the replay on V2 and the LADYS position; report V3 coverage as a gap to the operator under D-49 (capturing a V3 rug needs a real removal transaction found on an archive node). (Superseded by D-55: a V3 rug is captured first.)
 
-3. **Existing open positions under D-30.**
+3. **Existing open positions under D-30.** — **RESOLVED (informational, no ruling needed)**: 24-CONTEXT §Rulings after research records that a file copy of the live database on 2026-11-13 holds 2 trades, both `sold`, and 0 `exit_state` rows. 24-06's R9 report counts open positions (`open_positions`) on every real-DB-copy run, and 24-47 re-baselines any open position found at fix time as an unbaselined monitor (D-29) with an alert that its stop-loss history resets.
    - What we know: old baselines were computed with a probe that is not stored (AUD-EXIT-015); D-30 changes the probe definition.
    - Recommendation: the R9 check reports whether the real DB holds open positions; if any, re-baseline them as unbaselined monitors (D-29) with an alert, and tell the operator their stop-loss history resets.
 
-4. **AC-49 scope for AUD-SCRIPTS-002.**
+4. **AC-49 scope for AUD-SCRIPTS-002.** — **RESOLVED by plan 24-02**: rule 3 of `check.ts --stage phase24` treats an entry closed by an escalation to a later phase (AUD-SCRIPTS-002, ESC-SCRIPTS-01) as covered by a recorded operator escalation, and rule 9 (the AC-49 scan) exempts such escalated IDs from "no knownBug names an in-scope ID"; both rules have pass and fail self-test cases.
    - What we know: it is in the population (A′) but closed by an escalation to Phase 29, and its `knownBug` must stay.
    - Recommendation: the Phase 24 register check treats escalated entries as out of scope for the "no knownBug names an in-scope ID" rule; state this in the check's self-test.
 
-5. **Where the R2 re-run runs (worktree vs in-place).**
+5. **Where the R2 re-run runs (worktree vs in-place).** — **RESOLVED by plans 24-04 and 24-14**: 24-04 Task 2 proves the worktree mode (`--smoke`) on a real test of this repository, and 24-14 Task 1 runs the full `revert-proof.ts AUD-TX-001 --worktree` proof on the first real fixed finding before any wave gate relies on the mode; if the worktree run fails where the in-place run passes, the gates use the in-place mode in a fresh clone (documented in 24-04). The revert itself is a three-way merge (`git apply -R --3way`), measured on this machine's git 2.56 (24-04 context).
    - Recommendation: prove the worktree approach in W0-2 with one real finding before relying on it.
 
 ## Environment Availability
