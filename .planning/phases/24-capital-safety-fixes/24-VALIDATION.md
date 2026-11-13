@@ -44,35 +44,38 @@ Node 22.16.0 is always run by absolute path. Never `nvm use`. Never boot `src/ma
 
 ## Per-Task Verification Map
 
-Requirement-level map from research. The planner replaces each row with task IDs (`24-NN-MM`) and threat refs.
+Requirement-level map, filled by the planner with the plans that implement and prove each row (task-level commands are in each plan's `<verify>`; per-finding plan assignments are in `24-FIX-PROTOCOL.md` section 12). Threat refs are `T-24-<plan><n>` in each plan.
 
-| Requirement | Behavior | Test Type | Automated Command / File | File Exists | Status |
-|-------------|----------|-----------|--------------------------|-------------|--------|
-| CAP-01 | Landed buy held and armed after a post-submit error (V2, V3, deliberate) | realpath | `test/realpath/triage/AUD-BUY-002.test.ts`, `AUD-BUY-001.test.ts` (converted) | ✅ RED today | ⬜ pending |
-| CAP-02 | No `amountOutMin = 0` reaches the broadcaster | realpath | `triage/AUD-BUY-003.test.ts` + new deliberate-leg case | ✅ / ❌ new case | ⬜ pending |
-| CAP-03 | Private sells carry the OD-14 floor | realpath + fork | `triage/AUD-EXIT-001.test.ts`; OD-14 replay (V2 HORSE, V3 rug per D-55, LADYS) | ✅ / ❌ replay | ⬜ pending |
-| CAP-04 | One `chain:token` → one submission; k+1 events at cap k → k buys | realpath | `triage/AUD-BUY-004.test.ts`, `AUD-BUY-010.test.ts` + AC-29 address-case and two-chain cases | ✅ / ❌ new | ⬜ pending |
-| CAP-05 | Crash classes fixed at source; global handler alerts and shuts down once | realpath (railed children) | `triage/AUD-ANTIRUG-002`, `AUD-API-008`, `AUD-TX-009`, `AUD-BUY-005` + global-handler and AC-20 tests | ✅ / ❌ new | ⬜ pending |
-| CAP-06 | Invalid numeric env fails boot through one parser | unit + realpath env matrix | `triage/AUD-DB-001.test.ts`, `test/realpath/env/envMatrix.test.ts`, parser unit tests | ✅ / ❌ new | ⬜ pending |
-| CAP-07 | Monitor arms without an initial price; retries and alerts | realpath | `triage/AUD-EXIT-002.test.ts` | ✅ | ⬜ pending |
-| CAP-08 | Decimals 0/6/9/18 correct; entry price 0 rejected | realpath + fork (UFV-09) | `triage/AUD-EXIT-003.test.ts`, `AUD-EXIT-015.test.ts` | ✅ | ⬜ pending |
-| CAP-09 | Empty allowlist denies; explicit mode behaves as ruled | realpath | `triage/AUD-BUY-006.test.ts` | ✅ | ⬜ pending |
-| CAP-10 | Nested acquire throws; bounded wait alerts and removes the waiter | realpath | `triage/AUD-TX-001.test.ts`, `AUD-TX-003.test.ts` + AC-22/AC-23 cases | ✅ / ❌ new | ⬜ pending |
-| CAP-11 | Anti-rug sell signed before the next buy attempt; arrival order kept | realpath | `triage/AUD-TX-003.test.ts`, `AUD-EXIT-014.test.ts` + AC-24 two-sell case | ✅ / ❌ new | ⬜ pending |
-| CAP-12 | Dashboard Stop/Start keeps anti-rug armed | realpath (real boot) | `triage/AUD-API-002.test.ts` | ✅ | ⬜ pending |
-| CAP-13 | N reconnects → one provider, baseline listener counts, a rug log during a disconnect acted on once | realpath | `triage/AUD-ANTIRUG-001`, `-002`, `-025`, `AUD-BUY-008` + AC-42/AC-43 cases | ✅ / ❌ new | ⬜ pending |
-| CAP-14 | Kill at four points → one tracked position or none | realpath (railed children) | `triage/AUD-DB-004.test.ts` + kill-point test | ✅ / ❌ new | ⬜ pending |
-| CAP-15 | Approvals private, fee-capped, under the lock | realpath | `triage/AUD-EXIT-004.test.ts` + approve-at-buy case | ✅ / ❌ new | ⬜ pending |
-| CAP-16 | Deleted functions and imports absent | realpath (static) | `triage/AUD-BUY-007.test.ts`; `npm run check:census` | ✅ | ⬜ pending |
-| CAP-17 | Register: zero confirmed S0/S1 outside fixed/verified/escalated | tool | `.planning/audit/tools/check.ts --stage phase24` (new) | ❌ W0 | ⬜ pending |
-| CAP-18 | Second process refused under a different user/HOME/USERPROFILE/cwd; force-kill recovery | integration (railed children) | `test/integration/processLock.test.ts` + AC-25 env cases | ✅ / ❌ new | ⬜ pending |
-| R2 | RED→GREEN twice per finding, with a labelled failure | tool | `scripts/revert-proof.ts <ID>` | ❌ W0 | ⬜ pending |
-| R8 | UFV-01..09 and the OD-14 replay at pinned blocks | fork | `npm run test:fork` (operator) | partial (files exist, never run) | ⬜ pending |
-| R9 | Real-DB-copy migration for every new schema version | tool | `scripts/check-real-db-migration.ts` under the wrapper | ❌ | ⬜ pending |
-| R11 | Signing-site census at every gate | tool | `npm run check:census` | ✅ | ⬜ pending |
-| R12 | No probe file in OS temp after return, throw or kill (D-51) | realpath (railed child) | new test | ❌ | ⬜ pending |
-| R13 | A sentinel key/token is never logged or sent, in any encoding (D-50) | realpath | new test | ❌ | ⬜ pending |
-| D-54 | Preflight never writes the live database (no pragma, `user_version` or migration write); it reports a pending upgrade | realpath / integration (railed child on a temp DB copy, byte-compared before and after) | new test | ❌ | ⬜ pending |
+| Requirement | Behavior | Test Type | Automated Command / File | Plans | Status |
+|-------------|----------|-----------|--------------------------|-------|--------|
+| CAP-01 | Landed buy held and armed after a post-submit error (V2, V3, deliberate) | realpath | `triage/AUD-BUY-002.test.ts`, `AUD-BUY-020.test.ts`, `AUD-BUY-001.test.ts` (converted) | 24-30, 24-41 | ⬜ pending |
+| CAP-02 | No `amountOutMin = 0` reaches the broadcaster | realpath + unit | `triage/AUD-BUY-003.test.ts` (incl. deliberate-leg claim), `test/unit/minOut.test.ts` | 24-33 | ⬜ pending |
+| CAP-03 | Private sells carry the OD-14 floor | realpath + fork | `triage/AUD-EXIT-001.test.ts`; `test/fork/phase24/od14-sell-floor-replay.fork.test.ts` (V2 HORSE, V3 rug per D-55, LADYS) | 24-11..24-13, 24-45 | ⬜ pending |
+| CAP-04 | One `chain:token` → one submission; k+1 events at cap k → k buys | realpath | `triage/AUD-BUY-004.test.ts`, `AUD-BUY-010.test.ts`, `test/realpath/buyClaim.test.ts` | 24-31 | ⬜ pending |
+| CAP-05 | Crash classes fixed at source; global handler alerts and shuts down once | realpath (railed children) + unit | `triage/AUD-TX-009`, `AUD-BUY-005`, `AUD-API-008`, `AUD-ANTIRUG-002`; `test/realpath/globalRejection.test.ts`; `test/unit/mainStartup.test.ts` | 24-17, 24-18, 24-21 | ⬜ pending |
+| CAP-06 | Invalid numeric env fails boot through one parser | unit + realpath env matrix | `test/unit/envNumber.test.ts`, `test/unit/envExampleSpecs.test.ts`, `triage/AUD-DB-001.test.ts`, `test/realpath/env/envMatrix.test.ts`, `test/realpath/preflightKeys.test.ts` | 24-05, 24-24, 24-25, 24-42 | ⬜ pending |
+| CAP-07 | Monitor arms without an initial price; retries and alerts | realpath | `triage/AUD-EXIT-002.test.ts`, `AUD-EXIT-005.test.ts` | 24-47, 24-48 | ⬜ pending |
+| CAP-08 | Decimals 0/6/9/18 correct; entry price 0 rejected | realpath + fork (UFV-09) | `triage/AUD-EXIT-003.test.ts`, `AUD-EXIT-015.test.ts`, `test/realpath/exitPricing.test.ts`; `test/fork/phase24/ufv09-price-probe.fork.test.ts` | 24-11, 24-13, 24-47 | ⬜ pending |
+| CAP-09 | Empty allowlist denies; explicit mode behaves as ruled | realpath | `triage/AUD-BUY-006.test.ts` | 24-32 | ⬜ pending |
+| CAP-10 | Nested acquire throws; bounded wait alerts and removes the waiter | realpath | `triage/AUD-TX-001.test.ts`, `test/realpath/nonceLock.test.ts` (AC-22/AC-23) | 24-14, 24-16, 24-40 | ⬜ pending |
+| CAP-11 | Anti-rug sell signed before the next buy attempt; arrival order kept | realpath | `triage/AUD-TX-003.test.ts`, `AUD-EXIT-014.test.ts`, `test/realpath/nonceLock.test.ts` (AC-24) | 24-19 | ⬜ pending |
+| CAP-12 | Dashboard Stop/Start keeps anti-rug armed | realpath (real boot) | `triage/AUD-API-002.test.ts`, `test/realpath/wsOwner.test.ts` (Stop/Start) | 24-51 | ⬜ pending |
+| CAP-13 | N reconnects → one provider, baseline listener counts, a rug log during a disconnect acted on once | realpath | `triage/AUD-ANTIRUG-001`, `-002`, `-025`, `AUD-BUY-008`; `test/realpath/wsOwner.test.ts` (AC-42, AC-43) | 24-21, 24-22, 24-51, 24-54 | ⬜ pending |
+| CAP-14 | Kill at four points → one tracked position or none | realpath (railed children) | `triage/AUD-DB-004.test.ts`, `test/realpath/buyIntentKillPoints.test.ts`, `test/realpath/buyShutdownDrain.test.ts` | 24-29, 24-30 | ⬜ pending |
+| CAP-15 | Approvals private, fee-capped, under the lock | realpath | `triage/AUD-EXIT-004.test.ts`, `AUD-BUY-029.test.ts`, `AUD-EXIT-024.test.ts` | 24-46 | ⬜ pending |
+| CAP-16 | Deleted functions and imports absent | realpath (static) + tool | `triage/AUD-BUY-007.test.ts`; `npm run check:census` (floor 22) | 24-36 | ⬜ pending |
+| CAP-17 | Register: zero confirmed S0/S1 outside fixed/verified/escalated | tool | `.planning/audit/tools/check.ts --stage phase24 [--through-wave W]` | 24-02, 24-03, gates 24-23/24-44/24-57, 24-58 | ⬜ pending |
+| CAP-18 | Second process refused under a different user/HOME/USERPROFILE/cwd; force-kill recovery | realpath (railed children) + integration | `triage/AUD-TX-026.test.ts`, `test/integration/processLock.test.ts` | 24-20 | ⬜ pending |
+| R2 | RED→GREEN twice per finding, with a labelled failure; independent re-run per wave | tool | `scripts/revert-proof.ts <ID> [--worktree]` | 24-04; gates 24-23, 24-44, 24-57 | ⬜ pending |
+| R3 | 14 candidates triaged before any fix | realpath | `triage/AUD-ANTIRUG-006/-019/-021`, `AUD-EXIT-006/-011/-018/-017/-020/-023`, `AUD-BUY-014`, `AUD-DB-015`, `AUD-TX-018/-020` | 24-07..24-10 | ⬜ pending |
+| R8 | UFV-01..09 and the OD-14 replay at pinned blocks | fork | `test/fork/phase24/*.fork.test.ts` + rails files (operator run) | 24-11..24-13 | ⬜ pending |
+| R9 | Real-DB-copy migration for every new schema version | tool | `scripts/check-real-db-migration.ts --expect-version N` under the wrapper | 24-06, each schema plan, 24-58 | ⬜ pending |
+| R10 | Operator preflight on the real `.env` | manual + tool | operator one-liner under `verify-prod-untouched` | 24-42, 24-43, 24-59 | ⬜ pending |
+| R11 | Signing-site census at every gate | tool | `npm run check:census` | gates; 24-36 | ⬜ pending |
+| R12 | No probe file in OS temp after return, throw or kill (D-51) | realpath (railed child) | `triage/AUD-DB-025.test.ts` | 24-20 | ⬜ pending |
+| R13 | A sentinel key/token is never logged or sent, in any encoding (D-50) | realpath | `test/realpath/secretRedaction.test.ts`, `triage/AUD-DB-009.test.ts`, `AUD-DB-010.test.ts` | 24-42 | ⬜ pending |
+| D-54 | Preflight never writes the live database (no pragma, `user_version` or migration write); it reports a pending upgrade | realpath (railed child on a temp WAL DB, byte-compared) + integration | `triage/AUD-DB-026.test.ts`, `AUD-DB-006.test.ts`, `test/integration/dbUpgrade.test.ts` | 24-43 | ⬜ pending |
+| AC-06 | Unnamed knownBug flip fails the gate | tool | `scripts/check-knownbug-flips.ts --head` after every fix commit | 24-03; every fix plan | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -98,7 +101,7 @@ Requirement-level map from research. The planner replaces each row with task IDs
 | Fork run: UFV-01..09 and the OD-14 replay | R8, CAP-03, CAP-08, D-49 | Needs the operator's archive RPC URL, which holds an API key; the URL stays in the operator's shell | Operator sets `ETH_FORK_RPC_URL` in their own shell and runs the single-line fork command under `verify-prod-untouched`; the output is committed |
 | Any archive-node lookup for the V3 rug fixture | D-55 | Same API key | Operator runs the single-line capture command the plan provides |
 | Closing `npm run preflight` on the real `.env` | R10, D-54 | Real `.env` and live database; read-only after D-54 | Operator takes a fresh backup, runs the single-line preflight, and confirms it reports without writing (DB files byte-identical before and after) |
-| Deliberate-buy typed confirmation in a real terminal | D-24, D-26 | Needs an interactive TTY | Covered by an automated non-TTY refusal test; the TTY prompt is checked by the operator only when a deliberate buy is actually run |
+| Deliberate-buy typed confirmation in a real terminal | D-24, D-26 | The operator's own terminal | Covered by automated tests through the launcher (24-41): a wrong phrase or end of input refuses; `BUY <amount> <chain> <token>` confirms; `OVERRIDE <guard>` applies to one buy only. Planner choice: the prompt reads stdin without requiring a TTY, so the real-path test can drive it; the exact phrase naming the token and amount makes an accidental confirmation impossible |
 
 ---
 
