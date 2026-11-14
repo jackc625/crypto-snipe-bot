@@ -386,3 +386,49 @@ export async function v2QuoteSell(provider: ethers.JsonRpcProvider, token: strin
         return null;
     }
 }
+
+/** eth_getLogs through the local fork over [from, to] in chunks; a refused range shrinks the chunk down to 10 blocks. */
+export async function getLogsChunked(provider: ethers.JsonRpcProvider, filter: { address?: string; topics?: (string | null)[] }, from: number, to: number, chunk = 2000): Promise<ethers.Log[]> {
+    const out: ethers.Log[] = [];
+    let size = chunk;
+    let start = from;
+    while (start <= to) {
+        const end = Math.min(to, start + size - 1);
+        try {
+            out.push(...(await provider.getLogs({ ...filter, fromBlock: start, toBlock: end })));
+            start = end + 1;
+        } catch (err) {
+            if (size > 10) {
+                size = Math.max(10, Math.floor(size / 4));
+                continue;
+            }
+            throw new Error(`eth_getLogs ${start}..${end} failed through the local fork: ${safeReason(err)}`);
+        }
+    }
+    return out;
+}
+
+/** QuoterV2 quoteExactInputSingle (amountOut only), or null if it reverts. */
+export async function v3QuoteExactIn(provider: ethers.JsonRpcProvider, tokenIn: string, tokenOut: string, fee: number, amountIn: bigint): Promise<bigint | null> {
+    const q = new ethers.Contract(V3_QUOTER_V2, V3_QUOTER_V2_RW_ABI, provider);
+    try {
+        const r = (await q.getFunction('quoteExactInputSingle').staticCall({ tokenIn, tokenOut, amountIn, fee, sqrtPriceLimitX96: 0n })) as [bigint, bigint, bigint, bigint];
+        return r[0];
+    } catch {
+        return null;
+    }
+}
+
+/** sqrtPriceX96 → the price of `token` in WETH raw units (WETH wei per raw token unit), as a float. */
+export function v3TokenPriceInWeth(sqrtPriceX96: bigint, tokenIsToken0: boolean): number {
+    const s = Number(sqrtPriceX96) / 2 ** 96;
+    const p10 = s * s; // token1 per token0 (raw)
+    return tokenIsToken0 ? p10 : 1 / p10;
+}
+
+/** The sqrtPriceX96 at which `token`'s WETH price is `ratio` × today's (ratio < 1 is a drop). */
+export function v3TargetSqrtPrice(sqrtPriceX96: bigint, tokenIsToken0: boolean, ratio: number): bigint {
+    const scale = 1_000_000_000n;
+    const f = BigInt(Math.round(Math.sqrt(ratio) * 1e9));
+    return tokenIsToken0 ? (sqrtPriceX96 * f) / scale : (sqrtPriceX96 * scale) / f;
+}
