@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Phase 24 context gathered
-last_updated: "2026-11-14T15:41:50.450Z"
+stopped_at: Completed 24-01-PLAN.md
+last_updated: "2026-11-14T16:30:46.023Z"
 last_activity: 2026-11-14
 last_activity_desc: Phase 24 execution started
-state_head: 2139b680313c7e35a923aa9f0364c516e082380a
+state_head: 46ca7d49062d7172165aec6f35ff881cbe4c0c82
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 62
+  completed_plans: 63
   percent: 9
 ---
 
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 1 of 21
-Status: Executing Phase 24
+Plan: 2 of 21
+Status: Ready to execute
 Last activity: 2026-11-14 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
@@ -55,7 +55,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 
 - **Phase 23 paused 2026-11-12 after plan 23-30 (23 of 31 plans done, waves 1 to 10 complete; wave 10 gate green, check.ts --stage triage PASS):** resume with `/gsd-resume-work`, then `/gsd-execute-phase 23` at wave 11 (23-19). The handoff is `.planning/phases/23-test-safety-net-harness-triage-characterization/.continue-here.md`; the orchestrator helpers are in that phase folder under `orchestrator/`. Run full-suite gates in the FOREGROUND (the machine runs low on memory and background shells get stopped). (The old "merge Phase 22 first" blocker is resolved: PR #2 merged into `main` as 657d27b, and this branch forked from `main`.)
 - **Phase 24 owns the real fork run (UFV-01..UFV-09; 24-SPEC R8, moved from Phase 25 by plan 24-01 under AC-55):** deferred at the Phase 22 UAT on 2026-11-09 and first owned by Phase 25 (its success criterion 6 named UFV-01..UFV-05); Phase 24 pulls it forward, so Phase 25 criterion 6 now names no UFV ID and every UFV entry's owner is Phase 24. Until plan 24-04's operator run, the fork-project halves of the isolation rails are rehearsed only. Plan 23-16 added UFV-06..UFV-09 (the fork questions of AUD-ANTIRUG-003, AUD-BUY-015, AUD-BUY-033, AUD-EXIT-003; operator "5. fork questions: all go to Phase 25", changed in the Phase 24 SPEC interview, 24-SPEC.md R8 and its Interview Log). AUD-TESTQ-030..035 (UFV-01..05 and the Phase-22-changed fork files not yet run) are owned by Phase 24 and closed by 24-04 Task 11 from the operator's run.
-- **Phase 24 item (found by the 22 security audit after the seal):** the startup DB probe copies a WAL-mode database to the OS temp folder, and a crash or failed cleanup can leave that copy behind (trade data, no keys). Not in the sealed register; see 22-SECURITY.md.
+- **Phase 24 item (found by the 22 security audit after the seal):** the startup DB probe copies a WAL-mode database to the OS temp folder, and a crash or failed cleanup can leave that copy behind (trade data, no keys). Registered by plan 24-01 as AUD-DB-025 (S3, capital none; card OD-73, ruling D-51: the copy moves beside the database and leftovers are removed at every start); fixed by plan 24-06. See 22-SECURITY.md.
 - **ESC-PRE-04 (D-STOP-THE-LINE record, routed to Phase 24):** dashboard emergency-sell/force-sell skip still-held failed-exit positions (traced in 22-04/22-22; fix routed to Phase 24). Recorded at the 2026-11-06 replan; restored here after `state.begin-phase` overwrote Current Position.
 - **Pending decision for Phase 29 (HYG-03), card SCRIPTS-01 (ESC-SCRIPTS-01):** how signing scripts exclude the running bot. The operator answered "Acknowledge. Decide in phase 29" on 2026-11-07. The D-06 premise challenge (try-acquire-then-release leaves a check-then-act race) is open, not resolved, and the D-06 wording is unchanged. Phase 29 must rule on SCRIPTS-01 together with BUY-01 (Phase 24 outcome) before planning HYG-03. hold-lock is recommended.
 - **AUD-ANTIRUG-018 now S1 (23-01, ESC-ANTIRUG-03):** AUD-ANTIRUG-018 is now S1 (HTTP anti-rug poller: a restart does not clear an unchunked over-range poll, about 2 minutes of downtime on ETH triggers it, silent): Phase 24 capital fix (card OD-48), Wave 5 real-path test first. Exposure on the current setup answered at 23-16 (TRIAGE-REVIEW-01, operator "4. ANTIRUG-018: that command you sent me only output "eth ETH_WS_URL set""): eth only with ETH_WS_URL set, so from the code (detector.ts:590-603; no path sets ctx.wsProvider to null while a WS URL is set) the HTTP anti-rug poller never runs and AUD-ANTIRUG-018 is not reachable today; it becomes reachable as soon as a chain without a WS URL is enabled, so fix it (with AUD-BUY-036) before enabling one. Still S1; the WS-path outage findings AUD-ANTIRUG-005 and -002 do apply to this setup.
@@ -149,12 +149,13 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 23 P32 | 31min | 2 tasks | 9 files |
 | Phase 23 P33 | 37min | 2 tasks | 7 files |
 | Phase 23 P26 | 1h46m (wall-clock incl. operator wait; continuation 49min) | 3 tasks | 9 files |
+| Phase 24 P01 | 33min | 3 tasks | 81 files |
 
 ## Session
 
-**Last session:** 2026-11-13T16:34:30.254Z
-**Stopped at:** Phase 24 context gathered
-**Resume file:** .planning/phases/24-capital-safety-fixes/24-CONTEXT.md
+**Last session:** 2026-11-14T16:30:45.417Z
+**Stopped at:** Completed 24-01-PLAN.md
+**Resume file:** None
 
 ## Decisions
 
@@ -358,3 +359,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 23]: 23-26 SEAL-23.json seals .planning/audit/ at 912b915 (the ruling and render commit): previous_seal SEAL.json (byte-unchanged, no Phase 23 commit touches it), 104 paths changed under the folder since 1d1dd17, scan 7d0b7b3..912b915 0 non-public / 2 reviewed-inert / 959 public-address, final_check pass; any later change under .planning/audit/ other than SEAL-23.json and inputs/phase-scan-23.json invalidates it
 - [Phase 23]: 23-26 AUD-SECRET-008 (S3, capital none, registered under the operator's standing instruction, no stop): the default generic-api-key rule skips any value holding a stop word (feed, dead, added, faded, ceded measured), so a clean scan cannot see a generic credential with a common word in it; EVM private keys are unaffected (evm-private-key 1000 of 1000); seal-verify.ts fixture draws fixed here, fixture-check.ts (frozen) owed to Phase 29
 - [Phase 23]: Orchestrator, after 23-26 (2026-11-12): AUD-SECRET-008 surfaced to the operator because it weakens the evidence behind the Phase 22 full-history secret result (an RPC or API key holding a common word would have been invisible; EVM private keys are covered). Operator chose "Leave it to Phase 29" over a one-off full-history re-scan with the stop-word skip off: AUD-SECRET-008 stays registered, owner Phase 29, and until then the history-clean result carries this known blind spot.
+- [Phase 24]: 24-01: Phase 24 card rulings are recorded only by .planning/audit/tools/set-ruling.ts: the ruling text is the verbatim D-xx paragraph(s) of 24-CONTEXT.md extracted by lib.ts extractRulingParagraphs (CRLF normalised to LF), stored with its sha256, ruling_ids, option_ids and ruling_ref; check.ts re-extracts it on every run, requires ruling_ids to equal the card's entry in inputs/phase24-ruling-map.json (51 cards) and cross-checks each mapped paragraph's lead (PROTOCOL.md section 8). A fork re-ruling appends a one-line D-59+ bullet, updates the map entry first, then runs set-ruling.ts, in one commit.
+- [Phase 24]: 24-01: 51 cards decided (52 with OD-21). Added options (added_in phase-24-discussion): OD-26 buy-inside-main-bot (D-24, planned) and OD-57 redact-two-sites-now (D-50) instead of the planned redact-only, because redact-only promises logger-level redaction now, which D-50 keeps in Phase 29. No option added for D-57/D-58 (OD-17, OD-54, OD-65). Provisional D-49 notes on OD-14, OD-30, OD-36, OD-39, OD-47, OD-49. The AC-46 check found no ruling that permits an outcome R4-R6 forbid.
+- [Phase 24]: 24-01: registered AUD-DB-025 (S3, capital none: the startup DB probe copies a WAL database into the OS temp folder, group H, card OD-73, D-51, fixed by 24-06) and AUD-DB-026 (S2, STRAND: npm run preflight writes and would migrate the live database, card OD-74 with AUD-DB-006, D-54, fixed by 24-14) under the standing instruction; both found_phase 24 and owner 24, outside the Phase 23 triage population (no rc, S2/S3). A Phase 24 S0/S1 with found_phase 24 needs a Phase 24 decided card that lists it to pass --stage triage.
+- [Phase 24]: 24-01: OD-71 (AUD-TX-026, D-07), OD-72 (AUD-TX-027, D-18), OD-73 and OD-74 were numbered through the Phase 22 route (decisions/proposed TX-05, TX-06, DB-08, DB-09 and assign-cards.ts) so check.ts --stage consolidation stays green; sweep/contrib-PHASE24.json holds the new findings' src x C13 cells (AC-34). A later Phase 24 registration needs the same: a proposal for a new card and a sweep contribution for its classes.
+- [Phase 24]: 24-01: every UFV entry (UFV-01..09) and AUD-TESTQ-030..035 are owned by Phase 24 (24-SPEC R8, AC-55); 24-04 Task 11 closes the six AUD-TESTQ findings from the operator's fork run. check.ts accepts a triage fork_ref owned by Phase 24 or 25. ROADMAP Phase 25 criterion 6 names no UFV ID; OD-10 / LOG_LEVEL moved to Phase 29 (criterion 6, right after the OD-57 logger-level redaction; D-53); CLEAN-04 traceability reads Phase 25 (env-first loading); Phase 29 (LOG_LEVEL, D-53).
