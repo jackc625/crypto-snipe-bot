@@ -97,6 +97,10 @@ export async function prepareFork(provider: ethers.JsonRpcProvider, wallet: ethe
     await provider.send('evm_setIntervalMining', [0]);
     await provider.send('evm_setAutomine', [true]);
     await provider.send('hardhat_setBalance', [wallet.address, ethers.toQuantity(ethBalance)]);
+    // The next block follows the pinned block in time (not the wall clock), so a re-run at the same
+    // block sees the same block times to within the seconds the run itself takes (AC-53).
+    const latest = await provider.getBlock('latest');
+    if (latest) await provider.send('evm_setNextBlockTimestamp', [ethers.toQuantity(latest.timestamp + 1)]);
 }
 
 /** One short line of revert text, withheld if it holds a URL (fork results never carry one). */
@@ -134,10 +138,14 @@ export function floorFromQuote(quote: bigint, slippageBps: bigint): bigint {
     return (quote * (10000n - slippageBps)) / 10000n;
 }
 
-/** A deadline far ahead of the fork's block time. */
+/**
+ * A deadline an hour ahead of both the fork's latest block time and the wall clock: Hardhat may stamp
+ * a new block on a fork pinned at an old block with the current time, so a deadline from the old
+ * block's time alone would already have passed.
+ */
 export async function deadlineFrom(provider: ethers.JsonRpcProvider): Promise<bigint> {
     const block = await provider.getBlock('latest');
-    return BigInt((block?.timestamp ?? Math.floor(Date.now() / 1000)) + 3600);
+    return BigInt(Math.max(block?.timestamp ?? 0, Math.floor(Date.now() / 1000)) + 3600);
 }
 
 /** The FakeToken artifact compiled by the fork globalSetup (npx hardhat compile). */
@@ -205,4 +213,176 @@ export async function createThinV3Pool(
 /** Read a fixture under test/fork/fixtures (relative path). */
 export function fixtureFile(rel: string): string {
     return path.join(FIXTURES, ...rel.split('/'));
+}
+
+// ---------------------------------------------------------------------------
+// Replays and trades on the local fork (shared by the OD-14, UFV-06, UFV-09 and D-34 checks)
+// ---------------------------------------------------------------------------
+
+/** A historical transaction as the local fork returns it (the fork must be pinned at or after its block). */
+export interface RemoteTx {
+    hash: string;
+    from: string;
+    to: string;
+    data: string;
+    value: bigint;
+    gasLimit: bigint;
+    blockNumber: number;
+    blockTimestamp: number;
+    logs: { address: string; topics: string[]; data: string; index: number }[];
+}
+
+/**
+ * Read a mined mainnet transaction, its block timestamp and its receipt logs through the local node.
+ * Call it while the fork is pinned at (or after) the transaction's block; the node fetches it from
+ * the archive itself. Throws by name when the node does not have it.
+ */
+export async function readRemoteTx(provider: ethers.JsonRpcProvider, hash: string, label: string): Promise<RemoteTx> {
+    const tx = await provider.getTransaction(hash);
+    const receipt = await provider.getTransactionReceipt(hash);
+    if (!tx || !receipt || tx.blockNumber === null || !tx.to) throw new Error(`${label}: the local fork has no mined transaction ${hash} (pin at or after its block first)`);
+    const block = await provider.getBlock(tx.blockNumber);
+    if (!block) throw new Error(`${label}: the local fork has no block ${tx.blockNumber}`);
+    return {
+        hash,
+        from: ethers.getAddress(tx.from),
+        to: ethers.getAddress(tx.to),
+        data: tx.data,
+        value: tx.value,
+        gasLimit: tx.gasLimit,
+        blockNumber: tx.blockNumber,
+        blockTimestamp: block.timestamp,
+        logs: receipt.logs.map((l) => ({ address: ethers.getAddress(l.address), topics: [...l.topics], data: l.data, index: l.index })),
+    };
+}
+
+/** The timestamp of `blockNumber` on the local fork. */
+export async function blockTimestamp(provider: ethers.JsonRpcProvider, blockNumber: number): Promise<number> {
+    const b = await provider.getBlock(blockNumber);
+    if (!b) throw new Error(`no block ${blockNumber} on the local fork`);
+    return b.timestamp;
+}
+
+/** Fix the next block's timestamp, so a replay is deterministic and an old deadline still holds. */
+export async function setNextTimestamp(provider: ethers.JsonRpcProvider, ts: number): Promise<void> {
+    await provider.send('evm_setNextBlockTimestamp', [ethers.toQuantity(ts)]);
+}
+
+const V2_REMOVE_IFACE = new ethers.Interface([
+    'function removeLiquidity(address tokenA, address tokenB, uint256 liquidity, uint256 amountAMin, uint256 amountBMin, address to, uint256 deadline)',
+    'function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline)',
+    'function removeLiquidityETHSupportingFeeOnTransferTokens(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline)',
+    'function removeLiquidityWithPermit(address tokenA, address tokenB, uint256 liquidity, uint256 amountAMin, uint256 amountBMin, address to, uint256 deadline, bool approveMax, uint8 v, bytes32 r, bytes32 s)',
+    'function removeLiquidityETHWithPermit(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline, bool approveMax, uint8 v, bytes32 r, bytes32 s)',
+    'function removeLiquidityETHWithPermitSupportingFeeOnTransferTokens(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline, bool approveMax, uint8 v, bytes32 r, bytes32 s)',
+]);
+
+/** The same V2 router removal with its minimum amounts set to 0, or null if the calldata is not one. */
+export function zeroV2RemovalMins(data: string): string | null {
+    let parsed: ethers.TransactionDescription | null = null;
+    try {
+        parsed = V2_REMOVE_IFACE.parseTransaction({ data });
+    } catch {
+        return null;
+    }
+    if (!parsed) return null;
+    const p = parsed;
+    const args = p.fragment.inputs.map((input, i) => (/^amount.*Min$/.test(input.name) ? 0n : p.args[i]));
+    return V2_REMOVE_IFACE.encodeFunctionData(p.fragment, args);
+}
+
+/**
+ * Replay `tx` on the local fork from its impersonated sender with the same calldata, in a block with
+ * the original timestamp. With `zeroMinsFallback`, a V2 router removal that reverts (because the test
+ * traded the pool first) is re-sent once with its minimum amounts set to 0; the mode is reported.
+ */
+export async function replayTx(
+    provider: ethers.JsonRpcProvider,
+    tx: RemoteTx,
+    opts: { zeroMinsFallback?: boolean } = {},
+): Promise<{ receipt: ethers.TransactionReceipt; mode: 'exact' | 'mins-zeroed' }> {
+    const signer = await impersonate(provider, tx.from);
+    const attempt = async (data: string) => {
+        await setNextTimestamp(provider, tx.blockTimestamp);
+        return sendAndWait(() => signer.sendTransaction({ to: tx.to, data, value: tx.value, gasLimit: tx.gasLimit + 300_000n }));
+    };
+    try {
+        const exact = await attempt(tx.data);
+        if (!exact.reverted && exact.receipt) return { receipt: exact.receipt, mode: 'exact' };
+        const zeroed = opts.zeroMinsFallback ? zeroV2RemovalMins(tx.data) : null;
+        if (zeroed) {
+            const z = await attempt(zeroed);
+            if (!z.reverted && z.receipt) return { receipt: z.receipt, mode: 'mins-zeroed' };
+            throw new Error(`replay of ${tx.hash} reverted, exact (${exact.reason ?? 'status 0'}) and with zero minimums (${z.reason ?? 'status 0'})`);
+        }
+        throw new Error(`replay of ${tx.hash} reverted: ${exact.reason ?? 'status 0'}`);
+    } finally {
+        await stopImpersonating(provider, tx.from);
+    }
+}
+
+/** ETH received by `wallet` in `receipt`: the balance change plus the gas the wallet paid. */
+export async function ethReceived(provider: ethers.JsonRpcProvider, wallet: string, before: bigint, receipt: ethers.TransactionReceipt): Promise<bigint> {
+    const after = await provider.getBalance(wallet, receipt.blockNumber);
+    return after - before + receipt.gasUsed * receipt.gasPrice;
+}
+
+export async function evmSnapshot(provider: ethers.JsonRpcProvider): Promise<string> {
+    return (await provider.send('evm_snapshot', [])) as string;
+}
+
+export async function evmRevert(provider: ethers.JsonRpcProvider, id: string): Promise<void> {
+    const ok = (await provider.send('evm_revert', [id])) as boolean;
+    if (ok !== true) throw new Error(`evm_revert ${id} failed`);
+}
+
+/** Buy `token` with `ethIn` through the V2 router (fee-on-transfer-safe variant, no minimum). Returns the tokens received. */
+export async function v2Buy(wallet: ethers.Wallet, token: string, ethIn: bigint, label: string): Promise<bigint> {
+    const provider = wallet.provider as ethers.JsonRpcProvider;
+    const router = new ethers.Contract(V2_ROUTER, V2_ROUTER_RW_ABI, wallet);
+    const erc = new ethers.Contract(token, ERC20_RW_ABI, wallet);
+    const before = (await erc.getFunction('balanceOf')(wallet.address)) as bigint;
+    const deadline = await deadlineFrom(provider);
+    const r = await sendAndWait(
+        () => router.getFunction('swapExactETHForTokensSupportingFeeOnTransferTokens')(0n, [WETH, token], wallet.address, deadline, { value: ethIn, gasLimit: 1_500_000n }) as Promise<ethers.TransactionResponse>,
+    );
+    if (r.reverted) throw new Error(`${label}: the V2 buy reverted: ${r.reason ?? 'status 0'}`);
+    const got = ((await erc.getFunction('balanceOf')(wallet.address)) as bigint) - before;
+    if (got <= 0n) throw new Error(`${label}: the V2 buy delivered no tokens`);
+    return got;
+}
+
+/** Approve `spender` for the wallet's `token` (max). */
+export async function approveMax(wallet: ethers.Wallet, token: string, spender: string, label: string): Promise<void> {
+    const erc = new ethers.Contract(token, ERC20_RW_ABI, wallet);
+    const r = await sendAndWait(() => erc.getFunction('approve')(spender, ethers.MaxUint256) as Promise<ethers.TransactionResponse>);
+    if (r.reverted) throw new Error(`${label}: approve reverted: ${r.reason ?? 'status 0'}`);
+}
+
+/** A V2 sell of `amount` for ETH with `minOut`, plain or fee-on-transfer-safe; never throws on a revert. */
+export async function v2Sell(
+    wallet: ethers.Wallet,
+    token: string,
+    amount: bigint,
+    minOut: bigint,
+    variant: 'plain' | 'supporting',
+): Promise<{ reverted: boolean; reason: string | null; proceedsWei: bigint | null }> {
+    const provider = wallet.provider as ethers.JsonRpcProvider;
+    const router = new ethers.Contract(V2_ROUTER, V2_ROUTER_RW_ABI, wallet);
+    const fn = variant === 'plain' ? 'swapExactTokensForETH' : 'swapExactTokensForETHSupportingFeeOnTransferTokens';
+    const before = await provider.getBalance(wallet.address);
+    const deadline = await deadlineFrom(provider);
+    const r = await sendAndWait(() => router.getFunction(fn)(amount, minOut, [token, WETH], wallet.address, deadline, { gasLimit: 1_500_000n }) as Promise<ethers.TransactionResponse>);
+    return { reverted: r.reverted, reason: r.reason, proceedsWei: r.receipt && !r.reverted ? await ethReceived(provider, wallet.address, before, r.receipt) : null };
+}
+
+/** getAmountsOut(amount, [token, WETH]) on the V2 router, or null if it reverts. */
+export async function v2QuoteSell(provider: ethers.JsonRpcProvider, token: string, amount: bigint): Promise<bigint | null> {
+    const router = new ethers.Contract(V2_ROUTER, V2_ROUTER_RW_ABI, provider);
+    try {
+        const a = (await router.getFunction('getAmountsOut')(amount, [token, WETH])) as bigint[];
+        return a[1];
+    } catch {
+        return null;
+    }
 }
