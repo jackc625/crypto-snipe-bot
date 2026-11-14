@@ -28,6 +28,23 @@
 //   revert-proof.ts --validate <file> [--id <ID>]
 //       Re-judges a proof record's contents (validateProofRecord) against this repository:
 //       prints each failure (exit 1) or "PROOF VALID <id> provedAt=<sha>" (exit 0).
+//   revert-proof.ts --smoke <test file>
+//       Plan 24-02 Task 7 (research assumption A7): a fresh detached worktree at HEAD with the
+//       junctioned node_modules (the proof's own code path), the file run once GREEN-only through the
+//       main checkout's wrapper, the worktree removed the proof's way (link first, sentinel checked,
+//       "MAIN NODE_MODULES OK"); exits with the run's status. Proves Vitest and the rails run in a
+//       worktree without any fix commit.
+//   revert-proof.ts --classify-check
+//       Plan 24-02 Task 7: in a fresh worktree at HEAD, an UNCOMMITTED throwaway file
+//       test/realpath/__revertproof_classify__.test.ts (worktree only) with a HARNESS-SELFTEST red
+//       claim, a green claim and an unrelated test; two real railed Vitest runs through the proof's
+//       runner, one selecting only the red title (classifyRun must give one labelled failure for
+//       classify-red, no unlabelled failure, the unselected tests ignored though reported skipped),
+//       one selecting only the green title (a clean GREEN). Prints "CLASSIFY OK red=labelled
+//       green=clean" or the mismatch; exit 0 or 1.
+//
+// Proof mode the gates use: the default worktree mode (proven by --smoke and --classify-check on
+// this repository, 24-02-SUMMARY.md). --in-place is only the documented fallback above.
 //   revert-proof.ts --self-test
 //       Throwaway git repositories under the OS temp folder, a fake src/ and a fake test runner
 //       injected by function parameter (never reachable from the CLI). One PASS/FAIL line per case.
@@ -910,13 +927,78 @@ export function provePinned(shaArg: string, o: ProofOptions): ProofOutcome {
     }
 }
 
+
+// ---------------------------------------------------------------------------
+// --smoke and --classify-check (plan 24-02 Task 7): the worktree mode on real railed runs
+// ---------------------------------------------------------------------------
+
+export function smoke(file: string, o: ProofOptions): ProofOutcome {
+    const rel = norm(file).replace(/^\.\//, '');
+    if (!/^test\/realpath\/.+\.test\.ts$/.test(rel)) throw new UsageError(`--smoke needs a realpath test file (test/realpath/**/*.test.ts), got ${file}`);
+    const head = git(o.repo, ['rev-parse', 'HEAD']).trim();
+    if (gitRaw(o.repo, ['cat-file', '-e', `${head}:${rel}`]).status !== 0) throw new UsageError(`${rel} is not committed at HEAD ${head.slice(0, 7)}`);
+    const started = Date.now();
+    return inCheckout(o, head, 'smoke', (cwd) => {
+        const r = o.runner({ cwd, files: [rel], pattern: null, label: 'SMOKE' });
+        const c = classifyRun(r.report, { id: null, claims: [], selectedTitles: null, files: [rel] });
+        const ok = r.exitCode === 0 && c.total > 0 && c.failed === 0 && c.fileErrors.length === 0 && wrapperClean(r.wrapper);
+        const say = o.log ?? console.log;
+        say(`SMOKE ${ok ? 'OK' : 'FAIL'} ${rel} at ${head.slice(0, 7)}: exit ${r.exitCode}, ${c.passed}/${c.total} passed, ${c.failed} failed, ${c.skipped} skipped, wrapper ${JSON.stringify(r.wrapper)}, ${((Date.now() - started) / 1000).toFixed(1)} s including the worktree`);
+        return { ok, record: null };
+    });
+}
+
+export const CLASSIFY_FILE = 'test/realpath/__revertproof_classify__.test.ts';
+const CLASSIFY_RED = 'HARNESS-SELFTEST classify red';
+const CLASSIFY_GREEN = 'HARNESS-SELFTEST classify green';
+
+export function classifyCheck(o: ProofOptions): ProofOutcome {
+    const head = git(o.repo, ['rev-parse', 'HEAD']).trim();
+    const say = o.log ?? console.log;
+    return inCheckout(o, head, 'classify', (cwd) => {
+        const abs = path.join(cwd, ...CLASSIFY_FILE.split('/'));
+        if (fs.existsSync(abs)) throw new ProofFail(`${CLASSIFY_FILE} already exists at HEAD; refusing to overwrite it`);
+        fs.writeFileSync(
+            abs,
+            [
+                '// Throwaway file written by scripts/revert-proof.ts --classify-check inside a proof worktree only (never committed).',
+                "import { it } from 'vitest';",
+                "import { fixedBug } from './harness/fixedBug';",
+                `it('${CLASSIFY_RED}', (ctx) => {`,
+                "    fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'classify-red', correct: 1, actual: 2 });",
+                '});',
+                `it('${CLASSIFY_GREEN}', (ctx) => {`,
+                "    fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'classify-green', correct: 1, actual: 1 });",
+                '});',
+                "it('unrelated passing test', () => {});",
+                '',
+            ].join('\n'),
+        );
+        const red = o.runner({ cwd, files: [CLASSIFY_FILE], pattern: titlePattern([CLASSIFY_RED]), label: 'CLASSIFY red' });
+        const green = o.runner({ cwd, files: [CLASSIFY_FILE], pattern: titlePattern([CLASSIFY_GREEN]), label: 'CLASSIFY green' });
+        const rc = classifyRun(red.report, { id: 'HARNESS-SELFTEST', claims: ['classify-red'], selectedTitles: [CLASSIFY_RED], files: [CLASSIFY_FILE] });
+        const gc = classifyRun(green.report, { id: 'HARNESS-SELFTEST', claims: ['classify-green'], selectedTitles: [CLASSIFY_GREEN], files: [CLASSIFY_FILE] });
+        const rawStatuses = (rep: any) =>
+            (Array.isArray(rep?.testResults) ? rep.testResults : []).flatMap((f: any) => (Array.isArray(f?.assertionResults) ? f.assertionResults : []).map((a: any) => `${a.title}=${a.status}`)).sort();
+        const redUnselectedSkipped = rawStatuses(red.report).filter((x: string) => !x.startsWith(`${CLASSIFY_RED}=`)).every((x: string) => x.endsWith('=skipped'));
+        const redOkNow = red.exitCode !== 0 && JSON.stringify(rc.labelledClaims) === '["classify-red"]' && rc.unlabelledFailures.length === 0 && rc.total === 1 && rc.failed === 1 && redUnselectedSkipped && wrapperClean(red.wrapper);
+        const greenOkNow = green.exitCode === 0 && gc.total === 1 && gc.passed === 1 && gc.failed === 0 && gc.skipped === 0 && gc.unlabelledFailures.length === 0 && wrapperClean(green.wrapper);
+        say(`CLASSIFY red: exit ${red.exitCode}, raw ${JSON.stringify(rawStatuses(red.report))}, classified ${JSON.stringify(rc)}`);
+        say(`CLASSIFY green: exit ${green.exitCode}, raw ${JSON.stringify(rawStatuses(green.report))}, classified ${JSON.stringify(gc)}`);
+        say(redOkNow && greenOkNow ? 'CLASSIFY OK red=labelled green=clean' : `CLASSIFY MISMATCH red=${redOkNow ? 'labelled' : 'WRONG'} green=${greenOkNow ? 'clean' : 'WRONG'}`);
+        return { ok: redOkNow && greenOkNow, record: null };
+    });
+}
+
 // ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------
 
 function cli(argv: string[]): number {
-    const usage = 'usage: revert-proof.ts <ID> [--out <file>] [--in-place] | --pinned <sha> [--out <file>] | --validate <file> [--id <ID>] | --self-test';
+    const usage = 'usage: revert-proof.ts <ID> [--out <file>] [--in-place] | --pinned <sha> [--out <file>] | --validate <file> [--id <ID>] | --smoke <test file> | --classify-check | --self-test';
     if (argv.length === 1 && argv[0] === '--self-test') return selfTest();
+    if (argv.length === 2 && argv[0] === '--smoke') return smoke(argv[1], { repo: REPO_ROOT, runner: realRunner(REPO_ROOT) }).code;
+    if (argv.length === 1 && argv[0] === '--classify-check') return classifyCheck({ repo: REPO_ROOT, runner: realRunner(REPO_ROOT) }).code;
     const flags: Record<string, string | boolean> = {};
     const pos: string[] = [];
     for (let i = 0; i < argv.length; i++) {
