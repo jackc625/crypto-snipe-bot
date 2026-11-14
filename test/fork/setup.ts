@@ -3,6 +3,7 @@ import { ethers } from 'ethers';
 import { requireRealMainnetGate } from './helpers/realMainnetGate';
 import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
 import { buildHardhatChildEnv } from './helpers/hardhatChildEnv';
+import { redactForkError, redactForkSecret } from './helpers/redactForkUrl';
 
 export { resolveForkRpcUrl } from './helpers/forkRpcUrl';
 
@@ -12,7 +13,13 @@ export async function setup() {
     const rpcUrl = resolveForkRpcUrl();
 
     // Compile contracts so artifacts exist for deployment
-    execSync('npx hardhat compile --quiet', { stdio: 'pipe', env: buildHardhatChildEnv(process.env) });
+    // Plan 24-04 (Pitfall 9): a compile failure's text (its captured stdout and stderr included) is
+    // redacted before it can reach the operator.
+    try {
+        execSync('npx hardhat compile --quiet', { stdio: 'pipe', env: buildHardhatChildEnv(process.env) });
+    } catch (err) {
+        throw new Error(`Hardhat compile error: ${redactForkError(err, rpcUrl)}`);
+    }
 
     hardhatProcess = spawn('npx', ['hardhat', 'node', '--fork', rpcUrl, '--port', '8545'], {
         stdio: 'pipe',
@@ -32,7 +39,7 @@ export async function setup() {
             const msg = data.toString();
             if (msg.includes('Error') || msg.includes('EADDRINUSE')) {
                 clearTimeout(timeout);
-                reject(new Error(`Hardhat node error: ${msg}`));
+                reject(new Error(`Hardhat node error: ${redactForkSecret(msg, rpcUrl)}`));
             }
         });
     });

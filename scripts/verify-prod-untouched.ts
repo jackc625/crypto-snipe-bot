@@ -9,7 +9,7 @@
 // Usage:
 //   node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts \
 //       [--manifest <MANIFEST.json>] [--require-ledger --expect-projects <p1,p2>] [--net-watch] \
-//       [--report <vitest json>] [--evidence-out <file>] -- <command> [args...]
+//       [--report <vitest json>] [--evidence-out <file>] [--redact-fork-url] -- <command> [args...]
 //   node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --self-test
 //
 // What it does:
@@ -43,6 +43,14 @@
 //      id (AC-19). It needs --report, --manifest, --require-ledger and --net-watch, so the evidence
 //      can never be partial. The document is the wrapper's own output and is never hand-edited.
 //  10. Prints one verdict line naming the run id and the summary path.
+//  11. --redact-fork-url (plan 24-04, Pitfall 9): for operator fork runs. Resolves the archive URL
+//      from ETH_FORK_RPC_URL (refused as a usage error if unset, so the flag never runs unredacted),
+//      spawns the child ASYNCHRONOUSLY with stdout and stderr piped, and passes every line of both
+//      through the fork redactor (test/fork/helpers/redactForkUrl.ts createForkRedactor) as it streams:
+//      nothing is buffered beyond one partial line, so no output is lost or truncated. The wrapper's
+//      own lines are redacted too. Every other step (snapshots, manifest, ledger, net watch, report,
+//      evidence, exit codes) is the same function as the unflagged run. A crash on this async path
+//      exits 2, never 1.
 //
 // Behavior (exit codes):
 //   - bad usage / no command                                -> usage to stderr, exit 1
@@ -71,6 +79,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { createHash, randomBytes } from 'crypto';
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
+// Plan 24-04 (--redact-fork-url): the one fork-URL reader and the one fork redactor. Both have no
+// runtime imports of their own, so the wrapper still loads nothing from src/.
+import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl';
+import { createForkRedactor, redactForkSecret } from '../test/fork/helpers/redactForkUrl';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -669,14 +681,20 @@ function quoteForCmd(arg: string): string {
     return '"' + arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
 }
 
-export function runCommand(command: string[], runId: string): { status: number | null; signal: string | null; error?: string } {
-    const [cmd, ...args] = command;
+/** The wrapped command's env: the parent env, the run id, this Node first on PATH, no npm update check. */
+function commandEnv(runId: string): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...process.env, CSB_RAIL_RUN_ID: runId };
     const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
     env[pathKey] = path.dirname(process.execPath) + path.delimiter + (env[pathKey] || '');
     // npm checks the registry for a newer npm at most once a week, from a process the rails do not
     // cover. Opting out keeps `npm test` from opening an outbound connection of its own.
     env.npm_config_update_notifier = 'false';
+    return env;
+}
+
+export function runCommand(command: string[], runId: string): { status: number | null; signal: string | null; error?: string } {
+    const [cmd, ...args] = command;
+    const env = commandEnv(runId);
     const isNode = cmd === 'node' || cmd === process.execPath;
     const r = isNode
         ? spawnSync(process.execPath, args, { stdio: 'inherit', env, windowsHide: true })
@@ -684,6 +702,66 @@ export function runCommand(command: string[], runId: string): { status: number |
           ? spawnSync([cmd, ...args].map(quoteForCmd).join(' '), { stdio: 'inherit', env, shell: true, windowsHide: true })
           : spawnSync(cmd, args, { stdio: 'inherit', env });
     return { status: r.status, signal: r.signal, error: r.error ? r.error.message : undefined };
+}
+
+/**
+ * Plan 24-04 (--redact-fork-url): the same env, PATH, npm and node-versus-shell rules as
+ * runCommand, but spawned asynchronously with stdout and stderr piped, each through its own
+ * line-buffered fork redactor, to `out` / `err`. Nothing is held beyond one partial line per stream
+ * (no spawnSync buffer, so no output is lost or truncated); the result resolves on 'close', after
+ * both redactors have flushed.
+ */
+export function runCommandStreamed(
+    command: string[],
+    runId: string,
+    redactUrl: string,
+    out: NodeJS.WritableStream = process.stdout,
+    err: NodeJS.WritableStream = process.stderr,
+): Promise<{ status: number | null; signal: string | null; error?: string }> {
+    const [cmd, ...args] = command;
+    const env = commandEnv(runId);
+    const isNode = cmd === 'node' || cmd === process.execPath;
+    const stdio: ['inherit', 'pipe', 'pipe'] = ['inherit', 'pipe', 'pipe'];
+    return new Promise((resolve) => {
+        let child: ChildProcess;
+        try {
+            child = isNode
+                ? spawn(process.execPath, args, { stdio, env, windowsHide: true })
+                : process.platform === 'win32'
+                  ? spawn([cmd, ...args].map(quoteForCmd).join(' '), { stdio, env, shell: true, windowsHide: true })
+                  : spawn(cmd, args, { stdio, env });
+        } catch (e) {
+            resolve({ status: null, signal: null, error: redactForkSecret(e instanceof Error ? e.message : String(e), redactUrl) });
+            return;
+        }
+        const rOut = createForkRedactor(redactUrl);
+        const rErr = createForkRedactor(redactUrl);
+        const pipe = (src: NodeJS.ReadableStream | null, r: ReturnType<typeof createForkRedactor>, dst: NodeJS.WritableStream) => {
+            if (!src) return;
+            src.setEncoding('utf8');
+            src.on('data', (chunk: string) => {
+                const text = r.push(chunk);
+                if (text !== '' && !dst.write(text)) {
+                    src.pause();
+                    dst.once('drain', () => src.resume());
+                }
+            });
+        };
+        pipe(child.stdout, rOut, out);
+        pipe(child.stderr, rErr, err);
+        let settled = false;
+        const finish = (status: number | null, signal: string | null, error?: string) => {
+            if (settled) return;
+            settled = true;
+            const restOut = rOut.flush();
+            const restErr = rErr.flush();
+            if (restOut !== '') out.write(restOut);
+            if (restErr !== '') err.write(restErr);
+            resolve({ status, signal, error });
+        };
+        child.on('error', (e) => finish(null, null, redactForkSecret(e.message, redactUrl)));
+        child.on('close', (code, signal) => finish(code, signal));
+    });
 }
 
 export interface WrapOptions {
@@ -713,16 +791,49 @@ export interface WrapResult {
     before: Snapshot;
 }
 
+/** What the before-child part of a wrapped run hands to its after-child part. */
+interface WrapStart {
+    before: Snapshot;
+    watch?: NetWatchHandle;
+    startedAt: string;
+    childStartedMs: number;
+}
+
+/** Before the child: snapshot data/, start the net watch, take the timestamps. */
+function beginWrapped(o: WrapOptions, log: (s: string) => void): WrapStart {
+    const before = snapshot(o.dataDir);
+    log(`verify-prod-untouched: run ${o.runId} — snapshot before: ${before.entries.length} entries under ${o.dataDir}`);
+    const watch = o.netWatch ? startNetWatch(o.runId) : undefined;
+    return { before, watch, startedAt: new Date().toISOString(), childStartedMs: Date.now() };
+}
+
 export function runWrapped(o: WrapOptions): WrapResult {
     const log = (s: string) => {
         if (!o.quiet) console.log(s);
     };
-    const before = snapshot(o.dataDir);
-    log(`verify-prod-untouched: run ${o.runId} — snapshot before: ${before.entries.length} entries under ${o.dataDir}`);
-    const watch = o.netWatch ? startNetWatch(o.runId) : undefined;
-    const startedAt = new Date().toISOString();
-    const childStartedMs = Date.now();
+    const start = beginWrapped(o, log);
     const child = runCommand(o.command, o.runId);
+    return finishWrapped(o, start, child, log);
+}
+
+/**
+ * Plan 24-04: runWrapped with --redact-fork-url. The before- and after-child parts are the same as
+ * runWrapped's; only the child runs through runCommandStreamed, and the wrapper's own lines are
+ * redacted too.
+ */
+export async function runWrappedRedacted(o: WrapOptions & { redactUrl: string; out?: NodeJS.WritableStream; err?: NodeJS.WritableStream }): Promise<WrapResult> {
+    if (typeof o.redactUrl !== 'string' || o.redactUrl === '') throw new Error('runWrappedRedacted: redactUrl is required (the flag never runs unredacted)');
+    const log = (s: string) => {
+        if (!o.quiet) console.log(redactForkSecret(s, o.redactUrl));
+    };
+    const start = beginWrapped(o, log);
+    const child = await runCommandStreamed(o.command, o.runId, o.redactUrl, o.out, o.err);
+    return finishWrapped(o, start, child, log);
+}
+
+/** After the child: net-watch finish, snapshot compare, manifest, ledger and report gates, verdict and evidence. */
+function finishWrapped(o: WrapOptions, start: WrapStart, child: { status: number | null; signal: string | null; error?: string }, log: (s: string) => void): WrapResult {
+    const { before, watch, startedAt, childStartedMs } = start;
     const finishedAt = new Date().toISOString();
     const durationMs = Date.now() - childStartedMs;
     const requireVitestMain = /(^|[\s\\/])vitest(\.mjs)?(\s|$)|\bnpm(\.cmd)?\s+(test|run\s+test)/i.test(o.command.join(' '));
@@ -998,12 +1109,38 @@ function usage(msg?: string): never {
     if (msg) console.error(`verify-prod-untouched: ${msg}`);
     console.error(
         'Usage: verify-prod-untouched.ts [--manifest <MANIFEST.json>] [--require-ledger --expect-projects <p1,p2>] [--net-watch] [--report <vitest json>] [--evidence-out <file>] -- <command> [args...]\n' +
+            '       verify-prod-untouched.ts ... --redact-fork-url ... -- <command> [args...]   (ETH_FORK_RPC_URL must be set)\n' +
             '       verify-prod-untouched.ts --self-test',
     );
     process.exit(1);
 }
 
-function main(): void {
+/**
+ * Plan 24-04: the --redact-fork-url CLI branch. Runs `run` (runWrappedRedacted) and resolves its exit
+ * code; a rejection is caught here, logged as "crashed" (redacted) and resolves 2, the module-end
+ * catch's code, so a crash is never read as exit 1 ("the data folder changed").
+ */
+export async function mainRedacted(
+    options: WrapOptions & { redactUrl: string },
+    run: (o: WrapOptions & { redactUrl: string }) => Promise<WrapResult> = runWrappedRedacted,
+): Promise<number> {
+    try {
+        const r = await run(options);
+        return r.exitCode;
+    } catch (e) {
+        const text = e instanceof Error ? e.stack || e.message : String(e);
+        console.error(`verify-prod-untouched: crashed: ${redactForkSecret(text, options.redactUrl)}`);
+        return 2;
+    }
+}
+
+/** Resolve once stdout and stderr have handed every queued write to the OS. */
+function flushStdio(): Promise<void> {
+    const one = (s: NodeJS.WriteStream) => new Promise<void>((resolve) => s.write('', () => resolve()));
+    return Promise.all([one(process.stdout), one(process.stderr)]).then(() => undefined);
+}
+
+function main(): void | Promise<number> {
     const argv = process.argv.slice(2);
     if (argv.length === 1 && argv[0] === '--self-test') process.exit(selfTest());
     const dd = argv.indexOf('--');
@@ -1017,6 +1154,7 @@ function main(): void {
     let netWatch = false;
     let reportPath: string | undefined;
     let evidenceOut: string | undefined;
+    let redactForkUrl = false;
     for (let i = 0; i < opts.length; i++) {
         const a = opts[i];
         if (a === '--manifest') {
@@ -1030,6 +1168,8 @@ function main(): void {
             expectProjects = v.split(',').map((s) => s.trim()).filter((s) => s !== '');
         } else if (a === '--net-watch') {
             netWatch = true;
+        } else if (a === '--redact-fork-url') {
+            redactForkUrl = true;
         } else if (a === '--report') {
             reportPath = opts[++i];
             if (!reportPath) usage('--report needs a path');
@@ -1044,13 +1184,29 @@ function main(): void {
     if (requireLedger && expectProjects.length === 0) usage('--require-ledger requires --expect-projects');
     if (evidenceOut && (!reportPath || !manifest || !requireLedger || !netWatch)) usage('--evidence-out requires --report, --manifest, --require-ledger and --net-watch');
     const repoRoot = findRepoRoot(__dirname);
+    if (redactForkUrl) {
+        // The flag can never run unredacted: no URL in the shell is a usage error, not a plain run.
+        let redactUrl: string;
+        try {
+            redactUrl = resolveForkRpcUrl();
+        } catch {
+            usage('--redact-fork-url needs ETH_FORK_RPC_URL set in the shell (it is the URL the output is redacted of)');
+        }
+        return mainRedacted({ dataDir: path.join(repoRoot, 'data'), command, runId: newRunId(), manifest, requireLedger, expectProjects, netWatch, reportPath, evidenceOut, redactUrl });
+    }
     const r = runWrapped({ dataDir: path.join(repoRoot, 'data'), command, runId: newRunId(), manifest, requireLedger, expectProjects, netWatch, reportPath, evidenceOut });
     process.exit(r.exitCode);
 }
 
-try {
-    main();
-} catch (e) {
-    console.error(`verify-prod-untouched: crashed: ${e instanceof Error ? e.stack || e.message : String(e)}`);
-    process.exit(2);
+// Plan 24-04: guarded so the module can be imported (tests, the redaction fixture) without running.
+if (require.main === module) {
+    try {
+        const pending = main();
+        if (pending) {
+            void pending.then((code) => flushStdio().then(() => process.exit(code)));
+        }
+    } catch (e) {
+        console.error(`verify-prod-untouched: crashed: ${e instanceof Error ? e.stack || e.message : String(e)}`);
+        process.exit(2);
+    }
 }
