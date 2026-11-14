@@ -212,6 +212,12 @@
           "AUD-ROOT-011"
         ],
         "note": "Reviewed in full. Raw-byte hashes only, never SQLite; manifest compare covers hash, size and mtime; ledger gate checks run id, expected projects and worker presence; --net-watch is honestly described as sampled. The Vitest main process is covered only by hash, listing and sampled net-watch, not the ledger (see judgment-reviews question a). Open tooling item from the code review: AUD-ROOT-011."
+      },
+      {
+        "from_sha": "d3555d9f8555021169b349b7f574f2b6fdf59b44",
+        "to_sha": "c3c66e5b09cdf174a096618e8c944bf88cc7a4cc",
+        "findings": "none",
+        "note": "Plan 24-04 Task 2, reviewed in full by its author: adds --redact-fork-url (operator fork runs): resolves ETH_FORK_RPC_URL through test/fork/helpers/forkRpcUrl.ts (usage error if unset), spawns the child asynchronously with stdout and stderr piped through the fork redactor (test/fork/helpers/redactForkUrl.ts createForkRedactor) line by line with backpressure, redacts the wrapper own lines, and exits 2 on a crash of that async path (mainRedacted). runWrapped is split into beginWrapped/finishWrapped shared by both paths; the unflagged path is still spawnSync with inherited stdio and its --self-test passes 44/44. main() now runs only under require.main === module. The data folder stays fixed to <repo>/data for the CLI; no new bypass. Proven by test/unit/rails/verifyProdRedact.test.ts (railed child, temp data folder, 2.4 MiB per stream, exit pass-through, touched case). No new finding; AUD-ROOT-011 is unchanged by this delta."
       }
     ]
   }
