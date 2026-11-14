@@ -405,15 +405,24 @@ export async function scanV3Rugs(provider: ethers.JsonRpcProvider, from: number,
     ];
     say(`scan: ${created.length} WETH pool(s) created in the window`);
     const burnT = V3_POOL_EVENTS.getEvent('Burn')!.topicHash;
+    const createdAt = new Map<string, number>();
+    for (const c of created) createdAt.set(ethers.getAddress(V3_FACTORY_EVENTS.decodeEventLog('PoolCreated', c.data, c.topics).pool), c.blockNumber);
+    // One Burn query over every candidate pool at once (address groups of 100), not one per pool:
+    // on a provider capped at 10 blocks per eth_getLogs that is the difference between thousands
+    // and hundreds of thousands of archive reads.
+    const pools = [...createdAt.keys()];
+    const burns: ethers.Log[] = [];
+    for (let i = 0; i < pools.length; i += 100) burns.push(...(await getLogsChunked(provider, { address: pools.slice(i, i + 100), topics: [burnT] }, from, to, chunk)));
+    say(`scan: ${burns.length} V3 Burn(s) on those pools in the window`);
     const out: { tx: string; pool: string; removedBps: number; block: number; createdBlock: number }[] = [];
-    for (const c of created.slice(0, 300)) {
-        const pool = ethers.getAddress(V3_FACTORY_EVENTS.decodeEventLog('PoolCreated', c.data, c.topics).pool);
-        const burns = await getLogsChunked(provider, { address: pool, topics: [burnT] }, c.blockNumber, Math.min(to, c.blockNumber + 7200), chunk);
-        for (const b of burns) {
-            if (b.blockNumber < from) continue;
-            const r = await captureV3RugTx(provider, b.transactionHash, pool, c.blockNumber);
-            if (r.classification.isRug) out.push({ tx: b.transactionHash, pool, removedBps: r.classification.removedBps, block: b.blockNumber, createdBlock: c.blockNumber });
-        }
+    const seen = new Set<string>();
+    for (const b of burns.sort((x, y) => x.blockNumber - y.blockNumber)) {
+        const pool = ethers.getAddress(b.address);
+        const createdBlock = createdAt.get(pool);
+        if (createdBlock === undefined || b.blockNumber > createdBlock + 7200 || seen.has(b.transactionHash)) continue;
+        seen.add(b.transactionHash);
+        const r = await captureV3RugTx(provider, b.transactionHash, pool, createdBlock);
+        if (r.classification.isRug) out.push({ tx: b.transactionHash, pool, removedBps: r.classification.removedBps, block: b.blockNumber, createdBlock });
         if (out.length >= 3) break;
     }
     return out;
