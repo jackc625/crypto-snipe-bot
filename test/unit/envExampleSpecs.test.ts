@@ -63,7 +63,9 @@ export function envExampleProblems(text: string, keys: Documented[]): string[] {
             problems.push(`${d.key}: missing from .env.example (every key the parser or a new rule reads is documented there, AC-62)`);
             continue;
         }
-        const m = re.exec(lines[idx])!;
+        // String.match, not re.exec: the spawn-site gate (test/unit/rails/spawnSites.test.ts) accepts
+        // .exec() only on a RegExp literal or a listed receiver name.
+        const m = lines[idx].match(re)!;
         const commented = !!m[1];
         const own = inlineComment(m[2]);
         const above = idx > 0 && /^\s*#/.test(lines[idx - 1]) && !new RegExp(`^\\s*#\\s*[A-Z][A-Z0-9_]*\\s*=`).test(lines[idx - 1]) ? lines[idx - 1].replace(/^\s*#/, '') : null;
