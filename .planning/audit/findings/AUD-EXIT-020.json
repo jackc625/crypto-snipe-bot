@@ -49,7 +49,13 @@
     }
   ],
   "sibling_sites_checked": "Every teardown decision (:841-846, :984-992, :1099-1105, :1143-1157) reads balanceOf once at the node head. No confirmation depth or later re-check exists in the slice.",
-  "status": "candidate",
+  "status": "confirmed",
   "severity_rationale": "S3: reorgs deep enough to drop a mined sell are rare on the four chains; if one happens the position is held with no monitor or anti-rug.",
-  "recommendation": "Re-check the balance after a few blocks before the irreversible teardown, or keep a cheap watcher until finality. Card EXIT-08. Phase 29."
+  "recommendation": "Re-check the balance after a few blocks before the irreversible teardown, or keep a cheap watcher until finality. Card EXIT-08. Phase 29.",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real ETH V2 stop-loss sell lands in block N and the bot tears down at depth 1; FakeNode.reorg drops the sell from block N (wallet holds the position again) and five blocks later exit_state is gone, anti-rug has unregistered it and the buy row says sold",
+    "test_id": "AUD-EXIT-020"
+  }
 }
