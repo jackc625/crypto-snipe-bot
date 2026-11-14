@@ -1,0 +1,515 @@
+// scripts/check-real-db-migration.ts
+//
+// Phase 24 / Plan 24-02 Task 12 — R9, the real-database-copy migration check (24-SPEC R9, AC-56..AC-59;
+// 24-FIX-PROTOCOL.md section 7). For a schema step, it proves on a COPY of the real bot.db, built from
+// the verified Phase 24 baseline backup, that the migration keeps every row, keeps the risk-query
+// values and the kill-switch state, is idempotent, and that a build at the previous schema version
+// refuses the migrated copy.
+//
+// Steps:
+//   1. Refuse unless `scripts/backup-state.ts --verify <backup folder>` passes (run as a child). There
+//      is no empty-input path: without a verified backup nothing runs (R9 empty edge).
+//   2. Sweep leftover r9-work-* folders under the backup root, then make
+//      <backup root>/r9-work-<pid>-<hex> (never under data/, never in the OS temp folder, so trade
+//      data never lands in the temp folder: the group-H concern) and copy data/bot.db and
+//      data/bot.db-wal from the backup into it as raw bytes.
+//   3. Open the copy (read-write, so SQLite recovers its WAL inside the work folder) and record the
+//      pre-facts: user_version, rows and a content hash per table, and R9_PRE_FACTS (open positions,
+//      exposure and realized loss as the CURRENT risk manager's SQL computes them, the kill-switch
+//      and chain pause rows, trades rows with no dex_name (D-37) and how many of those are still
+//      held, open positions (D-30)).
+//   4. migrateSchema(copy); assert user_version === N, the same rows per table, the risk facts and the
+//      kill-switch state unchanged (unless a version in the range is listed in
+//      R9_RISK_FACTS_CHANGED_BY, whose R9_ASSERTIONS entry then states the expected values), and every
+//      R9_ASSERTIONS[v] for v in (pre, N].
+//   5. migrateSchema again: the schema description and every table hash are unchanged (AC-57).
+//   6. Close every handle; build the probe of the copy directly (fs.statSync bigint for size and
+//      identity, one read-only open in the work folder for user_version and the sqlite_master count;
+//      never probeExistingDb, which copies a WAL database into the OS temp folder), then
+//      assertDbOpenable(copy, probe, { vitest: false, current: N - 1 }) must throw
+//      DB_REFUSED_NEWER_SCHEMA (AC-57). Skipped, with the reason, only when the copy was already at N
+//      (no step ran).
+//   7. Delete the work folder in finally, on every path (AC-58).
+// Run it under `scripts/verify-prod-untouched.ts --manifest <baseline manifest>` so the live data/ is
+// proven byte-identical (AC-59, AC-74). It never imports src/utils/db.ts (which opens DB_PATH at import)
+// and never reads .env or data/.
+//
+// The report (--out) holds only versions, row counts, hashes, booleans and the D-37/D-30 counts: never
+// token addresses or amounts. Top-level `user_version` (after migrating) and `result` ("pass"|"fail")
+// are read by later plans (24-17, 24-21).
+//
+// Usage (Node 22.16.0 only, D-21):
+//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
+//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest <baseline manifest> -- \
+//       node node_modules/ts-node/dist/bin.js scripts/check-real-db-migration.ts --expect-version 7 --out <file>
+//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-real-db-migration.ts --self-test
+// Flags: --backup <folder> (default: the folder of .planning/phases/24-capital-safety-fixes/24-BASELINE.json's
+// manifest), --expect-version <N> (must equal CURRENT_SCHEMA_VERSION), --out <file>, --self-test.
+//
+// Exit codes: 0 pass, 1 fail (an assertion, an unverified backup, a missing refusal), 2 usage or wrong Node.
+
+if (process.versions.modules !== '127') {
+    console.error(`check-real-db-migration requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
+    process.exit(2);
+}
+
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import * as cp from 'child_process';
+import { createHash, randomBytes } from 'crypto';
+import Database from 'better-sqlite3';
+import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../src/utils/dbSchema';
+import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/utils/dbPath';
+
+class UsageError extends Error {}
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+const BASELINE_REL = '.planning/phases/24-capital-safety-fixes/24-BASELINE.json';
+const WORK_PREFIX = 'r9-work-';
+const sha256 = (s: string | Buffer) => createHash('sha256').update(s).digest('hex');
+
+/** The risk and state facts of a database, as the CURRENT bot computes them (src/utils/db.ts SQL, mirrored here; db.ts is never imported). */
+export interface R9Facts {
+    open_positions: number;
+    exposure_total: number;
+    exposure_by_chain: Record<string, number>;
+    realized_loss_by_chain: Record<string, number>;
+    kill_switch: unknown;
+    chain_state: unknown[];
+    trades_rows: number;
+    missing_dex_name: number;
+    missing_dex_name_held: number;
+    exit_state_rows: number;
+}
+
+function tableNames(db: Database.Database): string[] {
+    return (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
+}
+
+const hasTable = (db: Database.Database, t: string) => tableNames(db).includes(t);
+const hasColumn = (db: Database.Database, t: string, c: string) => hasTable(db, t) && (db.prepare(`SELECT name FROM pragma_table_info(?)`).all(t) as { name: string }[]).some((r) => r.name === c);
+
+/**
+ * R9_PRE_FACTS: open positions, exposure and realized loss exactly as src/utils/db.ts and
+ * src/riskManager.ts compute them today (getOpenPositionCount, getTotalExposure, exposureByChain,
+ * getDailyRealizedLoss with a cutoff of 0 so the value does not depend on the clock), the kill-switch
+ * row, the chain pause rows, the trades rows with no dex_name (D-37) and how many of them are still
+ * held (status 'pending'), and the exit_state rows (D-30).
+ */
+export function R9_PRE_FACTS(db: Database.Database): R9Facts {
+    const n = (sql: string, ...args: unknown[]) => Number((db.prepare(sql).get(...args) as Record<string, number> | undefined)?.v ?? 0);
+    const exposureSql = `COALESCE(SUM(CAST(b.amount_in AS REAL) - COALESCE((SELECT SUM(CAST(COALESCE(ps.amount_out, '0') AS REAL)) FROM trades ps WHERE ps.token = b.token AND ps.chain = b.chain AND ps.action = 'partial_sell'), 0)), 0)`;
+    const chains = (db.prepare("SELECT DISTINCT chain FROM trades ORDER BY chain").all() as { chain: string }[]).map((r) => r.chain);
+    const exposure_by_chain: Record<string, number> = {};
+    const realized_loss_by_chain: Record<string, number> = {};
+    for (const c of chains) {
+        exposure_by_chain[c] = n(`SELECT ${exposureSql} AS v FROM trades b WHERE b.status = 'pending' AND b.action = 'buy' AND b.chain = ?`, c);
+        realized_loss_by_chain[c] = n(
+            `SELECT COALESCE(SUM(CAST(COALESCE(s.amount_out, '0') AS REAL) - CAST(b.amount_in AS REAL) - CAST(COALESCE(b.gas_cost, '0') AS REAL) - CAST(COALESCE(s.gas_cost, '0') AS REAL)), 0) AS v
+             FROM trades b INNER JOIN trades s ON b.token = s.token AND b.chain = s.chain AND s.action IN ('sell', 'partial_sell') AND s.timestamp >= b.timestamp
+             WHERE b.action = 'buy' AND b.chain = ? AND s.timestamp >= ?
+               AND (CAST(COALESCE(s.amount_out, '0') AS REAL) - CAST(b.amount_in AS REAL) - CAST(COALESCE(b.gas_cost, '0') AS REAL) - CAST(COALESCE(s.gas_cost, '0') AS REAL)) < 0`,
+            c,
+            0,
+        );
+    }
+    const dex = hasColumn(db, 'trades', 'dex_name');
+    return {
+        open_positions: n(`SELECT COUNT(*) AS v FROM trades WHERE status = 'pending' AND action = 'buy'`),
+        exposure_total: n(`SELECT ${exposureSql} AS v FROM trades b WHERE b.status = 'pending' AND b.action = 'buy'`),
+        exposure_by_chain,
+        realized_loss_by_chain,
+        kill_switch: hasTable(db, 'pause_state') ? db.prepare('SELECT * FROM pause_state ORDER BY id').all() : null,
+        chain_state: hasTable(db, 'chain_state') ? db.prepare('SELECT * FROM chain_state ORDER BY rowid').all() : [],
+        trades_rows: n('SELECT COUNT(*) AS v FROM trades'),
+        missing_dex_name: dex ? n(`SELECT COUNT(*) AS v FROM trades WHERE dex_name IS NULL OR TRIM(dex_name) = ''`) : n('SELECT COUNT(*) AS v FROM trades'),
+        missing_dex_name_held: dex ? n(`SELECT COUNT(*) AS v FROM trades WHERE (dex_name IS NULL OR TRIM(dex_name) = '') AND status = 'pending'`) : n(`SELECT COUNT(*) AS v FROM trades WHERE status = 'pending'`),
+        exit_state_rows: hasTable(db, 'exit_state') ? n('SELECT COUNT(*) AS v FROM exit_state') : 0,
+    };
+}
+
+/**
+ * Per schema version, the extra assertions R9 runs when a migration passes through that version:
+ * (migrated copy, pre-facts) -> failures. Empty at schema 7 (no step yet); each later schema step adds
+ * its entry in the commit that adds the step (24-FIX-PROTOCOL.md section 7).
+ */
+export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts) => string[]> = {};
+
+/**
+ * Versions whose step changes a risk fact on purpose (for example a lifecycle migration that counts
+ * failed-held rows as open). For a range holding one, the generic "risk facts unchanged" assertion is
+ * replaced by that version's R9_ASSERTIONS entry, which states the expected values. Empty at schema 7.
+ */
+export const R9_RISK_FACTS_CHANGED_BY: ReadonlySet<number> = new Set<number>();
+
+/** Rows and a content hash per table (rows in rowid order, JSON with BigInt and Buffers as text). */
+function tableFacts(db: Database.Database): Record<string, { rows: number; sha256: string }> {
+    const out: Record<string, { rows: number; sha256: string }> = {};
+    for (const t of tableNames(db)) {
+        const rows = db.prepare(`SELECT * FROM "${t.replace(/"/g, '""')}" ORDER BY rowid`).all();
+        const h = createHash('sha256');
+        for (const r of rows) h.update(JSON.stringify(r, (_k, v) => (typeof v === 'bigint' ? v.toString() : Buffer.isBuffer(v) ? v.toString('hex') : v)) + '\n');
+        out[t] = { rows: rows.length, sha256: h.digest('hex') };
+    }
+    return out;
+}
+
+/** A hash of the schema: every sqlite_master row and every table's columns (PRAGMA table_xinfo). */
+function schemaHash(db: Database.Database): string {
+    const master = db.prepare('SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name').all();
+    const cols: Record<string, unknown> = {};
+    for (const t of tableNames(db)) cols[t] = db.prepare('SELECT * FROM pragma_table_xinfo(?)').all(t);
+    return sha256(JSON.stringify({ master, cols }));
+}
+
+const factsHash = (f: R9Facts) => sha256(JSON.stringify({ ...f, kill_switch: undefined, chain_state: undefined }));
+const stateHash = (f: R9Facts) => sha256(JSON.stringify({ kill_switch: f.kill_switch, chain_state: f.chain_state }));
+
+/** Seams for the self-test, passed by function parameter only (never a flag or env var). */
+export interface R9Hooks {
+    verifyBackup?: (folder: string) => { ok: boolean; detail: string };
+    migrate?: (db: Database.Database) => void;
+    assertOpenable?: (p: string, probe: DbProbe, opts: OpenableCheckOptions) => void;
+    afterCopy?: (workDir: string) => void;
+    current?: number;
+    /** The self-test's fake backups live under the OS temp folder; real trade data never may. */
+    allowTempRoot?: boolean;
+}
+
+export interface R9Report {
+    tool: string;
+    backup_folder: string;
+    expect_version: number;
+    pre_user_version: number | null;
+    user_version: number | null;
+    tables: Record<string, { pre_rows: number; post_rows: number; pre_sha256: string; post_sha256: string }>;
+    row_counts_equal: boolean;
+    risk_facts: { pre_sha256: string | null; post_sha256: string | null; equal: boolean | null; changed_on_purpose_by: number[] };
+    kill_switch_unchanged: boolean | null;
+    missing_dex_name: number | null;
+    missing_dex_name_held: number | null;
+    open_positions: number | null;
+    exit_state_rows: number | null;
+    versions_asserted: number[];
+    second_migration_unchanged: boolean | null;
+    older_build_refused?: boolean;
+    older_build_check?: string;
+    older_build_refusal_code?: string | null;
+    work_folder_removed: boolean;
+    failures: string[];
+    result: 'pass' | 'fail';
+}
+
+function realVerify(folder: string): { ok: boolean; detail: string } {
+    const r = cp.spawnSync(process.execPath, [path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js'), path.join(REPO_ROOT, 'scripts', 'backup-state.ts'), '--verify', folder], { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    const last = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split(/\r?\n/).pop() ?? '';
+    return { ok: r.status === 0, detail: `backup-state.ts --verify exit ${r.status}: ${last}` };
+}
+
+function sweep(root: string, log: (l: string) => void): void {
+    for (const n of fs.readdirSync(root).filter((x) => x.startsWith(WORK_PREFIX))) {
+        const p = path.join(root, n);
+        if (fs.lstatSync(p).isSymbolicLink()) throw new UsageError(`${p} is a link; refusing to sweep it`);
+        fs.rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+        log(`r9: swept a leftover work folder ${n}`);
+    }
+}
+
+/** Runs R9 on a backup folder. Always deletes its work folder. */
+export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hooks = {}, log: (l: string) => void = console.log): R9Report {
+    const current = hooks.current ?? CURRENT_SCHEMA_VERSION;
+    const failures: string[] = [];
+    const report: R9Report = {
+        tool: 'scripts/check-real-db-migration.ts',
+        backup_folder: backupFolder,
+        expect_version: expectVersion,
+        pre_user_version: null,
+        user_version: null,
+        tables: {},
+        row_counts_equal: false,
+        risk_facts: { pre_sha256: null, post_sha256: null, equal: null, changed_on_purpose_by: [] },
+        kill_switch_unchanged: null,
+        missing_dex_name: null,
+        missing_dex_name_held: null,
+        open_positions: null,
+        exit_state_rows: null,
+        versions_asserted: [],
+        second_migration_unchanged: null,
+        work_folder_removed: true,
+        failures,
+        result: 'fail',
+    };
+    const finish = () => {
+        report.result = failures.length ? 'fail' : 'pass';
+        return report;
+    };
+    // 1. A verified backup, or nothing runs.
+    const v = (hooks.verifyBackup ?? realVerify)(backupFolder);
+    if (!v.ok) {
+        failures.push(`the backup is not verified, so R9 refuses to run (AC-56): ${v.detail}`);
+        return finish();
+    }
+    const src = path.join(backupFolder, 'data', 'bot.db');
+    if (!fs.existsSync(src)) {
+        failures.push(`the backup has no data/bot.db (${src})`);
+        return finish();
+    }
+    const root = path.dirname(path.resolve(backupFolder));
+    const inside = (child: string, parent: string) => {
+        const r = path.relative(path.resolve(parent).toLowerCase(), path.resolve(child).toLowerCase());
+        return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
+    };
+    if (inside(root, os.tmpdir()) && !hooks.allowTempRoot) {
+        failures.push(`the backup root ${root} is inside the OS temp folder; R9 copies trade data only under the backup root (AC-58)`);
+        return finish();
+    }
+    if (inside(root, REPO_ROOT)) {
+        failures.push(`the backup root ${root} is inside the repository (so possibly under data/); R9 copies trade data only outside it (AC-58)`);
+        return finish();
+    }
+    // 2. The work folder.
+    sweep(root, log);
+    const work = path.join(root, `${WORK_PREFIX}${process.pid}-${randomBytes(4).toString('hex')}`);
+    fs.mkdirSync(work);
+    const copy = path.join(work, 'bot.db');
+    const handles: Database.Database[] = [];
+    const open = (p: string, o?: Database.Options) => {
+        const d = new Database(p, o);
+        handles.push(d);
+        return d;
+    };
+    try {
+        fs.copyFileSync(src, copy);
+        if (fs.existsSync(`${src}-wal`)) fs.copyFileSync(`${src}-wal`, `${copy}-wal`);
+        hooks.afterCopy?.(work);
+        // 3. Pre-facts.
+        const db = open(copy);
+        const pre = Number(db.pragma('user_version', { simple: true }));
+        report.pre_user_version = pre;
+        const preTables = tableFacts(db);
+        const preFacts = R9_PRE_FACTS(db);
+        // 4. Migrate.
+        const migrate = hooks.migrate ?? migrateSchema;
+        migrate(db);
+        const post = Number(db.pragma('user_version', { simple: true }));
+        report.user_version = post;
+        if (post !== expectVersion) failures.push(`user_version after migrating is ${post}, not ${expectVersion}`);
+        const postTables = tableFacts(db);
+        const postFacts = R9_PRE_FACTS(db);
+        const names = [...new Set([...Object.keys(preTables), ...Object.keys(postTables)])].sort();
+        let countsEqual = true;
+        for (const t of names) {
+            const a = preTables[t];
+            const b = postTables[t];
+            report.tables[t] = { pre_rows: a?.rows ?? -1, post_rows: b?.rows ?? -1, pre_sha256: a?.sha256 ?? '', post_sha256: b?.sha256 ?? '' };
+            // A table a step adds starts empty; every table that existed keeps its row count.
+            if (a && (!b || a.rows !== b.rows)) {
+                countsEqual = false;
+                failures.push(`table ${t}: ${a.rows} rows before the migration, ${b ? b.rows : 'none'} after`);
+            }
+        }
+        report.row_counts_equal = countsEqual;
+        const range = Array.from({ length: Math.max(0, expectVersion - pre) }, (_, i) => pre + 1 + i);
+        const onPurpose = range.filter((x) => R9_RISK_FACTS_CHANGED_BY.has(x));
+        report.risk_facts = { pre_sha256: factsHash(preFacts), post_sha256: factsHash(postFacts), equal: factsHash(preFacts) === factsHash(postFacts), changed_on_purpose_by: onPurpose };
+        if (!onPurpose.length && !report.risk_facts.equal) failures.push('the risk-query values (open positions, exposure, realized loss, dex_name counts) changed across the migration (AC-56)');
+        report.kill_switch_unchanged = stateHash(preFacts) === stateHash(postFacts);
+        if (!report.kill_switch_unchanged) failures.push('the kill-switch or chain pause state changed across the migration (AC-56)');
+        for (const x of range) {
+            const fn = R9_ASSERTIONS[x];
+            if (!fn) continue;
+            report.versions_asserted.push(x);
+            for (const f of fn(db, preFacts)) failures.push(`R9_ASSERTIONS[${x}]: ${f}`);
+        }
+        report.missing_dex_name = preFacts.missing_dex_name;
+        report.missing_dex_name_held = preFacts.missing_dex_name_held;
+        report.open_positions = preFacts.open_positions;
+        report.exit_state_rows = preFacts.exit_state_rows;
+        // 5. A second migration changes nothing (AC-57).
+        const schemaBefore = schemaHash(db);
+        const tablesBefore = JSON.stringify(tableFacts(db));
+        migrate(db);
+        report.second_migration_unchanged = schemaHash(db) === schemaBefore && JSON.stringify(tableFacts(db)) === tablesBefore;
+        if (!report.second_migration_unchanged) failures.push('a second migration of the migrated copy changed its schema or a table (AC-57)');
+        for (const h of handles.splice(0)) h.close();
+        // 6. An older build refuses the migrated copy (AC-57).
+        if (pre >= current) {
+            report.older_build_check = 'skipped-no-step';
+            log(`r9: the copy was already at schema ${pre}; no step ran, so the older-build refusal check is skipped`);
+        } else {
+            const st = fs.statSync(copy, { bigint: true });
+            const ro = open(copy, { readonly: true, fileMustExist: true });
+            const probe: DbProbe = {
+                exists: true,
+                size: Number(st.size),
+                userVersion: Number(ro.pragma('user_version', { simple: true })),
+                schemaObjectCount: Number((ro.prepare('SELECT count(*) AS c FROM sqlite_master').get() as { c: number }).c),
+                identity: { dev: st.dev, ino: st.ino },
+            };
+            for (const h of handles.splice(0)) h.close();
+            let code: string | null = null;
+            try {
+                (hooks.assertOpenable ?? assertDbOpenable)(copy, probe, { vitest: false, current: current - 1 });
+            } catch (e) {
+                code = (e as { code?: string }).code ?? 'NO_CODE';
+            }
+            report.older_build_refusal_code = code;
+            report.older_build_refused = code === 'DB_REFUSED_NEWER_SCHEMA';
+            if (!report.older_build_refused) failures.push(`a build at schema ${current - 1} did not refuse the migrated copy with DB_REFUSED_NEWER_SCHEMA (got ${code ?? 'no refusal'}) (AC-57)`);
+        }
+    } catch (e) {
+        failures.push(`R9 stopped: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+        for (const h of handles.splice(0)) {
+            try {
+                h.close();
+            } catch {
+                /* already closed */
+            }
+        }
+        fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+        report.work_folder_removed = !fs.existsSync(work);
+        if (!report.work_folder_removed) failures.push(`the work folder ${work} could not be removed (AC-58)`);
+    }
+    return finish();
+}
+
+function defaultBackup(): string {
+    const abs = path.join(REPO_ROOT, ...BASELINE_REL.split('/'));
+    if (!fs.existsSync(abs)) throw new UsageError(`${BASELINE_REL} is missing; give --backup <folder> (plan 24-02 Task 11 writes the baseline)`);
+    const m = JSON.parse(fs.readFileSync(abs, 'utf8')).manifest;
+    if (typeof m !== 'string' || !m) throw new UsageError(`${BASELINE_REL} has no manifest`);
+    return path.dirname(m);
+}
+
+function cli(argv: string[]): number {
+    const usage = 'usage: check-real-db-migration.ts [--backup <folder>] --expect-version <N> [--out <file>] | --self-test';
+    if (argv.length === 1 && argv[0] === '--self-test') return selfTest();
+    const f: Record<string, string> = {};
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        if (!['--backup', '--expect-version', '--out'].includes(a)) throw new UsageError(`unknown argument ${a} (${usage})`);
+        const val = argv[++i];
+        if (val === undefined) throw new UsageError(`${a} needs a value`);
+        f[a.slice(2)] = val;
+    }
+    if (!f['expect-version'] || !/^\d+$/.test(f['expect-version'])) throw new UsageError(`--expect-version <N> is required (${usage})`);
+    const N = Number(f['expect-version']);
+    if (N !== CURRENT_SCHEMA_VERSION) throw new UsageError(`--expect-version ${N} is not this build's CURRENT_SCHEMA_VERSION ${CURRENT_SCHEMA_VERSION}`);
+    const backup = path.resolve(f.backup ?? defaultBackup());
+    const r = runR9(backup, N);
+    for (const x of r.failures) console.log(`R9 FAIL: ${x}`);
+    console.log(
+        `R9 ${r.result.toUpperCase()} schema ${r.pre_user_version} -> ${r.user_version} (expect ${N}); tables ${Object.keys(r.tables).length}, rows equal ${r.row_counts_equal}, risk facts equal ${r.risk_facts.equal}, kill switch unchanged ${r.kill_switch_unchanged}, second migration unchanged ${r.second_migration_unchanged}, older build ${r.older_build_check ?? (r.older_build_refused ? 'refused' : 'NOT refused')}; trades rows with no dex_name ${r.missing_dex_name} (${r.missing_dex_name_held} still held); open positions ${r.open_positions}; work folder removed ${r.work_folder_removed}`,
+    );
+    if (f.out) {
+        fs.mkdirSync(path.dirname(path.resolve(f.out)), { recursive: true });
+        fs.writeFileSync(f.out, JSON.stringify({ ...r, backup_folder: path.basename(r.backup_folder) }, null, 2) + '\n');
+    }
+    return r.result === 'pass' ? 0 : 1;
+}
+
+// ---------------------------------------------------------------------------
+// Self-test: a synthetic database built with the real migrations in a fake backup folder
+// ---------------------------------------------------------------------------
+
+function selfTest(): number {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-r9-selftest-'));
+    const results: [string, boolean, string][] = [];
+    const rec = (l: string, ok: boolean, d: string) => results.push([l, ok, d]);
+    const quiet = () => undefined;
+    let n = 0;
+    /** A fake backup root holding one dated folder with a synthetic schema-7 bot.db (real migrations). */
+    const fakeBackup = (userVersion = CURRENT_SCHEMA_VERSION) => {
+        const root = path.join(tmp, `backups-${++n}`);
+        const folder = path.join(root, '2026-01-01');
+        fs.mkdirSync(path.join(folder, 'data'), { recursive: true });
+        const file = path.join(folder, 'data', 'bot.db');
+        const db = new Database(file);
+        try {
+            migrateSchema(db);
+            db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, tx_hash, status, timestamp, dex_name) VALUES ('0xToken1', 'eth', 'buy', '0.01', '1000', '0xaa', 'pending', 1000, NULL)").run();
+            db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, tx_hash, status, timestamp, dex_name) VALUES ('0xToken2', 'eth', 'buy', '0.02', '2000', '0xbb', 'sold', 1000, 'uniswap-v2')").run();
+            db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, tx_hash, status, timestamp, dex_name) VALUES ('0xToken2', 'eth', 'sell', '2000', '0.015', '0xcc', 'sold', 2000, 'uniswap-v2')").run();
+            if (userVersion !== CURRENT_SCHEMA_VERSION) db.pragma(`user_version = ${userVersion}`);
+        } finally {
+            db.close();
+        }
+        return { root, folder };
+    };
+    const ok = () => ({ ok: true, detail: 'fixture: verified' });
+    const leftovers = (root: string) => fs.readdirSync(root).filter((x) => x.startsWith(WORK_PREFIX));
+    try {
+        {
+            const b = fakeBackup();
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            rec(
+                'a synthetic schema-7 copy passes: rows, risk facts and kill switch unchanged, second migration a no-op, dex_name counts reported, older-build check skipped (no step ran)',
+                r.result === 'pass' && r.row_counts_equal && r.risk_facts.equal === true && r.kill_switch_unchanged === true && r.second_migration_unchanged === true && r.missing_dex_name === 1 && r.missing_dex_name_held === 1 && r.open_positions === 1 && r.older_build_check === 'skipped-no-step' && r.work_folder_removed && !leftovers(b.root).length,
+                JSON.stringify(r),
+            );
+        }
+        {
+            const b = fakeBackup();
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok, afterCopy: () => { throw new Error('fixture: forced throw after the copy'); } }, quiet);
+            rec('a forced throw still deletes the work folder (AC-58)', r.result === 'fail' && r.failures.some((x) => x.includes('forced throw')) && r.work_folder_removed && !leftovers(b.root).length, JSON.stringify(r.failures));
+        }
+        {
+            const b = fakeBackup();
+            let calls = 0;
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, {
+                allowTempRoot: true,
+                verifyBackup: ok,
+                migrate: (db) => {
+                    migrateSchema(db);
+                    if (++calls === 2) db.exec('CREATE TABLE IF NOT EXISTS fixture_extra (x INTEGER)');
+                },
+            }, quiet);
+            rec('a non-idempotent fake step fails the second-migration check (AC-57)', r.result === 'fail' && r.second_migration_unchanged === false && r.failures.some((x) => x.includes('second migration')), JSON.stringify(r.failures));
+        }
+        {
+            const b = fakeBackup();
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: () => ({ ok: false, detail: 'fixture: VERIFY FAILED' }) }, quiet);
+            rec('an unverified backup is refused, and nothing is copied (R9 empty edge, AC-56)', r.result === 'fail' && r.failures[0].includes('the backup is not verified') && !leftovers(b.root).length && r.pre_user_version === null, JSON.stringify(r.failures));
+        }
+        {
+            const b = fakeBackup(CURRENT_SCHEMA_VERSION - 1);
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            rec(
+                'an older-version copy (user_version 6) runs a step, and the older build refuses the migrated copy with DB_REFUSED_NEWER_SCHEMA (AC-57)',
+                r.result === 'pass' && r.pre_user_version === CURRENT_SCHEMA_VERSION - 1 && r.user_version === CURRENT_SCHEMA_VERSION && r.older_build_refused === true && r.older_build_refusal_code === 'DB_REFUSED_NEWER_SCHEMA' && r.work_folder_removed,
+                JSON.stringify(r),
+            );
+        }
+        {
+            const b = fakeBackup(CURRENT_SCHEMA_VERSION - 1);
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok, assertOpenable: () => undefined }, quiet);
+            rec('a stand-in guard that does not refuse makes R9 fail naming AC-57', r.result === 'fail' && r.older_build_refused === false && r.failures.some((x) => x.includes('AC-57') && x.includes('did not refuse')), JSON.stringify(r.failures));
+        }
+        {
+            const b = fakeBackup();
+            fs.mkdirSync(path.join(b.root, `${WORK_PREFIX}9999-deadbeef`));
+            fs.writeFileSync(path.join(b.root, `${WORK_PREFIX}9999-deadbeef`, 'bot.db'), 'leftover');
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            rec('a leftover r9-work folder from an earlier run is swept before the copy', r.result === 'pass' && !leftovers(b.root).length, JSON.stringify(r.failures));
+        }
+    } catch (e) {
+        rec('self-test crashed', false, e instanceof Error ? e.stack ?? e.message : String(e));
+    } finally {
+        fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+    for (const [l, okk, d] of results) console.log(`check-real-db-migration self-test: ${okk ? 'PASS' : 'FAIL'} — ${l}${okk ? '' : ` (${d})`}`);
+    const pass = results.every((r) => r[1]);
+    console.log(`check-real-db-migration self-test: ${pass ? 'PASS' : 'FAIL'} (${results.filter((r) => r[1]).length}/${results.length})`);
+    return pass ? 0 : 1;
+}
+
+if (require.main === module) {
+    try {
+        process.exitCode = cli(process.argv.slice(2));
+    } catch (e) {
+        console.error(`check-real-db-migration: ${e instanceof UsageError ? '' : 'crash: '}${e instanceof Error ? (e instanceof UsageError ? e.message : e.stack ?? e.message) : String(e)}`);
+        process.exitCode = 2;
+    }
+}
