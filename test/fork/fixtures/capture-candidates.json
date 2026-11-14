@@ -1,0 +1,12 @@
+{
+  "v2Fixtures": ["test/fork/fixtures/rugs/eth-v2-horse.json"],
+  "v3RugTxs": [],
+  "taxedTokens": [
+    { "token": "0xfAd45E47083e4607302aa43c65fB3106F1cd7607", "symbol": "HOGE", "source": "https://www.coingecko.com/en/coins/hoge-finance" },
+    { "token": "0xA2b4C0Af19cC16a6CfAcCe81F192B024d625817D", "symbol": "KISHU", "source": "https://www.coingecko.com/en/coins/kishu-inu" },
+    { "token": "0x45804880De22913dAFE09f4980848ECE6EcbAf78", "symbol": "PAXG", "source": "https://www.coingecko.com/en/coins/pax-gold" },
+    { "token": "0xa7DE087329BFcda5639247F96140f9DAbe3DeED1", "symbol": "STA", "source": "https://www.coingecko.com/en/coins/statera" }
+  ],
+  "scanWindow": { "from": 25900000, "to": 25950400 },
+  "notes": "Public candidates for scripts/fork-capture.ts all (plan 24-04 Task 6). taxedTokens: well-known fee-on-transfer tokens trading against WETH on Uniswap V2; each address checked against CoinGecko's public coin API on 2026-11-14 (HOGE's 2 % transfer tax is stated there; KISHU reflection tax, PAXG transfer fee and STA burn-on-transfer are their issuers' documented designs); the fork check measures each tax on-chain, so a candidate that turns out untaxed is recorded as such. v3RugTxs is empty: no public write-up naming a Uniswap V3 liquidity-removal rug transaction hash could be verified (no search tool reached one), so the capture finds one on-chain itself with the 7-day scanWindow (about two months before 2026-11-14, so wholly in the past): WETH pools created in it, any removal of at least 90 % of in-range liquidity within 7200 blocks of the pool's creation, classified by the script. If the scan finds none, D-55's gap notice goes to the operator. The source fields are public web pages, never an RPC endpoint."
+}
