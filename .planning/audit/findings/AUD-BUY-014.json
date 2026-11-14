@@ -28,7 +28,7 @@
     }
   ],
   "sibling_sites_checked": "Only caller pair: bot.ts:982 (V2 bank) and :1317 (V3 bank). No implementation-slot (EIP-1967) read anywhere in the slice. GoPlus returns is_proxy (goplus.ts:21) but the GoPlus token check is not called by the buy path (AUD-BUY-026).",
-  "status": "candidate",
+  "status": "confirmed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -47,5 +47,11 @@
     "claude (22-17 executor)"
   ],
   "found_date": "2026-11-06",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real ETH V2 safety bank: an EIP-1967 proxy token whose implementation (served at the 1967 slot via eth_getStorageAt) has setTax passes and is bought; a plain token whose only copy of blacklist(address) is inside a PUSH32 constant is flagged mutable and skipped",
+    "test_id": "AUD-BUY-014"
+  }
 }
