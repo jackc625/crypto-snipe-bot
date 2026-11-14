@@ -10,6 +10,8 @@
 //     task meta; a fixed bug and a changed failure both fail. Every knownBug call in this file
 //     cites the reserved literal HARNESS-SELFTEST, never a finding ID (plan 23-04 accepts that
 //     literal outside test/realpath/triage/ and reads it for no finding rule).
+//   - The fixed-bug assertion (plan 24-02, AC-68): one labelled toStrictEqual per test, recorded on
+//     task meta when it holds; also HARNESS-SELFTEST only, and one fixedBug call per test.
 // Only the logger, notifier, broadcaster, axios and the Telegram library are mocked
 // (harness/setup.ts); the chain is a transport seam (harness/chain.ts).
 //
@@ -31,6 +33,7 @@ import {
     type TimelineEntry,
 } from './harness/capture';
 import { knownBug } from './harness/knownBug';
+import { fixedBug } from './harness/fixedBug';
 import { FIXED_EPOCH_MS, createScenario, loadGraph, stepFor, stepUntilTrue, type Scenario } from './harness/world';
 import { logger } from '../../src/utils/logger';
 import { sendTelegramAlert } from '../../src/utils/notifier';
@@ -456,5 +459,34 @@ describe('realpath harness: the known-bug marker (plan 23-02 Task 2, D-07, D-08)
         expect(e).toBeInstanceOf(TypeError);
         expect(e.message).toBe('a broken value, not the bug');
         expect(ctx.task.meta.knownBugs).toBeUndefined();
+    });
+});
+
+describe('realpath harness: the fixed-bug assertion (plan 24-02 Task 3, AC-68, AC-09)', () => {
+    it('AC-68: equal values pass and record the claim on task meta', (ctx) => {
+        fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-fixed-equal', correct: { owed: 5, to: ['a', 'b'] }, actual: { owed: 5, to: ['a', 'b'] } });
+        expect(ctx.task.meta.fixedClaims).toEqual([{ id: 'HARNESS-SELFTEST', claim: 'selftest-fixed-equal' }]);
+        // What the JSON reporter writes: the record survives JSON as is.
+        expect(JSON.parse(JSON.stringify(ctx.task.meta)).fixedClaims).toEqual([{ id: 'HARNESS-SELFTEST', claim: 'selftest-fixed-equal' }]);
+    });
+
+    it('AC-09: unequal values fail on the labelled assertion "<id> <claim>: correct behavior" and record nothing', (ctx) => {
+        const e = thrown(() => fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-fixed-unequal', correct: { owed: 5 }, actual: { owed: 4 } }));
+        expect(e.message).toContain('HARNESS-SELFTEST selftest-fixed-unequal: correct behavior');
+        expect(ctx.task.meta.fixedClaims).toBeUndefined();
+    });
+
+    it('BigInt correct and actual compare by value', (ctx) => {
+        fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-bigint-by-value', correct: { wei: 10n ** 18n, parts: [1n, 2n] }, actual: { wei: 1000000000000000000n, parts: [BigInt(1), BigInt('2')] } });
+        expect(ctx.task.meta.fixedClaims).toEqual([{ id: 'HARNESS-SELFTEST', claim: 'selftest-bigint-by-value' }]);
+    });
+
+    it('a claim already asserted in this test is refused as a usage error before any assertion', (ctx) => {
+        // The meta already holds the claim (as if an earlier call in this test asserted it): the call
+        // is refused even though its values are equal, so the same claim can never count twice.
+        ctx.task.meta.fixedClaims = [{ id: 'HARNESS-SELFTEST', claim: 'selftest-once' }];
+        const e = thrown(() => fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-once', correct: 1, actual: 1 }));
+        expect(e.message).toBe('fixedBug(HARNESS-SELFTEST): claim selftest-once is already asserted in this test');
+        expect(ctx.task.meta.fixedClaims).toEqual([{ id: 'HARNESS-SELFTEST', claim: 'selftest-once' }]);
     });
 });

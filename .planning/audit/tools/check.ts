@@ -140,6 +140,7 @@ import { run as runSliceFiles } from './slice-files';
 import { run as runRender, mergedSweep } from './render';
 import { run as runSetTriage } from './set-triage';
 import { run as runSetRuling } from './set-ruling';
+import { scanFixedBugSource, sharedClaimTests, FIXED_BUG_DECL_PATH, FixedBugCall } from './fixed-bug-scan';
 
 type Level = 'FAIL' | 'PENDING' | 'WARN';
 type Stage = 'partial' | 'triage' | 'consolidation' | 'final' | 'phase24';
@@ -214,6 +215,8 @@ interface Reg {
     hooks: CheckHooks;
     /** Set by checkTriage for the Phase 24 rules: the test-tree scan, the valid review records and the Phase 23 freeze severities. */
     scan?: KbScan;
+    /** Every fixedBug call under test/ (plan 24-02 Task 3), set by checkTriage. */
+    fixedCalls?: FixedBugCall[];
     reviews?: Map<string, any>;
     frozenSev23?: Map<string, string>;
     r: Report;
@@ -419,6 +422,8 @@ export const HARNESS_SELFTEST_ID = 'HARNESS-SELFTEST';
 export const TRIAGE_DIR = 'test/realpath/triage/';
 /** The only file that may declare the marker function. */
 export const KNOWN_BUG_DECL_FILE = 'test/realpath/harness/knownBug.ts';
+/** The only file that may declare the Phase 24 fixed-bug assertion (plan 24-02 Task 3). */
+export const FIXED_BUG_DECL_FILE = FIXED_BUG_DECL_PATH;
 export const POPULATION_REL = 'inputs/triage-population.json';
 export const EVIDENCE_REL = 'inputs/triage-evidence.json';
 export const UFV_REL = 'inputs/unrun-fork-verifications.json';
@@ -762,6 +767,17 @@ function checkTriage(R: Reg): void {
     const evidence = loadEvidence(R);
     const ufv = loadUfv(R);
     for (const p of scan.problems) R.r.add('FAIL', p.file, `knownBug(line ${p.line})`, p.msg);
+    // fixedBug (plan 24-02 Task 3): the same location guard, and ONE fixedBug call per it/test
+    // (review L60@0b6e6a0: the first failing claim would stop the test and hide the next one).
+    const fixedCalls: FixedBugCall[] = [];
+    for (const [rel, text] of scan.texts) {
+        const fb = scanFixedBugSource(rel, text);
+        fixedCalls.push(...fb.calls);
+        for (const p of fb.problems) R.r.add('FAIL', rel, `fixedBug(line ${p.line})`, p.msg);
+        for (const t of sharedClaimTests(fb))
+            R.r.add('FAIL', rel, `fixedBug(test line ${t.test.line})`, `${rel} > ${t.test.title ?? '(computed title)'}: holds ${t.count} fixedBug calls; put each claim in its own test (shared setup goes in a helper or beforeEach)`);
+    }
+    R.fixedCalls = fixedCalls;
     const callsFor = new Map<string, KbCall[]>();
     for (const c of scan.zone) (callsFor.get(String(c.id)) ?? callsFor.set(String(c.id), []).get(String(c.id))!).push(c);
     /** A finding is held to the S0/S1 rules if it is S0/S1 now or was at the freeze (a downgrade never drops them). */
@@ -1051,6 +1067,7 @@ interface P24Ctx {
     pop: P24Pop;
     reviews: Map<string, any>;
     texts: Map<string, string>;
+    fixedCalls: FixedBugCall[];
 }
 
 /** The first phase number above 24 named in an operator's words ("Acknowledge. Decide in phase 29" names 29), or null. */
@@ -1106,6 +1123,9 @@ function p24TestFileProblems(R: Reg, ctx: P24Ctx, id: string, t: any): string[] 
     if (!candidates.length) return [`${id}: no test file under test/ carries the marker "closes-finding: ${id}" (AC-05: each fixed finding names its own test)`];
     if (!candidates.some((rel) => marker.test(ctx.texts.get(rel)!)))
         return [`${id}: its test file ${candidates.join(', ')} (test_id ${t.test_id}) does not carry the marker "closes-finding: ${id}" (AC-05: a test covering several findings marks each one)`];
+    const marked = candidates.filter((rel) => marker.test(ctx.texts.get(rel)!));
+    if (!ctx.fixedCalls.some((c) => c.id === id && marked.includes(c.file)))
+        return [`${id}: its test file ${marked.join(', ')} carries no fixedBug call carrying ${id} (AC-05: each fixed finding has its own fixedBug call and marker)`];
     return [];
 }
 
@@ -1376,8 +1396,26 @@ function checkPhase24(R: Reg): void {
     if (!pop) return;
     const W = R.through;
     const atD = W === 'D';
-    const ctx: P24Ctx = { pop, reviews: R.reviews ?? new Map(), texts: R.scan?.texts ?? new Map() };
+    const ctx: P24Ctx = { pop, reviews: R.reviews ?? new Map(), texts: R.scan?.texts ?? new Map(), fixedCalls: R.fixedCalls ?? [] };
     const P = PHASE24_POPULATION_REL;
+
+    // fixedBug citations (plan 24-02 Task 3): a call cites a population or addition ID (or the
+    // reserved self-test literal) with a literal claim; an entry not yet recorded fixed in Phase 24
+    // is PENDING below its wave and FAIL at it.
+    for (const c of ctx.fixedCalls) {
+        if (c.id === null || c.id === HARNESS_SELFTEST_ID) continue;
+        const at = `fixedBug(line ${c.line})`;
+        if (c.claim === null) R.r.add('FAIL', c.file, at, `fixedBug(${c.id}) needs a claim string literal in its third argument (one call per claim)`);
+        const e = pop.byId.get(c.id);
+        if (!e) {
+            R.r.add('FAIL', c.file, at, `fixedBug(${c.id}) cites no Phase 24 population or addition entry (only those, or ${HARNESS_SELFTEST_ID}, may be cited)`);
+            continue;
+        }
+        const t = R.fById.get(c.id)?.triage;
+        if (isObj(t) && t.outcome === 'fixed' && t.phase === '24') continue;
+        const due = W === 'D' || waveIdx(e.wave) <= waveIdx(W);
+        R.r.add(due ? 'FAIL' : 'PENDING', c.file, at, `fixedBug(${c.id}) cites an entry whose outcome is not yet a phase-24 fixed record (outcome ${isObj(t) ? t.outcome : 'none'}) [wave ${e.wave}]`);
+    }
 
     // Rules 1-4 and 7: the closure of every entry (ids and additions).
     for (const e of pop.entries) {
@@ -3621,8 +3659,11 @@ function selfTest(io: Io): number {
                 d.status = 'fixed';
                 d.triage = { outcome: 'fixed', phase: '24', note: 'fixture: fixed in Phase 24', test_id: 'AUD-SRCB-002', proof: P24_PROOF };
             });
+        const FB_IMPORT = "import { fixedBug } from '../harness/fixedBug';";
+        const fbCall = (id: string, claim: string, correct = '1', actual = '1') => `fixedBug(ctx, '${id}', { claim: '${claim}', correct: ${correct}, actual: ${actual} });`;
+        const fbTest = (title: string, body: string[]) => `it('${title}', (ctx) => {\n${body.map((b) => '    ' + b).join('\n')}\n});\n`;
         const p24Files = (proof: unknown | null): Record<string, string> => ({
-            [P24_TEST]: `// closes-finding: AUD-SRCB-002\nit('fixture fixed case', () => {});\n`,
+            [P24_TEST]: `${FB_IMPORT}\n${fbTest('fixture fixed case', ['// closes-finding: AUD-SRCB-002', fbCall('AUD-SRCB-002', 'fixture-claim')])}`,
             ...(proof === null ? {} : { [P24_PROOF]: toJson(proof) }),
         });
         const runP24 = (root: string, through: string, hooks: CheckHooks = P24_HOOKS): Res => {
@@ -3962,6 +4003,79 @@ function selfTest(io: Io): number {
             const root = p24Root('100', fixSrcb);
             const [a, b] = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => [runP24(root, 'C'), runP24(root, 'C')]);
             record('100 phase24 output is byte-identical across two runs on an unchanged register', a.lines.join('\n') === b.lines.join('\n') && a.code === b.code && a.lines.length > 1, `${a.lines.length}/${b.lines.length} lines`);
+        }
+
+        // 101-108. fixedBug (plan 24-02 Task 3): the scan, the per-finding rule and one claim per test
+        {
+            const ok = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => runP24(p24Root('101', fixSrcb), 'A'));
+            record('101 fixedBug: a fixed entry whose test file holds its fixedBug call and marker closes', passes(ok), firstFail(ok, 'FAIL'));
+            const markerOnly = withFiles({ [P24_TEST]: `// closes-finding: AUD-SRCB-002\nit('fixture fixed case', () => {});\n`, [P24_PROOF]: toJson({ id: 'AUD-SRCB-002' }) }, () => runP24(p24Root('102', fixSrcb), 'A'));
+            const M = 'carries no fixedBug call carrying AUD-SRCB-002';
+            record('102 fixedBug: a fixed entry with a marker but no fixedBug call carrying its ID does not close (AC-05)', hasFail(markerOnly, M), firstFail(markerOnly, M));
+        }
+        {
+            const other = 'test/realpath/scenarios/p24-other.test.ts';
+            const res = withFiles({ ...p24Files({ id: 'AUD-SRCB-002' }), [other]: `import { fixedBug } from '../harness/fixedBug';\n${fbTest('cites a non-population finding', [fbCall('AUD-SRC-005', 'fixture-claim')])}` }, () =>
+                runP24(p24Root('103', fixSrcb), 'A'),
+            );
+            const M = 'fixedBug(AUD-SRC-005) cites no Phase 24 population or addition entry';
+            record('103 fixedBug: a call citing an ID outside the population fails', hasFail(res, M), firstFail(res, M));
+        }
+        {
+            const conf = (r: string) =>
+                edit(r, 'findings/AUD-SRC-031.json', (d) => {
+                    d.status = 'confirmed';
+                });
+            const files = { ...p24Files({ id: 'AUD-SRCB-002' }), 'test/realpath/scenarios/p24-early.test.ts': `${FB_IMPORT}\n${fbTest('converted too early', [fbCall('AUD-SRC-031', 'early-claim')])}` };
+            const [atA, atB] = withFiles(files, () => [runP24(p24Root('104', (r) => (fixSrcb(r), conf(r))), 'A'), runP24(p24Root('104b', (r) => (fixSrcb(r), conf(r))), 'B')]);
+            const M = 'fixedBug(AUD-SRC-031) cites an entry whose outcome is not yet a phase-24 fixed record';
+            const pendA = atA.lines.some((l) => l.startsWith('PENDING ') && l.includes(M)) && !atA.lines.some((l) => l.startsWith('FAIL ') && l.includes(M));
+            record('104 fixedBug: a call citing an entry not yet recorded fixed is PENDING below its wave (B) and FAILs at it', pendA && hasFail(atB, M), `A pending=${pendA} | B: ${firstFail(atB, M)}`);
+        }
+        {
+            const f = 'test/realpath/scenarios/p24-alias.test.ts';
+            const res = withFiles(
+                {
+                    [f]: `import { fixedBug as fb } from '../harness/fixedBug';\nexport { fixedBug } from '../harness/fixedBug';\nconst id = 'AUD-SRCB-002';\nit('computed id', (ctx) => {\n    fixedBug(ctx, id, { claim: 'x', correct: 1, actual: 1 });\n});\n`,
+                },
+                () => runCheckIn(fx.root, repo, 'triage'),
+            );
+            const ok =
+                hasFail(res, 'use of the name fixedBug other than a direct call') &&
+                hasFail(res, 're-export of the fixedBug module') &&
+                hasFail(res, "fixedBug's second argument must be a string literal");
+            record('105 fixedBug location guard (every stage): an aliased import, a re-export and a computed ID are refused', ok, firstFail(res, 'fixedBug'));
+        }
+        {
+            const f = 'test/realpath/triage/AUD-SRC-002.test.ts';
+            const res = withFiles({ [f]: `${FB_IMPORT}\n${fbTest('self-test literal in the triage folder', [fbCall('HARNESS-SELFTEST', 'selftest-x')])}` }, () => runCheckIn(fx.root, repo, 'triage'));
+            const helper = 'test/realpath/scenarios/p24-helper.test.ts';
+            const res2 = withFiles({ [helper]: `${FB_IMPORT}\nfunction check(ctx: any) {\n    fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'in-helper', correct: 1, actual: 1 });\n}\nit('calls a helper', (ctx) => check(ctx));\n` }, () => runCheckIn(fx.root, repo, 'triage'));
+            record(
+                '106 fixedBug location guard: HARNESS-SELFTEST inside the triage folder and a call outside any it/test callback are refused',
+                hasFail(res, 'the reserved self-test literal may not be used inside') && hasFail(res2, 'must be called inside an it/test callback'),
+                `${firstFail(res, 'reserved')} | ${firstFail(res2, 'callback')}`,
+            );
+        }
+        {
+            const f = 'test/realpath/scenarios/p24-shared.test.ts';
+            const shared = withFiles({ [f]: `${FB_IMPORT}\n${fbTest('two claims share a test', [fbCall('HARNESS-SELFTEST', 'claim-one'), fbCall('HARNESS-SELFTEST', 'claim-two')])}` }, () => runCheckIn(fx.root, repo, 'triage'));
+            const M = `${f} > two claims share a test: holds 2 fixedBug calls; put each claim in its own test`;
+            const split = withFiles({ [f]: `${FB_IMPORT}\n${fbTest('claim one', [fbCall('HARNESS-SELFTEST', 'claim-one')])}${fbTest('claim two', [fbCall('HARNESS-SELFTEST', 'claim-two')])}` }, () => runCheckIn(fx.root, repo, 'triage'));
+            record('107 one claim per test: two fixedBug calls in one it FAIL; the same claims split into two tests PASS (review L60)', hasFail(shared, M) && passes(split), `${firstFail(shared, 'holds')} | split ${split.code} ${firstFail(split, 'FAIL')}`);
+        }
+        {
+            const f = 'test/realpath/scenarios/p24-forms.test.ts';
+            const body = [
+                FB_IMPORT,
+                `it.each([1, 2])('each form %s', (n, ctx: any) => {\n    ${fbCall('HARNESS-SELFTEST', 'each-one')}\n    ${fbCall('HARNESS-SELFTEST', 'each-two')}\n});`,
+                `test.only('only form', (ctx) => {\n    ${fbCall('HARNESS-SELFTEST', 'only-one')}\n    ${fbCall('HARNESS-SELFTEST', 'only-two')}\n});`,
+                `it.concurrent('concurrent form', async (ctx) => {\n    ${fbCall('HARNESS-SELFTEST', 'conc-one')}\n    ${fbCall('HARNESS-SELFTEST', 'conc-two')}\n});`,
+                '',
+            ].join('\n');
+            const res = withFiles({ [f]: body }, () => runCheckIn(fx.root, repo, 'triage'));
+            const ok = ['each form %s', 'only form', 'concurrent form'].every((t) => hasFail(res, `${f} > ${t}: holds 2 fixedBug calls`));
+            record('108 one claim per test covers it.each(...)(...), test.only and it.concurrent forms', ok, firstFail(res, 'holds'));
         }
 
         // Corrected fixture passes every stage
