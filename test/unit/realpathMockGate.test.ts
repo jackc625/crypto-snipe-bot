@@ -83,6 +83,9 @@ describe('AC-02 real-path mock-list gate', () => {
     // Measured on Node 22 (plan 23-12, 84 files): 1.3 to 1.5 s alone, 5.5 s under the full
     // parallel npm test (over the unit project's 5 s default once 23-12's crash fixtures joined
     // the folder and its child processes loaded the run). The explicit limit is headroom.
+    // Re-measured 2026-11-14 (Phase 24 baseline, 214 files): 1.7 s alone, 10.5 s under the full
+    // parallel run, over half the old 20 s limit; raised to 60 s for the same reason as the WR-26
+    // scan test below.
     it(
         'passes the real test/realpath folder, and the scan saw the harness mocks in setup.ts',
         () => {
@@ -94,7 +97,7 @@ describe('AC-02 real-path mock-list gate', () => {
             expect(result.mockCalls).toBeGreaterThanOrEqual(7);
             expect(result.viUses).toBeGreaterThan(result.mockCalls);
         },
-        20_000,
+        60_000,
     );
 
     // Phase 23 review WR-26: real-path tests run code from outside test/realpath (helpers, rails,
@@ -148,7 +151,12 @@ describe('AC-02 real-path mock-list gate', () => {
             }
         });
 
-        it('the real config passes with exactly the ethers alias, and the scan reaches the rails, the setup files and the shared helpers', { timeout: 20_000 }, () => {
+        // Two full scans of everything a real-path test reaches (collectReachedFiles, then the CLI),
+        // so its time grows with test/realpath. Measured on Node 22 (2026-11-14, Phase 24 baseline,
+        // 214 files): 3.5 s alone, 20.9 s under the full parallel unit + integration + realpath run,
+        // which timed out at the old 20 s limit. 60 s keeps the full-run time under half the limit
+        // while Phase 24 adds real-path tests.
+        it('the real config passes with exactly the ethers alias, and the scan reaches the rails, the setup files and the shared helpers', { timeout: 60_000 }, () => {
             const cfg = checkVitestConfig(path.join(REPO_ROOT, 'vitest.config.ts'));
             expect(cfg.problems).toEqual([]);
             expect(cfg.setupFiles.map((f) => posix(path.relative(REPO_ROOT, f)))).toEqual(['test/rails/setup.cjs', 'test/realpath/harness/setup.ts']);
