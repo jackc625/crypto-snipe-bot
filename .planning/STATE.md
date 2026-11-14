@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-01-PLAN.md
-last_updated: "2026-11-14T16:30:46.023Z"
+stopped_at: Completed 24-02-PLAN.md
+last_updated: "2026-11-14T18:48:41.465Z"
 last_activity: 2026-11-14
 last_activity_desc: Phase 24 execution started
-state_head: 46ca7d49062d7172165aec6f35ff881cbe4c0c82
+state_head: d79ae9beefb152c001c60afbafa521900da5cf3e
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 63
+  completed_plans: 64
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 2 of 21
+Plan: 3 of 21
 Status: Ready to execute
 Last activity: 2026-11-14 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -150,11 +150,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 23 P33 | 37min | 2 tasks | 7 files |
 | Phase 23 P26 | 1h46m (wall-clock incl. operator wait; continuation 49min) | 3 tasks | 9 files |
 | Phase 24 P01 | 33min | 3 tasks | 81 files |
+| Phase 24 P02 | 87min | 12 tasks | 19 files |
 
 ## Session
 
-**Last session:** 2026-11-14T16:30:45.417Z
-**Stopped at:** Completed 24-01-PLAN.md
+**Last session:** 2026-11-14T18:48:40.895Z
+**Stopped at:** Completed 24-02-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -365,3 +366,4 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-01: OD-71 (AUD-TX-026, D-07), OD-72 (AUD-TX-027, D-18), OD-73 and OD-74 were numbered through the Phase 22 route (decisions/proposed TX-05, TX-06, DB-08, DB-09 and assign-cards.ts) so check.ts --stage consolidation stays green; sweep/contrib-PHASE24.json holds the new findings' src x C13 cells (AC-34). A later Phase 24 registration needs the same: a proposal for a new card and a sweep contribution for its classes.
 - [Phase 24]: 24-01: every UFV entry (UFV-01..09) and AUD-TESTQ-030..035 are owned by Phase 24 (24-SPEC R8, AC-55); 24-04 Task 11 closes the six AUD-TESTQ findings from the operator's fork run. check.ts accepts a triage fork_ref owned by Phase 24 or 25. ROADMAP Phase 25 criterion 6 names no UFV ID; OD-10 / LOG_LEVEL moved to Phase 29 (criterion 6, right after the OD-57 logger-level redaction; D-53); CLEAN-04 traceability reads Phase 25 (env-first loading); Phase 29 (LOG_LEVEL, D-53).
 - [Phase 24]: orchestrator (between 24-01 and 24-02, operator "Fix it now (Recommended)"): AUD-TESTI-030 rails ledger PID reuse fixed in 55483aa; ledger files are now <pid>-<nonce>.jsonl; readLedger() reads only the calling process's own file (readLedger({ runId }) uses the same per-process nonce) and refuses any other pid with a TypeError, so a whole run is read from its folder (every *.jsonl), as the run summary does.
+- [Phase 24]: 24-02: Phase 24 tooling in place (no bot behavior change): inputs/phase24-population.json (107 frozen IDs judged against lib.ts PHASE24_FROZEN_COUNT/PHASE24_FROZEN_IDS_SHA256, frozen_at_sha a4b64b6, waves A22/B50+3 additions/C34/D1); check.ts --stage phase24 --through-wave 0|A|B|C|D with closure rules 1-13 (an escalation closes only when the operator's response defers the entry to a named later phase; 'Acknowledge continue' closes nothing; removals need a review ruling remove-from-population); fixedBug with one claim per it/test; set-triage --phase 24 (--status verified only on a proof record that validates, --duplicate-of, --assertion-edit); scripts/check-knownbug-flips.ts --head after every fix commit; scripts/revert-proof.ts proves each finding at its own last fix commit in a worktree (default mode, proven by --smoke and --classify-check) and validateProofRecord judges every record; gate/wave-gate.sh <0|A|B|C|D> <outdir> writes GATE-RESULT.json; src/utils/envNumber.ts has no consumer yet; 24-BASELINE.json names the 2026-11-14 baseline (SAFE-01 drift only bot.db-wal/-shm from the D-54 run, six tables equal); R9 at schema 7: 0 rows without dex_name, 0 open positions.
