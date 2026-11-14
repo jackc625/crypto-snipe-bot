@@ -28,6 +28,13 @@
 //                  live set) has exactly one outcome and its evidence. It never
 //                  runs the consolidation or HEAD-universe checks, so files this
 //                  phase adds do not need Phase 22 audit rows to pass it.
+//                  Phase 24 (plan 24-01) adds, at every stage: a card decided
+//                  in the Phase 24 shape (decided.option_ids) must carry the
+//                  verbatim paragraphs of its ruling_ids, re-extracted from
+//                  ruling_ref on every run, with a matching ruling_sha256, and
+//                  must equal its entry in inputs/phase24-ruling-map.json; and
+//                  a finding with found_phase "24" that a Phase 24 decided card
+//                  lists stays out of the Phase 23 triage population.
 //   consolidation  partial with every PENDING promoted to FAIL, plus: RC-01..28
 //                  mapped, required cards present, proposed cards numbered,
 //                  20 sweep cells per sweep slice and every finding in the cells
@@ -85,6 +92,17 @@ import {
     CLAIM_RE,
     REVIEW_ID_RE,
     UFV_ID_RE,
+    RULING_ID_RE,
+    PHASE24_RULING_MAP_REL,
+    PHASE24_DECIDED_KEYS,
+    PHASE_NUMBER_RE,
+    RulingExtractError,
+    extractRulingParagraphs,
+    extractRulingParagraphsEach,
+    rulingLeadCards,
+    repoRelProblem,
+    sha256Hex,
+    isPhase24Decided,
     AREAS,
     CLASS_IDS,
     RC_IDS,
@@ -108,6 +126,7 @@ import {
 import { run as runSliceFiles } from './slice-files';
 import { run as runRender, mergedSweep } from './render';
 import { run as runSetTriage } from './set-triage';
+import { run as runSetRuling } from './set-ruling';
 
 type Level = 'FAIL' | 'PENDING' | 'WARN';
 type Stage = 'partial' | 'triage' | 'consolidation' | 'final';
@@ -161,6 +180,8 @@ interface Reg {
     thresholds: RegFile[];
     baseSha: string;
     headSha: string;
+    /** The Phase 24 card-to-ruling map (inputs/phase24-ruling-map.json), or null when absent or invalid. */
+    rulingMap: Map<string, string[]> | null;
     r: Report;
 }
 
@@ -231,6 +252,7 @@ function loadRegister(root: string, repo: string, stage: Stage, sel: Set<string>
         thresholds: listJson(root, 'thresholds'),
         baseSha: cfg.baseSha,
         headSha: '',
+        rulingMap: null,
         r,
     };
     for (const f of R.findings) if (isObj(f.data) && typeof f.data.id === 'string' && !R.fById.has(f.data.id)) R.fById.set(f.data.id, f.data);
@@ -330,6 +352,9 @@ function checkFinding(R: Reg, f: RegFile): void {
     if ('sub_claims' in d && (!Array.isArray(d.sub_claims) || d.sub_claims.some((s: any) => !isStr(s?.claim) || !(isStr(s?.evidence) || Array.isArray(s?.evidence)) || !isStr(s?.status))))
         add('sub_claims', 'must be [{claim, evidence, status}]');
     if ('input_refs' in d && (!Array.isArray(d.input_refs) || d.input_refs.some((x: unknown) => !/^[A-Za-z0-9._-]+#\d+$/.test(String(x))))) add('input_refs', 'must be ["<file>#<n>"]');
+    // Phase 24 (plan 24-01): the phase that registered the finding, written only on findings registered in Phase 24.
+    if ('found_phase' in d && !(typeof d.found_phase === 'string' && PHASE_NUMBER_RE.test(d.found_phase)))
+        add('found_phase', 'must be the phase number that registered the finding, as a string (for example "24")');
     if (tags.includes('test-quality') && ['S0', 'S1', 'S2'].includes(d.severity) && !isStr(d.escaped_regression))
         add('escaped_regression', 'a test-quality finding at S0-S2 must name the concrete regression that could pass while the test stays green');
     if ('affected_cases' in d && !Array.isArray(d.affected_cases)) add('affected_cases', 'must be an array of test case names');
@@ -593,7 +618,9 @@ function triagePopulation(R: Reg): Population {
         }
     }
     for (const id of [...frozen].sort(cmp)) if (!R.fById.has(id)) R.r.add('FAIL', rel, 'ids', `frozen triage population ID ${id} names no finding (a frozen ID is never dropped)`);
-    const live = [...R.fById.values()].filter((F) => !F.duplicate_of && ((Array.isArray(F.rc) && F.rc.length) || F.severity === 'S0' || F.severity === 'S1')).map((F) => String(F.id));
+    const live = [...R.fById.values()]
+        .filter((F) => !F.duplicate_of && ((Array.isArray(F.rc) && F.rc.length) || F.severity === 'S0' || F.severity === 'S1') && !phase24Ruled(R, F))
+        .map((F) => String(F.id));
     const ids = [...new Set([...frozen, ...live])].sort(cmp);
     return { ids, frozen, frozenSev };
 }
@@ -868,14 +895,155 @@ function checkCard(R: Reg, f: RegFile, proposed: boolean): void {
     }
     if ('findings' in d && (!Array.isArray(d.findings) || d.findings.some((x: unknown) => !ID_RE.finding.test(String(x))))) add('findings', 'must be an array of finding ids');
     if (d.status === 'decided') {
-        if (proposed || !DECIDABLE_CARDS.includes(String(d.id))) add('status', `NAC-12: only ${DECIDABLE_CARDS.join(', ')} may be decided in Phase 22`);
-        if (!isObj(d.decided) || !ID_RE.date.test(String(d.decided.date)) || !isStr(d.decided.ruling)) add('decided', 'a decided card needs decided {date, ruling}');
+        if (isPhase24Decided(d.decided)) checkPhase24Decided(R, f, d, proposed);
+        else {
+            if (proposed || !DECIDABLE_CARDS.includes(String(d.id)))
+                add('status', `NAC-12: only ${DECIDABLE_CARDS.join(', ')} may be decided in Phase 22; a Phase 24 ruling is recorded with set-ruling.ts (decided.option_ids)`);
+            if (!isObj(d.decided) || !ID_RE.date.test(String(d.decided.date)) || !isStr(d.decided.ruling)) add('decided', 'a decided card needs decided {date, ruling}');
+        }
     } else if ('decided' in d && d.decided !== null) add('decided', 'an open card has decided null');
     if (proposed) {
         if ('assigned_id' in d && !ID_RE.card.test(String(d.assigned_id))) add('assigned_id', 'must be OD-N');
         if ('linked_od' in d && !/^OD-([1-9]|1\d|2[0-5])$/.test(String(d.linked_od))) add('linked_od', 'must name an existing research card OD-1..OD-25');
         if ('merged_into' in d && !(ID_RE.card.test(String(d.merged_into)) || ID_RE.proposed.test(String(d.merged_into)))) add('merged_into', 'must be a card id');
     }
+}
+
+// ---------------------------------------------------------------------------
+// Phase 24 ruling record (plan 24-01; PROTOCOL.md section 8)
+// ---------------------------------------------------------------------------
+
+/**
+ * Loads and validates inputs/phase24-ruling-map.json once per run:
+ * {source, cards: {OD-n: [D-nn, ...]}}. Absent: R.rulingMap stays null and only
+ * a Phase 24 decided card fails for want of it.
+ */
+function loadRulingMap(R: Reg): void {
+    const rel = PHASE24_RULING_MAP_REL;
+    const abs = path.join(R.root, ...rel.split('/'));
+    if (!fs.existsSync(abs)) return;
+    const f = readJson(abs, rel);
+    const add = (field: string, msg: string) => R.r.add('FAIL', rel, field, msg);
+    if (f.error || !isObj(f.data)) {
+        add('(file)', `unreadable or not an object: ${f.error ?? 'not an object'}`);
+        return;
+    }
+    const d = f.data;
+    for (const k of Object.keys(d)) if (!['source', 'cards'].includes(k)) add(k, `unknown key ${k} (allowed: source, cards)`);
+    if (!isStr(d.source)) add('source', 'must name where the mapping comes from (for example "24-01-PLAN.md card mapping")');
+    if (!isObj(d.cards)) {
+        add('cards', 'must be an object {OD-n: [D-nn, ...]}');
+        return;
+    }
+    const map = new Map<string, string[]>();
+    for (const [card, ids] of Object.entries(d.cards as Record<string, unknown>)) {
+        if (!ID_RE.card.test(card)) add(`cards.${card}`, `${card} is not a decision card ID (OD-n)`);
+        else if (!isStrArray(ids) || !ids.length || ids.some((x) => !RULING_ID_RE.test(x))) add(`cards.${card}`, 'must be a non-empty array of ruling IDs (D-NN)');
+        else if (new Set(ids).size !== ids.length) add(`cards.${card}`, 'must not repeat a ruling ID');
+        else map.set(card, ids);
+    }
+    R.rulingMap = map;
+}
+
+/** The first ruling ID whose paragraph the stored text does not carry at its place (the stored text is the paragraphs joined by one blank line). */
+function firstDifferingRuling(stored: string, ids: string[], paragraphs: string[]): string {
+    let pos = 0;
+    for (let i = 0; i < ids.length; i++) {
+        if (stored.slice(pos, pos + paragraphs[i].length) !== paragraphs[i]) return ids[i];
+        pos += paragraphs[i].length;
+        if (i < ids.length - 1) {
+            if (stored.slice(pos, pos + 2) !== '\n\n') return ids[i + 1];
+            pos += 2;
+        }
+    }
+    return ids[ids.length - 1];
+}
+
+/**
+ * A card decided in the Phase 24 shape (decided.option_ids; review concern
+ * L40@0b6e6a0 and plan check round 1): option ids on the card, ruling IDs, an
+ * existing ruling_ref, a ruling byte-identical to the paragraphs of its
+ * ruling_ids re-extracted from ruling_ref now, a matching ruling_sha256, and
+ * ruling_ids equal to the card's ruling map entry, whose paragraphs (when they
+ * name cards in their lead) name this card.
+ */
+function checkPhase24Decided(R: Reg, f: RegFile, d: any, proposed: boolean): void {
+    const add = (field: string, msg: string) => R.r.add('FAIL', f.rel, field, msg);
+    const dec = d.decided;
+    const id = String(d.id);
+    if (proposed) add('status', 'a proposed card is never decided; the ruling is recorded on its assigned OD card');
+    for (const k of Object.keys(dec)) if (!PHASE24_DECIDED_KEYS.includes(k)) add(`decided.${k}`, `unknown key ${k} in a Phase 24 decided block (allowed: ${PHASE24_DECIDED_KEYS.join(', ')})`);
+    if (!ID_RE.date.test(String(dec.date))) add('decided.date', 'must be YYYY-MM-DD');
+    const optIds = Array.isArray(d.options) ? d.options.map((o: any) => String(o?.id)) : [];
+    if (!isStrArray(dec.option_ids) || !dec.option_ids.length) add('decided.option_ids', "must be a non-empty array of the card's option ids");
+    else {
+        if (new Set(dec.option_ids).size !== dec.option_ids.length) add('decided.option_ids', 'must not repeat an option id');
+        for (const o of dec.option_ids) if (!optIds.includes(o)) add('decided.option_ids', `option id ${o} is not one of ${id}'s options (${optIds.join(', ')})`);
+    }
+    const ids: string[] | null =
+        isStrArray(dec.ruling_ids) && dec.ruling_ids.length && dec.ruling_ids.every((x: string) => RULING_ID_RE.test(x)) && new Set(dec.ruling_ids).size === dec.ruling_ids.length ? dec.ruling_ids : null;
+    if (!ids) add('decided.ruling_ids', 'must be a non-empty array of distinct ruling IDs (D-NN), the decisions this card records');
+    if ('provisional' in dec && !isStr(dec.provisional)) add('decided.provisional', 'must name the fork check that can re-open the ruling (D-49), or be absent');
+    if (!isStr(dec.ruling)) add('decided.ruling', 'must be the verbatim ruling text extracted by set-ruling.ts');
+    if (!(typeof dec.ruling_sha256 === 'string' && /^[0-9a-f]{64}$/.test(dec.ruling_sha256))) add('decided.ruling_sha256', 'must be the 64-hex sha256 of the ruling text');
+    else if (isStr(dec.ruling) && sha256Hex(dec.ruling) !== dec.ruling_sha256) add('decided.ruling_sha256', 'does not match the sha256 of the stored ruling text');
+    let source: string | null = null;
+    const refName = isStr(dec.ruling_ref) ? path.posix.basename(dec.ruling_ref) : '';
+    if (!isStr(dec.ruling_ref)) add('decided.ruling_ref', 'must name the repo-relative file the ruling is extracted from');
+    else {
+        const bad = repoRelProblem(dec.ruling_ref);
+        const abs = path.join(R.repo, ...dec.ruling_ref.split('/'));
+        if (bad) add('decided.ruling_ref', bad);
+        else if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) add('decided.ruling_ref', `ruling_ref ${dec.ruling_ref} names no file`);
+        else source = fs.readFileSync(abs, 'utf8');
+    }
+    if (source !== null && ids && isStr(dec.ruling)) {
+        try {
+            const paragraphs = extractRulingParagraphsEach(source, ids);
+            if (paragraphs.join('\n\n') !== dec.ruling) add('decided.ruling', `ruling does not match ${firstDifferingRuling(dec.ruling, ids, paragraphs)} in ${refName}`);
+        } catch (e) {
+            if (!(e instanceof RulingExtractError)) throw e;
+            add('decided.ruling_ids', `${e.message} in ${refName}`);
+        }
+    }
+    // Card-to-ruling binding (plan check round 1): the committed map, and the map against the ruling text.
+    if (!ids) return;
+    if (!R.rulingMap) {
+        add('decided', `${id} is decided in the Phase 24 shape but there is no valid Phase 24 ruling map (${PHASE24_RULING_MAP_REL})`);
+        return;
+    }
+    const entry = R.rulingMap.get(id);
+    if (!entry) {
+        add('decided.ruling_ids', `${id} is decided in the Phase 24 shape but has no entry in the Phase 24 ruling map (${PHASE24_RULING_MAP_REL})`);
+        return;
+    }
+    if (entry.join('\n') !== ids.join('\n')) add('decided.ruling_ids', `${id} ruling_ids [${ids.join(', ')}] differ from the Phase 24 ruling map entry [${entry.join(', ')}]`);
+    if (source === null) return;
+    for (const rid of entry) {
+        let paragraph: string;
+        try {
+            paragraph = extractRulingParagraphsEach(source, [rid])[0];
+        } catch (e) {
+            if (!(e instanceof RulingExtractError)) throw e;
+            R.r.add('FAIL', PHASE24_RULING_MAP_REL, `cards.${id}`, `${e.message} in ${refName}`);
+            continue;
+        }
+        const named = rulingLeadCards(paragraph);
+        if (named.length && !named.includes(id)) R.r.add('FAIL', PHASE24_RULING_MAP_REL, `cards.${id}`, `${rid} names ${named.join(', ')}, not ${id}`);
+    }
+}
+
+/**
+ * Plan 24-01 (plan check round 1): a finding registered in Phase 24 that the
+ * operator has ruled on through a Phase 24 decided card. Such a finding needs no
+ * Phase 23 triage record (the ruling stands in for the acknowledgement); the
+ * Phase 24 register check (24-02) judges it with the population and requires its
+ * R2 proof.
+ */
+function phase24Ruled(R: Reg, F: any): boolean {
+    if (F.found_phase !== '24' || String(F.owner_phase) !== '24' || !isStr(F.od_ref)) return false;
+    const card = R.cardById.get(F.od_ref);
+    return isObj(card) && card.status === 'decided' && isPhase24Decided(card.decided) && Array.isArray(card.findings) && card.findings.includes(F.id);
 }
 
 function checkNote(R: Reg, f: RegFile): void {
@@ -1336,7 +1504,8 @@ export function check(root: string, repo: string, stage: Stage, slicesSel: strin
     }
     for (const [id, files] of escIds) if (files.length > 1 && id) for (const file of files) r.add('FAIL', file, 'id', `duplicate escalation id ${id}`);
 
-    // Decision cards
+    // Decision cards (the Phase 24 ruling map first: the card rule reads it)
+    loadRulingMap(R);
     for (const f of R.cards) {
         if (!cardInSel(R, f, f.data)) continue;
         if (f.error || !isObj(f.data)) {
@@ -1734,7 +1903,40 @@ function buildFixture(): Fixture {
     // Triage test files live in the fixture repo's working tree, untracked, so
     // the git-based ledger and universe checks never see them.
     for (const [rel, content] of Object.entries(fixtureTestFiles())) put(repo, rel, content);
+    // Phase 24 ruling record (plan 24-01): the ruling sources, also untracked, and the map.
+    const ctx = fixtureRulingSource();
+    put(repo, FIXTURE_CTX, ctx);
+    put(repo, FIXTURE_CTX_CRLF, ctx.replace(/\n/g, '\r\n'));
+    put(repo, FIXTURE_CTX_EDITED, ctx.replace('The fixture ruling for OD-17.', 'The fixture ruling for OD-17, edited after it was recorded.'));
+    put(repo, FIXTURE_CTX_DUP, ctx.replace('- **Plan shape', '- **D-02 (OD-17): a second D-02 paragraph.\n- **Plan shape'));
+    putJson(root, PHASE24_RULING_MAP_REL, { source: 'fixture card mapping', cards: { 'OD-17': ['D-02'] } });
     return { tmp, repo, root, base, head, side };
+}
+
+const FIXTURE_CTX = 'docs/fixture-24-CONTEXT.md';
+const FIXTURE_CTX_CRLF = 'docs/fixture-24-CONTEXT-crlf.md';
+const FIXTURE_CTX_EDITED = 'docs/fixture-24-CONTEXT-edited.md';
+const FIXTURE_CTX_DUP = 'docs/fixture-24-CONTEXT-dup.md';
+
+/** A CONTEXT.md in the shape of 24-CONTEXT.md: card rulings, a ruling naming no card, a sub-bullet and a non-ruling bold bullet. */
+function fixtureRulingSource(): string {
+    return [
+        '# Fixture context',
+        '',
+        '<decisions>',
+        '## Implementation Decisions',
+        '',
+        '### Wave A',
+        '',
+        '- **D-02 (OD-17): priority lane.** The fixture ruling for OD-17.',
+        '  - a sub-bullet that stays part of D-02',
+        '- **D-03 (OD-45): escalate in flight.** The fixture ruling for OD-45.',
+        '- **D-57 (operator, 2026-11-13; names no card): takeover.** The fixture amendment of D-02.',
+        '- **Plan shape (operator):** not a ruling.',
+        '',
+        '</decisions>',
+        '',
+    ].join('\n');
 }
 
 const FIXTURE_RAIL_TEST = 'fixture rails > denies the fixture reach';
@@ -2483,6 +2685,242 @@ function selfTest(io: Io): number {
                 '48 set-triage.ts writes the triage block and status mapping, keeps verified on fixed, merges a same-outcome update, is byte-stable, refuses an unknown ID or outcome, accepts unreproduced with no ruling',
                 ok && keptVerified,
                 `confirmed ${c1.code}/${c1again.code} stable=${stable} verified=${keptVerified} unrep ${u1.code}/${u2.code} NAB ${n.code} unknownId ${unknownId.code} unknownOutcome ${unknownOutcome.code} help ${help}`,
+            );
+        }
+
+        // ---- Phase 24 ruling record (plan 24-01; review L40@0b6e6a0, plan checks rounds 1-3) ----
+        const sr = (root: string, args: string[]): Res => {
+            const io = captureIo();
+            const code = runSetRuling([...args, '--root', root, '--repo', repo], io);
+            return { code, lines: [...io.lines, ...io.errLines] };
+        };
+        const rule = (root: string, ids = 'D-02', ref = FIXTURE_CTX, opts = 'change', cardId = 'OD-17'): Res =>
+            sr(root, ['--card', cardId, '--options', opts, '--ruling-ids', ids, '--ruling-ref', ref, '--date', '2026-11-13']);
+        const mapSet = (root: string, cards: Record<string, string[]>) => putJson(root, PHASE24_RULING_MAP_REL, { source: 'fixture card mapping', cards });
+        const decEdit = (root: string, fn: (dec: any, d: any) => void, cardId = 'OD-17') => edit(root, `decisions/${cardId}.json`, (d) => fn(d.decided, d));
+        const ctxText = fs.readFileSync(path.join(repo, ...FIXTURE_CTX.split('/')), 'utf8');
+        const d03 = extractRulingParagraphs(ctxText, ['D-03']);
+        // 49. a valid Phase 24 ruling passes partial and triage and renders its decided lines
+        {
+            let w: Res = { code: -1, lines: [] };
+            const root = mutate('49', (r) => (w = rule(r)));
+            const p = runCheckIn(root, repo, 'partial');
+            const t = runCheckIn(root, repo, 'triage');
+            const c = getJson(root, 'decisions/OD-17.json');
+            const out = path.join(fx.tmp, 'render49');
+            const rc = runRender(['--root', root, '--repo', repo, '--out', out], captureIo());
+            const dec = rc === 0 ? fs.readFileSync(path.join(out, 'OPERATOR-DECISIONS.md'), 'utf8') : '';
+            const shaped =
+                c.status === 'decided' && JSON.stringify(c.decided.option_ids) === '["change"]' && JSON.stringify(c.decided.ruling_ids) === '["D-02"]' &&
+                c.decided.ruling === '- **D-02 (OD-17): priority lane.** The fixture ruling for OD-17.\n  - a sub-bullet that stays part of D-02' &&
+                c.decided.ruling_sha256 === sha256Hex(c.decided.ruling) && c.decided.ruling_ref === FIXTURE_CTX;
+            const rendered = ['- **Decided options:** change', '- **Ruling IDs:** D-02', `- **Ruling ref:** ${FIXTURE_CTX}`].every((l) => dec.includes(l));
+            const boundary = !extractRulingParagraphs(ctxText, ['D-57']).includes('Plan shape') && !extractRulingParagraphs(ctxText, ['D-02']).includes('D-03');
+            record('49 a valid Phase 24 ruling (set-ruling.ts) passes partial and triage, and renders Decided options / Ruling IDs / Ruling ref', w.code === 0 && passes(p) && passes(t) && shaped && rendered && boundary, `write ${w.code} partial ${p.code} triage ${t.code} shaped=${shaped} rendered=${rendered} boundary=${boundary} ${firstFail(t, 'FAIL')}`);
+        }
+        // 50. an option id that is not on the card fails (and the writer refuses it)
+        {
+            const root = mutate('50', (r) => {
+                rule(r);
+                decEdit(r, (dec) => (dec.option_ids = ['nope']));
+            });
+            const res = runCheckIn(root, repo, 'partial');
+            const w = rule(mutate('50b', () => undefined), 'D-02', FIXTURE_CTX, 'nope');
+            record('50 a Phase 24 ruling with an option id not on the card fails; set-ruling.ts refuses it', hasFail(res, 'option id nope is not one of OD-17') && w.code === 2, `${firstFail(res, 'option id')} | writer ${w.code}`);
+        }
+        // 51. a ruling_ref that names no file fails
+        {
+            const root = mutate('51', (r) => {
+                rule(r);
+                decEdit(r, (dec) => (dec.ruling_ref = 'docs/missing-CONTEXT.md'));
+            });
+            const res = runCheckIn(root, repo, 'partial');
+            const w = rule(mutate('51b', () => undefined), 'D-02', 'docs/missing-CONTEXT.md');
+            record('51 a Phase 24 ruling whose ruling_ref names no file fails; set-ruling.ts refuses it', hasFail(res, 'ruling_ref docs/missing-CONTEXT.md names no file') && w.code === 2, `${firstFail(res, 'ruling_ref')} | writer ${w.code}`);
+        }
+        // 52. a ruling copied from another decision (ruling_ids D-02, the D-03 text and its own hash) fails
+        {
+            const root = mutate('52', (r) => {
+                rule(r);
+                decEdit(r, (dec) => {
+                    dec.ruling = d03;
+                    dec.ruling_sha256 = sha256Hex(d03);
+                });
+            });
+            const res = runCheckIn(root, repo, 'partial');
+            record('52 a card with ruling_ids D-02 but the D-03 paragraph as its ruling fails (review L40@0b6e6a0)', hasFail(res, 'ruling does not match D-02 in fixture-24-CONTEXT.md'), firstFail(res, 'ruling does not match'));
+        }
+        // 53. a ruling_sha256 that does not match the stored text fails
+        {
+            const root = mutate('53', (r) => {
+                rule(r);
+                decEdit(r, (dec) => (dec.ruling_sha256 = '0'.repeat(64)));
+            });
+            const res = runCheckIn(root, repo, 'partial');
+            record('53 a ruling_sha256 that does not match the stored ruling fails', hasFail(res, 'does not match the sha256 of the stored ruling text'), firstFail(res, 'sha256'));
+        }
+        // 54. a ruling whose source paragraph was edited after recording fails
+        {
+            const root = mutate('54', (r) => {
+                rule(r);
+                decEdit(r, (dec) => (dec.ruling_ref = FIXTURE_CTX_EDITED));
+            });
+            const res = runCheckIn(root, repo, 'partial');
+            record('54 a ruling whose D-02 paragraph changed in its ruling_ref after recording fails', hasFail(res, 'ruling does not match D-02 in fixture-24-CONTEXT-edited.md'), firstFail(res, 'ruling does not match'));
+        }
+        // 55. CRLF: a card recorded from an LF copy passes against a CRLF copy; extraction and sha256 are identical
+        {
+            const root = mutate('55', (r) => {
+                rule(r);
+                decEdit(r, (dec) => (dec.ruling_ref = FIXTURE_CTX_CRLF));
+            });
+            const res = runCheckIn(root, repo, 'partial');
+            const crlfText = fs.readFileSync(path.join(repo, ...FIXTURE_CTX_CRLF.split('/')), 'utf8');
+            const lfRuling = extractRulingParagraphs(ctxText, ['D-02', 'D-57']);
+            const crlfRuling = extractRulingParagraphs(crlfText, ['D-02', 'D-57']);
+            const viaCrlf = mutate('55b', (r) => rule(r, 'D-02', FIXTURE_CTX_CRLF));
+            const a = getJson(root, 'decisions/OD-17.json').decided;
+            const b = getJson(viaCrlf, 'decisions/OD-17.json').decided;
+            const same = crlfText.includes('\r\n') && lfRuling === crlfRuling && !crlfRuling.includes('\r') && sha256Hex(lfRuling) === sha256Hex(crlfRuling) && a.ruling === b.ruling && a.ruling_sha256 === b.ruling_sha256;
+            record('55 a ruling recorded from an LF copy passes against a CRLF copy; extractRulingParagraphs gives the same text and sha256 for both (plan check round 2)', passes(res) && same, `exit ${res.code} same=${same} ${firstFail(res, 'FAIL')}`);
+        }
+        // 56. the NAC-12 rule still refuses a Phase 22-shape decided card outside the list
+        {
+            const root = mutate('56', (r) =>
+                edit(r, 'decisions/OD-11.json', (d) => {
+                    d.status = 'decided';
+                    d.decided = { date: '2026-11-13', ruling: 'change' };
+                }),
+            );
+            const res = runCheckIn(root, repo, 'partial');
+            record('56 a Phase 22-shape decided card other than OD-1/2/7/21 still fails NAC-12 with the Phase 24 shape in force', hasFail(res, 'NAC-12: only OD-1, OD-2, OD-7, OD-21 may be decided'), firstFail(res, 'NAC-12'));
+        }
+        // 57. OD-17 recorded consistently with D-03 (text, hash and ruling_ids) fails against the map
+        {
+            const root = mutate('57', (r) => {
+                rule(r);
+                decEdit(r, (dec) => {
+                    dec.ruling_ids = ['D-03'];
+                    dec.ruling = d03;
+                    dec.ruling_sha256 = sha256Hex(d03);
+                });
+            });
+            const res = runCheckIn(root, repo, 'partial');
+            const w = rule(mutate('57b', () => undefined), 'D-03');
+            record(
+                '57 OD-17 recorded consistently with D-03 (its text, hash and ruling_ids) fails against the ruling map; set-ruling.ts refuses it (plan check round 1)',
+                hasFail(res, 'OD-17 ruling_ids [D-03] differ from the Phase 24 ruling map entry [D-02]') && !res.lines.some((l) => l.includes('ruling does not match')) && w.code === 2,
+                `${firstFail(res, 'differ from')} | writer ${w.code}`,
+            );
+        }
+        // 58. a map entry OD-17 -> D-03 fails the lead cross-check (D-03 names OD-45)
+        {
+            const root = mutate('58', (r) => {
+                rule(r);
+                decEdit(r, (dec) => {
+                    dec.ruling_ids = ['D-03'];
+                    dec.ruling = d03;
+                    dec.ruling_sha256 = sha256Hex(d03);
+                });
+                mapSet(r, { 'OD-17': ['D-03'] });
+            });
+            const res = runCheckIn(root, repo, 'partial');
+            const wRoot = mutate('58b', (r) => mapSet(r, { 'OD-17': ['D-03'] }));
+            const w = rule(wRoot, 'D-03');
+            record(
+                '58 a ruling map entry OD-17 -> D-03 fails the lead cross-check (D-03 names OD-45); set-ruling.ts refuses it (plan check round 1)',
+                hasFail(res, 'D-03 names OD-45, not OD-17') && !res.lines.some((l) => l.includes('differ from the Phase 24 ruling map')) && w.code === 2 && w.lines.some((l) => l.includes('D-03 names OD-45, not OD-17')),
+                `${firstFail(res, 'names OD-45')} | writer ${w.code}`,
+            );
+        }
+        // 59. a Phase 24 decided card with no map entry (or no map) fails
+        {
+            const noEntry = mutate('59', (r) => {
+                rule(r);
+                mapSet(r, { 'OD-9': ['D-57'] });
+            });
+            const noMap = mutate('59b', (r) => {
+                rule(r);
+                fs.rmSync(path.join(r, ...PHASE24_RULING_MAP_REL.split('/')));
+            });
+            const a = runCheckIn(noEntry, repo, 'partial');
+            const b = runCheckIn(noMap, repo, 'partial');
+            record(
+                '59 a Phase 24 decided card with no ruling map entry fails, and so does one with no ruling map',
+                hasFail(a, 'OD-17 is decided in the Phase 24 shape but has no entry in the Phase 24 ruling map') && hasFail(b, 'there is no valid Phase 24 ruling map'),
+                `${firstFail(a, 'no entry')} | ${firstFail(b, 'ruling map')}`,
+            );
+        }
+        // 60-62. found_phase: a Phase 24 S1 ruled through a Phase 24 decided card needs no Phase 23 triage record
+        const p24Finding = (r: string, extra: Record<string, unknown> = {}) => {
+            putJson(r, 'findings/AUD-SRCB-050.json', finding('AUD-SRCB-050', { severity: 'S1', capital_impact: 'STRAND', status: 'confirmed', files: ['src/b.ts'], found_phase: '24', owner_phase: '24', od_ref: 'OD-17', escalation_ref: 'ESC-SRCB-01', ...extra }, fx.base));
+            putJson(r, 'escalations/ESC-SRCB-01.json', esc('ESC-SRCB-01', ['AUD-SRCB-050'], [], { operator_response: 'fixture operator choice' }));
+            edit(r, 'decisions/OD-17.json', (d) => (d.findings = [...d.findings, 'AUD-SRCB-050']));
+        };
+        {
+            const root = mutate('60', (r) => {
+                p24Finding(r);
+                rule(r);
+            });
+            const t = runCheckIn(root, repo, 'triage');
+            record('60 an S1 with found_phase "24", owner_phase "24" and a Phase 24 decided card that lists it passes --stage triage with no triage record', passes(t), `exit ${t.code} ${firstFail(t, 'AUD-SRCB-050')}`);
+        }
+        {
+            const root = mutate('61', (r) => p24Finding(r));
+            const t = runCheckIn(root, repo, 'triage');
+            record('61 the same S1 whose card is still undecided fails --stage triage (no triage record)', hasFail(t, 'AUD-SRCB-050 is in the Phase 23 triage population and has no triage record'), firstFail(t, 'AUD-SRCB-050'));
+        }
+        {
+            const root = mutate('62', (r) => {
+                p24Finding(r);
+                edit(r, 'findings/AUD-SRCB-050.json', (d) => delete d.found_phase);
+                rule(r);
+            });
+            const bad = mutate('62b', (r) => {
+                p24Finding(r, { found_phase: 24 });
+                rule(r);
+            });
+            const t = runCheckIn(root, repo, 'triage');
+            const b = runCheckIn(bad, repo, 'partial');
+            record(
+                '62 an S1 with no found_phase and no triage record still fails --stage triage; a numeric found_phase fails',
+                hasFail(t, 'AUD-SRCB-050 is in the Phase 23 triage population and has no triage record') && hasFail(b, 'must be the phase number that registered the finding'),
+                `${firstFail(t, 'AUD-SRCB-050')} | ${firstFail(b, 'found_phase')}`,
+            );
+        }
+        // 63. set-ruling.ts: help, no ruling text flag, refusals, source order, add-option, byte-stable, Phase 22 cards untouched
+        {
+            const root = mutate('63', (r) => mapSet(r, { 'OD-17': ['D-02'], 'OD-21': ['D-02'], 'OD-9': ['D-57', 'D-02'] }));
+            const bytes = (id: string) => fs.readFileSync(path.join(root, 'decisions', `${id}.json`), 'utf8');
+            const helpIo = captureIo();
+            const help = runSetRuling(['--help'], helpIo);
+            const helpOk = help === 0 && helpIo.lines.some((l) => l.includes('--ruling-ids')) && !helpIo.lines.some((l) => /--ruling\s/.test(l));
+            const before = bytes('OD-17');
+            const textFlag = sr(root, ['--card', 'OD-17', '--options', 'change', '--ruling-ids', 'D-02', '--ruling-ref', FIXTURE_CTX, '--date', '2026-11-13', '--ruling', 'typed text']);
+            const badOpt = rule(root, 'D-02', FIXTURE_CTX, 'nope');
+            const noPara = rule(root, 'D-99');
+            const dup = rule(root, 'D-02', FIXTURE_CTX_DUP);
+            const order = sr(root, ['--card', 'OD-9', '--options', 'change', '--ruling-ids', 'D-57,D-02', '--ruling-ref', FIXTURE_CTX, '--date', '2026-11-13']);
+            const phase22 = rule(root, 'D-02', FIXTURE_CTX, 'change', 'OD-21');
+            const untouched = bytes('OD-17') === before;
+            const optFile = path.join(fx.tmp, 'opt63.json');
+            fs.writeFileSync(optFile, JSON.stringify({ id: 'ruled-variant', name: 'the ruled variant', behavior_impact: 'fixture behavior', risk: 'fixture risk' }));
+            const add1 = sr(root, ['--card', 'OD-17', '--options', 'ruled-variant', '--ruling-ids', 'D-02', '--ruling-ref', FIXTURE_CTX, '--date', '2026-11-13', '--add-option', optFile]);
+            const after1 = bytes('OD-17');
+            const add2 = sr(root, ['--card', 'OD-17', '--options', 'ruled-variant', '--ruling-ids', 'D-02', '--ruling-ref', FIXTURE_CTX, '--date', '2026-11-13', '--add-option', optFile]);
+            const stable = after1 === bytes('OD-17') && after1 === toJson(JSON.parse(after1));
+            const c = getJson(root, 'decisions/OD-17.json');
+            const added = c.options.filter((o: any) => o.id === 'ruled-variant');
+            const optOk = added.length === 1 && added[0].added_in === 'phase-24-discussion' && JSON.stringify(c.decided.option_ids) === '["ruled-variant"]';
+            const res = runCheckIn(root, repo, 'partial');
+            const ok =
+                helpOk && textFlag.code === 2 && badOpt.code === 2 && untouched && noPara.code === 2 && noPara.lines.some((l) => l.includes('D-99 has no ruling paragraph')) &&
+                dup.code === 2 && dup.lines.some((l) => l.includes('D-02 has 2 ruling paragraphs')) && order.code === 2 && order.lines.some((l) => l.includes('must follow the order')) &&
+                phase22.code === 2 && add1.code === 0 && add2.code === 0 && stable && optOk && passes(res);
+            record(
+                '63 set-ruling.ts: --help names --ruling-ids and there is no ruling text flag; refuses an unknown option, an ID with no or two paragraphs, out-of-order IDs and a Phase 22-decided card; --add-option appends once; byte-stable',
+                ok,
+                `help=${helpOk} text=${textFlag.code} opt=${badOpt.code} untouched=${untouched} noPara=${noPara.code} dup=${dup.code} order=${order.code} p22=${phase22.code} add=${add1.code}/${add2.code} stable=${stable} optOk=${optOk} check=${res.code} ${firstFail(res, 'FAIL')}`,
             );
         }
 

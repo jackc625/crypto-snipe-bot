@@ -3,7 +3,7 @@
   "title": "Nonce-lock head-of-line policy (priority lane or abortable escalation) and re-entrancy detection (throw vs deadlock)",
   "area": "TX",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -45,6 +45,20 @@
     "AUD-TX-002",
     "AUD-TX-003"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-02 (OD-17): priority lane + throw on nested acquire + the buy escalation stops and is dropped.** Lock ownership is tracked per wallet. A nested acquire anywhere down an awaited call chain throws an error naming re-entrancy (CAP-10; research says Node `AsyncLocalStorage` is the standard tool). Anti-rug emergency sells are served from a priority lane inside the lock, in arrival order, ahead of every waiting routine op (AC-24, AC-70). A buy escalation holding the lock when an anti-rug sell arrives finishes its current attempt only until that attempt can no longer land (a Flashbots bundle is valid only for its target block). It then gives up, alerts, and releases the claim and reservation from D-13. The anti-rug sell is signed before any further buy attempt.\n\n- **D-57 (operator, 2026-11-13; resolves the D-05 / D-02 conflict found in the plan check): anti-rug takes over a ceiling-stuck public nonce.** When an anti-rug sell is queued behind a public transaction that D-05 keeps holding because the fee ceiling blocks a valid replacement, the bot signs the anti-rug sell on that stuck nonce, bidding at least 12.5% above the stuck transaction's fees and within the anti-rug gas ceiling. That replaces the stuck transaction, which then never happens: a stuck deliberate public buy, approval or fallback sell is cancelled by the takeover. If the stuck transaction is the approval this same sell needs, that approval is re-sent on the stuck nonce at the anti-rug fee first, and the sell follows on the next nonce. D-05 otherwise stands. This keeps D-02 / AC-24: an anti-rug sell never waits behind a buy. — **Reversibility:** costly — a confirmed deliberate public buy or a routine transaction can be cancelled by an anti-rug takeover.\n\n- **D-58 (operator, 2026-11-13; extends D-57 after the second plan check): the takeover covers Emergency Sell All and any settling public transaction.** (a) An Emergency Sell All sell gets the same nonce takeover as an anti-rug sell. (b) The takeover no longer waits for the fee ceiling: as soon as an anti-rug or Emergency Sell All sell is queued behind a public buy, approval or fallback sell that is still settling, it takes that transaction's nonce, bidding at least 12.5% above the stuck transaction's fees and within the anti-rug gas ceiling; the settle reacts to the queued sell on every wait, not only once the ceiling blocks a replacement. The taken-over transaction is cancelled and never happens. A transaction that is itself an anti-rug or Emergency Sell All sell is never taken over, which keeps arrival order (AC-24). D-57's same-token-approval rule, outcome handling and alerts apply unchanged. — **Reversibility:** costly — a public transaction that would have landed shortly can be cancelled by an anti-rug or emergency sell.",
+    "ruling_ids": [
+      "D-02",
+      "D-57",
+      "D-58"
+    ],
+    "ruling_sha256": "76f0ad3530b4652a68a27711bf9076f8cc3ec7354532c5fedef404cfec2aef7a",
+    "option_ids": [
+      "priority-lane-and-throw",
+      "abortable-escalation"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion before Wave A (capital fixes, after the Phase 23 real-path proof)"
 }

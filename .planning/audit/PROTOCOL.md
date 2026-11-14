@@ -97,6 +97,8 @@ Optional finding keys:
 - `sub_claims`: `[{claim, evidence, status}]`, so distinct mechanisms under one RC stay separately verifiable.
 - `affected_cases` and `escaped_regression`, for test-quality findings. `escaped_regression` names the concrete regression that could pass while the test stays green. It is required for test-quality S0-S2.
 - `input_refs`: `["<file>#<n>"]`, used when a finding resolves an `input:` alias.
+- `owner_phase`: the phase that owns the fix, as a string (for example `"24"`).
+- `found_phase`: the phase that registered the finding, as a string (`"24"`). Written only on findings registered in Phase 24 (section 8); `check.ts` refuses any other shape.
 
 **Ledger** `ledger/<SLICE>.json` is a JSON array of rows. Each row is `{path, audited_sha, findings, quality_label?, fixture_provenance?, re_audit?}`.
 
@@ -126,10 +128,11 @@ Optional finding keys:
 **Decision card** is `{id, title, area, capital, status: open|decided, options, keep_current_option_id, recommendation, default, behavior_impact, findings, decided, needed_by, operator_input?}`.
 
 - `options` is `[{id, name, behavior_impact, risk}]`.
-- `decided` is `null`, or `{date, ruling}` when decided.
+- `decided` is `null`, or `{date, ruling}` when decided in Phase 22, or the Phase 24 ruling record of section 8 (`{date, ruling, ruling_ids, ruling_sha256, option_ids, ruling_ref, provisional?}`).
 - `operator_input` holds a preference the operator gave before the owning phase decides. It never changes `status`.
 - A proposed card may later carry `assigned_id`, `merged_into` or `linked_od` (22-28).
-- NAC-12 (P12, cards must not steer or pre-decide): at least 2 options; a keep-current-behavior option (`keep_current_option_id`) that states its risk; no card decided except OD-1, OD-2, OD-7 and OD-21.
+- NAC-12 (P12, cards must not steer or pre-decide): at least 2 options; a keep-current-behavior option (`keep_current_option_id`) that states its risk; no card decided in the Phase 22 `{date, ruling}` shape except OD-1, OD-2, OD-7 and OD-21. A card ruled by the operator in Phase 24 carries the section 8 record instead.
+- An option added after the audit, because a ruling matched no option on the card, carries `"added_in": "phase-24-discussion"` (written by `set-ruling.ts --add-option`).
 
 **Escalation record** uses the canonical shape from 22-02, plus the optional key `tags`:
 
@@ -248,3 +251,45 @@ The scan reads the working tree, so run the gate on a committed tree.
 **Run evidence** `inputs/triage-evidence.json` is written by plan 23-16 from real Vitest JSON reports: `{tuples: [{finding, file, title, claim, expected, actual}], passed_tests: [full test title]}`, with repo-relative forward-slash paths and no timestamp. A tuple from outside the evidence zone counts for nothing (it prints a WARN). Missing: PENDING at partial, FAIL at triage.
 
 **Operator review record** `reviews/<ID>.json` (for example `TRIAGE-REVIEW-01`), a record type separate from escalations, so no finding's `escalation_ref` or one-record rule changes: `id`, `date`, `summary`, `presented_at`, `operator_response` (verbatim, or `null` before the operator replies), `operator_response_recorded_at`, `acknowledged` (finding IDs), `rulings` (keyed by finding ID, each `{ruling: "not-a-bug" | "keep-open", reason, operator_words}` with the operator's own words for that finding) and `phase_continued`. A record with no operator response holds no acknowledgement or ruling. A `rulings` key must be a population ID. The register must follow each ruling: `not-a-bug` needs outcome `NOT-A-BUG`, `keep-open` needs `unreproduced` or `confirmed` (FAIL at triage). Operator words are never invented or paraphrased.
+
+## 8. Phase 24 ruling record (plan 24-01; AC-45, AC-46, AC-47)
+
+Every card the operator ruled on in Phase 24 records its ruling in the card file before any fix commit that cites it (AC-45). Write it only with `tools/set-ruling.ts` (the one writer), never by hand:
+
+```bash
+node $T .planning/audit/tools/set-ruling.ts --card OD-17 --options priority-lane-and-throw,abortable-escalation --ruling-ids D-02,D-57,D-58 --ruling-ref .planning/phases/24-capital-safety-fixes/24-CONTEXT.md --date 2026-11-13
+node $T .planning/audit/tools/set-ruling.ts --help
+```
+
+| Key of `decided` | Meaning |
+|---|---|
+| `date` | the ruling date (`YYYY-MM-DD`). |
+| `ruling` | the verbatim ruling text: the paragraph of each ruling ID, extracted from `ruling_ref` by the tool, never typed. |
+| `ruling_ids` | the ruling IDs (`D-NN`) this card records, in the order they appear in `ruling_ref`. |
+| `ruling_sha256` | the sha256 of `ruling`. |
+| `option_ids` | the card options the ruling chooses; each is one of the card's `options[].id`. A ruling that matches no option adds one first (`--add-option`, `added_in: "phase-24-discussion"`); a ruling is never bent to fit an old option. |
+| `ruling_ref` | the repo-relative file the ruling is extracted from (`.planning/phases/24-capital-safety-fixes/24-CONTEXT.md`). |
+| `provisional` | optional: the fork check that can re-open the ruling (D-49). |
+
+Unknown keys fail. A `decided` block with `option_ids` is the Phase 24 shape; any other decided block is judged by NAC-12.
+
+**Extraction** (`lib.ts` `extractRulingParagraphs(markdown, ids)`). Line endings are normalised first (every CRLF becomes LF), so the stored text and its sha256 are the same for an LF and a CRLF checkout (`core.autocrlf` is true in this repository). An ID's paragraph is the bullet whose line starts `- **<ID> ` (the ID and a space, so `D-1` never matches `D-12`) and runs up to, not including, the next line that starts `- **` (any bold top-level bullet), `### `, `## ` or `<`. Indented sub-bullets stay part of the ruling. Each paragraph is trimmed, and several are joined with one blank line. An ID with no such bullet, or with two, is refused, naming the ID.
+
+**What `check.ts` checks on every run, at every stage**, for a card decided in the Phase 24 shape:
+
+- the date, the option ids (all on the card), the ruling IDs, and that `ruling_ref` names an existing file;
+- `ruling` is byte-identical to the paragraphs of `ruling_ids` re-extracted from `ruling_ref` now, so a ruling copied from another decision, or a ruling whose source paragraph changed after recording, fails (`ruling does not match D-02 in 24-CONTEXT.md` names the first differing ID); `ruling_sha256` is the sha256 of `ruling`;
+- the card has an entry in the committed card-to-ruling map `inputs/phase24-ruling-map.json` (`{source, cards: {OD-n: [D-NN, ...]}}`, 24-01's mapping), and its `ruling_ids` equal that entry exactly;
+- the map against the ruling text: for each D-NN of the card's entry, if the paragraph's lead (its first line up to the first `)`) names any `OD-n`, it must name this card (`D-03 names OD-45, not OD-17`). D-05, D-07, D-18, D-19, D-51, D-54, D-57 and D-58 name no card in their lead and are bound by the map entry alone. So a card recorded consistently with the wrong decision (its text, hash and IDs all from that decision) fails against the map, and a wrong map entry fails against the text.
+
+`set-ruling.ts` refuses the same things before it writes: an option not on the card, an ID with no or two paragraphs, IDs out of source order, IDs that differ from the card's map entry, a lead that names other cards, and a card already decided in the Phase 22 shape.
+
+**Findings registered in Phase 24** carry `found_phase: "24"`. Graded S2 to S4 with no `rc`, such a finding is outside the Phase 23 triage population and needs no triage record. Graded S0 or S1, it falls inside the live widening of section 7, and `check.ts` leaves it out of the Phase 23 population only when its `owner_phase` is `"24"` and its `od_ref` names a card decided in the Phase 24 shape whose `findings` list holds it: the operator's ruling on that card stands in for the Phase 23 acknowledgement. Without such a card it stays in the population and fails as before. Either way the Phase 24 register check (`--stage phase24`, plan 24-02) judges it with the population, and it closes only with its R2 proof.
+
+**Re-ruling after a fork result** (D-49, AC-54; 24-04 Task 11, 24-16 Task 9). When a fork result contradicts a ruling's premise and the operator answers, in one commit:
+
+1. Append the answer to `24-CONTEXT.md` under a `### Rulings after the fork run` heading placed before `</decisions>`, as ONE line: `- **D-<next> (OD-<n>; fork re-ruling, <YYYY-MM-DD>):** Operator's words: "<the operator's reply, verbatim>". Fork fact: <the premise row's observed value>.` A reply with line breaks is joined with spaces (24-20 Task 3's gate reads the bullet's first line for the literal `Operator's words: "`). `D-<next>` is the next free number after D-58, so D-59 onward (D-57 and D-58 are the operator's rulings after the first and second plan checks).
+2. Add `D-<next>` to the card's entry in `inputs/phase24-ruling-map.json`.
+3. Run `set-ruling.ts --card OD-<n> --options <ids> --ruling-ids <original D-NN>,D-<next> --ruling-ref .planning/phases/24-capital-safety-fixes/24-CONTEXT.md --date <date>` (no `--provisional`), and re-render.
+
+A card-less finding (for example AUD-BUY-033 under D-52) gets a new card instead: the next free OD number through `decisions/proposed/` and `assign-cards.ts` (the route 24-01 used for OD-71..OD-74), named in the new bullet's lead, with its own map entry, recorded the same way.
