@@ -30,6 +30,16 @@
 // the batch plans record it before the operator review record exists, and
 // check.ts reports that as PENDING at partial and FAIL at triage.
 // It reads only the register under .planning/audit/ (never .env or data/).
+//
+// Phase 24 (plan 24-02 Task 4; PROTOCOL.md section 7 "Phase 24 records"): --phase 24
+// writes phase "24". A phase-24 fixed record names its R2 proof record under
+// .planning/phases/24-capital-safety-fixes/proofs/ (--proof) and its test (--test-id);
+// --status verified is accepted only with a phase-24 fixed outcome whose proof record's
+// contents pass the shared proof judge for this ID. --outcome duplicate --duplicate-of
+// records a duplicate candidate (AC-18); --assertion-edit appends an independent gate
+// reviewer's stricter/equivalent verdict on a converted assertion edited after its proof.
+// --fork-ref on a phase-24 record also accepts the non-UFV fork checks of
+// PHASE24_FORK_CHECKS.
 
 if (process.versions.modules !== '127') {
     process.stderr.write(
@@ -58,6 +68,13 @@ import {
     CLAIM_RE,
     REVIEW_ID_RE,
     UFV_ID_RE,
+    PHASE24_ONLY_OUTCOMES,
+    PHASE24_FORK_CHECKS,
+    PHASE24_PROOFS_DIR,
+    ASSERTION_EDIT_KEYS,
+    ASSERTION_EDIT_VERDICTS,
+    proofFileProblems,
+    repoToplevel,
 } from './lib';
 
 const SPEC = {
@@ -76,25 +93,37 @@ const SPEC = {
     'open-claim': 'multi',
     evidence: 'multi',
     status: 'string',
+    phase: 'string',
+    'duplicate-of': 'string',
+    'assertion-edit': 'string',
     root: 'string',
+    repo: 'string',
     help: 'bool',
 } as const;
 
 const USAGE = [
-    'usage: set-triage.ts --id AUD-<SLICE>-NNN --outcome confirmed|NOT-A-BUG|fixed|unreproduced [options] [--root <register dir>]',
+    'usage: set-triage.ts --id AUD-<SLICE>-NNN --outcome confirmed|NOT-A-BUG|fixed|unreproduced|duplicate [options] [--root <register dir>] [--repo <dir>]',
+    '  --phase <23|24>            the phase recording the outcome (default 23); --phase 24 writes phase "24" (plan 24-02)',
     '  --note <text>              one-line note (required unless the same-outcome block already has one)',
     '  --test-id <finding ID>     the finding ID of the triage test file that asserts this entry (confirmed: required by check.ts)',
-    '  --proof <text>             fixed: the rail test and its RED proof',
+    '  --proof <text>             fixed: the rail test and its RED proof; with --phase 24 the R2 proof record path under',
+    '                             .planning/phases/24-capital-safety-fixes/proofs/ (required, with --test-id; no --rail-test)',
     '  --rail-test <title>        fixed: the rail test\'s exact full title path (describe > test)',
     '  --ruling <review ID>       ruling_ref: the operator review record (reviews/<ID>.json) holding the ruling for this finding',
     '  --needs-fork               the item truly needs a fork run (AC-16); then --fork-question and --fork-ref',
     '  --fork-question <text>     the question the fork run must answer',
-    '  --fork-ref <UFV-NN>        the entry in inputs/unrun-fork-verifications.json (owned by Phase 24 or 25)',
+    '  --fork-ref <UFV-NN>        the entry in inputs/unrun-fork-verifications.json (owned by Phase 24 or 25); with --phase 24',
+    `                             also one of the fork checks ${PHASE24_FORK_CHECKS.join(', ')}`,
     '  --manual-evidence <path>   repo-relative file holding manual evidence (for example a recorded response)',
     '  --proven-claim <claim>     repeatable: a kebab-case knownBug claim that is proven (unreproduced)',
     '  --open-claim <text>        repeatable: what stays unproven (unreproduced with a knownBug)',
     '  --evidence <json>          repeatable: {"type":"code|command","ref":"...","note":"..."} (NOT-A-BUG needs at least one)',
-    '  --status <status>          override the outcome-to-status mapping (rarely needed)',
+    '  --status <status>          override the outcome-to-status mapping (rarely needed); --status verified is accepted only',
+    '                             with --phase 24 --outcome fixed and a proof record whose contents pass for this ID',
+    '  --duplicate-of <ID>        --phase 24 --outcome duplicate: the canonical entry (needs --evidence saying why it is the',
+    '                             same defect; the canonical side of the merge is a direct edit, PROTOCOL.md section 5)',
+    '  --assertion-edit <file>    --phase 24 --outcome fixed, used by an independent wave-gate agent: append the JSON entry',
+    `                             {${ASSERTION_EDIT_KEYS.join(', ')}} to triage.assertion_edits; verdict ${ASSERTION_EDIT_VERDICTS.join(' or ')} only`,
     'Writes findings/<id>.json atomically in the toJson layout. Exit 0 written, 2 refused or crashed.',
 ];
 
@@ -144,6 +173,11 @@ export function run(argv: string[], io: Io = consoleIo): number {
         if (!ID_RE.finding.test(id)) throw new UsageError(`--id ${id} is not a finding ID (AUD-<SLICE>-NNN)`);
         if (!outcome) throw new UsageError('--outcome is required');
         if (!TRIAGE_OUTCOMES.includes(outcome)) throw new UsageError(`unknown outcome '${outcome}' (one of ${TRIAGE_OUTCOMES.join(', ')})`);
+        const phase = str(flags, 'phase') ?? '23';
+        if (phase !== '23' && phase !== '24') throw new UsageError(`--phase must be 23 or 24, got ${phase}`);
+        if (PHASE24_ONLY_OUTCOMES.includes(outcome) && phase !== '24') throw new UsageError(`outcome ${outcome} is valid only with --phase 24`);
+        for (const k of ['duplicate-of', 'assertion-edit'])
+            if (flags[k] !== undefined && phase !== '24') throw new UsageError(`--${k} is valid only with --phase 24`);
 
         const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(__dirname, '..'));
         const rel = `findings/${id}.json`;
@@ -158,7 +192,7 @@ export function run(argv: string[], io: Io = consoleIo): number {
         const prev = isObj(d.triage) ? d.triage : null;
         const merged: Record<string, unknown> = prev && prev.outcome === outcome ? { ...prev } : {};
         merged.outcome = outcome;
-        merged.phase = '23';
+        merged.phase = phase;
         const set = (key: string, value: unknown) => {
             if (value !== undefined) merged[key] = value;
         };
@@ -174,7 +208,10 @@ export function run(argv: string[], io: Io = consoleIo): number {
         if (flags['needs-fork']) merged.needs_fork = true;
         set('fork_question', str(flags, 'fork-question'));
         const forkRef = str(flags, 'fork-ref');
-        if (forkRef !== undefined && !UFV_ID_RE.test(forkRef)) throw new UsageError(`--fork-ref ${forkRef} is not a UFV entry id (UFV-NN)`);
+        if (forkRef !== undefined && !UFV_ID_RE.test(forkRef)) {
+            if (phase !== '24') throw new UsageError(`--fork-ref ${forkRef} is not a UFV entry id (UFV-NN)`);
+            if (!PHASE24_FORK_CHECKS.includes(forkRef)) throw new UsageError(`--fork-ref ${forkRef} is neither a UFV entry id (UFV-NN) nor a Phase 24 fork check (${PHASE24_FORK_CHECKS.join(', ')})`);
+        }
         set('fork_ref', forkRef);
         const manual = str(flags, 'manual-evidence');
         if (manual !== undefined && (manual.includes('\\') || path.isAbsolute(manual) || manual.split('/').includes('..')))
@@ -187,6 +224,59 @@ export function run(argv: string[], io: Io = consoleIo): number {
         const ev = flags.evidence as string[] | undefined;
         if (ev !== undefined) merged.evidence = ev.map(parseEvidence);
         if (!isStr(merged.note)) throw new UsageError('--note is required (a one-line note), unless the existing triage block with this outcome already has one');
+        const repoOf = () => (typeof flags.repo === 'string' ? path.resolve(flags.repo) : repoToplevel(root));
+        if (phase === '24') {
+            if (outcome === 'confirmed' && !isStr(merged.test_id)) throw new UsageError('a phase-24 confirmed outcome needs --test-id (the finding ID of the test that asserts it)');
+            if (outcome === 'fixed') {
+                if (!isStr(merged.proof) || !String(merged.proof).startsWith(PHASE24_PROOFS_DIR))
+                    throw new UsageError(`a phase-24 fixed outcome needs --proof, the R2 proof record path under ${PHASE24_PROOFS_DIR}`);
+                if (!isStr(merged.test_id)) throw new UsageError('a phase-24 fixed outcome needs --test-id (the finding ID of the test that asserts it, AC-05)');
+            }
+        }
+        // Duplicate candidates (AC-18): the canonical entry must exist, be canonical, and agree on card and escalation.
+        const dupOf = str(flags, 'duplicate-of');
+        if (outcome === 'duplicate') {
+            const canonicalId = dupOf ?? (isStr(d.duplicate_of) ? d.duplicate_of : undefined);
+            if (!canonicalId) throw new UsageError('--outcome duplicate needs --duplicate-of <canonical ID>');
+            if (!ID_RE.finding.test(canonicalId) || canonicalId === id) throw new UsageError(`--duplicate-of ${canonicalId} must be another finding ID (PROTOCOL.md section 5)`);
+            const cf = readJson(path.join(root, 'findings', `${canonicalId}.json`), `findings/${canonicalId}.json`);
+            if (cf.error || !isObj(cf.data)) throw new UsageError(`--duplicate-of ${canonicalId} names no finding (PROTOCOL.md section 5)`);
+            const C = cf.data;
+            if (isStr(C.duplicate_of)) throw new UsageError(`--duplicate-of ${canonicalId} is itself a duplicate (of ${C.duplicate_of}); a canonical entry is never a duplicate (PROTOCOL.md section 5)`);
+            for (const k of ['od_ref', 'escalation_ref'])
+                if (d[k] !== null && d[k] !== undefined && d[k] !== C[k])
+                    throw new UsageError(`${id}'s ${k} ${String(d[k])} differs from the canonical ${canonicalId}'s ${String(C[k] ?? 'null')}; a duplicate may keep a ${k} only if it equals the canonical one (PROTOCOL.md section 5)`);
+            if (!Array.isArray(merged.evidence) || !(merged.evidence as unknown[]).length) throw new UsageError('--outcome duplicate needs at least one --evidence entry saying why it is the same defect');
+            if (!['candidate', 'confirmed', 'decided'].includes(String(d.status))) throw new UsageError(`${id} is ${String(d.status)}; only an open finding is recorded as a duplicate`);
+            d.duplicate_of = canonicalId;
+        } else if (dupOf !== undefined) throw new UsageError('--duplicate-of is valid only with --outcome duplicate');
+        // Assertion edits (review L357@0b6e6a0): an independent wave-gate agent's verdict, stricter or equivalent only.
+        const editFile = str(flags, 'assertion-edit');
+        if (editFile !== undefined) {
+            if (outcome !== 'fixed' || !prev || prev.outcome !== 'fixed' || prev.phase !== '24') throw new UsageError('--assertion-edit needs an existing phase-24 fixed record and --outcome fixed');
+            let entry: any;
+            try {
+                entry = JSON.parse(fs.readFileSync(path.resolve(editFile), 'utf8'));
+            } catch (e) {
+                throw new UsageError(`--assertion-edit ${editFile} is not a readable JSON file: ${e instanceof Error ? e.message : String(e)}`);
+            }
+            if (!isObj(entry)) throw new UsageError('--assertion-edit must hold one JSON object');
+            if (!ASSERTION_EDIT_VERDICTS.includes(entry.verdict))
+                throw new UsageError(`--assertion-edit verdict ${JSON.stringify(entry.verdict)} is refused: only ${ASSERTION_EDIT_VERDICTS.join(' or ')} is recorded; a weaker assertion is diagnosed and returned as a gap (24-FIX-PROTOCOL.md section 10 item 7)`);
+            const keys = Object.keys(entry);
+            const extra = keys.filter((k) => !ASSERTION_EDIT_KEYS.includes(k));
+            const missing = ASSERTION_EDIT_KEYS.filter((k) => !keys.includes(k));
+            if (extra.length || missing.length) throw new UsageError(`--assertion-edit entry must have exactly {${ASSERTION_EDIT_KEYS.join(', ')}}${missing.length ? '; missing ' + missing.join(', ') : ''}${extra.length ? '; unknown ' + extra.join(', ') : ''}`);
+            if (!CLAIM_RE.test(String(entry.claim))) throw new UsageError('--assertion-edit claim must be the kebab-case claim literal');
+            for (const k of ['proof_correct_sha256', 'proof_actual_sha256', 'head_correct_sha256', 'head_actual_sha256'])
+                if (!/^[0-9a-f]{64}$/.test(String(entry[k]))) throw new UsageError(`--assertion-edit ${k} must be a 64-hex sha256`);
+            if (!Array.isArray(entry.commits) || !entry.commits.length || entry.commits.some((c: unknown) => !ID_RE.sha.test(String(c)))) throw new UsageError('--assertion-edit commits must be a non-empty array of 40-hex SHAs');
+            if (!/^wave-[A-D] gate$/.test(String(entry.reviewed_by))) throw new UsageError('--assertion-edit reviewed_by must be "wave-<W> gate" (an independent gate reviewer, never the fix author)');
+            if (!isStr(entry.note)) throw new UsageError('--assertion-edit note must be non-empty');
+            const ordered: Record<string, unknown> = {};
+            for (const k of ASSERTION_EDIT_KEYS) ordered[k] = entry[k];
+            merged.assertion_edits = [...(Array.isArray(merged.assertion_edits) ? (merged.assertion_edits as unknown[]) : []), ordered];
+        }
 
         // Canonical key order, so two writers of the same values give the same bytes.
         const triage: Record<string, unknown> = {};
@@ -198,6 +288,12 @@ export function run(argv: string[], io: Io = consoleIo): number {
         const override = str(flags, 'status');
         if (override !== undefined) {
             if (!STATUSES.includes(override)) throw new UsageError(`--status must be one of ${STATUSES.join(', ')}`);
+            if (override === 'verified') {
+                // Promotion consumes validated proof contents, never an existing path (review L196, L358, L471@0b6e6a0).
+                if (phase !== '24' || outcome !== 'fixed') throw new UsageError('--status verified is accepted only with --phase 24 --outcome fixed');
+                const problems = proofFileProblems(repoOf(), id, String(merged.proof));
+                if (problems.length) throw new UsageError(`--status verified refused: ${problems.join('; ')}`);
+            }
             status = override;
         } else if (outcome === 'confirmed') status = 'confirmed';
         else if (outcome === 'NOT-A-BUG') status = 'NOT-A-BUG';

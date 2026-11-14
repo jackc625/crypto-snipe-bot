@@ -116,6 +116,12 @@ import {
     PHASE24_FROZEN_IDS_SHA256,
     PHASE24_GROUPS,
     PHASE24_WAVES,
+    PHASE24_PROOFS_DIR,
+    proofFileProblems,
+    PHASE24_FORK_CHECKS,
+    PHASE24_ONLY_OUTCOMES,
+    ASSERTION_EDIT_KEYS,
+    ASSERTION_EDIT_VERDICTS,
     AREAS,
     CLASS_IDS,
     RC_IDS,
@@ -437,6 +443,8 @@ const OUTCOME_STATUS: Record<string, string[]> = {
     'NOT-A-BUG': ['NOT-A-BUG'],
     fixed: ['fixed', 'verified'],
     unreproduced: ['candidate', 'confirmed', 'decided'],
+    // A duplicate keeps its open status until its canonical entry closes (plan 24-02 Task 4, AC-18).
+    duplicate: ['candidate', 'confirmed', 'decided'],
 };
 
 function isStrArray(v: unknown): v is string[] {
@@ -454,6 +462,7 @@ function checkTriageField(R: Reg, file: string, d: any): void {
     for (const k of Object.keys(t)) if (!TRIAGE_KEYS.includes(k)) add(`triage.${k}`, `unknown triage key ${k} (allowed: ${TRIAGE_KEYS.join(', ')})`);
     if (!TRIAGE_OUTCOMES.includes(t.outcome)) add('triage.outcome', `must be one of ${TRIAGE_OUTCOMES.join(', ')}`);
     if (t.phase !== '23' && t.phase !== '24') add('triage.phase', 'must be the string "23" or "24" (the phase that recorded the outcome)');
+    if (PHASE24_ONLY_OUTCOMES.includes(t.outcome) && t.phase !== '24') add('triage.outcome', `outcome ${t.outcome} is valid only on a Phase 24 record (phase "24")`);
     if (!isStr(t.note)) add('triage.note', 'must be a non-empty one-line note');
     const allowed = OUTCOME_STATUS[String(t.outcome)];
     if (allowed && !allowed.includes(d.status))
@@ -461,7 +470,12 @@ function checkTriageField(R: Reg, file: string, d: any): void {
     if ('test_id' in t && !ID_RE.finding.test(String(t.test_id))) add('triage.test_id', 'must be the finding ID of the triage test file that asserts this entry (test/realpath/triage/**/<ID>.test.ts)');
     for (const k of ['proof', 'rail_test', 'fork_question', 'manual_evidence']) if (k in t && !isStr(t[k])) add(`triage.${k}`, 'must be a non-empty string');
     if ('ruling_ref' in t && !REVIEW_ID_RE.test(String(t.ruling_ref))) add('triage.ruling_ref', 'must name an operator review record (reviews/<ID>.json, for example TRIAGE-REVIEW-01)');
-    if ('fork_ref' in t && !UFV_ID_RE.test(String(t.fork_ref))) add('triage.fork_ref', 'must name a UFV entry (UFV-NN) in inputs/unrun-fork-verifications.json');
+    if ('fork_ref' in t) {
+        // A Phase 24 record may also name a non-UFV fork check that plan 24-04 answers in 24-FORK-RESULTS.json.
+        const ok = UFV_ID_RE.test(String(t.fork_ref)) || (t.phase === '24' && PHASE24_FORK_CHECKS.includes(String(t.fork_ref)));
+        if (!ok)
+            add('triage.fork_ref', t.phase === '24' ? `must be a UFV-NN entry or one of the Phase 24 fork checks ${PHASE24_FORK_CHECKS.join(', ')}` : 'must name a UFV entry (UFV-NN) in inputs/unrun-fork-verifications.json');
+    }
     if ('needs_fork' in t && typeof t.needs_fork !== 'boolean') add('triage.needs_fork', 'must be true or false');
     for (const k of ['proven_claims', 'open_claims']) {
         if (!(k in t)) continue;
@@ -481,6 +495,25 @@ function checkTriageField(R: Reg, file: string, d: any): void {
             });
             checkNac09(R, file, t.evidence.map((e: any) => String(e?.ref ?? '')));
         }
+    }
+    if ('assertion_edits' in t) {
+        // Plan 24-02 Task 4 (review L357@0b6e6a0): an independent gate reviewer's record of a converted
+        // assertion edited after its proof, stricter or equivalent only (set-triage.ts --assertion-edit).
+        if (t.phase !== '24') add('triage.assertion_edits', 'assertion_edits are recorded only on a phase-24 record');
+        if (!Array.isArray(t.assertion_edits) || !t.assertion_edits.length) add('triage.assertion_edits', 'must be a non-empty array of assertion-edit entries');
+        else
+            t.assertion_edits.forEach((x: any, i: number) => {
+                const at = `triage.assertion_edits[${i}]`;
+                if (!isObj(x)) return add(at, `must be {${ASSERTION_EDIT_KEYS.join(', ')}}`);
+                for (const k of Object.keys(x)) if (!ASSERTION_EDIT_KEYS.includes(k)) add(`${at}.${k}`, `unknown key ${k}`);
+                for (const k of ASSERTION_EDIT_KEYS) if (!(k in x)) add(`${at}.${k}`, `missing ${k}`);
+                if (!CLAIM_RE.test(String(x.claim))) add(`${at}.claim`, 'must be the kebab-case claim literal');
+                for (const k of ['proof_correct_sha256', 'proof_actual_sha256', 'head_correct_sha256', 'head_actual_sha256']) if (!/^[0-9a-f]{64}$/.test(String(x[k]))) add(`${at}.${k}`, 'must be a 64-hex sha256');
+                if (!Array.isArray(x.commits) || !x.commits.length || x.commits.some((c: unknown) => !ID_RE.sha.test(String(c)))) add(`${at}.commits`, 'must be a non-empty array of 40-hex commit SHAs');
+                if (!ASSERTION_EDIT_VERDICTS.includes(x.verdict)) add(`${at}.verdict`, `must be ${ASSERTION_EDIT_VERDICTS.join(' or ')} (a weaker assertion is never recorded)`);
+                if (!/^wave-[A-D] gate$/.test(String(x.reviewed_by))) add(`${at}.reviewed_by`, 'must be "wave-<W> gate" (an independent gate reviewer, never the fix author)');
+                if (!isStr(x.note)) add(`${at}.note`, 'must be a non-empty note');
+            });
     }
 }
 
@@ -833,7 +866,9 @@ function checkTriage(R: Reg): void {
         const mine = callsFor.get(id) ?? [];
         const rec = isStr(t.ruling_ref) ? reviews.get(t.ruling_ref) : undefined;
         const testFiles = isStr(t.test_id) ? scan.zoneFiles.filter((z) => path.posix.basename(z) === `${t.test_id}.test.ts`) : [];
-        if (isStr(t.test_id) && !testFiles.length) add('FAIL', `${id}: test_id ${t.test_id} names no test file ${TRIAGE_DIR}**/${t.test_id}.test.ts`, 'triage.test_id');
+        // A phase-24 fixed record's test may be a converted pin outside the zone; --stage phase24 rule 7 resolves it.
+        if (isStr(t.test_id) && !testFiles.length && !(t.phase === '24' && t.outcome === 'fixed'))
+            add('FAIL', `${id}: test_id ${t.test_id} names no test file ${TRIAGE_DIR}**/${t.test_id}.test.ts`, 'triage.test_id');
         if (isStr(t.manual_evidence) && (t.manual_evidence.includes('\\') || path.isAbsolute(t.manual_evidence) || t.manual_evidence.split('/').includes('..') || !fs.existsSync(path.join(R.repo, ...t.manual_evidence.split('/')))))
             add('FAIL', `${id}: manual_evidence ${t.manual_evidence} must name an existing repo-relative file`, 'triage.manual_evidence');
         if (t.outcome === 'confirmed') {
@@ -841,9 +876,11 @@ function checkTriage(R: Reg): void {
             if (!isStr(t.test_id)) add('FAIL', `${id}: outcome confirmed needs test_id, the finding ID of the triage test file that asserts it (AC-11)`, 'triage.test_id');
             else if (testFiles.length && !mine.some((c) => testFiles.includes(c.file)))
                 add('FAIL', `${id}: its test file ${testFiles.join(', ')} (test_id ${t.test_id}) does not assert ${id}; a test covering several entries needs one knownBug call per entry (AC-11)`, 'triage.test_id');
-            if (evidence && !evidence.tuples.some((x) => x.finding === id))
+            // A phase-24 confirmed record (a new RED test, a candidate confirmed by 24-03): its run evidence is
+            // the flip gate and the R2 proof, and a new S0/S1 is re-surfaced under 24-FIX-PROTOCOL.md section 5.
+            if (t.phase !== '24' && evidence && !evidence.tuples.some((x) => x.finding === id))
                 add(tri(R), `${id}: outcome confirmed needs a run evidence tuple for ${id} from a file in the evidence zone (inputs/triage-evidence.json)`);
-            if (rulingTier(F) && popIds.has(id) && ![...reviews.values()].some((r) => responded(r) && Array.isArray(r.acknowledged) && r.acknowledged.includes(id)))
+            if (t.phase !== '24' && rulingTier(F) && popIds.has(id) && ![...reviews.values()].some((r) => responded(r) && Array.isArray(r.acknowledged) && r.acknowledged.includes(id)))
                 add(tri(R), `${id}: a confirmed S0/S1 must be in an operator review record's acknowledged list, with its failing test shown (AC-18)`);
         } else if (t.outcome === 'NOT-A-BUG') {
             if (!Array.isArray(t.evidence) || !t.evidence.length) add('FAIL', `${id}: outcome NOT-A-BUG needs triage.evidence, a non-empty array of {type, ref, note} showing why it is not a bug`, 'triage.evidence');
@@ -889,13 +926,23 @@ function checkTriage(R: Reg): void {
             if (isStrArray(t.proven_claims) && t.proven_claims.length && testFiles.length && !mine.some((c) => testFiles.includes(c.file)))
                 add('FAIL', `${id}: its test file ${testFiles.join(', ')} (test_id ${t.test_id}) does not assert ${id} (AC-11)`, 'triage.test_id');
         }
+        if (t.outcome === 'duplicate') {
+            // Plan 24-02 Task 4 (AC-18): closes with its canonical entry (--stage phase24 rule 2); no fix commit.
+            if (!isStr(F.duplicate_of)) add('FAIL', `${id}: outcome duplicate needs a top-level duplicate_of naming the canonical entry (set-triage.ts --duplicate-of)`, 'duplicate_of');
+            if (!Array.isArray(t.evidence) || !t.evidence.length) add('FAIL', `${id}: outcome duplicate needs triage.evidence saying why it is the same defect`, 'triage.evidence');
+        }
         // AC-16: an item that needs a fork run is flagged, and owned by the phase that runs the real
         // fork suite: Phase 24 since plan 24-01 (24-SPEC R8, AC-55), Phase 25 before it.
         if (t.needs_fork === true) {
             if (!isStr(t.fork_question)) add('FAIL', `${id}: needs_fork needs fork_question, the question the fork run must answer (AC-16)`, 'triage.fork_question');
             const e = isStr(t.fork_ref) ? ufv?.get(t.fork_ref) : undefined;
+            const p24NonUfv = t.phase === '24' && isStr(t.fork_ref) && !UFV_ID_RE.test(t.fork_ref);
             if (!isStr(t.fork_ref)) add(tri(R), `${id}: needs_fork needs fork_ref to a UFV entry owned by Phase 24 or 25 in ${UFV_REL} (AC-16)`, 'triage.fork_ref');
-            else if (!e) add(tri(R), `${id}: fork_ref ${t.fork_ref} names no entry in ${UFV_REL}`, 'triage.fork_ref');
+            else if (t.phase === '24' && !PHASE24_FORK_CHECKS.includes(t.fork_ref))
+                add('FAIL', `${id}: a phase-24 needs_fork record names a fork check plan 24-04 answers (${PHASE24_FORK_CHECKS.join(', ')}); ${t.fork_ref} is not one`, 'triage.fork_ref');
+            else if (p24NonUfv) {
+                // OD-14, D-34 or D-42: answered in 24-FORK-RESULTS.json by plan 24-04; no UFV entry.
+            } else if (!e) add(tri(R), `${id}: fork_ref ${t.fork_ref} names no entry in ${UFV_REL}`, 'triage.fork_ref');
             else if (!FORK_OWNER_PHASES.includes(String(e.owner_phase)))
                 add(tri(R), `${id}: fork_ref ${t.fork_ref} is owned by phase ${e.owner_phase}, not Phase 24 or 25 (AC-16; Phase 24 runs the first real fork suite, 24-SPEC R8)`, 'triage.fork_ref');
         } else if ('fork_ref' in t || 'fork_question' in t) add('FAIL', `${id}: fork_ref or fork_question without needs_fork true`, 'triage.needs_fork');
@@ -909,8 +956,6 @@ function checkTriage(R: Reg): void {
 
 /** The frozen Phase 24 population (plan 24-02 Task 1), beside POPULATION_REL. */
 export const PHASE24_POPULATION_REL = 'inputs/phase24-population.json';
-/** Where a Phase 24 R2 proof record lives (24-FIX-PROTOCOL.md section 3 step 5). */
-export const PHASE24_PROOFS_DIR = '.planning/phases/24-capital-safety-fixes/proofs/';
 type Wave = '0' | 'A' | 'B' | 'C' | 'D';
 const waveIdx = (w: string): number => PHASE24_WAVES.indexOf(w);
 
@@ -1036,12 +1081,7 @@ function phase24Population(R: Reg): P24Pop | null {
  * L61@0b6e6a0). Returns the problems (empty = accepted).
  */
 function judgeProofFile(R: Reg, id: string, proofRel: string): string[] {
-    const abs = path.join(R.repo, ...proofRel.split('/'));
-    if (!fs.existsSync(abs)) return [`proof file ${proofRel} is missing`];
-    const f = readJson(abs, proofRel);
-    if (f.error || !isObj(f.data)) return [`proof file ${proofRel} is not a JSON object`];
-    if (f.data.id !== id) return [`proof file ${proofRel} is for ${JSON.stringify(f.data.id)}, not ${id}`];
-    return [];
+    return proofFileProblems(R.repo, id, proofRel);
 }
 
 /** The Phase 24 frozen IDs (ids ∪ additions ∪ removals), read silently for the review-record rule; empty when the file is absent or unreadable. */
@@ -4076,6 +4116,164 @@ function selfTest(io: Io): number {
             const res = withFiles({ [f]: body }, () => runCheckIn(fx.root, repo, 'triage'));
             const ok = ['each form %s', 'only form', 'concurrent form'].every((t) => hasFail(res, `${f} > ${t}: holds 2 fixedBug calls`));
             record('108 one claim per test covers it.each(...)(...), test.only and it.concurrent forms', ok, firstFail(res, 'holds'));
+        }
+
+        // 109-124. phase-24 triage records and set-triage.ts --phase 24 (plan 24-02 Task 4, cases (i)-(xv))
+        {
+            const st = (root: string, args: string[], extraRepo = true): Res => {
+                const io = captureIo();
+                const code = runSetTriage([...args, '--root', root, ...(extraRepo ? ['--repo', repo] : [])], io);
+                return { code, lines: [...io.lines, ...io.errLines] };
+            };
+            const ZF = 'test/realpath/triage/AUD-SRCB-002.test.ts';
+            const zoneKb = (claim = 'p24-claim') => ({ [ZF]: kbFile([kbCall('AUD-SRCB-002', claim)]) });
+            const srcb = (r: string, triage: Record<string, unknown>, status = 'confirmed') =>
+                edit(r, 'findings/AUD-SRCB-002.json', (d) => {
+                    d.status = status;
+                    d.triage = { phase: '24', note: 'fixture phase-24 record', ...triage };
+                });
+            const ev = [{ type: 'code', ref: `src/b.ts:1@${fx.base}`, note: 'fixture: why' }];
+            // (i) phase-24 confirmed with a knownBug call and test_id, no Phase 23 evidence tuple
+            {
+                const p24 = withFiles(zoneKb(), () => runCheckIn(mutate('109a', (r) => srcb(r, { outcome: 'confirmed', test_id: 'AUD-SRCB-002' })), repo, 'triage'));
+                const p23 = withFiles(zoneKb(), () => runCheckIn(mutate('109b', (r) => srcb(r, { outcome: 'confirmed', test_id: 'AUD-SRCB-002', phase: '23' })), repo, 'triage'));
+                record('109 (i) a phase-24 confirmed record with its knownBug call and test_id passes --stage triage with no Phase 23 evidence tuple (a phase-23 one still needs it)', passes(p24) && hasFail(p23, 'needs a run evidence tuple for AUD-SRCB-002'), `${firstFail(p24, 'FAIL')} | ${firstFail(p23, 'tuple')}`);
+            }
+            // (ii) a Phase 23 population ID with a phase-24 fixed record, its marker and a proof path whose file does not exist yet
+            {
+                const res = runCheckIn(
+                    mutate('110', (r) =>
+                        edit(r, 'findings/AUD-RAIL-001.json', (d) => {
+                            d.status = 'fixed';
+                            d.triage = { outcome: 'fixed', phase: '24', note: 'fixture: fixed in Phase 24', test_id: 'AUD-RAIL-001', proof: `${PHASE24_PROOFS_DIR}wave-A/AUD-RAIL-001.json` };
+                        }),
+                    ),
+                    repo,
+                    'triage',
+                );
+                record('110 (ii) a Phase 23 population entry with a phase-24 fixed record, its marker and a not-yet-written proof path passes --stage triage', passes(res), firstFail(res, 'FAIL'));
+            }
+            // (iii)-(iv) a phase-24 needs_fork record names one of PHASE24_FORK_CHECKS
+            {
+                const fork = (ref: string) => (r: string) => srcb(r, { outcome: 'confirmed', test_id: 'AUD-SRCB-002', needs_fork: true, fork_question: 'fixture: does the taxed token sell?', fork_ref: ref });
+                const ok = withFiles(zoneKb(), () => runCheckIn(mutate('111', fork('D-34')), repo, 'triage'));
+                record('111 (iii) a phase-24 needs_fork record with fork_ref D-34 passes --stage triage (no UFV entry needed)', passes(ok), firstFail(ok, 'FAIL'));
+                const bad = withFiles(zoneKb(), () => runCheckIn(mutate('112', fork('D-99')), repo, 'triage'));
+                const M = 'UFV-06, UFV-07, UFV-08, UFV-09, OD-14, D-34, D-42';
+                record('112 (iv) fork_ref D-99 fails naming the allowed list', hasFail(bad, M), firstFail(bad, 'fork_ref'));
+            }
+            // (v) phase-24 confirmed without test_id
+            {
+                const res = withFiles(zoneKb(), () => runCheckIn(mutate('113', (r) => srcb(r, { outcome: 'confirmed' })), repo, 'triage'));
+                const M = 'AUD-SRCB-002: outcome confirmed needs test_id';
+                record('113 (v) a phase-24 confirmed record without test_id fails', hasFail(res, M), firstFail(res, M));
+            }
+            // (vi) phase-24 fixed with a missing proof is PENDING before its wave
+            {
+                const res = withFiles(p24Files(null), () => runP24(p24Root('114', fixSrcb), '0'));
+                const M = `AUD-SRCB-002: proof file ${P24_PROOF} is missing`;
+                record('114 (vi) a phase-24 fixed record with a missing proof file is PENDING before its wave in --stage phase24', hasPending(res, M), firstFail(res, M));
+            }
+            // (vii) verified without a proof file: set-triage refuses the promotion, and --stage phase24 fails it at its wave
+            {
+                const root = p24Root('115', fixSrcb);
+                const refused = st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--status', 'verified']);
+                const res = withFiles(p24Files(null), () => runP24(p24Root('115b', (r) => (fixSrcb(r), edit(r, 'findings/AUD-SRCB-002.json', (d) => (d.status = 'verified')))), 'A'));
+                const promoted = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => st(p24Root('115c', fixSrcb), ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--status', 'verified']));
+                record(
+                    '115 (vii) --status verified is refused without a proof record that passes for the ID; a verified entry with no proof file fails at its wave; with one it is promoted',
+                    refused.code === 2 && refused.lines.some((l) => l.includes('--status verified refused: proof file')) && hasFail(res, 'proof file') && promoted.code === 0,
+                    `refused=${refused.code} ${refused.lines.join(' ')} | ${firstFail(res, 'proof')} | promoted=${promoted.code} ${promoted.lines.join(' ')}`,
+                );
+            }
+            // (viii)-(ix) phase-24 unreproduced: open_claims, a proven claim carried by its knownBug, no tuple, no ruling
+            {
+                const unrep = (claims: string[]) => (r: string) => srcb(r, { outcome: 'unreproduced', test_id: 'AUD-SRCB-002', proven_claims: claims, open_claims: ['fixture-open'] }, 'candidate');
+                const ok = withFiles(zoneKb('p24-proven'), () => runCheckIn(mutate('116', unrep(['p24-proven'])), repo, 'triage'));
+                record('116 (viii) a phase-24 unreproduced record (open_claims, a proven claim its knownBug carries, no tuple, no ruling_ref) passes --stage triage', passes(ok), firstFail(ok, 'FAIL'));
+                const bad = withFiles(zoneKb('p24-proven'), () => runCheckIn(mutate('117', unrep(['p24-proven', 'not-carried'])), repo, 'triage'));
+                const M = 'proven claim not-carried has no knownBug call';
+                record('117 (ix) the same with a proven claim no knownBug call carries fails', hasFail(bad, M), firstFail(bad, M));
+            }
+            // (x)-(xi) phase-24 NOT-A-BUG
+            {
+                const ok = runCheckIn(mutate('118', (r) => srcb(r, { outcome: 'NOT-A-BUG', evidence: ev }, 'NOT-A-BUG')), repo, 'triage');
+                record('118 (x) a phase-24 S2 NOT-A-BUG with evidence and no ruling passes --stage triage', passes(ok), firstFail(ok, 'FAIL'));
+                const bad = runCheckIn(mutate('119', (r) => srcb(r, { outcome: 'NOT-A-BUG' }, 'NOT-A-BUG')), repo, 'triage');
+                const M = 'AUD-SRCB-002: outcome NOT-A-BUG needs triage.evidence';
+                record('119 (xi) a phase-24 NOT-A-BUG with no evidence fails', hasFail(bad, M), firstFail(bad, M));
+            }
+            // (xii)-(xiv) duplicates
+            {
+                const dup = (extra: Record<string, unknown>, top: string | null) => (r: string) =>
+                    edit(r, 'findings/AUD-SRC-031.json', (d) => {
+                        d.duplicate_of = top;
+                        d.triage = { outcome: 'duplicate', phase: '24', note: 'fixture: the same defect', evidence: ev, ...extra };
+                    });
+                const ok = runCheckIn(mutate('120', dup({}, 'AUD-SRCB-002')), repo, 'triage');
+                record('120 (xii) a phase-24 duplicate with duplicate_of and evidence passes --stage triage', passes(ok), firstFail(ok, 'FAIL'));
+                const noTop = runCheckIn(mutate('121', dup({}, null)), repo, 'triage');
+                record('121 (xiii) a phase-24 duplicate with no duplicate_of fails', hasFail(noTop, 'outcome duplicate needs a top-level duplicate_of'), firstFail(noTop, 'duplicate'));
+                const p23 = runCheckIn(mutate('122', dup({ phase: '23' }, 'AUD-SRCB-002')), repo, 'triage');
+                record('122 (xiv) a phase-23 record with outcome duplicate fails', hasFail(p23, 'outcome duplicate is valid only on a Phase 24 record'), firstFail(p23, 'duplicate'));
+            }
+            // (xv) --assertion-edit: weaker refused; a stricter entry from a gate reviewer is appended and accepted
+            {
+                const root = p24Root('123', fixSrcb);
+                const entry = (verdict: string) => ({
+                    claim: 'fixture-claim',
+                    proof_correct_sha256: 'a'.repeat(64),
+                    proof_actual_sha256: 'b'.repeat(64),
+                    head_correct_sha256: 'c'.repeat(64),
+                    head_actual_sha256: 'b'.repeat(64),
+                    commits: ['d'.repeat(40)],
+                    verdict,
+                    reviewed_by: 'wave-A gate',
+                    note: 'fixture: the edited correct value is stricter',
+                });
+                const weakFile = path.join(fx.tmp, 'edit-weaker.json');
+                const strictFile = path.join(fx.tmp, 'edit-stricter.json');
+                fs.writeFileSync(weakFile, JSON.stringify(entry('weaker')));
+                fs.writeFileSync(strictFile, JSON.stringify(entry('stricter')));
+                const before = fs.readFileSync(path.join(root, 'findings', 'AUD-SRCB-002.json'));
+                const weak = st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--assertion-edit', weakFile]);
+                const untouched = fs.readFileSync(path.join(root, 'findings', 'AUD-SRCB-002.json')).equals(before);
+                const strict = st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--assertion-edit', strictFile]);
+                const edits = getJson(root, 'findings/AUD-SRCB-002.json').triage.assertion_edits;
+                const tri24 = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => runCheckIn(root, repo, 'triage'));
+                record(
+                    '123 (xv) --assertion-edit with verdict weaker is refused and writes nothing; a stricter entry is appended in key order and passes --stage triage',
+                    weak.code === 2 && weak.lines.some((l) => l.includes('a weaker assertion is diagnosed and returned as a gap')) && untouched && strict.code === 0 && Array.isArray(edits) && edits.length === 1 && Object.keys(edits[0]).join(',') === ASSERTION_EDIT_KEYS.join(',') && passes(tri24),
+                    `weak=${weak.code} untouched=${untouched} strict=${strict.code} ${strict.lines.join(' ')} edits=${JSON.stringify(edits)} triage=${tri24.code} ${firstFail(tri24, 'FAIL')}`,
+                );
+            }
+            // 124. set-triage.ts --phase 24 refusals and writes (run on throwaway fixture copies, never a real finding)
+            {
+                const root = mutate('124', () => undefined);
+                const noTest = st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'confirmed', '--note', 'n']);
+                const d99 = st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'confirmed', '--test-id', 'AUD-SRCB-002', '--needs-fork', '--fork-question', 'q', '--fork-ref', 'D-99', '--note', 'n']);
+                const d34p23 = st(root, ['--id', 'AUD-SRCB-002', '--outcome', 'confirmed', '--test-id', 'AUD-SRCB-002', '--needs-fork', '--fork-question', 'q', '--fork-ref', 'D-34', '--note', 'n']);
+                const dupP23 = st(root, ['--id', 'AUD-SRC-031', '--outcome', 'duplicate', '--duplicate-of', 'AUD-SRCB-002', '--evidence', JSON.stringify(ev[0]), '--note', 'n']);
+                const unknownCanon = st(root, ['--id', 'AUD-SRC-031', '--phase', '24', '--outcome', 'duplicate', '--duplicate-of', 'AUD-SRC-099', '--evidence', JSON.stringify(ev[0]), '--note', 'n']);
+                const dupCanon = st(root, ['--id', 'AUD-SRC-031', '--phase', '24', '--outcome', 'duplicate', '--duplicate-of', 'AUD-SRCB-001', '--evidence', JSON.stringify(ev[0]), '--note', 'n']);
+                const odDiffers = st(root, ['--id', 'AUD-SRC-002', '--phase', '24', '--outcome', 'duplicate', '--duplicate-of', 'AUD-SRC-031', '--evidence', JSON.stringify(ev[0]), '--note', 'n']);
+                const noEv = st(root, ['--id', 'AUD-SRC-031', '--phase', '24', '--outcome', 'duplicate', '--duplicate-of', 'AUD-SRCB-002', '--note', 'n']);
+                const before = getJson(root, 'findings/AUD-SRC-031.json');
+                const okDup = st(root, ['--id', 'AUD-SRC-031', '--phase', '24', '--outcome', 'duplicate', '--duplicate-of', 'AUD-SRCB-002', '--evidence', JSON.stringify(ev[0]), '--note', 'fixture: same defect']);
+                const after = getJson(root, 'findings/AUD-SRC-031.json');
+                const okFix = st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--test-id', 'AUD-SRCB-002', '--proof', P24_PROOF, '--note', 'fixture: fixed']);
+                const fixed = getJson(root, 'findings/AUD-SRCB-002.json');
+                const s5 = (r: Res) => r.code === 2 && r.lines.some((l) => l.includes('PROTOCOL.md section 5'));
+                const ok =
+                    noTest.code === 2 && d99.code === 2 && d99.lines.some((l) => l.includes('UFV-06, UFV-07, UFV-08, UFV-09, OD-14, D-34, D-42')) && d34p23.code === 2 && dupP23.code === 2 &&
+                    s5(unknownCanon) && s5(dupCanon) && s5(odDiffers) && noEv.code === 2 && okDup.code === 0 && after.duplicate_of === 'AUD-SRCB-002' && after.triage.phase === '24' && after.status === before.status &&
+                    okFix.code === 0 && fixed.status === 'fixed' && fixed.triage.phase === '24' && fixed.triage.proof === P24_PROOF;
+                record(
+                    '124 set-triage.ts --phase 24: refuses confirmed without --test-id, fork_ref D-99 (naming the list), D-34 without --phase 24, duplicate without --phase 24, an unknown or duplicate canonical and a differing od_ref (naming PROTOCOL.md section 5), a duplicate without evidence; writes a duplicate (status kept) and a fixed record',
+                    ok,
+                    [noTest, d99, d34p23, dupP23, unknownCanon, dupCanon, odDiffers, noEv, okDup, okFix].map((r) => r.code).join(',') + ` dup=${after.duplicate_of} status ${before.status}->${after.status} fixed=${fixed.status}`,
+                );
+            }
         }
 
         // Corrected fixture passes every stage

@@ -91,12 +91,38 @@ export const LIFECYCLE_TEXT =
 // Phase 23 triage record (D-21). Shared by check.ts (the rules) and
 // set-triage.ts (the one writer), so the two can never disagree; the written
 // contract is PROTOCOL.md "Phase 23 triage record".
-export const TRIAGE_OUTCOMES = ['confirmed', 'NOT-A-BUG', 'fixed', 'unreproduced'];
+export const TRIAGE_OUTCOMES = ['confirmed', 'NOT-A-BUG', 'fixed', 'unreproduced', 'duplicate'];
+/** Outcomes valid only on a Phase 24 record (phase "24"): a duplicate candidate (AC-18, plan 24-02 Task 4). */
+export const PHASE24_ONLY_OUTCOMES = ['duplicate'];
 /** Every key a triage block may carry, in the order set-triage.ts writes them. */
 export const TRIAGE_KEYS = [
     'outcome', 'phase', 'note', 'test_id', 'proof', 'rail_test', 'ruling_ref', 'needs_fork', 'fork_question',
-    'fork_ref', 'manual_evidence', 'proven_claims', 'open_claims', 'evidence',
+    'fork_ref', 'manual_evidence', 'proven_claims', 'open_claims', 'evidence', 'assertion_edits',
 ];
+/** Every key of one triage.assertion_edits entry (plan 24-02 Task 4), in the order set-triage.ts writes them. */
+export const ASSERTION_EDIT_KEYS = [
+    'claim', 'proof_correct_sha256', 'proof_actual_sha256', 'head_correct_sha256', 'head_actual_sha256', 'commits', 'verdict', 'reviewed_by', 'note',
+];
+/** The only verdicts an independent gate reviewer records for a converted assertion edited after its proof (a weaker one is never recorded). */
+export const ASSERTION_EDIT_VERDICTS = ['stricter', 'equivalent'];
+/** The fork checks a phase-24 needs_fork record may name: exactly the IDs plan 24-04 writes into 24-FORK-RESULTS.json. */
+export const PHASE24_FORK_CHECKS = ['UFV-06', 'UFV-07', 'UFV-08', 'UFV-09', 'OD-14', 'D-34', 'D-42'];
+/** Where a Phase 24 R2 proof record lives, repo-relative (24-FIX-PROTOCOL.md section 3 step 5). */
+export const PHASE24_PROOFS_DIR = '.planning/phases/24-capital-safety-fixes/proofs/';
+
+/**
+ * The contents check of a Phase 24 proof record that check.ts closure and set-triage.ts
+ * --status verified share, so promotion never rests on a path alone (review L61@0b6e6a0).
+ * Returns the problems (empty = accepted). `rel` is repo-relative.
+ */
+export function proofFileProblems(repo: string, id: string, rel: string): string[] {
+    const abs = path.join(repo, ...rel.split('/'));
+    if (!fs.existsSync(abs)) return [`proof file ${rel} is missing`];
+    const f = readJson(abs, rel);
+    if (f.error || !f.data || typeof f.data !== 'object' || Array.isArray(f.data)) return [`proof file ${rel} is not a JSON object`];
+    if (f.data.id !== id) return [`proof file ${rel} is for ${JSON.stringify(f.data.id)}, not ${id}`];
+    return [];
+}
 /** Same claim shape the marker enforces (test/realpath/harness/knownBug.ts CLAIM_RE). */
 export const CLAIM_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Operator review records: reviews/<ID>.json, for example TRIAGE-REVIEW-01. */
