@@ -74,8 +74,9 @@ function installSellReads(sc: Scenario<'v2'>): void {
 }
 
 describe('AUD-EXIT-011: the public fallback floor', () => {
-    // Limit: about 48 s alone (two full exits with their private legs, ~11,000 fake-clock steps);
-    // re-measured under the full run before the plan's SUMMARY.
+    // Limit 240 s: two full exits with their private legs, in 200 ms fake-clock steps; measured 12.2
+    // and 12.5 s alone, and (with 50 ms steps, before this step size) 180.5 s in the full railed run
+    // at 48 s alone: under load the run is several times slower, so the limit keeps a wide margin.
     it('fallback-floor-from-pre-approve-quote: a fallback sell that must approve first swaps with the floor of its pre-approve quote, above what the moved pool pays', { timeout: 240_000 }, async (ctx) => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         const { node } = sc;
@@ -94,9 +95,9 @@ describe('AUD-EXIT-011: the public fallback floor', () => {
         const seenAt = new Map<string, number>();
         const fotEstimates = (): Array<{ data: string }> => node.callLog.filter((c) => c.method === 'eth_estimateGas' && c.selector === FOT_SELL && c.data !== undefined).map((c) => ({ data: c.data! }));
         let estimatesSeen = 0;
-        /** Drive the chain one 50 ms step, as the network would, with this test's two interventions. */
+        /** Drive the chain one 200 ms step, as the network would, with this test's two interventions. */
         const step = async (): Promise<void> => {
-            await vi.advanceTimersByTimeAsync(50);
+            await vi.advanceTimersByTimeAsync(200);
             for (const s of node.submitted.slice(fromSubmit).filter((x) => x.status === 'accepted' && (x.tx.from ?? '').toLowerCase() === wallet)) {
                 if (s.route === 'bundle') {
                     // Each private attempt's slot passes without it (12 s), as at a builder that skips it.
