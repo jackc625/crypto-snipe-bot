@@ -331,7 +331,7 @@ async function symbolOf(provider: ethers.JsonRpcProvider, token: string): Promis
     }
 }
 
-export async function captureV3RugTx(provider: ethers.JsonRpcProvider, tx: string, poolHint?: string): Promise<{ tx: string; classification: V3Classification; fixture: Record<string, unknown> }> {
+export async function captureV3RugTx(provider: ethers.JsonRpcProvider, tx: string, poolHint?: string, createdHint?: number): Promise<{ tx: string; classification: V3Classification; fixture: Record<string, unknown> }> {
     const receipt = await provider.getTransactionReceipt(tx);
     if (!receipt) throw new Error(`v3-rug: no receipt for ${tx}`);
     if (receipt.status !== 1) throw new Error(`v3-rug: ${tx} reverted`);
@@ -358,7 +358,8 @@ export async function captureV3RugTx(provider: ethers.JsonRpcProvider, tx: strin
     const token1 = ethers.getAddress(await pc.getFunction('token1')({ blockTag: block - 1 }));
     const fee = Number(await pc.getFunction('fee')({ blockTag: block - 1 }));
     const token = eq(token0, WETH) ? token1 : eq(token1, WETH) ? token0 : null;
-    const created = await creationBlock(provider, pool, block - 1);
+    // The scan already knows the pool's creation block (its PoolCreated log); a --tx candidate finds it by eth_getCode search.
+    const created = createdHint !== undefined && poolHint && eq(pool, poolHint) ? createdHint : await creationBlock(provider, pool, block - 1);
     const mintT = V3_POOL_EVENTS.getEvent('Mint')!.topicHash;
     const mints = await getLogsChunked(provider, { address: pool, topics: [mintT] }, created, Math.min(block - 1, created + 7200), 2000);
     const lpAddBlock = mints.length ? mints[0].blockNumber : null;
@@ -395,7 +396,7 @@ export async function captureV3RugTx(provider: ethers.JsonRpcProvider, tx: strin
     return { tx, classification, fixture };
 }
 
-export async function scanV3Rugs(provider: ethers.JsonRpcProvider, from: number, to: number, chunk: number): Promise<{ tx: string; pool: string; removedBps: number; block: number }[]> {
+export async function scanV3Rugs(provider: ethers.JsonRpcProvider, from: number, to: number, chunk: number): Promise<{ tx: string; pool: string; removedBps: number; block: number; createdBlock: number }[]> {
     const createdT = V3_FACTORY_EVENTS.getEvent('PoolCreated')!.topicHash;
     const wethTopic = ethers.zeroPadValue(WETH.toLowerCase(), 32);
     const created = [
@@ -404,14 +405,14 @@ export async function scanV3Rugs(provider: ethers.JsonRpcProvider, from: number,
     ];
     say(`scan: ${created.length} WETH pool(s) created in the window`);
     const burnT = V3_POOL_EVENTS.getEvent('Burn')!.topicHash;
-    const out: { tx: string; pool: string; removedBps: number; block: number }[] = [];
+    const out: { tx: string; pool: string; removedBps: number; block: number; createdBlock: number }[] = [];
     for (const c of created.slice(0, 300)) {
         const pool = ethers.getAddress(V3_FACTORY_EVENTS.decodeEventLog('PoolCreated', c.data, c.topics).pool);
         const burns = await getLogsChunked(provider, { address: pool, topics: [burnT] }, c.blockNumber, Math.min(to, c.blockNumber + 7200), chunk);
         for (const b of burns) {
             if (b.blockNumber < from) continue;
-            const r = await captureV3RugTx(provider, b.transactionHash, pool);
-            if (r.classification.isRug) out.push({ tx: b.transactionHash, pool, removedBps: r.classification.removedBps, block: b.blockNumber });
+            const r = await captureV3RugTx(provider, b.transactionHash, pool, c.blockNumber);
+            if (r.classification.isRug) out.push({ tx: b.transactionHash, pool, removedBps: r.classification.removedBps, block: b.blockNumber, createdBlock: c.blockNumber });
         }
         if (out.length >= 3) break;
     }
@@ -549,9 +550,9 @@ async function run(args: string[], provider: ethers.JsonRpcProvider, url: string
         if (!v3Rugs.some((r) => 'classification' in r && r.classification.isRug)) {
             say(`no candidate classified as a rug; scanning ${c.scanWindow.from}..${c.scanWindow.to}`);
             v3Scan = await scanV3Rugs(provider, c.scanWindow.from, c.scanWindow.to, 2000);
-            for (const s of v3Scan as { tx: string; pool: string }[]) {
+            for (const s of v3Scan as { tx: string; pool: string; createdBlock: number }[]) {
                 say(`  scan hit ${s.tx}`);
-                v3Rugs.push(await captureV3RugTx(provider, s.tx, s.pool));
+                v3Rugs.push(await captureV3RugTx(provider, s.tx, s.pool, s.createdBlock));
             }
         }
         const taxed = await captureTaxedV2(provider, c);
