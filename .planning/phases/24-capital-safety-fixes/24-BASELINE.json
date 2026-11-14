@@ -1,0 +1,24 @@
+{
+  "backup_folder": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14",
+  "manifest": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json",
+  "manifest_sha256": "27a71676ba06d31eb768ff778aa59dbcd361337e993902999abaf7a4555796d0",
+  "archive": "C:/Users/jackc/crypto-snipe-bot-backups/crypto-snipe-bot-state-2026-11-14.tar.gz",
+  "archive_sha256": "972af9ad4adb832c270797683691b27d9a1b54e59d3523f07bb509fac0a4f625",
+  "created_at": "2026-11-14T18:23:00Z",
+  "created_by": "plan 24-02 Task 11: scripts/backup-state.ts --source . --dest /c/Users/jackc/crypto-snipe-bot-backups, wrapped by scripts/verify-prod-untouched.ts (run vpu-20261114T182300-3456-0b0922, verdict untouched); backup-state.ts --verify VERIFY OK (17 entries); live data/ equal to this manifest (run vpu-20261114T182311-15984-da7dde)",
+  "safe01_folder": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-06",
+  "safe01_matches_live": false,
+  "drift": ["data/bot.db-shm", "data/bot.db-wal"],
+  "drift_detail": {
+    "data/bot.db-wal": { "safe01_size": 164832, "live_size": 168952, "safe01_sha256": "70b57264ef591190515fbe9dd4427f9f606a419af6ddab83b65ee1d3449bea36", "live_sha256": "e865b96761f4cc558d0aff3b1e87e787ae1b987e9629a1b5a4a3d16d560ba9f3", "safe01_mtime": "2026-05-30T00:25:58.836Z", "live_mtime": "2026-11-13T05:10:30.611Z", "note": "+4120 bytes: one 4096-byte page frame and its 24-byte frame header" },
+    "data/bot.db-shm": { "safe01_sha256": "2200a440727514ae2893386b094d64a6e2c5b1dbaa10a8b87067dbe09289ca70", "live_sha256": "bed233e3cd45e12d51f22e6bf0bea445f0670f64278dfb1f25716ecf070519fe", "safe01_mtime": "2026-05-30T00:25:58.836Z", "live_mtime": "2026-11-13T05:10:30.611Z" }
+  },
+  "drift_check": "scripts/verify-prod-untouched.ts --manifest C:/Users/jackc/crypto-snipe-bot-backups/2026-11-06/MANIFEST.json -- node -e 0 (run vpu-20261114T182246-17360-0fe75c): MANIFEST MISMATCH on data/bot.db-shm and data/bot.db-wal only; data/bot.db and the file listing equal SAFE-01",
+  "drift_explained_by": "D-54 (preflight import of src/utils/db.ts, 2026-11-13 00:10)",
+  "tables_equal_to_safe01": true,
+  "tables": {
+    "method": "each backup's data/bot.db and data/bot.db-wal copied as raw bytes into a fresh work folder under the backup root, only the copies opened (read-write, so the WAL is recovered), row count and sha256 over the rows in rowid order per table; the work folder deleted; wrapped by verify-prod-untouched --manifest <this manifest> (run vpu-20261114T182358-17580-8b40d0, untouched, equal)",
+    "user_version": 7,
+    "rows": { "chain_state": 1, "exit_state": 0, "lp_baseline": 1, "pause_state": 1, "sqlite_sequence": 1, "trades": 2 }
+  }
+}
