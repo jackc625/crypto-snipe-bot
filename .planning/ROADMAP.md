@@ -335,13 +335,13 @@ Plans:
 **Conventions**: D-STOP-THE-LINE (CAP-17 is the closer; a new capital bug found mid-fix becomes a decimal phase, not a fix-in-flight); D-NONCE-AUTHORITY-ALL (the priority lane lives inside the lock, not around it; buys, sells, and approvals all go through `withNonceLock`); D-ROLLBACK (no flag restores old lock semantics or fail-open minOut; dead approve paths are deleted outright); D-EVIDENCE-BAR (closure is RED→GREEN real-path evidence; fork replay proves calldata and accounting, not inclusion; no live claim before Phase 32); D-FORK-REHEARSAL; D-ALERTS; D-ENV-EXAMPLE [USER-BINDING]; D-TEST-BOTH.
 **Operator decisions**: OD-6, OD-11, and OD-14 to OD-18 are batched in this phase's discussion, each decided before its wave. OD-25 is needed only if a risk default changes. A CAP-15 card is needed if approvals stay public. OD-9 and OD-10 may be batched here too, since Phase 25 needs them.
 **Research flag**: Yes (per-finding research; AsyncLocalStorage lock-held enforcement and priority-lane design; write-ahead intent row and boot reconciliation; single per-chain WS-owner design for H1/H2; OD-14 fork replay).
-**Plans**: 2/21 plans executed in 21 execution waves, grouped by subsystem and run one at a time in number order (risk is isolated per commit: one `behavior:` commit per finding, each proven at its own last fix commit per D-56; shared execution rules in `24-FIX-PROTOCOL.md`, which maps every population entry and ruling to its plan)
+**Plans**: 3/21 plans executed in 21 execution waves, grouped by subsystem and run one at a time in number order (risk is isolated per commit: one `behavior:` commit per finding, each proven at its own last fix commit per D-56; shared execution rules in `24-FIX-PROTOCOL.md`, which maps every population entry and ruling to its plan)
 
 Plans:
 **Phase Wave 0: rulings, tooling, triage, fork run** (execution waves 1-4)
 - [x] 24-01-PLAN.md — Record every card ruling (51 cards, bound to their D-xx by a committed ruling map, line-ending independent; D-57 on OD-17 and OD-54, D-58 on OD-17, OD-54 and OD-65); register AUD-DB-025 (group H) and AUD-DB-026 (D-54); cards OD-71..OD-74; UFV owners and AUD-TESTQ-030..035 to Phase 24, OD-10/LOG_LEVEL to Phase 29
 - [x] 24-02-PLAN.md — Phase 24 tooling: frozen population and `check.ts --stage phase24 [--through-wave]`, `fixedBug`, set-triage `--phase 24`, AC-06 flip gate, `revert-proof.ts` (proof at each fix's own commit, D-56, with content validation, pinned proofs for containment commits and one claim per test), wave gate with committed `GATE-RESULT.json`, shared env parser and AC-62 gate, database baseline and R9 check
-- [ ] 24-03-PLAN.md — Harness reorg capability (`FakeNode.reorg`), then triage of all 14 group-C candidates before any fix touches them
+- [x] 24-03-PLAN.md — Harness reorg capability (`FakeNode.reorg`), then triage of all 14 group-C candidates before any fix touches them
 - [ ] 24-04-PLAN.md — Fork helpers, redactor (every output path, wrapper `--redact-fork-url` streaming), fork runs under the rails ledger, capture script and the seven checks; operator fixture capture (D-55, D-34, HORSE token) and first real fork run (R8, plus the Phase-22-changed fork files, closing AUD-TESTQ-030..035); D-49 premise table and the verbatim re-ruling route
 
 **Phase Wave A: nonce authority, containment, process lock, WebSocket owner** (execution waves 5-8)
@@ -638,7 +638,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 |-------|----------------|--------|-----------|
 | 22. Safety Rails & Audit | 29/29 | Complete | 2026-11-09 |
 | 23. Test Safety Net (Harness, Triage, Characterization) | 33/33 | In Progress | - |
-| 24. Capital-Safety Fixes | 2/21 | In Progress | - |
+| 24. Capital-Safety Fixes | 3/21 | In Progress | - |
 | 25. Behavior-Neutral Cleanup & Dependencies | 0/TBD | Not started | - |
 | 26. Toolchain & ESM | 0/TBD | Not started | - |
 | 27. Domain Restructure & Runtime Seams | 0/TBD | Not started | - |
