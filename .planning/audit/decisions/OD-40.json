@@ -1,9 +1,21 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-35 (OD-40): uniform-failed-held + V3 public fallback.** Every non-closing exit result (V3 with no fallback, unknown DEX, paused) goes through the balance-truth handling: it is saved as `exit_failed_held`, re-armed, and alerted truthfully. V3 gains a public fallback (`exactInputSingle` with a bounded floor).",
+    "ruling_ids": [
+      "D-35"
+    ],
+    "ruling_sha256": "6edb3ec5611d649d5a036e0ec0c0290ad3e79dce8fb55c732048246ec9429a6d",
+    "option_ids": [
+      "uniform-failed-held",
+      "v3-public-fallback"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-40",
   "title": "What a failed exit with no further route does (V3 no fallback, unknown dex, paused)",
   "options": [

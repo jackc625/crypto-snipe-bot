@@ -1,8 +1,19 @@
 {
   "id": "OD-59",
   "area": "DB",
-  "status": "open",
-  "decided": null,
+  "status": "decided",
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-08 (OD-59; applies only if AUD-DB-015 is confirmed by triage): owner check.** The database records its owning wallet and the bot refuses to start with a different wallet. The existing database takes the configured wallet as owner at migration. — **Reversibility:** one-way — a schema migration; the Phase 22 newer-schema guard then refuses older builds.",
+    "ruling_ids": [
+      "D-08"
+    ],
+    "ruling_sha256": "45046979e10a900d69cbcdc2f43662b75d4b07c2290f1a43c687c9f4f1491319",
+    "option_ids": [
+      "owner-check"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "keep_current_option_id": "keep-current",
   "title": "One database per wallet: record the wallet on every trade, or lock the database file, or refuse a database owned by another wallet",
   "capital": true,

@@ -1,8 +1,20 @@
 {
   "area": "ANTIRUG",
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-40 (OD-47; provisional on UFV-06): dedupe-retry-count-per-position.** One in-flight anti-rug action per position. An unsafe verdict stays pending and is retried each block, within a bound, until a successful exit or a genuine close (AUD-ANTIRUG-004). The circuit breaker counts once per position per rug event, not per matching log (AUD-ANTIRUG-003). AUD-ANTIRUG-021 (LP Transfer `to` used as the withdrawal destination) is fixed under this card if triage confirms it.",
+    "ruling_ids": [
+      "D-40"
+    ],
+    "ruling_sha256": "fe7d60d21cad79a62a6880b605f064c04c9198a7b521599a017f57495d7c0f51",
+    "option_ids": [
+      "dedupe-retry-count-per-position"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md",
+    "provisional": "D-49: stands unless UFV-06 on the mainnet fork contradicts its premise; plan 24-04 records the result before the D-40 fix lands"
+  },
   "id": "OD-47",
   "title": "Anti-rug trigger dedupe, retry and circuit-breaker counting",
   "capital": true,

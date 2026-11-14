@@ -1,9 +1,20 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-22 (OD-46 + OD-53): fail-loud range checks.** Every exit and anti-rug numeric setting is range-checked at boot and the bot refuses to start on a bad value. 0 is rejected where it is meaningless, `GAS_MULTIPLIER` gets a ceiling, and durations are parsed strictly (no `60s` read as 60). Empty still means default (D-19). The dust threshold scales to the token's decimals, not a fixed 1000 raw units (AUD-EXIT-022).",
+    "ruling_ids": [
+      "D-22"
+    ],
+    "ruling_sha256": "c8a38aea7313f0c169983c92db1fed86230de9deb244be425cb971a37f3950ed",
+    "option_ids": [
+      "fail-loud"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-46",
   "title": "Validating exit settings at load",
   "options": [

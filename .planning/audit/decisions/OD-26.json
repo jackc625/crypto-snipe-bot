@@ -3,7 +3,7 @@
   "title": "Protection of a deliberately bought position after the operator script exits",
   "area": "BUY",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -28,6 +28,13 @@
       "name": "Keep the script running and monitoring until the position is closed",
       "behavior_impact": "The script becomes a second long-lived trading process for that position.",
       "risk": "Two processes sign for one wallet without a shared nonce lock (RC-18); closing the terminal kills protection again."
+    },
+    {
+      "id": "buy-inside-main-bot",
+      "name": "The deliberate buy runs inside the main bot: the operator starts the main bot with a one-shot deliberate-buy instruction (chain, token and amount on the command line, never stored in .env or config), and the bot buys under its own nonce lock after it has booted and armed every open position",
+      "behavior_impact": "The bought position is protected by the same long-lived process that bought it (exit monitor and anti-rug), so protection never depends on a script that exits; a later plain restart can never buy again; scripts/deliberate-buy.ts becomes a thin launcher or is deleted, so no second signing path stays.",
+      "risk": "The operator's run command and runbook change: the bot must be stopped before a deliberate buy (the machine-wide process lock refuses a second process), and the buy waits for the bot to boot and resume first.",
+      "added_in": "phase-24-discussion"
     }
   ],
   "keep_current_option_id": "keep-current",
@@ -37,7 +44,18 @@
   "findings": [
     "AUD-BUY-001"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-24 (OD-26, the S0): the deliberate buy runs inside the main bot.** `scripts/deliberate-buy.ts` no longer signs and arms in its own short-lived process. The operator starts the main bot with a one-shot deliberate-buy instruction: chain, token and amount as command-line arguments, never stored in `.env` or config, so a later plain restart can never buy again. The bot takes its normal locks, boots, resumes and arms every open position, then shows the banner and asks for typed confirmation (D-26). It buys through `executeDeliberateBuy` under its own nonce lock and the D-12 intent row, and keeps monitoring. If the bot is already running, the operator stops it first; the machine-wide lock (D-07) refuses a second process. The old script becomes a thin launcher or is deleted (D-ROLLBACK: no second signing path stays). This satisfies AC-27 for AUD-BUY-001. Together with the AUD-ANTIRUG-025 fix, it lets AC-35 update the STATE.md rule \"no deliberate buy until AUD-BUY-001 and AUD-ANTIRUG-025 are fixed\". — **Reversibility:** costly — the operator's run command and runbook change; the script path goes away.",
+    "ruling_ids": [
+      "D-24"
+    ],
+    "ruling_sha256": "3625d7062036aab24a5b5b1af2ff5e3f66b6a9200f8a1803e6446b380f6018db",
+    "option_ids": [
+      "buy-inside-main-bot"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "interim_rule": "Operator ruling ESC-BUY-01 (acknowledge-continue, severity S0 kept): until this is fixed, after any landed deliberate buy start (or restart) the main bot immediately so its boot resume arms the exit monitor and anti-rug for the new position.",
   "proposed_from": "BUY-01"

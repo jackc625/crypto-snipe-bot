@@ -1,9 +1,20 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-37 (OD-44): stored-dex.** Resume and dashboard sells use the stored `dex_name` and alert loudly when it is missing or not configured. The R9 real-DB check reports whether any existing row lacks `dex_name`; if any does, that comes back to the operator before the fix.",
+    "ruling_ids": [
+      "D-37"
+    ],
+    "ruling_sha256": "37a2ec01a1bdfc091988b8be016ff891b72c2b12b5657c8206c7305ab4c5458f",
+    "option_ids": [
+      "stored-dex"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-44",
   "title": "Which dex an existing position is monitored and sold on",
   "options": [

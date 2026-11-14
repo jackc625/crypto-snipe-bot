@@ -1,9 +1,20 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-47 (OD-41): operator-reason.** Dashboard sells carry their own reason that bypasses the routine retry pause (still under the sell lock and nonce lock), and the real reason is reported whenever a sell does not run. Decided with the ESC-PRE-04 selection fix (D-23).",
+    "ruling_ids": [
+      "D-47"
+    ],
+    "ruling_sha256": "45faf7dd7a7357f75a1fd07f9f7fe3bf600e666caf23789a163b7aab9ab18e0b",
+    "option_ids": [
+      "operator-reason"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-41",
   "title": "Operator manual sells versus the routine retry pause",
   "options": [

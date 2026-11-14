@@ -1,0 +1,54 @@
+{
+  "id": "OD-73",
+  "title": "Where the startup database probe copies a WAL-mode database: beside the database, the OS temp folder swept at start and exit, or no copy at all (group H, AUD-DB-025)",
+  "area": "DB",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "Keep current behaviour: copy the database and its -wal into a fresh folder under the OS temp folder and remove it in a finally block",
+      "behavior_impact": "none",
+      "risk": "A crash, a force-kill during the probe or a failed cleanup leaves a copy of the trade history (no keys) in the OS temp folder, which nothing removes later (AUD-DB-025, 22-SECURITY)."
+    },
+    {
+      "id": "beside-the-database",
+      "name": "Copy into a probe folder in the database's own directory, and remove any leftover probe folder at every start, before the probe",
+      "behavior_impact": "The OS temp folder never holds a probe copy; a leftover from a crash stays next to the data it copies and is removed at the next start. The live bot.db, -wal and -shm are still only read.",
+      "risk": "The probe now writes a short-lived folder inside the data directory, so the data directory must be writable at start (it already is for the bot)."
+    },
+    {
+      "id": "os-temp-swept",
+      "name": "Keep the OS temp folder, but sweep leftover probe folders at start and at exit",
+      "behavior_impact": "Leftovers are removed at the next start or clean exit.",
+      "risk": "Until the next start, a crash leaves the trade history in a folder other users or tools on the machine may read."
+    },
+    {
+      "id": "parse-in-memory",
+      "name": "Make no copy: read the schema facts by parsing the file and its -wal in memory",
+      "behavior_impact": "No file is written anywhere by the probe.",
+      "risk": "A hand-written reader of the SQLite and WAL formats is new code on the boot path, with its own correctness risk."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "beside-the-database: no probe copy ever reaches the OS temp folder (AC-65), with no new file-format code. This was the recommended option in the Phase 24 discussion (24-DISCUSSION-LOG.md, Process & leftovers).",
+  "default": "Keep current behaviour until the operator rules (milestone contract).",
+  "behavior_impact": "Decides where, if anywhere, the startup probe writes its temporary copy of the database.",
+  "findings": [
+    "AUD-DB-025"
+  ],
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-51 (group H, the DB probe temp copy; registered as a new finding, with real alternatives, so a new card records this ruling): the copy lives beside the database.** `readSchemaFactsNoTouch` (`src/utils/dbPath.ts:176-200`) copies into a probe folder in the database's own directory instead of `os.tmpdir()`. Any leftover probe folder is removed at every start, before the probe. The OS temp folder holds no probe file after return, throw, or force-kill and restart (AC-65). The live `bot.db`, `-wal` and `-shm` are still only read.",
+    "ruling_ids": [
+      "D-51"
+    ],
+    "ruling_sha256": "366c352ace263805a019fd047f03041359f25caa70f3c514e1b77c48dd476e71",
+    "option_ids": [
+      "beside-the-database"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
+  "needed_by": "Phase 24",
+  "proposed_from": "DB-08"
+}

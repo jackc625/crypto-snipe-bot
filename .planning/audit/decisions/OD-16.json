@@ -3,7 +3,7 @@
   "title": "Telegram allowlist default and AND/OR semantics",
   "area": "BUY",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -37,6 +37,17 @@
   "findings": [
     "AUD-BUY-006"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-10 (OD-16): fail-closed-explicit-mode.** Telegram intake needs an explicit mode key (for example `TELEGRAM_ALLOW_MODE` = `sender` | `channel` | `both` | `either`). An empty allowlist denies (AC-32). Nothing is inferred from which lists happen to be set. The key goes in `.env.example` with a description; the operator's real `.env` needs it, and R10 preflight names it if missing (AC-61). The `.env.example` comments \"empty = allow all\" are corrected. — **Reversibility:** costly — the operator's `.env` gains a required key.",
+    "ruling_ids": [
+      "D-10"
+    ],
+    "ruling_sha256": "2d748f809c6ba0c4aece4694387674647439498a4ee97f4ce738957f82159f9e",
+    "option_ids": [
+      "fail-closed-explicit-mode"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)"
 }

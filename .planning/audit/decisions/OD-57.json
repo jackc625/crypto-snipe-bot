@@ -3,7 +3,7 @@
   "title": "Log redaction for relay and RPC errors, and whether to check existing logs and rotate the bloXroute header and RPC keys",
   "area": "TX",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -22,6 +22,13 @@
       "name": "Redact, have the operator check old log files, and rotate the bloXroute header and RPC keys if any line contains them",
       "behavior_impact": "New logs clean and leaked values revoked.",
       "risk": "Operator work; a rotation touches .env (operator-only)."
+    },
+    {
+      "id": "redact-two-sites-now",
+      "name": "Redact at the two operator-path sites now (AUD-DB-009, the failed-alert log; AUD-DB-010, the preflight fatal log and Telegram message); logger-level redaction, the log check, key rotation and AUD-TX-014 stay with Phase 29",
+      "behavior_impact": "Before the R10 operator step, a failed alert no longer logs the Telegram bot token, and a failed preflight RPC check no longer puts the RPC URL or its key in the fatal log or the Telegram message, in every encoding (AC-66, AC-67). Other logging sites are unchanged until Phase 29.",
+      "risk": "Other sites, including AUD-TX-014 (the bloXroute auth header, BSC only), can still write a credential to the logs until Phase 29's logger-level redaction; credentials already in old logs stay valid until a rotation is decided.",
+      "added_in": "phase-24-discussion"
     }
   ],
   "keep_current_option_id": "keep-current",
@@ -33,7 +40,18 @@
     "AUD-DB-009",
     "AUD-DB-010"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-50 (OD-57): redact-only at the two sites, in Phase 24.** AUD-DB-009 (the bot token in logs via `err.config.url` on a failed alert) and AUD-DB-010 (the RPC URL and its key in the preflight fatal log and Telegram message) are fixed at their sites before the R10 operator step, covering every encoding in AC-66/AC-67. Logger-level redaction, the log check and key rotation stay in Phase 29 (operator chose this over the recommended logger-level redaction now). Other sibling sites, including AUD-TX-014 (bloXroute header, BSC only), may still log secrets until Phase 29.",
+    "ruling_ids": [
+      "D-50"
+    ],
+    "ruling_sha256": "b99e645c9315e6321bdfe6ed7bcec2a555467178c75e0f2d60a38d65514fda2e",
+    "option_ids": [
+      "redact-two-sites-now"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 29 discussion (S2-S4 fixes); the operator may choose to check logs earlier",
   "proposed_from": "TX-04"
 }

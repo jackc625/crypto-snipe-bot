@@ -3,7 +3,7 @@
   "title": "Private-submit fee model: which ceiling caps buys and sells, what base fee the affordability math uses, and per-chain escalation steps",
   "area": "TX",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -36,7 +36,18 @@
     "AUD-TX-019",
     "AUD-TX-021"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-17 (OD-55 + AUD-TX-019): leg-aware fee model, real base fee, separate total ceilings.**\n  - Strategies receive the leg: sells use the sell tip ceiling and reserve no gas for a further sell. Affordability uses the real latest base fee, not `maxFeePerGas − maxPriorityFeePerGas` (which is 2× base). There is a per-chain tip escalation step and floor, and each retry is a valid replacement bid (AUD-TX-018 if confirmed). Alert texts name knobs that actually work.\n  - `MEV_MAX_PRIORITY_FEE_GWEI` is deleted; preflight flags it if the real `.env` still sets it.\n  - New per-chain total gas-price ceiling (base + tip) for buys and routine sells, and a separate, higher one for anti-rug sells, so an emergency sell can still land in a spike block. Defaults and descriptions go in `.env.example`.\n  - The fee ceiling also applies to approvals (D-31).",
+    "ruling_ids": [
+      "D-17"
+    ],
+    "ruling_sha256": "f8a34f524221126e5744b1aec3a0fb86320926a3c22d1d9be45ef1361190d8db",
+    "option_ids": [
+      "leg-aware-real-base"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "TX-02"
 }

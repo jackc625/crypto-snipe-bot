@@ -3,7 +3,7 @@
   "title": "H1/H2: one owner per chain for the WebSocket connection and its reconnects, which notifies its subscribers (DEX listeners, anti-rug), instead of three code paths that each rewrite ctx.wsProvider",
   "area": "API",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -34,6 +34,17 @@
     "AUD-ANTIRUG-002",
     "AUD-BUY-008"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-38 (OD-11, fixed by CAP-13): single-owner.** One per-chain connection owner alone creates, health-checks, reconnects (with backoff, an `error` listener, and backfill from the last live block) and destroys the WebSocket provider. DEX listeners and anti-rug register as subscribers and are re-attached after every reconnect. After N forced reconnects each chain has exactly one live provider, and listener counts match the Phase 23 baseline (AC-42). This also fixes AUD-ANTIRUG-025 (re-arm goes through the owner, with no un-awaited `off()`/`on()` of the same filter), AUD-ANTIRUG-002 and AUD-BUY-008.",
+    "ruling_ids": [
+      "D-38"
+    ],
+    "ruling_sha256": "89f7ff74fa4b610b06f44124c060f306d5bd198b20aa74e571e6bf54b8b711d7",
+    "option_ids": [
+      "single-owner"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion before Wave C (capital fixes, after the Phase 23 real-path proof); research asks to re-surface it immediately"
 }

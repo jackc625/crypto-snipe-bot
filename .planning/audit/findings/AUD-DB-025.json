@@ -1,0 +1,57 @@
+{
+  "id": "AUD-DB-025",
+  "title": "The startup database probe copies a WAL-mode database (trade history, no keys) into the OS temp folder; a crash, a force-kill during the probe or a failed cleanup leaves that copy behind",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/utils/dbPath.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/dbPath.ts:181@5336d3e3ad51617be2cfc89831c47f81dca911dd",
+      "note": "const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-db-probe-')): readSchemaFactsNoTouch makes the probe folder under the OS temp folder"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/dbPath.ts:183-185@5336d3e3ad51617be2cfc89831c47f81dca911dd",
+      "note": "copies the main database file and its -wal into that folder (probe.db, probe.db-wal); SQLite rebuilds the -shm there"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/dbPath.ts:193-198@5336d3e3ad51617be2cfc89831c47f81dca911dd",
+      "note": "the folder is removed only in a finally block, and a failed rmSync is swallowed, so a crash or force-kill between the copy and the finally, or a failed removal, leaves the copy behind; nothing removes it later"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/dbPath.ts:252@5336d3e3ad51617be2cfc89831c47f81dca911dd",
+      "note": "openGuardedDb probes every existing file at every start (src/utils/db.ts:30 at import), so the copy is made on every boot of a WAL-mode database"
+    }
+  ],
+  "sibling_sites_checked": "Every os.tmpdir() use in src (git grep -n tmpdir -- src): src/utils/dbPath.ts:34 makes a per-worker temp database only under Vitest (resolveDbPath with an unset DB_PATH and VITEST set), never for the live database; :181 is this probe. Every probeExistingDb caller (git grep -n probeExistingDb -- src scripts): openGuardedDb (src/utils/dbPath.ts:252, reached from src/utils/db.ts:30 at import) and scripts/db-init.ts:111 and :136, which use the same probe and so the same temp copy. The rollback-journal branch (readSchemaFacts on the file itself, read-only) makes no copy.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-01 executor under the operator's standing instruction (2026-11-11). The copy holds the trade history (token and pair addresses, amounts, transaction hashes) and no keys, so nothing can be signed or spent with it; the harm is the trade history left readable in a folder shared with other users and tools on the machine, after an unusual event (a crash, a force-kill during the probe or a failed cleanup). It does not change what the bot does with money. Confirmed from the code: the copy is removed only in a finally block whose failure is swallowed. Registered from 22-SECURITY.md (Threat Flags, routed to Phase 24, not in the sealed register); the fix plan 24-06 writes its RED test first.",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [],
+  "escalation_ref": null,
+  "od_ref": "OD-73",
+  "recommendation": "Phase 24 (D-51, card OD-73, plan 24-06): copy into a probe folder in the database's own directory instead of os.tmpdir(), and remove any leftover probe folder at every start, before the probe, so the OS temp folder holds no probe file after return, throw, or force-kill and restart (AC-65). The live bot.db, -wal and -shm are still only read.",
+  "reported_by": [
+    "gsd-security-auditor (22-SECURITY.md, 2026-11-09)",
+    "claude (24-01 executor)"
+  ],
+  "found_date": "2026-11-13",
+  "audited_sha": "5336d3e3ad51617be2cfc89831c47f81dca911dd",
+  "owner_phase": "24",
+  "found_phase": "24"
+}

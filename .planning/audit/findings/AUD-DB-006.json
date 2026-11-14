@@ -67,7 +67,7 @@
   "tags": [
     "mitigation-planned-22-09"
   ],
-  "od_ref": null,
+  "od_ref": "OD-74",
   "recommendation": "Mitigated by the planned 22-09 rail (read-only user_version probe before any write; refuse version > CURRENT with the file hash unchanged). 22-29 re-audits the db.ts diff; no further behaviour decision.",
   "sub_claims": [
     {

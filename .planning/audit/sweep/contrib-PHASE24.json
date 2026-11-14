@@ -1,0 +1,21 @@
+{
+  "name": "PHASE24",
+  "contributions": [
+    {
+      "class": "C13",
+      "area": "src",
+      "ids": [
+        "AUD-DB-025"
+      ],
+      "search": "24-01 read of readSchemaFactsNoTouch and isWalMode in src/utils/dbPath.ts (the temp-copy probe, its finally-block cleanup and the swallowed rmSync failure) and of every os.tmpdir() and probeExistingDb site in src and scripts (git grep -n tmpdir -- src; git grep -n probeExistingDb -- src scripts) at 5336d3e, from the 22-SECURITY.md threat flag routed to Phase 24"
+    },
+    {
+      "class": "C13",
+      "area": "src",
+      "ids": [
+        "AUD-DB-026"
+      ],
+      "search": "24-01 read of the preflight import chain (scripts/preflight.ts -> src/preflight.ts:49 -> src/utils/db.ts:30-42 -> migrateSchema in src/utils/dbSchema.ts) and of every importer of src/utils/db in src and scripts (git grep -l \"utils/db'\" -- src scripts) at 5336d3e, with the Phase 23 UAT test 1 live -wal measurement recorded in 24-CONTEXT.md D-54 and 24-RESEARCH.md C3"
+    }
+  ]
+}

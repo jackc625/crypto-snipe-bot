@@ -1,8 +1,19 @@
 {
   "area": "ANTIRUG",
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-39 (OD-51, fixed by CAP-12): stop-keeps-antirug.** Dashboard Stop pauses only the chain's DEX subscribers; anti-rug keeps monitoring every held position. The AUD-API-002 mirror fixture is replaced by the real dashboard Start path and removed from the source-text gate allow list (AC-44).",
+    "ruling_ids": [
+      "D-39"
+    ],
+    "ruling_sha256": "3fdf9a58f2d0c415e50c2ef2411275e6ba30797c8a4bde567c7e74f06c278d2a",
+    "option_ids": [
+      "stop-keeps-antirug"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-51",
   "title": "What dashboard Stop chain does to anti-rug monitoring",
   "capital": true,

@@ -3,7 +3,7 @@
   "title": "Which bot guards apply to a deliberate buy, and how does the operator confirm before it signs?",
   "area": "SCRIPTS",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -31,7 +31,18 @@
   "findings": [
     "AUD-SCRIPTS-004"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-26 (OD-69): guards-and-confirmation.** A deliberate buy runs the bot's buy guards: the risk gate (max position size, open positions, exposure, cooldown, daily loss), the circuit breaker and the pause. Before signing, the operator types a confirmation that replaces the 5-second Ctrl+C window. When a guard refuses, the operator may type a per-buy override naming that guard. The override is logged and applies to that one buy only; it is never a standing switch (AC-69).",
+    "ruling_ids": [
+      "D-26"
+    ],
+    "ruling_sha256": "d3e9b864b55d2cf15e5f50fcf092bac7df3eb2a6d51d4f3eeeb1d6bd9afa1898",
+    "option_ids": [
+      "guards-and-confirmation"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 capital discussion (with OD-26), or Phase 29 HYG-03 at the latest",
   "proposed_from": "SCRIPTS-02"
 }

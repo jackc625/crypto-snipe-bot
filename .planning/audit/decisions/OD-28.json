@@ -3,7 +3,7 @@
   "title": "Buy-entry concurrency: double buys of one token and risk limits across concurrent handlers",
   "area": "BUY",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -39,7 +39,18 @@
     "AUD-BUY-010",
     "AUD-EXIT-018"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-13 (OD-28): sync-claim-and-reserve.** Before the first `await`, a handler claims `chain:token` (address normalized, so checksummed and lowercase are the same token) and reserves its risk budget (open-position slot, exposure). Both are re-checked inside the nonce lock and released on every skip, failure or drop path. One `chain:token` gives exactly one submission; k+1 concurrent events at a cap of k give exactly k buys (AC-29, AC-30). The HTTP pollers get an in-flight guard so one event is never dispatched twice (TH-BUY-10). The same token on two chains gives two submissions.",
+    "ruling_ids": [
+      "D-13"
+    ],
+    "ruling_sha256": "e20ae674bda4f978789d74b4196304560ac03df76c86e6574e69d5bf5184b5bf",
+    "option_ids": [
+      "sync-claim-and-reserve"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "BUY-03"
 }

@@ -1,8 +1,19 @@
 {
   "id": "OD-34",
   "area": "BUY",
-  "status": "open",
-  "decided": null,
+  "status": "decided",
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-25 (OD-34): pin-nonce.** The deliberate public buy is sent on the private attempt's nonce, so a late private landing makes the public buy fail instead of buying twice. Re-reading \"latest\" through the bot's ethers provider is not enough (STATE 23-05: the 250 ms identical-request cache can miss the late landing).",
+    "ruling_ids": [
+      "D-25"
+    ],
+    "ruling_sha256": "5d4537225e60cf5cd0273c1dd0a440c676d1bb89652552a983dab14e6ba1d0e3",
+    "option_ids": [
+      "pin-nonce"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "keep_current_option_id": "keep-current",
   "title": "Whether the deliberate public buy may use a new nonce after a private attempt",
   "capital": true,

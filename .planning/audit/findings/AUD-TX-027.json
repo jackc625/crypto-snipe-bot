@@ -69,7 +69,7 @@
     "phase-23"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-72",
   "recommendation": "Phase 24, with the AUD-TX-007 fix (card TX-02 / OD-55): decide one gas basis for the buy-time reserve and use it in the gate and the strategies (the chain maxGasLimit, or the estimate plus a margin, with a cap); either cap the buy's gas limit at maxGasLimit or price the gate on the estimate; and correct the flashbots.ts comment. Nothing is fixed in Phase 23.",
   "reported_by": [
     "claude (23-05 executor)"

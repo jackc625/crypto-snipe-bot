@@ -3,7 +3,7 @@
   "title": "How should Emergency Sell All run: in the HTTP request one position after another (today), or as a bounded background job, and should it pause buying first?",
   "area": "API",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -38,7 +38,19 @@
     "AUD-API-004",
     "AUD-API-015"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-48 (OD-65 + manual sell settings): job-pause-first.** Emergency Sell All first sets the global pause, then runs one background job with an id. A second request returns the running job (idempotent). The job has a wall-clock budget per position and reports per-position progress and reasons. **Sell settings:** Emergency Sell All uses anti-rug speed (one attempt, anti-rug gas multiplier and the anti-rug total ceiling from D-17) with a bounded floor at `MEV_SELL_ANTIRUG_SLIPPAGE_PCT` (15%), never 0 (OD-14 allows 0 only for anti-rug). A single dashboard sell uses routine settings.\n\n- **D-58 (operator, 2026-11-13; extends D-57 after the second plan check): the takeover covers Emergency Sell All and any settling public transaction.** (a) An Emergency Sell All sell gets the same nonce takeover as an anti-rug sell. (b) The takeover no longer waits for the fee ceiling: as soon as an anti-rug or Emergency Sell All sell is queued behind a public buy, approval or fallback sell that is still settling, it takes that transaction's nonce, bidding at least 12.5% above the stuck transaction's fees and within the anti-rug gas ceiling; the settle reacts to the queued sell on every wait, not only once the ceiling blocks a replacement. The taken-over transaction is cancelled and never happens. A transaction that is itself an anti-rug or Emergency Sell All sell is never taken over, which keeps arrival order (AC-24). D-57's same-token-approval rule, outcome handling and alerts apply unchanged. — **Reversibility:** costly — a public transaction that would have landed shortly can be cancelled by an anti-rug or emergency sell.",
+    "ruling_ids": [
+      "D-48",
+      "D-58"
+    ],
+    "ruling_sha256": "110a331985fbf3747973f74e0ab2392b10d32bd760be6444f3c020704a336665",
+    "option_ids": [
+      "job-pause-first"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof), together with OD-41",
   "proposed_from": "API-02"
 }

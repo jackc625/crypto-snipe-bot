@@ -3,7 +3,7 @@
   "title": "What evidence must exist before a chain's anti-rug is switched from dry-run to live selling, given the dashboard review panel shows only one browser session?",
   "area": "DASH",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -31,7 +31,18 @@
   "findings": [
     "AUD-DASH-003"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-45 (OD-67): persisted-evidence.** Every anti-rug dry-run detection is recorded on the server with its signals and later outcome; the dashboard review panel loads that record; placeholder charts and the dead filter are removed; the panel no longer tells the operator when to flip `<PREFIX>_ANTIRUG_LIVE_EXECUTE`. That flip is decided by OD-19 at Phase 32. — **Reversibility:** one-way — a schema addition.",
+    "ruling_ids": [
+      "D-45"
+    ],
+    "ruling_sha256": "460c4ae63732914830819b8212b79a42172450e4a0c2701fdf7187790ccc4d49",
+    "option_ids": [
+      "persisted-evidence"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 capital discussion (AUDIT-05), before any ANTIRUG_LIVE_EXECUTE switch is turned on",
   "proposed_from": "DASH-01"
 }

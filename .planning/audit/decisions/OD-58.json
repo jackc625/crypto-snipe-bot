@@ -1,8 +1,19 @@
 {
   "id": "OD-58",
   "area": "DB",
-  "status": "open",
-  "decided": null,
+  "status": "decided",
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-21 (OD-58): wei-lifecycle-and-chain-cap.**\n  - Every stored amount is in wei.\n  - Open positions are counted by exit lifecycle, which with D-23 means `pending` (failed-held included).\n  - Daily loss is computed per position on cost basis: a partial sell is charged its share of cost, and buy gas is recorded and counted.\n  - Totals are kept per currency, never ETH plus BNB.\n  - Per-chain `<PREFIX>_MAX_CAPITAL` is enforced in `canSnipe` as a deployed-per-chain cap, as `.env.example` already documents (\"Max ETH deployment\"), and stays the daily-loss base.\n  - The dashboard value and daily-loss gauge are fixed to match (AUD-API-016, -017).\n  - Existing rows get a units migration. — **Reversibility:** one-way — a stored-data migration; proven on a real-DB copy (R9, AC-56..59).",
+    "ruling_ids": [
+      "D-21"
+    ],
+    "ruling_sha256": "a6a3c967c60df609b15ae38dc6c0e41dbb00de4e226be712e028b8127b750c7e",
+    "option_ids": [
+      "wei-lifecycle-and-chain-cap"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "keep_current_option_id": "keep-current",
   "title": "Risk accounting basis: units of stored amounts, which positions count as open, how partial sells and gas count, and whether per-chain max capital is a cap",
   "capital": true,

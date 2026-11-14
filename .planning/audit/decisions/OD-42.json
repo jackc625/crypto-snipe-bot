@@ -1,9 +1,20 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-36 (OD-42): crash-safe-records, all of it in Phase 24** (the SPEC applies each ruling to all the code it covers, so the card's \"tier part now, rest in Phase 29\" split does not apply). Tier completion and sell rows are saved from chain truth (tx hash, receipt) before slow steps; teardown runs in one transaction; the balance is re-checked after a few blocks before teardown.",
+    "ruling_ids": [
+      "D-36"
+    ],
+    "ruling_sha256": "5bb2dd799b62f07c259fd970c082b6bac8802e3eba05d933fe298dda1ead2c46",
+    "option_ids": [
+      "crash-safe-records"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-42",
   "title": "Exit bookkeeping and teardown confirmation",
   "options": [

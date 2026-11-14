@@ -3445,6 +3445,30 @@
       "assigned_id": "OD-70",
       "slice": "SCRIPTS",
       "title": "What happens to the one-off and broken signing scripts (addLiquidity, deploySepoliaTest, recover-sell-ladys)?"
+    },
+    {
+      "proposed_id": "TX-05",
+      "assigned_id": "OD-71",
+      "slice": "TX",
+      "title": "Where the single-instance process lock lives: one machine-wide folder keyed by wallet, beside the database, or the per-user home folder (CAP-18, AUD-TX-026)"
+    },
+    {
+      "proposed_id": "TX-06",
+      "assigned_id": "OD-72",
+      "slice": "TX",
+      "title": "One gas basis for a buy's gas limit and the sell-gas reserve: the chain maxGasLimit, the estimate with a maxGasLimit reserve, or the estimate plus a buffer everywhere (AUD-TX-027)"
+    },
+    {
+      "proposed_id": "DB-08",
+      "assigned_id": "OD-73",
+      "slice": "DB",
+      "title": "Where the startup database probe copies a WAL-mode database: beside the database, the OS temp folder swept at start and exit, or no copy at all (group H, AUD-DB-025)"
+    },
+    {
+      "proposed_id": "DB-09",
+      "assigned_id": "OD-74",
+      "slice": "DB",
+      "title": "Whether npm run preflight may write the live database: make preflight not write, or keep it and back up first (D-54, AUD-DB-026, AUD-DB-006)"
     }
   ],
   "re_run_22_29": {

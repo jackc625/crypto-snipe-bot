@@ -3,7 +3,7 @@
   "title": "Snipe buy minOut when the price quote fails",
   "area": "BUY",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -37,6 +37,17 @@
   "findings": [
     "AUD-BUY-003"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-09 (OD-15): fail-closed.** A snipe whose quote fails, quotes 0, or computes a `minOut` of 0 is skipped at once with an alert. There is no retry. Slippage math moves to integer basis points, so no setting can produce a 0 floor (AC-28).",
+    "ruling_ids": [
+      "D-09"
+    ],
+    "ruling_sha256": "aa14f7c79cde78f0c29be4157606a790745010112f3e889c2448ab9f5866da27",
+    "option_ids": [
+      "fail-closed"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)"
 }

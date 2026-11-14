@@ -1,9 +1,21 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-28 (OD-14; provisional on the LADYS/rug fork replay): bounded-routine-zero-antirug.** Every routine private sell (trailing, stop-loss, urgency, partial; V2 and V3) carries a floor from a fresh **sell quote for the held amount**, not the price probe, with the reason-aware slippage, rounded down and never above its quote (AC-36, AC-37). Anti-rug private sells keep `amountOutMin = 0`, the only path the ruling allows. If the replay shows the anti-rug private sell would not land as ruled, this returns to the operator before the fix (AC-54). Before BSC, Base or Arbitrum is enabled (where the \"private\" route is a plain sequencer submission), the anti-rug 0 must be revisited (deferred note).",
+    "ruling_ids": [
+      "D-28"
+    ],
+    "ruling_sha256": "0a9937ac90de0512d41b043c6feaac4e4303f431cee50364afbb1bb3bf293928",
+    "option_ids": [
+      "bounded-routine-zero-antirug"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md",
+    "provisional": "D-49: stands unless the OD-14 fork replay (the LADYS position, the V2 HORSE rug and the captured V3 rug, D-55) shows the anti-rug private sell would not land as ruled; plan 24-04 records the result before the D-28 fix lands (AC-54)"
+  },
   "id": "OD-14",
   "title": "Minimum output on private (MEV-routed) sells",
   "options": [

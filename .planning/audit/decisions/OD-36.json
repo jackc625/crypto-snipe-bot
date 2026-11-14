@@ -1,9 +1,21 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-30 (OD-36; provisional on UFV-09): decimals-aware probe.** The price probe reads decimals once and quotes a fixed small fraction of the held position, persisted with the entry. A 0 or non-finite baseline is rejected and re-probed, so stop-loss and trailing still fire (AC-39), and the urgency exit fires even on a null quote. Threshold equality keeps today's comparison.",
+    "ruling_ids": [
+      "D-30"
+    ],
+    "ruling_sha256": "6ab0471459085b923a84caaf82df6764d6b5cb2679691db87c75bd49765e3a28",
+    "option_ids": [
+      "decimals-aware-probe"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md",
+    "provisional": "D-49: stands unless UFV-09 on the mainnet fork contradicts its premise; plan 24-04 records the result before the D-30 fix lands"
+  },
   "id": "OD-36",
   "title": "How the exit engine measures price",
   "options": [

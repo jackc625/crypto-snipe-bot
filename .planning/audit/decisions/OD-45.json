@@ -1,9 +1,21 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-03 (OD-45): escalate-in-flight + short lock holds for sell escalations.** A routine sell escalation (stop-loss, trailing, urgency, partial) steps aside between attempts when an anti-rug sell waits: it releases after its current attempt can no longer land, the anti-rug sell goes first, then the routine sell continues with a re-read nonce. When anti-rug fires on the same token during an in-flight routine exit, that exit switches to anti-rug settings (one attempt, wider slippage, gas multiplier) instead of the anti-rug sell being refused (AUD-EXIT-014, AUD-ANTIRUG-004).",
+    "ruling_ids": [
+      "D-03"
+    ],
+    "ruling_sha256": "d24342bbe3d8f9c88cce6331a823c9ae32c3dd90b68a0d17339895abc4bf0345",
+    "option_ids": [
+      "escalate-in-flight",
+      "short-lock-holds"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-45",
   "title": "Anti-rug precedence over in-flight exits and nonce-lock hold time",
   "options": [
