@@ -49,10 +49,16 @@
     }
   ],
   "sibling_sites_checked": "Other inclusion decisions (reconciliation.ts:373-378, :405-407; passthrough.ts) do read a receipt.",
-  "status": "candidate",
+  "status": "confirmed",
   "severity_rationale": "S3 candidate: relay rules should make a status-0 inclusion impossible, so a receipt check is defence in depth.",
   "recommendation": "Read the receipt status before reporting a native confirmation as success; decide in card TX-01. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-TX-08"
-  ]
+  ],
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real path, ETH Flashbots snipe mined in its target block with receipt status 0: bundle.wait answers BundleIncluded from the block's tx list, the bot returns on nativeConfirmed without reading the status, writes a pending buy row and arms the exit monitor",
+    "test_id": "AUD-TX-020"
+  }
 }

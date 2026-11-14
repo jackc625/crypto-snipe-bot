@@ -44,10 +44,16 @@
     }
   ],
   "sibling_sites_checked": "flashbots.ts:210, bloxroute.ts:115, passthrough.ts:104 build the fee from that value. Floor size is AUD-TX-016.",
-  "status": "candidate",
+  "status": "confirmed",
   "severity_rationale": "S2: a retry can be refused, which delays the private route. Sells still have the public fallback.",
   "recommendation": "Make each retry at least the node replacement bump above the previous submitted fee, within the ceiling; decide in card TX-02. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-TX-07"
-  ]
+  ],
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real path, BSC bloXroute buy at a 10 gwei market gas price: attempt 1 at the same nonce bids 12 gwei after 11 (9.09 pct, under the 10 pct replacement bump validator pools require); Flashbots bundles are not replacements and passthrough never reaches its retry (header)",
+    "test_id": "AUD-TX-018"
+  }
 }
