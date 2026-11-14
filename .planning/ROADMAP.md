@@ -370,11 +370,11 @@ Plans:
 - [ ] 24-21-PLAN.md — Final R9, AC-49 scan, operator review of open candidates, final `--stage phase24` PASS on validated proofs; schema-7 preflight rehearsal, then R10 operator preflight on the real `.env` (with the data-change response); successor seal SEAL-24
 
 ### Phase 25: Behavior-Neutral Cleanup & Dependencies
-**Goal**: The codebase is normalized, formatted, and de-junked, with dead code and import cycles removed. Contracts tooling lives in its own package on Hardhat 2. Every runtime dependency is at latest, with zero production vulnerabilities and a clean install that does not need `--legacy-peer-deps`. Every step is provably behavior-neutral except two cited fixes: `LOG_LEVEL` and the honeypot alert text.
+**Goal**: The codebase is normalized, formatted, and de-junked, with dead code and import cycles removed. Contracts tooling lives in its own package on Hardhat 2. Every runtime dependency is at latest, with zero production vulnerabilities and a clean install that does not need `--legacy-peer-deps`. Every step is provably behavior-neutral except one cited fix: the honeypot alert text.
 **Depends on**: Phase 24 (the safety net and the capital fixes are in place before the reformat)
 **Requirements**: CLEAN-01, CLEAN-02, CLEAN-03, CLEAN-04, CLEAN-05, HYG-01, HYG-02, HH-01, DEPS-01, DEPS-02, DEPS-03, DEPS-04, DEPS-06
 **Success Criteria** (what must be TRUE):
-  1. `.gitattributes` and `git add --renormalize .` land in their own commit. Prettier (+ Tailwind plugin) then lands as one isolated `fmt:` commit registered in `.git-blame-ignore-revs`, excluding `contracts/`, `.planning/`, `ignition/deployments/`, and fork fixtures. Every cleanup and `deps:` commit has zero decision-trace diff. The two `behavior:` commits cite decision IDs: `LOG_LEVEL` honored per OD-10, and New-Token alerts reporting the real honeypot result.
+  1. `.gitattributes` and `git add --renormalize .` land in their own commit. Prettier (+ Tailwind plugin) then lands as one isolated `fmt:` commit registered in `.git-blame-ignore-revs`, excluding `contracts/`, `.planning/`, `ignition/deployments/`, and fork fixtures. Every cleanup and `deps:` commit has zero decision-trace diff. The one `behavior:` commit cites its decision ID: New-Token alerts reporting the real honeypot result.
   2. Audited dead code is gone, and the root is clean:
      - knip reports zero unused files, exports, and dependencies at the root.
      - The cycle check reports zero cycles.
@@ -389,16 +389,16 @@ Plans:
      - `npm ls ethers` shows a single ethers.
      - `npm ci` succeeds without `--legacy-peer-deps` on Windows and Linux.
   5. better-sqlite3 13 opens a copy of the production DB, never the live file, with migrations, WAL, and the persisted kill-switch state intact.
-  6. A real `npm run test:fork`, wrapped by `scripts/verify-prod-untouched.ts`, confirms by name the five checks Phase 22 could only rehearse (UFV-01..UFV-05, AUD-TESTQ-030..035, listed in `.planning/audit/inputs/unrun-fork-verifications.json`): the fork rails pass, the Hardhat child receives only the sanitized env, no Telegram send occurs, and the real HoneypotChecker bytecode is found on mainnet.
+  6. The first real mainnet fork run and the unrun fork verifications it answers moved to Phase 24 (24-SPEC R8).
 **Waves** (each gated by a zero decision-trace diff):
   - Wave 1: `.gitattributes` + renormalize.
   - Wave 2: the Prettier commit.
-  - Wave 3: dead code, cycles, env-first loading, repo junk, and the two cited behavior fixes.
+  - Wave 3: dead code, cycles, env-first loading, repo junk, and the cited behavior fix (the honeypot alert text).
   - Wave 4: contracts package relocation on Hardhat 2, plus root dev-dep prune and manifest metadata.
   - Wave 5: runtime dependency bumps, one major per commit.
   - Wave 6: better-sqlite3 13 verified on a prod-DB copy.
 **Conventions**: D-STOP-THE-LINE (a cleanup or bump that moves the trace on a money path, or any change to the Ignition record or bytecode during relocation, halts the wave and is re-surfaced); D-ROLLBACK (dead paths deleted outright; no shims at the old Hardhat paths); D-NONCE-AUTHORITY-ALL (census unchanged except for deleted dead signing sites, including across the ethers bump); D-EVIDENCE-BAR (submission-path bumps are not live-proven until Phase 32).
-**Operator decisions**: OD-9 and OD-10 before Wave 3, plus the CLEAN-05 alert-text card. OD-1 is resolved (OpenZeppelin stays at 5.4.0). OD-3 defaults to keeping axios 1.21. OD-2 interim: keep the Flashbots library with `overrides` until Phase 29. OD-13 floor: `engines` ≥ 24.12.
+**Operator decisions**: OD-9 (ruled in Phase 24, D-53: delete-after-audit) applies in Wave 3, plus the CLEAN-05 alert-text card. OD-1 is resolved (OpenZeppelin stays at 5.4.0). OD-3 defaults to keeping axios 1.21. OD-2 interim: keep the Flashbots library with `overrides` until Phase 29. OD-13 floor: `engines` ≥ 24.12.
 **Research flag**: No (mechanical; the versions and the `allowScripts` fix are verified). The relocation needs care around Ignition state paths and the fork-harness spawn path.
 **Plans**: TBD
 
@@ -485,7 +485,7 @@ Plans:
 ### Phase 29: Remaining Findings, Relay Client & Dashboard
 **Goal**: Every confirmed S2–S4 finding is fixed or closed by an operator decision, with nothing deferred automatically. `@flashbots/ethers-provider-bundle` is replaced by a fork-rehearsed in-repo relay client that sends identical requests on a single ethers instance. The dashboard is upgraded and hardened, and every operator script is either safe or gone. All of this runs under the Phase 28 real-path suite, with lint kept at zero.
 **Depends on**: Phase 28
-**Requirements**: AUDIT-07, DEPS-05, DASH-05, DASH-06, DASH-07, DASH-08, HYG-03
+**Requirements**: AUDIT-07, DEPS-05, DASH-05, DASH-06, DASH-07, DASH-08, HYG-03, CLEAN-04 (the `LOG_LEVEL` part, D-53)
 **Success Criteria** (what must be TRUE):
   1. In the register, every confirmed S2–S4 finding is either fixed or closed by an explicit operator won't-fix decision, and none was deferred automatically. Each fix has a RED-then-GREEN test (real-path for money-path code) that a separate reviewer re-ran, and any behavior change is a `behavior:` commit citing its decision ID.
   2. On the harness with relay HTTP faked, the in-repo client sends the same relay requests as the library for V2/V3 buys, sells, and multi-builder fanout: same method, params, signed bundle bytes, and `X-Flashbots-Signature`. The library and its ethers `overrides` are removed, there is a single ethers, `npm ci` runs without `--legacy-peer-deps`, and `getBundleStatsV2` is gone. Every bundle-signing path goes through `withNonceLock`, and the client meets the submission coverage floor.
@@ -498,13 +498,14 @@ Plans:
      - A repeated emergency-sell produces exactly one sell, proven by a RED-then-GREEN real-path test through `withNonceLock`.
      - The bundle is served from an absolute path regardless of cwd.
   5. Every script in `scripts/` works or has been removed. Every signing script either goes through the nonce lock and kill-switch or is refused while a bot holds the single-instance lock, and tests prove it.
+  6. `LOG_LEVEL` from `.env` is honored (CLEAN-04's `LOG_LEVEL` part) in a `behavior:` commit citing OD-10 that lands right after the OD-57 logger-level redaction, so a debug log never prints an unredacted key or token (moved from Phase 25 by Phase 24 ruling D-53).
 **Waves**:
-  - Wave 1: S2–S4 closure, money-path fixes first.
+  - Wave 1: S2–S4 closure, money-path fixes first; the OD-57 logger-level redaction, then `LOG_LEVEL` (OD-10, D-53).
   - Wave 2: the relay client as its own isolated wave, after Wave 1 is verified: capture the library's requests, build the client, diff, remove the library, rehearse on the fork.
   - Wave 3: the dashboard upgrade and hardening. It is independent and may run alongside Waves 1–2.
   - Wave 4: scripts audit.
 **Conventions**: D-STOP-THE-LINE (an S2–S4 that proves to be S0/S1 is re-surfaced and becomes a decimal phase); D-NONCE-AUTHORITY-ALL (bundle signing, emergency-sell, signing scripts); D-EVIDENCE-BAR (relay inclusion is closed only by the Phase 32 live roundtrip); D-FORK-REHEARSAL; D-ROLLBACK (the library is removed with no flag back); D-ENV-EXAMPLE [USER-BINDING] (Host allowlist and any new env); D-TEST-BOTH.
-**Operator decisions**: Reconfirm the OD-2 client design before Wave 2. OD-8 and the DASH-07 cards before Wave 3. Won't-fix decisions for any AUDIT-07 item that is not fixed.
+**Operator decisions**: Reconfirm the OD-2 client design before Wave 2. OD-8 and the DASH-07 cards before Wave 3. Won't-fix decisions for any AUDIT-07 item that is not fixed. OD-10 honor-after-redaction, right after the OD-57 logger-level redaction (moved from Phase 25 by Phase 24 ruling D-53).
 **Research flag**: Yes (current Flashbots relay/builder JSON-RPC surface and a no-capital auth check; per-finding research for the S2–S4 items).
 **Plans**: TBD
 **UI hint**: yes
@@ -605,8 +606,8 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-6 | Floating-promise / `unhandledRejection` policy | Phase 24 discussion (before Wave A) |
 | OD-7 | ESM for the bot | Decided at scoping; the stay-CommonJS fallback is re-ruled only if Phase 26 hits a blocker |
 | OD-8 | Dashboard scope | Before Phase 29 Wave 3 |
-| OD-9 | `raceTelemetry.ts` keep or delete | Before Phase 25 Wave 3 (may be batched into the Phase 24 discussion) |
-| OD-10 | Honor `LOG_LEVEL` from `.env` | Before Phase 25 Wave 3 (may be batched into the Phase 24 discussion) |
+| OD-9 | `raceTelemetry.ts` keep or delete | **Ruled in Phase 24 (D-53):** delete-after-audit, in the Phase 25 Wave 3 dead-code sweep, unless the Phase 32 OD-19 discussion wants it rebuilt. |
+| OD-10 | Honor `LOG_LEVEL` from `.env` | **Ruled in Phase 24 (D-53):** honor-after-redaction; moved from Phase 25 to Phase 29, right after the OD-57 logger-level redaction. |
 | OD-11 | H1/H2 single per-chain WS owner | Phase 24 discussion (before Wave C); re-surfaced if confirmed in Phase 23 |
 | OD-12 | Money-path function decomposition | Before Phase 27 Wave 4 |
 | OD-13 | Node 24 vs 26 | `engines` floor in Phase 25; matrix in Phase 26; build target by the end of Phase 26; final runtime before Phase 32 |

@@ -388,6 +388,8 @@ export const EVIDENCE_REL = 'inputs/triage-evidence.json';
 export const UFV_REL = 'inputs/unrun-fork-verifications.json';
 /** Severity at or above which a NOT-A-BUG closure needs an operator ruling (AC-17) and a confirmed entry needs acknowledgement (AC-18). */
 const RULING_SEVERITIES = ['S0', 'S1'];
+/** The phases that may own a UFV entry a triage fork_ref names: Phase 24 runs the first real fork suite (24-SPEC R8, AC-55); Phase 25 owned it before plan 24-01. */
+const FORK_OWNER_PHASES = ['24', '25'];
 /** Outcome -> the finding statuses it is consistent with (unreproduced keeps its open status). */
 const OUTCOME_STATUS: Record<string, string[]> = {
     confirmed: ['confirmed'],
@@ -816,13 +818,15 @@ function checkTriage(R: Reg): void {
             if (isStrArray(t.proven_claims) && t.proven_claims.length && testFiles.length && !mine.some((c) => testFiles.includes(c.file)))
                 add('FAIL', `${id}: its test file ${testFiles.join(', ')} (test_id ${t.test_id}) does not assert ${id} (AC-11)`, 'triage.test_id');
         }
-        // AC-16: an item that needs a fork run is flagged, and owned by Phase 25.
+        // AC-16: an item that needs a fork run is flagged, and owned by the phase that runs the real
+        // fork suite: Phase 24 since plan 24-01 (24-SPEC R8, AC-55), Phase 25 before it.
         if (t.needs_fork === true) {
             if (!isStr(t.fork_question)) add('FAIL', `${id}: needs_fork needs fork_question, the question the fork run must answer (AC-16)`, 'triage.fork_question');
             const e = isStr(t.fork_ref) ? ufv?.get(t.fork_ref) : undefined;
-            if (!isStr(t.fork_ref)) add(tri(R), `${id}: needs_fork needs fork_ref to a UFV entry owned by Phase 25 in ${UFV_REL} (AC-16)`, 'triage.fork_ref');
+            if (!isStr(t.fork_ref)) add(tri(R), `${id}: needs_fork needs fork_ref to a UFV entry owned by Phase 24 or 25 in ${UFV_REL} (AC-16)`, 'triage.fork_ref');
             else if (!e) add(tri(R), `${id}: fork_ref ${t.fork_ref} names no entry in ${UFV_REL}`, 'triage.fork_ref');
-            else if (String(e.owner_phase) !== '25') add(tri(R), `${id}: fork_ref ${t.fork_ref} is owned by phase ${e.owner_phase}, not Phase 25 (AC-16)`, 'triage.fork_ref');
+            else if (!FORK_OWNER_PHASES.includes(String(e.owner_phase)))
+                add(tri(R), `${id}: fork_ref ${t.fork_ref} is owned by phase ${e.owner_phase}, not Phase 24 or 25 (AC-16; Phase 24 runs the first real fork suite, 24-SPEC R8)`, 'triage.fork_ref');
         } else if ('fork_ref' in t || 'fork_question' in t) add('FAIL', `${id}: fork_ref or fork_question without needs_fork true`, 'triage.needs_fork');
     }
 }
@@ -1855,6 +1859,7 @@ function buildFixture(): Fixture {
         entries: [
             { id: 'UFV-01', owner_phase: 25, why_unrun: 'fixture' },
             { id: 'UFV-02', owner_phase: 26, why_unrun: 'fixture: owned by another phase' },
+            { id: 'UFV-03', owner_phase: 24, why_unrun: 'fixture: owned by Phase 24 (24-SPEC R8)' },
         ],
     });
     for (const d of F) putJson(root, `findings/${d.id}.json`, d);
@@ -2457,8 +2462,19 @@ function selfTest(io: Io): number {
             const M = 'AUD-SRC-002: needs_fork needs fork_ref';
             record(
                 '35 needs_fork without a UFV ref is PENDING at partial and FAIL at triage; a UFV owned by phase 26 fails; UFV-01 (Phase 25) passes; no fork_question fails (AC-16)',
-                hasPending(p, M) && hasFail(t, M) && hasFail(wrong, 'is owned by phase 26, not Phase 25') && passes(good) && hasFail(noQ, 'needs_fork needs fork_question'),
+                hasPending(p, M) && hasFail(t, M) && hasFail(wrong, 'is owned by phase 26, not Phase 24 or 25') && passes(good) && hasFail(noQ, 'needs_fork needs fork_question'),
                 `${firstFail(t, M)} | ${firstFail(wrong, 'phase 26')} | good exit ${good.code} ${firstFail(good, 'FAIL')}`,
+            );
+        }
+        // 64. a fork_ref to a UFV entry owned by Phase 24 passes; one owned by phase 26 still fails (plan 24-01 Task 3, AC-55)
+        {
+            const set = (name: string, ref: string) => mutate(name, (r) => triEdit(r, 'AUD-SRC-002', (t) => Object.assign(t, { needs_fork: true, fork_question: 'fixture question', fork_ref: ref })));
+            const p24 = runCheckIn(set('64a', 'UFV-03'), repo, 'triage');
+            const p26 = runCheckIn(set('64b', 'UFV-02'), repo, 'triage');
+            record(
+                '64 a needs_fork fork_ref to a UFV entry owned by Phase 24 passes --stage triage; one owned by phase 26 fails (AC-16 with 24-SPEC R8)',
+                passes(p24) && hasFail(p26, 'is owned by phase 26, not Phase 24 or 25'),
+                `phase24 exit ${p24.code} ${firstFail(p24, 'FAIL')} | ${firstFail(p26, 'phase 26')}`,
             );
         }
         // 36. orphan knownBug: a zone call citing a NOT-A-BUG entry, an entry with no triage, and an ID with no finding

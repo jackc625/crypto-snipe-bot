@@ -89,7 +89,7 @@ const USAGE = [
     '  --ruling <review ID>       ruling_ref: the operator review record (reviews/<ID>.json) holding the ruling for this finding',
     '  --needs-fork               the item truly needs a fork run (AC-16); then --fork-question and --fork-ref',
     '  --fork-question <text>     the question the fork run must answer',
-    '  --fork-ref <UFV-NN>        the Phase 25 entry in inputs/unrun-fork-verifications.json',
+    '  --fork-ref <UFV-NN>        the entry in inputs/unrun-fork-verifications.json (owned by Phase 24 or 25)',
     '  --manual-evidence <path>   repo-relative file holding manual evidence (for example a recorded response)',
     '  --proven-claim <claim>     repeatable: a kebab-case knownBug claim that is proven (unreproduced)',
     '  --open-claim <text>        repeatable: what stays unproven (unreproduced with a knownBug)',

@@ -236,7 +236,7 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | CLEAN-01 | Phase 25 | Pending |
 | CLEAN-02 | Phase 25 | Pending |
 | CLEAN-03 | Phase 25 | Pending |
-| CLEAN-04 | Phase 25 | Pending |
+| CLEAN-04 | Phase 25 (env-first loading); Phase 29 (LOG_LEVEL, D-53) | Pending |
 | CLEAN-05 | Phase 25 | Pending |
 | DEPS-01 | Phase 25 | Pending |
 | DEPS-02 | Phase 25 | Pending |

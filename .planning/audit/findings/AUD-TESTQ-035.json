@@ -21,11 +21,11 @@
   "capital_impact": "none",
   "origin": "re-audit",
   "status": "confirmed",
-  "severity_rationale": "S2 by the plan: an unrun change can hide a fork-mode break.",
+  "severity_rationale": "S2 by the plan: an unrun change can hide a fork-mode break. Owner moved to Phase 24 with the first real fork run (24-SPEC R8); closed by 24-04 Task 11 from the operator's run.",
   "area": "test",
   "slice": "TESTQ",
   "severity": "S2",
-  "owner_phase": "25",
+  "owner_phase": "24",
   "files": [
     "test/fork/antiRugDetector.fork.test.ts",
     "test/fork/captureRehearsal.fork.test.ts",

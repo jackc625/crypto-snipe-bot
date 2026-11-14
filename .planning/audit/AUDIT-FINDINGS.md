@@ -5358,7 +5358,7 @@ Escalation tiers (D-16): **immediate** for any S0, any finding tagged `rail` or 
 - **Severity / capital impact / status:** S2 / none / confirmed
 - **Slice / origin:** TESTQ / re-audit
 - **Classes:** none
-- **Severity rationale:** S2 by the plan: an unexecuted rail assertion can hide a fork-mode leak. Capital none: no fork test runs against live funds and the bot is off.
+- **Severity rationale:** S2 by the plan: an unexecuted rail assertion can hide a fork-mode leak. Capital none: no fork test runs against live funds and the bot is off. Owner moved to Phase 24 with the first real fork run (24-SPEC R8); closed by 24-04 Task 11 from the operator's run.
 - **Files:** `test/fork/rails/forkRails.fork.test.ts`
 - **Evidence:**
   - command: `unrun-fork-verifications.json#0` - Assertion: fork project rails (SPEC R4) > module scope: the Telegram token and every test/.env.test key except the fork shell keys equal their sentinels (AC-13) Why not run: npm run test:fork starts Hardhat through the fork globalSetup (test/fork/setup.ts), and Phase 22 runs no Hardhat command (AC-08) Rehearsal: test/rails/vitest.fork-rehearsal.config.ts (project fork-rehearsal: the fork project's setupFiles, fileParallelism, pool and timeouts pinned by test/unit/rails/forkRehearsalParity.test.ts, without the Hardhat globalSetup) Result: pass (vpu-20261107T042012-23448-c57d66)
@@ -5375,7 +5375,7 @@ Escalation tiers (D-16): **immediate** for any S0, any finding tagged `rail` or 
 - **Severity / capital impact / status:** S2 / none / confirmed
 - **Slice / origin:** TESTQ / re-audit
 - **Classes:** none
-- **Severity rationale:** S2 by the plan: an unexecuted rail assertion can hide a fork-mode leak. Capital none: no fork test runs against live funds and the bot is off.
+- **Severity rationale:** S2 by the plan: an unexecuted rail assertion can hide a fork-mode leak. Capital none: no fork test runs against live funds and the bot is off. Owner moved to Phase 24 with the first real fork run (24-SPEC R8); closed by 24-04 Task 11 from the operator's run.
 - **Files:** `test/fork/rails/forkRails.fork.test.ts`
 - **Evidence:**
   - command: `unrun-fork-verifications.json#1` - Assertion: fork project rails (SPEC R4) > in-worker fork shell key: ETH_FORK_RPC_URL is present, non-empty, not the sentinel, and preserved (AC-17) Why not run: npm run test:fork starts Hardhat through the fork globalSetup (test/fork/setup.ts), and Phase 22 runs no Hardhat command (AC-08) Rehearsal: test/rails/vitest.fork-rehearsal.config.ts run wrapped with ETH_FORK_RPC_URL=http://127.0.0.1:9/rehearsal-marker (a dead loopback marker; nothing connected to it); ledger fork-shell-key ETH_FORK_RPC_URL preserved, ALLOW_REAL_MAINNET absent Result: pass (vpu-20261107T042012-23448-c57d66)
@@ -5392,7 +5392,7 @@ Escalation tiers (D-16): **immediate** for any S0, any finding tagged `rail` or 
 - **Severity / capital impact / status:** S2 / none / confirmed
 - **Slice / origin:** TESTQ / re-audit
 - **Classes:** none
-- **Severity rationale:** S2 by the plan: an unexecuted rail assertion can hide a fork-mode leak. Capital none: no fork test runs against live funds and the bot is off.
+- **Severity rationale:** S2 by the plan: an unexecuted rail assertion can hide a fork-mode leak. Capital none: no fork test runs against live funds and the bot is off. Owner moved to Phase 24 with the first real fork run (24-SPEC R8); closed by 24-04 Task 11 from the operator's run.
 - **Files:** `test/fork/rails/forkRails.fork.test.ts`
 - **Evidence:**
   - command: `unrun-fork-verifications.json#2` - Assertion: fork project rails (SPEC R4) > a Telegram send through the notifier is a recorded refusal, not a network call, and the broadcast runs (AC-16) Why not run: npm run test:fork starts Hardhat through the fork globalSetup (test/fork/setup.ts), and Phase 22 runs no Hardhat command (AC-08) Rehearsal: test/rails/vitest.fork-rehearsal.config.ts run wrapped with ETH_FORK_RPC_URL=http://127.0.0.1:9/rehearsal-marker (a dead loopback marker; nothing connected to it); axios.post spied and never called; ledger notifier-refused 2 Result: pass (vpu-20261109T021405-22636-8bff56)
@@ -5409,7 +5409,7 @@ Escalation tiers (D-16): **immediate** for any S0, any finding tagged `rail` or 
 - **Severity / capital impact / status:** S2 / none / confirmed
 - **Slice / origin:** TESTQ / re-audit
 - **Classes:** none
-- **Severity rationale:** S2 by the plan: an unexecuted rail assertion can hide a fork-mode leak. Capital none: no fork test runs against live funds and the bot is off.
+- **Severity rationale:** S2 by the plan: an unexecuted rail assertion can hide a fork-mode leak. Capital none: no fork test runs against live funds and the bot is off. Owner moved to Phase 24 with the first real fork run (24-SPEC R8); closed by 24-04 Task 11 from the operator's run.
 - **Files:** `test/fork/setup.ts`
 - **Evidence:**
   - command: `unrun-fork-verifications.json#3` - Assertion: the first real npm run test:fork starts Hardhat with the sanitized env from buildHardhatChildEnv, the fork works, and the Hardhat child's ledger records a blocked .env read (the child env carries no CSB_RAIL_RUN_ID, so its ledger is under <tmp>/crypto-snipe-bot-rail-ledger/no-run) Why not run: starting Hardhat is out of Phase 22 scope (AC-08) Rehearsal: none (Hardhat cannot be rehearsed without starting it) Result: not rehearsed
@@ -5426,7 +5426,7 @@ Escalation tiers (D-16): **immediate** for any S0, any finding tagged `rail` or 
 - **Severity / capital impact / status:** S2 / none / confirmed
 - **Slice / origin:** TESTQ / re-audit
 - **Classes:** none
-- **Severity rationale:** S2 by the plan: an unexecuted rail assertion can hide a fork-mode leak. Capital none: no fork test runs against live funds and the bot is off.
+- **Severity rationale:** S2 by the plan: an unexecuted rail assertion can hide a fork-mode leak. Capital none: no fork test runs against live funds and the bot is off. Owner moved to Phase 24 with the first real fork run (24-SPEC R8); closed by 24-04 Task 11 from the operator's run.
 - **Files:** `test/fork/honeypotDeploy.eth.fork.test.ts`
 - **Evidence:**
   - command: `unrun-fork-verifications.json#4` - Assertion: HONEY-03: HoneypotChecker deployed on ETH > has bytecode at deployedAddress (not 0x): the ETH HoneypotChecker has real code on mainnet (the code is not 0x and is longer than 100 characters). Moved from test/integration/honeypotDeploy.eth.test.ts by operator ruling ESC-RAILS-01; it has not run in its new file. Why not run: The test needs a real mainnet RPC through ETH_FORK_RPC_URL under the fork project, and npm run test:fork starts Hardhat through the fork globalSetup (test/fork/setup.ts). Phase 22 runs no Hardhat command (AC-08). Rehearsal: A scratchpad Vitest config with the fork project's setupFiles (test/rails/setup-fork.cjs), fileParallelism and timeout, without the Hardhat globalSetup, wrapped with --net-watch, ETH_FORK_RPC_URL pointing at a loopback fake JSON-RPC server on 127.0.0.1 and verdict untouched each time. Fake returned 402 characters of bytecode: passed, and the fake logged eth_getCode for 0x8243dbea5cad296b9e72a6ed557d7e0febee13ed on the /rehearsal-marker path, so the URL came from the resolver and not from ETH_RPC_URL (run vpu-20261109T044252-20672-15c2d6). Fake returned 0x: failed on expect(code).not.toBe (run vpu-20261109T044257-2304-03f813). Fake returned 0x6080: failed on the length assertion (run vpu-20261109T044329-5352-897f8e). ETH_FORK_RPC_URL unset: failed with the resolver's error naming the variable, and the fake got 0 requests (run vpu-20261109T044303-11500-42705a). This proves the test's wiring only. It is NOT proof the contract exists: the bytecode came from the fake. Result: pass (vpu-20261109T044252-20672-15c2d6)
@@ -5443,7 +5443,7 @@ Escalation tiers (D-16): **immediate** for any S0, any finding tagged `rail` or 
 - **Severity / capital impact / status:** S2 / none / confirmed
 - **Slice / origin:** TESTQ / re-audit
 - **Classes:** none
-- **Severity rationale:** S2 by the plan: an unrun change can hide a fork-mode break.
+- **Severity rationale:** S2 by the plan: an unrun change can hide a fork-mode break. Owner moved to Phase 24 with the first real fork run (24-SPEC R8); closed by 24-04 Task 11 from the operator's run.
 - **Files:** `test/fork/antiRugDetector.fork.test.ts`, `test/fork/captureRehearsal.fork.test.ts`, `test/fork/deliberateBuyReplay.fork.test.ts`, `test/fork/exitStatePersistence.fork.test.ts`, `test/fork/helpers/forkRpcUrl.ts`, `test/fork/helpers/hardhatChildEnv.ts`, `test/fork/honeypotChecker.fork.test.ts`, `test/fork/honeypotDeploy.eth.fork.test.ts`, `test/fork/rails/forkRails.fork.test.ts`, `test/fork/realLaunchReplay.fork.test.ts`, `test/fork/setup.ts`
 - **Evidence:**
   - command: `git diff --name-only 23a64617dca167976adc4645fed0e2c69e384820..HEAD -- test/fork` - 11 files: test/fork/antiRugDetector.fork.test.ts, test/fork/captureRehearsal.fork.test.ts, test/fork/deliberateBuyReplay.fork.test.ts, test/fork/exitStatePersistence.fork.test.ts, test/fork/helpers/forkRpcUrl.ts, test/fork/helpers/hardhatChildEnv.ts, test/fork/honeypotChecker.fork.test.ts, test/fork/honeypotDeploy.eth.fork.test.ts, test/fork/rails/forkRails.fork.test.ts, test/fork/realLaunchReplay.fork.test.ts, test/fork/setup.ts

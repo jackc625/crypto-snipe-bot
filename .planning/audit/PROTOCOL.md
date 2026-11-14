@@ -222,7 +222,7 @@ node $T .planning/audit/tools/set-triage.ts --help
 | `test_id` | the finding ID of the triage test file that asserts this entry (the lead finding of a shared-cause file). Required for `confirmed`. |
 | `proof`, `rail_test` | `fixed`: the rail test and its RED proof; the rail test's exact full title path. |
 | `ruling_ref` | the operator review record (`reviews/<ID>.json`) that holds this finding's ruling. |
-| `needs_fork`, `fork_question`, `fork_ref` | AC-16: an item that truly needs a fork run; the question; the Phase 25 `UFV-NN` entry in `inputs/unrun-fork-verifications.json`. |
+| `needs_fork`, `fork_question`, `fork_ref` | AC-16: an item that truly needs a fork run; the question; the `UFV-NN` entry in `inputs/unrun-fork-verifications.json`, owned by Phase 24 (the first real fork run, 24-SPEC R8) or Phase 25. |
 | `manual_evidence` | a repo-relative file holding manual evidence (for example a recorded response); it must exist. |
 | `proven_claims`, `open_claims` | `unreproduced`: the knownBug claims that are proven, and what stays unproven. |
 | `evidence` | `[{type: code|command, ref, note}]`: why a `NOT-A-BUG` is not a bug (NAC-09 applies). |
@@ -244,7 +244,7 @@ The scan reads the working tree, so run the gate on a committed tree.
 - **`NOT-A-BUG`**: non-empty `evidence`. If it is S0 or S1 now, or was at the freeze, `ruling_ref` must name a review record with a non-null `operator_response` whose `rulings` lists this exact finding with `ruling: "not-a-bug"` (AC-17, AC-47). A general reply does not count.
 - **`fixed`**: a literal marker line `closes-finding: <ID>` next to the rail test in a file under `test/` (for example `// closes-finding: AUD-TX-004 (rail test, RED proof row N of red-proofs/INDEX.md)`), a non-empty `proof`, and `rail_test` with the exact full title path. At stage triage `rail_test` must be in `passed_tests` of the run evidence (AC-13).
 - **`unreproduced`**: `ruling_ref` to a review record with an operator response that rules `keep-open` on this finding (AC-08; PENDING at partial, FAIL at triage, because the skip path records the outcome before the review exists). If any `knownBug` cites it, `open_claims` must say what stays unproven, and every `proven_claims` entry must have its `knownBug` call (and, at triage, its run-evidence tuple).
-- **`needs_fork: true`**: `fork_question`, and `fork_ref` to a UFV entry whose `owner_phase` is 25 (AC-16; PENDING at partial, FAIL at triage).
+- **`needs_fork: true`**: `fork_question`, and `fork_ref` to a UFV entry whose `owner_phase` is 24 or 25 (AC-16; PENDING at partial, FAIL at triage). Plan 24-01 moved every UFV entry to Phase 24, which runs the first real fork suite (24-SPEC R8, AC-55).
 
 **Claim-level proof.** Every `knownBug` in the evidence zone carries a `claim` string literal. A value taken from a variable, a table row or a later spread is not a literal and fails, so a test with several cases writes one call per case, each with its own literal claim (sharing a helper for the setup). A call is valid when its finding's outcome is `confirmed`, or `unreproduced` with the call's claim in `proven_claims`. Any other citation is an orphan and fails (a citation of a finding with no triage record yet is PENDING at partial, FAIL at triage).
 
