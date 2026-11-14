@@ -73,9 +73,14 @@ import {
     PHASE24_PROOFS_DIR,
     ASSERTION_EDIT_KEYS,
     ASSERTION_EDIT_VERDICTS,
-    proofFileProblems,
     repoToplevel,
 } from './lib';
+import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof';
+
+/** Self-test seam (function parameter only, never a flag): the facts a proof record is judged against. */
+export interface SetTriageHooks {
+    proofFacts?: ProofFacts;
+}
 
 const SPEC = {
     id: 'string',
@@ -159,7 +164,7 @@ function parseEvidence(raw: string): { type: string; ref: string; note: string }
     return { type: e.type, ref: e.ref, note: e.note };
 }
 
-export function run(argv: string[], io: Io = consoleIo): number {
+export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = {}): number {
     try {
         const { flags, positional } = parseArgs(argv, SPEC as unknown as Record<string, 'string' | 'bool' | 'multi'>);
         if (flags.help) {
@@ -291,7 +296,18 @@ export function run(argv: string[], io: Io = consoleIo): number {
             if (override === 'verified') {
                 // Promotion consumes validated proof contents, never an existing path (review L196, L358, L471@0b6e6a0).
                 if (phase !== '24' || outcome !== 'fixed') throw new UsageError('--status verified is accepted only with --phase 24 --outcome fixed');
-                const problems = proofFileProblems(repoOf(), id, String(merged.proof));
+                const rel = String(merged.proof);
+                let problems: string[];
+                if (hooks.proofFacts) {
+                    const abs = path.join(repoOf(), ...rel.split('/'));
+                    let record: any = null;
+                    try {
+                        record = JSON.parse(fs.readFileSync(abs, 'utf8'));
+                    } catch {
+                        record = null;
+                    }
+                    problems = !fs.existsSync(abs) ? [`proof file ${rel} is missing`] : !isObj(record) || record.kind !== 'finding' ? [`proof file ${rel} is not a finding proof record`] : validateProofRecord(record, hooks.proofFacts, id);
+                } else problems = judgeProofRecordFile(repoOf(), id, rel, 'finding');
                 if (problems.length) throw new UsageError(`--status verified refused: ${problems.join('; ')}`);
             }
             status = override;

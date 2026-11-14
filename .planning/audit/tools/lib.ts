@@ -110,19 +110,6 @@ export const PHASE24_FORK_CHECKS = ['UFV-06', 'UFV-07', 'UFV-08', 'UFV-09', 'OD-
 /** Where a Phase 24 R2 proof record lives, repo-relative (24-FIX-PROTOCOL.md section 3 step 5). */
 export const PHASE24_PROOFS_DIR = '.planning/phases/24-capital-safety-fixes/proofs/';
 
-/**
- * The contents check of a Phase 24 proof record that check.ts closure and set-triage.ts
- * --status verified share, so promotion never rests on a path alone (review L61@0b6e6a0).
- * Returns the problems (empty = accepted). `rel` is repo-relative.
- */
-export function proofFileProblems(repo: string, id: string, rel: string): string[] {
-    const abs = path.join(repo, ...rel.split('/'));
-    if (!fs.existsSync(abs)) return [`proof file ${rel} is missing`];
-    const f = readJson(abs, rel);
-    if (f.error || !f.data || typeof f.data !== 'object' || Array.isArray(f.data)) return [`proof file ${rel} is not a JSON object`];
-    if (f.data.id !== id) return [`proof file ${rel} is for ${JSON.stringify(f.data.id)}, not ${id}`];
-    return [];
-}
 /** Same claim shape the marker enforces (test/realpath/harness/knownBug.ts CLAIM_RE). */
 export const CLAIM_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Operator review records: reviews/<ID>.json, for example TRIAGE-REVIEW-01. */

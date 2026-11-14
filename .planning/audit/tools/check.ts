@@ -117,7 +117,6 @@ import {
     PHASE24_GROUPS,
     PHASE24_WAVES,
     PHASE24_PROOFS_DIR,
-    proofFileProblems,
     PHASE24_FORK_CHECKS,
     PHASE24_ONLY_OUTCOMES,
     ASSERTION_EDIT_KEYS,
@@ -147,6 +146,7 @@ import { run as runRender, mergedSweep } from './render';
 import { run as runSetTriage } from './set-triage';
 import { run as runSetRuling } from './set-ruling';
 import { scanFixedBugSource, sharedClaimTests, FIXED_BUG_DECL_PATH, FixedBugCall } from './fixed-bug-scan';
+import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof';
 
 type Level = 'FAIL' | 'PENDING' | 'WARN';
 type Stage = 'partial' | 'triage' | 'consolidation' | 'final' | 'phase24';
@@ -969,6 +969,8 @@ export interface CheckHooks {
     frozenIdsSha256?: string;
     /** Synthetic commit records and ancestry for rules 10-13. */
     git?: P24Git;
+    /** Facts validateProofRecord judges proof records against (the real adapter reads the repository). */
+    proofFacts?: ProofFacts;
 }
 
 interface P24Entry {
@@ -1077,11 +1079,27 @@ function phase24Population(R: Reg): P24Pop | null {
 }
 
 /**
- * Judges a proof file's contents for one entry, never its path alone (review
- * L61@0b6e6a0). Returns the problems (empty = accepted).
+ * Judges a proof file's CONTENTS for one entry, never its path alone (review
+ * L61@0b6e6a0): validateProofRecord (scripts/revert-proof.ts), the same judge
+ * set-triage.ts --status verified uses. `kind` is what the entry's outcome
+ * allows: finding for a fixed entry, no-fix-commit for an entry closed without a
+ * fix, pinned for a containment commit. Returns the problems and the record.
  */
-function judgeProofFile(R: Reg, id: string, proofRel: string): string[] {
-    return proofFileProblems(R.repo, id, proofRel);
+function judgeProofFile(R: Reg, id: string, proofRel: string, kind: 'finding' | 'no-fix-commit' | 'pinned'): { problems: string[]; record: any } {
+    const abs = path.join(R.repo, ...proofRel.split('/'));
+    let record: any = null;
+    if (fs.existsSync(abs)) {
+        try {
+            record = JSON.parse(fs.readFileSync(abs, 'utf8'));
+        } catch {
+            record = null;
+        }
+    }
+    if (!R.hooks.proofFacts) return { problems: judgeProofRecordFile(R.repo, id, proofRel, kind), record };
+    if (!fs.existsSync(abs)) return { problems: [`proof file ${proofRel} is missing`], record: null };
+    if (!isObj(record)) return { problems: [`proof file ${proofRel} is not a JSON object`], record: null };
+    if (record.kind !== kind) return { problems: [`proof file ${proofRel} is a ${JSON.stringify(record.kind)} record; this entry needs a ${kind} record`], record };
+    return { problems: validateProofRecord(record, R.hooks.proofFacts, kind === 'pinned' ? undefined : id).map((p) => `proof file ${proofRel}: ${p}`), record };
 }
 
 /** The Phase 24 frozen IDs (ids ∪ additions ∪ removals), read silently for the review-record rule; empty when the file is absent or unreadable. */
@@ -1108,6 +1126,8 @@ interface P24Ctx {
     reviews: Map<string, any>;
     texts: Map<string, string>;
     fixedCalls: FixedBugCall[];
+    /** Fixed entries whose proof record validated, with that record (for the assertion-edit rule). */
+    proven: Map<string, any>;
 }
 
 /** The first phase number above 24 named in an operator's words ("Acknowledge. Decide in phase 29" names 29), or null. */
@@ -1200,9 +1220,15 @@ function p24Closure(R: Reg, ctx: P24Ctx, id: string, depth = 0): P24Verdict {
         if (!isStr(t.proof) || !t.proof.startsWith(PHASE24_PROOFS_DIR)) return { closed: false, msg: `${id}: triage.proof must name its R2 proof record under ${PHASE24_PROOFS_DIR}` };
         const tp = p24TestFileProblems(R, ctx, id, t);
         if (tp.length) return { closed: false, msg: tp.join('; ') };
-        const problems = judgeProofFile(R, id, t.proof);
-        if (problems.length) return { closed: false, msg: `${id}: ${problems.join('; ')}` };
+        const j = judgeProofFile(R, id, t.proof, 'finding');
+        if (j.problems.length) return { closed: false, msg: `${id}: ${j.problems.join('; ')}` };
+        ctx.proven.set(id, j.record);
         return { closed: true };
+    }
+    // A record attached to an entry closed without a fix must be a no-fix-commit record (AC-13).
+    if (t && isStr(t.proof) && t.proof.startsWith(PHASE24_PROOFS_DIR) && t.outcome !== 'fixed') {
+        const j = judgeProofFile(R, id, t.proof, 'no-fix-commit');
+        if (j.problems.length) return { closed: false, msg: `${id}: ${j.problems.join('; ')}` };
     }
     if (F.status === 'NOT-A-BUG') {
         if (t?.outcome !== 'NOT-A-BUG') return { closed: false, msg: `${id} is NOT-A-BUG with no NOT-A-BUG triage record (evidence) (AC-02)` };
@@ -1395,10 +1421,9 @@ function pinnedProofProblems(R: Reg, sha: string): string[] {
     if (!found.length) return [`no pinned proof record ${PHASE24_PROOFS_DIR}wave-<W>/pinned-${sha.slice(0, 7)}.json (revert-proof.ts --pinned, run by the wave gate)`];
     const problems: string[] = [];
     for (const rel of found) {
-        const f = readJson(path.join(R.repo, ...rel.split('/')), rel);
-        if (f.error || !isObj(f.data)) problems.push(`${rel} is not a JSON object`);
-        else if (f.data.kind !== 'pinned' || f.data.commit !== sha) problems.push(`${rel} is not a pinned record for ${sha}`);
-        else return [];
+        const j = judgeProofFile(R, sha, rel, 'pinned');
+        if (!j.problems.length && isObj(j.record) && j.record.commit === sha) return [];
+        problems.push(...(j.problems.length ? j.problems : [`${rel} is a pinned record for ${JSON.stringify(j.record?.commit)}, not ${sha}`]));
     }
     return problems;
 }
@@ -1436,7 +1461,7 @@ function checkPhase24(R: Reg): void {
     if (!pop) return;
     const W = R.through;
     const atD = W === 'D';
-    const ctx: P24Ctx = { pop, reviews: R.reviews ?? new Map(), texts: R.scan?.texts ?? new Map(), fixedCalls: R.fixedCalls ?? [] };
+    const ctx: P24Ctx = { pop, reviews: R.reviews ?? new Map(), texts: R.scan?.texts ?? new Map(), fixedCalls: R.fixedCalls ?? [], proven: new Map() };
     const P = PHASE24_POPULATION_REL;
 
     // fixedBug citations (plan 24-02 Task 3): a call cites a population or addition ID (or the
@@ -1465,6 +1490,30 @@ function checkPhase24(R: Reg): void {
         const due = atD || waveIdx(e.wave) <= waveIdx(W);
         const level: Level = !atD && (!due || v.pendingBelowD) ? 'PENDING' : 'FAIL';
         R.r.add(level, fileOfFinding(R, e.id), 'phase24', `${v.msg} [wave ${e.wave}${level === 'PENDING' && !v.pendingBelowD ? `, judged from --through-wave ${e.wave}` : ''}]`);
+    }
+
+    // Assertion edits (review L357@0b6e6a0; AC-68): every converted assertion a validated proof recorded is
+    // found at HEAD by (ID, claim); its correct and actual printer-output hashes must equal the proof's,
+    // unless the finding records an independent gate reviewer's stricter/equivalent entry for exactly
+    // these four hashes (set-triage.ts --assertion-edit). A deleted claim always fails.
+    for (const [id, record] of [...ctx.proven.entries()].sort((a, b) => cmp(a[0], b[0]))) {
+        const F = R.fById.get(id);
+        const edits: any[] = Array.isArray(F?.triage?.assertion_edits) ? F.triage.assertion_edits : [];
+        for (const a of Array.isArray(record?.assertions) ? record.assertions : []) {
+            const at = ctx.fixedCalls.filter((c) => c.id === id && c.claim === a.claim);
+            if (!at.length) {
+                R.r.add('FAIL', fileOfFinding(R, id), 'phase24', `${id} ${a.claim}: converted assertion removed after its proof at ${String(record.provedAt).slice(0, 7)} (AC-68)`);
+                continue;
+            }
+            for (const c of at) {
+                if (c.correctSha256 === a.correctSha256 && c.actualSha256 === a.actualSha256) continue;
+                const reviewed = edits.some(
+                    (x) => isObj(x) && x.claim === a.claim && x.proof_correct_sha256 === a.correctSha256 && x.proof_actual_sha256 === a.actualSha256 && x.head_correct_sha256 === c.correctSha256 && x.head_actual_sha256 === c.actualSha256 && ASSERTION_EDIT_VERDICTS.includes(x.verdict),
+                );
+                if (!reviewed)
+                    R.r.add('FAIL', c.file, `fixedBug(line ${c.line})`, `${id} ${a.claim}: assertion changed after its proof at ${String(record.provedAt).slice(0, 7)}; an independent gate reviewer must record it (set-triage --assertion-edit)`);
+            }
+        }
     }
 
     // Rule 5 (AC-04): a removal needs a responded operator review record whose rulings name the removed ID.
@@ -3702,8 +3751,48 @@ function selfTest(io: Io): number {
         const FB_IMPORT = "import { fixedBug } from '../harness/fixedBug';";
         const fbCall = (id: string, claim: string, correct = '1', actual = '1') => `fixedBug(ctx, '${id}', { claim: '${claim}', correct: ${correct}, actual: ${actual} });`;
         const fbTest = (title: string, body: string[]) => `it('${title}', (ctx) => {\n${body.map((b) => '    ' + b).join('\n')}\n});\n`;
+        const P24_TEST_TEXT = `${FB_IMPORT}\n${fbTest('fixture fixed case', ['// closes-finding: AUD-SRCB-002', fbCall('AUD-SRCB-002', 'fixture-claim')])}`;
+        // A proof record that validates (validateProofRecord, scripts/revert-proof.ts) against injected facts:
+        // the fix commit P24_L carries "Fixes: AUD-SRCB-002" and the test file holds its one fixedBug call.
+        const P24_L = 'e'.repeat(40);
+        const P24_FIX_BODY = 'behavior(24-05): fixture fix\n\nAUD-SRCB-002 under D-02.\n\nFixes: AUD-SRCB-002';
+        const p24Facts = (over: Partial<ProofFacts> = {}): ProofFacts => ({
+            frozenAtSha: fx.base,
+            headSha: fx.head,
+            firstParent: [P24_L],
+            bodies: new Map([[P24_L, P24_FIX_BODY]]),
+            isAncestor: () => true,
+            fileAt: (_sha, rel) => (rel === P24_TEST ? Buffer.from(P24_TEST_TEXT, 'utf8') : null),
+            fixedBugFilesAt: () => [P24_TEST],
+            ...over,
+        });
+        const P24_FACTS = p24Facts();
+        P24_HOOKS.proofFacts = P24_FACTS;
+        const p24Scanned = scanFixedBugSource(P24_TEST, P24_TEST_TEXT).calls[0];
+        const cleanWrapper = { verdict: 'untouched', ledgerOk: true, nonLoopbackAllowed: 0, telegramAllowed: 0, runId: 'vpu-fixture' };
+        const redRun = { exitCode: 1, total: 1, failed: 1, passed: 0, skipped: 0, labelledClaims: ['fixture-claim'], unlabelledFailures: [], fileErrors: [], wrapper: cleanWrapper };
+        const greenRun = { exitCode: 0, total: 1, failed: 0, passed: 1, skipped: 0, labelledClaims: [], unlabelledFailures: [], fileErrors: [], wrapper: cleanWrapper };
+        const P24_VALID: any = {
+            id: 'AUD-SRCB-002',
+            kind: 'finding',
+            head: fx.head,
+            frozenAtSha: fx.base,
+            fixCommits: [P24_L],
+            provedAt: P24_L,
+            revertedPaths: ['src/b.ts'],
+            testFiles: [P24_TEST],
+            testFileSha256: { [P24_TEST]: sha256Hex(P24_TEST_TEXT) },
+            tests: ['fixture fixed case'],
+            claims: ['fixture-claim'],
+            assertions: [{ claim: 'fixture-claim', file: P24_TEST, testTitle: 'fixture fixed case', correctSha256: p24Scanned.correctSha256, actualSha256: p24Scanned.actualSha256 }],
+            red: [redRun, redRun],
+            green: [greenRun, greenRun],
+            result: 'pass',
+            startedAt: '2026-11-14T00:00:00.000Z',
+            finishedAt: '2026-11-14T00:05:00.000Z',
+        };
         const p24Files = (proof: unknown | null): Record<string, string> => ({
-            [P24_TEST]: `${FB_IMPORT}\n${fbTest('fixture fixed case', ['// closes-finding: AUD-SRCB-002', fbCall('AUD-SRCB-002', 'fixture-claim')])}`,
+            [P24_TEST]: P24_TEST_TEXT,
             ...(proof === null ? {} : { [P24_PROOF]: toJson(proof) }),
         });
         const runP24 = (root: string, through: string, hooks: CheckHooks = P24_HOOKS): Res => {
@@ -3714,7 +3803,7 @@ function selfTest(io: Io): number {
         // 65. (a) an entry fixed with a proof file passes at its wave (the later-wave entry is PENDING)
         {
             const root = p24Root('65', fixSrcb);
-            const res = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => runP24(root, 'A'));
+            const res = withFiles(p24Files(P24_VALID), () => runP24(root, 'A'));
             const result = res.lines.find((l) => l.startsWith('RESULT ')) ?? '';
             record(
                 '65 phase24 (a): a phase-24 fixed entry with its proof file passes at --through-wave A; the wave-B entry is PENDING',
@@ -3788,7 +3877,7 @@ function selfTest(io: Io): number {
                 },
                 pop,
             );
-        const dPassFiles = (extra: Record<string, string> = {}) => ({ ...p24Files({ id: 'AUD-SRCB-002' }), ...gateFiles(), ...extra });
+        const dPassFiles = (extra: Record<string, string> = {}) => ({ ...p24Files(P24_VALID), ...gateFiles(), ...extra });
         const cleanFor = (r: Res, id: string) => !r.lines.some((l) => l.startsWith('FAIL ') && l.includes(id));
         const resultLine = (r: Res) => r.lines.find((l) => l.startsWith('RESULT ')) ?? `exit ${r.code}`;
         // 70. rule 1 pass: NOT-A-BUG with evidence closes an S2-S4 entry; the fully closed fixture passes at D
@@ -3824,7 +3913,7 @@ function selfTest(io: Io): number {
         // 74-75. rule 2 (AC-18): a duplicate closes only when its canonical entry is closed
         {
             const dup = (r: string) => edit(r, 'findings/AUD-SRC-031.json', (d) => (d.duplicate_of = 'AUD-SRCB-002'));
-            const ok = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => runP24(p24Root('74', (r) => (fixSrcb(r), dup(r))), 'B'));
+            const ok = withFiles(p24Files(P24_VALID), () => runP24(p24Root('74', (r) => (fixSrcb(r), dup(r))), 'B'));
             record('74 phase24 rule 2 pass: a duplicate_of a closed (proven fixed) entry closes', cleanFor(ok, 'AUD-SRC-031') && cleanFor(ok, 'AUD-SRCB-002'), firstFail(ok, 'AUD-SRC'));
             const bad = withFiles(p24Files(null), () => runP24(p24Root('75', (r) => (fixSrcb(r), dup(r))), 'B'));
             const M = 'AUD-SRC-031 is duplicate_of AUD-SRCB-002, which is not closed';
@@ -3904,9 +3993,9 @@ function selfTest(io: Io): number {
         }
         // 85-86. rule 7 (AC-05): a fixed entry's test file carries its own closes-finding marker
         {
-            const ok = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => runP24(p24Root('85', fixSrcb), 'A'));
+            const ok = withFiles(p24Files(P24_VALID), () => runP24(p24Root('85', fixSrcb), 'A'));
             record('85 phase24 rule 7 pass: a fixed entry whose test file carries "closes-finding: <ID>" closes', cleanFor(ok, 'AUD-SRCB-002') && passes(ok), firstFail(ok, 'FAIL'));
-            const noMarker = withFiles({ [P24_TEST]: "it('fixture fixed case', () => {});\n", [P24_PROOF]: toJson({ id: 'AUD-SRCB-002' }) }, () => runP24(p24Root('86', fixSrcb), 'A'));
+            const noMarker = withFiles({ [P24_TEST]: "it('fixture fixed case', () => {});\n", [P24_PROOF]: toJson(P24_VALID) }, () => runP24(p24Root('86', fixSrcb), 'A'));
             const M = 'does not carry the marker "closes-finding: AUD-SRCB-002"';
             record('86 phase24 rule 7 fail: a fixed entry whose test file lacks its closes-finding marker does not close (AC-05)', hasFail(noMarker, M), firstFail(noMarker, M));
         }
@@ -4041,21 +4130,21 @@ function selfTest(io: Io): number {
         // 100. R1 idempotency: two runs on an unchanged register print byte-identical output
         {
             const root = p24Root('100', fixSrcb);
-            const [a, b] = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => [runP24(root, 'C'), runP24(root, 'C')]);
+            const [a, b] = withFiles(p24Files(P24_VALID), () => [runP24(root, 'C'), runP24(root, 'C')]);
             record('100 phase24 output is byte-identical across two runs on an unchanged register', a.lines.join('\n') === b.lines.join('\n') && a.code === b.code && a.lines.length > 1, `${a.lines.length}/${b.lines.length} lines`);
         }
 
         // 101-108. fixedBug (plan 24-02 Task 3): the scan, the per-finding rule and one claim per test
         {
-            const ok = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => runP24(p24Root('101', fixSrcb), 'A'));
+            const ok = withFiles(p24Files(P24_VALID), () => runP24(p24Root('101', fixSrcb), 'A'));
             record('101 fixedBug: a fixed entry whose test file holds its fixedBug call and marker closes', passes(ok), firstFail(ok, 'FAIL'));
-            const markerOnly = withFiles({ [P24_TEST]: `// closes-finding: AUD-SRCB-002\nit('fixture fixed case', () => {});\n`, [P24_PROOF]: toJson({ id: 'AUD-SRCB-002' }) }, () => runP24(p24Root('102', fixSrcb), 'A'));
+            const markerOnly = withFiles({ [P24_TEST]: `// closes-finding: AUD-SRCB-002\nit('fixture fixed case', () => {});\n`, [P24_PROOF]: toJson(P24_VALID) }, () => runP24(p24Root('102', fixSrcb), 'A'));
             const M = 'carries no fixedBug call carrying AUD-SRCB-002';
             record('102 fixedBug: a fixed entry with a marker but no fixedBug call carrying its ID does not close (AC-05)', hasFail(markerOnly, M), firstFail(markerOnly, M));
         }
         {
             const other = 'test/realpath/scenarios/p24-other.test.ts';
-            const res = withFiles({ ...p24Files({ id: 'AUD-SRCB-002' }), [other]: `import { fixedBug } from '../harness/fixedBug';\n${fbTest('cites a non-population finding', [fbCall('AUD-SRC-005', 'fixture-claim')])}` }, () =>
+            const res = withFiles({ ...p24Files(P24_VALID), [other]: `import { fixedBug } from '../harness/fixedBug';\n${fbTest('cites a non-population finding', [fbCall('AUD-SRC-005', 'fixture-claim')])}` }, () =>
                 runP24(p24Root('103', fixSrcb), 'A'),
             );
             const M = 'fixedBug(AUD-SRC-005) cites no Phase 24 population or addition entry';
@@ -4066,7 +4155,7 @@ function selfTest(io: Io): number {
                 edit(r, 'findings/AUD-SRC-031.json', (d) => {
                     d.status = 'confirmed';
                 });
-            const files = { ...p24Files({ id: 'AUD-SRCB-002' }), 'test/realpath/scenarios/p24-early.test.ts': `${FB_IMPORT}\n${fbTest('converted too early', [fbCall('AUD-SRC-031', 'early-claim')])}` };
+            const files = { ...p24Files(P24_VALID), 'test/realpath/scenarios/p24-early.test.ts': `${FB_IMPORT}\n${fbTest('converted too early', [fbCall('AUD-SRC-031', 'early-claim')])}` };
             const [atA, atB] = withFiles(files, () => [runP24(p24Root('104', (r) => (fixSrcb(r), conf(r))), 'A'), runP24(p24Root('104b', (r) => (fixSrcb(r), conf(r))), 'B')]);
             const M = 'fixedBug(AUD-SRC-031) cites an entry whose outcome is not yet a phase-24 fixed record';
             const pendA = atA.lines.some((l) => l.startsWith('PENDING ') && l.includes(M)) && !atA.lines.some((l) => l.startsWith('FAIL ') && l.includes(M));
@@ -4122,7 +4211,7 @@ function selfTest(io: Io): number {
         {
             const st = (root: string, args: string[], extraRepo = true): Res => {
                 const io = captureIo();
-                const code = runSetTriage([...args, '--root', root, ...(extraRepo ? ['--repo', repo] : [])], io);
+                const code = runSetTriage([...args, '--root', root, ...(extraRepo ? ['--repo', repo] : [])], io, { proofFacts: P24_FACTS });
                 return { code, lines: [...io.lines, ...io.errLines] };
             };
             const ZF = 'test/realpath/triage/AUD-SRCB-002.test.ts';
@@ -4179,7 +4268,7 @@ function selfTest(io: Io): number {
                 const root = p24Root('115', fixSrcb);
                 const refused = st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--status', 'verified']);
                 const res = withFiles(p24Files(null), () => runP24(p24Root('115b', (r) => (fixSrcb(r), edit(r, 'findings/AUD-SRCB-002.json', (d) => (d.status = 'verified')))), 'A'));
-                const promoted = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => st(p24Root('115c', fixSrcb), ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--status', 'verified']));
+                const promoted = withFiles(p24Files(P24_VALID), () => st(p24Root('115c', fixSrcb), ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--status', 'verified']));
                 record(
                     '115 (vii) --status verified is refused without a proof record that passes for the ID; a verified entry with no proof file fails at its wave; with one it is promoted',
                     refused.code === 2 && refused.lines.some((l) => l.includes('--status verified refused: proof file')) && hasFail(res, 'proof file') && promoted.code === 0,
@@ -4240,7 +4329,7 @@ function selfTest(io: Io): number {
                 const untouched = fs.readFileSync(path.join(root, 'findings', 'AUD-SRCB-002.json')).equals(before);
                 const strict = st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--assertion-edit', strictFile]);
                 const edits = getJson(root, 'findings/AUD-SRCB-002.json').triage.assertion_edits;
-                const tri24 = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => runCheckIn(root, repo, 'triage'));
+                const tri24 = withFiles(p24Files(P24_VALID), () => runCheckIn(root, repo, 'triage'));
                 record(
                     '123 (xv) --assertion-edit with verdict weaker is refused and writes nothing; a stricter entry is appended in key order and passes --stage triage',
                     weak.code === 2 && weak.lines.some((l) => l.includes('a weaker assertion is diagnosed and returned as a gap')) && untouched && strict.code === 0 && Array.isArray(edits) && edits.length === 1 && Object.keys(edits[0]).join(',') === ASSERTION_EDIT_KEYS.join(',') && passes(tri24),
@@ -4274,6 +4363,77 @@ function selfTest(io: Io): number {
                     [noTest, d99, d34p23, dupP23, unknownCanon, dupCanon, odDiffers, noEv, okDup, okFix].map((r) => r.code).join(',') + ` dup=${after.duplicate_of} status ${before.status}->${after.status} fixed=${fixed.status}`,
                 );
             }
+        }
+
+        // 125-137. validateProofRecord (plan 24-02 Task 6, review L61): closure and promotion judge contents, never a path
+        {
+            const v = (rec: any, facts: ProofFacts = P24_FACTS) => validateProofRecord(rec, facts, 'AUD-SRCB-002');
+            const mut = (fn: (r: any) => void) => {
+                const r = JSON.parse(JSON.stringify(P24_VALID));
+                fn(r);
+                return r;
+            };
+            record('125 validateProofRecord: the fixture record (exact Fixes: commits, provedAt, every claim, two labelled RED and two GREEN runs, clean wrappers, file hashes) is valid', v(P24_VALID).length === 0, JSON.stringify(v(P24_VALID)));
+            const L0 = 'f'.repeat(40);
+            const twoFix = p24Facts({ firstParent: [L0, P24_L], bodies: new Map([[L0, P24_FIX_BODY], [P24_L, P24_FIX_BODY]]) });
+            const cases: [string, any, ProofFacts, string][] = [
+                ['a wrong id', mut((r) => (r.id = 'AUD-SRC-031')), P24_FACTS, 'is not the expected AUD-SRCB-002'],
+                ['result fail', mut((r) => (r.result = 'fail')), P24_FACTS, 'not pass'],
+                ['fixCommits missing one Fixes: commit', P24_VALID, twoFix, 'are not exactly the commits carrying "Fixes: AUD-SRCB-002"'],
+                ['a provedAt that is not the last fix commit', mut((r) => ((r.fixCommits = [L0, P24_L]), (r.provedAt = L0))), twoFix, 'is not the last fix commit'],
+                ['a missing claim', mut((r) => (r.claims = [])), P24_FACTS, 'are not the fixedBug claims'],
+                ['one RED run', mut((r) => (r.red = [r.red[0]])), P24_FACTS, 'red must hold exactly two runs'],
+                ['a RED run with an unlabelled failure', mut((r) => (r.red[1].unlabelledFailures = ['TypeError: x'])), P24_FACTS, 'has unlabelled failures'],
+                ['a GREEN run with a skipped test', mut((r) => (r.green[0].skipped = 1)), P24_FACTS, 'skipped 1'],
+                ['a tampered test-file hash', mut((r) => (r.testFileSha256[P24_TEST] = '0'.repeat(64))), P24_FACTS, 'does not match its bytes'],
+                ['a dirty wrapper verdict', mut((r) => (r.green[1].wrapper.telegramAllowed = 1)), P24_FACTS, 'wrapper verdict is not clean'],
+            ];
+            let i = 126;
+            for (const [label, r, facts, want] of cases) {
+                const p = v(r, facts);
+                record(`${i++} validateProofRecord fails ${label} by name`, p.some((x) => x.includes(want)), JSON.stringify(p));
+            }
+        }
+        {
+            const noFix = { id: 'AUD-SRCB-002', kind: 'no-fix-commit', head: fx.head, result: 'no-fix-commit', startedAt: '2026-11-14T00:00:00.000Z', finishedAt: '2026-11-14T00:00:01.000Z' };
+            const res = withFiles(p24Files(noFix), () => runP24(p24Root('136', fixSrcb), 'A'));
+            const M = 'is a "no-fix-commit" record; this entry needs a finding record';
+            record('136 a no-fix-commit record does not close a fixed entry (the record kind must match the outcome)', hasFail(res, M), firstFail(res, M));
+        }
+        {
+            const changed = P24_TEST_TEXT.replace("correct: 1, actual: 1", "correct: 2, actual: 1");
+            const headScan = scanFixedBugSource(P24_TEST, changed).calls[0];
+            const M = 'AUD-SRCB-002 fixture-claim: assertion changed after its proof';
+            const noEdit = withFiles({ ...p24Files(P24_VALID), [P24_TEST]: changed }, () => runP24(p24Root('137a', fixSrcb), 'A'));
+            const withEdit = withFiles({ ...p24Files(P24_VALID), [P24_TEST]: changed }, () =>
+                runP24(
+                    p24Root('137b', (r) => {
+                        fixSrcb(r);
+                        edit(r, 'findings/AUD-SRCB-002.json', (d) => {
+                            d.triage.assertion_edits = [
+                                {
+                                    claim: 'fixture-claim',
+                                    proof_correct_sha256: p24Scanned.correctSha256,
+                                    proof_actual_sha256: p24Scanned.actualSha256,
+                                    head_correct_sha256: headScan.correctSha256,
+                                    head_actual_sha256: headScan.actualSha256,
+                                    commits: ['d'.repeat(40)],
+                                    verdict: 'stricter',
+                                    reviewed_by: 'wave-A gate',
+                                    note: 'fixture: the edited value is stricter',
+                                },
+                            ];
+                        });
+                    }),
+                    'A',
+                ),
+            );
+            const deleted = withFiles({ ...p24Files(P24_VALID), [P24_TEST]: `${FB_IMPORT}\n// closes-finding: AUD-SRCB-002\n${fbTest('fixture fixed case', [fbCall('AUD-SRCB-002', 'other-claim')])}` }, () => runP24(p24Root('137c', fixSrcb), 'A'));
+            record(
+                '137 an assertion whose correct hash changed at HEAD fails without an assertion_edits entry and passes with a matching one; a deleted claim fails (review L357, AC-68)',
+                hasFail(noEdit, M) && passes(withEdit) && hasFail(deleted, 'AUD-SRCB-002 fixture-claim: converted assertion removed after its proof'),
+                `${firstFail(noEdit, M)} | with=${withEdit.code} ${firstFail(withEdit, 'FAIL')} | ${firstFail(deleted, 'removed')}`,
+            );
         }
 
         // Corrected fixture passes every stage
