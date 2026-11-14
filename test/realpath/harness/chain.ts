@@ -786,6 +786,14 @@ function reorgedBlockHashOf(number: number, parentHash: string, txs: string[], r
     return keccak256(concat([toUtf8Bytes(`realpath-block:${number}:reorg:${reorg}`), parentHash, ...txs]));
 }
 
+/** A storage slot as decimal bigint text (number, bigint, or hex of any padding); throws otherwise. */
+function storageSlotKey(slot: unknown, who: string): string {
+    if (typeof slot === 'bigint' && slot >= 0n) return slot.toString();
+    if (typeof slot === 'number' && Number.isSafeInteger(slot) && slot >= 0) return String(slot);
+    if (typeof slot === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(slot)) return BigInt(slot).toString();
+    throw new Error(`${who}: slot must be a non-negative number, bigint or hex string of at most 32 bytes, got ${String(slot)}`);
+}
+
 function asBigInt(v: unknown, fallback = 0n): bigint {
     if (v === undefined || v === null || v === '') return fallback;
     return BigInt(v as string);
@@ -816,6 +824,8 @@ export class FakeNode {
     readonly #endpoints = new Map<string, Endpoint>();
     readonly #balances = new Map<string, bigint>();
     readonly #code = new Map<string, string>();
+    /** setStorage: `<address>|<slot as bigint text>` to a 32-byte word (eth_getStorageAt). */
+    readonly #storage = new Map<string, string>();
     readonly #reads = new Map<string, { fragment: FunctionFragment; result: ReadResult | ReadHandler }>();
     readonly #relayOverrides = new Map<string, RelayHandler>();
     readonly #blocks = new Map<number, BlockRecord>();
@@ -894,6 +904,18 @@ export class FakeNode {
     }
 
     /**
+     * Set one storage word, answered by eth_getStorageAt (plan 24-03, additive; an RPC-visible
+     * fact such as an EIP-1967 implementation slot). `slot` is a number, a bigint or a hex string
+     * (any padding); `value` is a hex word of at most 32 bytes, left-padded to 32 as a node
+     * answers it. A slot never set answers the zero word, as a real node does for any address and
+     * slot. Storage is not versioned: every block tag reads the value set last.
+     */
+    setStorage(address: string, slot: number | bigint | string, value: string): void {
+        if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{0,64}$/.test(value)) throw new Error(`setStorage: value must be a hex word of at most 32 bytes, got ${String(value)}`);
+        this.#storage.set(`${lc(address)}|${storageSlotKey(slot, 'setStorage')}`, ethers.zeroPadValue(value.length % 2 === 0 ? value : `0x0${value.slice(2)}`, 32).toLowerCase());
+    }
+
+    /**
      * Register a contract read. `signature` is the human ABI form, e.g.
      * `getAmountsOut(uint256,address[])`. The result is ABI-encoded return data (build it with
      * encodeResult), a revert, or a handler that returns either.
@@ -917,7 +939,7 @@ export class FakeNode {
     /**
      * Fail the next matching call(s) of `method` with a JSON-RPC error. `selector` (4-byte hex or
      * a human signature such as `getReserves()`) and `to` narrow an eth_call or eth_estimateGas;
-     * `to` also narrows eth_getBalance, eth_getCode and eth_getTransactionCount by their address.
+     * `to` also narrows eth_getBalance, eth_getCode, eth_getStorageAt and eth_getTransactionCount by their address.
      * `after` arms the fault only while it returns true, so a fault cannot hit an earlier call.
      * Works for relay methods (eth_sendBundle, eth_callBundle, flashbots_getBundleStatsV2) too.
      * A fault that never fires fails the test in afterEach (assertAllFaultsFired).
@@ -1719,6 +1741,8 @@ export class FakeNode {
             blockTag = p[1];
         } else if (method === 'eth_getBalance' || method === 'eth_getCode' || method === 'eth_getTransactionCount') {
             blockTag = p[1];
+        } else if (method === 'eth_getStorageAt') {
+            blockTag = p[2];
         } else if (method === 'eth_getBlockByNumber') {
             blockTag = p[0];
         }
@@ -1767,6 +1791,16 @@ export class FakeNode {
                 return { result: toQuantity(this.#balances.get(lc(p[0])) ?? 0n) };
             case 'eth_getCode':
                 return { result: this.#code.get(lc(p[0])) ?? '0x' };
+            case 'eth_getStorageAt': {
+                // geth: a 32-byte word for any address and slot, zero when nothing was stored.
+                let key: string;
+                try {
+                    key = storageSlotKey(p[1], 'eth_getStorageAt');
+                } catch {
+                    return { error: { code: -32602, message: `invalid argument 1: hex string without 0x prefix or not a valid storage key` } };
+                }
+                return { result: this.#storage.get(`${lc(p[0])}|${key}`) ?? ZERO_HASH };
+            }
             case 'eth_getTransactionCount':
                 return { result: toQuantity(this.#nonceAt(String(p[0]), p[1])) };
             case 'eth_getBlockByNumber': {
@@ -2161,7 +2195,7 @@ export class FakeNode {
 export interface OperationMatch {
     /** 4-byte selector (`0x0902f1ac`) or human signature (`getReserves()`); eth_call / eth_estimateGas only. */
     selector?: string;
-    /** Call target (eth_call, eth_estimateGas) or queried address (eth_getBalance, eth_getCode, eth_getTransactionCount). */
+    /** Call target (eth_call, eth_estimateGas) or queried address (eth_getBalance, eth_getCode, eth_getStorageAt, eth_getTransactionCount). */
     to?: string;
     /** Armed only while this returns true (for example once the scenario reached a stage). */
     after?: () => boolean;
@@ -2215,7 +2249,7 @@ interface NormalisedMatch {
 }
 
 const SELECTOR_METHODS = new Set(['eth_call', 'eth_estimateGas']);
-const ADDRESS_METHODS = new Set(['eth_call', 'eth_estimateGas', 'eth_getBalance', 'eth_getCode', 'eth_getTransactionCount']);
+const ADDRESS_METHODS = new Set(['eth_call', 'eth_estimateGas', 'eth_getBalance', 'eth_getCode', 'eth_getStorageAt', 'eth_getTransactionCount']);
 
 /** Validate a match at arming time, so a fault that could never match fails at once, by name. */
 function normaliseMatch(method: string, m: OperationMatch): NormalisedMatch {
