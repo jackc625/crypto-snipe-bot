@@ -54,7 +54,8 @@ afterEach(() => {
 });
 
 describe('verify-prod-untouched --redact-fork-url (runWrappedRedacted)', () => {
-    // Measured 2026-11-14: 1.6 s (this case) and 0.7 s (the append case) alone; each starts a ts-node
+    // Measured 2026-11-14: this case 1.6 s alone and 7.0 s in the full railed run, the append case 0.7 s
+    // alone and 3.2 s in the full run; each starts a ts-node
     // child and a grandchild, so the limit leaves room for a loaded full run (unit testTimeout is 5 s).
     it('streams every line of both streams through the redactor, unbuffered, and passes the exit code through', { timeout: 120_000 }, () => {
         const o = runFixture('stream');
