@@ -197,6 +197,7 @@ Every register file is written atomically: a temp file outside the scanned folde
   - `consolidation`: run by 22-28 and 22-29 after numbering cards.
   - `final`: run by 22-29. Universe and ledger equality are checked at HEAD, every changed file is re-audited to its last-change SHA, every `input:` alias is resolved, and the census (`census/signing-sites.json`) and full-history scan (`inputs/history-scan.json`) are present.
   - `triage`: the Phase 23 gate (section 7).
+  - `phase24`: the Phase 24 register check, `--through-wave 0|A|B|C|D` (section 9).
 - **Exit codes.** `check.ts` exits 0 on pass, 1 on a check failure (each failure is printed with its file and field) and 2 on a crash.
 
 ## 7. Phase 23 triage record (D-21; AC-08, AC-11, AC-13, AC-16, AC-17, AC-18)
@@ -293,3 +294,33 @@ Unknown keys fail. A `decided` block with `option_ids` is the Phase 24 shape; an
 3. Run `set-ruling.ts --card OD-<n> --options <ids> --ruling-ids <original D-NN>,D-<next> --ruling-ref .planning/phases/24-capital-safety-fixes/24-CONTEXT.md --date <date>` (no `--provisional`), and re-render.
 
 A card-less finding (for example AUD-BUY-033 under D-52) gets a new card instead: the next free OD number through `decisions/proposed/` and `assign-cards.ts` (the route 24-01 used for OD-71..OD-74), named in the new bullet's lead, with its own map entry, recorded the same way.
+
+## 9. Phase 24 closure check (plan 24-02; 24-SPEC R1, AC-01..AC-08, AC-17, AC-18, AC-45, AC-48, AC-49, AC-72)
+
+```bash
+node $T .planning/audit/tools/check.ts --stage phase24 --through-wave 0|A|B|C|D   # default D, the final judgment
+```
+
+`--stage phase24` runs partial's per-file checks and the triage rules (as FAIL, like `--stage triage`), then judges the frozen Phase 24 population. Its RESULT line names the wave: `RESULT PASS stage=phase24 through=<W> fail=N pending=N warn=N`. The output is byte-deterministic: two runs on an unchanged tree print the same bytes.
+
+**The population** is `inputs/phase24-population.json`, written once by plan 24-02: `frozen_at_sha` (the commit every Phase 24 tool counts commits from, never `merge-base main HEAD`), `count` (107), `ids` (sorted, unique), `group` (ID to `A`, `A'`, `B`..`H`), `wave` (ID to `A`..`D`, 24-FIX-PROTOCOL.md section 12), `severity_at_freeze`, `additions` (`{id, ruling, card, wave, severity}`, outside `ids`) and `removals` (`{id, ruling_ref, note}`). The frozen set is judged against fixed constants in `lib.ts`, never the file's own count: `ids` plus every `removals[].id` must be exactly `PHASE24_FROZEN_COUNT` (107) IDs whose sorted, `\n`-joined list hashes to `PHASE24_FROZEN_IDS_SHA256`; `count` must be 107 and equal `ids` plus `removals`. An ID deleted from `ids` (with `count` lowered or not) fails `frozen population changed`. Every ID and addition must name a finding file; a missing one fails (AC-04).
+
+**Waves.** `--through-wave W` judges the entries of waves up to W (every entry at D). An entry of a later wave that is not closed prints PENDING, so a wave gate judges exactly its own entries. At D nothing may stay pending: every PENDING line becomes a FAIL.
+
+**When an entry is closed** (the rule that applies first wins):
+
+1. **NOT-A-BUG** (AC-72): status and triage outcome `NOT-A-BUG` with non-empty `evidence`. If the entry is S0/S1 now, at the Phase 24 freeze or at the Phase 23 freeze, `ruling_ref` must name a responded review record whose `rulings` rule this exact ID `not-a-bug`.
+2. **Duplicate** (AC-18): `duplicate_of` an entry that is itself closed by these rules (a canonical entry is never a duplicate). A finding outside the population closes as fixed on its status.
+3. **Escalation** (AC-02): `escalation_ref` to a record that lists the ID and whose `operator_response` defers it to a named later phase (`Acknowledge. Decide in phase 29` names 29). An acknowledgement that names no later phase (`Acknowledge continue`) closes nothing.
+4. **Unreproduced** (AC-17): never closed and never NOT-A-BUG by default. Below D it prints `PENDING <ID> unreproduced: listed for operator review (24-21)`, whatever its own wave, so the wave gates pass with it pending. At D it FAILs unless `ruling_ref` names a responded review record that rules `keep-open` on this ID.
+5. **Removals** (AC-04): a `removals` row needs `ruling_ref` to a responded review record whose `rulings` name the removed ID (ruling `remove-from-population`, valid only for a Phase 24 frozen ID); a responded `remove-from-population` ruling whose ID is still in `ids` fails. A frozen entry re-graded below S1 is still judged.
+6. **AC-03** (final stage only): every S0/S1 finding in the whole register that is `confirmed`, `candidate` or `decided` and is not a population entry (for example a duplicate, or a removed entry) fails unless it is closed by rules 1-4 (a duplicate of a closed entry, or an operator deferral).
+7. **Fixed** (AC-02, AC-05): status `fixed` or `verified`, a triage block with outcome `fixed` and `phase: "24"`, `test_id`, and `proof` naming a record under `.planning/phases/24-capital-safety-fixes/proofs/`. The test file is the zone file `<test_id>.test.ts` when it exists, otherwise a file under `test/` carrying the marker (a converted pin such as `ordering/boot.test.ts`); it must carry `closes-finding: <ID>` for this exact ID. The proof record is judged by its contents, never its path alone (`judgeProofFile`: today the record must exist, parse and name this ID; plan 24-02 Task 6 makes it the full `validateProofRecord`); a missing or unrelated record does not close the entry.
+8. **Additions** (AC-08): each row cites a `D-NN` ruling and a card decided with a Phase 24 ruling (`decided.option_ids`, `ruling_ref`) whose `ruling_ids` include it and whose `findings` list the ID (or the finding's `od_ref` or `related` names the card).
+9. **AC-49** (final stage only): no `SUSPECT(...)` tag under `test/realpath/recordings/` (scenario files and `env/`) and no `knownBug` call names a population or addition ID, except an entry escalated under rule 3, and an unreproduced entry ruled keep-open, whose `knownBug` calls for claims in its `proven_claims` stay.
+10. **AC-45, ruling before fix** (every stage): for each non-merge commit in `<frozen_at_sha>..HEAD` whose subject starts `behavior(24-` and each `Fixes: <ID>` trailer line in it, every card of the finding (the union of its `od_ref`, its additions-row card and every card file whose `findings` list it; a card-less D-52 finding has none) must be decided with a Phase 24 ruling in the commit's PARENT tree (`<sha> fixes <ID> before card OD-n is ruled`).
+11. **AC-48, citations**: the same commit's body, outside trailer lines, cites every one of those cards and at least one `D-NN` (`<sha> fixes <ID> but does not cite <missing>`).
+12. **Containment commits** (review L203): a `behavior(24-` commit that changes `src/`, `scripts/` or `dashboard/` with no `Fixes:` trailer carries at least one `Pinned-by: <test file path>` line naming a test file that exists in its own tree (`<sha> changes behavior without Fixes: or Pinned-by:`). At D each needs a pinned proof record `proofs/wave-<W>/pinned-<short sha>.json` that validates with `kind: "pinned"` and `commit` equal to its SHA. A behavior commit that changes only tests and recordings needs neither trailer.
+13. **Gate records** (review L197): `--through-wave W` needs `proofs/wave-<w>/GATE-RESULT.json` for every wave w strictly before W (A, B and C at D) with `verdict: "pass"`, `wave: "<w>"` and a `head` that HEAD descends from. A gate writes its own record after this check runs inside it.
+
+Rules 10 to 13 are pure functions over commit records (`judgeCommits`, `judgeGateRecords` in `check.ts`); a git adapter builds the records from the repository (argument arrays, no shell), and the self-test feeds synthetic records, so it needs no git history. Each rule has a passing and a failing self-test case (`check.ts --self-test`, cases 65-100).

@@ -7,7 +7,7 @@
 //
 // Usage (Node 22.16.0, ABI 127; D-21):
 //   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts \
-//       --stage partial|triage|consolidation|final [--slice <SLICE>]... [--root <dir>] [--repo <dir>]
+//       --stage partial|triage|consolidation|final|phase24 [--through-wave 0|A|B|C|D] [--slice <SLICE>]... [--root <dir>] [--repo <dir>]
 //   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --self-test
 //
 // Stages:
@@ -35,6 +35,13 @@
 //                  must equal its entry in inputs/phase24-ruling-map.json; and
 //                  a finding with found_phase "24" that a Phase 24 decided card
 //                  lists stays out of the Phase 23 triage population.
+//   phase24        (Phase 24, plan 24-02; PROTOCOL.md section 9) triage's checks
+//                  plus the closure rules over inputs/phase24-population.json,
+//                  judged against lib.ts's frozen constants. --through-wave
+//                  0|A|B|C|D (default D) fails only the entries of waves up to
+//                  W; later waves print PENDING; at D every PENDING is a FAIL.
+//                  Rules 10-13 read the behavior(24-NN) commits since
+//                  frozen_at_sha and the earlier waves' GATE-RESULT.json.
 //   consolidation  partial with every PENDING promoted to FAIL, plus: RC-01..28
 //                  mapped, required cards present, proposed cards numbered,
 //                  20 sweep cells per sweep slice and every finding in the cells
@@ -104,6 +111,7 @@ import {
     sha256Hex,
     isPhase24Decided,
     isAncestor,
+    git,
     PHASE24_FROZEN_COUNT,
     PHASE24_FROZEN_IDS_SHA256,
     PHASE24_GROUPS,
@@ -204,6 +212,10 @@ interface Reg {
     through: Wave;
     /** Self-test seams (function parameter only). */
     hooks: CheckHooks;
+    /** Set by checkTriage for the Phase 24 rules: the test-tree scan, the valid review records and the Phase 23 freeze severities. */
+    scan?: KbScan;
+    reviews?: Map<string, any>;
+    frozenSev23?: Map<string, string>;
     r: Report;
 }
 
@@ -652,7 +664,9 @@ function triagePopulation(R: Reg): Population {
 }
 
 const REVIEW_REQUIRED = ['id', 'date', 'summary', 'presented_at', 'operator_response', 'operator_response_recorded_at', 'acknowledged', 'rulings', 'phase_continued'];
-const RULINGS = ['not-a-bug', 'keep-open'];
+const RULINGS = ['not-a-bug', 'keep-open', 'remove-from-population'];
+/** A ruling only a Phase 24 frozen ID may carry: the operator removes it from the Phase 24 population (AC-04). */
+const REMOVE_RULING = 'remove-from-population';
 
 /**
  * Operator review records (reviews/*.json): the operator's verbatim reply, the
@@ -660,7 +674,7 @@ const RULINGS = ['not-a-bug', 'keep-open'];
  * separate record type, so no finding's escalation_ref or one-record rule moves.
  * Returns the valid records by id.
  */
-function loadReviews(R: Reg, popIds: Set<string>): Map<string, any> {
+function loadReviews(R: Reg, popIds: Set<string>, p24Ids: Set<string> = new Set()): Map<string, any> {
     const byId = new Map<string, any>();
     for (const f of listJson(R.root, 'reviews')) {
         const add = (field: string, msg: string) => R.r.add('FAIL', f.rel, field, msg);
@@ -690,9 +704,10 @@ function loadReviews(R: Reg, popIds: Set<string>): Map<string, any> {
             if (!isObj(d.rulings)) add('rulings', 'must be an object keyed by finding ID: {ruling: not-a-bug|keep-open, reason, operator_words}');
             else
                 for (const [k, v] of Object.entries(rulings)) {
-                    if (!popIds.has(k)) add(`rulings.${k}`, `${k} is not a triage population ID; a ruling is recorded only for a population entry`);
+                    if (!popIds.has(k) && !p24Ids.has(k)) add(`rulings.${k}`, `${k} is not a triage or Phase 24 population ID; a ruling is recorded only for a population entry`);
                     if (!isObj(v) || !RULINGS.includes((v as any).ruling) || !isStr((v as any).reason) || !isStr((v as any).operator_words))
                         add(`rulings.${k}`, `must be {ruling: ${RULINGS.join(' | ')}, reason, operator_words} with the operator's own words for this finding`);
+                    else if ((v as any).ruling === REMOVE_RULING && !p24Ids.has(k)) add(`rulings.${k}`, `${REMOVE_RULING} is a Phase 24 ruling: ${k} is not in the frozen Phase 24 population`);
                 }
         }
         if (!responded && (ack.length || Object.keys(rulings).length))
@@ -740,7 +755,10 @@ function checkTriage(R: Reg): void {
     const pop = triagePopulation(R);
     const popIds = new Set(pop.ids);
     const scan = scanKnownBug(R);
-    const reviews = loadReviews(R, popIds);
+    const reviews = loadReviews(R, popIds, phase24FrozenIdsQuiet(R));
+    R.scan = scan;
+    R.reviews = reviews;
+    R.frozenSev23 = pop.frozenSev;
     const evidence = loadEvidence(R);
     const ufv = loadUfv(R);
     for (const p of scan.problems) R.r.add('FAIL', p.file, `knownBug(line ${p.line})`, p.msg);
@@ -835,7 +853,12 @@ function checkTriage(R: Reg): void {
                     add(tri(R), `${id}: rail_test "${t.rail_test}" is not in passed_tests of inputs/triage-evidence.json (the rail test must be shown to have run and passed)`, 'triage.rail_test');
             }
         } else if (t.outcome === 'unreproduced') {
-            if (!isStr(t.ruling_ref)) add(tri(R), `${id}: an unreproduced entry needs ruling_ref to an operator review record that rules keep-open on ${id} (AC-08)`, 'triage.ruling_ref');
+            if (t.phase === '24') {
+                // Phase 24 (AC-17): the operator review is plan 24-21, so --stage triage needs no ruling_ref;
+                // --stage phase24 rule 4 judges it (PENDING below wave D). A ruling_ref present must rule keep-open.
+                if (isStr(t.ruling_ref) && (!rec || !responded(rec) || rec.rulings?.[id]?.ruling !== 'keep-open'))
+                    add('FAIL', `${id}: review record ${t.ruling_ref} does not record the operator ruling keep-open on ${id} (AC-17)`, 'triage.ruling_ref');
+            } else if (!isStr(t.ruling_ref)) add(tri(R), `${id}: an unreproduced entry needs ruling_ref to an operator review record that rules keep-open on ${id} (AC-08)`, 'triage.ruling_ref');
             else if (!rec) add(tri(R), `${id}: ruling_ref ${t.ruling_ref} names no operator review record (reviews/${t.ruling_ref}.json)`, 'triage.ruling_ref');
             else if (!responded(rec) || rec.rulings?.[id]?.ruling !== 'keep-open')
                 add(tri(R), `${id}: review record ${t.ruling_ref} does not record the operator ruling keep-open on ${id} (AC-08)`, 'triage.ruling_ref');
@@ -843,7 +866,8 @@ function checkTriage(R: Reg): void {
                 add('FAIL', `${id}: an unreproduced entry that keeps a knownBug needs open_claims stating what stays unproven, so a partial proof never reads as a whole one`, 'triage.open_claims');
             for (const claim of isStrArray(t.proven_claims) ? t.proven_claims : []) {
                 if (!mine.some((c) => c.claim === claim)) add('FAIL', `${id}: proven claim ${claim} has no knownBug call carrying ${id} with that claim in the evidence zone`, 'triage.proven_claims');
-                else if (evidence && !evidence.tuples.some((x) => x.finding === id && x.claim === claim))
+                // Phase 24's run evidence is the flip gate (every knownBug runs after every fix commit), not a Phase 23 tuple.
+                else if (t.phase !== '24' && evidence && !evidence.tuples.some((x) => x.finding === id && x.claim === claim))
                     add(tri(R), `${id}: proven claim ${claim} has no run evidence tuple in inputs/triage-evidence.json`, 'triage.proven_claims');
             }
             if (isStrArray(t.proven_claims) && t.proven_claims.length && testFiles.length && !mine.some((c) => testFiles.includes(c.file)))
@@ -882,6 +906,8 @@ const waveIdx = (w: string): number => PHASE24_WAVES.indexOf(w);
 export interface CheckHooks {
     frozenCount?: number;
     frozenIdsSha256?: string;
+    /** Synthetic commit records and ancestry for rules 10-13. */
+    git?: P24Git;
 }
 
 interface P24Entry {
@@ -935,8 +961,8 @@ function phase24Population(R: Reg): P24Pop | null {
         ids.push(...new Set(d.ids as string[]));
     }
     if (d.count !== frozenCount) add('count', `must be ${frozenCount}, the frozen population size (AC-01); it is ${JSON.stringify(d.count)}`);
-    if (ids.length && d.count !== ids.length) add('count', `must equal the number of ids (${ids.length})`);
     const removals: any[] = Array.isArray(d.removals) ? d.removals : [];
+    if (ids.length && d.count !== ids.length + removals.length) add('count', `must equal the number of ids plus removals (${ids.length} + ${removals.length})`);
     if (!Array.isArray(d.removals)) add('removals', 'must be an array of {id, ruling_ref, note} (empty when nothing was removed)');
     removals.forEach((x, i) => {
         if (!isObj(x) || !ID_RE.finding.test(String(x.id))) add(`removals[${i}]`, 'must be {id: <finding ID>, ruling_ref: <operator review record>, note}');
@@ -1002,6 +1028,16 @@ function judgeProofFile(R: Reg, id: string, proofRel: string): string[] {
     return [];
 }
 
+/** The Phase 24 frozen IDs (ids ∪ additions ∪ removals), read silently for the review-record rule; empty when the file is absent or unreadable. */
+function phase24FrozenIdsQuiet(R: Reg): Set<string> {
+    const f = readJson(path.join(R.root, ...PHASE24_POPULATION_REL.split('/')), PHASE24_POPULATION_REL);
+    const out = new Set<string>();
+    if (f.error || !isObj(f.data)) return out;
+    for (const x of Array.isArray(f.data.ids) ? f.data.ids : []) if (isStr(x)) out.add(x);
+    for (const k of ['additions', 'removals']) for (const x of Array.isArray(f.data[k]) ? f.data[k] : []) if (isObj(x) && isStr(x.id)) out.add(x.id);
+    return out;
+}
+
 /** An entry's closure verdict: closed, or the reason it is not (and whether it stays PENDING below wave D). */
 interface P24Verdict {
     closed: boolean;
@@ -1010,36 +1046,428 @@ interface P24Verdict {
     pendingBelowD?: boolean;
 }
 
-function judgeP24Entry(R: Reg, e: P24Entry, F: any): P24Verdict {
+/** The facts the closure rules share. */
+interface P24Ctx {
+    pop: P24Pop;
+    reviews: Map<string, any>;
+    texts: Map<string, string>;
+}
+
+/** The first phase number above 24 named in an operator's words ("Acknowledge. Decide in phase 29" names 29), or null. */
+export function deferredPhase(text: unknown): string | null {
+    if (!isStr(text)) return null;
+    for (const m of text.matchAll(/\bphase\s*(\d+(?:\.\d+)?)/gi)) if (Number(m[1]) > 24) return m[1];
+    return null;
+}
+
+/**
+ * Rule 3: the finding's escalation record carries the operator's own response
+ * deferring it to a named later phase (AUD-SCRIPTS-002 / ESC-SCRIPTS-01
+ * "Acknowledge. Decide in phase 29"). An acknowledgement that names no later
+ * phase ("Acknowledge continue") is not a closure.
+ */
+function escalationDeferral(R: Reg, F: any): { ok: boolean; why: string } {
+    if (!isStr(F.escalation_ref)) return { ok: false, why: 'no escalation_ref' };
+    const rec = R.eById.get(F.escalation_ref);
+    if (!isObj(rec)) return { ok: false, why: `escalation ${F.escalation_ref} names no record` };
+    const listed = (Array.isArray(rec.items) && rec.items.includes(F.id)) || (Array.isArray(rec.resolved_items) && rec.resolved_items.includes(F.id));
+    if (!listed) return { ok: false, why: `escalation ${F.escalation_ref} does not list ${F.id}` };
+    if (!isStr(rec.operator_response)) return { ok: false, why: `escalation ${F.escalation_ref} has no operator response` };
+    const ph = deferredPhase(rec.operator_response);
+    if (!ph) return { ok: false, why: `escalation ${F.escalation_ref}'s operator response does not defer ${F.id} to a later phase` };
+    return { ok: true, why: `covered by escalation ${F.escalation_ref} (operator: deferred to phase ${ph})` };
+}
+
+const responded = (rec: any) => isObj(rec) && isStr(rec.operator_response);
+
+/** True when an entry is held to the S0/S1 ruling rules: S0/S1 now, at the Phase 24 freeze, or at the Phase 23 freeze. */
+function p24RulingTier(R: Reg, ctx: P24Ctx, F: any): boolean {
+    const e = ctx.pop.byId.get(String(F.id));
+    return RULING_SEVERITIES.includes(F.severity) || RULING_SEVERITIES.includes(e?.sevAtFreeze ?? '') || RULING_SEVERITIES.includes(R.frozenSev23?.get(String(F.id)) ?? '');
+}
+
+/** The literal marker line a converted test carries next to its correct-behavior assertion. */
+function closesMarker(id: string): RegExp {
+    return new RegExp(`(^|[^A-Za-z0-9-])closes-finding: ${escapeRe(id)}(?![A-Za-z0-9-])`, 'm');
+}
+
+/**
+ * Rule 7 (AC-05): a Phase 24 fixed entry names its test (triage.test_id), and
+ * that test file carries the closes-finding marker for this exact ID. The
+ * test is the zone file <test_id>.test.ts when it exists; otherwise (a
+ * converted pin outside the triage folder, for example ordering/boot.test.ts)
+ * a file under test/ that carries the marker.
+ */
+function p24TestFileProblems(R: Reg, ctx: P24Ctx, id: string, t: any): string[] {
+    if (!isStr(t.test_id)) return [`${id}: a phase-24 fixed record needs test_id, the finding ID of the test that asserts it (AC-05)`];
+    const marker = closesMarker(id);
+    const zone = [...ctx.texts.keys()].filter((rel) => rel.startsWith(TRIAGE_DIR) && path.posix.basename(rel) === `${t.test_id}.test.ts`);
+    const candidates = zone.length ? zone : [...ctx.texts.keys()].filter((rel) => marker.test(ctx.texts.get(rel)!));
+    if (!candidates.length) return [`${id}: no test file under test/ carries the marker "closes-finding: ${id}" (AC-05: each fixed finding names its own test)`];
+    if (!candidates.some((rel) => marker.test(ctx.texts.get(rel)!)))
+        return [`${id}: its test file ${candidates.join(', ')} (test_id ${t.test_id}) does not carry the marker "closes-finding: ${id}" (AC-05: a test covering several findings marks each one)`];
+    return [];
+}
+
+/** Rule 1 (AC-72): NOT-A-BUG with evidence; an S0/S1 (now or at a freeze) also needs an operator ruling naming it. */
+function judgeNotABug(R: Reg, ctx: P24Ctx, F: any, t: any): P24Verdict {
+    const id = String(F.id);
+    if (!Array.isArray(t.evidence) || !t.evidence.length) return { closed: false, msg: `${id}: NOT-A-BUG needs triage.evidence showing why it is not a bug (AC-02)` };
+    if (p24RulingTier(R, ctx, F)) {
+        const rec = isStr(t.ruling_ref) ? ctx.reviews.get(t.ruling_ref) : undefined;
+        if (!isStr(t.ruling_ref)) return { closed: false, msg: `${id}: an S0/S1 closed NOT-A-BUG needs ruling_ref to an operator review record that rules not-a-bug on ${id} (AC-72)` };
+        if (!rec || !responded(rec) || rec.rulings?.[id]?.ruling !== 'not-a-bug')
+            return { closed: false, msg: `${id}: review record ${t.ruling_ref} does not record the operator ruling not-a-bug on ${id} (AC-72)` };
+    }
+    return { closed: true };
+}
+
+/**
+ * Closure of any finding by the Phase 24 rules. A population entry closes as
+ * fixed only with a phase-24 record, its test (rule 7) and an accepted proof
+ * record; a finding outside the population (a duplicate's canonical) closes as
+ * fixed on its status.
+ */
+function p24Closure(R: Reg, ctx: P24Ctx, id: string, depth = 0): P24Verdict {
+    const F = R.fById.get(id);
+    if (!F) return { closed: false, msg: `${id} names no finding` };
+    const e = ctx.pop.byId.get(id);
     const t = isObj(F.triage) ? F.triage : null;
-    if ((F.status === 'fixed' || F.status === 'verified') && t?.outcome === 'fixed') {
-        if (t.phase !== '24') return { closed: false, msg: `${e.id} is ${F.status} by a Phase ${t.phase} record; a Phase 24 closure needs a phase "24" fixed record with its R2 proof (AC-02)` };
-        if (!isStr(t.proof) || !t.proof.startsWith(PHASE24_PROOFS_DIR)) return { closed: false, msg: `${e.id}: triage.proof must name its R2 proof record under ${PHASE24_PROOFS_DIR}` };
-        const problems = judgeProofFile(R, e.id, t.proof);
-        if (problems.length) return { closed: false, msg: `${e.id}: ${problems.join('; ')}` };
+    if (F.status === 'fixed' || F.status === 'verified') {
+        if (!e) return { closed: true };
+        if (t?.outcome !== 'fixed') return { closed: false, msg: `${id} is ${F.status} with no fixed triage record; a Phase 24 closure needs a phase "24" fixed record with its R2 proof (AC-02)` };
+        if (t.phase !== '24') return { closed: false, msg: `${id} is ${F.status} by a Phase ${t.phase} record; a Phase 24 closure needs a phase "24" fixed record with its R2 proof (AC-02)` };
+        if (!isStr(t.proof) || !t.proof.startsWith(PHASE24_PROOFS_DIR)) return { closed: false, msg: `${id}: triage.proof must name its R2 proof record under ${PHASE24_PROOFS_DIR}` };
+        const tp = p24TestFileProblems(R, ctx, id, t);
+        if (tp.length) return { closed: false, msg: tp.join('; ') };
+        const problems = judgeProofFile(R, id, t.proof);
+        if (problems.length) return { closed: false, msg: `${id}: ${problems.join('; ')}` };
         return { closed: true };
     }
-    return { closed: false, msg: `${e.id} is ${F.status}${t ? ` (triage outcome ${t.outcome}, phase ${t.phase})` : ' with no triage record'}; not closed (fixed with an R2 proof, NOT-A-BUG with evidence, duplicate_of a closed entry, or a recorded operator escalation, AC-02)` };
+    if (F.status === 'NOT-A-BUG') {
+        if (t?.outcome !== 'NOT-A-BUG') return { closed: false, msg: `${id} is NOT-A-BUG with no NOT-A-BUG triage record (evidence) (AC-02)` };
+        return judgeNotABug(R, ctx, F, t);
+    }
+    // Rule 2 (AC-18): a duplicate closes when its canonical entry is itself closed.
+    if (isStr(F.duplicate_of)) {
+        if (depth > 0) return { closed: false, msg: `${id} is itself a duplicate (of ${F.duplicate_of}); a canonical entry is never a duplicate` };
+        const c = p24Closure(R, ctx, F.duplicate_of, depth + 1);
+        return c.closed ? { closed: true } : { closed: false, msg: `${id} is duplicate_of ${F.duplicate_of}, which is not closed (${c.msg})` };
+    }
+    // Rule 3 (AC-02): a recorded operator escalation that defers the entry to a named later phase.
+    const esc = escalationDeferral(R, F);
+    if (esc.ok) return { closed: true };
+    // Rule 4 (AC-17): unreproduced never closes and never defaults to NOT-A-BUG; it waits for the operator review in 24-21.
+    if (t?.outcome === 'unreproduced') {
+        const rec = isStr(t.ruling_ref) ? ctx.reviews.get(t.ruling_ref) : undefined;
+        if (rec && responded(rec) && rec.rulings?.[id]?.ruling === 'keep-open') return { closed: true };
+        return { closed: false, pendingBelowD: true, msg: `${id} unreproduced: listed for operator review (24-21); it closes only through a responded review record that rules keep-open on ${id} (AC-17)` };
+    }
+    return {
+        closed: false,
+        msg: `${id} is ${F.status}${t ? ` (triage outcome ${t.outcome}, phase ${t.phase})` : ' with no triage record'}; not closed (fixed with an R2 proof, NOT-A-BUG with evidence, duplicate_of a closed entry, or a recorded operator escalation, AC-02)`,
+    };
+}
+
+// ---- Rules 10-13: commit and gate records (pure functions over records; a thin git adapter builds them) ----
+
+/** One behavior(24-NN) commit since the population freeze, as rules 10-12 read it. */
+export interface P24Commit {
+    sha: string;
+    subject: string;
+    body: string;
+    /** Repo-relative paths the commit changes. */
+    changedPaths: string[];
+    /** Card id -> true when it is decided with a Phase 24 ruling (decided.option_ids and ruling_ref) in the commit's PARENT tree. */
+    parentCards: Record<string, boolean>;
+    /** Pinned-by path -> true when that test file exists in the commit's own tree. */
+    pinnedExists: Record<string, boolean>;
+}
+
+/** The facts rules 10-12 need besides the commit records. */
+export interface P24CommitFacts {
+    /** Every card that lists the finding: its od_ref, its additions-row card and every card whose findings hold it. */
+    cardsFor: (id: string) => string[];
+    findingExists: (id: string) => boolean;
+    /** At the final stage: the problems of the commit's pinned proof record (empty = a valid one exists). */
+    pinnedProofProblems?: (sha: string) => string[];
+}
+
+const FIXES_LINE_RE = /^Fixes: (\S+)\s*$/;
+const PINNED_LINE_RE = /^Pinned-by: (\S+)\s*$/;
+/** Trailer-shaped lines (Key: value) the AC-48 prose check ignores. */
+const TRAILER_LINE_RE = /^(?:Fixes|Pinned-by|Co-Authored-By|Claude-Session|Signed-off-by|Reviewed-by):/i;
+
+export function fixesOf(body: string): string[] {
+    return body.split(/\r?\n/).map((l) => FIXES_LINE_RE.exec(l)?.[1]).filter((x): x is string => !!x);
+}
+
+export function pinnedOf(body: string): string[] {
+    return body.split(/\r?\n/).map((l) => PINNED_LINE_RE.exec(l)?.[1]).filter((x): x is string => !!x);
+}
+
+function citesId(prose: string, id: string): boolean {
+    return new RegExp(`(?<![A-Za-z0-9_-])${escapeRe(id)}(?![A-Za-z0-9_-])`).test(prose);
+}
+
+/**
+ * Rules 10, 11 and 12 over the behavior(24-NN) commits since the freeze:
+ * 10 (AC-45) every card of a fixed finding is ruled in the commit's parent tree;
+ * 11 (AC-48) the commit prose cites every such card and at least one D-xx;
+ * 12 (review L203) a behavior commit that changes src/, scripts/ or dashboard/
+ * without a Fixes: trailer names its pinning tests with Pinned-by: (and, at the
+ * final stage, has a valid pinned proof record).
+ */
+export function judgeCommits(commits: P24Commit[], facts: P24CommitFacts): { sha: string; msg: string }[] {
+    const out: { sha: string; msg: string }[] = [];
+    for (const c of commits) {
+        if (!c.subject.startsWith('behavior(24-')) continue;
+        const short = c.sha.slice(0, 7);
+        const fixes = fixesOf(c.body);
+        const prose = c.body
+            .split(/\r?\n/)
+            .filter((l) => !TRAILER_LINE_RE.test(l))
+            .join('\n');
+        for (const id of fixes) {
+            if (!ID_RE.finding.test(id) || !facts.findingExists(id)) {
+                out.push({ sha: c.sha, msg: `${short} carries Fixes: ${id}, which names no finding` });
+                continue;
+            }
+            const cards = facts.cardsFor(id);
+            for (const card of cards) if (c.parentCards[card] !== true) out.push({ sha: c.sha, msg: `${short} fixes ${id} before card ${card} is ruled (its parent tree has no Phase 24 decided ${card}, AC-45)` });
+            const missing = [...cards.filter((card) => !citesId(prose, card)), ...(/(?<![A-Za-z0-9_-])D-\d{2,}(?![0-9])/.test(prose) ? [] : ['a D-xx ruling ID'])];
+            if (missing.length) out.push({ sha: c.sha, msg: `${short} fixes ${id} but does not cite ${missing.join(', ')} in its body (AC-48)` });
+        }
+        const behaviorPaths = c.changedPaths.filter((x) => /^(src|scripts|dashboard)\//.test(x));
+        if (!fixes.length && behaviorPaths.length) {
+            const pins = pinnedOf(c.body);
+            if (!pins.length) out.push({ sha: c.sha, msg: `${short} changes behavior without Fixes: or Pinned-by: (${behaviorPaths.slice(0, 3).join(', ')}${behaviorPaths.length > 3 ? ', ...' : ''})` });
+            for (const pin of pins) if (c.pinnedExists[pin] !== true) out.push({ sha: c.sha, msg: `${short} Pinned-by: ${pin} names no test file in that commit's tree` });
+            if (pins.length && facts.pinnedProofProblems) for (const pr of facts.pinnedProofProblems(c.sha)) out.push({ sha: c.sha, msg: `${short} containment commit: ${pr}` });
+        }
+    }
+    return out;
+}
+
+/** Rule 13 (review L197): a passing GATE-RESULT.json for every wave strictly before W (A, B and C at D). */
+export function judgeGateRecords(through: string, read: (wave: string) => any | null, isAnc: (sha: string) => boolean): string[] {
+    const out: string[] = [];
+    const due = ['A', 'B', 'C'].filter((w) => (through === 'D' ? true : waveIdx(w) < waveIdx(through)));
+    for (const w of due) {
+        const rel = `${PHASE24_PROOFS_DIR}wave-${w}/GATE-RESULT.json`;
+        const g = read(w);
+        if (!isObj(g)) out.push(`wave ${w}: ${rel} is missing or not a JSON object (the wave ${w} gate commits it, review L197)`);
+        else if (g.wave !== w) out.push(`wave ${w}: ${rel} is for wave ${JSON.stringify(g.wave)}`);
+        else if (g.verdict !== 'pass') out.push(`wave ${w}: ${rel} verdict is ${JSON.stringify(g.verdict)}, not pass`);
+        else if (!isStr(g.head) || !ID_RE.sha.test(g.head) || !isAnc(g.head)) out.push(`wave ${w}: ${rel} head ${JSON.stringify(g.head)} is not an ancestor of HEAD`);
+    }
+    return out;
+}
+
+/** Git facts the commit and gate rules read; the self-test injects its own (hooks.git). */
+export interface P24Git {
+    behaviorCommits: (cardsFor: (id: string) => string[]) => P24Commit[];
+    isAncestor: (sha: string) => boolean;
+}
+
+/** The real adapter: git plumbing with argument arrays (never a shell), over <frozen_at_sha>..HEAD. */
+function realP24Git(R: Reg, frozen: string): P24Git {
+    const rootRel = path.relative(R.repo, R.root).split(path.sep).join('/');
+    const txt = (args: string[]) => git(R.repo, args).toString('utf8');
+    const exists = (spec: string) => {
+        try {
+            git(R.repo, ['cat-file', '-e', spec]);
+            return true;
+        } catch {
+            return false;
+        }
+    };
+    return {
+        isAncestor: (sha) => isAncestor(R.repo, sha, 'HEAD'),
+        behaviorCommits: (cardsFor) => {
+            const shas = txt(['rev-list', '--no-merges', '--reverse', `${frozen}..HEAD`]).split('\n').map((x) => x.trim()).filter(Boolean);
+            const out: P24Commit[] = [];
+            for (const sha of shas) {
+                const body = txt(['log', '-1', '--format=%B', sha]).replace(/\r\n/g, '\n').replace(/\n+$/, '');
+                const subject = body.split('\n')[0] ?? '';
+                if (!subject.startsWith('behavior(24-')) continue;
+                const changedPaths = txt(['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', sha]).split('\n').map((x) => x.trim()).filter(Boolean);
+                const parentCards: Record<string, boolean> = {};
+                for (const id of fixesOf(body))
+                    for (const card of cardsFor(id)) {
+                        if (card in parentCards) continue;
+                        try {
+                            const d = JSON.parse(txt(['show', `${sha}^:${rootRel}/decisions/${card}.json`]));
+                            parentCards[card] = isObj(d) && d.status === 'decided' && isPhase24Decided(d.decided) && isStr(d.decided.ruling_ref);
+                        } catch {
+                            parentCards[card] = false;
+                        }
+                    }
+                const pinnedExists: Record<string, boolean> = {};
+                for (const pin of pinnedOf(body)) pinnedExists[pin] = /^test\//.test(pin) && exists(`${sha}:${pin}`);
+                out.push({ sha, subject, body, changedPaths, parentCards, pinnedExists });
+            }
+            return out;
+        },
+    };
+}
+
+/** Every card that lists a finding: its od_ref, its additions-row card and every card file whose findings hold it (plan check round 1). */
+function cardsOfFinding(R: Reg, pop: P24Pop, id: string): string[] {
+    const out = new Set<string>();
+    const F = R.fById.get(id);
+    if (F && isStr(F.od_ref) && ID_RE.card.test(F.od_ref)) out.add(F.od_ref);
+    for (const a of pop.additions) if (isObj(a) && a.id === id && isStr(a.card)) out.add(a.card);
+    for (const [cid, d] of R.cardById) if (Array.isArray(d.findings) && d.findings.includes(id)) out.add(cid);
+    return [...out].sort(cmp);
+}
+
+/** A pinned proof record proofs/wave-<W>/pinned-<short sha>.json for a containment commit (rule 12, final stage). */
+function pinnedProofProblems(R: Reg, sha: string): string[] {
+    const dir = path.join(R.repo, ...PHASE24_PROOFS_DIR.split('/').filter(Boolean));
+    const found: string[] = [];
+    if (fs.existsSync(dir))
+        for (const w of fs.readdirSync(dir).filter((n) => /^wave-[A-D]$/.test(n)).sort(cmp))
+            for (const n of fs.readdirSync(path.join(dir, w)).sort(cmp)) {
+                const m = /^pinned-([0-9a-f]{7,40})\.json$/.exec(n);
+                if (m && sha.startsWith(m[1])) found.push(`${PHASE24_PROOFS_DIR}${w}/${n}`);
+            }
+    if (!found.length) return [`no pinned proof record ${PHASE24_PROOFS_DIR}wave-<W>/pinned-${sha.slice(0, 7)}.json (revert-proof.ts --pinned, run by the wave gate)`];
+    const problems: string[] = [];
+    for (const rel of found) {
+        const f = readJson(path.join(R.repo, ...rel.split('/')), rel);
+        if (f.error || !isObj(f.data)) problems.push(`${rel} is not a JSON object`);
+        else if (f.data.kind !== 'pinned' || f.data.commit !== sha) problems.push(`${rel} is not a pinned record for ${sha}`);
+        else return [];
+    }
+    return problems;
+}
+
+/** Rule 9 (AC-49): SUSPECT(...) tags in the recordings, scenario files and env/ snapshots. */
+function suspectTags(repo: string): { file: string; ids: string[] }[] {
+    const top = path.join(repo, 'test', 'realpath', 'recordings');
+    const out: { file: string; ids: string[] }[] = [];
+    const walk = (abs: string, rel: string) => {
+        if (!fs.existsSync(abs)) return;
+        for (const ent of fs.readdirSync(abs, { withFileTypes: true }).sort((a, b) => cmp(a.name, b.name))) {
+            const a = path.join(abs, ent.name);
+            const r = `${rel}/${ent.name}`;
+            if (ent.isDirectory()) walk(a, r);
+            else if (ent.isFile()) {
+                const text = fs.readFileSync(a, 'utf8');
+                const ids = new Set<string>();
+                for (const m of text.matchAll(/SUSPECT\(([^)]*)\)/g)) for (const x of m[1].split(',')) if (x.trim()) ids.add(x.trim());
+                if (ids.size) out.push({ file: r, ids: [...ids].sort(cmp) });
+            }
+        }
+    };
+    walk(top, 'test/realpath/recordings');
+    return out;
 }
 
 /**
  * --stage phase24 [--through-wave W]: every entry of a wave at or before W must
  * be closed (FAIL otherwise); entries of later waves report PENDING; at D every
- * entry is judged and nothing may stay pending.
+ * entry is judged and nothing may stay pending. Rules 1-13: PROTOCOL.md
+ * "Phase 24 closure check".
  */
 function checkPhase24(R: Reg): void {
     const pop = phase24Population(R);
     if (!pop) return;
     const W = R.through;
+    const atD = W === 'D';
+    const ctx: P24Ctx = { pop, reviews: R.reviews ?? new Map(), texts: R.scan?.texts ?? new Map() };
+    const P = PHASE24_POPULATION_REL;
+
+    // Rules 1-4 and 7: the closure of every entry (ids and additions).
     for (const e of pop.entries) {
-        const F = R.fById.get(e.id);
-        if (!F) continue;
-        const v = judgeP24Entry(R, e, F);
+        if (!R.fById.has(e.id)) continue;
+        const v = p24Closure(R, ctx, e.id);
         if (v.closed) continue;
-        const due = W === 'D' || waveIdx(e.wave) <= waveIdx(W);
-        const level: Level = W !== 'D' && (!due || v.pendingBelowD) ? 'PENDING' : 'FAIL';
+        const due = atD || waveIdx(e.wave) <= waveIdx(W);
+        const level: Level = !atD && (!due || v.pendingBelowD) ? 'PENDING' : 'FAIL';
         R.r.add(level, fileOfFinding(R, e.id), 'phase24', `${v.msg} [wave ${e.wave}${level === 'PENDING' && !v.pendingBelowD ? `, judged from --through-wave ${e.wave}` : ''}]`);
     }
+
+    // Rule 5 (AC-04): a removal needs a responded operator review record whose rulings name the removed ID.
+    pop.removals.forEach((x, i) => {
+        if (!isObj(x) || !isStr(x.id)) return;
+        const rec = isStr(x.ruling_ref) ? ctx.reviews.get(x.ruling_ref) : undefined;
+        if (!isStr(x.ruling_ref) || !rec || !responded(rec) || !isObj(rec.rulings?.[x.id]))
+            R.r.add('FAIL', P, `removals[${i}]`, `${x.id} is removed without a recorded operator ruling that names it (ruling_ref to a responded review record whose rulings list ${x.id}, AC-04)`);
+    });
+    for (const rec of ctx.reviews.values()) {
+        if (!responded(rec) || !isObj(rec.rulings)) continue;
+        for (const [id, v] of Object.entries(rec.rulings as Record<string, any>))
+            if (isObj(v) && v.ruling === REMOVE_RULING && pop.byId.has(id) && !pop.removals.some((x) => isObj(x) && x.id === id))
+                R.r.add('FAIL', `reviews/${rec.id}.json`, `rulings.${id}`, `the operator ruled ${REMOVE_RULING} on ${id}, but it is still in the population (add a removals row citing ${rec.id})`);
+    }
+
+    // Rule 8 (AC-08): an addition cites a Phase 24 ruling and a decided Phase 24 card that lists it.
+    pop.additions.forEach((x, i) => {
+        if (!isObj(x) || !isStr(x.id)) return;
+        const at = `additions[${i}]`;
+        const F = R.fById.get(x.id);
+        const card = isStr(x.card) ? R.cardById.get(x.card) : undefined;
+        if (!RULING_ID_RE.test(String(x.ruling))) R.r.add('FAIL', P, at, `${x.id} must cite a Phase 24 ruling (D-NN) (AC-08)`);
+        if (!isStr(x.card) || !ID_RE.card.test(x.card) || !isObj(card)) {
+            R.r.add('FAIL', P, at, `${x.id} must cite a decision card (OD-n) that exists (AC-08)`);
+            return;
+        }
+        if (card.status !== 'decided' || !isPhase24Decided(card.decided) || !isStr(card.decided.ruling_ref))
+            R.r.add('FAIL', P, at, `${x.id}: card ${x.card} is not decided with a Phase 24 ruling_ref (AC-08)`);
+        else if (RULING_ID_RE.test(String(x.ruling)) && !(Array.isArray(card.decided.ruling_ids) && card.decided.ruling_ids.includes(x.ruling)))
+            R.r.add('FAIL', P, at, `${x.id}: card ${x.card} does not record ruling ${x.ruling} (its ruling_ids are ${JSON.stringify(card.decided.ruling_ids)})`);
+        const lists = (Array.isArray(card.findings) && card.findings.includes(x.id)) || (F && (F.od_ref === x.card || (Array.isArray(F.related) && F.related.includes(x.card))));
+        if (!lists) R.r.add('FAIL', P, at, `${x.id}: card ${x.card} does not list it in findings, and its od_ref and related do not name ${x.card} (AC-08)`);
+    });
+
+    if (atD) {
+        // Rule 6 (AC-03): no open S0/S1 anywhere in the register outside fixed, verified or a recorded
+        // operator escalation (population entries are judged above; a removed entry is judged here).
+        for (const F of [...R.fById.values()].sort((a, b) => cmp(String(a.id), String(b.id)))) {
+            if (pop.byId.has(String(F.id)) || !RULING_SEVERITIES.includes(F.severity) || !['confirmed', 'candidate', 'decided'].includes(F.status)) continue;
+            const v = p24Closure(R, ctx, String(F.id));
+            if (!v.closed) R.r.add('FAIL', fileOfFinding(R, String(F.id)), 'phase24', `AC-03: ${F.severity} ${F.id} is ${F.status} outside fixed, verified or a recorded operator escalation (${v.msg})`);
+        }
+        // Rule 9 (AC-49): no SUSPECT tag and no knownBug call names a population ID, except an escalated
+        // entry (rule 3) and an unreproduced entry ruled keep-open (its proven claims keep their knownBug).
+        const outOfScope = (id: string) => {
+            const F = R.fById.get(id);
+            return !!F && escalationDeferral(R, F).ok;
+        };
+        const keepOpen = (id: string) => {
+            const t = R.fById.get(id)?.triage;
+            const rec = isObj(t) && isStr(t.ruling_ref) ? ctx.reviews.get(t.ruling_ref) : undefined;
+            return isObj(t) && t.outcome === 'unreproduced' && !!rec && responded(rec) && rec.rulings?.[id]?.ruling === 'keep-open';
+        };
+        for (const tag of suspectTags(R.repo))
+            for (const id of tag.ids)
+                if (pop.byId.has(id) && !outOfScope(id)) R.r.add('FAIL', tag.file, 'SUSPECT', `names Phase 24 population entry ${id}; its fix removes the ID from every SUSPECT tag (AC-49)`);
+        for (const c of R.scan?.zone ?? []) {
+            const id = String(c.id);
+            if (!pop.byId.has(id) || outOfScope(id)) continue;
+            const t = R.fById.get(id)?.triage;
+            if (keepOpen(id) && c.claim !== null && isStrArray(t?.proven_claims) && t.proven_claims.includes(c.claim)) continue;
+            R.r.add('FAIL', c.file, `knownBug(line ${c.line})`, `knownBug(${id}) names a Phase 24 population entry at the final stage; its fix converts it to fixedBug (AC-49)`);
+        }
+    }
+
+    // Rules 10-12 (every stage): behavior commits since the freeze. Rule 13: earlier waves' gate records.
+    if (!pop.frozenAtSha) return;
+    const g = R.hooks.git ?? realP24Git(R, pop.frozenAtSha);
+    const facts: P24CommitFacts = {
+        cardsFor: (id) => cardsOfFinding(R, pop, id),
+        findingExists: (id) => R.fById.has(id),
+        pinnedProofProblems: atD ? (sha) => pinnedProofProblems(R, sha) : undefined,
+    };
+    for (const p of judgeCommits(g.behaviorCommits(facts.cardsFor), facts)) R.r.add('FAIL', `commit ${p.sha.slice(0, 7)}`, 'phase24', p.msg);
+    const readGate = (w: string) => {
+        const rel = `${PHASE24_PROOFS_DIR}wave-${w}/GATE-RESULT.json`;
+        const f = readJson(path.join(R.repo, ...rel.split('/')), rel);
+        return f.error ? null : f.data;
+    };
+    for (const p of judgeGateRecords(W, readGate, g.isAncestor)) R.r.add('FAIL', 'gate-records', 'phase24', p);
 }
 
 const ESC_REQUIRED = ['id', 'date', 'tier', 'items', 'resolved_items', 'summary', 'presented_at', 'operator_response', 'ruling', 'phase_continued'];
@@ -2844,7 +3272,7 @@ function selfTest(io: Io): number {
             const c = runCheckIn(ignored, repo, 'triage');
             record(
                 '44 a stray rulings key fails; a malformed ruling fails; a ruling the register does not follow fails at triage',
-                hasFail(a, 'AUD-SRCB-002 is not a triage population ID') && hasFail(b, 'must be {ruling: not-a-bug | keep-open, reason, operator_words}') && hasFail(c, 'the operator ruled not-a-bug on AUD-SRC-029, but its triage outcome is confirmed'),
+                hasFail(a, 'AUD-SRCB-002 is not a triage or Phase 24 population ID') && hasFail(b, 'must be {ruling: not-a-bug | keep-open | remove-from-population, reason, operator_words}') && hasFail(c, 'the operator ruled not-a-bug on AUD-SRC-029, but its triage outcome is confirmed'),
                 `${firstFail(a, 'population ID')} | ${firstFail(b, 'ruling')} | ${firstFail(c, 'operator ruled')}`,
             );
         }
@@ -3249,6 +3677,291 @@ function selfTest(io: Io): number {
             );
             const M = 'frozen population changed';
             record('69 phase24 (e): an extra ID added to ids with count 3 fails "frozen population changed"', hasFail(res, M) && hasFail(res, 'must be 2, the frozen population size'), firstFail(res, M));
+        }
+
+        // ---- Phase 24 closure rules 1-13 (plan 24-02 Task 2): a pass case and a fail case each ----
+        const P24_REVIEW = 'P24-REVIEW-01';
+        const pRuling = (v: string) => ({ ruling: v, reason: 'fixture reason', operator_words: 'fixture operator words' });
+        const putReview = (r: string, rulings: Record<string, unknown>) => putJson(r, `reviews/${P24_REVIEW}.json`, review(P24_REVIEW, [], rulings));
+        const nab = (r: string, id = 'AUD-SRC-031', extra: Record<string, unknown> = {}) =>
+            edit(r, `findings/${id}.json`, (d) => {
+                d.status = 'NOT-A-BUG';
+                d.triage = { outcome: 'NOT-A-BUG', phase: '24', note: 'fixture: not a bug', evidence: [{ type: 'code', ref: `src/a.ts:1@${fx.base}`, note: 'fixture: the value is guarded' }], ...extra };
+            });
+        const deferEsc = (r: string, escId: string, items: string[], words: string) =>
+            putJson(r, `escalations/${escId}.json`, esc(escId, items, [], { operator_response: words, operator_response_recorded_at: '2026-11-14T00:00:00Z' }));
+        const gateFiles = (verdict = 'pass', waves = ['A', 'B', 'C']): Record<string, string> =>
+            Object.fromEntries(waves.map((w) => [`${PHASE24_PROOFS_DIR}wave-${w}/GATE-RESULT.json`, toJson({ wave: w, head: fx.head, verdict })]));
+        /** Every fixture entry closed, AUD-SRC-029 (S1) deferred by its operator: passes --through-wave D with the gate files. */
+        const dPassRoot = (name: string, fn: (r: string) => void = () => undefined, pop: Record<string, unknown> = p24Pop()) =>
+            p24Root(
+                name,
+                (r) => {
+                    fixSrcb(r);
+                    nab(r);
+                    edit(r, 'escalations/ESC-SRC-02.json', (d) => {
+                        d.operator_response = 'Acknowledge. Decide in phase 29';
+                        d.operator_response_recorded_at = '2026-11-14T00:00:00Z';
+                    });
+                    fn(r);
+                },
+                pop,
+            );
+        const dPassFiles = (extra: Record<string, string> = {}) => ({ ...p24Files({ id: 'AUD-SRCB-002' }), ...gateFiles(), ...extra });
+        const cleanFor = (r: Res, id: string) => !r.lines.some((l) => l.startsWith('FAIL ') && l.includes(id));
+        const resultLine = (r: Res) => r.lines.find((l) => l.startsWith('RESULT ')) ?? `exit ${r.code}`;
+        // 70. rule 1 pass: NOT-A-BUG with evidence closes an S2-S4 entry; the fully closed fixture passes at D
+        {
+            const res = withFiles(dPassFiles(), () => runP24(dPassRoot('70'), 'D'));
+            record('70 phase24 rule 1 pass: NOT-A-BUG with evidence closes an S2-S4 entry; the fully closed fixture passes --through-wave D', passes(res) && resultLine(res).startsWith('RESULT PASS stage=phase24 through=D '), `${resultLine(res)} ${firstFail(res, 'FAIL')}`);
+        }
+        // 71. rule 1 fail: NOT-A-BUG with no evidence
+        {
+            const res = runP24(p24Root('71', (r) => nab(r, 'AUD-SRC-031', { evidence: [] })), 'B');
+            const M = 'AUD-SRC-031: NOT-A-BUG needs triage.evidence';
+            record('71 phase24 rule 1 fail: NOT-A-BUG with no evidence does not close', hasFail(res, M), firstFail(res, M));
+        }
+        // 72-73. rule 1 (AC-72): an entry S0/S1 at the freeze closed NOT-A-BUG needs an operator ruling naming it
+        {
+            const s1 = p24Pop({ severity_at_freeze: { 'AUD-SRC-031': 'S1', 'AUD-SRCB-002': 'S2' } });
+            const no = runP24(p24Root('72', (r) => nab(r), s1), 'B');
+            const M = 'AUD-SRC-031: an S0/S1 closed NOT-A-BUG needs ruling_ref';
+            record('72 phase24 rule 1 fail (AC-72): an entry S1 at the freeze closed NOT-A-BUG without an operator ruling fails', hasFail(no, M), firstFail(no, M));
+            const yes = runP24(
+                p24Root(
+                    '73',
+                    (r) => {
+                        nab(r, 'AUD-SRC-031', { ruling_ref: P24_REVIEW });
+                        putReview(r, { 'AUD-SRC-031': pRuling('not-a-bug') });
+                    },
+                    s1,
+                ),
+                'B',
+            );
+            record('73 phase24 rule 1 pass (AC-72): the same with a responded review record that rules not-a-bug on it closes', cleanFor(yes, 'AUD-SRC-031'), firstFail(yes, 'AUD-SRC-031'));
+        }
+        // 74-75. rule 2 (AC-18): a duplicate closes only when its canonical entry is closed
+        {
+            const dup = (r: string) => edit(r, 'findings/AUD-SRC-031.json', (d) => (d.duplicate_of = 'AUD-SRCB-002'));
+            const ok = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => runP24(p24Root('74', (r) => (fixSrcb(r), dup(r))), 'B'));
+            record('74 phase24 rule 2 pass: a duplicate_of a closed (proven fixed) entry closes', cleanFor(ok, 'AUD-SRC-031') && cleanFor(ok, 'AUD-SRCB-002'), firstFail(ok, 'AUD-SRC'));
+            const bad = withFiles(p24Files(null), () => runP24(p24Root('75', (r) => (fixSrcb(r), dup(r))), 'B'));
+            const M = 'AUD-SRC-031 is duplicate_of AUD-SRCB-002, which is not closed';
+            record('75 phase24 rule 2 fail: a duplicate_of an entry that is not closed (its proof is missing) does not close', hasFail(bad, M), firstFail(bad, M));
+        }
+        // 76-77. rule 3 (AC-02): an escalation whose operator response defers the entry to a named later phase
+        {
+            const escRoot = (name: string, words: string) =>
+                p24Root(name, (r) => {
+                    edit(r, 'findings/AUD-SRC-031.json', (d) => (d.escalation_ref = 'ESC-SRC-04'));
+                    deferEsc(r, 'ESC-SRC-04', ['AUD-SRC-031'], words);
+                });
+            const ok = runP24(escRoot('76', 'Acknowledge. Decide in phase 29'), 'B');
+            record('76 phase24 rule 3 pass: an escalation the operator deferred to a named later phase ("Decide in phase 29") covers the entry', cleanFor(ok, 'AUD-SRC-031'), firstFail(ok, 'AUD-SRC-031'));
+            const ack = runP24(escRoot('77', 'Acknowledge continue'), 'B');
+            const M = 'AUD-SRC-031 is candidate';
+            record('77 phase24 rule 3 fail: an acknowledgement that names no later phase ("Acknowledge continue") does not close it', hasFail(ack, M), firstFail(ack, M));
+        }
+        // 78-79. rule 4 (AC-17): unreproduced is PENDING below D, FAILs at D, and closes at D only with a keep-open ruling
+        {
+            const unrep = (r: string, extra: Record<string, unknown> = {}) =>
+                edit(r, 'findings/AUD-SRCB-002.json', (d) => {
+                    d.status = 'candidate';
+                    d.triage = { outcome: 'unreproduced', phase: '24', note: 'fixture: the trigger was modelled and the bug did not appear', ...extra };
+                });
+            const M = 'AUD-SRCB-002 unreproduced: listed for operator review (24-21)';
+            const root = p24Root('78', (r) => unrep(r));
+            const atC = runP24(root, 'C');
+            const atD = runP24(root, 'D');
+            const pendingAtC = atC.lines.some((l) => l.startsWith('PENDING ') && l.includes(M)) && cleanFor(atC, 'AUD-SRCB-002');
+            record('78 phase24 rule 4 fail: an unreproduced entry with no ruling is PENDING at --through-wave C and FAILs at D', pendingAtC && hasFail(atD, M), `C pending=${pendingAtC} | D: ${firstFail(atD, M)}`);
+            const kept = withFiles(gateFiles(), () =>
+                runP24(
+                    dPassRoot('79', (r) => {
+                        unrep(r, { ruling_ref: P24_REVIEW });
+                        putReview(r, { 'AUD-SRCB-002': pRuling('keep-open') });
+                    }),
+                    'D',
+                ),
+            );
+            record('79 phase24 rule 4 pass: the same with a responded review record that rules keep-open passes at D', passes(kept), `${resultLine(kept)} ${firstFail(kept, 'FAIL')}`);
+        }
+        // 80-82. rule 5 (AC-04): a removal needs an operator ruling naming the ID; a re-graded entry is still judged
+        {
+            const removed = p24Pop({
+                ids: ['AUD-SRCB-002'],
+                group: { 'AUD-SRCB-002': 'B' },
+                wave: { 'AUD-SRCB-002': 'A' },
+                severity_at_freeze: { 'AUD-SRCB-002': 'S2' },
+                removals: [{ id: 'AUD-SRC-031', ruling_ref: P24_REVIEW, note: 'fixture: removed by the operator' }],
+            });
+            const ok = runP24(p24Root('80', (r) => putReview(r, { 'AUD-SRC-031': pRuling('remove-from-population') }), removed), '0');
+            record('80 phase24 rule 5 pass: a removals row citing a responded review record that names the ID keeps the frozen set (ids + removals)', passes(ok), firstFail(ok, 'FAIL'));
+            const noRuling = runP24(p24Root('81', () => undefined, { ...removed, removals: [{ id: 'AUD-SRC-031', note: 'fixture: removed with no ruling' }] }), '0');
+            const M = 'AUD-SRC-031 is removed without a recorded operator ruling that names it';
+            record('81 phase24 rule 5 fail: a removals row with no operator ruling fails', hasFail(noRuling, M), firstFail(noRuling, M));
+            const regraded = runP24(p24Root('82', () => undefined, p24Pop({ severity_at_freeze: { 'AUD-SRC-031': 'S1', 'AUD-SRCB-002': 'S2' } })), 'B');
+            record('82 phase24 rule 5: a frozen entry S1 at the freeze and now graded S4 is still judged (fails while open)', hasFail(regraded, 'AUD-SRC-031 is candidate'), firstFail(regraded, 'AUD-SRC-031'));
+        }
+        // 83-84. rule 6 (AC-03): no open S0/S1 anywhere in the register outside fixed, verified or an operator deferral (final stage)
+        {
+            const open = withFiles(dPassFiles(), () =>
+                runP24(
+                    dPassRoot('83', (r) =>
+                        edit(r, 'escalations/ESC-SRC-02.json', (d) => {
+                            d.operator_response = null;
+                            delete d.operator_response_recorded_at;
+                        }),
+                    ),
+                    'D',
+                ),
+            );
+            const M = 'AC-03: S1 AUD-SRC-029 is confirmed';
+            record('83 phase24 rule 6 fail (AC-03): an open S1 outside the population with no operator deferral fails at D', hasFail(open, M), firstFail(open, M));
+            const ok = withFiles(dPassFiles(), () => runP24(dPassRoot('84'), 'D'));
+            record('84 phase24 rule 6 pass (AC-03): the same S1 deferred by its operator to a later phase passes at D', passes(ok) && !ok.lines.some((l) => l.includes('AC-03')), firstFail(ok, 'FAIL'));
+        }
+        // 85-86. rule 7 (AC-05): a fixed entry's test file carries its own closes-finding marker
+        {
+            const ok = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => runP24(p24Root('85', fixSrcb), 'A'));
+            record('85 phase24 rule 7 pass: a fixed entry whose test file carries "closes-finding: <ID>" closes', cleanFor(ok, 'AUD-SRCB-002') && passes(ok), firstFail(ok, 'FAIL'));
+            const noMarker = withFiles({ [P24_TEST]: "it('fixture fixed case', () => {});\n", [P24_PROOF]: toJson({ id: 'AUD-SRCB-002' }) }, () => runP24(p24Root('86', fixSrcb), 'A'));
+            const M = 'does not carry the marker "closes-finding: AUD-SRCB-002"';
+            record('86 phase24 rule 7 fail: a fixed entry whose test file lacks its closes-finding marker does not close (AC-05)', hasFail(noMarker, M), firstFail(noMarker, M));
+        }
+        // 87-88. rule 8 (AC-08): an addition cites a Phase 24 ruling and a decided Phase 24 card that lists it
+        {
+            const added = p24Pop({ additions: [{ id: 'AUD-SRC-030', ruling: 'D-02', card: 'OD-17', wave: 'A', severity: 'S2' }] });
+            const ok = runP24(
+                p24Root(
+                    '87',
+                    (r) => {
+                        rule(r);
+                        edit(r, 'decisions/OD-17.json', (d) => (d.findings = ['AUD-SRC-030']));
+                    },
+                    added,
+                ),
+                '0',
+            );
+            record('87 phase24 rule 8 pass: an addition citing D-02 and card OD-17 (decided in the Phase 24 shape, lists it) is accepted', passes(ok) && ok.lines.some((l) => l.startsWith('PENDING ') && l.includes('AUD-SRC-030')), firstFail(ok, 'FAIL'));
+            const bad = runP24(p24Root('88', (r) => edit(r, 'decisions/OD-17.json', (d) => (d.findings = ['AUD-SRC-030'])), added), '0');
+            const M = 'AUD-SRC-030: card OD-17 is not decided with a Phase 24 ruling_ref';
+            record('88 phase24 rule 8 fail: an addition whose card is not ruled in Phase 24 fails', hasFail(bad, M), firstFail(bad, M));
+        }
+        // 89-90. rule 9 (AC-49): no SUSPECT tag or knownBug names an open population entry at the final stage
+        {
+            const REC = 'test/realpath/recordings/p24-fixture.jsonl';
+            const tagged = withFiles(dPassFiles({ [REC]: '{"header":"fixture SUSPECT(AUD-SRCB-002)"}\n' }), () => runP24(dPassRoot('89'), 'D'));
+            const M = 'names Phase 24 population entry AUD-SRCB-002';
+            record('89 phase24 rule 9 fail (AC-49): a SUSPECT tag naming a population entry fails at D', hasFail(tagged, M), firstFail(tagged, M));
+            const files = {
+                ...gateFiles(),
+                [P24_TEST]: kbFile([kbCall('AUD-SRCB-002', 'fixture-proven')]),
+                [REC]: '{"header":"fixture SUSPECT(AUD-SRC-031)"}\n',
+            };
+            const allowed = withFiles(files, () =>
+                runP24(
+                    dPassRoot('90', (r) => {
+                        edit(r, 'findings/AUD-SRCB-002.json', (d) => {
+                            d.status = 'candidate';
+                            d.triage = { outcome: 'unreproduced', phase: '24', note: 'fixture', test_id: 'AUD-SRCB-002', ruling_ref: P24_REVIEW, proven_claims: ['fixture-proven'], open_claims: ['fixture-open'] };
+                        });
+                        putReview(r, { 'AUD-SRCB-002': pRuling('keep-open') });
+                        edit(r, 'findings/AUD-SRC-031.json', (d) => {
+                            d.status = 'candidate';
+                            delete d.triage;
+                            d.escalation_ref = 'ESC-SRC-04';
+                        });
+                        deferEsc(r, 'ESC-SRC-04', ['AUD-SRC-031'], 'Acknowledge. Decide in phase 29');
+                    }),
+                    'D',
+                ),
+            );
+            record('90 phase24 rule 9 pass (AC-49): an escalated entry may keep its SUSPECT tag and a keep-open entry its proven-claim knownBug at D', passes(allowed), `${resultLine(allowed)} ${firstFail(allowed, 'FAIL')}`);
+        }
+        // 91-96. rules 10-12 over synthetic commit records (no git repository needed)
+        {
+            const sha = 'a'.repeat(40);
+            const commit = (body: string, parentCards: Record<string, boolean>, changedPaths = ['src/a.ts'], pinnedExists: Record<string, boolean> = {}): P24Commit => ({
+                sha,
+                subject: body.split('\n')[0],
+                body,
+                changedPaths,
+                parentCards,
+                pinnedExists,
+            });
+            const facts = (cards: Record<string, string[]>, pinned?: (s: string) => string[]): P24CommitFacts => ({ cardsFor: (id) => cards[id] ?? [], findingExists: () => true, pinnedProofProblems: pinned });
+            const one = { 'AUD-TX-001': ['OD-17'] };
+            const two = { 'AUD-BUY-002': ['OD-27', 'OD-6'] };
+            const fx10 = 'behavior(24-05): bound the lock\n\nFixes AUD-TX-001 under card OD-17, ruling D-02.\n\nFixes: AUD-TX-001';
+            const p10 = judgeCommits([commit(fx10, { 'OD-17': true })], facts(one));
+            const cardless = judgeCommits([commit('behavior(24-06): static network\n\nAUD-TX-028 under D-52.\n\nFixes: AUD-TX-028', {})], facts({}));
+            record('91 phase24 rule 10 pass (AC-45): a fix whose card is ruled in its parent tree passes; a card-less D-52 fix passes', p10.length === 0 && cardless.length === 0, JSON.stringify([...p10, ...cardless]));
+            const undecided = judgeCommits([commit(fx10, { 'OD-17': false })], facts(one));
+            const secondUndecided = judgeCommits([commit('behavior(24-10): intent row\n\nAUD-BUY-002, cards OD-27 and OD-6, D-12.\n\nFixes: AUD-BUY-002', { 'OD-27': true, 'OD-6': false })], facts(two));
+            record(
+                '92 phase24 rule 10 fail (AC-45): a fix whose card is undecided in the parent tree fails; a two-card finding whose second card is undecided fails',
+                undecided.some((p) => p.msg.includes('fixes AUD-TX-001 before card OD-17 is ruled')) && secondUndecided.some((p) => p.msg.includes('before card OD-6 is ruled')) && !secondUndecided.some((p) => p.msg.includes('OD-27 is ruled')),
+                JSON.stringify([...undecided, ...secondUndecided]),
+            );
+            const noCard = judgeCommits([commit('behavior(24-05): x\n\nFixes AUD-TX-001 per D-02.\n\nFixes: AUD-TX-001', { 'OD-17': true })], facts(one));
+            const noD = judgeCommits([commit('behavior(24-05): x\n\nFixes AUD-TX-001 under OD-17.\n\nFixes: AUD-TX-001', { 'OD-17': true })], facts(one));
+            const onlyOdRef = judgeCommits([commit('behavior(24-10): x\n\nAUD-BUY-002 under OD-27, D-12.\n\nFixes: AUD-BUY-002', { 'OD-27': true, 'OD-6': true })], facts(two));
+            record(
+                '93 phase24 rule 11 fail (AC-48): citing the finding but not its card, the card but no D-xx, or only the od_ref card of a two-card finding fails',
+                noCard.some((p) => p.msg.includes('does not cite OD-17')) && noD.some((p) => p.msg.includes('does not cite a D-xx ruling ID')) && onlyOdRef.some((p) => p.msg.includes('does not cite OD-6')),
+                JSON.stringify([...noCard, ...noD, ...onlyOdRef]),
+            );
+            const both = judgeCommits([commit('behavior(24-10): x\n\nAUD-BUY-002 under OD-27 and OD-6, D-12.\n\nFixes: AUD-BUY-002', { 'OD-27': true, 'OD-6': true })], facts(two));
+            const trailerOnly = judgeCommits([commit('behavior(24-05): x\n\nAUD-TX-001.\n\nFixes: AUD-TX-001\nCo-Authored-By: OD-17 D-02', { 'OD-17': true })], facts(one));
+            record(
+                '94 phase24 rule 11 pass (AC-48): a fix citing both cards of a two-card finding and a D-xx passes; card IDs inside trailer lines do not count as prose',
+                both.length === 0 && trailerOnly.some((p) => p.msg.includes('does not cite OD-17')),
+                JSON.stringify([...both, ...trailerOnly]),
+            );
+            const pinnedOk = judgeCommits([commit('behavior(24-06): fail-closed guard\n\nContainment.\n\nPinned-by: test/unit/guard.test.ts', {}, ['src/guard.ts'], { 'test/unit/guard.test.ts': true })], facts({}));
+            const testOnly = judgeCommits([commit('behavior(24-06): re-record\n\nRe-records AUD-TX-001 traces.', {}, ['test/realpath/recordings/x.jsonl'])], facts({}));
+            record('95 phase24 rule 12 pass: a behavior commit changing src/ with Pinned-by: an existing test passes; a test-only behavior commit needs neither trailer', pinnedOk.length === 0 && testOnly.length === 0, JSON.stringify([...pinnedOk, ...testOnly]));
+            const bare = judgeCommits([commit('behavior(24-06): guard\n\nNo trailer.', {}, ['scripts/x.ts'])], facts({}));
+            const missingPin = judgeCommits([commit('behavior(24-06): guard\n\nPinned-by: test/unit/gone.test.ts', {}, ['src/guard.ts'], { 'test/unit/gone.test.ts': false })], facts({}));
+            const noProof = judgeCommits(
+                [commit('behavior(24-06): guard\n\nPinned-by: test/unit/guard.test.ts', {}, ['src/guard.ts'], { 'test/unit/guard.test.ts': true })],
+                facts({}, () => ['no pinned proof record']),
+            );
+            record(
+                '96 phase24 rule 12 fail: a src/scripts change with no Fixes: or Pinned-by: fails; a Pinned-by: naming no file fails; at D a pinned commit with no pinned proof fails',
+                bare.some((p) => p.msg.includes('changes behavior without Fixes: or Pinned-by:')) && missingPin.some((p) => p.msg.includes('names no test file')) && noProof.some((p) => p.msg.includes('no pinned proof record')),
+                JSON.stringify([...bare, ...missingPin, ...noProof]),
+            );
+        }
+        // 97-98. rule 13: a passing GATE-RESULT.json for every earlier wave
+        {
+            const head = 'b'.repeat(40);
+            const missing = judgeGateRecords('B', () => null, () => true);
+            const failing = judgeGateRecords('C', (w) => ({ wave: w, head, verdict: w === 'B' ? 'fail' : 'pass' }), () => true);
+            const foreign = judgeGateRecords('B', (w) => ({ wave: w, head, verdict: 'pass' }), () => false);
+            record(
+                '97 phase24 rule 13 fail: a missing earlier-wave GATE-RESULT.json, a failing one and one whose head is not an ancestor of HEAD fail',
+                missing.some((p) => p.startsWith('wave A:')) && failing.some((p) => p.startsWith('wave B:') && p.includes('not pass')) && foreign.some((p) => p.includes('not an ancestor')),
+                JSON.stringify([...missing, ...failing, ...foreign]),
+            );
+            const ok = judgeGateRecords('B', (w) => ({ wave: w, head, verdict: 'pass' }), () => true);
+            const none = judgeGateRecords('A', () => null, () => true);
+            const atD = judgeGateRecords('D', (w) => ({ wave: w, head, verdict: 'pass' }), () => true);
+            record('98 phase24 rule 13 pass: a passing wave-A record satisfies --through-wave B; --through-wave A needs none; D needs A, B and C', ok.length === 0 && none.length === 0 && atD.length === 0 && judgeGateRecords('D', (w) => (w === 'C' ? null : { wave: w, head, verdict: 'pass' }), () => true).length === 1, JSON.stringify([...ok, ...none, ...atD]));
+        }
+        // 99. the commit rules are wired into the stage (a synthetic failing commit through the hooks' git adapter)
+        {
+            const bad: P24Commit = { sha: 'c'.repeat(40), subject: 'behavior(24-05): x', body: 'behavior(24-05): x\n\nno trailer', changedPaths: ['src/a.ts'], parentCards: {}, pinnedExists: {} };
+            const res = runP24(p24Root('99'), '0', { ...P24_HOOKS, git: { behaviorCommits: () => [bad], isAncestor: () => true } });
+            const M = 'ccccccc changes behavior without Fixes: or Pinned-by:';
+            record('99 phase24 rules 10-12 run inside --stage phase24 through the git adapter seam', hasFail(res, M), firstFail(res, M));
+        }
+        // 100. R1 idempotency: two runs on an unchanged register print byte-identical output
+        {
+            const root = p24Root('100', fixSrcb);
+            const [a, b] = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => [runP24(root, 'C'), runP24(root, 'C')]);
+            record('100 phase24 output is byte-identical across two runs on an unchanged register', a.lines.join('\n') === b.lines.join('\n') && a.code === b.code && a.lines.length > 1, `${a.lines.length}/${b.lines.length} lines`);
         }
 
         // Corrected fixture passes every stage
