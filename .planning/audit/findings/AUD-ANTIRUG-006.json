@@ -77,7 +77,7 @@
     }
   ],
   "sibling_sites_checked": "V2 path read for the same faults: signal 3 there compares each reserve with its own baseline (detector.ts:1618-1631, same units), so no unit mismatch; but either reserve under 50 % also trips on a 4x price move in either direction (constant product), which makes it redundant with signal 1 rather than wrong. V2 signal 2 uses the Burn or Transfer to field (:1521-1532); a lock is an LP Transfer to the locker, which does not reduce totalSupply, so signal 1 does not trip on it anyway. raceTelemetry.ts:206-243 has a V3 quote too but is dead code (AUD-ANTIRUG-014).",
-  "status": "candidate",
+  "status": "confirmed",
   "severity_rationale": "S2. Effect: false-positive emergency exits on V3 (sold at any price with the anti-rug gas bid, upside lost) and a three-signal safety argument that does not hold on V3. Bounded by the position; live mode only. Candidate because sub-claims 2 and 3 rest on Uniswap V3 event semantics and liquidity behaviour that are not in the repo; sub-claim 1 is a code fact.",
   "sub_claims": [
     {
@@ -104,5 +104,11 @@
       "status": "candidate"
     }
   ],
-  "recommendation": "Make signal 3 a real sell-impact check in one unit (the quote for the held amount compared with its value at the pool price), and decide what locked means on V3 (follow NFT transfers to lockers, or drop signal 2 on V3 and document it). Card ANTIRUG-03. Phase 24, with a fork replay of a real V3 rug and of a concentrated-range pool that is not a rug."
+  "recommendation": "Make signal 3 a real sell-impact check in one unit (the quote for the held amount compared with its value at the pool price), and decide what locked means on V3 (follow NFT transfers to lockers, or drop signal 2 on V3 and document it). Card ANTIRUG-03. Phase 24, with a fork replay of a real V3 rug and of a concentrated-range pool that is not a rug.",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real V3 position of a 9-decimal token: signal 3 is quotedOut/probe in raw units (a price), reading 90 pct for a sub-1 pct impact after a price crash and -33000 pct for a 67 pct rug impact; the signal-2 owner-field claim has no reachable RED under D-42 (V3 lock suppression dropped; owner is always the NPM, never allowlisted)",
+    "test_id": "AUD-ANTIRUG-006"
+  }
 }
