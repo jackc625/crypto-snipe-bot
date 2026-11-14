@@ -16,6 +16,14 @@
         "AUD-DB-026"
       ],
       "search": "24-01 read of the preflight import chain (scripts/preflight.ts -> src/preflight.ts:49 -> src/utils/db.ts:30-42 -> migrateSchema in src/utils/dbSchema.ts) and of every importer of src/utils/db in src and scripts (git grep -l \"utils/db'\" -- src scripts) at 5336d3e, with the Phase 23 UAT test 1 live -wal measurement recorded in 24-CONTEXT.md D-54 and 24-RESEARCH.md C3"
+    },
+    {
+      "class": "C15",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-030"
+      ],
+      "search": "Phase 24 orchestrator-assigned fix (between 24-01 and 24-02): read of createState and readLedger in test/rails/core.cjs at 337aa0b (the ledger file named by pid alone) and git grep for ledgerFile, ledgerPath, readLedger, rail-ledger, ledgerDir and .jsonl over test, scripts, src, .github, the vitest configs and .planning/audit/tools (every name builder, parser and run-folder reader), with the orchestrator gate's run folder run-20261114T163224-11952-a213e3 (10284.jsonl holding two processes with pid 10284)"
     }
   ]
 }

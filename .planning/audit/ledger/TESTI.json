@@ -2135,7 +2135,8 @@
     "path": "test/rails/core.cjs",
     "audited_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
     "findings": [
-      "AUD-TESTQ-004"
+      "AUD-TESTQ-004",
+      "AUD-TESTI-030"
     ],
     "re_audit": [
       {
@@ -2145,6 +2146,12 @@
           "AUD-TESTQ-004"
         ],
         "note": "Reviewed in full against the 20 classes and rail correctness. Fail closed: a failed install is sticky and thrown. Pipe test mirrors Node (!!options.path) so an http agent's path: null is not a pipe. DNS results are re-checked after lookup, so a hostname cannot resolve past the deny. Env scrub deletes every app key before the sentinels load; the fork shell keys are captured once and only in fork-first mode; values are not put on the global state object. The data block and DB tripwire use canonical forms including win32 short names, stream names and trailing dots; ATTACH and VACUUM INTO are checked, a non-literal target is refused. Recorded residuals are honest: a native addon, worker_threads, a module that captured fs before install, and a pre-existing link whose spelled path holds neither 'data' nor '.env'. One gap registered: process.loadEnvFile (AUD-TESTQ-004). Vitest main process is not railed by design; AUD-REAUDIT-001 is the one place that bit."
+      },
+      {
+        "from_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
+        "to_sha": "55483aa3faef30c18da27e1828e5e03511b389a5",
+        "findings": "none",
+        "note": "Reviewed by the Phase 24 orchestrator-assigned fix (git diff 6a254a1 55483aa -- test/rails/core.cjs). This diff is the fix of AUD-TESTI-030 (present since 6a254a1, so the row now lists it) and adds no finding: crypto randomBytes imported; LEDGER_NONCE_RE and ledgerFileName(pid, nonce) added; createState takes an 8-byte hex nonce once and names the file <pid>-<nonce>.jsonl, and the nonce lives on the rails state, which installRails creates only at the first install (a non-configurable global), so a re-install keeps the file; readLedger refuses any pid other than process.pid with a TypeError, returns [] with no rails state, reads st.ledgerFile for the captured run id and <runId>/<pid>-<own nonce>.jsonl for another valid run id; header comment updated. Every fs, DB, net, DNS and UDP wrapper, the env scrub, the fork shell keys, RUN_ID_RE validation, fail-closed install and the key-only ledger entries are unchanged; ledgerAppend is unchanged apart from writing to the new file name. AUD-TESTQ-004 (process.loadEnvFile) is untouched and still open."
       }
     ]
   },
@@ -2158,6 +2165,12 @@
         "to_sha": "31b7854d0c1c049166bfc9e43457be115f50d94c",
         "findings": "none",
         "note": "Reviewed in full. Writes only under the temp ledger folder, never reads the real env file, and decides no enforcement. Its second-opinion loopback check is independent of core.cjs. triggeringTestFiles is informational (stack frames are capped at 8)."
+      },
+      {
+        "from_sha": "31b7854d0c1c049166bfc9e43457be115f50d94c",
+        "to_sha": "55483aa3faef30c18da27e1828e5e03511b389a5",
+        "findings": "none",
+        "note": "Reviewed by the Phase 24 orchestrator-assigned fix (git diff 31b7854 55483aa -- test/rails/ledgerRun.ts): one header comment line replaced by two; it now says the summary is rebuilt from every *.jsonl in the run folder and that core.cjs names each file <pid>-<nonce>.jsonl (AUD-TESTI-030). No code changed: readEntries already lists every *.jsonl."
       }
     ]
   },
@@ -2262,6 +2275,12 @@
         "to_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
         "findings": "none",
         "note": "Reviewed. Plain Node proof of every rail against a fake root; run by hand, not by Vitest. Its only unrailed child hashes and deletes the temp fake root with a minimal env; the code passed to it is a literal in this file and the argument is the fixture or the fake root."
+      },
+      {
+        "from_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
+        "to_sha": "55483aa3faef30c18da27e1828e5e03511b389a5",
+        "findings": "none",
+        "note": "Reviewed by the Phase 24 orchestrator-assigned fix (git diff 6a254a1 55483aa -- test/rails/selfcheck.cjs): check 9's ledger path pin now requires the run folder <tmp>/crypto-snipe-bot-rail-ledger/<runId> and a file name ^<pid>-[0-9a-f]{16}\\.jsonl$ instead of <pid>.jsonl (AUD-TESTI-030), with one comment line; no other check, assertion or child changed. Run on Node 22.16.0 (VITEST and CSB_RAIL_RUN_ID unset, planted TELEGRAM_BOT_TOKEN): 12 of 12 PASS."
       }
     ]
   },
