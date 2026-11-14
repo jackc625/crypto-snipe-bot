@@ -15,7 +15,8 @@
 //     builds each worker env from the main process env: cli-api.BUXBO6jS.js ~3635);
 //   - writes <runId>/projects/<project>.json {project, startedAt, mainPid};
 //   - returns a teardown closure (Vitest calls teardown without arguments, cli-api ~10733)
-//     that adds finishedAt and rewrites <runId>/summary.json from every <pid>.jsonl.
+//     that adds finishedAt and rewrites <runId>/summary.json from every *.jsonl in the run
+//     folder (core.cjs names each process's file <pid>-<nonce>.jsonl, AUD-TESTI-030).
 //
 // summary.json: runId, projects, workersByProject (pids of worker-start entries grouped by
 // project label), countsByKind, nonLoopbackAllowed (net-allow entries whose host is not

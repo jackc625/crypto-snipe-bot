@@ -409,8 +409,10 @@ async function main() {
             if (wrongRun) problems.push(wrongRun + ' entries with another runId');
             if (wrongPid) problems.push(wrongPid + ' entries with another pid');
             if (s.runId !== 'no-run') problems.push('runId ' + s.runId + ' (expected no-run with CSB_RAIL_RUN_ID unset)');
-            const expectFile = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger', s.runId, process.pid + '.jsonl');
-            if (s.ledgerPath !== expectFile) problems.push('ledger path ' + s.ledgerPath);
+            // <run>/<pid>-<16 hex nonce>.jsonl: one file per process even when a pid is reused (AUD-TESTI-030).
+            const expectDir = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger', s.runId);
+            const expectName = new RegExp('^' + process.pid + '-[0-9a-f]{16}\\.jsonl$');
+            if (path.dirname(s.ledgerPath) !== expectDir || !expectName.test(path.basename(s.ledgerPath))) problems.push('ledger path ' + s.ledgerPath);
             const leaked = entries.filter((x) => JSON.stringify(x).includes('planted-not-sentinel') || JSON.stringify(x).includes(MARKER)).length;
             if (leaked) problems.push(leaked + ' entries carry an env value');
             record(9, `ledger ${path.basename(s.ledgerPath)} holds worker-start, env-read-blocked, db-tripwire, net-deny, dns-deny, net-allow, all with runId ${s.runId}; no env values`, problems.length === 0, problems.join('; '));
