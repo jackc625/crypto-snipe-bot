@@ -41,6 +41,10 @@
 //     and revert entry). A target and selector with no registered read succeed.
 //     enforceReverts(false) restores the old "every mined transaction succeeds" node; no test in
 //     the suite uses it.
+//   - reorg({ fromBlock, drop }) (plan 24-03 Task 2, additive): a chain reorganization at the RPC
+//     surface. Every block at or above fromBlock gets a new hash (parents chain on), the dropped
+//     transactions lose their receipts and logs, go back to `accepted` and stop counting in
+//     `latest`; nothing changes for a node that never calls it (harnessReorg.test.ts).
 
 import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
@@ -600,8 +604,11 @@ export type TxStatus = 'accepted' | 'queued' | 'replaced' | 'dropped' | 'mined';
 
 export interface HistoryEvent {
     seq: number;
-    /** `queued` and `promoted` belong to the public pool's future-nonce queue. */
-    event: 'accepted' | 'queued' | 'promoted' | 'replaced' | 'dropped' | 'mined';
+    /**
+     * `queued` and `promoted` belong to the public pool's future-nonce queue; `reorged` is a mined
+     * transaction a reorg took out of its block (FakeNode.reorg; `block` is the block it left).
+     */
+    event: 'accepted' | 'queued' | 'promoted' | 'replaced' | 'dropped' | 'mined' | 'reorged';
     hash: string;
     from: string;
     nonce: number;
@@ -774,6 +781,11 @@ function blockHashOf(number: number, parentHash: string, txs: string[]): string 
     return keccak256(concat([toUtf8Bytes(`realpath-block:${number}`), parentHash, ...txs]));
 }
 
+/** The hash of a block a reorg replaced (FakeNode.reorg); `reorg` counts the node's reorgs. */
+function reorgedBlockHashOf(number: number, parentHash: string, txs: string[], reorg: number): string {
+    return keccak256(concat([toUtf8Bytes(`realpath-block:${number}:reorg:${reorg}`), parentHash, ...txs]));
+}
+
 function asBigInt(v: unknown, fallback = 0n): bigint {
     if (v === undefined || v === null || v === '') return fallback;
     return BigInt(v as string);
@@ -832,6 +844,10 @@ export class FakeNode {
     readonly #subscriptionWaiters: Array<{ n: number; resolve: () => void }> = [];
     /** autoMine: confirmations per accepted public transaction, or null when off (default). */
     #autoMineConfirmations: number | null = null;
+    /** Transactions a reorg took out of their block: mined again only when named (FakeNode.reorg). */
+    readonly #reorgedOut = new Set<string>();
+    /** How many reorgs this node has had (each one's block hashes differ). */
+    #reorgSeq = 0;
 
     constructor(opts: FakeNodeOptions) {
         this.chainId = opts.chainId;
@@ -1169,7 +1185,8 @@ export class FakeNode {
     #notIncludable(t: KnownTx, number: number, baseFeePerGas: bigint, expectedNonce: number, spent: bigint, gasUsed: bigint): string | undefined {
         if (t.status !== 'accepted') return `it is ${t.status}`;
         if (t.tx.chainId !== BigInt(this.chainId)) return `it is signed for chain ${t.tx.chainId}, this node is chain ${this.chainId}`;
-        if (t.route === 'bundle') {
+        // A transaction a reorg took out of its block is mined again wherever the test names it.
+        if (t.route === 'bundle' && !this.#reorgedOut.has(t.hash)) {
             const sub = this.submitted.find((s) => s.hash === t.hash);
             if (sub && !sub.targetBlocks.includes(number)) return `the bundle targets blocks ${sub.targetBlocks.join(', ')}, not ${number}`;
         }
@@ -1229,7 +1246,7 @@ export class FakeNode {
             }
         } else {
             const pool = [...this.#txs.values()]
-                .filter((t) => (t.route === 'public' || t.route === 'foreign') && t.status === 'accepted' && !exclude.has(t.hash) && !this.#neverMine.has(t.hash))
+                .filter((t) => (t.route === 'public' || t.route === 'foreign') && t.status === 'accepted' && !exclude.has(t.hash) && !this.#neverMine.has(t.hash) && !this.#reorgedOut.has(t.hash))
                 .sort((a, b) => a.seq - b.seq);
             for (let progress = true; progress; ) {
                 progress = false;
@@ -1258,6 +1275,7 @@ export class FakeNode {
             // so a read that looks at what this block already mined sees it.
             const ok = this.#enforceReverts ? this.#executes(t.tx) : true;
             if (!ok) reverted.add(t.hash);
+            this.#reorgedOut.delete(t.hash);
             this.#setStatus(t, 'mined');
             t.block = number;
             t.index = index;
@@ -1321,6 +1339,105 @@ export class FakeNode {
         }
         this.#deliverLogs(stored);
         return number;
+    }
+
+    /**
+     * A chain reorganization, modelled at the RPC surface, which is all a client ever sees of one
+     * (plan 24-03 Task 2; review L84@0b6e6a0). Blocks fromBlock..head are replaced by blocks of the
+     * same numbers without the `drop` transactions:
+     *   - each such block gets a new hash, and the parent hashes chain on from block fromBlock - 1
+     *     (unchanged); eth_getBlockByHash of an old hash answers null;
+     *   - each dropped transaction loses its receipt (eth_getTransactionReceipt answers null) and
+     *     its logs (eth_getLogs and every receipt stop returning them), goes back to `accepted` on
+     *     its own route (a public one counts in `pending` again), stops counting in `latest`, and
+     *     its sender gets back the gas and value the block had charged;
+     *   - every transaction not dropped keeps its receipt in the same block number, now with the
+     *     new block hash and its new index; its logs carry the new hash and positions.
+     * Contract reads (setRead) stay whatever the scenario table says, so a test re-programs them
+     * for the reorged state (for example a token balance). A dropped transaction is not mined
+     * again unless the test names it in mine({ include }) (a bundle's target blocks no longer
+     * bind it). No subscription is told (no `removed: true` log, no newHeads for the replacement
+     * blocks). Refused, naming the problem: a fromBlock at or below the node's first block or
+     * above the head, a hash this node never accepted or did not mine at or above fromBlock, a hash
+     * named twice, and a drop that would leave a later nonce of the same sender mined.
+     * Returns { fromBlock, head, dropped }.
+     */
+    reorg(opts: { fromBlock: number; drop: string[] }): { fromBlock: number; head: number; dropped: string[] } {
+        const fromBlock = opts?.fromBlock;
+        const drop = opts?.drop;
+        const first = Math.min(...this.#blocks.keys());
+        const head = this.#head.number;
+        if (!Number.isInteger(fromBlock) || fromBlock <= first || fromBlock > head) {
+            throw new Error(`reorg: fromBlock must be an integer above the node's first block ${first} and at most the head ${head}, got ${String(fromBlock)}`);
+        }
+        if (!Array.isArray(drop)) throw new Error('reorg: drop must be an array of transaction hashes');
+        const dropped: string[] = [];
+        for (const h of drop) {
+            if (typeof h !== 'string') throw new Error(`reorg: drop holds ${String(h)}, not a transaction hash`);
+            if (dropped.includes(h)) throw new Error(`reorg: drop names ${h} twice`);
+            const t = this.#txs.get(h);
+            if (!t) throw new Error(`reorg: ${h} was never accepted by this node`);
+            if (t.status !== 'mined' || t.block === null) throw new Error(`reorg: ${h} is not mined (it is ${t.status})`);
+            if (t.block < fromBlock) throw new Error(`reorg: ${h} is mined in block ${t.block}, below fromBlock ${fromBlock}`);
+            dropped.push(h);
+        }
+        const dropSet = new Set(dropped);
+        // A chain no node can have: a mined nonce above a dropped one of the same sender.
+        for (const h of dropped) {
+            const t = this.#txs.get(h)!;
+            for (const other of this.#txs.values()) {
+                if (other.status !== 'mined' || dropSet.has(other.hash) || lc(other.from) !== lc(t.from) || other.tx.nonce <= t.tx.nonce) continue;
+                throw new Error(`reorg: dropping ${h} (nonce ${t.tx.nonce} of ${t.from}) leaves ${other.hash} at nonce ${other.tx.nonce} of the same sender mined; drop it too`);
+            }
+        }
+
+        this.#reorgSeq += 1;
+        const senders = new Set<string>();
+        // 1. The dropped transactions leave their blocks.
+        for (const h of dropped) {
+            const t = this.#txs.get(h)!;
+            const r = this.#receipts.get(h)!;
+            const key = lc(t.from);
+            senders.add(key);
+            this.#balances.set(key, (this.#balances.get(key) ?? 0n) + r.gasUsed * r.effectiveGasPrice + (r.status === 1 ? t.tx.value : 0n));
+            this.#receipts.delete(h);
+            const left = t.block!;
+            this.#setStatus(t, 'accepted');
+            t.block = null;
+            t.index = null;
+            for (const sub of this.submitted) if (sub.hash === h) sub.block = null;
+            this.#reorgedOut.add(h);
+            this.history.push({ seq: nextSeq(), event: 'reorged', hash: h, from: t.from, nonce: t.tx.nonce, route: t.route, block: left });
+        }
+        // 2. The replacement blocks: new hashes, chained parents, the kept transactions and logs.
+        let parentHash = this.#blocks.get(fromBlock - 1)!.hash;
+        for (let n = fromBlock; n <= head; n++) {
+            const old = this.#blocks.get(n)!;
+            const transactions = old.transactions.filter((h) => !dropSet.has(h));
+            const hash = reorgedBlockHashOf(n, parentHash, transactions, this.#reorgSeq);
+            let gasUsed = 0n;
+            transactions.forEach((h, index) => {
+                const r = this.#receipts.get(h)!;
+                r.index = index;
+                gasUsed += r.gasUsed;
+                this.#txs.get(h)!.index = index;
+            });
+            let logIndex = 0;
+            for (let i = 0; i < this.logs.length; i++) {
+                const l = this.logs[i];
+                if (l.blockHash !== old.hash) continue;
+                if (dropSet.has(l.transactionHash)) continue;
+                // A new object: a log a test already holds keeps describing the old block.
+                this.logs[i] = { ...l, blockHash: hash, transactionIndex: toQuantity(transactions.indexOf(l.transactionHash)), logIndex: toQuantity(logIndex) };
+                logIndex += 1;
+            }
+            this.#blocks.set(n, { ...old, hash, parentHash, transactions, gasUsed });
+            parentHash = hash;
+        }
+        for (let i = this.logs.length - 1; i >= 0; i--) if (dropSet.has(this.logs[i].transactionHash)) this.logs.splice(i, 1);
+        this.#head = this.#blocks.get(head)!;
+        for (const s of senders) this.#promote(s);
+        return { fromBlock, head, dropped };
     }
 
     /** Store logs in block `b` with the real positional fields; returns them as stored. */
