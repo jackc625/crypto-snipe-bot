@@ -116,6 +116,21 @@ export const PHASE24_DECIDED_KEYS = ['date', 'ruling', 'ruling_ids', 'ruling_sha
 /** The finding phase keys (`found_phase`, `owner_phase`): a phase number as a string, for example "24" or "24.1". */
 export const PHASE_NUMBER_RE = /^\d+(?:\.\d+)?$/;
 
+// Phase 24 register check (plan 24-02; PROTOCOL.md "Phase 24 closure check").
+// The frozen population is judged against these fixed constants, never the
+// population file's own count: deleting an ID and decrementing `count` changes
+// neither, so it fails (AC-04). Computed once, in the commit that wrote
+// inputs/phase24-population.json, over its 107 `ids` sorted in code-point order
+// and joined with "\n".
+/** The number of frozen Phase 24 population entries (24-SPEC "Frozen population", AC-01). */
+export const PHASE24_FROZEN_COUNT = 107;
+/** sha256 of the 107 frozen IDs, sorted and joined with "\n". */
+export const PHASE24_FROZEN_IDS_SHA256 = '8b5f8db23f5c2518223bd1b756e29507287602488e65a3ba66194cec5b8bf866';
+/** The SPEC population groups (A′ is written A'). */
+export const PHASE24_GROUPS = ['A', "A'", 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+/** The waves of `--through-wave`, in order: 0 = none closed; A, B, C = the three fix waves; D = the final judgment (24-FIX-PROTOCOL.md section 12). */
+export const PHASE24_WAVES = ['0', 'A', 'B', 'C', 'D'];
+
 /** Refusal from extractRulingParagraphs; the message names the ruling ID. */
 export class RulingExtractError extends Error {}
 

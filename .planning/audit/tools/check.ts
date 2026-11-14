@@ -103,6 +103,11 @@ import {
     repoRelProblem,
     sha256Hex,
     isPhase24Decided,
+    isAncestor,
+    PHASE24_FROZEN_COUNT,
+    PHASE24_FROZEN_IDS_SHA256,
+    PHASE24_GROUPS,
+    PHASE24_WAVES,
     AREAS,
     CLASS_IDS,
     RC_IDS,
@@ -129,8 +134,8 @@ import { run as runSetTriage } from './set-triage';
 import { run as runSetRuling } from './set-ruling';
 
 type Level = 'FAIL' | 'PENDING' | 'WARN';
-type Stage = 'partial' | 'triage' | 'consolidation' | 'final';
-const STAGES: Stage[] = ['partial', 'triage', 'consolidation', 'final'];
+type Stage = 'partial' | 'triage' | 'consolidation' | 'final' | 'phase24';
+const STAGES: Stage[] = ['partial', 'triage', 'consolidation', 'final', 'phase24'];
 
 class Report {
     private items = new Set<string>();
@@ -143,6 +148,19 @@ class Report {
     }
     count(level: Level): number {
         return this.counts[level];
+    }
+    /** Every PENDING line becomes a FAIL line (the Phase 24 final judgment: nothing may stay pending). */
+    promotePending(): void {
+        for (const l of [...this.items]) {
+            if (!l.startsWith('PENDING ')) continue;
+            this.items.delete(l);
+            this.counts.PENDING--;
+            const f = 'FAIL ' + l.slice('PENDING '.length);
+            if (!this.items.has(f)) {
+                this.items.add(f);
+                this.counts.FAIL++;
+            }
+        }
     }
     lines(): string[] {
         const all = [...this.items];
@@ -182,6 +200,10 @@ interface Reg {
     headSha: string;
     /** The Phase 24 card-to-ruling map (inputs/phase24-ruling-map.json), or null when absent or invalid. */
     rulingMap: Map<string, string[]> | null;
+    /** --stage phase24 --through-wave (default D, the final judgment). */
+    through: Wave;
+    /** Self-test seams (function parameter only). */
+    hooks: CheckHooks;
     r: Report;
 }
 
@@ -194,9 +216,9 @@ function pend(R: Reg): Level {
     return R.strict ? 'FAIL' : 'PENDING';
 }
 
-/** Level for Phase 23 triage work that may legitimately not be finished yet: FAIL only at stage triage. */
+/** Level for Phase 23 triage work that may legitimately not be finished yet: FAIL at stage triage and at the Phase 24 stage (which includes it). */
 function tri(R: Reg): Level {
-    return R.stage === 'triage' ? 'FAIL' : 'PENDING';
+    return R.stage === 'triage' || R.stage === 'phase24' ? 'FAIL' : 'PENDING';
 }
 
 function findingSlice(id: string): string | undefined {
@@ -222,7 +244,7 @@ function requiresEscalation(d: any): string | null {
 // Loading
 // ---------------------------------------------------------------------------
 
-function loadRegister(root: string, repo: string, stage: Stage, sel: Set<string> | null): Reg {
+function loadRegister(root: string, repo: string, stage: Stage, sel: Set<string> | null, through: Wave = 'D', hooks: CheckHooks = {}): Reg {
     const cfg = loadConfig(root);
     const r = new Report();
     const allSweep = listJson(root, 'sweep');
@@ -253,6 +275,8 @@ function loadRegister(root: string, repo: string, stage: Stage, sel: Set<string>
         baseSha: cfg.baseSha,
         headSha: '',
         rulingMap: null,
+        through,
+        hooks,
         r,
     };
     for (const f of R.findings) if (isObj(f.data) && typeof f.data.id === 'string' && !R.fById.has(f.data.id)) R.fById.set(f.data.id, f.data);
@@ -412,7 +436,7 @@ function checkTriageField(R: Reg, file: string, d: any): void {
     }
     for (const k of Object.keys(t)) if (!TRIAGE_KEYS.includes(k)) add(`triage.${k}`, `unknown triage key ${k} (allowed: ${TRIAGE_KEYS.join(', ')})`);
     if (!TRIAGE_OUTCOMES.includes(t.outcome)) add('triage.outcome', `must be one of ${TRIAGE_OUTCOMES.join(', ')}`);
-    if (t.phase !== '23') add('triage.phase', 'must be the string "23"');
+    if (t.phase !== '23' && t.phase !== '24') add('triage.phase', 'must be the string "23" or "24" (the phase that recorded the outcome)');
     if (!isStr(t.note)) add('triage.note', 'must be a non-empty one-line note');
     const allowed = OUTCOME_STATUS[String(t.outcome)];
     if (allowed && !allowed.includes(d.status))
@@ -799,10 +823,17 @@ function checkTriage(R: Reg): void {
         } else if (t.outcome === 'fixed') {
             const marker = new RegExp(`(^|[^A-Za-z0-9-])closes-finding: ${escapeRe(id)}(?![A-Za-z0-9-])`, 'm');
             if (![...scan.texts.values()].some((txt) => marker.test(txt))) add('FAIL', `${id}: outcome fixed needs a marker line "closes-finding: ${id}" next to the rail test in a file under test/ (D-21)`);
-            if (!isStr(t.proof)) add('FAIL', `${id}: outcome fixed needs proof naming the rail test and its RED proof (AC-13)`, 'triage.proof');
-            if (!isStr(t.rail_test)) add('FAIL', `${id}: outcome fixed needs rail_test, the rail test's exact full title path (AC-13)`, 'triage.rail_test');
-            else if (evidence && !evidence.passed.has(t.rail_test))
-                add(tri(R), `${id}: rail_test "${t.rail_test}" is not in passed_tests of inputs/triage-evidence.json (the rail test must be shown to have run and passed)`, 'triage.rail_test');
+            if (t.phase === '24') {
+                // Phase 24 (plan 24-02): the proof is the R2 proof record; its contents are judged by
+                // --stage phase24 per wave (PENDING before the entry's wave), never by --stage triage.
+                if (!isStr(t.proof) || !t.proof.startsWith(PHASE24_PROOFS_DIR))
+                    add('FAIL', `${id}: a phase-24 fixed record needs proof, the path of its R2 proof record under ${PHASE24_PROOFS_DIR}`, 'triage.proof');
+            } else {
+                if (!isStr(t.proof)) add('FAIL', `${id}: outcome fixed needs proof naming the rail test and its RED proof (AC-13)`, 'triage.proof');
+                if (!isStr(t.rail_test)) add('FAIL', `${id}: outcome fixed needs rail_test, the rail test's exact full title path (AC-13)`, 'triage.rail_test');
+                else if (evidence && !evidence.passed.has(t.rail_test))
+                    add(tri(R), `${id}: rail_test "${t.rail_test}" is not in passed_tests of inputs/triage-evidence.json (the rail test must be shown to have run and passed)`, 'triage.rail_test');
+            }
         } else if (t.outcome === 'unreproduced') {
             if (!isStr(t.ruling_ref)) add(tri(R), `${id}: an unreproduced entry needs ruling_ref to an operator review record that rules keep-open on ${id} (AC-08)`, 'triage.ruling_ref');
             else if (!rec) add(tri(R), `${id}: ruling_ref ${t.ruling_ref} names no operator review record (reviews/${t.ruling_ref}.json)`, 'triage.ruling_ref');
@@ -828,6 +859,186 @@ function checkTriage(R: Reg): void {
             else if (!FORK_OWNER_PHASES.includes(String(e.owner_phase)))
                 add(tri(R), `${id}: fork_ref ${t.fork_ref} is owned by phase ${e.owner_phase}, not Phase 24 or 25 (AC-16; Phase 24 runs the first real fork suite, 24-SPEC R8)`, 'triage.fork_ref');
         } else if ('fork_ref' in t || 'fork_question' in t) add('FAIL', `${id}: fork_ref or fork_question without needs_fork true`, 'triage.needs_fork');
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Phase 24 register check (plan 24-02; 24-SPEC R1, AC-01..AC-08, AC-17,
+// AC-18, AC-45, AC-48, AC-49, AC-72; PROTOCOL.md "Phase 24 closure check")
+// ---------------------------------------------------------------------------
+
+/** The frozen Phase 24 population (plan 24-02 Task 1), beside POPULATION_REL. */
+export const PHASE24_POPULATION_REL = 'inputs/phase24-population.json';
+/** Where a Phase 24 R2 proof record lives (24-FIX-PROTOCOL.md section 3 step 5). */
+export const PHASE24_PROOFS_DIR = '.planning/phases/24-capital-safety-fixes/proofs/';
+type Wave = '0' | 'A' | 'B' | 'C' | 'D';
+const waveIdx = (w: string): number => PHASE24_WAVES.indexOf(w);
+
+/**
+ * Test seams for the self-test, passed by function parameter only: no CLI
+ * flag, env var or file can reach them, so the real run is always judged
+ * against lib.ts's fixed constants and the real git history.
+ */
+export interface CheckHooks {
+    frozenCount?: number;
+    frozenIdsSha256?: string;
+}
+
+interface P24Entry {
+    id: string;
+    wave: Wave;
+    /** The SPEC group, or "addition" for an additions row (AC-08). */
+    group: string;
+    sevAtFreeze: string;
+    addition: boolean;
+}
+
+interface P24Pop {
+    frozenAtSha: string | null;
+    entries: P24Entry[];
+    byId: Map<string, P24Entry>;
+    additions: any[];
+    removals: any[];
+}
+
+/**
+ * Loads inputs/phase24-population.json: the sorted/unique/count checks of
+ * triagePopulation(), plus a group and a wave for every ID and addition, every
+ * ID resolving to a finding file (AC-04), and the frozen set judged against
+ * PHASE24_FROZEN_COUNT / PHASE24_FROZEN_IDS_SHA256 over ids ∪ removals, never
+ * against the file's own count.
+ */
+function phase24Population(R: Reg): P24Pop | null {
+    const rel = PHASE24_POPULATION_REL;
+    const add = (field: string, msg: string) => R.r.add('FAIL', rel, field, msg);
+    const f = readJson(path.join(R.root, ...rel.split('/')), rel);
+    if (f.error) {
+        add('(file)', `the frozen Phase 24 population is ${fileProblem(f)}; it is written once by plan 24-02 (AC-01)`);
+        return null;
+    }
+    const d = f.data;
+    if (!isObj(d)) {
+        add('(file)', 'must be {frozen_at_sha, count, ids, group, wave, severity_at_freeze, additions, removals}');
+        return null;
+    }
+    const frozenCount = R.hooks.frozenCount ?? PHASE24_FROZEN_COUNT;
+    const frozenSha = R.hooks.frozenIdsSha256 ?? PHASE24_FROZEN_IDS_SHA256;
+    let frozenAtSha: string | null = null;
+    if (!ID_RE.sha.test(String(d.frozen_at_sha))) add('frozen_at_sha', 'must be a full 40-hex commit SHA');
+    else if (!isAncestor(R.repo, d.frozen_at_sha, 'HEAD')) add('frozen_at_sha', `${d.frozen_at_sha} is not a commit that HEAD descends from (it anchors Phase 24 commit discovery)`);
+    else frozenAtSha = d.frozen_at_sha;
+    const ids: string[] = [];
+    if (!isStrArray(d.ids) || d.ids.some((x) => !ID_RE.finding.test(x))) add('ids', 'must be an array of finding IDs');
+    else {
+        const sorted = [...d.ids].sort(cmp);
+        if (sorted.join('\n') !== d.ids.join('\n') || new Set(sorted).size !== sorted.length) add('ids', 'must be sorted and unique');
+        ids.push(...new Set(d.ids as string[]));
+    }
+    if (d.count !== frozenCount) add('count', `must be ${frozenCount}, the frozen population size (AC-01); it is ${JSON.stringify(d.count)}`);
+    if (ids.length && d.count !== ids.length) add('count', `must equal the number of ids (${ids.length})`);
+    const removals: any[] = Array.isArray(d.removals) ? d.removals : [];
+    if (!Array.isArray(d.removals)) add('removals', 'must be an array of {id, ruling_ref, note} (empty when nothing was removed)');
+    removals.forEach((x, i) => {
+        if (!isObj(x) || !ID_RE.finding.test(String(x.id))) add(`removals[${i}]`, 'must be {id: <finding ID>, ruling_ref: <operator review record>, note}');
+        else if (ids.includes(x.id)) add(`removals[${i}]`, `${x.id} is removed and still listed in ids`);
+    });
+    // The frozen set: ids ∪ removals must be exactly the frozen 107 (fixed constants, AC-04).
+    const union = [...new Set([...ids, ...removals.filter((x) => isObj(x) && ID_RE.finding.test(String(x.id))).map((x) => String(x.id))])].sort(cmp);
+    if (union.length !== frozenCount || sha256Hex(union.join('\n')) !== frozenSha) {
+        const known = new Set<string>([...(isObj(d.group) ? Object.keys(d.group) : []), ...(isObj(d.wave) ? Object.keys(d.wave) : []), ...(isObj(d.severity_at_freeze) ? Object.keys(d.severity_at_freeze) : [])]);
+        const missing = [...known].filter((x) => !union.includes(x)).sort(cmp);
+        const extra = union.filter((x) => !known.has(x));
+        const named = [missing.length ? `missing ${missing.join(', ')}` : '', extra.length ? `extra ${extra.join(', ')}` : ''].filter(Boolean).join('; ');
+        add('ids', `frozen population changed: ${named || 'the IDs differ from the frozen set'} (ids ∪ removals has ${union.length} IDs, sha256 ${sha256Hex(union.join('\n')).slice(0, 12)}; the frozen set has ${frozenCount}, sha256 ${frozenSha.slice(0, 12)}); an entry leaves only through a removals row citing an operator ruling (AC-04)`);
+    }
+    const group = isObj(d.group) ? d.group : {};
+    const wave = isObj(d.wave) ? d.wave : {};
+    const sev = isObj(d.severity_at_freeze) ? d.severity_at_freeze : {};
+    if (!isObj(d.group)) add('group', `must map every ID to one of ${PHASE24_GROUPS.join(', ')}`);
+    if (!isObj(d.wave)) add('wave', 'must map every ID to A, B, C or D');
+    if (!isObj(d.severity_at_freeze)) add('severity_at_freeze', 'must map every ID to S0..S4');
+    const entries: P24Entry[] = [];
+    for (const id of ids) {
+        const g = group[id];
+        const w = wave[id];
+        const s = sev[id];
+        if (!PHASE24_GROUPS.includes(String(g))) add('group', `${id} needs a group, one of ${PHASE24_GROUPS.join(', ')}`);
+        if (!['A', 'B', 'C', 'D'].includes(String(w))) add('wave', `${id} needs a wave, one of A, B, C, D`);
+        if (!SEVERITIES.includes(String(s))) add('severity_at_freeze', `${id} needs its severity at the freeze (S0..S4)`);
+        entries.push({ id, wave: (['A', 'B', 'C', 'D'].includes(String(w)) ? w : 'D') as Wave, group: String(g), sevAtFreeze: String(s), addition: false });
+    }
+    for (const k of [...new Set([...Object.keys(group), ...Object.keys(wave), ...Object.keys(sev)])].sort(cmp))
+        if (!ids.includes(k)) add('ids', `${k} has a group, wave or severity but is not in ids`);
+    const additions: any[] = Array.isArray(d.additions) ? d.additions : [];
+    if (!Array.isArray(d.additions)) add('additions', 'must be an array of {id, ruling, card, wave, severity}');
+    const seenAdd = new Set<string>();
+    additions.forEach((x, i) => {
+        const at = `additions[${i}]`;
+        if (!isObj(x) || !ID_RE.finding.test(String(x.id))) {
+            add(at, 'must be {id: <finding ID>, ruling: D-NN, card: OD-n, wave: A|B|C|D, severity: S0..S4}');
+            return;
+        }
+        if (ids.includes(x.id) || seenAdd.has(x.id)) add(at, `${x.id} is already in the population (an addition is listed once, outside ids)`);
+        seenAdd.add(x.id);
+        if (!['A', 'B', 'C', 'D'].includes(String(x.wave))) add(at, `${x.id} needs a wave, one of A, B, C, D`);
+        if (!SEVERITIES.includes(String(x.severity))) add(at, `${x.id} needs its severity (S0..S4)`);
+        entries.push({ id: x.id, wave: (['A', 'B', 'C', 'D'].includes(String(x.wave)) ? x.wave : 'D') as Wave, group: 'addition', sevAtFreeze: String(x.severity), addition: true });
+    });
+    for (const e of entries) if (!R.fById.has(e.id)) add(e.addition ? 'additions' : 'ids', `Phase 24 population ID ${e.id} names no finding file; a frozen entry still counts when its finding is missing (AC-04)`);
+    entries.sort((a, b) => cmp(a.id, b.id));
+    return { frozenAtSha, entries, byId: new Map(entries.map((e) => [e.id, e])), additions, removals };
+}
+
+/**
+ * Judges a proof file's contents for one entry, never its path alone (review
+ * L61@0b6e6a0). Returns the problems (empty = accepted).
+ */
+function judgeProofFile(R: Reg, id: string, proofRel: string): string[] {
+    const abs = path.join(R.repo, ...proofRel.split('/'));
+    if (!fs.existsSync(abs)) return [`proof file ${proofRel} is missing`];
+    const f = readJson(abs, proofRel);
+    if (f.error || !isObj(f.data)) return [`proof file ${proofRel} is not a JSON object`];
+    if (f.data.id !== id) return [`proof file ${proofRel} is for ${JSON.stringify(f.data.id)}, not ${id}`];
+    return [];
+}
+
+/** An entry's closure verdict: closed, or the reason it is not (and whether it stays PENDING below wave D). */
+interface P24Verdict {
+    closed: boolean;
+    msg?: string;
+    /** Rule 4: an unreproduced entry is PENDING at every wave below D, whatever its own wave. */
+    pendingBelowD?: boolean;
+}
+
+function judgeP24Entry(R: Reg, e: P24Entry, F: any): P24Verdict {
+    const t = isObj(F.triage) ? F.triage : null;
+    if ((F.status === 'fixed' || F.status === 'verified') && t?.outcome === 'fixed') {
+        if (t.phase !== '24') return { closed: false, msg: `${e.id} is ${F.status} by a Phase ${t.phase} record; a Phase 24 closure needs a phase "24" fixed record with its R2 proof (AC-02)` };
+        if (!isStr(t.proof) || !t.proof.startsWith(PHASE24_PROOFS_DIR)) return { closed: false, msg: `${e.id}: triage.proof must name its R2 proof record under ${PHASE24_PROOFS_DIR}` };
+        const problems = judgeProofFile(R, e.id, t.proof);
+        if (problems.length) return { closed: false, msg: `${e.id}: ${problems.join('; ')}` };
+        return { closed: true };
+    }
+    return { closed: false, msg: `${e.id} is ${F.status}${t ? ` (triage outcome ${t.outcome}, phase ${t.phase})` : ' with no triage record'}; not closed (fixed with an R2 proof, NOT-A-BUG with evidence, duplicate_of a closed entry, or a recorded operator escalation, AC-02)` };
+}
+
+/**
+ * --stage phase24 [--through-wave W]: every entry of a wave at or before W must
+ * be closed (FAIL otherwise); entries of later waves report PENDING; at D every
+ * entry is judged and nothing may stay pending.
+ */
+function checkPhase24(R: Reg): void {
+    const pop = phase24Population(R);
+    if (!pop) return;
+    const W = R.through;
+    for (const e of pop.entries) {
+        const F = R.fById.get(e.id);
+        if (!F) continue;
+        const v = judgeP24Entry(R, e, F);
+        if (v.closed) continue;
+        const due = W === 'D' || waveIdx(e.wave) <= waveIdx(W);
+        const level: Level = W !== 'D' && (!due || v.pendingBelowD) ? 'PENDING' : 'FAIL';
+        R.r.add(level, fileOfFinding(R, e.id), 'phase24', `${v.msg} [wave ${e.wave}${level === 'PENDING' && !v.pendingBelowD ? `, judged from --through-wave ${e.wave}` : ''}]`);
     }
 }
 
@@ -1448,9 +1659,9 @@ function checkConsolidation(R: Reg): void {
 // Orchestration
 // ---------------------------------------------------------------------------
 
-export function check(root: string, repo: string, stage: Stage, slicesSel: string[]): { report: Report; fatal?: string } {
+export function check(root: string, repo: string, stage: Stage, slicesSel: string[], through: Wave = 'D', hooks: CheckHooks = {}): { report: Report; fatal?: string } {
     const sel = slicesSel.length ? new Set(slicesSel) : null;
-    const R = loadRegister(root, repo, stage, sel);
+    const R = loadRegister(root, repo, stage, sel, through, hooks);
     const r = R.r;
     for (const p of R.cfg.problems) r.add('FAIL', p.file, p.field, p.msg);
     if (R.cfg.problems.some((p) => p.file === 'slices.json' || p.file === 'BASE.json' || p.file === 'scope.json')) return { report: r, fatal: 'configuration invalid' };
@@ -1572,6 +1783,13 @@ export function check(root: string, repo: string, stage: Stage, slicesSel: strin
     checkEscalationLinks(R);
     checkReferences(R);
     checkTriage(R);
+    // The Phase 24 register check (plan 24-02): partial's per-file checks and the
+    // triage rules (as FAIL), plus the closure rules over the frozen population.
+    if (stage === 'phase24') {
+        checkPhase24(R);
+        // At the final judgment (D) nothing may stay pending (AC-02).
+        if (through === 'D') r.promotePending();
+    }
 
     // Consolidation and the universe checks belong to Phase 22's audit
     // completeness; stage triage (Phase 23) never runs them.
@@ -1592,28 +1810,35 @@ export function check(root: string, repo: string, stage: Stage, slicesSel: strin
     return { report: r };
 }
 
-const SPEC = { stage: 'string', slice: 'multi', root: 'string', repo: 'string', 'self-test': 'bool', help: 'bool' } as const;
+const SPEC = { stage: 'string', slice: 'multi', root: 'string', repo: 'string', 'through-wave': 'string', 'self-test': 'bool', help: 'bool' } as const;
 
-export function run(argv: string[], io: Io = consoleIo): number {
+/** `hooks` is the self-test's seam; the CLI entry never passes it. */
+export function run(argv: string[], io: Io = consoleIo, hooks: CheckHooks = {}): number {
     try {
         const { flags, positional } = parseArgs(argv, SPEC as unknown as Record<string, 'string' | 'bool' | 'multi'>);
         if (flags.help) {
-            io.out('usage: check.ts --stage partial|triage|consolidation|final [--slice S]... [--root d] [--repo d] | --self-test');
+            io.out('usage: check.ts --stage partial|triage|consolidation|final|phase24 [--through-wave 0|A|B|C|D] [--slice S]... [--root d] [--repo d] | --self-test');
             io.out('  triage: Phase 23 gate (D-21): per-file checks plus the triage rules as FAIL; never the consolidation or HEAD-universe checks');
+            io.out('  phase24: Phase 24 register check (plan 24-02): triage plus the closure rules over inputs/phase24-population.json;');
+            io.out('           --through-wave W (default D) fails only entries of waves up to W, later waves print PENDING; at D nothing may stay pending');
             return 0;
         }
         if (positional.length) throw new UsageError(`unexpected argument '${positional[0]}'`);
         if (flags['self-test']) return selfTest(io);
         const stage = flags.stage as Stage;
-        if (!STAGES.includes(stage)) throw new UsageError('--stage must be partial, triage, consolidation or final');
+        if (!STAGES.includes(stage)) throw new UsageError('--stage must be partial, triage, consolidation, final or phase24');
         const sel = (flags.slice as string[] | undefined) ?? [];
         if (sel.length && stage !== 'partial') throw new UsageError('--slice is only valid with --stage partial');
+        const tw = flags['through-wave'] as string | undefined;
+        if (tw !== undefined && stage !== 'phase24') throw new UsageError('--through-wave is only valid with --stage phase24');
+        if (tw !== undefined && !PHASE24_WAVES.includes(tw)) throw new UsageError(`--through-wave must be one of ${PHASE24_WAVES.join(', ')}`);
+        const through = (tw ?? 'D') as Wave;
         const loc = locations(flags);
-        const { report, fatal } = check(loc.root, loc.repo, stage, sel);
+        const { report, fatal } = check(loc.root, loc.repo, stage, sel, through, hooks);
         for (const l of report.lines()) io.out(l);
         const fails = report.count('FAIL');
         io.out(
-            `RESULT ${fails ? 'FAIL' : 'PASS'} stage=${stage}${sel.length ? ' slices=' + [...sel].sort(cmp).join(',') : ''} fail=${fails} pending=${report.count('PENDING')} warn=${report.count('WARN')}${fatal ? ' (' + fatal + ')' : ''}`,
+            `RESULT ${fails ? 'FAIL' : 'PASS'} stage=${stage}${stage === 'phase24' ? ' through=' + through : ''}${sel.length ? ' slices=' + [...sel].sort(cmp).join(',') : ''} fail=${fails} pending=${report.count('PENDING')} warn=${report.count('WARN')}${fatal ? ' (' + fatal + ')' : ''}`,
         );
         return fails ? 1 : 0;
     } catch (e) {
@@ -2940,8 +3165,94 @@ function selfTest(io: Io): number {
             );
         }
 
+        // ---- Phase 24 register check (plan 24-02) ----
+        // A two-entry fixture population judged against its own frozen constants,
+        // passed through run()'s hooks parameter (never reachable from the CLI).
+        const P24_IDS = ['AUD-SRC-031', 'AUD-SRCB-002'];
+        const P24_HOOKS: CheckHooks = { frozenCount: 2, frozenIdsSha256: sha256Hex(P24_IDS.join('\n')) };
+        const P24_PROOF = `${PHASE24_PROOFS_DIR}wave-A/AUD-SRCB-002.json`;
+        const P24_TEST = 'test/realpath/triage/AUD-SRCB-002.test.ts';
+        const p24Pop = (extra: Record<string, unknown> = {}) => ({
+            frozen_at_sha: fx.base,
+            count: 2,
+            ids: [...P24_IDS],
+            group: { 'AUD-SRC-031': 'D', 'AUD-SRCB-002': 'B' },
+            wave: { 'AUD-SRC-031': 'B', 'AUD-SRCB-002': 'A' },
+            severity_at_freeze: { 'AUD-SRC-031': 'S4', 'AUD-SRCB-002': 'S2' },
+            additions: [],
+            removals: [],
+            ...extra,
+        });
+        const p24Root = (name: string, fn: (r: string) => void = () => undefined, pop: Record<string, unknown> = p24Pop()) =>
+            mutate(name, (r) => {
+                putJson(r, PHASE24_POPULATION_REL, pop);
+                fn(r);
+            });
+        const fixSrcb = (r: string) =>
+            edit(r, 'findings/AUD-SRCB-002.json', (d) => {
+                d.status = 'fixed';
+                d.triage = { outcome: 'fixed', phase: '24', note: 'fixture: fixed in Phase 24', test_id: 'AUD-SRCB-002', proof: P24_PROOF };
+            });
+        const p24Files = (proof: unknown | null): Record<string, string> => ({
+            [P24_TEST]: `// closes-finding: AUD-SRCB-002\nit('fixture fixed case', () => {});\n`,
+            ...(proof === null ? {} : { [P24_PROOF]: toJson(proof) }),
+        });
+        const runP24 = (root: string, through: string, hooks: CheckHooks = P24_HOOKS): Res => {
+            const io = captureIo();
+            const code = run(['--stage', 'phase24', '--through-wave', through, '--root', root, '--repo', repo], io, hooks);
+            return { code, lines: [...io.lines, ...io.errLines] };
+        };
+        // 65. (a) an entry fixed with a proof file passes at its wave (the later-wave entry is PENDING)
+        {
+            const root = p24Root('65', fixSrcb);
+            const res = withFiles(p24Files({ id: 'AUD-SRCB-002' }), () => runP24(root, 'A'));
+            const result = res.lines.find((l) => l.startsWith('RESULT ')) ?? '';
+            record(
+                '65 phase24 (a): a phase-24 fixed entry with its proof file passes at --through-wave A; the wave-B entry is PENDING',
+                passes(res) && result.startsWith('RESULT PASS stage=phase24 through=A ') && res.lines.some((l) => l.startsWith('PENDING ') && l.includes('AUD-SRC-031 is candidate')),
+                result || firstFail(res, 'FAIL'),
+            );
+        }
+        // 66. (b) the same entry with its proof file missing fails at its wave and is PENDING before it
+        {
+            const root = p24Root('66', fixSrcb);
+            const [atA, at0] = withFiles(p24Files(null), () => [runP24(root, 'A'), runP24(root, '0')]);
+            const M = `AUD-SRCB-002: proof file ${P24_PROOF} is missing`;
+            record('66 phase24 (b): a missing proof file fails at the entry\'s wave (A) and is PENDING at --through-wave 0', hasFail(atA, M) && hasPending(at0, M), `A: ${firstFail(atA, M)} | 0: ${at0.code} ${firstFail(at0, M)}`);
+        }
+        // 67. (c) a frozen ID whose finding file is deleted fails
+        {
+            const root = p24Root('67', (r) => fs.rmSync(path.join(r, 'findings', 'AUD-SRC-031.json')));
+            const res = runP24(root, '0');
+            const M = 'Phase 24 population ID AUD-SRC-031 names no finding file';
+            record('67 phase24 (c): a frozen ID whose finding file is deleted fails (AC-04)', hasFail(res, M), firstFail(res, M));
+        }
+        // 68. (d) silent deletion: one ID removed from ids, count decremented, removals empty
+        {
+            const M = 'frozen population changed';
+            const keepMaps = runP24(p24Root('68a', () => undefined, p24Pop({ count: 1, ids: ['AUD-SRCB-002'] })), '0');
+            const dropAll = runP24(
+                p24Root('68b', () => undefined, p24Pop({ count: 1, ids: ['AUD-SRCB-002'], group: { 'AUD-SRCB-002': 'B' }, wave: { 'AUD-SRCB-002': 'A' }, severity_at_freeze: { 'AUD-SRCB-002': 'S2' } })),
+                '0',
+            );
+            record(
+                '68 phase24 (d): an ID silently deleted from ids with count decremented and no removals row fails "frozen population changed" (judged against the fixed constants, not the file\'s count)',
+                hasFail(keepMaps, M) && hasFail(keepMaps, 'missing AUD-SRC-031') && hasFail(dropAll, M),
+                `${firstFail(keepMaps, M)} | ${firstFail(dropAll, M)}`,
+            );
+        }
+        // 69. (e) an extra ID added to ids with count 3 fails the same way
+        {
+            const res = runP24(
+                p24Root('69', () => undefined, p24Pop({ count: 3, ids: ['AUD-SRC-030', ...P24_IDS], group: { ...p24Pop().group as object, 'AUD-SRC-030': 'B' }, wave: { ...p24Pop().wave as object, 'AUD-SRC-030': 'A' }, severity_at_freeze: { ...p24Pop().severity_at_freeze as object, 'AUD-SRC-030': 'S2' } })),
+                '0',
+            );
+            const M = 'frozen population changed';
+            record('69 phase24 (e): an extra ID added to ids with count 3 fails "frozen population changed"', hasFail(res, M) && hasFail(res, 'must be 2, the frozen population size'), firstFail(res, M));
+        }
+
         // Corrected fixture passes every stage
-        const stages = STAGES.map((st) => ({ st, res: runCheckIn(fx.root, repo, st) }));
+        const stages = STAGES.filter((st) => st !== 'phase24').map((st) => ({ st, res: runCheckIn(fx.root, repo, st) }));
         const allPass = stages.every((x) => passes(x.res) && !x.res.lines.some((l) => l.startsWith('PENDING ')));
         record(
             'FX corrected fixture passes partial, triage, consolidation and final with no PENDING',
