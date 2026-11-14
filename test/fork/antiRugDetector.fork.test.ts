@@ -50,6 +50,7 @@ import { ethers } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
 import { resolveForkRpcUrl, hasForkRpcUrl } from './helpers/forkRpcUrl';
+import { redactForkError } from './helpers/redactForkUrl';
 
 // ---------------------------------------------------------------------------
 // Module-level state + mocks
@@ -748,15 +749,15 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
         );
 
         it('HORSE V2 rug fixture: forkBlockNumber resolved → multi-signal unsafe; missing addresses → skipped per Wave-1 follow-up', async () => {
+            // Phase 24 plan 24-04 (AC-52): every condition that used to skip this replay and report
+            // green now fails it by name.
             if (!chainGuardOk) {
-                console.warn('chainGuardOk=false — skipping HORSE replay');
-                return;
+                throw new Error(
+                    'HORSE replay cannot run: the fork node is not usable (no Hardhat node on 127.0.0.1:8545, or it reports chainId 1 without ALLOW_REAL_MAINNET=1)',
+                );
             }
             if (!fs.existsSync(fixturePath)) {
-                console.warn(
-                    `fixture not found: ${fixturePath} — skipping HORSE replay`,
-                );
-                return;
+                throw new Error(`HORSE replay cannot run: fixture not found: ${fixturePath}`);
             }
             const fixture = JSON.parse(
                 fs.readFileSync(fixturePath, 'utf-8'),
@@ -771,10 +772,9 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
             // precedent).
             const hasArchiveRpc = hasForkRpcUrl();
             if (!hasArchiveRpc) {
-                console.warn(
-                    'ETH_FORK_RPC_URL not set in the shell — skipping HORSE replay (operator runs locally per Wave-1 follow-up)',
+                throw new Error(
+                    'HORSE replay cannot run: ETH_FORK_RPC_URL is not set in the shell (an archive RPC URL is required)',
                 );
-                return;
             }
 
             const actual = await vi.importActual<typeof import('ethers')>('ethers');
@@ -791,10 +791,9 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
                     },
                 ]);
             } catch (e) {
-                console.warn(
-                    `hardhat_reset failed (archive RPC required): ${(e as Error).message?.slice(0, 120)} — skipping`,
+                throw new Error(
+                    `HORSE replay cannot run: hardhat_reset to block ${String(fixture.forkBlockNumber)} failed (archive RPC required): ${redactForkError(e, resolveForkRpcUrl())}`,
                 );
-                return;
             }
 
             // Resolve token address + destination via the LP-removal tx receipt.

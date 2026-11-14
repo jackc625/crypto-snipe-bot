@@ -1,0 +1,243 @@
+// scripts/fork-results-extract.ts
+//
+// Phase 24 / Plan 24-04 (R8, AC-53, Pitfall 9) — turn the Vitest JSON reports of the operator's fork
+// runs into the sanitized results file .planning/phases/24-capital-safety-fixes/24-FORK-RESULTS.json.
+//
+// Every Phase 24 fork check records its answer with recordForkResult (test/fork/phase24/forkResults.ts)
+// on ctx.task.meta.forkResults; the JSON reporter carries that to the report. This script reads every
+// test's meta.forkResults and writes
+//
+//   { runs: [{ report_sha256, startedAt }], results: [{ id, forkBlock, result, detail, test, run }] }
+//
+// where `run` is the 0-based index of the --report the row came from, so two runs of one check can be
+// compared row by row (AC-53), and `test` is "<file relative to the repo> > <full test name>".
+//
+// It REFUSES (exit 1, nothing written) if any string in the output holds `http`, `://`, `wss`,
+// `alchemy`, `infura`, `quiknode`, `key` followed by `=`, or a run of 32 or more hex or base64
+// characters that is not a 0x address, a 0x 32-byte hash or a decimal number. The refusal names the
+// JSON path of the offending string, never the string (the archive URL holds an API key).
+//
+// Usage (Node 22.16.0 only, D-21):
+//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
+//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --report <vitest json> [--report <json> ...] --out <file>
+//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --self-test
+//
+// Node built-ins only; nothing from src/ is imported.
+
+if (process.versions.modules !== '127') {
+    console.error(
+        `fork-results-extract: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
+            `(ABI ${process.versions.modules}). Run it with C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).`,
+    );
+    process.exit(1);
+}
+
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
+import * as crypto from 'crypto';
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+
+class UsageError extends Error {}
+
+export interface ExtractedRow {
+    id: string;
+    forkBlock: number;
+    result: unknown;
+    detail: string | null;
+    test: string;
+    run: number;
+}
+
+export interface Extracted {
+    runs: { report_sha256: string; startedAt: string | null }[];
+    results: ExtractedRow[];
+}
+
+const BANNED: { name: string; re: RegExp }[] = [
+    { name: 'http', re: /http/i },
+    { name: '://', re: /:\/\// },
+    { name: 'wss', re: /wss/i },
+    { name: 'alchemy', re: /alchemy/i },
+    { name: 'infura', re: /infura/i },
+    { name: 'quiknode', re: /quiknode/i },
+    { name: 'key=', re: /key\s*=/i },
+];
+
+/** Why `s` must not be committed, or null. Never returns any part of `s`. */
+export function refusalReason(s: string): string | null {
+    for (const b of BANNED) if (b.re.test(s)) return `holds "${b.name}"`;
+    // Remove what can be classified: 0x addresses, 0x 32-byte hashes, decimal numbers.
+    const rest = s.replace(/0x[0-9a-fA-F]{64}(?![0-9a-fA-F])/g, ' ').replace(/0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g, ' ').replace(/(?<![A-Za-z0-9+/_-])-?\d+(?![A-Za-z0-9+/_-])/g, ' ');
+    if (/[0-9a-fA-F]{32,}/.test(rest)) return 'holds a run of 32+ hex characters it cannot classify';
+    if (/[A-Za-z0-9+/]{32,}={0,2}/.test(rest) || /[A-Za-z0-9_-]{32,}/.test(rest)) return 'holds a run of 32+ base64 characters it cannot classify';
+    return null;
+}
+
+/** Every string (keys included) in `v` with its JSON path. */
+function* strings(v: unknown, p: string): Generator<[string, string]> {
+    if (typeof v === 'string') yield [p, v];
+    else if (Array.isArray(v)) for (let i = 0; i < v.length; i++) yield* strings(v[i], `${p}[${i}]`);
+    else if (v !== null && typeof v === 'object') {
+        for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+            yield [`${p} (key)`, k];
+            yield* strings(x, `${p}.${k}`);
+        }
+    }
+}
+
+/** The JSON path of each string that must not be committed, with the reason. */
+export function scanForSecrets(v: unknown): string[] {
+    const out: string[] = [];
+    for (const [p, s] of strings(v, '$')) {
+        // The one classified field that is a bare hex run: the sha256 this script computes over a report.
+        if (/^\$\.runs\[\d+\]\.report_sha256$/.test(p) && /^[0-9a-f]{64}$/.test(s)) continue;
+        const why = refusalReason(s);
+        if (why) out.push(`${p} ${why}`);
+    }
+    return out;
+}
+
+function relTestFile(name: unknown): string {
+    if (typeof name !== 'string' || name === '') return '(unknown file)';
+    const abs = path.resolve(name);
+    const rel = path.relative(REPO_ROOT, abs);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) return path.basename(abs);
+    return rel.split(path.sep).join('/');
+}
+
+/** Extract the rows of the given reports (already parsed, with their raw bytes for the hash). */
+export function extract(reports: { raw: Buffer; data: any }[]): Extracted {
+    const out: Extracted = { runs: [], results: [] };
+    reports.forEach(({ raw, data }, run) => {
+        if (!data || typeof data !== 'object' || !Array.isArray(data.testResults)) throw new UsageError(`report ${run} is not a Vitest JSON report (no testResults array)`);
+        const started = typeof data.startTime === 'number' ? new Date(data.startTime).toISOString() : null;
+        out.runs.push({ report_sha256: crypto.createHash('sha256').update(raw).digest('hex'), startedAt: started });
+        for (const f of data.testResults) {
+            const file = relTestFile(f?.name);
+            for (const a of Array.isArray(f?.assertionResults) ? f.assertionResults : []) {
+                const recs = a?.meta?.forkResults;
+                if (recs === undefined) continue;
+                if (!Array.isArray(recs)) throw new UsageError(`report ${run}: ${file} > ${String(a?.fullName)}: meta.forkResults is not an array`);
+                for (const r of recs) {
+                    if (!r || typeof r.id !== 'string' || !Number.isSafeInteger(r.forkBlock)) throw new UsageError(`report ${run}: ${file} > ${String(a?.fullName)}: a forkResults record lacks id or an integer forkBlock`);
+                    out.results.push({ id: r.id, forkBlock: r.forkBlock, result: r.result ?? null, detail: typeof r.detail === 'string' ? r.detail : null, test: `${file} > ${String(a?.fullName ?? a?.title)}`, run });
+                }
+            }
+        }
+    });
+    return out;
+}
+
+function parseArgs(argv: string[]): { reports: string[]; out: string | null; selfTest: boolean } {
+    const reports: string[] = [];
+    let out: string | null = null;
+    let selfTest = false;
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        if (a === '--report') {
+            const v = argv[++i];
+            if (!v) throw new UsageError('--report needs a file');
+            reports.push(v);
+        } else if (a === '--out') {
+            const v = argv[++i];
+            if (!v) throw new UsageError('--out needs a file');
+            out = v;
+        } else if (a === '--self-test') selfTest = true;
+        else throw new UsageError(`unknown argument ${JSON.stringify(a)}`);
+    }
+    if (!selfTest && (reports.length === 0 || !out)) throw new UsageError('usage: --report <vitest json> [--report <json> ...] --out <file> | --self-test');
+    return { reports, out, selfTest };
+}
+
+/** Run one extraction; returns the exit code and prints only paths and counts. */
+export function runExtract(reportFiles: string[], outFile: string, log: (s: string) => void = console.log, err: (s: string) => void = console.error): number {
+    const reports = reportFiles.map((f) => {
+        const raw = fs.readFileSync(f);
+        return { raw, data: JSON.parse(raw.toString('utf8')) };
+    });
+    const ex = extract(reports);
+    const bad = scanForSecrets(ex);
+    if (bad.length) {
+        for (const b of bad) err(`fork-results-extract: REFUSED ${b}`);
+        err(`fork-results-extract: REFUSED ${bad.length} string(s); nothing written`);
+        return 1;
+    }
+    fs.writeFileSync(outFile, JSON.stringify(ex, null, 2) + '\n');
+    log(`fork-results-extract: wrote ${ex.results.length} row(s) from ${ex.runs.length} report(s) to ${outFile}`);
+    return 0;
+}
+
+function selfTest(): number {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-fork-extract-'));
+    const planted = 'https://user:SELFTESTPASS@rpc.example.test/v2/SELFTESTKEY0123456789abcdef0123456789?apikey=SELFTESTQ';
+    const report = (detail: string) => ({
+        startTime: 1763150000000,
+        testResults: [
+            {
+                name: path.join(REPO_ROOT, 'test', 'fork', 'phase24', 'ufv07-v3-thin-quote.fork.test.ts'),
+                assertionResults: [
+                    {
+                        fullName: 'UFV-07 thin-pool',
+                        title: 'thin-pool',
+                        status: 'passed',
+                        meta: { forkResults: [{ id: 'UFV-07', forkBlock: 17065792, result: { reverted: false, amountOut: '98765432109876543210987654321098765', pool: '0x' + 'ab'.repeat(20), tx: '0x' + 'cd'.repeat(32) }, detail }] },
+                    },
+                ],
+            },
+        ],
+    });
+    let failed = 0;
+    const lines: string[] = [];
+    const sink = (s: string) => lines.push(s);
+    try {
+        const clean = path.join(dir, 'clean.json');
+        fs.writeFileSync(clean, JSON.stringify(report('a plain detail')));
+        const outClean = path.join(dir, 'out-clean.json');
+        const code = runExtract([clean, clean], outClean, sink, sink);
+        const parsed = code === 0 ? JSON.parse(fs.readFileSync(outClean, 'utf8')) : null;
+        const ok = code === 0 && parsed && parsed.results.length === 2 && parsed.results[1].run === 1 && parsed.runs.length === 2;
+        console.log(`${ok ? 'PASS' : 'FAIL'} clean report extracted (two reports, run index kept)`);
+        if (!ok) failed++;
+
+        lines.length = 0;
+        const dirty = path.join(dir, 'dirty.json');
+        fs.writeFileSync(dirty, JSON.stringify(report(`reset failed: ${planted}`)));
+        const outDirty = path.join(dir, 'out-dirty.json');
+        const code2 = runExtract([dirty], outDirty, sink, sink);
+        const echoed = lines.some((l) => l.includes('SELFTEST') || l.includes('example.test'));
+        const ok2 = code2 === 1 && !fs.existsSync(outDirty) && !echoed && lines.some((l) => l.includes('$.results[0].detail'));
+        console.log(`${ok2 ? 'PASS' : 'FAIL'} planted URL refused by JSON path without echoing it`);
+        if (!ok2) failed++;
+
+        lines.length = 0;
+        const keyOnly = path.join(dir, 'key.json');
+        fs.writeFileSync(keyOnly, JSON.stringify(report('SELFTESTKEY0123456789abcdef0123456789zz')));
+        const code3 = runExtract([keyOnly], path.join(dir, 'out-key.json'), sink, sink);
+        const ok3 = code3 === 1 && !lines.some((l) => l.includes('SELFTEST'));
+        console.log(`${ok3 ? 'PASS' : 'FAIL'} a bare 32+ character key run is refused without echoing it`);
+        if (!ok3) failed++;
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+    console.log(failed === 0 ? 'SELF-TEST PASS' : `SELF-TEST FAIL (${failed})`);
+    return failed === 0 ? 0 : 1;
+}
+
+function main(): number {
+    const args = parseArgs(process.argv.slice(2));
+    if (args.selfTest) return selfTest();
+    return runExtract(args.reports, args.out as string);
+}
+
+if (require.main === module) {
+    try {
+        process.exit(main());
+    } catch (e) {
+        // Never print a report's content: only the error class and a usage message we wrote.
+        if (e instanceof UsageError) console.error(`fork-results-extract: ${e.message}`);
+        else console.error(`fork-results-extract: crashed (${(e as Error)?.name ?? 'error'}); no output written`);
+        process.exit(2);
+    }
+}
