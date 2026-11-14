@@ -6,10 +6,10 @@ current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
 stopped_at: Phase 24 context gathered
-last_updated: "2026-11-13T22:56:53.987Z"
+last_updated: "2026-11-14T07:36:56.118Z"
 last_activity: 2026-11-13
 last_activity_desc: Phase 23 shipped (PR opened against main)
-state_head: afafab7f9d10cebc828dadfae887fc55fe7ebfe7
+state_head: 36e7ec8c906d121ea8fef6f8c61e132108c0e1d1
 progress:
   total_phases: 11
   completed_phases: 1
