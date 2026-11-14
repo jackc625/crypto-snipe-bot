@@ -88,7 +88,7 @@ const BEHAVIOR_SUBJECT_RE = /^behavior(?:\([^()\r\n]+\))?:(?:\s|$)/;
  * on both sides so an ID inside a longer token (XAUD-BUY-016, AUD-BUY-0160, AUD-BUY-016-x)
  * is not an ID.
  */
-const CITED_ID_RE = /(?<![A-Za-z0-9_-])(AUD-[A-Z][A-Z0-9]*-\d{3}|OD-[1-9]\d*)(?![A-Za-z0-9_-])/g;
+export const CITED_ID_RE = /(?<![A-Za-z0-9_-])(AUD-[A-Z][A-Z0-9]*-\d{3}|OD-[1-9]\d*)(?![A-Za-z0-9_-])/g;
 
 // ---------------------------------------------------------------------------
 // git access: argument arrays only, plumbing commands only
