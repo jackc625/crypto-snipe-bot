@@ -49,8 +49,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
+import { logger } from './logger';
 
 registerSingleton('nonceAuthority', __filename, EPOCH);
+
+const log = logger.child({ module: 'nonce-authority' });
 
 /** Which queue a waiter joins. Both lanes are served in arrival order. */
 export type NonceLockLane = 'priority' | 'routine';
@@ -175,11 +178,29 @@ function release(key: string, holder: Holder): void {
  * @param op the signing operation to run under the per-wallet lock
  * @param opts the lane to wait in and the op's dotted name
  * @returns the op's resolution; rejects with the op's error
+ * @throws NonceLockError `NONCE_LOCK_REENTRANT` when the caller already holds
+ *         this wallet's lock (a nested acquire), without waiting
  */
 export async function withNonceLock<T>(walletAddress: string, op: () => Promise<T>, opts: NonceLockOptions = {}): Promise<T> {
     const key = walletAddress.toLowerCase();
     const lane = opts.lane ?? 'routine';
     const opName = opts.op ?? 'unnamed';
+    // Re-entrancy check (OD-17, D-02, AC-21). It runs synchronously, before the
+    // first await: an op that already holds this wallet's lock and asks for it
+    // again, anywhere down its awaited call chain, would wait on itself forever
+    // and freeze every later op of the wallet. It fails at once instead.
+    const mine = held.getStore()?.get(key);
+    if (mine?.active) {
+        log.error(
+            { op: 'nonce.lock.reentrant', wallet: key, heldBy: mine.op, requestedBy: opName },
+            `Re-entrant withNonceLock: ${key} is already held by ${mine.op}; a nested acquire would deadlock`,
+        );
+        throw new NonceLockError(
+            'NONCE_LOCK_REENTRANT',
+            `Re-entrant withNonceLock: ${key} is already held by ${mine.op}; a nested acquire would deadlock`,
+            { wallet: key, heldBy: mine.op, requestedBy: opName },
+        );
+    }
     const holder = await acquire(key, lane, opName);
     const store = new Map(held.getStore() ?? []);
     store.set(key, holder);
