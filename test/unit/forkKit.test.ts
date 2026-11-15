@@ -21,7 +21,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { ethers } from 'ethers';
-import { impersonate, zeroV2RemovalMins, zeroV3RemovalMins, replayTimestamp } from '../fork/phase24/forkKit';
+import { impersonate, zeroV2RemovalMins, zeroV3RemovalMins, replayTimestamp, safeReason } from '../fork/phase24/forkKit';
+import { refusalReason } from '../../scripts/fork-results-extract';
 
 const HARDHAT_ACCOUNT_0 = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const IMPERSONATED = ethers.getAddress('0x00000000000000000000000000000000000b0b08');
@@ -35,9 +36,31 @@ interface RpcCall {
 let server: http.Server;
 let url: string;
 const calls: RpcCall[] = [];
+/** When set, eth_sendTransaction answers with this JSON-RPC error object (the shape Hardhat's node sends). */
+let sendError: { code: number; message: string; data?: unknown } | null = null;
+/** ERC-20 storage for the seedTokenBalance cases: balances live in mapping slot BALANCE_SLOT. */
+const storage = new Map<string, string>();
+const BALANCE_SLOT = 3;
+const ZERO_WORD = '0x' + '0'.repeat(64);
+
+class RpcErrorAnswer {
+    constructor(readonly error: { code: number; message: string; data?: unknown }) {}
+}
 
 function answer(c: RpcCall): unknown {
     switch (c.method) {
+        case 'eth_getStorageAt':
+            return storage.get(`${String(c.params[0]).toLowerCase()}:${String(c.params[1]).toLowerCase()}`) ?? ZERO_WORD;
+        case 'hardhat_setStorageAt':
+            storage.set(`${String(c.params[0]).toLowerCase()}:${String(c.params[1]).toLowerCase()}`, String(c.params[2]));
+            return true;
+        case 'eth_call': {
+            // balanceOf(address) only: the value stored at keccak256(abi.encode(holder, BALANCE_SLOT)).
+            const tx = c.params[0] as { to: string; data: string };
+            const holder = ethers.getAddress('0x' + tx.data.slice(34, 74));
+            const slot = ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['address', 'uint256'], [holder, BALANCE_SLOT]));
+            return storage.get(`${tx.to.toLowerCase()}:${slot.toLowerCase()}`) ?? ZERO_WORD;
+        }
         case 'eth_chainId':
             return '0x7a69';
         case 'net_version':
@@ -51,6 +74,7 @@ function answer(c: RpcCall): unknown {
         case 'hardhat_stopImpersonatingAccount':
             return true;
         case 'eth_sendTransaction':
+            if (sendError) return new RpcErrorAnswer(sendError);
             return TX_HASH;
         default:
             throw new Error(`fake node: unexpected method ${c.method}`);
@@ -66,7 +90,9 @@ beforeAll(async () => {
             const one = (r: { id: number; method: string; params: unknown[] }) => {
                 calls.push({ method: r.method, params: r.params });
                 try {
-                    return { jsonrpc: '2.0', id: r.id, result: answer(r) };
+                    const a = answer(r);
+                    if (a instanceof RpcErrorAnswer) return { jsonrpc: '2.0', id: r.id, error: a.error };
+                    return { jsonrpc: '2.0', id: r.id, result: a };
                 } catch (e) {
                     return { jsonrpc: '2.0', id: r.id, error: { code: -32601, message: (e as Error).message } };
                 }
@@ -170,5 +196,70 @@ describe('forkKit removal replay fallback (24-04 repair)', () => {
         expect(replayTimestamp(1000, 990)).toBe(1000);
         expect(replayTimestamp(1000, 1000)).toBe(1001);
         expect(replayTimestamp(1000, 1005)).toBe(1006);
+    });
+});
+
+// safeReason (24-04 repair, second operator run 2026-11-15): every revert the phase24 checks recorded
+// read "could not coalesce error". ethers 6.16 JsonRpcApiProvider.getRpcError returns that
+// UNKNOWN_ERROR for any eth_sendTransaction / eth_sendRawTransaction error whose message is not a
+// nonce, funds or replacement error, and keeps the node's own JSON-RPC error in `error`. Hardhat's
+// node sends { code, message, data: { message, txHash, data: <return data> } }
+// (hardhat/internal/hardhat-network/jsonrpc/handler.js _handleError).
+const REVERT_REASON = "UniswapV2: INSUFFICIENT_OUTPUT_AMOUNT";
+const ERROR_STRING_DATA = ethers.concat(['0x08c379a0', ethers.AbiCoder.defaultAbiCoder().encode(['string'], [REVERT_REASON])]);
+const hardhatRevert = (message: string, data?: string) => ({ code: -32603, message, data: { message, txHash: TX_HASH, ...(data === undefined ? {} : { data }) } });
+
+async function sendRejection(error: { code: number; message: string; data?: unknown }): Promise<unknown> {
+    const provider = freshProvider();
+    sendError = error;
+    try {
+        const signer = new ethers.JsonRpcSigner(provider, HARDHAT_ACCOUNT_0);
+        return await signer.sendUncheckedTransaction({ to: IMPERSONATED, data: '0x', value: 0n, gasLimit: 21_000n }).then(
+            () => {
+                throw new Error('expected eth_sendTransaction to be rejected');
+            },
+            (e: unknown) => e,
+        );
+    } finally {
+        sendError = null;
+        provider.destroy();
+    }
+}
+
+describe('forkKit safeReason (24-04 repair: the node reason behind ethers "could not coalesce error")', () => {
+    it('control: ethers turns a Hardhat revert on eth_sendTransaction into shortMessage "could not coalesce error"', async () => {
+        const err = (await sendRejection(hardhatRevert(`Error: VM Exception while processing transaction: reverted with reason string '${REVERT_REASON}'`, ERROR_STRING_DATA))) as { shortMessage?: string };
+        expect(err.shortMessage).toBe('could not coalesce error');
+    });
+
+    it("records the node's revert reason, not ethers' fallback text", async () => {
+        const err = await sendRejection(hardhatRevert(`Error: VM Exception while processing transaction: reverted with reason string '${REVERT_REASON}'`, ERROR_STRING_DATA));
+        const r = safeReason(err);
+        expect(r).toContain(`reverted with reason string '${REVERT_REASON}'`);
+        expect(r).not.toBe('could not coalesce error');
+    });
+
+    it('decodes Error(string) return data when the node message does not carry the reason', async () => {
+        const err = await sendRejection(hardhatRevert('Transaction reverted', ERROR_STRING_DATA));
+        expect(safeReason(err)).toContain(REVERT_REASON);
+    });
+
+    it('a long hex run in the reason is shortened, so the extractor accepts the recorded text', async () => {
+        const custom = '0x12345678' + 'ab'.repeat(64);
+        const err = await sendRejection(hardhatRevert(`Error: VM Exception while processing transaction: reverted with an unrecognized custom error (return data: ${custom})`, custom));
+        const r = safeReason(err);
+        expect(r).toContain('0x12345678');
+        expect(r).not.toContain('ab'.repeat(40));
+        expect(refusalReason(r)).toBeNull();
+    });
+
+    it('a node message holding a URL is withheld whole', async () => {
+        const err = await sendRejection({ code: -32603, message: 'Failed to fetch from https://rpc.example.test/v2/SENTINELKEY0123456789' });
+        expect(safeReason(err)).toBe('revert (message withheld: it held a URL)');
+    });
+
+    it('an error ethers already classified keeps its own reason', () => {
+        expect(safeReason({ reason: 'UniswapV2Router: EXPIRED', shortMessage: 'execution reverted' })).toBe('UniswapV2Router: EXPIRED');
+        expect(safeReason(new Error('plain failure\nsecond line'))).toBe('plain failure');
     });
 });

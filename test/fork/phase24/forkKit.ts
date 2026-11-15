@@ -103,10 +103,58 @@ export async function prepareFork(provider: ethers.JsonRpcProvider, wallet: ethe
     if (latest) await provider.send('evm_setNextBlockTimestamp', [ethers.toQuantity(latest.timestamp + 1)]);
 }
 
-/** One short line of revert text, withheld if it holds a URL (fork results never carry one). */
+/** The JSON-RPC error object the node sent, as ethers keeps it (`error`, or `info.error`), if any. */
+function nodeRpcError(err: unknown): { message?: unknown; data?: unknown } | null {
+    const e = err as { error?: unknown; info?: { error?: unknown } } | null;
+    for (const c of [e?.error, e?.info?.error]) {
+        if (c && typeof c === 'object' && typeof (c as { message?: unknown }).message === 'string') return c as { message?: unknown; data?: unknown };
+    }
+    return null;
+}
+
+/** Error(string) or Panic(uint256) return data, decoded; null for anything else. */
+function decodeRevertData(data: unknown): string | null {
+    const hex = typeof data === 'string' ? data : data && typeof data === 'object' && typeof (data as { data?: unknown }).data === 'string' ? (data as { data: string }).data : null;
+    if (!hex || !/^0x[0-9a-fA-F]*$/.test(hex)) return null;
+    try {
+        if (hex.startsWith('0x08c379a0')) return `Error(${JSON.stringify(ethers.AbiCoder.defaultAbiCoder().decode(['string'], '0x' + hex.slice(10))[0])})`;
+        if (hex.startsWith('0x4e487b71')) return `Panic(0x${(ethers.AbiCoder.defaultAbiCoder().decode(['uint256'], '0x' + hex.slice(10))[0] as bigint).toString(16)})`;
+    } catch {
+        return null;
+    }
+    return null;
+}
+
+/**
+ * One short line of revert text, withheld if it holds a URL (fork results never carry one).
+ *
+ * ethers 6.16 (JsonRpcApiProvider.getRpcError) answers any eth_sendTransaction /
+ * eth_sendRawTransaction error it cannot classify (a nonce, funds or replacement error) with the
+ * generic UNKNOWN_ERROR "could not coalesce error" and keeps the node's own JSON-RPC error in
+ * `error`; Hardhat's node puts its revert text in that error's `message` and the return data in
+ * `data.data` (hardhat-network/jsonrpc/handler.js _handleError). The operator's second fork run
+ * (2026-11-15) recorded "could not coalesce error" for every revert because only the ethers text was
+ * read (24-04 repair route). The node's message (and decoded Error(string)/Panic data when the message
+ * does not already carry it) is now the reason; a 0x hex run longer than 32 bytes is shortened to its
+ * first 4 bytes and length, so the fork-results extractor can classify the recorded text.
+ */
 export function safeReason(err: unknown): string {
     const e = err as { shortMessage?: string; reason?: string; message?: string } | null;
-    const reason = String(e?.reason ?? e?.shortMessage ?? e?.message ?? err).split('\n')[0].slice(0, 200);
+    const node = nodeRpcError(err);
+    let reason: string;
+    if (typeof e?.reason === 'string' && e.reason !== '') {
+        reason = e.reason;
+    } else if (node) {
+        reason = String(node.message).replace(/^Error:\s*/, '');
+        const decoded = decodeRevertData(node.data);
+        if (decoded && !reason.includes(decoded.replace(/^Error\("(.*)"\)$/, '$1'))) reason += ` [${decoded}]`;
+    } else {
+        reason = String(e?.shortMessage ?? e?.message ?? err);
+    }
+    reason = reason
+        .split('\n')[0]
+        .replace(/0x[0-9a-fA-F]{65,}/g, (m) => `${m.slice(0, 10)}...(${(m.length - 2) / 2} bytes)`)
+        .slice(0, 240);
     return /:\/\/|https?:|wss?:/i.test(reason) ? 'revert (message withheld: it held a URL)' : reason;
 }
 
