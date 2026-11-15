@@ -1636,7 +1636,7 @@
   },
   {
     "path": "test/.env.test",
-    "audited_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
+    "audited_sha": "351967f5080a15c0af66a08c21f13aee850eeda5",
     "findings": "none",
     "fixture_provenance": "synthetic",
     "re_audit": [
@@ -1645,6 +1645,12 @@
         "to_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
         "findings": "none",
         "note": "Reviewed in full. Sentinel values only: RPC and WS URLs on 127.0.0.1:1, a TEST-SENTINEL Telegram token, small-integer private keys that are not Hardhat #0. Key set enforced equal to .env.example by envExampleSync.test.ts."
+      },
+      {
+        "from_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
+        "to_sha": "351967f5080a15c0af66a08c21f13aee850eeda5",
+        "findings": "none",
+        "note": "Plan 24-05 (351967f, AUD-TX-012, OD-54, D-04), reviewed in full by its author: four lines added, ETH_CONFIRM_DEPTH=3, BSC_CONFIRM_DEPTH=3, BASE_CONFIRM_DEPTH=3 and ARB_CONFIRM_DEPTH=3, the documented defaults of the new per-chain key, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
       }
     ]
   },
