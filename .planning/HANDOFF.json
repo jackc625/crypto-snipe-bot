@@ -1,0 +1,43 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-11-15T18:30:45.801Z",
+  "phase": "24",
+  "phase_name": "Capital-Safety Fixes",
+  "phase_dir": ".planning/phases/24-capital-safety-fixes",
+  "plan": 5,
+  "task": 0,
+  "total_tasks": 21,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": 1, "name": "24-01 Record every card ruling (D-01..D-58), AUD-DB-025/026, OD-71..74, traceability", "status": "done", "commit": "337aa0b"},
+    {"id": 2, "name": "24-02 Phase 24 tooling (population, phase24 stage, fixedBug, flip gate, revert-proof, wave gate, env parser, baseline, R9)", "status": "done", "commit": "ba9d5b5"},
+    {"id": 3, "name": "24-03 Harness reorg + setStorage; triage of the 14 group-C candidates (all confirmed)", "status": "done", "commit": "5c488f5"},
+    {"id": 4, "name": "24-04 First real fork run (R8), D-49 premise table; operator re-rulings D-59 (OD-14) and D-60 (OD-36)", "status": "done", "commit": "0767d04"}
+  ],
+  "remaining_tasks": [
+    {"id": 5, "name": "24-05 Nonce lock and signing-path bounds (Wave A)", "status": "not_started"},
+    {"id": 6, "name": "24-06 Boot, containment, process exclusion, DB probe (Wave A)", "status": "not_started"},
+    {"id": 7, "name": "24-07 WebSocket owner (Wave A)", "status": "not_started"},
+    {"id": 8, "name": "24-08 Wave A gate", "status": "not_started"},
+    {"id": 9, "name": "24-09..24-14 Wave B fix plans", "status": "not_started"},
+    {"id": 15, "name": "24-15 Wave B gate", "status": "not_started"},
+    {"id": 16, "name": "24-16..24-19 Wave C fix plans (24-16 has an operator fork step; 24-17 may need a D-37 notice)", "status": "not_started"},
+    {"id": 20, "name": "24-20 Wave C gate", "status": "not_started"},
+    {"id": 21, "name": "24-21 Phase close (R9, R10 operator preflight, SEAL-24)", "status": "not_started"}
+  ],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {"action": "Optional: say whether AUD-BUY-040 (S2: an ETH V2 buy waits 7 s or more whenever Unicrypt's lock API fails) should be fixed in Phase 24 instead of its default owner Phase 29", "context": "Registered by 24-04 (1600b15); FIX-PROTOCOL section 5 routes a new S2 off the Phase 24 cards to Phase 29; the operator was offered the choice and has not answered", "blocking": false}
+  ],
+  "decisions": [
+    {"decision": "Operator approved the orchestrator fix of the rails ledger PID-reuse defect before 24-02 ('Fix it now (Recommended)'): AUD-TESTI-030, fixed in 55483aa", "rationale": "Windows reuses PIDs within a run, so readLedger() mixed a dead process's lines; a flaky rail test and rail self-checks that could pass on stale evidence", "phase": "24"},
+    {"decision": "Orchestrator raised two realpathMockGate scan-test limits to 60 s (88e09ba)", "rationale": "Baseline full run timed out at 20.9 s against a 20 s limit (3.5 s alone)", "phase": "24"},
+    {"decision": "D-59 (OD-14): operator's words \"1\" = keep D-28 as written", "rationale": "Fork: after full drains (HORSE 1 wei ETH; three V3 rugs zero liquidity) no sell clears at any floor; the 0 floor never blocked an exit", "phase": "24"},
+    {"decision": "D-60 (OD-36): operator's words \"1\" = keep D-30 as written", "rationale": "Fork: 10^16-unit probe tracked price on three 18-decimal tokens; no low-decimal token tested; fix removes low-decimal risk", "phase": "24"},
+    {"decision": "Operator fork commands load .env ETH_RPC_URL in the operator's own shell (ALCHEMY_URL in .env is the YOUR_KEY placeholder); agents never read .env", "rationale": "Operator had no separate archive URL; the secret-read guard hook blocks agents from reading .env (an orchestrator attempt under the operator's one-off 'Run it' was blocked and not worked around)", "phase": "24"}
+  ],
+  "uncommitted_files": [" M .planning/config.json", " M .planning/state.json"],
+  "next_action": "In a fresh session run /gsd-execute-phase 24; it resumes at 24-05 (wave 5). Read .planning/phases/24-capital-safety-fixes/.continue-here.md first.",
+  "context_notes": "Sequential mode (workflow.use_worktrees=false), one plan per wave. Orchestrator helpers are committed in .planning/phases/24-capital-safety-fixes/orchestrator/ (build-prompt.js, executor-prompt-template.md, post-plan-gate.sh, notes/). Last orchestrator post-plan gate: 0767d04 GATE_FAIL=0 (239 files, 1759/1759, verdict untouched). The two uncommitted files are the operator's own and must never be staged."
+}
