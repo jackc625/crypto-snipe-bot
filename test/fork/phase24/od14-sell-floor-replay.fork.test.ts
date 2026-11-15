@@ -34,6 +34,7 @@ import {
     WETH_RW_ABI,
     ERC20_RW_ABI,
     V2_PAIR_RW_ABI,
+    V3_POOL_RW_ABI,
     V3_SWAP_ROUTER02,
     V3_ROUTER02_ABI,
     ROUTINE_SLIPPAGE_BPS,
@@ -59,6 +60,11 @@ import {
 
 /** First real run is the operator's (archive reads through Hardhat): no measured time yet. */
 const CASE_TIMEOUT_MS = 600_000;
+/**
+ * The v3-rug case replays EVERY captured V3 rug (three after plan 24-04 Task 8), each with two pins
+ * and its own buy, removal replay and sell, so it gets the D-34 case's limit; no measured time yet.
+ */
+const V3_RUG_CASE_TIMEOUT_MS = 1_200_000;
 
 let provider: ethers.JsonRpcProvider;
 let wallet: ethers.Wallet;
@@ -178,7 +184,7 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
         expect(antirug.reverted, 'OD-14 horse-antirug: the anti-rug sell with amountOutMin 0 executes').toBe(false);
     });
 
-    it('v3-rug: a captured V3 rug, or the operator-acknowledged D-55 gap (never a silent skip)', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {
+    it('v3-rug: a captured V3 rug, or the operator-acknowledged D-55 gap (never a silent skip)', { timeout: V3_RUG_CASE_TIMEOUT_MS }, async (ctx) => {
         const dir = `${FIXTURES}/rugs`;
         const captured = fs.readdirSync(dir).filter((n) => /^eth-v3-.*\.json$/.test(n) && n !== 'eth-v3-CANDIDATE.json' && n !== 'eth-v3-gap-acknowledged.json');
         if (captured.length === 0) {
@@ -226,6 +232,10 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
             await setNextTimestamp(provider, t0 + 4);
             await approveMax(wallet, f.tokenAddress, V3_SWAP_ROUTER02, `OD-14 v3-rug ${name}`);
             const replay = await replayTx(provider, removal);
+            // Recorded, not asserted: the pool's in-range liquidity left by the removal. A V3 swap that
+            // meets no liquidity reverts in the router whatever the floor (SwapRouter02 refuses a swap
+            // entirely inside a zero-liquidity region), so a revert here is told apart from a floor revert.
+            const poolLiquidityAfterRemoval = (await new ethers.Contract(f.poolAddress, V3_POOL_RW_ABI, provider).getFunction('liquidity')()) as bigint;
             const wethBefore = (await weth.getFunction('balanceOf')(wallet.address)) as bigint;
             const sell = await sendAndWait(() =>
                 router.getFunction('exactInputSingle')({ tokenIn: f.tokenAddress, tokenOut: WETH, fee: f.feeTier, recipient: wallet.address, amountIn: held, amountOutMinimum: 0n, sqrtPriceLimitX96: 0n }, { gasLimit: 1_500_000n }) as Promise<ethers.TransactionResponse>,
@@ -234,7 +244,7 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
             recordForkResult(ctx, {
                 id: 'OD-14',
                 forkBlock,
-                result: { case: 'v3-rug', fixture: name, held, removalReplay: replay.mode, antirugZeroFloorReverted: sell.reverted, antirugProceedsWethWei: sell.reverted ? null : wethAfter - wethBefore, antirugRevertReason: sell.reason },
+                result: { case: 'v3-rug', fixture: name, held, removalReplay: replay.mode, poolLiquidityAfterRemoval, antirugZeroFloorReverted: sell.reverted, antirugProceedsWethWei: sell.reverted ? null : wethAfter - wethBefore, antirugRevertReason: sell.reason },
                 detail: 'V3 position bought at forkBlockNumber, real removal replayed from its sender, anti-rug exactInputSingle with amountOutMinimum 0',
             });
             results.push({ file: name, reverted: sell.reverted });
