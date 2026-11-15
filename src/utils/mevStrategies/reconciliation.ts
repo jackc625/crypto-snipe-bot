@@ -783,10 +783,27 @@ export async function submitWithReconciliation(
     }
 
     // outcome === 'not-landed' → genuinely not included this attempt.
-    if (ceilingHit || attempt >= cfg.maxRetries) {
+    if (ceilingHit) {
       const msg = `MEV bundle not included after ${attempt + 1} attempt(s); priority-fee ceiling (${cfg.maxPriorityFeeCeilingWei.toString()} wei) reached. Increase MEV_MAX_PRIORITY_FEE_GWEI (within affordability) or resubmit manually.`;
       logSink.error(
         { op: 'mev.escalation.ceiling-hit', attempt, ceilingWei: cfg.maxPriorityFeeCeilingWei.toString() },
+        msg
+      );
+      await alert(msg);
+      throw new Error(msg);
+    }
+    if (attempt >= cfg.maxRetries) {
+      // AUD-TX-029 (D-52): the attempt budget ran out while the bid was still below the ceiling, so
+      // the knobs that bind are the attempt budget and the per-retry tip step, not the ceiling.
+      const msg = budgetExhaustedMessage(attempt + 1, aff.priorityFeeWei, cfg.maxPriorityFeeCeilingWei);
+      logSink.error(
+        {
+          op: 'mev.escalation.budget-exhausted',
+          attempt,
+          attemptsUsed: attempt + 1,
+          highestPriorityFeeWei: aff.priorityFeeWei.toString(),
+          ceilingWei: cfg.maxPriorityFeeCeilingWei.toString(),
+        },
         msg
       );
       await alert(msg);
@@ -801,11 +818,21 @@ export async function submitWithReconciliation(
   }
 
   // Loop exhausted without an included/error outcome (defensive — the ceiling/
-  // maxRetries guard above normally throws first).
-  const msg = `MEV submit exhausted ${cfg.maxRetries + 1} attempts without inclusion.`;
-  logSink.error({ op: 'mev.escalation.ceiling-hit', maxRetries: cfg.maxRetries }, msg);
+  // maxRetries guard above normally throws first; a negative budget makes no attempt at all).
+  // AUD-TX-029: this is the attempt budget, never the ceiling.
+  const msg = `MEV submit exhausted ${Math.max(0, cfg.maxRetries + 1)} attempts without inclusion: attempt budget exhausted. Raise the attempt budget (MEV_SELL_FALLBACK_ATTEMPTS for routine sells) or resubmit manually.`;
+  logSink.error({ op: 'mev.escalation.budget-exhausted', maxRetries: cfg.maxRetries, attemptsUsed: Math.max(0, cfg.maxRetries + 1), ceilingWei: cfg.maxPriorityFeeCeilingWei.toString() }, msg);
   await alert(msg);
   throw new Error(msg);
+}
+
+/** AUD-TX-029 (D-52): the operator text of an escalation that ran out of attempts below the ceiling. */
+function budgetExhaustedMessage(attemptsUsed: number, highestFeeWei: bigint, ceilingWei: bigint): string {
+  return (
+    `MEV bundle not included after ${attemptsUsed} attempt(s): attempt budget exhausted at a ${highestFeeWei.toString()} wei priority fee, ` +
+    `below the ${ceilingWei.toString()} wei ceiling. Raise the attempt budget (MEV_SELL_FALLBACK_ATTEMPTS for routine sells) ` +
+    `or the per-retry tip step (MEV_PRIORITY_FEE_STEP_GWEI), or resubmit manually.`
+  );
 }
 
 /**

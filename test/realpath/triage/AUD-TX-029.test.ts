@@ -49,7 +49,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Interface, Transaction, getAddress } from 'ethers';
 import { encodeResult, revertReason, type Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, v2AmountOut, type Scenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
@@ -126,13 +126,14 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
         const lines = recordedLogs().slice(fromLog);
         const claimsReached = lines.some((l) => (l.level === 'error' || l.level === 'warn') && (CEILING_REACHED.test(l.msg ?? '') || CEILING_REACHED.test(String(l.obj?.reason ?? ''))));
 
-        knownBug(ctx, 'AUD-TX-029', {
+        // Phase 24 plan 24-05 (D-52): converted to fixedBug; correct made stricter: the escalation's
+        // end is also logged under its own op, mev.escalation.budget-exhausted.
+        const endedOp = lines.filter((l) => l.obj?.op === 'mev.escalation.ceiling-hit' || l.obj?.op === 'mev.escalation.budget-exhausted').map((l) => l.obj!.op as string)[0] ?? null;
+        // closes-finding: AUD-TX-029
+        fixedBug(ctx, 'AUD-TX-029', {
             claim: 'sell-attempt-budget-reported-as-ceiling-hit',
-            correct: { reportedCeilingReachedBelowCeiling: false },
-            observed: { reportedCeilingReachedBelowCeiling: true },
-            actual: { reportedCeilingReachedBelowCeiling: claimsReached && highestFee < ceilingWei },
-            expectedPlain: 'A private sell that runs out of its two attempts while its fee is still below the ceiling is reported as having used up its attempts, not as having reached the fee ceiling.',
-            actualPlain: 'The stop-loss sell missed with both of its private attempts, at 1 and 2 gwei and inside its 60 s deadline, yet the bot logged mev.escalation.ceiling-hit and reported that the 25 gwei priority-fee ceiling was reached and should be raised.',
+            correct: { reportedCeilingReachedBelowCeiling: false, endedOp: 'mev.escalation.budget-exhausted' },
+            actual: { reportedCeilingReachedBelowCeiling: claimsReached && highestFee < ceilingWei, endedOp },
         });
 
         // The two attempts, decoded with real ethers: one nonce, fees one step apart, far below the ceiling.
@@ -146,12 +147,17 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
         const secondSent = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === sells[1].hash)!;
         expect(BigInt(Math.floor(secondSent.at / 1000))).toBeLessThanOrEqual(deadline);
         expect(opEntries('flashbots.simulate.revert', fromLog)).toEqual([]);
-        // The report: the ceiling-hit line on the last attempt, with the ceiling text.
-        const ceilingLines = opEntries('mev.escalation.ceiling-hit', fromLog);
-        expect(ceilingLines).toHaveLength(1);
-        expect(ceilingLines[0].attempt).toBe(1);
-        expect(ceilingLines[0].ceilingWei).toBe(ceilingWei.toString());
-        expect(lines.find((l) => l.obj?.op === 'mev.escalation.ceiling-hit')?.msg).toBe('MEV bundle not included after 2 attempt(s); priority-fee ceiling (25000000000 wei) reached. Increase MEV_MAX_PRIORITY_FEE_GWEI (within affordability) or resubmit manually.');
+        // The report (each replaces a pin of the buggy shape): no ceiling-hit line; one
+        // budget-exhausted line on the last attempt naming the attempts used, the highest bid and the
+        // ceiling, with the text that names the knobs that bind.
+        expect(opEntries('mev.escalation.ceiling-hit', fromLog)).toHaveLength(0);
+        const budgetLines = opEntries('mev.escalation.budget-exhausted', fromLog);
+        expect(budgetLines).toHaveLength(1);
+        expect(budgetLines[0].attempt).toBe(1);
+        expect(budgetLines[0].attemptsUsed).toBe(2);
+        expect(budgetLines[0].highestPriorityFeeWei).toBe(highestFee.toString());
+        expect(budgetLines[0].ceilingWei).toBe(ceilingWei.toString());
+        expect(lines.find((l) => l.obj?.op === 'mev.escalation.budget-exhausted')?.msg).toBe('MEV bundle not included after 2 attempt(s): attempt budget exhausted at a 2000000000 wei priority fee, below the 25000000000 wei ceiling. Raise the attempt budget (MEV_SELL_FALLBACK_ATTEMPTS for routine sells) or the per-retry tip step (MEV_PRIORITY_FEE_STEP_GWEI), or resubmit manually.');
         expect(opEntries('exit.trigger.stop-loss', fromLog).length).toBeGreaterThanOrEqual(1);
 
         // Let the exit finish on the public fallback, so nothing is left in flight at teardown.
