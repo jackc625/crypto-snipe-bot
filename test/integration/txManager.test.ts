@@ -332,7 +332,9 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
 
     it('includes correct targetBlockNumber = currentBlock + 1', async () => {
         const mockProvider = createMockProvider({
-            getBlockNumber: vi.fn().mockResolvedValue(18000000),
+            // Phase 24 plan 24-05 (AUD-TX-009): the strategy waits with its own poll until its
+            // target block (18000001) exists; the chain has mined it by the next head read.
+            getBlockNumber: vi.fn().mockResolvedValueOnce(18000000).mockResolvedValue(18000001),
         });
 
         const capturedTargetBlocks: number[] = [];

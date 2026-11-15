@@ -62,7 +62,8 @@ const STUB_BUNDLE_HASH = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 const STUB_MINED_HASH = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const STUB_SIGNED_TX = '0xdeadbeefSIGNEDRAWTX'; // must NOT appear in any log
 
-// Controls whether bundle.wait() resolves to BundleIncluded(0) or a miss.
+// Controls what the library's bundle wait would resolve (BundleIncluded(0) or a miss). Since
+// AUD-TX-009 (Phase 24 plan 24-05) the strategy never calls it; inclusion is read from the receipt.
 let waitResolution = 0; // FlashbotsBundleResolution.BundleIncluded
 
 const sendBundleMock = vi.fn();
@@ -87,7 +88,10 @@ function makeProvider(): JsonRpcProvider {
         getTransactionCount: vi.fn().mockResolvedValue(0),
         getFeeData: vi.fn().mockResolvedValue({ maxFeePerGas: 100n, maxPriorityFeePerGas: 10n }),
         getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
-        getBlockNumber: vi.fn().mockResolvedValue(25_000_000),
+        // Phase 24 plan 24-05 (AUD-TX-009, OD-6, D-01, D-04): the strategy reads the head once to
+        // pick its target block (25_000_001), then waits with its own poll until that block exists;
+        // the chain has mined it by the next read.
+        getBlockNumber: vi.fn().mockResolvedValueOnce(25_000_000).mockResolvedValue(25_000_001),
         // Phase 21.1: the strategy is now a thin wrapper around
         // submitWithReconciliation, which reads the wallet balance for the
         // affordability bound (D-FEE-ESCALATION). A generous 10 ETH balance keeps

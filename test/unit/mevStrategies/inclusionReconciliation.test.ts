@@ -303,9 +303,14 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
 
         // SUCCESS, not throw: the real mined hash is returned (SC2).
         expect(result).toBe(STUB_MINED_HASH);
-        // The reconciled-late inclusion logged the new op (native confirm lied).
+        // Phase 24 plan 24-05 (AUD-TX-009, OD-6, D-01, D-04): the strategy no longer asks the
+        // library's wait (whose "not included" was the lie); its own wait reads the signed hash's
+        // receipt (status 1), so the inclusion is reported from chain truth by the strategy itself
+        // (op flashbots.bundle.included with the mined hash) and the shared loop returns it after its
+        // own receipt check (AUD-TX-020). Before: the library said "not included" and the shared
+        // loop's reconcile found the landed tx (op mev.reconcile.included).
         expect(logInfo).toHaveBeenCalledWith(
-            expect.objectContaining({ op: 'mev.reconcile.included', minedTxHash: STUB_MINED_HASH }),
+            expect.objectContaining({ op: 'flashbots.bundle.included', minedTxHash: STUB_MINED_HASH }),
             expect.any(String),
         );
     });

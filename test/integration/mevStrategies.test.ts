@@ -89,7 +89,9 @@ describe('FlashbotsMevStrategy', () => {
         }));
 
         const { FlashbotsMevStrategy } = await import('../../src/utils/mevStrategies/flashbots');
-        const provider = createMockProvider();
+        // Phase 24 plan 24-05 (AUD-TX-009): the strategy waits with its own poll until its target
+        // block (head + 1) exists; the chain has mined it by the next head read.
+        const provider = createMockProvider({ getBlockNumber: vi.fn().mockResolvedValueOnce(18000000).mockResolvedValue(18000001) });
         const wallet = { address: '0x1234' } as any;
 
         const strategy = new FlashbotsMevStrategy({
@@ -135,7 +137,8 @@ describe('FlashbotsMevStrategy', () => {
         }));
 
         const { FlashbotsMevStrategy } = await import('../../src/utils/mevStrategies/flashbots');
-        const provider = createMockProvider({ getBlockNumber: vi.fn().mockResolvedValue(99999) });
+        // Phase 24 plan 24-05 (AUD-TX-009): the target block (100000) is mined by the next head read.
+        const provider = createMockProvider({ getBlockNumber: vi.fn().mockResolvedValueOnce(99999).mockResolvedValue(100000) });
         const wallet = { address: '0x1234' } as any;
 
         const strategy = new FlashbotsMevStrategy({
@@ -184,7 +187,9 @@ describe('FlashbotsMevStrategy', () => {
         }));
 
         const { FlashbotsMevStrategy } = await import('../../src/utils/mevStrategies/flashbots');
-        const provider = createMockProvider();
+        // Phase 24 plan 24-05 (AUD-TX-009): the strategy waits with its own poll until its target
+        // block (head + 1) exists; the chain has mined it by the next head read.
+        const provider = createMockProvider({ getBlockNumber: vi.fn().mockResolvedValueOnce(18000000).mockResolvedValue(18000001) });
         const wallet = { address: '0x1234' } as any;
 
         const strategy = new FlashbotsMevStrategy({
@@ -217,7 +222,9 @@ describe('FlashbotsMevStrategy', () => {
         }));
 
         const { FlashbotsMevStrategy } = await import('../../src/utils/mevStrategies/flashbots');
-        const provider = createMockProvider();
+        // Phase 24 plan 24-05 (AUD-TX-009): the strategy waits with its own poll until its target
+        // block (head + 1) exists; the chain has mined it by the next head read.
+        const provider = createMockProvider({ getBlockNumber: vi.fn().mockResolvedValueOnce(18000000).mockResolvedValue(18000001) });
         const wallet = { address: '0x1234' } as any;
 
         const strategy = new FlashbotsMevStrategy({

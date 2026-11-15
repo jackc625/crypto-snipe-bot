@@ -94,8 +94,10 @@ describe('AUD-TX-020: a Flashbots native confirmation skips the receipt status',
             correct: { revertedBuyTreatedAsLanded: false },
             actual: { revertedBuyTreatedAsLanded: row?.status === 'pending' && armed },
         });
-        // Correct-behavior detail, after the marker: the library still reports the bundle included,
-        // and the bot reads the signed hash's receipt before believing it: status 0 is a revert,
+        // Correct-behavior detail, after the marker: the strategy's native signal still reports the
+        // bundle included (since AUD-TX-009, Phase 24 plan 24-05, it is the strategy's own wait finding
+        // a receipt for the signed hash, the library's BundleIncluded meaning, not the library's wait),
+        // and the shared loop reads the receipt's status before believing it: status 0 is a revert,
         // reported once with the native confirmation named, and no buy row is written.
         expect(opEntries('flashbots.bundle.included', fromLog)).toHaveLength(1);
         expect(opEntries('mev.reconcile.mined-but-reverted', fromLog)).toEqual([

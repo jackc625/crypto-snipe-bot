@@ -21,13 +21,65 @@ import { applyGasMultiplier } from './types';
 import {
   submitWithReconciliation,
   buildReconcileConfig,
+  reconcileInclusion,
   type AttemptContext,
+  type ReconcileOutcome,
   type SubmitResult,
 } from './reconciliation';
 import { logger } from '../logger';
 import { boundedFetchRequest } from '../boundedRequest';
 
 const log = logger.child({ module: 'mev-flashbots' });
+
+/** How a bounded head wait ended: the head reached the block, or the bound passed first. */
+export type HeadWaitEnd = 'reached' | 'bound';
+
+/**
+ * AUD-TX-009 (OD-6, D-01, D-04): the bot's own bounded wait for a block, in place of the Flashbots
+ * library's bundle wait. The library's wait registers an async handler on the provider's 'block'
+ * event that throws "Unable to get block" when getBlock(target) answers null; ethers drops the
+ * promise an async listener returns, so one such answer was an unhandled rejection that ended the
+ * process. This loop registers no listener and asks for no block: it polls provider.getBlockNumber()
+ * (each call bounded by RPC_TIMEOUT_MS through the bot's provider, AUD-TX-008) every `pollMs` and
+ * returns 'reached' once the head is at or past `block`, or 'bound' once `boundMs` passed first. A
+ * failed read is logged (op flashbots.wait.head-error) and retried on the next poll within the
+ * bound; nothing is ever thrown out of it.
+ */
+export async function waitForHead(
+  provider: Pick<JsonRpcProvider, 'getBlockNumber'>,
+  block: number,
+  boundMs: number,
+  pollMs: number
+): Promise<HeadWaitEnd> {
+  const end = Date.now() + Math.max(0, boundMs);
+  const step = Math.max(1, Math.floor(pollMs));
+  for (;;) {
+    try {
+      if ((await provider.getBlockNumber()) >= block) return 'reached';
+    } catch (err) {
+      log.warn({ op: 'flashbots.wait.head-error', block, err }, 'Bundle wait: the head read failed, no information this poll; polling on within the bound');
+    }
+    const left = end - Date.now();
+    if (left <= 0) return 'bound';
+    await new Promise<void>((resolve) => setTimeout(resolve, Math.min(step, left)));
+  }
+}
+
+/**
+ * AUD-TX-009 (OD-6, D-01, D-04): wait, with no listener, until the head is past `lastTarget`, a
+ * bundle's last target block, after which the bundle can no longer land: 'passed', or 'bound' if
+ * `boundMs` passed first. Built for the AUD-TX-003 priority lane (D-02: a buy that yields waits only
+ * until its attempt can no longer land). The strategy's own attempt wait does not use it: by the
+ * operator's ruling BUNDLE-WAIT-REVIEW-01 it waits for the FIRST target block, as the library did.
+ */
+export async function waitPastTargetBlock(
+  provider: Pick<JsonRpcProvider, 'getBlockNumber'>,
+  lastTarget: number,
+  boundMs: number,
+  pollMs: number
+): Promise<'passed' | 'bound'> {
+  return (await waitForHead(provider, lastTarget + 1, boundMs, pollMs)) === 'reached' ? 'passed' : 'bound';
+}
 
 /** Default builder name-tags for the raw `eth_sendBundle` `builders` fanout
  *  (D-PRIVATE-INCLUSION-HARDEN mech 1). Byte-matches the MEV_BUILDERS default
@@ -258,9 +310,9 @@ export class FlashbotsMevStrategy implements MevStrategy {
         throw simErr;
       }
 
-      // The library sendBundle on block+1 is the native-confirm signal + the
-      // deterministic real-hash / nonce source (bundle.wait + bundleHash +
-      // bundleTransactions). WR-01 (21.3-06): this MUST run BEFORE the raw
+      // The library sendBundle on block+1 is the deterministic real-hash / nonce
+      // source (bundleHash + bundleTransactions; since AUD-TX-009 the strategy
+      // waits with its own poll, see below). WR-01 (21.3-06): this MUST run BEFORE the raw
       // multi-builder fanout so the deterministic reconcile hash is obtained and the
       // BroadcastHandle is written FIRST. Pre-WR-01 the raw fanout ran first and the
       // hash was produced only after it; a mid-fanout relay error (e.g. a transient
@@ -348,22 +400,43 @@ export class FlashbotsMevStrategy implements MevStrategy {
         }
       }
 
-      // bundle.wait() resolves a FlashbotsBundleResolution:
-      //   0 = BundleIncluded         → natively confirmed.
-      //   1 = BlockPassedWithoutInclusion → NOT proof of failure (the LADYS lie).
-      //   2 = AccountNonceTooHigh    → a STRONG "already landed" signal (the nonce
-      //       was already consumed). RESEARCH OQ3: treat as nativeConfirmed:false
-      //       so the helper short-circuits straight to the receipt probe.
-      const waitResponse = await bundle.wait();
+      // AUD-TX-009 (OD-6, D-01, D-04; operator ruling BUNDLE-WAIT-REVIEW-01): the bot's own
+      // bounded wait, never the library's listener-based bundle wait (see waitForHead). As the
+      // library's wait did, it ends once this attempt's FIRST target block exists (bounded by the
+      // confirm window), so an attempt's timing is unchanged. The attempt is then decided from chain
+      // truth, the signed hash's receipt and the wallet nonce, with reconcileInclusion. The native
+      // signal keeps the library's BundleIncluded meaning, "the signed transaction is in a block":
+      // a receipt of either status. Its status is the shared loop's to judge (AUD-TX-020: a status-0
+      // receipt is reported mined-but-reverted there, never a success). No receipt (not landed, or
+      // the nonce taken by another transaction) and a failed read go to the shared loop's reconcile
+      // window, as the library's "block passed" and "nonce too high" verdicts did. The signed bytes,
+      // the targets and the receipt-primary rule are unchanged.
+      const headWait = await waitForHead(provider, targetBlock, cfg.confirmWindowMs, cfg.pollMs);
+      if (headWait === 'bound') {
+        log.warn(
+          { op: 'flashbots.wait.head-bound', attempt: a.attempt, signedTxHash: realHash, targetBlock, boundMs: cfg.confirmWindowMs },
+          'Bundle wait: the first target block did not appear within the confirm window; deciding from chain state'
+        );
+      }
+      let decided: ReconcileOutcome | null = null;
+      try {
+        decided = await reconcileInclusion(realHash, submittedNonce, wallet, provider, 0, cfg.pollMs);
+      } catch (err) {
+        log.warn(
+          { op: 'flashbots.wait.decide-error', attempt: a.attempt, signedTxHash: realHash, targetBlock, err },
+          'Bundle wait ended, but its chain-state read failed; deciding in the shared reconcile window'
+        );
+      }
+      const inBlock = decided?.outcome === 'included' || decided?.outcome === 'reverted';
 
-      if (waitResponse === 0) {
+      if (inBlock) {
         // EXIT-LIVE-04 capture mechanism: surface BOTH the bundle hash and the
         // mined tx hash from the same FlashbotsTransactionResponse so the live
         // capture can map bundleHash -> minedTxHash. T-21-01-03: log ONLY public,
         // on-chain-resolvable values (bundleHash, minedTxHash, block) — never the
         // signed raw tx or FLASHBOTS_AUTH_KEY.
         log.info(
-          { op: 'flashbots.bundle.included', bundleHash: bundle.bundleHash, minedTxHash: realHash, block: targetBlock },
+          { op: 'flashbots.bundle.included', bundleHash: bundle.bundleHash, minedTxHash: realHash, block: decided?.receipt?.blockNumber ?? targetBlock },
           'Flashbots bundle mapping'
         );
       }
@@ -405,13 +478,12 @@ export class FlashbotsMevStrategy implements MevStrategy {
         }
       }
 
-      // nativeConfirmed ONLY on a true BundleIncluded(0). For 1 (block passed) and
-      // 2 (nonce too high) we return false so the helper reconciles against chain
-      // state instead of trusting the relay's (lying) verdict.
+      // nativeConfirmed ONLY when the signed hash has a receipt (it is in a block); otherwise the
+      // helper reconciles against chain state. The relay's verdict is never trusted.
       return {
         signedTxHash: realHash,
         submittedNonce,
-        nativeConfirmed: waitResponse === 0,
+        nativeConfirmed: inBlock,
         lastTargetBlock,
       };
     };
