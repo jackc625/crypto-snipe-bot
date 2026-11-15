@@ -51,6 +51,7 @@ import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell'
 import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
 
 function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
     return sc.graph.detector.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);
@@ -205,6 +206,10 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
         expect(failed[0].tradeId).toBe(row.id);
         expect(failed[0].hash).toBe(buy.hash);
         expect(alerts).toHaveLength(1);
+        // Token B's landed buy arms its anti-rug registration (the second after token A's), which
+        // re-subscribes the anti-rug socket; let that traffic settle before teardown destroys the
+        // socket under it (plan notes: settle subscriptions before teardown).
+        if (bRow() !== undefined) await settleAntiRugArming(sc, 2);
     });
 
     it('reorged-sell-position-restored: a landed full sell whose block is reorged out leaves the still-held position torn down', { timeout: 60_000 }, async (ctx) => {
