@@ -1,0 +1,22 @@
+[
+  {
+    "token": "0xfAd45E47083e4607302aa43c65fB3106F1cd7607",
+    "pair": "0x7FD1de95FC975fbBD8be260525758549eC477960",
+    "block": 26417187
+  },
+  {
+    "token": "0xA2b4C0Af19cC16a6CfAcCe81F192B024d625817D",
+    "pair": "0xF82d8Ec196Fb0D56c6B82a8B1870F09502A49F88",
+    "block": 26417187
+  },
+  {
+    "token": "0x45804880De22913dAFE09f4980848ECE6EcbAf78",
+    "pair": "0x9C4Fe5FFD9A9fC5678cFBd93Aa2D4FD684b67C4C",
+    "block": 26417187
+  },
+  {
+    "token": "0xa7DE087329BFcda5639247F96140f9DAbe3DeED1",
+    "pair": "0x59F96b8571E3B11f859A09Eaf5a790A138FC64D0",
+    "block": 25867187
+  }
+]

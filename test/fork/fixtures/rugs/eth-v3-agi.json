@@ -1,0 +1,32 @@
+{
+  "slug": "eth-v3-agi",
+  "chain": "eth",
+  "dexType": "v3",
+  "tokenAddress": "0x5b3eBe84f52Ac0D2Cc531246F09cd156560115b5",
+  "poolAddress": "0x90eCC41CA6e4e1c6B2863968295cD800BD62d729",
+  "swapRouterAddress": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+  "quoterAddress": "0x61fFE014bA17989E743c5F6cB21bF9697530B21e",
+  "nonfungiblePositionManager": "0xC36442b4a4522E871399CD717aBDD847Ab11FE88",
+  "feeTier": 10000,
+  "lpAddBlock": 25905021,
+  "lpRemovalBlock": 25905049,
+  "removalTxHash": "0xdef7346d4de173ee2226c328a8a097355f7bf074710bfe8be211d9168a055d69",
+  "forkBlockNumber": 25905048,
+  "destinationOnBurn": "0xC36442b4a4522E871399CD717aBDD847Ab11FE88",
+  "destinationOnCollect": "0xC36442b4a4522E871399CD717aBDD847Ab11FE88",
+  "expectedVerdict": "unsafe",
+  "expectedSignals": {
+    "lpRemovedPct": ">50",
+    "allowlistHit": "unsafe",
+    "sellSimSlippagePct": ">50"
+  },
+  "bugPattern": "v3-decrease-liquidity-then-collect",
+  "discoveredVia": "fork-capture-scan",
+  "discoveredOn": "2026-11-15",
+  "tokenSymbol": "AGI",
+  "poolCreatedBlock": 25905021,
+  "removerAddress": "0x8194b44687FAa2ef0b8E9803CBCC627EA9f150fA",
+  "removedBps": 10000,
+  "blocksFromFirstMint": 28,
+  "notes": "Captured by scripts/fork-capture.ts (plan 24-04, the operator's read-only capture; discoveredOn is its UTC date): found by the V3 Burn scan of blocks 25900000..25950400 and verified with v3-rug --tx 0xdef7346d4de173ee2226c328a8a097355f7bf074710bfe8be211d9168a055d69: the removal burned 100 % of the pool's in-range liquidity (606092650527750501315587 of 606092650527750501315587) 28 blocks after the first Mint, the position owner 0x8194b44687FAa2ef0b8E9803CBCC627EA9f150fA is not in the ETH V3 locker allowlist. destinationOnBurn is the pool Burn owner and destinationOnCollect the pool Collect recipient (README field definitions); both are the NonfungiblePositionManager: a manager-held position always burns with the manager as owner, and the pool Collect paid the manager (where the manager sent the tokens next was not read by the capture); removerAddress is the sender of the removal transaction. forkBlockNumber = lpRemovalBlock - 1."
+}
