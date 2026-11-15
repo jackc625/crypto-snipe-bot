@@ -418,11 +418,14 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             expect(result).toBe(true);
             expect(escalatePrivateSellMock).toHaveBeenCalledTimes(1);
             const call = escalatePrivateSellMock.mock.calls[0];
-            expect(call).toHaveLength(4);
+            // Phase 24 plan 24-05 (AUD-TX-012, D-04): a fifth argument, the sell's reorg repair
+            // (onFinality), follows the multiplier.
+            expect(call).toHaveLength(5);
             expect(typeof call[0]).toBe('function');
             expect(call[1]).toBe(ctx);
             expect(typeof call[2]).toBe('number');
             expect(call[3]).toBe(3.5);
+            expect(typeof call[4]).toBe('function');
         });
     });
 

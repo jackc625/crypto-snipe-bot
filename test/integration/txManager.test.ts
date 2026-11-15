@@ -141,8 +141,12 @@ describe('sendTxWithRetry (multi-chain path)', () => {
         // Phase 21.2-12 (CR-02): a 6th optional BroadcastHandle out-param now
         // exists; this direct sendTxWithRetry call passes none, so it arrives as
         // `undefined` at the strategy (only escalatePrivateSell supplies a handle).
+        // Phase 24 plan 24-05 (AUD-TX-012, D-04): sendTxWithRetry now always hands the strategy a
+        // handle carrying the chain's inclusion re-check config (<PREFIX>_CONFIRM_DEPTH, the template
+        // block time, the chain alert); this mock chain sets neither, so the defaults 3 and 12000 apply.
         expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
-            expect.any(Object), expect.anything(), expect.anything(), 5, undefined, undefined,
+            expect.any(Object), expect.anything(), expect.anything(), 5, undefined,
+            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) } },
         );
     });
 
@@ -154,7 +158,8 @@ describe('sendTxWithRetry (multi-chain path)', () => {
         await sendTxWithRetry(txBuilder, ctx);
 
         expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
-            expect.any(Object), expect.anything(), expect.anything(), 3, undefined, undefined,
+            expect.any(Object), expect.anything(), expect.anything(), 3, undefined,
+            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) } },
         );
     });
 
@@ -169,7 +174,8 @@ describe('sendTxWithRetry (multi-chain path)', () => {
         await sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, 2.0);
 
         expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
-            expect.any(Object), expect.anything(), expect.anything(), 3, 2.0, undefined,
+            expect.any(Object), expect.anything(), expect.anything(), 3, 2.0,
+            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) } },
         );
     });
 

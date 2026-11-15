@@ -34,12 +34,18 @@
 //     sell is reorged out, so the wallet holds the position again. Correct: the buy row is back to
 //     pending, the exit monitor and anti-rug are re-armed, one alert. Today: torn down for good.
 //
+// Phase 24 plan 24-05 (OD-54, D-04): converted to fixedBug. The shared reconciliation reports an
+// inclusion as provisional and re-checks it at <PREFIX>_CONFIRM_DEPTH (reconciliation.ts
+// startInclusionRecheck); the buy handlers (src/bot.ts buyFinalityWatch) and the full sell
+// (src/exitEngine.ts executeFullSell, restoreHeldAfterReorg) repair their state from the outcome,
+// without the nonce lock.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { harnessState, encodeResult, type Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
@@ -114,16 +120,19 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
         const reorgLogged = opLogged('mev.inclusion.reorged', fromLog);
         const alerts = reorgAlerts(fromAlert).length;
 
-        knownBug(ctx, 'AUD-TX-012', {
+        // closes-finding: AUD-TX-012
+        fixedBug(ctx, 'AUD-TX-012', {
             claim: 'inclusion-not-rechecked-after-reorg',
             correct: { reorgLogged: true, reorgAlerts: 1 },
-            observed: { reorgLogged: false, reorgAlerts: 0 },
             actual: { reorgLogged, reorgAlerts: alerts },
-            expectedPlain: 'After a reported inclusion the bot re-reads the receipt once the confirmation depth is reached; a receipt in a different block (a reorg) is logged and alerted once.',
-            actualPlain: 'The bot decided the inclusion at one confirmation and never looked again: the block was reorged out and the transaction landed in another block, and nothing was logged or alerted.',
         });
-        // Bug detail, after the marker: the position stays exactly as the first inclusion left it.
-        expect(opEntries('mev.inclusion.reorged', fromLog)).toHaveLength(0);
+        // Correct-behavior detail: one mev.inclusion.reorged record, relanded from block N to N + 1;
+        // the position stays exactly as the inclusion left it (pending, monitored, registered).
+        const reorged = opEntries('mev.inclusion.reorged', fromLog);
+        expect(reorged).toHaveLength(1);
+        expect(reorged[0].outcome).toBe('relanded');
+        expect(reorged[0].fromBlock).toBe(buyBlock);
+        expect(reorged[0].toBlock).toBe(buyBlock + 1);
         expect(buyRow(sc)!.status).toBe('pending');
         expect(monitorArmed(sc, row.id)).toBe(true);
         expect(registeredWithAntiRug(sc, row.id)).toBe(true);
@@ -182,18 +191,20 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
         await slots(sc, { land: true, until: () => bRow() !== undefined || opLogged('buy.snipe.fail-clean', fromLog), maxMs: 600_000 });
         const secondOpCompleted = bRow() !== undefined || opLogged('buy.snipe.fail-clean', fromLog);
 
-        knownBug(ctx, 'AUD-TX-012', {
+        // closes-finding: AUD-TX-012
+        fixedBug(ctx, 'AUD-TX-012', {
             claim: 'reorged-buy-state-repaired',
             correct: { firstRowStatus: 'failed', reorgFailedLogReason: 'reorged-out', reorgAlertSaysReorgedOut: true, monitorArmed: false, antiRugRegistered: false, alerts: 1, secondOpCompleted: true },
-            observed: { firstRowStatus: 'pending', reorgFailedLogReason: null, reorgAlertSaysReorgedOut: false, monitorArmed: true, antiRugRegistered: true, alerts: 0, secondOpCompleted: true },
             actual: { ...observedState, secondOpCompleted },
-            expectedPlain: 'A buy reorged out of the chain that can no longer land (its bundle\'s last target block passed and the wallet holds none of the token) is recorded failed (reason reorged-out, in the log and the alert), its exit monitor and anti-rug are stopped, one alert is sent, and this repair runs while another operation of the wallet holds its nonce lock.',
-            actualPlain: 'The reorged-out buy stayed recorded as a pending position, its exit monitor and anti-rug stayed armed for tokens the wallet does not hold, and nothing was logged or alerted.',
         });
-        // Bug detail, after the marker: nothing noticed the reorg while token B held the lock.
+        // Correct-behavior detail: the repair ran while token B's snipe still held the lock (B had
+        // neither landed nor failed clean); one mev.inclusion.reorged-failed record for this buy's
+        // row and hash; the one alert is the reorged-out one.
         expect(secondStillRunning).toBe(true);
-        expect(failed).toHaveLength(0);
-        expect(alerts).toHaveLength(0);
+        expect(failed).toHaveLength(1);
+        expect(failed[0].tradeId).toBe(row.id);
+        expect(failed[0].hash).toBe(buy.hash);
+        expect(alerts).toHaveLength(1);
     });
 
     it('reorged-sell-position-restored: a landed full sell whose block is reorged out leaves the still-held position torn down', { timeout: 60_000 }, async (ctx) => {
@@ -220,16 +231,19 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
         await stepFor(12_000, 50);
         const alerts = reorgAlerts(fromAlert).length;
 
-        knownBug(ctx, 'AUD-TX-012', {
+        // closes-finding: AUD-TX-012
+        fixedBug(ctx, 'AUD-TX-012', {
             claim: 'reorged-sell-position-restored',
             correct: { tradeStatus: 'pending', monitorArmed: true, antiRugRegistered: true, alerts: 1 },
-            observed: { tradeStatus: 'sold', monitorArmed: false, antiRugRegistered: false, alerts: 0 },
             actual: { tradeStatus: buyRow(sc)!.status, monitorArmed: monitorArmed(sc, pos.tradeId), antiRugRegistered: registeredWithAntiRug(sc, pos.tradeId), alerts },
-            expectedPlain: 'A full sell reorged out of the chain leaves the wallet holding the position, so the bot restores it: the buy row is pending again, the exit monitor and anti-rug are re-armed, and one alert says so.',
-            actualPlain: 'The bot tore the position down on the sell\'s first confirmation and never re-checked it: after the reorg the wallet holds every token, but the buy row says sold, the exit monitor and anti-rug are gone, and nothing was alerted.',
         });
-        // Bug detail, after the marker: the teardown happened before the reorg.
+        // Correct-behavior detail: the teardown at depth 1 was undone by the restore (one
+        // exit.sell.reorged-restored record; exit_state exists again); the sell row stays, annotated
+        // failed.
         expect(tornDown).toBe(true);
-        expect(exitStateRow(sc, pos.tradeId)).toBeUndefined();
+        expect(opEntries('exit.sell.reorged-restored')).toHaveLength(1);
+        expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
+        const sellRow = sc.graph.db.prepare('SELECT status FROM trades WHERE tx_hash = ?').get(sell.hash) as { status: string } | undefined;
+        expect(sellRow?.status).toBe('failed');
     });
 });

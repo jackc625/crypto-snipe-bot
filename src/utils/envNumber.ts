@@ -99,7 +99,20 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
 });
 
 /** Every per-chain numeric key, by suffix (empty until a fix registers one). */
-export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>> = Object.freeze({});
+export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>> = Object.freeze({
+    // Plan 24-05 (AUD-TX-012, OD-54, D-04): read by src/chainRegistry.ts for every chain. Today's
+    // public route already waits tx.wait(3), so 3 is the default on every chain; 64 blocks is ETH
+    // finality (two epochs), the most any chain here needs.
+    CONFIRM_DEPTH: {
+        default: 3,
+        min: 1,
+        max: 64,
+        integer: true,
+        allowZero: false,
+        unit: 'blocks',
+        description: 'confirmation depth: a reported inclusion is re-checked once the head reaches inclusion + depth - 1; a reorged-out buy or sell is repaired and alerted',
+    },
+});
 
 /** Every non-numeric key a new rule reads (empty until 24-11 adds TELEGRAM_ALLOW_MODE). */
 export const ENV_RULE_KEYS: ReadonlyArray<EnvRuleKey> = Object.freeze([]);

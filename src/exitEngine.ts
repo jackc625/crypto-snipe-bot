@@ -10,7 +10,8 @@ import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainR
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
 import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue } from './utils/exitManager';
 import { withNonceLock } from './utils/nonceAuthority';
-import { insertTrade, updateTradeStatus, upsertExitState, getExitState, deleteExitState, markExitFailedHeld } from './utils/db';
+import { insertTrade, updateTradeStatus, upsertExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline } from './utils/db';
+import type { FinalityHandler } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
 import { reconcileInclusion, buildReconcileConfig } from './utils/mevStrategies/reconciliation';
@@ -19,7 +20,7 @@ import { decodeReceipt } from './utils/receiptDecoder';
 // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
 // shorter `unsubscribeAntiRug` alias to read cleanly at the call site
 // (caller does not care about internal registry mechanics).
-import { unregisterAntiRugPosition as unsubscribeAntiRug } from './anti-rug/detector';
+import { unregisterAntiRugPosition as unsubscribeAntiRug, registerAntiRugPosition } from './anti-rug/detector';
 import { EPOCH } from './guards/epoch';
 import { registerSingleton } from './guards/singleton';
 
@@ -677,6 +678,70 @@ function teardownGenuineClose(ctx: ChainContext, tokenAddress: string, tradeId: 
 }
 
 /**
+ * AUD-TX-012 (OD-54, D-04): stop monitoring a buy that was reorged out of the chain and can no
+ * longer land (src/bot.ts buy finality repair): the token's timers are cleared, its exit_state is
+ * deleted and its anti-rug registration removed. The trades row is set 'failed' by the caller (D-23:
+ * the buy never landed on the canonical chain).
+ */
+export function stopMonitoringReorgedBuy(ctx: ChainContext, tokenAddress: string, tradeId: number): void {
+    clearAllTimersForToken(ctx.chain.name, tokenAddress);
+    deleteExitState.run(tradeId);
+    unsubscribeAntiRug(ctx.chain.name, tradeId);
+}
+
+/**
+ * AUD-TX-012 (OD-54, D-04; review L129@0b6e6a0): a sell (or the close it caused) was reorged out of
+ * the chain and the wallet still holds the position, so restore it as held: the buy row back to
+ * 'pending' (D-23), exit_state re-seeded from its last stored values (`saved`, the row read before
+ * the teardown) or re-baselined at the current price if none was kept, the exit monitor and anti-rug
+ * re-armed, and one alert (op exit.sell.reorged-restored). It never takes the nonce lock. The
+ * in-memory watch that calls it does not survive a restart; the durable records that replace it at
+ * boot are 24-10's buy intents and 24-17's exit attempts.
+ */
+export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, reason: string, saved?: ExitStateRow): Promise<void> {
+    const row = getTradeById.get(tradeId) as { token: string; dex_name: string | null; pool_type: string | null; fee_tier: number | null } | undefined;
+    if (!row) {
+        ctx.log.error({ tradeId, reason, op: 'exit.sell.reorged-restore-failed' }, 'Reorg restore: no trade row for this position');
+        await sendCtxAlert(ctx, `*[REORG]* a sell of trade ${tradeId} was reorged out, but its trade row is missing; inspect the position by hand.`);
+        return;
+    }
+    const tokenAddress = row.token;
+    const feeTier = row.pool_type === 'v3' ? row.fee_tier : null;
+    const poolType = row.pool_type ?? 'v2';
+    const dex = ctx.chain.dexes.find((d) => d.name === row.dex_name && d.dexType === poolType) ?? ctx.chain.dexes.find((d) => d.dexType === poolType);
+    updateTradeStatusById.run('pending', tradeId);
+    if (!dex) {
+        ctx.log.error({ tradeId, reason, dexName: row.dex_name, op: 'exit.sell.reorged-restore-failed' }, 'Reorg restore: the position DEX is not configured on this chain');
+        await sendCtxAlert(ctx, `*[REORG]* ${tokenAddress} sell was reorged out and the wallet still holds the position; it is recorded pending again, but its DEX is not configured, so it is NOT monitored. Inspect it by hand.`);
+        return;
+    }
+    // exit_state: re-seed from its last stored values, or re-baseline when none was kept.
+    if (!getExitState.get(tradeId) && saved) upsertExitState.run(serializeExitState(deserializeExitState(saved)));
+    if (getExitState.get(tradeId)) {
+        if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress)) await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeId);
+    } else {
+        const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        await startExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeId, held);
+    }
+    // Anti-rug: re-register from the position's LP baseline (kept across the teardown).
+    const lp = getLpBaseline.get(tradeId) as { pair_or_pool_address?: string } | undefined;
+    let antiRug = false;
+    if (lp?.pair_or_pool_address) {
+        try {
+            await registerAntiRugPosition(ctx, dex, tokenAddress, lp.pair_or_pool_address, tradeId, feeTier);
+            antiRug = true;
+        } catch (err) {
+            ctx.log.error({ err, tradeId, op: 'exit.sell.reorged-restore-antirug-failed' }, 'Reorg restore: anti-rug re-registration failed');
+        }
+    }
+    ctx.log.warn({ token: tokenAddress, tradeId, reason, antiRug, op: 'exit.sell.reorged-restored' }, 'Sell reorged out: the still-held position is restored (pending, exit monitor and anti-rug re-armed)');
+    await sendCtxAlert(
+        ctx,
+        `*[REORG]* ${tokenAddress} sell was reorged out of the chain and the wallet still holds the position: restored as held (pending), exit monitor re-armed, anti-rug ${antiRug ? 're-armed' : 'NOT re-armed (no LP baseline; inspect by hand)'}.`,
+    );
+}
+
+/**
  * STILL-HELD failed exit (balanceOf > dust) — the Finding D keep-monitoring path.
  * Persists exit_failed_held + increments the failure counter (does NOT delete
  * exit_state), KEEPS anti-rug registered (NO unsubscribeAntiRug), and RE-ARMS the
@@ -786,8 +851,9 @@ export function submitPrivateSell(
     txBuilder: () => Promise<TransactionRequest>,
     attempts: number,
     gasMultiplier?: number,
+    onFinality?: FinalityHandler,
 ): Promise<PrivateSellResult> {
-    return withNonceLock(ctx.wallet.address, () => escalatePrivateSell(txBuilder, ctx, attempts, gasMultiplier));
+    return withNonceLock(ctx.wallet.address, () => escalatePrivateSell(txBuilder, ctx, attempts, gasMultiplier, onFinality));
 }
 
 /**
@@ -835,6 +901,33 @@ export async function executeFullSell(
         ctx.log.info({ token: tokenAddress, reason }, 'Another exit already handling token, skipping');
         return false;
     }
+
+    // AUD-TX-012 (OD-54, D-04): the private sell's inclusion is provisional. Its re-check at the
+    // chain's confirmation depth calls this repair: a relanded sell updates its row's block; a sell
+    // reorged out while the wallet still holds the position restores it as held (the sell row stays,
+    // annotated 'failed', never deleted). The exit_state row and dust threshold are read now, before
+    // any teardown can delete them.
+    const savedExitState = getExitState.get(tradeId) as ExitStateRow | undefined;
+    const dustAtSell = computeDustThreshold(readOriginalTokenAmount(tradeId));
+    let sellRowId: number | null = null;
+    let sellRowSettled!: () => void;
+    const sellRowReady = new Promise<void>((r) => (sellRowSettled = r));
+    const onSellFinality: FinalityHandler = async (outcome, info) => {
+        if (outcome.kind === 'final') return;
+        await Promise.race([sellRowReady, new Promise<void>((r) => { const t = setTimeout(r, 120_000); if (t.unref) t.unref(); })]);
+        if (outcome.kind === 'relanded') {
+            if (sellRowId !== null) updateTradeBlockById.run(outcome.blockNumber, sellRowId);
+            ctx.log.warn({ token: tokenAddress, tradeId, sellRowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.sell.relanded' }, 'Sell relanded in another block after a reorg');
+            return;
+        }
+        const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        if (held <= dustAtSell) {
+            ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, held: held.toString(), op: 'exit.sell.reorged-closed' }, 'Sell reorged out, but the wallet no longer holds the position; nothing to restore');
+            return;
+        }
+        if (sellRowId !== null) updateTradeStatusById.run('failed', sellRowId);
+        await restoreHeldAfterReorg(ctx, tradeId, 'reorged-out', savedExitState);
+    };
 
     try {
         const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
@@ -908,7 +1001,7 @@ export async function executeFullSell(
         // seam. Previously this called escalatePrivateSell directly — the ONE
         // signing site executeFullSell left outside withNonceLock after the CR-01
         // worker fix removed the outer lock (D-NONCE-AUTHORITY-ALL).
-        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier);
+        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality);
 
         if (priv.landed && priv.txHash) {
             // The private bundle landed (possibly late-reconciled by 21.1). Done.
@@ -1072,7 +1165,7 @@ export async function executeFullSell(
         }
 
         // Record sell trade
-        insertTrade.run({
+        const sellInsert = insertTrade.run({
             token: tokenAddress.toLowerCase(),
             chain: ctx.chain.name,
             action: 'sell',
@@ -1092,6 +1185,9 @@ export async function executeFullSell(
             feeTier: feeTier,
             dexName: dex.name,
         });
+        const sellRowid = (sellInsert as { lastInsertRowid?: number | bigint } | undefined)?.lastInsertRowid;
+        sellRowId = sellRowid === undefined ? null : Number(sellRowid);
+        sellRowSettled();
         // Finding D balance-truth teardown (D-BALANCE-IS-TRUTH) — SUCCESS PATH.
         // Even on the "success" path the submit-report can lie (a fee-on-transfer
         // remainder, a partial fill, a late-landed bundle that only sold part).
@@ -1168,6 +1264,7 @@ export async function executeFullSell(
         await sendCtxAlert(ctx, `${failHeader} ${errMsg}`);
         return false;
     } finally {
+        sellRowSettled();
         releaseSellLock(ctx.chain.name, tokenAddress);
     }
 }

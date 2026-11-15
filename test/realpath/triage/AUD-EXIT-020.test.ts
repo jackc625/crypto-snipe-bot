@@ -24,11 +24,19 @@
 // monitor's state is gone, anti-rug has unregistered the position and the buy row says sold, while the
 // wallet holds every token it bought.
 //
+// Phase 24 plan 24-05 (OD-42, D-36; OD-54, D-04): converted to fixedBug. The full sell's inclusion is
+// re-checked at <PREFIX>_CONFIRM_DEPTH (AUD-TX-012's re-check, src/utils/mevStrategies/
+// reconciliation.ts startInclusionRecheck); a sell reorged out while the wallet still holds the
+// position restores it as held (src/exitEngine.ts restoreHeldAfterReorg). The 24-05 contingency for
+// AUD-EXIT-020 fired on that commit (the flip gate reported this test flipping), so the fix commit
+// names AUD-EXIT-020, and the rest of its ruled fix (D-36: the balance re-checked a few blocks later
+// before the teardown) is the next commit.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, type Scenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
@@ -66,21 +74,20 @@ describe('AUD-EXIT-020: teardown on one confirmation', () => {
         await stepFor(12_000);
         const monitored = exitStateRow(sc, pos.tradeId) !== undefined || registeredWithAntiRug(sc, pos.tradeId);
 
-        knownBug(ctx, 'AUD-EXIT-020', {
+        // closes-finding: AUD-EXIT-020
+        fixedBug(ctx, 'AUD-EXIT-020', {
             claim: 'teardown-after-one-confirmation',
             correct: { heldPositionMonitoredAfterReorg: true },
-            observed: { heldPositionMonitoredAfterReorg: false },
             actual: { heldPositionMonitoredAfterReorg: monitored },
-            expectedPlain: 'A position is torn down only once its sell is final (a confirmation depth, or a balance re-check a few blocks later), so a reorg that undoes the sell leaves it monitored.',
-            actualPlain: 'The bot tore the position down on the sell\'s first confirmation; the sell block was then reorged out and the wallet held every token again, but the exit monitor\'s state was gone, anti-rug had unregistered the position and the buy row said sold.',
         });
-        // Bug detail, after the marker: the teardown ran at depth 1 (exit.full.executed, exit_state
-        // deleted before the reorg); now no exit_state, not in the anti-rug registry (the detector
-        // drops every pair event of an address with no registered position), the buy row 'sold'.
+        // Correct-behavior detail (each replaces a pin of the buggy shape): the sell was executed
+        // (exit.full.executed) and the position torn down at depth 1, then restored once the re-check
+        // at depth found the sell gone: exit_state exists again, the position is registered with
+        // anti-rug again and the buy row is pending.
         expect(tornDownAtDepth1).toBe(true);
         expect(opLogged('exit.full.executed', fromLog)).toBe(true);
-        expect(exitStateRow(sc, pos.tradeId)).toBeUndefined();
-        expect(registeredWithAntiRug(sc, pos.tradeId)).toBe(false);
-        expect(buyRow(sc)?.status).toBe('sold');
+        expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
+        expect(registeredWithAntiRug(sc, pos.tradeId)).toBe(true);
+        expect(buyRow(sc)?.status).toBe('pending');
     });
 });

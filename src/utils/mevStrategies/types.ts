@@ -14,6 +14,52 @@ import type { TransactionRequest, JsonRpcProvider, Wallet } from 'ethers';
 export interface BroadcastHandle {
   signedTxHash?: string;
   submittedNonce?: number;
+  /**
+   * AUD-TX-012 (OD-54, D-04): the per-chain inclusion re-check. src/utils/txManager.ts
+   * sendTxWithRetry fills it from the chain (`<PREFIX>_CONFIRM_DEPTH`, the template block time and
+   * the chain's alert), so every inclusion the shared reconciliation reports is re-checked at depth.
+   */
+  finality?: FinalityConfig;
+  /**
+   * The caller's state repair for a reported inclusion (review L129@0b6e6a0): called once with the
+   * finality outcome, after the inclusion was reported as provisional (the call returned the hash).
+   * It never acquires the nonce lock, so it runs while another op of the wallet holds it.
+   */
+  onFinality?: FinalityHandler;
+}
+
+/** How a reported inclusion ended once the chain reached the confirmation depth (AUD-TX-012). */
+export type FinalityOutcome =
+  | { kind: 'final' }
+  /** The same signed transaction mined again in a different block (a reorg moved it). */
+  | { kind: 'relanded'; blockNumber: number; blockHash: string }
+  /**
+   * The inclusion is gone: no receipt of the hash (or a status-0 one). `nonceConsumedByOther` is
+   * true when the wallet's nonce was used by a different transaction (or ours reverted), so this
+   * transaction can never land.
+   */
+  | { kind: 'reorged-out'; nonceConsumedByOther: boolean };
+
+/** What the re-check knew about the inclusion it watched. */
+export interface InclusionInfo {
+  hash: string;
+  submittedNonce: number;
+  /** The block (number and hash) the inclusion was first seen in. */
+  blockNumber: number;
+  blockHash: string;
+  /** A Flashbots bundle's last target block (it cannot land after it), or null on other routes. */
+  lastTargetBlock: number | null;
+}
+
+export type FinalityHandler = (outcome: FinalityOutcome, info: InclusionInfo) => void | Promise<void>;
+
+export interface FinalityConfig {
+  /** `<PREFIX>_CONFIRM_DEPTH`: the inclusion is final once the head reaches inclusion + depth - 1. */
+  depth: number;
+  /** The chain template's block time (ms): the re-check polls the head once per block time. */
+  blockTimeMs: number;
+  /** The chain's operator alert (sendCtxAlert). */
+  alert: (msg: string) => Promise<void>;
 }
 
 export interface MevStrategy {

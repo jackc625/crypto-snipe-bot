@@ -9,7 +9,8 @@
 // zero live callers, so per D-ROLLBACK (no legacy fallback paths) it was a
 // re-introduction hazard and removed entirely.
 import type { TransactionRequest, JsonRpcProvider, Wallet } from "ethers";
-import type { MevStrategy, BroadcastHandle } from './mevStrategies/types';
+import type { MevStrategy, BroadcastHandle, FinalityHandler } from './mevStrategies/types';
+import { sendCtxAlert } from './notifier';
 import { FlashbotsMevStrategy } from './mevStrategies/flashbots';
 import { BloxrouteMevStrategy } from './mevStrategies/bloxroute';
 import { PassthroughMevStrategy } from './mevStrategies/passthrough';
@@ -111,7 +112,16 @@ export async function sendTxWithRetry(
     ctx.log.info({ chain: ctx.chain.name, strategy: strategy.name, gasMultiplier: gasMultiplier ?? 1.0 }, 'Dispatching TX via MEV strategy');
 
     const tx = await txBuilder();
-    return strategy.sendTransaction(tx, ctx.wallet, ctx.httpProvider, retries, gasMultiplier, broadcast);
+    // AUD-TX-012 (OD-54, D-04): every inclusion the strategy reports is re-checked at the chain's
+    // confirmation depth (<PREFIX>_CONFIRM_DEPTH, the template block time), alerting through the
+    // chain's notifier; the caller's onFinality (on the same handle) repairs its own state.
+    const handle: BroadcastHandle = broadcast ?? {};
+    handle.finality = {
+        depth: ctx.chain.confirmDepth ?? 3,
+        blockTimeMs: ctx.chain.blockTimeMs ?? 12_000,
+        alert: (msg: string) => sendCtxAlert(ctx, msg),
+    };
+    return strategy.sendTransaction(tx, ctx.wallet, ctx.httpProvider, retries, gasMultiplier, handle);
 }
 
 // ---------------------------------------------------------------------------
@@ -176,13 +186,15 @@ export async function escalatePrivateSell(
     txBuilder: () => Promise<TransactionRequest>,
     ctx: ChainContext,
     attempts: number,
-    gasMultiplier?: number
+    gasMultiplier?: number,
+    onFinality?: FinalityHandler,
 ): Promise<PrivateSellResult> {
     // The side-channel the strategy populates with the ACTUALLY-BROADCAST signed-
     // tx hash + submitted nonce of its LAST attempt — even when it throws (genuine
     // not-landed / ceiling-hit). This is the stable, ON-CHAIN handle the
-    // no-double-sell guard probes (CR-02). NO local pre-sign.
-    const broadcast: BroadcastHandle = {};
+    // no-double-sell guard probes (CR-02). NO local pre-sign. It also carries the
+    // caller's reorg repair (AUD-TX-012).
+    const broadcast: BroadcastHandle = { onFinality };
 
     // WR-05: budget (submissions) → maxRetries. A budget of 0 maps to -1, which
     // the WR-04-fixed sendTxWithRetry honors verbatim (NOT promoted to 3): the

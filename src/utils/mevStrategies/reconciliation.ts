@@ -36,6 +36,7 @@
 import type { JsonRpcProvider, Wallet, TransactionReceipt } from 'ethers';
 import { isError, parseUnits } from 'ethers';
 import { applyGasMultiplier } from './types';
+import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo } from './types';
 import { logger } from '../logger';
 
 /** Multiplier padding the reserved sell base-fee so a modest base-fee rise
@@ -96,6 +97,97 @@ export interface SubmitResult {
    * then reports mined-but-reverted without a reconcile window (never a same-nonce resubmit).
    */
   revertedHash?: string;
+  /** AUD-TX-012: a Flashbots bundle's last target block (it cannot land after it); unset elsewhere. */
+  lastTargetBlock?: number;
+}
+
+/** The longest the re-check follows a relanded inclusion before it stops (rounds of depth blocks). */
+const MAX_RECHECK_ROUNDS = 3;
+
+/**
+ * AUD-TX-012 (OD-54, D-04): re-check a reported inclusion at the chain's confirmation depth. The
+ * inclusion was reported as provisional (the caller already has the hash); this task records the
+ * inclusion block hash, polls the head through the bounded provider once per block time until it
+ * reaches inclusion + depth - 1, then re-reads the receipt with reconcileInclusion:
+ *   - same block hash -> final;
+ *   - a status-1 receipt in another block -> relanded (logged mev.inclusion.reorged and alerted,
+ *     then followed again at depth, at most MAX_RECHECK_ROUNDS rounds);
+ *   - no receipt, or a status-0 one -> reorged-out (logged mev.inclusion.reorged; alerted here only
+ *     when the caller supplied no onFinality, which then owns the one alert with its own context).
+ * The caller's onFinality gets the outcome. The task has its own runner and contains its own
+ * failures (D-01 at the source; no global handler is relied on): it gives up after
+ * depth x block time x 3 with an alert that the re-check could not complete, and every error ends in
+ * the .catch below (op mev.inclusion.recheck-failed, alerted), so it never becomes an unhandled
+ * rejection. It never takes the nonce lock (it signs nothing).
+ */
+export function startInclusionRecheck(args: {
+  hash: string;
+  submittedNonce: number;
+  /** The inclusion receipt when the reconcile read it; otherwise the task reads it first. */
+  receipt?: TransactionReceipt | null;
+  lastTargetBlock: number | null;
+  wallet: Wallet;
+  provider: JsonRpcProvider;
+  finality: FinalityConfig;
+  onFinality?: FinalityHandler;
+  logSink?: ReconcileLogger;
+}): void {
+  const { hash, submittedNonce, wallet, provider, finality, onFinality } = args;
+  const sink = args.logSink ?? log;
+  const depth = Math.max(1, Math.floor(finality.depth));
+  const blockTimeMs = Math.max(1, Math.floor(finality.blockTimeMs));
+  const run = async (): Promise<void> => {
+    let base: { blockNumber: number; blockHash: string } | null =
+      args.receipt && args.receipt.status === 1 ? { blockNumber: args.receipt.blockNumber, blockHash: args.receipt.blockHash } : null;
+    for (let round = 0; round < MAX_RECHECK_ROUNDS; round++) {
+      const giveUpAt = Date.now() + depth * blockTimeMs * 3;
+      for (;;) {
+        if (!base) {
+          const r = await provider.getTransactionReceipt(hash);
+          if (r && r.status === 1) base = { blockNumber: r.blockNumber, blockHash: r.blockHash };
+        }
+        if (base && (await provider.getBlockNumber()) >= base.blockNumber + depth - 1) break;
+        if (Date.now() >= giveUpAt) {
+          const msg = `Inclusion re-check could not complete for ${hash}: the chain did not reach the confirmation depth (${depth}) within ${Math.round((depth * blockTimeMs * 3) / 1000)} s. The transaction stays recorded as included; check it on the explorer.`;
+          sink.error({ op: 'mev.inclusion.recheck-timeout', hash, submittedNonce, depth, inclusionBlock: base?.blockNumber ?? null }, msg);
+          await finality.alert(msg);
+          return;
+        }
+        await sleep(blockTimeMs);
+      }
+      if (!base) return;
+      const info: InclusionInfo = { hash, submittedNonce, blockNumber: base.blockNumber, blockHash: base.blockHash, lastTargetBlock: args.lastTargetBlock };
+      const outcome = await reconcileInclusion(hash, submittedNonce, wallet, provider, 0, blockTimeMs);
+      if (outcome.outcome === 'included' && outcome.receipt && outcome.receipt.blockHash === base.blockHash) {
+        if (onFinality) await onFinality({ kind: 'final' }, info);
+        return;
+      }
+      if (outcome.outcome === 'included' && outcome.receipt) {
+        const r = outcome.receipt;
+        const msg = `*[REORG]* transaction ${hash} was reorged out of block ${base.blockNumber} and landed again in block ${r.blockNumber}; the bot follows it to the confirmation depth again.`;
+        sink.warn({ op: 'mev.inclusion.reorged', outcome: 'relanded', hash, fromBlock: base.blockNumber, fromBlockHash: base.blockHash, toBlock: r.blockNumber, toBlockHash: r.blockHash }, msg);
+        await finality.alert(msg);
+        if (onFinality) await onFinality({ kind: 'relanded', blockNumber: r.blockNumber, blockHash: r.blockHash }, info);
+        base = { blockNumber: r.blockNumber, blockHash: r.blockHash };
+        continue;
+      }
+      const nonceConsumedByOther = outcome.outcome === 'landed-not-ours' || outcome.outcome === 'reverted';
+      const msg = `*[REORG]* transaction ${hash} was reorged out of block ${base.blockNumber} and has no receipt now${nonceConsumedByOther ? ' (its nonce was used by another transaction)' : ''}.`;
+      sink.warn({ op: 'mev.inclusion.reorged', outcome: 'reorged-out', hash, fromBlock: base.blockNumber, fromBlockHash: base.blockHash, nonceConsumedByOther, reconcile: outcome.outcome }, msg);
+      if (onFinality) await onFinality({ kind: 'reorged-out', nonceConsumedByOther }, info);
+      else await finality.alert(msg);
+      return;
+    }
+  };
+  void run().catch(async (err) => {
+    try {
+      const msg = `Inclusion re-check failed for ${hash}: ${err instanceof Error ? err.message : String(err)}. The transaction stays recorded as included; check it on the explorer.`;
+      sink.error({ op: 'mev.inclusion.recheck-failed', hash, submittedNonce, err }, msg);
+      await finality.alert(msg);
+    } catch (alertErr) {
+      log.error({ op: 'mev.inclusion.recheck-failed', hash, err: alertErr }, 'Inclusion re-check failure alert could not be sent');
+    }
+  });
 }
 
 /**
@@ -173,12 +265,7 @@ export interface ReconcileOutcome {
  * guard (escalatePrivateSell → exitEngine guard 2a) reads these to reconcile the
  * REAL broadcast tx — NOT a throwaway locally pre-signed tx (the CR-02 bug).
  */
-export interface BroadcastHandle {
-  /** The signed-tx hash of the last attempt the strategy actually broadcast. */
-  signedTxHash?: string;
-  /** The nonce that last attempt submitted. */
-  submittedNonce?: number;
-}
+export type BroadcastHandle = SharedBroadcastHandle;
 
 /**
  * Build a {@link ReconcileConfig} from the process env (or any env-like map),
@@ -543,6 +630,14 @@ export async function submitWithReconciliation(
   // The nonce the PREVIOUS attempt submitted (so we can detect advancement).
   let prevSubmittedNonce: number | null = null;
   let prevSignedTxHash: string | null = null;
+  let prevLastTargetBlock: number | null = null;
+  // AUD-TX-012 (OD-54, D-04): every inclusion this helper reports is provisional; when the caller's
+  // handle carries the chain's finality config (src/utils/txManager.ts), it is re-checked at depth
+  // in the background and the caller's onFinality gets the outcome. Reporting is not delayed.
+  const watchInclusion = (hash: string, submittedNonce: number, receipt: TransactionReceipt | null | undefined, lastTargetBlock: number | null): void => {
+    if (!broadcast?.finality) return;
+    startInclusionRecheck({ hash, submittedNonce, receipt, lastTargetBlock, wallet, provider, finality: broadcast.finality, onFinality: broadcast.onFinality, logSink });
+  };
 
   for (let attempt = 0; attempt <= cfg.maxRetries; attempt++) {
     // (1) Re-fetch 'latest' as THIS attempt's nonce (D-NONCE-SAFE-RETRY).
@@ -564,7 +659,9 @@ export async function submitWithReconciliation(
         cfg.confirmWindowMs,
         cfg.pollMs
       );
-      return await resolveOutcome(outcome, prevSignedTxHash, logSink, alert, { attempt, ceilingHit: false });
+      const landed = await resolveOutcome(outcome, prevSignedTxHash, logSink, alert, { attempt, ceilingHit: false });
+      watchInclusion(landed, prevSubmittedNonce, outcome.receipt, prevLastTargetBlock);
+      return landed;
     }
 
     // (2) Escalate the priority fee for this attempt, then clamp by affordability.
@@ -628,6 +725,7 @@ export async function submitWithReconciliation(
     const result = await submit(a);
     prevSubmittedNonce = result.submittedNonce;
     prevSignedTxHash = result.signedTxHash;
+    prevLastTargetBlock = result.lastTargetBlock ?? null;
     // CR-02 (21.2-12): record the ACTUALLY-BROADCAST handle of this attempt into
     // the caller's side-channel so the no-double-sell guard reconciles the REAL
     // broadcast tx — even if a later attempt throws (ceiling-hit / not-landed),
@@ -649,6 +747,7 @@ export async function submitWithReconciliation(
     if (result.nativeConfirmed) {
       // The strategy's own native confirm succeeded; it preserves its own
       // included-path op log (e.g. flashbots.bundle.included). Return the hash.
+      watchInclusion(result.signedTxHash, result.submittedNonce, null, prevLastTargetBlock);
       return result.signedTxHash;
     }
 
@@ -667,6 +766,7 @@ export async function submitWithReconciliation(
         { op: 'mev.reconcile.included', minedTxHash: outcome.hash, attempt },
         'Reconciled late inclusion — native confirm lied "not included" but the tx landed'
       );
+      watchInclusion(outcome.hash as string, result.submittedNonce, outcome.receipt, prevLastTargetBlock);
       return outcome.hash as string;
     }
     if (outcome.outcome === 'reverted') {

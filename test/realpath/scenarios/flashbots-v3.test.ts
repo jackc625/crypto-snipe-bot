@@ -291,7 +291,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v3-trailing',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027)',
             chain: 'eth',
             dexType: 'v3',
             async steps(sc) {
@@ -323,7 +323,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v3-partial',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-025,AUD-EXIT-027,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-025,AUD-EXIT-027)',
             chain: 'eth',
             dexType: 'v3',
             overrides: { PARTIAL_SELL_TARGETS: '2x:25' },
@@ -362,7 +362,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v3-stop-loss',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027)',
             chain: 'eth',
             dexType: 'v3',
             async steps(sc) {
@@ -388,7 +388,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v3-urgency',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027)',
             chain: 'eth',
             dexType: 'v3',
             async steps(sc) {
@@ -420,7 +420,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
         let quoteAfter = 0n;
         await runScenario({
             name: 'flashbots-v3-anti-rug',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027)',
             chain: 'eth',
             dexType: 'v3',
             // Live execution, one confirm block, and a breaker threshold the rug cannot reach, set

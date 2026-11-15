@@ -5,6 +5,7 @@ import { ethers, JsonRpcProvider, WebSocketProvider, Wallet } from 'ethers';
 import type pino from 'pino';
 import { logger } from './utils/logger';
 import { getProvider, getWsProvider } from './utils/provider';
+import { readChainEnvNumber, type ChainPrefix } from './utils/envNumber';
 import type { HoneypotCheckerConfig } from './utils/honeypot/types';
 import type { AllowlistEntry, AntiRugConfig } from './anti-rug/types';
 
@@ -100,6 +101,10 @@ export interface ChainConfig {
     // ~5× chain block-time per RESEARCH Open Question 4; env override via
     // <CHAIN>_BLOCK_AGE_TOLERANCE_SEC.
     blockAgeToleranceSec: number;
+    // Phase 24 plan 24-05 (AUD-TX-012, OD-54, D-04): <PREFIX>_CONFIRM_DEPTH (default 3) and the
+    // template block time; a reported inclusion is re-checked at this depth (src/utils/txManager.ts).
+    confirmDepth: number;
+    blockTimeMs: number;
     maxCapital: string;
     explorerUrl: string;
     minLiquidityThreshold: string;
@@ -164,6 +169,9 @@ interface ChainTemplate {
     // in seconds. Operator override via <CHAIN>_BLOCK_AGE_TOLERANCE_SEC. Defaults
     // (~5× chain block-time per RESEARCH Open Question 4): ETH 300, BSC 60, Base 30, Arb 30.
     defaultBlockAgeToleranceSec: number;
+    // Phase 24 plan 24-05 (AUD-TX-012): the chain's block time (ms), a code constant: ETH 12000,
+    // BSC 3000, Base 2000, Arbitrum 250. The inclusion re-check polls the head once per block time.
+    blockTimeMs: number;
 }
 
 // Exported for test/integration/honeypotDeploy.*.test.ts (plan 18-07/18-08) so
@@ -232,6 +240,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: ETH defaults.
         defaultGasBuffer: '0.005',
         defaultBlockAgeToleranceSec: 300,
+        blockTimeMs: 12_000,
     },
     bsc: {
         chainId: 56,
@@ -296,6 +305,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: BSC defaults.
         defaultGasBuffer: '0.003',
         defaultBlockAgeToleranceSec: 60,
+        blockTimeMs: 3_000,
     },
     base: {
         chainId: 8453,
@@ -353,6 +363,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: Base defaults.
         defaultGasBuffer: '0.0005',
         defaultBlockAgeToleranceSec: 30,
+        blockTimeMs: 2_000,
     },
     arb: {
         chainId: 42161,
@@ -410,6 +421,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: Arb defaults.
         defaultGasBuffer: '0.0005',
         defaultBlockAgeToleranceSec: 30,
+        blockTimeMs: 250,
     },
 };
 
@@ -1029,6 +1041,8 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
             // Phase 20 / Plan 20-02 — wired into ChainConfig for preflight + mid-run.
             gasBuffer,
             blockAgeToleranceSec,
+            confirmDepth: readChainEnvNumber(template.envPrefix as ChainPrefix, 'CONFIRM_DEPTH'),
+            blockTimeMs: template.blockTimeMs,
             maxCapital,
             explorerUrl: template.explorerUrl,
             minLiquidityThreshold,

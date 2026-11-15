@@ -133,6 +133,20 @@ const updateTradeStatus = db.prepare(`
     UPDATE trades SET status = ? WHERE token = ? AND chain = ? AND status = 'pending'
 `);
 
+// Phase 24 plan 24-05 (AUD-TX-012, OD-54, D-04): one row by its id, for the reorg repair: a buy reorged
+// out for good is set 'failed' by its own id (updateTradeStatus above would change every pending row
+// of the token on the chain), and a sell reorged out restores its buy row to 'pending' (D-23). Status
+// only: no new column, no schema step.
+const updateTradeStatusById = db.prepare(`
+    UPDATE trades SET status = ? WHERE id = ?
+`);
+// AUD-TX-012: a relanded inclusion updates the block a row stores, by the row's id.
+const updateTradeBlockById = db.prepare(`
+    UPDATE trades SET block = ? WHERE id = ?
+`);
+// AUD-TX-012: the trade row a reorg repair acts on (token, DEX, pool type, fee tier).
+const getTradeById = db.prepare(`SELECT * FROM trades WHERE id = ?`);
+
 /**
  * Factory for the chain-scoped `isTokenSniped` prepared statement.
  *
@@ -555,6 +569,9 @@ export {
     db,
     insertTrade,
     updateTradeStatus,
+    updateTradeStatusById,
+    updateTradeBlockById,
+    getTradeById,
     isTokenSniped,
     getOpenPositionCount,
     getTotalExposure,

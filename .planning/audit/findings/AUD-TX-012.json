@@ -41,7 +41,7 @@
     }
   ],
   "sibling_sites_checked": "Every inclusion decision in the slice (reconciliation.ts:373-378, :405-407, :569-573; flashbots.ts:319; passthrough.ts:141). Consumers outside the slice: exit teardown on one balance read (AUD-EXIT-020), factory events at chain head (AUD-BUY-019).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,
@@ -64,9 +64,10 @@
   "found_date": "2026-11-07",
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Three real-path claims with FakeNode.reorg: a reorged-and-relanded snipe is never re-checked; a snipe reorged out for good stays pending and armed (while another snipe holds the lock); a reorged-out full sell leaves the still-held position torn down",
-    "test_id": "AUD-TX-012"
+    "note": "Every inclusion the shared reconciliation reports is provisional and re-checked at <PREFIX>_CONFIRM_DEPTH (default 3) through startInclusionRecheck; relanded and reorged-out are logged (mev.inclusion.reorged) and alerted; the buy handlers fail a reorged-out buy that can no longer land (by row id, monitor and anti-rug stopped) and the full sell restores a reorged-out sell's still-held position (restoreHeldAfterReorg); the repair never takes the nonce lock",
+    "test_id": "AUD-TX-012",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-TX-012.json"
   }
 }

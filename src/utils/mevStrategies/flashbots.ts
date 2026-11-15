@@ -221,6 +221,9 @@ export class FlashbotsMevStrategy implements MevStrategy {
       }
 
       const targetBlock = (await provider.getBlockNumber()) + 1;
+      // AUD-TX-012: the last block this attempt's bundle targets (the same signed bytes go to
+      // targetBlock .. targetBlock + MEV_BUY_TARGET_BLOCKS - 1); it cannot land after it.
+      const lastTargetBlock = targetBlock + parsePositiveIntClamped(process.env.MEV_BUY_TARGET_BLOCKS, 3, 1, 8) - 1;
 
       // D-SIMULATE-BEFORE-SUBMIT: simulate the bundle before submitting so a
       // reverting tx is never escalated-and-resubmitted. flashbotsProvider.simulate
@@ -286,7 +289,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
           broadcast.signedTxHash = signedTxHash;
           broadcast.submittedNonce = a.nonce;
         }
-        return { signedTxHash, submittedNonce: a.nonce, nativeConfirmed: false };
+        return { signedTxHash, submittedNonce: a.nonce, nativeConfirmed: false, lastTargetBlock };
       }
 
       if ('error' in bundle) {
@@ -409,6 +412,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
         signedTxHash: realHash,
         submittedNonce,
         nativeConfirmed: waitResponse === 0,
+        lastTargetBlock,
       };
     };
 

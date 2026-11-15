@@ -262,7 +262,9 @@
             "maxBackfillBlocks": 7200
           },
           "blockAgeToleranceSec": 30,
+          "blockTimeMs": 250,
           "chainId": 42161,
+          "confirmDepth": 3,
           "dexes": [
             {
               "dexType": "v2",
@@ -366,7 +368,9 @@
             "maxBackfillBlocks": 7200
           },
           "blockAgeToleranceSec": 30,
+          "blockTimeMs": 2000,
           "chainId": 8453,
+          "confirmDepth": 3,
           "dexes": [
             {
               "dexType": "v2",
@@ -475,7 +479,9 @@
             "maxBackfillBlocks": 7200
           },
           "blockAgeToleranceSec": 60,
+          "blockTimeMs": 3000,
           "chainId": 56,
+          "confirmDepth": 3,
           "dexes": [
             {
               "dexType": "v2",
@@ -604,7 +610,9 @@
             "maxBackfillBlocks": 7200
           },
           "blockAgeToleranceSec": 300,
+          "blockTimeMs": 12000,
           "chainId": 1,
+          "confirmDepth": 3,
           "dexes": [
             {
               "dexType": "v2",

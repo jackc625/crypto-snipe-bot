@@ -51,7 +51,8 @@ import { sanitizeReason } from "./utils/honeypot/sanitize";
 import { BLOCKLIST } from "./utils/blocklist";
 import { sendTelegramAlert } from "./utils/notifier";
 import { sendCtxAlert } from "./utils/notifier";
-import { db, insertTrade, isTokenSniped, updateTradeStatus, getTradeIdForPendingToken, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades } from "./utils/db";
+import { db, insertTrade, isTokenSniped, updateTradeStatus, updateTradeStatusById, getTradeIdForPendingToken, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades } from "./utils/db";
+import type { BroadcastHandle, FinalityHandler } from "./utils/mevStrategies/types";
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
 // floor formula lives in one place (D-BALANCE-FLOOR / W4 fix per Plan 20-02).
@@ -80,7 +81,7 @@ import { withNonceLock } from "./utils/nonceAuthority";
 import {
     clearAllTimers,
 } from "./utils/exitManager";
-import { startExitMonitor, resumeExitMonitor, setExitWorkerWatchdog } from './exitEngine';
+import { startExitMonitor, resumeExitMonitor, setExitWorkerWatchdog, stopMonitoringReorgedBuy } from './exitEngine';
 // Finding B layer 1 (D-WATCHDOG-ABORT): the watchdog is a self-contained liveness
 // primitive in its own helper module (kept out of the heavy bot.ts import graph so
 // it is independently unit-testable). bot.ts owns the budget knob + install call
@@ -265,8 +266,108 @@ export type BuyMode = 'snipe' | 'deliberate';
 export async function submitBuyTx(
     ctx: ChainContext,
     txBuilder: () => Promise<TransactionRequest>,
+    broadcast?: BroadcastHandle,
 ): Promise<string> {
-    return withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx));
+    return withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, broadcast));
+}
+
+// ---------------------------------------------------------------------------
+// Buy finality repair (Phase 24 plan 24-05, AUD-TX-012, OD-54, D-04; review L129@0b6e6a0)
+//
+// A snipe's inclusion is reported provisionally: the handler writes the pending trades row and
+// arms the exit monitor and anti-rug at once (arming is not delayed). The shared reconciliation
+// re-checks the inclusion at <PREFIX>_CONFIRM_DEPTH and calls this repair with the outcome. It never
+// takes the nonce lock (it signs nothing), so it runs while another op of the wallet holds it.
+//   - final: nothing to do.
+//   - relanded (the same signed transaction in another block): logged; a buy row stores no block.
+//   - reorged-out: the position is not dropped while its transaction could still land (a public or
+//     bloXroute transaction can return to a pool until its swap deadline or until its nonce is
+//     taken; a Flashbots bundle cannot land after its last target block). It stays pending and armed
+//     with one alert (op mev.inclusion.reorged-pending), and the repair re-checks each block: the
+//     hash's receipt (landed again: kept), the token balance (above zero: kept as held, alerted),
+//     the wallet nonce and the validity window. Once the window passed, or the nonce was taken by
+//     another transaction, with a zero balance, the row is set 'failed' by its own id (D-23: the buy
+//     never landed on the canonical chain), the reason reorged-out is carried by the log line
+//     mev.inclusion.reorged-failed and the alert, and its exit monitor and anti-rug are stopped.
+// The in-memory watch does not survive a restart; the durable records that replace it at boot are
+// 24-10's buy intents (every signed hash), which boot reconciliation re-checks from chain truth.
+// ---------------------------------------------------------------------------
+
+/** The longest the reorged-out buy repair keeps re-checking (a backstop above every validity window). */
+const BUY_REORG_WATCH_MAX_MS = 60 * 60_000;
+
+interface BuyFinalityWatch {
+    broadcast: BroadcastHandle;
+    /** The buy's trades row, once written (the repair waits for it). */
+    bind(tradeId: number): void;
+    /** The buy wrote no row (it threw): the repair has nothing to repair. */
+    unbind(): void;
+}
+
+function sleepMs(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadlineSec: number): BuyFinalityWatch {
+    let settle!: (tradeId: number | null) => void;
+    const bound = new Promise<number | null>((resolve) => (settle = resolve));
+    const onFinality: FinalityHandler = async (outcome, info) => {
+        if (outcome.kind === 'final') return;
+        const tradeId = await Promise.race([
+            bound,
+            new Promise<null>((resolve) => {
+                const t = setTimeout(() => resolve(null), 120_000);
+                if (t.unref) t.unref();
+            }),
+        ]);
+        if (tradeId === null) {
+            ctx.log.warn({ token: tokenAddress, hash: info.hash, outcome: outcome.kind, op: 'mev.inclusion.reorged-unbound' }, 'Buy inclusion changed after a reorg, but the buy wrote no trades row; nothing to repair');
+            return;
+        }
+        if (outcome.kind === 'relanded') {
+            ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, block: outcome.blockNumber, op: 'buy.inclusion.relanded' }, 'Buy relanded in another block after a reorg (a buy row stores no block)');
+            return;
+        }
+        const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
+        const end = Date.now() + BUY_REORG_WATCH_MAX_MS;
+        let pendingAlerted = false;
+        for (;;) {
+            const receipt = await ctx.httpProvider.getTransactionReceipt(info.hash);
+            if (receipt && receipt.status === 1) {
+                ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, block: receipt.blockNumber, op: 'mev.inclusion.relanded-after-reorg' }, 'The reorged-out buy landed again; the position stays as recorded');
+                if (pendingAlerted) await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` buy landed again in block ${receipt.blockNumber} after being reorged out; the position stays recorded and monitored.`);
+                return;
+            }
+            const balance: bigint = await token.balanceOf(ctx.wallet.address);
+            if (balance > 0n) {
+                ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, balance: balance.toString(), op: 'mev.inclusion.reorged-held' }, 'The buy was reorged out, but the wallet holds the token; kept as held');
+                await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain, but the wallet holds ${balance.toString()} of the token: kept as a held position and monitored. Inspect it by hand.`);
+                return;
+            }
+            const nonce = await ctx.httpProvider.getTransactionCount(ctx.wallet.address, 'latest');
+            const head = await ctx.httpProvider.getBlockNumber();
+            const nonceTaken = outcome.nonceConsumedByOther || nonce > info.submittedNonce;
+            const windowPassed = info.lastTargetBlock !== null ? head > info.lastTargetBlock : Math.floor(Date.now() / 1000) > deadlineSec;
+            if (nonceTaken || windowPassed || Date.now() >= end) {
+                updateTradeStatusById.run('failed', tradeId);
+                stopMonitoringReorgedBuy(ctx, tokenAddress, tradeId);
+                ctx.log.error({ token: tokenAddress, tradeId, reason: 'reorged-out', hash: info.hash, nonceTaken, windowPassed, op: 'mev.inclusion.reorged-failed' }, 'Buy reorged out of the chain and can no longer land: recorded failed, monitoring stopped');
+                await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain and did not land again; recorded failed (reorged-out); monitoring stopped.`);
+                return;
+            }
+            if (!pendingAlerted) {
+                pendingAlerted = true;
+                ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, lastTargetBlock: info.lastTargetBlock, deadlineSec, op: 'mev.inclusion.reorged-pending' }, 'Buy reorged out, but it could still land: kept pending and armed, re-checking each block');
+                await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain; it could still land, so the position stays pending and monitored while the bot re-checks each block.`);
+            }
+            await sleepMs(ctx.chain.blockTimeMs ?? 12_000);
+        }
+    };
+    return {
+        broadcast: { onFinality },
+        bind: (tradeId: number) => settle(tradeId),
+        unbind: () => settle(null),
+    };
 }
 
 // ---------------------------------------------------------------------------
@@ -1043,6 +1144,8 @@ export async function handleNewPairForChain(
 
     const path = [ctx.chain.wethAddress, targetToken];
     const deadline = Math.floor(Date.now() / 1000) + 60;
+    // AUD-TX-012: the reorg repair of this buy (its validity window ends at the swap deadline).
+    const finality = buyFinalityWatch(ctx, targetToken, deadline);
     const amountIn = ethers.parseEther(ctx.chain.snipeAmount);
 
     const dexRouter = new Contract(dex.routerAddress, ROUTER_ABI, ctx.wallet);
@@ -1111,6 +1214,7 @@ export async function handleNewPairForChain(
                 ]),
                 value: amountIn,
             }),
+            finality.broadcast,
         );
 
         // Phase 20 / OPS-LIVE-08 D-KILLSWITCH-CP3 — post-MEV-submit audit log.
@@ -1162,6 +1266,8 @@ export async function handleNewPairForChain(
 
         // Get trade ID for exit state linkage
         const tradeRow = getTradeIdForPendingToken.get(targetToken.toLowerCase(), ctx.chain.name) as { id: number } | undefined;
+        if (tradeRow) finality.bind(tradeRow.id);
+        else finality.unbind();
         if (tradeRow) {
             // Phase 21.3 / Plan 21.3-05 (STOP-THE-LINE-06): the register->monitor
             // wiring now lives in the SINGLE shared armPositionMonitoring helper,
@@ -1187,6 +1293,7 @@ export async function handleNewPairForChain(
         // op:'flashbots.bundle.stats' pino entries (NOT surfaced through the throw — see
         // statsRef); the payload carries only public values (NO FLASHBOTS_AUTH_KEY / no
         // signed raw tx).
+        finality.unbind();
         emitSnipeFailClean(ctx, targetToken, 'v2', null, e);
         updateTradeStatus.run('failed', targetToken.toLowerCase(), ctx.chain.name);
         await sendCtxAlert(ctx, `*TX failed* for \`${symbol}\``);
@@ -1378,6 +1485,9 @@ export async function handleNewV3PoolForChain(
         ctx.log.warn({ token: targetToken }, 'Failed to get V3 quote for slippage calc, defaulting minOut to 0');
     }
 
+    // AUD-TX-012: the reorg repair of this buy (its validity window ends at the swap deadline set
+    // below, now + 60 s).
+    const finality = buyFinalityWatch(ctx, targetToken, Math.floor(Date.now() / 1000) + 60);
     try {
         // V3-03: Buy via SwapRouter02 exactInputSingle with multicall deadline wrapper
         const v3Router = new Contract(dex.swapRouterAddress, V3_SWAP_ROUTER_ABI, ctx.wallet);
@@ -1437,6 +1547,7 @@ export async function handleNewV3PoolForChain(
                 data: v3Router.interface.encodeFunctionData('multicall', [deadline, [swapData]]),
                 value: amountIn,  // Pitfall 5: send ETH value since tokenIn is WETH
             }),
+            finality.broadcast,
         );
 
         // Phase 20 / OPS-LIVE-08 D-KILLSWITCH-CP3 (V3 path) — audit log only
@@ -1481,6 +1592,8 @@ export async function handleNewV3PoolForChain(
         const originalTokenAmount: bigint = await exitTokenContract.balanceOf(ctx.wallet.address);
 
         const tradeRow = getTradeIdForPendingToken.get(targetToken.toLowerCase(), ctx.chain.name) as { id: number } | undefined;
+        if (tradeRow) finality.bind(tradeRow.id);
+        else finality.unbind();
         if (tradeRow) {
             await startExitMonitor(ctx, dex, targetToken, feeTier, ctx.chain.snipeAmount, tradeRow.id, originalTokenAmount);
 
@@ -1512,6 +1625,7 @@ export async function handleNewV3PoolForChain(
         // a genuine V3 snipe that exhausts hardened private inclusion FAILS CLEAN
         // (identical posture to V2) — zero ETH spent, NO trades row, structured
         // op:'buy.snipe.fail-clean' alert. The snipe never auto-goes-public.
+        finality.unbind();
         emitSnipeFailClean(ctx, targetToken, 'v3', feeTier, e);
         updateTradeStatus.run('failed', targetToken.toLowerCase(), ctx.chain.name);
         await sendCtxAlert(ctx, `*V3 TX failed* for \`${symbol}\``);
