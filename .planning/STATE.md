@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-03-PLAN.md
-last_updated: "2026-11-14T20:39:41.321Z"
+stopped_at: Completed 24-04-PLAN.md
+last_updated: "2026-11-15T18:20:56.078Z"
 last_activity: 2026-11-14
 last_activity_desc: Phase 24 execution started
-state_head: e9527dc9c02d6796cb903f49ea6e0dd025888c59
+state_head: 673cba46495aa6878226e1158c1b94f1c987e217
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 65
+  completed_plans: 66
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 4 of 21
+Plan: 5 of 21
 Status: Ready to execute
 Last activity: 2026-11-14 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -54,7 +54,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 ## Blockers / Concerns
 
 - **Phase 23 paused 2026-11-12 after plan 23-30 (23 of 31 plans done, waves 1 to 10 complete; wave 10 gate green, check.ts --stage triage PASS):** resume with `/gsd-resume-work`, then `/gsd-execute-phase 23` at wave 11 (23-19). The handoff is `.planning/phases/23-test-safety-net-harness-triage-characterization/.continue-here.md`; the orchestrator helpers are in that phase folder under `orchestrator/`. Run full-suite gates in the FOREGROUND (the machine runs low on memory and background shells get stopped). (The old "merge Phase 22 first" blocker is resolved: PR #2 merged into `main` as 657d27b, and this branch forked from `main`.)
-- **Phase 24 owns the real fork run (UFV-01..UFV-09; 24-SPEC R8, moved from Phase 25 by plan 24-01 under AC-55):** deferred at the Phase 22 UAT on 2026-11-09 and first owned by Phase 25 (its success criterion 6 named UFV-01..UFV-05); Phase 24 pulls it forward, so Phase 25 criterion 6 now names no UFV ID and every UFV entry's owner is Phase 24. Until plan 24-04's operator run, the fork-project halves of the isolation rails are rehearsed only. Plan 23-16 added UFV-06..UFV-09 (the fork questions of AUD-ANTIRUG-003, AUD-BUY-015, AUD-BUY-033, AUD-EXIT-003; operator "5. fork questions: all go to Phase 25", changed in the Phase 24 SPEC interview, 24-SPEC.md R8 and its Interview Log). AUD-TESTQ-030..035 (UFV-01..05 and the Phase-22-changed fork files not yet run) are owned by Phase 24 and closed by 24-04 Task 11 from the operator's run.
+- **Phase 24 owns the real fork run (UFV-01..UFV-09; 24-SPEC R8, moved from Phase 25 by plan 24-01 under AC-55):** deferred at the Phase 22 UAT on 2026-11-09 and first owned by Phase 25 (its success criterion 6 named UFV-01..UFV-05); Phase 24 pulls it forward, so Phase 25 criterion 6 now names no UFV ID and every UFV entry's owner is Phase 24. Plan 24-04's operator run (2026-11-15) ran the fork-project halves of the isolation rails for real: UFV-01..05 passed, UFV-06..09 are answered at pinned blocks (24-FORK-RESULTS.json), and AUD-TESTQ-030..035 are closed fixed (before that run they were rehearsed only). Plan 23-16 added UFV-06..UFV-09 (the fork questions of AUD-ANTIRUG-003, AUD-BUY-015, AUD-BUY-033, AUD-EXIT-003; operator "5. fork questions: all go to Phase 25", changed in the Phase 24 SPEC interview, 24-SPEC.md R8 and its Interview Log). AUD-TESTQ-030..035 (UFV-01..05 and the Phase-22-changed fork files not yet run) are owned by Phase 24 and closed by 24-04 Task 11 from the operator's run.
 - **Phase 24 item (found by the 22 security audit after the seal):** the startup DB probe copies a WAL-mode database to the OS temp folder, and a crash or failed cleanup can leave that copy behind (trade data, no keys). Registered by plan 24-01 as AUD-DB-025 (S3, capital none; card OD-73, ruling D-51: the copy moves beside the database and leftovers are removed at every start); fixed by plan 24-06. See 22-SECURITY.md.
 - **ESC-PRE-04 (D-STOP-THE-LINE record, routed to Phase 24):** dashboard emergency-sell/force-sell skip still-held failed-exit positions (traced in 22-04/22-22; fix routed to Phase 24). Recorded at the 2026-11-06 replan; restored here after `state.begin-phase` overwrote Current Position.
 - **Pending decision for Phase 29 (HYG-03), card SCRIPTS-01 (ESC-SCRIPTS-01):** how signing scripts exclude the running bot. The operator answered "Acknowledge. Decide in phase 29" on 2026-11-07. The D-06 premise challenge (try-acquire-then-release leaves a check-then-act race) is open, not resolved, and the D-06 wording is unchanged. Phase 29 must rule on SCRIPTS-01 together with BUY-01 (Phase 24 outcome) before planning HYG-03. hold-lock is recommended.
@@ -152,11 +152,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P01 | 33min | 3 tasks | 81 files |
 | Phase 24 P02 | 87min | 12 tasks | 19 files |
 | Phase 24 P03 | 96min | 13 tasks | 32 files |
+| Phase 24 P04 | 21h20m | 11 tasks | 59 files |
 
 ## Session
 
-**Last session:** 2026-11-14T20:39:40.740Z
-**Stopped at:** Completed 24-03-PLAN.md
+**Last session:** 2026-11-15T18:20:55.529Z
+**Stopped at:** Completed 24-04-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -373,3 +374,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-03: AUD-EXIT-006 recorded needs_fork (D-34); the D-34 question is V2-only, so the reachability of v3-taxed-token-has-no-path (does the deployed checker report a tax for a real taxed V3 token) stays open for the fix plan
 - [Phase 24]: 24-03: AUD-ANTIRUG-006 signal-2 claim not kept (D-42 drops V3 signal 2); AUD-EXIT-011's unbounded approve wait left to AUD-EXIT-009
 - [Phase 24]: 24-03: harness gained FakeNode.reorg and FakeNode.setStorage + eth_getStorageAt, each additive and self-tested in its own commit
+- [Phase 24]: 24-04: first real mainnet fork run (R8) by the operator in the operator's shell: UFV-01..05 rails passed (UFV-04 from the no-run ledger), UFV-06..09, OD-14, D-34, D-42 recorded at pinned blocks in 24-FORK-RESULTS.json, two phase24 runs identical row by row; every run nonLoopbackAllowed 0, telegramAllowed 0, verdict untouched; AUD-TESTQ-030..035 closed fixed; every UFV entry ran_in 24-04
+- [Phase 24]: 24-04 D-59 (OD-14): operator's words "1" = keep D-28 as written. Fork: LADYS routine floored sell executed; after the real HORSE removal (1 wei ETH) and three V3 rugs (AGI, DECIST, KEK; zero liquidity) every sell reverted at any floor incl. 0. For 24-16: drained-pool case recorded, not handled; no skip/short-circuit logic
+- [Phase 24]: 24-04 D-60 (OD-36): operator's words "1" = keep D-30 as written. Fork: the fixed 10^16 probe tracked price within 0.005 percentage points on three 18-decimal tokens (LADYS, BOBO V2; PEPE V3); no low-decimal token tested. For 24-17: build the decimals-aware probe as planned; prove low-decimal arithmetic in its own real-path tests
+- [Phase 24]: 24-04: D-34 V3 half not exercised (the one taxed V3 pool, PAXG fee 3000, measured 0 tax at block 26417187); D-34 V2 agrees; D-14, D-40, D-42, AUD-BUY-033 premises agree; AUD-BUY-040 registered S2 owner Phase 29 (V2 buy waits for the lock check's full retry schedule); thirdPartyHttpFence fences the older fork files' live Unicrypt call
