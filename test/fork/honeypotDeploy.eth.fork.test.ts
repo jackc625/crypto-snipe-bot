@@ -15,8 +15,8 @@
 // block, never anything deployed on the local fork. Why: in fork mode the rails record every
 // non-loopback connection a test worker opens as net-allow (test/rails/core.cjs), the run summary
 // counts it into nonLoopbackAllowed (test/rails/ledgerRun.ts), and verify-prod-untouched fails any
-// run where that count is not 0. The old route (a JsonRpcProvider on resolveForkRpcUrl() in this
-// worker) would have failed the operator's rails run for that reason; Phase 22 rehearsed this file
+// run where that count is not 0. The old route (a JsonRpcProvider on the shell-only fork URL
+// resolver's value, in this worker) would have failed the operator's rails run for that reason; Phase 22 rehearsed this file
 // only against a loopback fake, so nothing caught it. The Hardhat child's own archive fetches belong
 // to its no-run ledger (UFV-04), not to the run's.
 //
