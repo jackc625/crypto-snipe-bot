@@ -365,10 +365,30 @@ export async function reconcileInclusion(
 ): Promise<ReconcileOutcome> {
   const deadline = Date.now() + windowMs;
 
+  // AUD-TX-008 (OD-54, D-04): every provider call is bounded by RPC_TIMEOUT_MS (src/utils/provider.ts),
+  // so a read inside the window can fail with a TIMEOUT (or any RPC error). A failed read gives no
+  // information for that poll: it is logged and the window goes on, so one hung or failed call can
+  // neither stretch the window nor end the attempt with its outcome unknown. The reads after the
+  // window (the final receipt, and a nonce read when the last one in the window failed) are not
+  // caught: an outcome is never decided on reads that all failed.
+  const readOrNull = async <T>(read: string, call: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false }> => {
+    try {
+      return { ok: true, value: await call() };
+    } catch (err) {
+      log.warn(
+        { op: 'mev.reconcile.rpc-error', read, signedTxHash, submittedNonce, err },
+        'reconcileInclusion: a chain read failed inside the confirm window — no information this poll, polling on'
+      );
+      return { ok: false };
+    }
+  };
+
   // Probe at least once even if windowMs is ~0 (do/while).
   let sawAdvancedNonce = false;
+  let lastNonceReadFailed = false;
   do {
-    const receipt = await provider.getTransactionReceipt(signedTxHash);
+    const receiptRead = await readOrNull('getTransactionReceipt', () => provider.getTransactionReceipt(signedTxHash));
+    const receipt = receiptRead.ok ? receiptRead.value : null;
     if (receipt) {
       if (receipt.status === 1) {
         return { outcome: 'included', hash: signedTxHash, receipt };
@@ -380,19 +400,23 @@ export async function reconcileInclusion(
     }
 
     // Receipt not yet visible — corroborate with the on-chain nonce.
-    const latest = await provider.getTransactionCount(wallet.address, 'latest');
-    if (latest > submittedNonce) {
-      // Nonce consumed but our hash has no receipt yet. Keep polling within the
-      // window for the receipt to propagate; if it never appears, the nonce was
-      // consumed by some OTHER tx (manual/competing) → 'landed-not-ours'.
-      sawAdvancedNonce = true;
-    } else if (latest < submittedNonce) {
-      // Should be impossible under the re-fetch scheme. Surface the anomaly
-      // (project memory: don't dismiss anomalies) but treat as not-landed.
-      log.warn(
-        { op: 'mev.reconcile.nonce-anomaly', latest, submittedNonce, signedTxHash },
-        'reconcileInclusion: on-chain nonce is BELOW the submitted nonce (unexpected)'
-      );
+    const nonceRead = await readOrNull('getTransactionCount', () => provider.getTransactionCount(wallet.address, 'latest'));
+    lastNonceReadFailed = !nonceRead.ok;
+    if (nonceRead.ok) {
+      const latest = nonceRead.value;
+      if (latest > submittedNonce) {
+        // Nonce consumed but our hash has no receipt yet. Keep polling within the
+        // window for the receipt to propagate; if it never appears, the nonce was
+        // consumed by some OTHER tx (manual/competing) → 'landed-not-ours'.
+        sawAdvancedNonce = true;
+      } else if (latest < submittedNonce) {
+        // Should be impossible under the re-fetch scheme. Surface the anomaly
+        // (project memory: don't dismiss anomalies) but treat as not-landed.
+        log.warn(
+          { op: 'mev.reconcile.nonce-anomaly', latest, submittedNonce, signedTxHash },
+          'reconcileInclusion: on-chain nonce is BELOW the submitted nonce (unexpected)'
+        );
+      }
     }
 
     if (Date.now() >= deadline) break;
@@ -405,6 +429,13 @@ export async function reconcileInclusion(
   if (finalReceipt) {
     if (finalReceipt.status === 1) return { outcome: 'included', hash: signedTxHash, receipt: finalReceipt };
     if (finalReceipt.status === 0) return { outcome: 'reverted', receipt: finalReceipt };
+  }
+
+  // The window's last nonce read failed: read it once more (not caught), so 'not-landed' is never
+  // reported for a nonce another transaction consumed.
+  if (!sawAdvancedNonce && lastNonceReadFailed) {
+    const latest = await provider.getTransactionCount(wallet.address, 'latest');
+    if (latest > submittedNonce) sawAdvancedNonce = true;
   }
 
   return { outcome: sawAdvancedNonce ? 'landed-not-ours' : 'not-landed' };

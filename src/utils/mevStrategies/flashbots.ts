@@ -14,7 +14,7 @@
 // (simulate-before-submit + sendBundle) and supplies it. The
 // `MevStrategy.sendTransaction` signature is UNCHANGED — the helper is an
 // implementation detail behind it.
-import { JsonRpcProvider, Wallet, TransactionRequest, FetchRequest, id } from 'ethers';
+import { JsonRpcProvider, Wallet, TransactionRequest, id, isError, keccak256 } from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
 import type { MevStrategy, BroadcastHandle } from './types';
 import { applyGasMultiplier } from './types';
@@ -25,6 +25,7 @@ import {
   type SubmitResult,
 } from './reconciliation';
 import { logger } from '../logger';
+import { boundedFetchRequest } from '../boundedRequest';
 
 const log = logger.child({ module: 'mev-flashbots' });
 
@@ -94,7 +95,8 @@ async function rawSendBundle(
     builders, // ← the field the library omits (eth_sendBundle v2 param)
   };
   const body = JSON.stringify({ method: 'eth_sendBundle', params: [params], id: 1, jsonrpc: '2.0' });
-  const req = new FetchRequest(relayUrl);
+  // Bounded by RPC_TIMEOUT_MS like every relay request (AUD-TX-008).
+  const req = boundedFetchRequest(relayUrl);
   req.setHeader('Content-Type', 'application/json');
   // SAME auth scheme the library uses (index.js:796): address:signMessage(id(body)).
   req.setHeader(
@@ -149,8 +151,11 @@ export class FlashbotsMevStrategy implements MevStrategy {
     // FlashbotsBundleProvider setup lives OUTSIDE the retry loop (it is per-send,
     // not per-attempt) — the helper drives the per-attempt loop.
     const authSigner = new Wallet(this.authKey);
+    // The relay connection is a FetchRequest bounded by RPC_TIMEOUT_MS (AUD-TX-008, D-04), so the
+    // library's simulate / sendBundle / getBundleStatsV2 calls can never wait ethers' 300 s default
+    // inside the wallet lock. The library clones it for every request.
     const flashbotsProvider = await FlashbotsBundleProvider.create(
-      provider, authSigner, this.relayUrl, this.network
+      provider, authSigner, boundedFetchRequest(this.relayUrl), this.network
     );
     const chainId = (await provider.getNetwork()).chainId;
     const feeData = await provider.getFeeData();
@@ -260,10 +265,29 @@ export class FlashbotsMevStrategy implements MevStrategy {
       // that may have landed at block+1 → the LADYS false-negative this phase kills.
       // This single library call does NOT carry `builders` (it can't); it only
       // obtains the FlashbotsTransactionResponse the reconcile machinery needs.
-      const bundle = await flashbotsProvider.sendBundle(
-        [{ signer: wallet, transaction: populatedTx }],
-        targetBlock
-      );
+      let bundle: Awaited<ReturnType<typeof flashbotsProvider.sendBundle>>;
+      try {
+        bundle = await flashbotsProvider.sendBundle(
+          [{ signer: wallet, transaction: populatedTx }],
+          targetBlock
+        );
+      } catch (sendErr) {
+        if (!isError(sendErr, 'TIMEOUT')) throw sendErr;
+        // AUD-TX-008 (D-04): the relay did not answer within RPC_TIMEOUT_MS, so the bundle may or may
+        // not have reached it. The signed bytes are the same ones simulated above (deterministic
+        // signature), so this attempt's outcome is decided from chain truth on that hash: return it
+        // unconfirmed and let the shared reconciliation read its receipt and the wallet nonce.
+        const signedTxHash = keccak256(signedBundle[0]);
+        log.warn(
+          { op: 'flashbots.send.relay-timeout', attempt: a.attempt, signedTxHash, targetBlock, err: sendErr },
+          'Flashbots sendBundle timed out (RPC_TIMEOUT_MS) — deferring to chain-state reconciliation of the signed hash'
+        );
+        if (broadcast) {
+          broadcast.signedTxHash = signedTxHash;
+          broadcast.submittedNonce = a.nonce;
+        }
+        return { signedTxHash, submittedNonce: a.nonce, nativeConfirmed: false };
+      }
 
       if ('error' in bundle) {
         throw new Error(`Flashbots error: ${bundle.error.message}`);
@@ -302,7 +326,20 @@ export class FlashbotsMevStrategy implements MevStrategy {
       const targetBlocks = parsePositiveIntClamped(process.env.MEV_BUY_TARGET_BLOCKS, 3, 1, 8);
       for (let i = 0; i < targetBlocks; i++) {
         const tb = targetBlock + i; // targetBlock is already head+1
-        const res = await rawSendBundle(this.relayUrl, authSigner, signedBundle, tb, builders);
+        let res: Awaited<ReturnType<typeof rawSendBundle>>;
+        try {
+          res = await rawSendBundle(this.relayUrl, authSigner, signedBundle, tb, builders);
+        } catch (fanoutErr) {
+          if (!isError(fanoutErr, 'TIMEOUT')) throw fanoutErr;
+          // AUD-TX-008 (D-04): the bundle already went to the relay for its first target above; a
+          // fanout call that timed out only narrows the builders that saw it. The attempt goes on and
+          // is reconciled from chain truth.
+          log.warn(
+            { op: 'flashbots.fanout.relay-timeout', attempt: a.attempt, targetBlock: tb, err: fanoutErr },
+            'Flashbots eth_sendBundle fanout call timed out (RPC_TIMEOUT_MS) — continuing; the attempt is reconciled from chain state'
+          );
+          continue;
+        }
         if (res.error) {
           throw new Error(`Flashbots eth_sendBundle error (block ${tb}): ${res.error.message}`);
         }

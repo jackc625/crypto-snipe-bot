@@ -27,12 +27,18 @@
 // the probe makes no RPC call, so that stall does not decide the result. The second claim holds a
 // relay call, which goes through its own request, not the HTTP provider.
 //
+// Phase 24 plan 24-05 (OD-54, D-04): converted to fixedBug. Every HTTP provider request and every
+// relay request on the signing path is bounded by RPC_TIMEOUT_MS (src/utils/provider.ts
+// buildHttpProvider, src/utils/boundedRequest.ts); a read that fails inside the confirm window is
+// logged (op mev.reconcile.rpc-error) and the window goes on; a simulation that times out fails the
+// attempt with nothing sent.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import type { HoldHandle } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { listen } from './fixtures/AUD-EXIT-002-position';
 import { missBundlesUntil, probeWalletLock, type LockProbe } from './fixtures/AUD-TX-002-lock';
@@ -98,19 +104,20 @@ describe('AUD-TX-008: no RPC or relay call on the signing path is bounded by RPC
             callAfter(sc, parkedSeq, (c) => c.method === 'eth_getTransactionReceipt' && Array.isArray(c.params) && String(c.params[0]).toLowerCase() === buy.hash.toLowerCase()) !== undefined;
         const lockReleasedEarly = probe.started();
 
-        knownBug(ctx, 'AUD-TX-008', {
+        // closes-finding: AUD-TX-008
+        fixedBug(ctx, 'AUD-TX-008', {
             claim: 'rpc-call-unbounded-inside-lock',
             correct: { heldReadGivenUpAfterSeconds: 15, attemptKeptReconciling: true, lockReleasedEarly: false },
-            observed: { heldReadGivenUpAfterSeconds: null, attemptKeptReconciling: false, lockReleasedEarly: false },
             actual: { heldReadGivenUpAfterSeconds: moved.firstAfterSeconds, attemptKeptReconciling: keptReconciling, lockReleasedEarly },
-            expectedPlain: 'A receipt read that hangs inside a private buy attempt is given up after RPC_TIMEOUT_MS (15 s); the attempt keeps reconciling from chain state and the wallet lock is not released before it decides.',
-            actualPlain: 'The attempt waited on the hung receipt read for the whole 30 s window (ethers default: 300 s) with the wallet lock held; nothing moved on and no error was logged.',
         });
 
-        // Today's shape: the read is still parked, nothing after it reached the node, nothing was logged.
+        // The node never answered the held read (it is still parked there); the bot gave up on it.
         expect(held!.parkedNow).toBe(1);
-        expect(node.callLog.filter((c) => c.seq > parkedSeq && c.method !== 'eth_blockNumber' && c.method !== 'eth_chainId').map((c) => c.method)).toEqual([]);
-        expect(recordedLogs().filter((l) => l.obj?.op === 'mev.reconcile.rpc-error')).toEqual([]);
+        // The first call after the park is the attempt's nonce read, 15 s later.
+        expect(node.callLog.filter((c) => c.seq > parkedSeq && c.method !== 'eth_blockNumber' && c.method !== 'eth_chainId').map((c) => c.method)[0]).toBe('eth_getTransactionCount');
+        // Exactly one failed read was logged, the held receipt read, with an ethers TIMEOUT.
+        const readFailures = recordedLogs().filter((l) => l.obj?.op === 'mev.reconcile.rpc-error');
+        expect(readFailures.map((l) => [l.level, l.obj?.read, (l.obj?.err as { code?: unknown } | undefined)?.code])).toEqual([['warn', 'getTransactionReceipt', 'TIMEOUT']]);
         await finishSnipe(sc, held!, probe);
     });
 
@@ -130,18 +137,17 @@ describe('AUD-TX-008: no RPC or relay call on the signing path is bounded by RPC
         const simulateFailure = recordedLogs().slice(logFrom).find((l) => l.obj?.op === 'flashbots.simulate.revert');
         const failureCode = (simulateFailure?.obj?.err as { code?: unknown } | undefined)?.code ?? null;
 
-        knownBug(ctx, 'AUD-TX-008', {
+        fixedBug(ctx, 'AUD-TX-008', {
             claim: 'relay-call-unbounded',
             correct: { lockFreedAfterSeconds: 15, relayFailureCode: 'TIMEOUT', bundlesSent: 0 },
-            observed: { lockFreedAfterSeconds: null, relayFailureCode: null, bundlesSent: 0 },
             actual: { lockFreedAfterSeconds: freed.firstAfterSeconds, relayFailureCode: failureCode, bundlesSent: node.submitted.length },
-            expectedPlain: 'A bundle simulation that hangs at the relay is given up after RPC_TIMEOUT_MS (15 s): the attempt fails with nothing sent and the wallet lock goes to the next operation.',
-            actualPlain: 'The attempt waited on the hung relay call for the whole 30 s window (ethers default: 300 s) with the wallet lock held; the next operation never started.',
         });
 
-        // Today's shape: the simulation is still parked and the probe waits.
+        // The relay never answered the held simulation (still parked); the attempt failed clean on it,
+        // and the probe got the lock.
         expect(held!.parkedNow).toBe(1);
-        expect(probe.started()).toBe(false);
+        expect(probe.started()).toBe(true);
+        expect(recordedLogs().slice(logFrom).some((l) => l.obj?.op === 'buy.snipe.fail-clean')).toBe(true);
         await finishSnipe(sc, held!, probe);
     });
 });

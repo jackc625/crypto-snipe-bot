@@ -66,8 +66,8 @@ export const CHAIN_PREFIXES = ['ETH', 'BSC', 'BASE', 'ARB'] as const;
 export type ChainPrefix = (typeof CHAIN_PREFIXES)[number];
 
 /**
- * Every numeric key read through the parser, by full key. One key is registered now; each fix that
- * moves a consumer adds its keys in its own behavior commit.
+ * Every numeric key read through the parser, by full key. Each fix that moves a consumer adds its
+ * keys in its own behavior commit.
  */
 export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.freeze({
     // The range is the one src/bot.ts enforces today (it accepts any positive whole number of ms),
@@ -83,6 +83,18 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         allowZero: false,
         unit: 'ms',
         description: 'two-stage SIGINT grace period (ms) before force-exit',
+    },
+    // Plan 24-05 (AUD-TX-008, OD-54, D-04): read by src/utils/provider.ts for every HTTP provider
+    // request and every relay request on the signing path. The default is the documented 15000;
+    // 1 s to 2 min keeps a value that is neither instant nor longer than any confirm window.
+    RPC_TIMEOUT_MS: {
+        default: 15000,
+        min: 1000,
+        max: 120000,
+        integer: true,
+        allowZero: false,
+        unit: 'ms',
+        description: 'wall-clock bound on every RPC and relay call; a timed-out call is reconciled from chain truth, it never releases the nonce lock early',
     },
 });
 

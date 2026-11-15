@@ -7,18 +7,28 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // ---------------------------------------------------------------------------
 // Mock ethers so no real JsonRpcProvider is created.
-// provider.ts calls `new ethers.JsonRpcProvider(url)` so the mock must be
-// a proper constructor (class). Each instance is tagged with the url so we
-// can assert identity without touching the network.
+// provider.ts builds `new JsonRpcProvider(request, network)` from a FetchRequest it bounds with
+// RPC_TIMEOUT_MS (Phase 24 plan 24-05, buildHttpProvider), so the mock supplies both as proper
+// constructors (classes). Each provider instance is tagged with the request's url so we can assert
+// identity without touching the network.
 // ---------------------------------------------------------------------------
 
 // Track construction call count across tests
 let constructorCallCount = 0;
 
+class MockFetchRequest {
+    readonly url: string;
+    timeout = 300000;
+    getUrlFunc: unknown = undefined;
+    constructor(url: string) {
+        this.url = url;
+    }
+}
+
 class MockJsonRpcProvider {
     readonly _url: string;
-    constructor(url: string) {
-        this._url = url;
+    constructor(request: MockFetchRequest) {
+        this._url = request.url;
         constructorCallCount++;
     }
 }
@@ -30,9 +40,11 @@ vi.mock('ethers', () => {
             WebSocketProvider: class MockWsProvider {},
             Wallet: class MockWallet {},
         },
+        FetchRequest: MockFetchRequest,
         JsonRpcProvider: MockJsonRpcProvider,
         WebSocketProvider: class MockWsProvider {},
         Wallet: class MockWallet {},
+        makeError: (message: string) => new Error(message),
     };
 });
 

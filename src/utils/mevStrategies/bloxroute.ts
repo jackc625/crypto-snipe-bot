@@ -24,6 +24,8 @@ import {
   type SubmitResult,
 } from './reconciliation';
 import { logger } from '../logger';
+import { rpcTimeoutMs } from '../boundedRequest';
+import { withTimeout } from '../withTimeout';
 
 const log = logger.child({ module: 'mev-bloxroute' });
 
@@ -153,17 +155,25 @@ export class BloxrouteMevStrategy implements MevStrategy {
       // re-signs at the SAME re-fetched nonce — a replacement, never base+attempt).
       // This closes the relay-accept-then-timeout double-spend on BSC.
       try {
-        const { data } = await axios.post(this.endpoint, {
-          jsonrpc: '2.0', id: 1,
-          method: 'bsc_private_tx',
-          params: { transaction: signedTx }
-        }, {
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': this.authHeader
-          },
-          timeout: 10000
-        });
+        // Bounded by RPC_TIMEOUT_MS like every relay call on the signing path (AUD-TX-008, D-04):
+        // axios' own timeout, plus a wall-clock bound, because axios' Node timeout is a socket
+        // timeout. A timed-out call lands in the catch below and is reconciled from chain state.
+        const relayTimeoutMs = rpcTimeoutMs();
+        const { data } = await withTimeout(
+          () => axios.post(this.endpoint, {
+            jsonrpc: '2.0', id: 1,
+            method: 'bsc_private_tx',
+            params: { transaction: signedTx }
+          }, {
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': this.authHeader
+            },
+            timeout: relayTimeoutMs
+          }),
+          relayTimeoutMs,
+          'bloxroute bsc_private_tx',
+        );
 
         if (data.error) {
           // A relay-level rejection (e.g. bad auth) is NOT a "tx may have landed"
