@@ -21,8 +21,8 @@
 // The V3 half (carried from 24-03: AUD-EXIT-006 claim v3-taxed-token-has-no-path asks whether the
 // deployed HoneypotChecker reports a tax for a real taxed token on V3, rather than reverting). For each
 // pool in test/fork/fixtures/taxed/eth-v3-taxed-candidates.json ([{ token, pool, fee, block }], plan
-// 24-04 Task 8; one pool from the operator's capture): pin the block, call the deployed ETH checker's
-// checkV3(SwapRouter02, QuoterV2, token, amount, fee) through the local fork at the bot's own three
+// 24-04 Task 8; one pool from the operator's capture): pin the block, call the ETH checker the bot
+// itself resolves (buildChainRegistry, as UFV-05 does) with checkV3(SwapRouter02, QuoterV2, token, amount, fee) through the local fork at the bot's own three
 // probe amounts (snipe / 100, snipe / 2, snipe; src/utils/honeypot/checkerContract.ts) and decode its
 // terminal revert; then buy 0.05 ETH of the token through SwapRouter02 exactInputSingle, measure the
 // transfer tax against the QuoterV2 quote, and from the same post-buy state try the V3 sell with
@@ -31,8 +31,6 @@
 // asserts the answer (D-49 compares it with the premise).
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import * as fs from 'fs';
-import * as path from 'path';
 import { ethers } from 'ethers';
 import { HONEYPOT_CHECKER_ABI } from '../../../src/utils/honeypot/abi';
 import { pinFork, recordForkResult, validateForkFixture } from './forkResults';
@@ -44,7 +42,6 @@ import {
     V3_QUOTER_V2,
     V3_ROUTER02_ABI,
     ETH_SNIPE_AMOUNT_WEI,
-    REPO_ROOT,
     v3QuoteExactIn,
     sendAndWait,
     V2_ROUTER,
@@ -66,8 +63,6 @@ import {
 
 const BUY_ETH = ethers.parseEther('0.05');
 
-/** The deployed ETH HoneypotChecker: src/chainRegistry.ts eth defaultHoneypotCheckerAddress (checked in the V3 case). */
-const ETH_HONEYPOT_CHECKER = '0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD';
 const CHECKER_IFACE = new ethers.Interface(HONEYPOT_CHECKER_ABI);
 
 /** The revert data of a failed eth_call, wherever ethers v6 put it, or null. */
@@ -81,10 +76,10 @@ function revertData(err: unknown): string | null {
 }
 
 /** One checkV3 probe through the local fork, decoded as the bot decodes it: no terminal revert, a named checker error, or undecodable. */
-async function checkerProbeV3(from: string, token: string, fee: number, amountWei: bigint): Promise<Record<string, unknown>> {
+async function checkerProbeV3(checker: string, from: string, token: string, fee: number, amountWei: bigint): Promise<Record<string, unknown>> {
     const data = CHECKER_IFACE.encodeFunctionData('checkV3', [V3_SWAP_ROUTER02, V3_QUOTER_V2, token, amountWei, fee]);
     try {
-        await provider.call({ to: ETH_HONEYPOT_CHECKER, data, value: amountWei, from });
+        await provider.call({ to: checker, data, value: amountWei, from });
         return { amountWei, outcome: 'no-terminal-revert' };
     } catch (err) {
         const raw = revertData(err);
@@ -202,9 +197,11 @@ describe('D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sel
     });
 
     it("every captured taxed V3 pool: the deployed checker's V3 round trip, and the V3 sell with no floor, the gross and the net-of-tax floor", { timeout: 1_200_000 }, async (ctx) => {
-        // The checker the bot uses by default, read from the source so this test cannot drift from it.
-        const registry = fs.readFileSync(path.join(REPO_ROOT, 'src', 'chainRegistry.ts'), 'utf8');
-        expect(registry.includes(`defaultHoneypotCheckerAddress: '${ETH_HONEYPOT_CHECKER}'`), "D-34 v3: the test's checker is src/chainRegistry.ts eth defaultHoneypotCheckerAddress").toBe(true);
+        // The checker address the bot itself resolves for ETH (buildChainRegistry, as UFV-05 reads it: the
+        // fork rails blank ETH_HONEYPOT_CHECKER_ADDRESS, so the template default resolves).
+        const { buildChainRegistry } = await import('../../../src/chainRegistry');
+        const checker = buildChainRegistry().get('eth')?.honeypotChecker.deployedAddress ?? null;
+        expect(checker, 'D-34 v3: the bot resolves an ETH HoneypotChecker address').toMatch(/^0x[0-9a-fA-F]{40}$/);
         // A missing pools file fails here by name (FORK_FIXTURE_INVALID <file> (file): missing).
         const file = fixtureFile('taxed/eth-v3-taxed-candidates.json');
         const pools = validateForkFixture<{ token: string; pool: string; fee: number; block: number }[]>(file, ['token', 'pool', 'fee', 'block']);
@@ -217,9 +214,9 @@ describe('D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sel
             const label = `D-34 v3 ${c.token}`;
             const forkBlock = await pinFork(provider, c.block, label);
             await prepareFork(provider, wallet);
-            const checkerDeployed = (await provider.getCode(ETH_HONEYPOT_CHECKER)) !== '0x';
+            const checkerDeployed = (await provider.getCode(checker!)) !== '0x';
             const checkerProbes: Record<string, unknown>[] | null = checkerDeployed ? [] : null;
-            if (checkerProbes) for (const a of probeAmounts) checkerProbes.push(await checkerProbeV3(wallet.address, c.token, c.fee, a));
+            if (checkerProbes) for (const a of probeAmounts) checkerProbes.push(await checkerProbeV3(checker!, wallet.address, c.token, c.fee, a));
 
             const tok = new ethers.Contract(c.token, ERC20_RW_ABI, wallet);
             const weth = new ethers.Contract(WETH, WETH_RW_ABI, wallet);
