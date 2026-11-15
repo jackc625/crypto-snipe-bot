@@ -63,5 +63,11 @@
     "claude (22-20 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real base V3 public buy sped up at the same nonce (repriced replacement signed by the bot's wallet) and mined: passthrough's wait() catch drops the TRANSACTION_REPLACED repriced error, the reconcile reads landed-not-ours and the snipe fails clean with no buy recorded",
+    "test_id": "AUD-TX-011"
+  }
 }
