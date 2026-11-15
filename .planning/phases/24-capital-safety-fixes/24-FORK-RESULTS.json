@@ -1,7 +1,7 @@
 {
-  "status": "awaiting-operator-rerun-2",
+  "status": "awaiting-operator-rerun-3",
   "plan": "24-04",
-  "note": "Second re-run (24-04 Task 11 repair route, round 2; the Task 10 checkpoint returned again): repeats only both phase24 runs. rails.json (first run) and phase22-files.json (second run) are kept: nothing either run imports changed (the round-2 repairs touch only test/fork/phase24 files and test/unit/forkKit.test.ts); both must exist (test -f); only the two phase24 reports are deleted first so no old one is read; the two runs are grouped with ; so a failing fork answer in run 1 does not skip run 2; the secret check over all four reports runs last whatever happened. The URL comes from .env ETH_RPC_URL inside the operator's own shell only (the agent never reads .env); only its host is printed; it is unset at the end.",
+  "note": "Third re-run (24-04 Task 11 repair route, round 3; the Task 10 checkpoint returned again): repeats only both phase24 runs, with the same command line as the second re-run (commands[0], unchanged). rails.json (first run) and phase22-files.json (second run) are kept: nothing either run imports changed (the round-3 repair, 2201e23, touches only test/fork/phase24 files and test/unit/forkKit.test.ts); both must exist (test -f); only the two phase24 reports are deleted first so no old one is read; the two runs are grouped with ; so a failing fork answer in run 1 does not skip run 2; the secret check over all four reports runs last whatever happened. The URL comes from .env ETH_RPC_URL inside the operator's own shell only (the agent never reads .env); only its host is printed; it is unset at the end.",
   "baselineManifest": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json",
   "reports": [
     "$HOME/csb-fork-run/rails.json",
@@ -35,5 +35,14 @@
     },
     "ledger": "all three: nonLoopbackAllowed 0, telegramAllowed 0; data/ untouched (manifest equal); --check-secrets clean on all four reports",
     "outcome": "phase22-files.json 25/25 passed with the ledger gate ok (the Unicrypt fence of 5b4c006 held); KEPT. phase24 runs 1 and 2: 13 tests, 9 passed, 4 failed, the same four in both. Every recorded revert reason read \"could not coalesce error\" (ethers' fallback text; repaired in b5b232a). UFV-06 (the HORSE removal replay reverted exact and with zero minimums) and the UFV-09 PEPE V3 case (both impersonated token sources reverted) stopped in setup: test defects, repaired in 7c3cbbf (block-prefix replay) and 351ddbb (storage-seed source). OD-14 horse-antirug and OD-14 v3-rug reached their asserted anti-rug sells and recorded answers (HORSE: WETH reserve 1 wei after the real removal, sell quote 0; the three V3 rugs: in-range pool liquidity 0 after the real removal); they run again on the repaired code so their revert reasons are recorded."
+  },
+  "thirdRun": {
+    "date": "2026-11-15",
+    "ledgerRuns": {
+      "phase24Run1": "vpu-20261115T080152-19256-9e1012",
+      "phase24Run2": "vpu-20261115T080238-1808-0e0b04"
+    },
+    "ledger": "both: nonLoopbackAllowed 0, telegramAllowed 0, entries 28; data/ untouched (manifest equal); child exit 1 passed through; --check-secrets clean on all four reports",
+    "outcome": "phase24 runs 1 and 2: 13 tests, 10 passed, 3 failed, the same three in both; the node's own revert reasons recorded (b5b232a held). UFV-06 stopped in setup again: every replay mode, and all 16 block-prefix transactions, were refused by the node before they ran (\"Transaction maxFeePerGas (...) is too low for the next block, which has a baseFeePerGas of 9070071007\"; 0.31/0.33 gwei in run 1, 0.25 gwei in run 2): the impersonated sends left their fee for the node to fill in, below the pinned base fee right after a pin. A test defect, repaired in 2201e23 (the same refusal had hit UFV-09's PEPE token sources; 351ddbb's storage-seed source then ran). OD-14 horse-antirug and OD-14 v3-rug reached their asserted anti-rug sells, which reverted at the rug state: HORSE (WETH reserve 1 wei after the real removal, quote 0) 'TransferHelper: TRANSFER_FROM_FAILED' for the zero-floor, floored and plain sells; the three V3 rugs (in-range liquidity 0) 'Transaction reverted without a reason string'. Fork answers, brought to the operator under AC-54 / D-28 before any D-28 fix; they run again on the repaired fee path so both runs record them on the code that is committed."
   }
 }
