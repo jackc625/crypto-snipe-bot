@@ -15,7 +15,17 @@
       "owner_phase": 24,
       "owner_reason": "24-SPEC.md R8 and the Phase 24 operator ruling (first real fork run pulled forward from Phase 25): plan 24-04's operator run of npm run test:fork under the real fork project must check this by name. Previously: ROADMAP Phase 25 success criterion 3 (the fork suite passes with the updated harness and artifact paths) is the first v7.0 criterion that runs the fork suite; whichever phase first runs npm run test:fork must check this assertion by name under the real fork project",
       "registered": "2026-11-06",
-      "registered_by_plan": "22-08"
+      "registered_by_plan": "22-08",
+      "result": {
+        "status": "passed",
+        "tests": [
+          "fork project rails (SPEC R4) module scope: the Telegram token and every test/.env.test key except the fork shell keys equal their sentinels (AC-13)"
+        ]
+      },
+      "fork_block": null,
+      "fork_block_rule": "rails check at the fork head of the run; not a pinned replay",
+      "report_sha256": "88f79b1da851c7222d76e5a874d8df669a1526ee4fa386fe5137c37519f8440e",
+      "ran_in": "24-04"
     },
     {
       "id": "UFV-02",
@@ -30,7 +40,17 @@
       "owner_phase": 24,
       "owner_reason": "24-SPEC.md R8 and the Phase 24 operator ruling (first real fork run pulled forward from Phase 25): plan 24-04's operator run of npm run test:fork under the real fork project must check this by name. Previously: ROADMAP Phase 25 success criterion 3 (the fork suite passes with the updated harness and artifact paths) is the first v7.0 criterion that runs the fork suite; whichever phase first runs npm run test:fork must check this assertion by name under the real fork project, with the operator's real fork URL in the shell",
       "registered": "2026-11-06",
-      "registered_by_plan": "22-08"
+      "registered_by_plan": "22-08",
+      "result": {
+        "status": "passed",
+        "tests": [
+          "fork project rails (SPEC R4) in-worker fork shell key: ETH_FORK_RPC_URL is present, non-empty, not the sentinel, and preserved (AC-17)"
+        ]
+      },
+      "fork_block": null,
+      "fork_block_rule": "rails check at the fork head of the run; not a pinned replay",
+      "report_sha256": "88f79b1da851c7222d76e5a874d8df669a1526ee4fa386fe5137c37519f8440e",
+      "ran_in": "24-04"
     },
     {
       "id": "UFV-03",
@@ -45,7 +65,17 @@
       "owner_phase": 24,
       "owner_reason": "24-SPEC.md R8 and the Phase 24 operator ruling (first real fork run pulled forward from Phase 25): plan 24-04's operator run of npm run test:fork under the real fork project must check this by name. Previously: ROADMAP Phase 25 success criterion 3 (the fork suite passes with the updated harness and artifact paths) is the first v7.0 criterion that runs the fork suite; whichever phase first runs npm run test:fork must check this assertion by name under the real fork project",
       "registered": "2026-11-08",
-      "registered_by_plan": "22-10"
+      "registered_by_plan": "22-10",
+      "result": {
+        "status": "passed",
+        "tests": [
+          "fork project rails (SPEC R4) a Telegram send through the notifier is a recorded refusal, not a network call, and the broadcast runs (AC-16)"
+        ]
+      },
+      "fork_block": null,
+      "fork_block_rule": "rails check at the fork head of the run; not a pinned replay",
+      "report_sha256": "88f79b1da851c7222d76e5a874d8df669a1526ee4fa386fe5137c37519f8440e",
+      "ran_in": "24-04"
     },
     {
       "id": "UFV-04",
@@ -58,7 +88,32 @@
       "owner_phase": 24,
       "owner_reason": "24-SPEC.md R8 and the Phase 24 operator ruling (first real fork run pulled forward from Phase 25): plan 24-04's operator run of npm run test:fork under the real fork project must check this by name. Previously: ROADMAP Phase 25 success criterion 3 (the fork suite passes with the updated harness and artifact paths) is the first v7.0 criterion that runs the fork suite; whichever phase first runs npm run test:fork must check this by name, with the operator's real fork URL in the shell",
       "registered": "2026-11-08",
-      "registered_by_plan": "22-11"
+      "registered_by_plan": "22-11",
+      "result": {
+        "status": "passed",
+        "evidence": {
+          "source": "no-run-ledger",
+          "window": {
+            "from": "2026-11-15T03:27:25.445Z",
+            "to": "2026-11-15T03:37:34.128Z"
+          },
+          "ledgerFile": "18796-fd07d96e649c4c6f.jsonl",
+          "alsoIn": [
+            "15648-9ef108d6d7fd785f.jsonl"
+          ],
+          "workerStartMode": "fork",
+          "runId": "no-run",
+          "forkShellKey": "preserved",
+          "envReadBlocked": ".env",
+          "stackThrough": "hardhat.config",
+          "forkWorked": "UFV-05 passed",
+          "note": "the two Hardhat children of the rails run (the compile step, then the node) each hold a worker-start (mode fork, run id no-run), a fork-shell-key record ETH_FORK_RPC_URL preserved and an env-read-blocked record for .env whose stack passes through hardhat.config; read with a filtering script that prints kinds, states, file names, timestamps and the .env basename only"
+        }
+      },
+      "fork_block": null,
+      "fork_block_rule": "rails check at the fork head of the run; not a pinned replay",
+      "report_sha256": "88f79b1da851c7222d76e5a874d8df669a1526ee4fa386fe5137c37519f8440e",
+      "ran_in": "24-04"
     },
     {
       "id": "UFV-05",
@@ -73,7 +128,17 @@
       "owner_phase": 24,
       "owner_reason": "24-SPEC.md R8 and the Phase 24 operator ruling (first real fork run pulled forward from Phase 25): plan 24-04's operator run of npm run test:fork under the real fork project must check this by name. Previously: ROADMAP Phase 25 success criterion 3 (the fork suite passes with the updated harness and artifact paths) is the first v7.0 criterion that runs the fork suite; whichever phase first runs npm run test:fork must check this test by name, with the operator's real fork URL in the shell",
       "registered": "2026-11-09",
-      "registered_by_plan": "22-15"
+      "registered_by_plan": "22-15",
+      "result": {
+        "status": "passed",
+        "tests": [
+          "HONEY-03: HoneypotChecker deployed on ETH has bytecode at deployedAddress (not 0x)"
+        ]
+      },
+      "fork_block": null,
+      "fork_block_rule": "rails check at the fork head of the run; not a pinned replay",
+      "report_sha256": "88f79b1da851c7222d76e5a874d8df669a1526ee4fa386fe5137c37519f8440e",
+      "ran_in": "24-04"
     },
     {
       "id": "UFV-06",
@@ -87,7 +152,52 @@
       "owner_phase": 24,
       "owner_reason": "24-SPEC.md R8 and the Phase 24 operator ruling (first real fork run pulled forward from Phase 25): plan 24-04's operator run of npm run test:fork under the real fork project must answer this question by name. Previously: Operator ruling at plan 23-16 Task 2 (reviews/TRIAGE-REVIEW-01.json, verbatim \"5. fork questions: all go to Phase 25\"); Phase 25 runs the first real npm run test:fork of v7.0 (ROADMAP Phase 25 success criteria 3 and 6), which must answer this question by name",
       "registered": "2026-11-12",
-      "registered_by_plan": "23-16"
+      "registered_by_plan": "23-16",
+      "result": {
+        "removalSelector": "0x2195995c",
+        "removalTo": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+        "replayMode": "exact",
+        "replayFailedAttempts": [],
+        "replayBlockPrefix": null,
+        "replayFeeSource": "original",
+        "removalIndexInBlock": 16,
+        "matchedCount": 3,
+        "matchedOrder": [
+          "V2 Transfer",
+          "V2 Transfer",
+          "V2 Burn"
+        ],
+        "matched": [
+          {
+            "index": 1,
+            "event": "V2 Transfer",
+            "from": "0xDE18179809dfe4FD50Bc550daF125296dB33b03A",
+            "to": "0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3"
+          },
+          {
+            "index": 2,
+            "event": "V2 Transfer",
+            "from": "0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3",
+            "to": "0x0000000000000000000000000000000000000000"
+          },
+          {
+            "index": 6,
+            "event": "V2 Burn",
+            "from": null,
+            "to": "0xDE18179809dfe4FD50Bc550daF125296dB33b03A"
+          }
+        ],
+        "originalMatchedCount": 3,
+        "originalMatchedOrder": [
+          "V2 Transfer",
+          "V2 Transfer",
+          "V2 Burn"
+        ],
+        "totalLogsInReceipt": 7
+      },
+      "fork_block": 18401608,
+      "report_sha256": "d9dece0da13c5a7abaf5ef85db48e1035d763761dbe75419cc30273aa3564897",
+      "ran_in": "24-04"
     },
     {
       "id": "UFV-07",
@@ -101,7 +211,51 @@
       "owner_phase": 24,
       "owner_reason": "24-SPEC.md R8 and the Phase 24 operator ruling (first real fork run pulled forward from Phase 25): plan 24-04's operator run of npm run test:fork under the real fork project must answer this question by name. Previously: Operator ruling at plan 23-16 Task 2 (reviews/TRIAGE-REVIEW-01.json, verbatim \"5. fork questions: all go to Phase 25\"); Phase 25 runs the first real npm run test:fork of v7.0 (ROADMAP Phase 25 success criteria 3 and 6), which must answer this question by name",
       "registered": "2026-11-12",
-      "registered_by_plan": "23-16"
+      "registered_by_plan": "23-16",
+      "result": {
+        "rows": [
+          {
+            "forkBlock": 17065792,
+            "result": {
+              "case": "thin-pool",
+              "reverted": false,
+              "amountOut": "9999999999999999",
+              "sqrtPriceX96After": "1461446703485210103287273052203988822378723970341",
+              "ticksCrossed": 1,
+              "revertReason": null,
+              "amountInAsked": "500000000000000000",
+              "amountInConsumedHint": "10202521839321986",
+              "poolWethWei": "10000000000000000",
+              "poolTokenWei": "10000000000000000",
+              "inRangeLiquidity": "1005058332069516000",
+              "fee": 10000
+            }
+          },
+          {
+            "forkBlock": 17063792,
+            "result": {
+              "case": "launch-pool",
+              "reverted": false,
+              "amountOut": "20501099615590647289856837480",
+              "sqrtPriceX96After": "1461446703485210103287273052203988822378723970341",
+              "ticksCrossed": 1,
+              "revertReason": null,
+              "amountInAsked": "500000000000000000",
+              "poolWethWei": "263818286694604404",
+              "poolTokenWei": "20501099615590647289856837481",
+              "inRangeLiquidity": "173850123063887432324779",
+              "fee": 10000
+            }
+          }
+        ]
+      },
+      "fork_block": 17065792,
+      "fork_blocks": [
+        17065792,
+        17063792
+      ],
+      "report_sha256": "d9dece0da13c5a7abaf5ef85db48e1035d763761dbe75419cc30273aa3564897",
+      "ran_in": "24-04"
     },
     {
       "id": "UFV-08",
@@ -115,7 +269,24 @@
       "owner_phase": 24,
       "owner_reason": "24-SPEC.md R8 and the Phase 24 operator ruling (first real fork run pulled forward from Phase 25): plan 24-04's operator run of npm run test:fork under the real fork project must answer this question by name. Previously: Operator ruling at plan 23-16 Task 2 (reviews/TRIAGE-REVIEW-01.json, verbatim \"5. fork questions: all go to Phase 25\"); Phase 25 runs the first real npm run test:fork of v7.0 (ROADMAP Phase 25 success criteria 3 and 6), which must answer this question by name",
       "registered": "2026-11-12",
-      "registered_by_plan": "23-16"
+      "registered_by_plan": "23-16",
+      "result": {
+        "amountIn": "50000000000000000",
+        "pool": "0xc28C10F71Dc3a2c57b79e0449A00417E4dfCc5F2",
+        "routerEthBefore": "0",
+        "walletSpentBotShape": "50000000000000000",
+        "routerEthAfterBotShape": "39797478160678014",
+        "strangerRefundReverted": false,
+        "strangerReceivedWei": "39797478160678014",
+        "routerEthAfterStrangerRefund": "0",
+        "fixShapeReverted": false,
+        "fixShapeRevertReason": null,
+        "walletSpentFixShape": "10202521839321986",
+        "routerEthAfterFixShape": "0"
+      },
+      "fork_block": 17065792,
+      "report_sha256": "d9dece0da13c5a7abaf5ef85db48e1035d763761dbe75419cc30273aa3564897",
+      "ran_in": "24-04"
     },
     {
       "id": "UFV-09",
@@ -129,7 +300,114 @@
       "owner_phase": 24,
       "owner_reason": "24-SPEC.md R8 and the Phase 24 operator ruling (first real fork run pulled forward from Phase 25): plan 24-04's operator run of npm run test:fork under the real fork project must answer this question by name. Previously: Operator ruling at plan 23-16 Task 2 (reviews/TRIAGE-REVIEW-01.json, verbatim \"5. fork questions: all go to Phase 25\"); Phase 25 runs the first real npm run test:fork of v7.0 (ROADMAP Phase 25 success criteria 3 and 6), which must answer this question by name",
       "registered": "2026-11-12",
-      "registered_by_plan": "23-16"
+      "registered_by_plan": "23-16",
+      "result": {
+        "rows": [
+          {
+            "forkBlock": 17216118,
+            "result": {
+              "token": "LADYS",
+              "dex": "v2",
+              "decimals": 18,
+              "probeRaw": "10000000000000000",
+              "held": "17705460036292154486962400383181",
+              "priceBeforeWethPerRaw": 7.663745690957644e-13,
+              "drops": [
+                {
+                  "targetRatio": 0.75,
+                  "probeBefore": "7640",
+                  "probeAfter": "5728",
+                  "probeRatio": 0.749738,
+                  "realRatio": 0.749698,
+                  "drift": 0.00004,
+                  "soldAll": false
+                },
+                {
+                  "targetRatio": 0.5,
+                  "probeBefore": "7640",
+                  "probeAfter": "3817",
+                  "probeRatio": 0.499607,
+                  "realRatio": 0.49956,
+                  "drift": 0.000048,
+                  "soldAll": false
+                }
+              ]
+            }
+          },
+          {
+            "forkBlock": 17242594,
+            "result": {
+              "token": "BOBO",
+              "dex": "v2",
+              "decimals": 18,
+              "probeRaw": "10000000000000000",
+              "held": "443625489137734041067490874273",
+              "priceBeforeWethPerRaw": 1.3610356440325196e-10,
+              "drops": [
+                {
+                  "targetRatio": 0.75,
+                  "probeBefore": "1356952",
+                  "probeAfter": "1017304",
+                  "probeRatio": 0.749698,
+                  "realRatio": 0.749698,
+                  "drift": 0,
+                  "soldAll": false
+                },
+                {
+                  "targetRatio": 0.5,
+                  "probeBefore": "1356952",
+                  "probeAfter": "677878",
+                  "probeRatio": 0.499559,
+                  "realRatio": 0.49956,
+                  "drift": 0,
+                  "soldAll": false
+                }
+              ]
+            }
+          },
+          {
+            "forkBlock": 17065792,
+            "result": {
+              "token": "PEPE",
+              "dex": "v3",
+              "fee": 10000,
+              "decimals": 18,
+              "probeRaw": "10000000000000000",
+              "tokenSource": "v2-pair",
+              "tokenSourceFailures": [],
+              "priceBeforeWethPerRaw": 3.2023360087583483e-11,
+              "drops": [
+                {
+                  "targetRatio": 0.75,
+                  "probeBefore": "317031",
+                  "probeAfter": "237773",
+                  "probeRatio": 0.749999,
+                  "realRatio": 0.75,
+                  "drift": -0.000001,
+                  "reachedLimit": true
+                },
+                {
+                  "targetRatio": 0.5,
+                  "probeBefore": "317031",
+                  "probeAfter": "158515",
+                  "probeRatio": 0.499998,
+                  "realRatio": 0.5,
+                  "drift": -0.000002,
+                  "reachedLimit": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "fork_block": 17216118,
+      "fork_blocks": [
+        17216118,
+        17242594,
+        17065792
+      ],
+      "report_sha256": "d9dece0da13c5a7abaf5ef85db48e1035d763761dbe75419cc30273aa3564897",
+      "ran_in": "24-04"
     }
   ]
 }
