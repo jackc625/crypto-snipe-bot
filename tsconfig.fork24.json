@@ -9,6 +9,7 @@
     "test/unit/redactForkUrl.test.ts",
     "test/unit/forkCapture.test.ts",
     "test/unit/forkResultsExtract.test.ts",
+    "test/unit/forkKit.test.ts",
     "test/unit/rails/verifyProdRedact.test.ts",
     "test/unit/rails/fixtures/verifyProdRedactChild.ts",
     "scripts/fork-results-extract.ts",

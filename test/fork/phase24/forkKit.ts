@@ -121,11 +121,21 @@ export async function sendAndWait(send: () => Promise<ethers.TransactionResponse
     }
 }
 
-/** Impersonate `address` on the local fork with enough ETH for gas, and return its signer. */
+/**
+ * Impersonate `address` on the local fork with enough ETH for gas, and return its signer.
+ *
+ * The signer is built directly (new JsonRpcSigner), never with provider.getSigner(address): ethers
+ * 6.16 getSigner looks the address up in eth_accounts and throws "invalid account" when it is not
+ * there, and Hardhat's eth_accounts lists only its configured accounts, never an impersonated one
+ * (the operator's first fork run, 2026-11-15: all five failing phase24 cases stopped here, at
+ * JsonRpcProvider.getSigner, before reaching their asserted outcome). The signer sends
+ * eth_sendTransaction with `from` = the impersonated address, which hardhat_impersonateAccount
+ * authorises (the hardhat-ethers getImpersonatedSigner route).
+ */
 export async function impersonate(provider: ethers.JsonRpcProvider, address: string): Promise<ethers.JsonRpcSigner> {
     await provider.send('hardhat_impersonateAccount', [address]);
     await provider.send('hardhat_setBalance', [address, ethers.toQuantity(ethers.parseEther('100'))]);
-    return provider.getSigner(address);
+    return new ethers.JsonRpcSigner(provider, ethers.getAddress(address));
 }
 
 export async function stopImpersonating(provider: ethers.JsonRpcProvider, address: string): Promise<void> {
