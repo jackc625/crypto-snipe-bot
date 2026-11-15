@@ -10,12 +10,18 @@
 // methods (eth_accounts holds only Hardhat account #0; impersonation and setBalance succeed;
 // eth_sendTransaction returns a hash) on a loopback port, so the case shows the ethers side of the
 // defect and that the repaired helper sends from the impersonated address.
+//
+// zeroV3RemovalMins / zeroV2RemovalMins / replayTimestamp: the replay fallback a removal replay takes
+// when its exact calldata reverts at the pinned state (found by reading replayTx after the run-1
+// failure, before it could be reached): the V3 rug replay had no zero-minimum fallback although its
+// case trades the pool first, and a fallback attempt reused the original timestamp after the first
+// attempt had already been mined at it.
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { ethers } from 'ethers';
-import { impersonate } from '../fork/phase24/forkKit';
+import { impersonate, zeroV2RemovalMins, zeroV3RemovalMins, replayTimestamp } from '../fork/phase24/forkKit';
 
 const HARDHAT_ACCOUNT_0 = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const IMPERSONATED = ethers.getAddress('0x00000000000000000000000000000000000b0b08');
@@ -109,5 +115,60 @@ describe('forkKit impersonate (24-04 repair: ethers getSigner refuses an imperso
         } finally {
             provider.destroy();
         }
+    });
+});
+
+const NPM_IFACE = new ethers.Interface([
+    'function multicall(bytes[] data) payable returns (bytes[] results)',
+    'function decreaseLiquidity((uint256 tokenId, uint128 liquidity, uint256 amount0Min, uint256 amount1Min, uint256 deadline) params) payable returns (uint256 amount0, uint256 amount1)',
+    'function collect((uint256 tokenId, address recipient, uint128 amount0Max, uint128 amount1Max) params) payable returns (uint256 amount0, uint256 amount1)',
+    'function unwrapWETH9(uint256 amountMinimum, address recipient) payable',
+    'function sweepToken(address token, uint256 amountMinimum, address recipient) payable',
+    'function burn(uint256 tokenId) payable',
+]);
+const V2_IFACE = new ethers.Interface([
+    'function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline)',
+]);
+const TOKEN = '0x7777717b75815Db52cd382A3cb46D8af0930f0CD';
+const RECIPIENT = '0x9C937Efc05061b98838C5937302350e0d6B9e875';
+const MAX128 = (1n << 128n) - 1n;
+
+function rugMulticall(min0: bigint, min1: bigint, unwrapMin: bigint, sweepMin: bigint): string {
+    return NPM_IFACE.encodeFunctionData('multicall', [[
+        NPM_IFACE.encodeFunctionData('decreaseLiquidity', [{ tokenId: 777n, liquidity: 28483999892792455n, amount0Min: min0, amount1Min: min1, deadline: 1900000000n }]),
+        NPM_IFACE.encodeFunctionData('collect', [{ tokenId: 777n, recipient: ethers.ZeroAddress, amount0Max: MAX128, amount1Max: MAX128 }]),
+        NPM_IFACE.encodeFunctionData('unwrapWETH9', [unwrapMin, RECIPIENT]),
+        NPM_IFACE.encodeFunctionData('sweepToken', [TOKEN, sweepMin, RECIPIENT]),
+    ]]);
+}
+
+describe('forkKit removal replay fallback (24-04 repair)', () => {
+    it('zeroV3RemovalMins zeroes decreaseLiquidity, unwrapWETH9 and sweepToken minimums in an NPM multicall and keeps every other byte', () => {
+        const zeroed = zeroV3RemovalMins(rugMulticall(5n, 6n, 7n, 8n));
+        expect(zeroed).toBe(rugMulticall(0n, 0n, 0n, 0n));
+    });
+
+    it('zeroV3RemovalMins returns null when the removal already has no minimum, or is not an NPM removal', () => {
+        expect(zeroV3RemovalMins(rugMulticall(0n, 0n, 0n, 0n))).toBeNull();
+        expect(zeroV3RemovalMins(NPM_IFACE.encodeFunctionData('multicall', [[NPM_IFACE.encodeFunctionData('burn', [777n])]]))).toBeNull();
+        expect(zeroV3RemovalMins('0xdeadbeef')).toBeNull();
+        expect(zeroV3RemovalMins(V2_IFACE.encodeFunctionData('removeLiquidityETH', [TOKEN, 10n, 1n, 2n, RECIPIENT, 1900000000n]))).toBeNull();
+    });
+
+    it('zeroV3RemovalMins zeroes a bare decreaseLiquidity call', () => {
+        const bare = (a: bigint, b: bigint) => NPM_IFACE.encodeFunctionData('decreaseLiquidity', [{ tokenId: 1n, liquidity: 2n, amount0Min: a, amount1Min: b, deadline: 3n }]);
+        expect(zeroV3RemovalMins(bare(4n, 0n))).toBe(bare(0n, 0n));
+    });
+
+    it('zeroV2RemovalMins (unchanged) still zeroes a V2 router removal and refuses V3 calldata', () => {
+        const v2 = (a: bigint, b: bigint) => V2_IFACE.encodeFunctionData('removeLiquidityETH', [TOKEN, 10n, a, b, RECIPIENT, 1900000000n]);
+        expect(zeroV2RemovalMins(v2(1n, 2n))).toBe(v2(0n, 0n));
+        expect(zeroV2RemovalMins(rugMulticall(5n, 6n, 7n, 8n))).toBeNull();
+    });
+
+    it('replayTimestamp keeps the original timestamp when it is ahead of the latest block, else latest + 1', () => {
+        expect(replayTimestamp(1000, 990)).toBe(1000);
+        expect(replayTimestamp(1000, 1000)).toBe(1001);
+        expect(replayTimestamp(1000, 1005)).toBe(1006);
     });
 });

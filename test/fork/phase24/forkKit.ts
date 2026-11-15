@@ -301,10 +301,78 @@ export function zeroV2RemovalMins(data: string): string | null {
     return V2_REMOVE_IFACE.encodeFunctionData(p.fragment, args);
 }
 
+const V3_NPM_REMOVE_IFACE = new ethers.Interface([
+    'function multicall(bytes[] data) payable returns (bytes[] results)',
+    'function decreaseLiquidity((uint256 tokenId, uint128 liquidity, uint256 amount0Min, uint256 amount1Min, uint256 deadline) params) payable returns (uint256 amount0, uint256 amount1)',
+    'function unwrapWETH9(uint256 amountMinimum, address recipient) payable',
+    'function sweepToken(address token, uint256 amountMinimum, address recipient) payable',
+]);
+
+/** One NonfungiblePositionManager call with its minimum amounts set to 0, or null if it holds none. */
+function zeroV3CallMins(data: string): string | null {
+    let parsed: ethers.TransactionDescription | null = null;
+    try {
+        parsed = V3_NPM_REMOVE_IFACE.parseTransaction({ data });
+    } catch {
+        return null;
+    }
+    if (!parsed) return null;
+    const p = parsed;
+    if (p.name === 'decreaseLiquidity') {
+        const q = p.args[0] as { tokenId: bigint; liquidity: bigint; amount0Min: bigint; amount1Min: bigint; deadline: bigint };
+        if (q.amount0Min === 0n && q.amount1Min === 0n) return null;
+        return V3_NPM_REMOVE_IFACE.encodeFunctionData('decreaseLiquidity', [{ tokenId: q.tokenId, liquidity: q.liquidity, amount0Min: 0n, amount1Min: 0n, deadline: q.deadline }]);
+    }
+    if (p.name === 'unwrapWETH9') return p.args[0] === 0n ? null : V3_NPM_REMOVE_IFACE.encodeFunctionData('unwrapWETH9', [0n, p.args[1]]);
+    if (p.name === 'sweepToken') return p.args[1] === 0n ? null : V3_NPM_REMOVE_IFACE.encodeFunctionData('sweepToken', [p.args[0], 0n, p.args[2]]);
+    return null;
+}
+
+/**
+ * The same V3 NonfungiblePositionManager removal (a decreaseLiquidity call, or a multicall holding
+ * one, with its collect, unwrapWETH9 and sweepToken legs) with every minimum amount set to 0:
+ * decreaseLiquidity amount0Min and amount1Min, unwrapWETH9 and sweepToken amountMinimum. The
+ * liquidity, the token id, the recipients and every other call stay byte-identical. Null if the
+ * calldata is not such a removal or already has no non-zero minimum.
+ */
+export function zeroV3RemovalMins(data: string): string | null {
+    let parsed: ethers.TransactionDescription | null = null;
+    try {
+        parsed = V3_NPM_REMOVE_IFACE.parseTransaction({ data });
+    } catch {
+        return null;
+    }
+    if (!parsed) return null;
+    if (parsed.name !== 'multicall') return zeroV3CallMins(data);
+    const inner = [...(parsed.args[0] as string[])];
+    if (!inner.some((c) => { try { return V3_NPM_REMOVE_IFACE.parseTransaction({ data: c })?.name === 'decreaseLiquidity'; } catch { return false; } })) return null;
+    let changed = false;
+    const out = inner.map((c) => {
+        const z = zeroV3CallMins(c);
+        if (z === null) return c;
+        changed = true;
+        return z;
+    });
+    return changed ? V3_NPM_REMOVE_IFACE.encodeFunctionData('multicall', [out]) : null;
+}
+
+/**
+ * The next block's timestamp for a replay attempt: the original transaction's own timestamp, unless
+ * the fork has already mined a block at or after it (a first attempt that reverted is mined in a
+ * block too), then one second after the latest block. Hardhat refuses a next-block timestamp lower
+ * than the latest block's, so a fallback attempt at the original timestamp could not be sent.
+ */
+export function replayTimestamp(originalTs: number, latestTs: number): number {
+    return Math.max(originalTs, latestTs + 1);
+}
+
 /**
  * Replay `tx` on the local fork from its impersonated sender with the same calldata, in a block with
- * the original timestamp. With `zeroMinsFallback`, a V2 router removal that reverts (because the test
- * traded the pool first) is re-sent once with its minimum amounts set to 0; the mode is reported.
+ * the original timestamp (or one second after the latest block, replayTimestamp). With
+ * `zeroMinsFallback`, a V2 router removal or a V3 NonfungiblePositionManager removal that reverts
+ * (because the test traded the pool first, or because the pinned state is the end of the block before,
+ * without the transactions that came before it in its own block) is re-sent once with its minimum
+ * amounts set to 0 (zeroV2RemovalMins, zeroV3RemovalMins); the mode is reported.
  */
 export async function replayTx(
     provider: ethers.JsonRpcProvider,
@@ -313,19 +381,20 @@ export async function replayTx(
 ): Promise<{ receipt: ethers.TransactionReceipt; mode: 'exact' | 'mins-zeroed' }> {
     const signer = await impersonate(provider, tx.from);
     const attempt = async (data: string) => {
-        await setNextTimestamp(provider, tx.blockTimestamp);
+        const latest = await provider.getBlock('latest');
+        await setNextTimestamp(provider, replayTimestamp(tx.blockTimestamp, latest?.timestamp ?? 0));
         return sendAndWait(() => signer.sendTransaction({ to: tx.to, data, value: tx.value, gasLimit: tx.gasLimit + 300_000n }));
     };
     try {
         const exact = await attempt(tx.data);
         if (!exact.reverted && exact.receipt) return { receipt: exact.receipt, mode: 'exact' };
-        const zeroed = opts.zeroMinsFallback ? zeroV2RemovalMins(tx.data) : null;
+        const zeroed = opts.zeroMinsFallback ? (zeroV2RemovalMins(tx.data) ?? zeroV3RemovalMins(tx.data)) : null;
         if (zeroed) {
             const z = await attempt(zeroed);
             if (!z.reverted && z.receipt) return { receipt: z.receipt, mode: 'mins-zeroed' };
             throw new Error(`replay of ${tx.hash} reverted, exact (${exact.reason ?? 'status 0'}) and with zero minimums (${z.reason ?? 'status 0'})`);
         }
-        throw new Error(`replay of ${tx.hash} reverted: ${exact.reason ?? 'status 0'}`);
+        throw new Error(`replay of ${tx.hash} reverted: ${exact.reason ?? 'status 0'}${opts.zeroMinsFallback ? ' (no minimum amount to zero in its calldata)' : ''}`);
     } finally {
         await stopImpersonating(provider, tx.from);
     }

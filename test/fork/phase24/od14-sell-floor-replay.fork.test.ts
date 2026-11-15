@@ -14,8 +14,10 @@
 //       execute (status 1); a floored sell at the same state is recorded (the reason D-28 keeps 0 for
 //       anti-rug).
 //   case 'v3-rug' — a captured Uniswap V3 liquidity-removal rug (test/fork/fixtures/rugs/eth-v3-*.json
-//       other than the CANDIDATE template, D-55): bought before the removal, removal replayed, the
-//       anti-rug exactInputSingle(amountOutMinimum 0) sell MUST execute. With no captured fixture the
+//       other than the CANDIDATE template, D-55): bought before the removal, removal replayed (if its
+//       exact calldata reverts because the test traded the pool first, once more with its minimum
+//       amounts set to 0, as the HORSE case does; removalReplay records which), the anti-rug
+//       exactInputSingle(amountOutMinimum 0) sell MUST execute. With no captured fixture the
 //       case FAILS ("D-55 V3 rug fixture not captured") unless eth-v3-gap-acknowledged.json holds the
 //       operator's acknowledgement, which is then recorded; never a silent skip.
 //
@@ -231,7 +233,7 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
             if (held <= 0n) throw new Error(`OD-14 v3-rug ${name}: the V3 buy delivered no tokens`);
             await setNextTimestamp(provider, t0 + 4);
             await approveMax(wallet, f.tokenAddress, V3_SWAP_ROUTER02, `OD-14 v3-rug ${name}`);
-            const replay = await replayTx(provider, removal);
+            const replay = await replayTx(provider, removal, { zeroMinsFallback: true });
             // Recorded, not asserted: the pool's in-range liquidity left by the removal. A V3 swap that
             // meets no liquidity reverts in the router whatever the floor (SwapRouter02 refuses a swap
             // entirely inside a zero-liquidity region), so a revert here is told apart from a floor revert.
