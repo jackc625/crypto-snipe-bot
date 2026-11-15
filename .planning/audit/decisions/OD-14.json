@@ -4,17 +4,17 @@
   "status": "decided",
   "keep_current_option_id": "keep-current",
   "decided": {
-    "date": "2026-11-13",
-    "ruling": "- **D-28 (OD-14; provisional on the LADYS/rug fork replay): bounded-routine-zero-antirug.** Every routine private sell (trailing, stop-loss, urgency, partial; V2 and V3) carries a floor from a fresh **sell quote for the held amount**, not the price probe, with the reason-aware slippage, rounded down and never above its quote (AC-36, AC-37). Anti-rug private sells keep `amountOutMin = 0`, the only path the ruling allows. If the replay shows the anti-rug private sell would not land as ruled, this returns to the operator before the fix (AC-54). Before BSC, Base or Arbitrum is enabled (where the \"private\" route is a plain sequencer submission), the anti-rug 0 must be revisited (deferred note).",
+    "date": "2026-11-15",
+    "ruling": "- **D-28 (OD-14; provisional on the LADYS/rug fork replay): bounded-routine-zero-antirug.** Every routine private sell (trailing, stop-loss, urgency, partial; V2 and V3) carries a floor from a fresh **sell quote for the held amount**, not the price probe, with the reason-aware slippage, rounded down and never above its quote (AC-36, AC-37). Anti-rug private sells keep `amountOutMin = 0`, the only path the ruling allows. If the replay shows the anti-rug private sell would not land as ruled, this returns to the operator before the fix (AC-54). Before BSC, Base or Arbitrum is enabled (where the \"private\" route is a plain sequencer submission), the anti-rug 0 must be revisited (deferred note).\n\n- **D-59 (OD-14; fork re-ruling, 2026-11-15):** Operator's words: \"1\". Fork fact: after the real HORSE removal (the pair held 1 wei ETH, sell quote 0) and after each of the three captured V3 rug removals (AGI, DECIST, KEK; zero liquidity left) the anti-rug sell at amountOutMin 0 reverted (HORSE: TransferHelper: TRANSFER_FROM_FAILED; V3: no reason string), and on HORSE the floored and the plain sells reverted the same way; the LADYS routine floored sell (fresh-quote floor, rounded down) executed. The reply selects option 1 as presented to the operator: \"Keep D-28 as written (recommended).\"",
     "ruling_ids": [
-      "D-28"
+      "D-28",
+      "D-59"
     ],
-    "ruling_sha256": "0a9937ac90de0512d41b043c6feaac4e4303f431cee50364afbb1bb3bf293928",
+    "ruling_sha256": "4aeb332fac8b9d5ee1315a221c7fa419440c571f6e9f2bf9de76214f2e72e816",
     "option_ids": [
       "bounded-routine-zero-antirug"
     ],
-    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md",
-    "provisional": "D-49: stands unless the OD-14 fork replay (the LADYS position, the V2 HORSE rug and the captured V3 rug, D-55) shows the anti-rug private sell would not land as ruled; plan 24-04 records the result before the D-28 fix lands (AC-54)"
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
   },
   "id": "OD-14",
   "title": "Minimum output on private (MEV-routed) sells",

@@ -1305,7 +1305,7 @@
       "premise": "the LADYS routine sell with a floor from a fresh sell quote (integer bps, rounded down, never above the quote) executes, and the HORSE (and captured V3) anti-rug sell with amountOutMin 0 executes",
       "observed": "LADYS routine floored sell executed at block 17216118 (quote 9940122798949119 wei, floor 9443116659001663 wei, proceeds equal to the quote). After the real HORSE removal replayed at block 18401608 the pair held 1 wei ETH (reserves 759620118 token wei, 1 wei ETH; sell quote 0) and the anti-rug sell at amountOutMin 0 reverted (TransferHelper: TRANSFER_FROM_FAILED), as did the floored and the plain sells. After each captured V3 rug removal (AGI block 25905048, DECIST 25905450, KEK 25902449) the pool held zero liquidity and the anti-rug exactInputSingle at amountOutMinimum 0 reverted with no reason string",
       "verdict": "contradicts",
-      "operator_ruling": null
+      "operator_ruling": "D-59"
     },
     {
       "ruling": "D-28+D-34",

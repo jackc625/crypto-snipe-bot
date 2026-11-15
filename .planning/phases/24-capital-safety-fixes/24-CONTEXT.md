@@ -179,6 +179,9 @@ The operator was told these go to the planner's judgment. They were not discusse
 - **Bounds and defaults.** The lock-wait bound, the anti-rug retry bound, N failed quotes before the D-29 alert, the confirmation depth, the per-chain tip step and floor, the per-chain total gas ceilings, the backfill rescan depth and the chunk size. Size them from research (for example, the lock-wait bound from attempts × confirm window). Every new key goes in `.env.example` with a default and a one-line description (AC-62, D-ENV-EXAMPLE).
 - **Mechanics.** Revert-proof script details, the population file format, and which agent type does each wave's independent re-run (any agent that wrote none of that wave's fixes, in a clean checkout, AC-15). The exact machine-wide lock path per OS (D-07). The deliberate-buy argument syntax (D-24). The name of the Telegram mode key (D-10).
 
+### Rulings after the fork run
+- **D-59 (OD-14; fork re-ruling, 2026-11-15):** Operator's words: "1". Fork fact: after the real HORSE removal (the pair held 1 wei ETH, sell quote 0) and after each of the three captured V3 rug removals (AGI, DECIST, KEK; zero liquidity left) the anti-rug sell at amountOutMin 0 reverted (HORSE: TransferHelper: TRANSFER_FROM_FAILED; V3: no reason string), and on HORSE the floored and the plain sells reverted the same way; the LADYS routine floored sell (fresh-quote floor, rounded down) executed. The reply selects option 1 as presented to the operator: "Keep D-28 as written (recommended)."
+
 </decisions>
 
 <canonical_refs>
