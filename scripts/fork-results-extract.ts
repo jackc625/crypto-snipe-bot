@@ -213,7 +213,7 @@ export function extract(reports: { raw: Buffer; data: any }[]): Extracted {
     return out;
 }
 
-function parseArgs(argv: string[]): { reports: string[]; out: string | null; selfTest: boolean; checkSecrets: string[] | null } {
+export function parseArgs(argv: string[]): { reports: string[]; out: string | null; selfTest: boolean; checkSecrets: string[] | null } {
     const reports: string[] = [];
     let out: string | null = null;
     let selfTest = false;

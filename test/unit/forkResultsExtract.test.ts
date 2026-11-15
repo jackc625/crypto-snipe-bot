@@ -17,7 +17,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { refusalReason, scanForSecrets, checkFilesForForkSecret } from '../../scripts/fork-results-extract';
+import { refusalReason, scanForSecrets, checkFilesForForkSecret, parseArgs } from '../../scripts/fork-results-extract';
 
 const VOCAB = 'v3-decrease-liquidity-then-collect';
 // A 21-character key part, like the operator's real one (below the 32+ backstop).
@@ -123,5 +123,47 @@ describe('checkFilesForForkSecret (the operator-shell check of raw fork output f
         const lines: string[] = [];
         expect(checkFilesForForkSecret([path.join(os.tmpdir(), 'csb-no-such-file-24-04.json')], URL21, (l) => lines.push(l))).toBe(1);
         expect(lines.join('\n')).toMatch(/csb-no-such-file-24-04\.json: MISSING/);
+    });
+});
+
+// Plan 24-04 Task 9 (hand-off gap (c)): Task 10's operator line ends with ONE --check-secrets call over
+// the four Vitest JSON reports of the fork run, in the operator's shell while ETH_FORK_RPC_URL is still
+// set, so 24-FORK-RESULTS.json is built only from reports already checked against the exact URL.
+describe('--check-secrets over the four Task 10 fork reports', () => {
+    const REPORTS = ['rails.json', 'phase24-run1.json', 'phase24-run2.json', 'phase22-files.json'];
+
+    it('the command line takes all four report files in one call', () => {
+        const files = REPORTS.map((f) => `/home/op/csb-fork-run/${f}`);
+        expect(parseArgs(['--check-secrets', ...files]).checkSecrets).toEqual(files);
+    });
+
+    it('--check-secrets with no file, or a flag where a file belongs, is a usage error', () => {
+        expect(() => parseArgs(['--check-secrets'])).toThrow(/usage: --check-secrets <file>/);
+        expect(() => parseArgs(['--check-secrets', 'rails.json', '--out', 'x.json'])).toThrow(/usage: --check-secrets <file>/);
+    });
+
+    it('all four clean passes; one dirty or missing report fails the whole call, each file named', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-fork-run-check-'));
+        try {
+            for (const f of REPORTS) fs.writeFileSync(path.join(dir, f), JSON.stringify({ testResults: [{ name: f, assertionResults: [] }] }));
+            const all = REPORTS.map((f) => path.join(dir, f));
+            const clean: string[] = [];
+            expect(checkFilesForForkSecret(all, URL21, (l) => clean.push(l))).toBe(0);
+            expect(clean).toHaveLength(4);
+            for (const f of REPORTS) expect(clean.join('\n')).toContain(`${f}: clean`);
+
+            fs.writeFileSync(path.join(dir, 'phase24-run2.json'), JSON.stringify({ testResults: [{ assertionResults: [{ failureMessages: [`reset failed: ${URL21}`] }] }] }));
+            fs.rmSync(path.join(dir, 'phase22-files.json'));
+            const mixed: string[] = [];
+            expect(checkFilesForForkSecret(all, URL21, (l) => mixed.push(l))).toBe(1);
+            const joined = mixed.join('\n');
+            expect(joined).toContain('rails.json: clean');
+            expect(joined).toContain('phase24-run1.json: clean');
+            expect(joined).toMatch(/phase24-run2\.json: REFUSED/);
+            expect(joined).toContain('phase22-files.json: MISSING');
+            expect(joined).not.toContain(KEY21);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
     });
 });
