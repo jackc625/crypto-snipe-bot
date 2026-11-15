@@ -40,6 +40,22 @@
         "AUD-TESTI-031"
       ],
       "search": "24-05 continuation executor (orchestrator finding B): read of test/realpath/harnessRestart.test.ts:126-140 and of assertTempDbFile in test/realpath/harness/world.ts:279-295, and git grep -n 'refused-' and 'REPO_ROOT' over test/realpath and test/unit, at a004e3a, with the failing run of the retroactive 351967f gate from a worktree inside the OS temp folder"
+    },
+    {
+      "class": "C13",
+      "area": "src",
+      "ids": [
+        "AUD-TX-031"
+      ],
+      "search": "24-05 continuation executors (orchestrator finding A and the reorged-sell-row checkpoint): read of every caller that reports a landed transaction and then writes durable state (git grep -n \"sendTxWithRetry|escalatePrivate|.wait()\" -- src), of the AUD-TX-012 repair (src/bot.ts buyFinalityWatch, src/exitEngine.ts onSellFinality and restoreHeldAfterReorg), and of every SELECT over trades in src/utils/db.ts and src/riskManager.ts, at dc4cfac"
+    },
+    {
+      "class": "C15",
+      "area": "src",
+      "ids": [
+        "AUD-TX-031"
+      ],
+      "search": "24-05 continuation executors (orchestrator finding A and the reorged-sell-row checkpoint): read of every caller that reports a landed transaction and then writes durable state (git grep -n \"sendTxWithRetry|escalatePrivate|.wait()\" -- src), of the AUD-TX-012 repair (src/bot.ts buyFinalityWatch, src/exitEngine.ts onSellFinality and restoreHeldAfterReorg), and of every SELECT over trades in src/utils/db.ts and src/riskManager.ts, at dc4cfac"
     }
   ]
 }

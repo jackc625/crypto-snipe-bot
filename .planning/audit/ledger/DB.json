@@ -54,7 +54,8 @@
       "AUD-DB-003",
       "AUD-DB-013",
       "AUD-DB-014",
-      "AUD-BUY-010"
+      "AUD-BUY-010",
+      "AUD-TX-031"
     ]
   },
   {
@@ -74,7 +75,8 @@
       "AUD-RAIL-002",
       "AUD-FORENSIC-001",
       "AUD-DB-021",
-      "AUD-DB-022"
+      "AUD-DB-022",
+      "AUD-TX-031"
     ],
     "re_audit": [
       {
