@@ -1322,7 +1322,7 @@
       "premise": "today's fixed probe (the snipe amount's wei, 10^16, used as raw token units) drifts from the real price on real tokens (decimals matter), which the decimals-aware probe fixes",
       "observed": "no drift on the three real tokens the fork could test, all 18-decimal: LADYS (V2, block 17216118) probe ratio 0.749738 vs real 0.749698 at a 25 % drop and 0.499607 vs 0.49956 at 50 %; BOBO (V2, block 17242594) drift 0 at both; PEPE (V3, block 17065792) drift -0.000001 and -0.000002; no saturation (the ratio tracks the price, not its square root) and no coarse quotes (probe outputs 3817 to 1356952 wei); no captured fixture is a low-decimal token, so the decimals case was not tested",
       "verdict": "contradicts",
-      "operator_ruling": null
+      "operator_ruling": "D-60"
     },
     {
       "ruling": "D-34",

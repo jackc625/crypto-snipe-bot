@@ -649,11 +649,10 @@ _None._
 - **Recommendation:** decimals-aware-probe sized to the held position (it measures what the exit would actually receive), with a 0/non-finite baseline rejected and the urgency exit firing even on a null quote; measure on a Phase 23 fork with low-decimal and high-supply tokens before deciding.
 - **Default if undecided:** Keep current behaviour until the owning phase decides (milestone contract). This card covers S1 capital findings, which cannot rest on the default: until it is decided and fixed it blocks the live re-entry gate.
 - **Behavior impact:** Decides what number the stop-loss, trailing stop and partial tiers compare against.
-- **Decided:** 2026-11-13: - **D-30 (OD-36; provisional on UFV-09): decimals-aware probe.** The price probe reads decimals once and quotes a fixed small fraction of the held position, persisted with the entry. A 0 or non-finite baseline is rejected and re-probed, so stop-loss and trailing still fire (AC-39), and the urgency exit fires even on a null quote. Threshold equality keeps today's comparison.
+- **Decided:** 2026-11-15: - **D-30 (OD-36; provisional on UFV-09): decimals-aware probe.** The price probe reads decimals once and quotes a fixed small fraction of the held position, persisted with the entry. A 0 or non-finite baseline is rejected and re-probed, so stop-loss and trailing still fire (AC-39), and the urgency exit fires even on a null quote. Threshold equality keeps today's comparison.  - **D-60 (OD-36; fork re-ruling, 2026-11-15):** Operator's words: "1". Fork fact: on the three real tokens the fork could test, all 18-decimal (LADYS and BOBO on V2, PEPE on V3), today's fixed 10^16 raw-unit probe tracked the real price after scripted 25 % and 50 % drops to within 0.005 percentage points (largest gap LADYS 0.499607 vs real 0.49956 at the 50 % drop; BOBO 0 at both; PEPE -0.000001 and -0.000002), with no saturation and no coarse quotes; no captured fixture is a low-decimal token, so the decimals case was not tested. The reply selects option 1 as presented to the operator: "Keep D-30 as written (recommended)."
 - **Decided options:** decimals-aware-probe
-- **Ruling IDs:** D-30
+- **Ruling IDs:** D-30, D-60
 - **Ruling ref:** .planning/phases/24-capital-safety-fixes/24-CONTEXT.md
-- **Provisional:** D-49: stands unless UFV-09 on the mainnet fork contradicts its premise; plan 24-04 records the result before the D-30 fix lands
 
 ### OD-37: How and when sell approvals are sent, and which fee ceiling applies to them and to the public fallback
 

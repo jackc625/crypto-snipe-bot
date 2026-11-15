@@ -181,6 +181,7 @@ The operator was told these go to the planner's judgment. They were not discusse
 
 ### Rulings after the fork run
 - **D-59 (OD-14; fork re-ruling, 2026-11-15):** Operator's words: "1". Fork fact: after the real HORSE removal (the pair held 1 wei ETH, sell quote 0) and after each of the three captured V3 rug removals (AGI, DECIST, KEK; zero liquidity left) the anti-rug sell at amountOutMin 0 reverted (HORSE: TransferHelper: TRANSFER_FROM_FAILED; V3: no reason string), and on HORSE the floored and the plain sells reverted the same way; the LADYS routine floored sell (fresh-quote floor, rounded down) executed. The reply selects option 1 as presented to the operator: "Keep D-28 as written (recommended)."
+- **D-60 (OD-36; fork re-ruling, 2026-11-15):** Operator's words: "1". Fork fact: on the three real tokens the fork could test, all 18-decimal (LADYS and BOBO on V2, PEPE on V3), today's fixed 10^16 raw-unit probe tracked the real price after scripted 25 % and 50 % drops to within 0.005 percentage points (largest gap LADYS 0.499607 vs real 0.49956 at the 50 % drop; BOBO 0 at both; PEPE -0.000001 and -0.000002), with no saturation and no coarse quotes; no captured fixture is a low-decimal token, so the decimals case was not tested. The reply selects option 1 as presented to the operator: "Keep D-30 as written (recommended)."
 
 </decisions>
 
