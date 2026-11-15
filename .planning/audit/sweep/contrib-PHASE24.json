@@ -32,6 +32,14 @@
         "AUD-BUY-040"
       ],
       "search": "24-04 Task 11: the operator's first fork run's Phase-22-files rail ledger (16 non-loopback net-allow records, read with no host printed) traced to the real V2 handler's lock check; read of src/bot.ts:977-985 (the V2 safety bank), src/utils/tokenSafety.ts isLiquidityLockedForChain, src/utils/safetyProviders/unicrypt.ts, goplus.ts, mudra.ts, honeypotIs.ts and src/utils/retry.ts, and git grep -n 'retry(' -- src/utils/safetyProviders, at 5b4c006"
+    },
+    {
+      "class": "C18",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-031"
+      ],
+      "search": "24-05 continuation executor (orchestrator finding B): read of test/realpath/harnessRestart.test.ts:126-140 and of assertTempDbFile in test/realpath/harness/world.ts:279-295, and git grep -n 'refused-' and 'REPO_ROOT' over test/realpath and test/unit, at a004e3a, with the failing run of the retroactive 351967f gate from a worktree inside the OS temp folder"
     }
   ]
 }
