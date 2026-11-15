@@ -183,7 +183,96 @@ export async function sendAndWait(send: () => Promise<ethers.TransactionResponse
 export async function impersonate(provider: ethers.JsonRpcProvider, address: string): Promise<ethers.JsonRpcSigner> {
     await provider.send('hardhat_impersonateAccount', [address]);
     await provider.send('hardhat_setBalance', [address, ethers.toQuantity(ethers.parseEther('100'))]);
-    return new ethers.JsonRpcSigner(provider, ethers.getAddress(address));
+    return new ForkImpersonatedSigner(provider, ethers.getAddress(address));
+}
+
+/** The priority fee an impersonated send gets when it names no fee of its own (1 gwei). */
+export const FORK_DEFAULT_PRIORITY_FEE = 1_000_000_000n;
+
+/** The fee fields of a mined transaction: gasPrice for a legacy or EIP-2930 one, the two EIP-1559 fields otherwise. */
+export interface TxFees {
+    gasPrice: bigint | null;
+    maxFeePerGas: bigint | null;
+    maxPriorityFeePerGas: bigint | null;
+}
+
+/** The fee fields of a mined transaction as ethers returns it (type 2 and later carry the EIP-1559 pair). */
+export function txFeesOf(t: { type?: number | null; gasPrice?: bigint | null; maxFeePerGas?: bigint | null; maxPriorityFeePerGas?: bigint | null }): TxFees {
+    const eip1559 = t.maxFeePerGas != null && t.maxPriorityFeePerGas != null && (t.type == null || t.type >= 2);
+    return eip1559
+        ? { gasPrice: null, maxFeePerGas: t.maxFeePerGas as bigint, maxPriorityFeePerGas: t.maxPriorityFeePerGas as bigint }
+        : { gasPrice: t.gasPrice ?? null, maxFeePerGas: null, maxPriorityFeePerGas: null };
+}
+
+/**
+ * The fee fields to send a (replayed or impersonated) transaction with on the local fork, given the
+ * next block's base fee:
+ *   - its own mined EIP-1559 fees when their maxFeePerGas covers the next base fee ('original': the
+ *     replay pays what the mainnet transaction paid, so tx.gasprice matches in the block after a pin);
+ *     else its own priority fee on maxFeePerGas = 2 x base + that priority fee ('raised');
+ *   - its own legacy gasPrice when it covers the next base fee ('original'), else 2 x base + 1 gwei;
+ *   - with no fee fields: maxFeePerGas = 2 x base + 1 gwei, priority 1 gwei ('default').
+ * Added by the 24-04 repair route (third round): every impersonated send left its fee for the node to
+ * fill in, and right after a pin the node's filled-in maxFeePerGas (0.25 to 0.33 gwei, different in
+ * each run) was below the pinned next block's base fee (9.07 gwei for HORSE), so the node refused
+ * the transaction before it ran.
+ */
+export function replayFeeFields(
+    fees: TxFees | null,
+    nextBaseFee: bigint,
+): { fields: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { gasPrice: bigint }; source: 'original' | 'raised' | 'default' } {
+    if (fees && fees.maxFeePerGas !== null && fees.maxPriorityFeePerGas !== null) {
+        if (fees.maxFeePerGas >= nextBaseFee) return { fields: { maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas }, source: 'original' };
+        return { fields: { maxFeePerGas: 2n * nextBaseFee + fees.maxPriorityFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas }, source: 'raised' };
+    }
+    if (fees && fees.gasPrice !== null) {
+        if (fees.gasPrice >= nextBaseFee) return { fields: { gasPrice: fees.gasPrice }, source: 'original' };
+        return { fields: { gasPrice: 2n * nextBaseFee + FORK_DEFAULT_PRIORITY_FEE }, source: 'raised' };
+    }
+    return { fields: { maxFeePerGas: 2n * nextBaseFee + FORK_DEFAULT_PRIORITY_FEE, maxPriorityFeePerGas: FORK_DEFAULT_PRIORITY_FEE }, source: 'default' };
+}
+
+/** The highest fee a sender may pay per gas with these fields (for a balance top-up). */
+function maxFeeOf(fields: { maxFeePerGas: bigint } | { gasPrice: bigint }): bigint {
+    return 'gasPrice' in fields ? fields.gasPrice : fields.maxFeePerGas;
+}
+
+/** The base fee of a raw block answer, or null. */
+async function rawBaseFee(provider: { send(method: string, params: unknown[]): Promise<unknown> }, tag: string): Promise<bigint | null> {
+    try {
+        const b = (await provider.send('eth_getBlockByNumber', [tag, false])) as { baseFeePerGas?: unknown } | null;
+        return b && typeof b.baseFeePerGas === 'string' ? BigInt(b.baseFeePerGas) : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The next block's base fee on the local fork: the pending block's (the base fee the node checks a
+ * new transaction against, the one its refusal names), else the EIP-1559 bound over the latest block
+ * (latest + ceil(latest / 8), the most one block can rise), so a fee built on it is accepted. 0 when
+ * neither block carries a base fee.
+ */
+export async function nextBlockBaseFee(provider: { send(method: string, params: unknown[]): Promise<unknown> }): Promise<bigint> {
+    const pending = await rawBaseFee(provider, 'pending');
+    if (pending !== null) return pending;
+    const latest = await rawBaseFee(provider, 'latest');
+    return latest === null ? 0n : latest + (latest + 7n) / 8n;
+}
+
+/**
+ * The impersonated signer: a JsonRpcSigner (see impersonate) whose sends that name no fee field get
+ * one from the pinned state (replayFeeFields with no fees, on nextBlockBaseFee), instead of leaving
+ * the fee for the node to fill in. A send that names any fee field is sent unchanged.
+ */
+class ForkImpersonatedSigner extends ethers.JsonRpcSigner {
+    override async sendUncheckedTransaction(tx: ethers.TransactionRequest): Promise<string> {
+        if (tx.gasPrice == null && tx.maxFeePerGas == null && tx.maxPriorityFeePerGas == null) {
+            const fee = replayFeeFields(null, await nextBlockBaseFee(this.provider));
+            return super.sendUncheckedTransaction({ ...tx, ...fee.fields });
+        }
+        return super.sendUncheckedTransaction(tx);
+    }
 }
 
 export async function stopImpersonating(provider: ethers.JsonRpcProvider, address: string): Promise<void> {
@@ -285,6 +374,8 @@ export interface PrefixTx {
     data: string;
     value: bigint;
     gasLimit: bigint;
+    /** Its own mined fee fields (replayFeeFields sends them when they cover the next base fee). */
+    fees: TxFees;
 }
 
 /** A historical transaction as the local fork returns it (the fork must be pinned at or after its block). */
@@ -295,6 +386,8 @@ export interface RemoteTx {
     data: string;
     value: bigint;
     gasLimit: bigint;
+    /** Its own mined fee fields (replayFeeFields sends them when they cover the next base fee). */
+    fees: TxFees;
     blockNumber: number;
     blockTimestamp: number;
     /** Its position in its block. */
@@ -308,13 +401,25 @@ export interface RemoteTx {
 
 /** The transactions of a block mined ahead of position `index`, in block order. */
 export function blockPrefixOf(
-    txs: readonly { index: number; hash: string; from: string; to: string | null; data: string; value: bigint; gasLimit: bigint }[],
+    txs: readonly {
+        index: number;
+        hash: string;
+        from: string;
+        to: string | null;
+        data: string;
+        value: bigint;
+        gasLimit: bigint;
+        type?: number | null;
+        gasPrice?: bigint | null;
+        maxFeePerGas?: bigint | null;
+        maxPriorityFeePerGas?: bigint | null;
+    }[],
     index: number,
 ): PrefixTx[] {
     return txs
         .filter((t) => t.index < index)
         .sort((a, b) => a.index - b.index)
-        .map((t) => ({ hash: t.hash, from: ethers.getAddress(t.from), to: t.to ? ethers.getAddress(t.to) : null, data: t.data, value: t.value, gasLimit: t.gasLimit }));
+        .map((t) => ({ hash: t.hash, from: ethers.getAddress(t.from), to: t.to ? ethers.getAddress(t.to) : null, data: t.data, value: t.value, gasLimit: t.gasLimit, fees: txFeesOf(t) }));
 }
 
 /**
@@ -338,7 +443,7 @@ export async function readRemoteTx(provider: ethers.JsonRpcProvider, hash: strin
         const mined = full?.prefetchedTransactions ?? [];
         if (!full || mined.length !== full.transactions.length) throw new Error(`block ${tx.blockNumber} came back without its full transactions (${mined.length} of ${full?.transactions.length ?? '?'})`);
         blockPrefix = blockPrefixOf(
-            mined.map((t) => ({ index: t.index, hash: t.hash, from: t.from, to: t.to, data: t.data, value: t.value, gasLimit: t.gasLimit })),
+            mined.map((t) => ({ index: t.index, hash: t.hash, from: t.from, to: t.to, data: t.data, value: t.value, gasLimit: t.gasLimit, type: t.type, gasPrice: t.gasPrice, maxFeePerGas: t.maxFeePerGas, maxPriorityFeePerGas: t.maxPriorityFeePerGas })),
             receipt.index,
         );
     } catch (err) {
@@ -351,6 +456,7 @@ export async function readRemoteTx(provider: ethers.JsonRpcProvider, hash: strin
         data: tx.data,
         value: tx.value,
         gasLimit: tx.gasLimit,
+        fees: txFeesOf(tx),
         blockNumber: tx.blockNumber,
         blockTimestamp: block.timestamp,
         index: receipt.index,
@@ -478,8 +584,10 @@ export interface ReplayResult {
     mode: ReplayMode;
     /** The modes tried before the one that executed, each with its revert reason (safeReason). */
     failedAttempts: { mode: ReplayMode; reason: string }[];
-    /** The block-prefix replay, when it ran: how many earlier transactions, and how many of them reverted. */
-    blockPrefix: { count: number; reverted: number } | null;
+    /** The block-prefix replay, when it ran: how many earlier transactions, how many of them reverted, and how many were sent on a raised fee. */
+    blockPrefix: { count: number; reverted: number; feesRaised: number } | null;
+    /** The fee fields of the executed attempt: the transaction's own ('original') or raised to the next base fee ('raised', replayFeeFields). */
+    feeSource: 'original' | 'raised' | 'default';
 }
 
 /**
@@ -498,6 +606,11 @@ export interface ReplayResult {
  *      A pin at the block before ends there, without those earlier transactions; added by the 24-04
  *      repair route after the operator's second run, where UFV-06's HORSE removal reverted at
  *      forkBlockNumber with its exact calldata and with zero minimums.
+ * Every attempt and every earlier transaction is sent with its own mined fee fields when they cover the
+ * next block's base fee, else with them raised to it (replayFeeFields on nextBlockBaseFee), never with
+ * a fee left for the node to fill in: the node's filled-in fee right after a pin was below the pinned
+ * base fee, so it refused every one of them before it ran (24-04 repair route, third round, the
+ * operator's second run once the node's own reasons were recorded).
  * Throws with every mode's reason when all of them revert. The executed mode, the reasons of the
  * modes before it and the prefix counts are returned for the record.
  */
@@ -512,13 +625,14 @@ export async function replayTx(
     const zeroed = opts.zeroMinsFallback ? (zeroV2RemovalMins(tx.data) ?? zeroV3RemovalMins(tx.data)) : null;
     const failedAttempts: { mode: ReplayMode; reason: string }[] = [];
     const impersonated = new Set<string>([tx.from]);
-    let blockPrefix: { count: number; reverted: number } | null = null;
+    let blockPrefix: { count: number; reverted: number; feesRaised: number } | null = null;
     const attempt = async (mode: ReplayMode, data: string): Promise<ReplayResult | null> => {
         const signer = await impersonate(provider, tx.from);
         const latest = await provider.getBlock('latest');
         await setNextTimestamp(provider, replayTimestamp(tx.blockTimestamp, latest?.timestamp ?? 0));
-        const r = await sendAndWait(() => signer.sendTransaction({ to: tx.to, data, value: tx.value, gasLimit: tx.gasLimit + 300_000n }));
-        if (!r.reverted && r.receipt) return { receipt: r.receipt, mode, failedAttempts: [...failedAttempts], blockPrefix };
+        const fee = replayFeeFields(tx.fees, await nextBlockBaseFee(provider));
+        const r = await sendAndWait(() => signer.sendTransaction({ to: tx.to, data, value: tx.value, gasLimit: tx.gasLimit + 300_000n, ...fee.fields }));
+        if (!r.reverted && r.receipt) return { receipt: r.receipt, mode, failedAttempts: [...failedAttempts], blockPrefix, feeSource: fee.source };
         failedAttempts.push({ mode, reason: r.reason ?? 'status 0' });
         return null;
     };
@@ -533,23 +647,27 @@ export async function replayTx(
             await evmRevert(provider, snapshot);
             const latest = await provider.getBlock('latest');
             const times = prefixTimestamps(prefixTxs.length, tx.blockTimestamp, latest?.timestamp ?? 0);
-            const feeBound = 2n * (latest?.baseFeePerGas ?? 0n) + ethers.parseUnits('10', 'gwei');
             let reverted = 0;
+            let feesRaised = 0;
             for (let i = 0; i < prefixTxs.length; i++) {
                 const p = prefixTxs[i];
                 await provider.send('hardhat_impersonateAccount', [p.from]);
                 impersonated.add(p.from);
-                // Only top up a sender that could not pay for its own transaction here; a real balance is kept.
-                const need = p.value + p.gasLimit * feeBound;
-                if ((await provider.getBalance(p.from)) < need) await provider.send('hardhat_setBalance', [p.from, ethers.toQuantity(need)]);
                 await setNextTimestamp(provider, times.prefix[i]);
+                const fee = replayFeeFields(p.fees, await nextBlockBaseFee(provider));
+                if (fee.source !== 'original') feesRaised++;
+                // Only top up a sender that could not pay for its own transaction here; a real balance is kept.
+                const need = p.value + p.gasLimit * maxFeeOf(fee.fields);
+                if ((await provider.getBalance(p.from)) < need) await provider.send('hardhat_setBalance', [p.from, ethers.toQuantity(need)]);
                 const s = new ethers.JsonRpcSigner(provider, p.from);
                 const r = await sendAndWait(() =>
-                    s.sendTransaction(p.to === null ? { data: p.data, value: p.value, gasLimit: p.gasLimit } : { to: p.to, data: p.data, value: p.value, gasLimit: p.gasLimit }),
+                    s.sendTransaction(
+                        p.to === null ? { data: p.data, value: p.value, gasLimit: p.gasLimit, ...fee.fields } : { to: p.to, data: p.data, value: p.value, gasLimit: p.gasLimit, ...fee.fields },
+                    ),
                 );
                 if (r.reverted) reverted++;
             }
-            blockPrefix = { count: prefixTxs.length, reverted };
+            blockPrefix = { count: prefixTxs.length, reverted, feesRaised };
             const bp = await attempt('block-prefix', tx.data);
             if (bp) return bp;
             if (zeroed) {

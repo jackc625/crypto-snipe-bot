@@ -21,7 +21,19 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { ethers } from 'ethers';
-import { impersonate, zeroV2RemovalMins, zeroV3RemovalMins, replayTimestamp, safeReason, blockPrefixOf, prefixTimestamps, seedTokenBalance } from '../fork/phase24/forkKit';
+import {
+    impersonate,
+    zeroV2RemovalMins,
+    zeroV3RemovalMins,
+    replayTimestamp,
+    safeReason,
+    blockPrefixOf,
+    prefixTimestamps,
+    seedTokenBalance,
+    replayFeeFields,
+    nextBlockBaseFee,
+    FORK_DEFAULT_PRIORITY_FEE,
+} from '../fork/phase24/forkKit';
 import { refusalReason } from '../../scripts/fork-results-extract';
 
 const HARDHAT_ACCOUNT_0 = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
@@ -38,6 +50,9 @@ let url: string;
 const calls: RpcCall[] = [];
 /** When set, eth_sendTransaction answers with this JSON-RPC error object (the shape Hardhat's node sends). */
 let sendError: { code: number; message: string; data?: unknown } | null = null;
+/** The raw blocks eth_getBlockByNumber answers for 'pending' and 'latest' (fee cases); null refuses the tag. */
+let pendingBlock: { baseFeePerGas?: string } | null = null;
+let latestBlock: { baseFeePerGas?: string } | null = null;
 /** ERC-20 storage for the seedTokenBalance cases: balances live in mapping slot BALANCE_SLOT. */
 const storage = new Map<string, string>();
 const BALANCE_SLOT = 3;
@@ -76,6 +91,13 @@ function answer(c: RpcCall): unknown {
         case 'eth_sendTransaction':
             if (sendError) return new RpcErrorAnswer(sendError);
             return TX_HASH;
+        case 'eth_getBlockByNumber': {
+            // Only the fee cases answer blocks: a raw block carrying just its base fee (pendingBlock /
+            // latestBlock); a tag with no answer set is refused, the way a node without that tag would.
+            const b = c.params[0] === 'pending' ? pendingBlock : c.params[0] === 'latest' ? latestBlock : null;
+            if (!b) throw new Error(`fake node: no ${String(c.params[0])} block set`);
+            return b;
+        }
         default:
             throw new Error(`fake node: unexpected method ${c.method}`);
     }
@@ -335,5 +357,95 @@ describe('forkKit seedTokenBalance (24-04 repair: a token source that moves no t
             provider.destroy();
             storage.clear();
         }
+    });
+});
+
+// Fee fields of impersonated sends (24-04 repair, third round, read from the operator's second fork
+// run 2026-11-15 once safeReason recorded the node's own reason): every impersonated send that ran
+// right after a pin, before any local block was mined, was refused by the node before it ran, e.g.
+// UFV-06's HORSE removal "Transaction maxFeePerGas (308456482) is too low for the next block, which
+// has a baseFeePerGas of 9070071007" in every replay mode (and 16 of 16 block-prefix transactions),
+// and UFV-09's two PEPE token sources the same way (next base fee 30511832792). The fee was left for
+// the node to fill in (ethers' JsonRpcSigner sends eth_sendTransaction without fee fields), and the
+// node's filled-in maxFeePerGas differed between the two runs (0.308, 0.326, 0.251 and 0.271 gwei),
+// so it did not come from the pinned state. A replayed mainnet transaction now carries its own
+// mined fee fields when they cover the next block's base fee (else its priority fee on a raised
+// maxFeePerGas), and an impersonated send with no fee fields gets a fee derived from the pinned
+// state. These are its pieces.
+describe('forkKit fee fields of impersonated sends (24-04 repair: the node-filled fee was below the pinned base fee)', () => {
+    const GWEI = 1_000_000_000n;
+    const BASE = 9_070_071_007n;
+
+    it('replayFeeFields keeps an EIP-1559 transaction\'s own fees when its maxFeePerGas covers the next base fee', () => {
+        const r = replayFeeFields({ gasPrice: null, maxFeePerGas: 40n * GWEI, maxPriorityFeePerGas: 3n * GWEI }, BASE);
+        expect(r).toEqual({ fields: { maxFeePerGas: 40n * GWEI, maxPriorityFeePerGas: 3n * GWEI }, source: 'original' });
+    });
+
+    it('replayFeeFields raises maxFeePerGas to 2 x base + its own priority fee when its maxFeePerGas is below the next base fee', () => {
+        const r = replayFeeFields({ gasPrice: null, maxFeePerGas: 308_456_482n, maxPriorityFeePerGas: 100_000_000n }, BASE);
+        expect(r).toEqual({ fields: { maxFeePerGas: 2n * BASE + 100_000_000n, maxPriorityFeePerGas: 100_000_000n }, source: 'raised' });
+    });
+
+    it('replayFeeFields keeps a legacy gasPrice that covers the next base fee, else raises it', () => {
+        expect(replayFeeFields({ gasPrice: 12n * GWEI, maxFeePerGas: null, maxPriorityFeePerGas: null }, BASE)).toEqual({ fields: { gasPrice: 12n * GWEI }, source: 'original' });
+        expect(replayFeeFields({ gasPrice: 5n * GWEI, maxFeePerGas: null, maxPriorityFeePerGas: null }, BASE)).toEqual({ fields: { gasPrice: 2n * BASE + FORK_DEFAULT_PRIORITY_FEE }, source: 'raised' });
+    });
+
+    it('replayFeeFields with no fee fields gives 2 x base + the default priority fee', () => {
+        expect(replayFeeFields(null, BASE)).toEqual({ fields: { maxFeePerGas: 2n * BASE + FORK_DEFAULT_PRIORITY_FEE, maxPriorityFeePerGas: FORK_DEFAULT_PRIORITY_FEE }, source: 'default' });
+    });
+
+    it('nextBlockBaseFee reads the pending block; without one, the 12.5 % bound over the latest block', async () => {
+        const provider = freshProvider();
+        try {
+            pendingBlock = { baseFeePerGas: ethers.toQuantity(BASE) };
+            latestBlock = { baseFeePerGas: ethers.toQuantity(8_000_000_000n) };
+            expect(await nextBlockBaseFee(provider)).toBe(BASE);
+            pendingBlock = null;
+            expect(await nextBlockBaseFee(provider)).toBe(9_000_000_000n);
+            latestBlock = { baseFeePerGas: ethers.toQuantity(9n) };
+            expect(await nextBlockBaseFee(provider)).toBe(11n);
+        } finally {
+            pendingBlock = null;
+            latestBlock = null;
+            provider.destroy();
+        }
+    });
+
+    it('an impersonated send with no fee fields carries a fee from the pinned state; explicit fees are sent unchanged', async () => {
+        const provider = freshProvider();
+        try {
+            pendingBlock = { baseFeePerGas: ethers.toQuantity(BASE) };
+            latestBlock = { baseFeePerGas: ethers.toQuantity(BASE) };
+            const signer = await impersonate(provider, IMPERSONATED);
+            await signer.sendUncheckedTransaction({ to: HARDHAT_ACCOUNT_0, data: '0x', value: 0n, gasLimit: 21_000n });
+            const first = calls.filter((c) => c.method === 'eth_sendTransaction')[0].params[0] as { maxFeePerGas?: string; maxPriorityFeePerGas?: string; gasPrice?: string };
+            expect(first.maxFeePerGas, 'the send carries a maxFeePerGas (not left for the node to fill in)').toBeDefined();
+            expect(BigInt(first.maxFeePerGas!)).toBe(2n * BASE + FORK_DEFAULT_PRIORITY_FEE);
+            expect(BigInt(first.maxPriorityFeePerGas!)).toBe(FORK_DEFAULT_PRIORITY_FEE);
+            expect(first.gasPrice).toBeUndefined();
+            await signer.sendUncheckedTransaction({ to: HARDHAT_ACCOUNT_0, data: '0x', value: 0n, gasLimit: 21_000n, maxFeePerGas: 40n * GWEI, maxPriorityFeePerGas: 2n * GWEI });
+            const second = calls.filter((c) => c.method === 'eth_sendTransaction')[1].params[0] as { maxFeePerGas?: string; maxPriorityFeePerGas?: string };
+            expect(BigInt(second.maxFeePerGas!)).toBe(40n * GWEI);
+            expect(BigInt(second.maxPriorityFeePerGas!)).toBe(2n * GWEI);
+        } finally {
+            pendingBlock = null;
+            latestBlock = null;
+            provider.destroy();
+        }
+    });
+
+    it('blockPrefixOf carries each earlier transaction\'s own fee fields (legacy gasPrice only for a pre-1559 type)', () => {
+        const prefix = blockPrefixOf(
+            [
+                { index: 0, hash: '0x' + '0'.repeat(64), from: HARDHAT_ACCOUNT_0, to: TOKEN, data: '0x', value: 0n, gasLimit: 21_000n, type: 2, gasPrice: 10n * GWEI, maxFeePerGas: 30n * GWEI, maxPriorityFeePerGas: GWEI },
+                { index: 1, hash: '0x' + '1'.repeat(64), from: HARDHAT_ACCOUNT_0, to: TOKEN, data: '0x', value: 0n, gasLimit: 21_000n, type: 0, gasPrice: 11n * GWEI, maxFeePerGas: null, maxPriorityFeePerGas: null },
+            ],
+            2,
+        );
+        expect(prefix.map((p) => p.fees)).toEqual([
+            { gasPrice: null, maxFeePerGas: 30n * GWEI, maxPriorityFeePerGas: GWEI },
+            { gasPrice: 11n * GWEI, maxFeePerGas: null, maxPriorityFeePerGas: null },
+        ]);
     });
 });

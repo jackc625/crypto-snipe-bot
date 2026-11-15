@@ -21,6 +21,12 @@
 // replayMode records which one ran, replayFailedAttempts the reasons of the modes before it, and the
 // mainnet receipt's own matched logs are recorded beside it (originalMatched*). Asserts only that the
 // scenario ran and recorded its answer.
+// Fees (24-04 repair route, third round): in the operator's second run, once the node's own reasons
+// were recorded, every mode had been refused before it ran ("Transaction maxFeePerGas (308456482) is
+// too low for the next block, which has a baseFeePerGas of 9070071007"): the replay left its fee for
+// the node to fill in, and right after the pin the node's filled-in fee was below the pinned base fee.
+// The replay now sends the removal's own mined fee fields when they cover the next base fee, else
+// raises them to it; replayFeeSource records which.
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { ethers } from 'ethers';
@@ -88,6 +94,7 @@ describe('UFV-06: matched anti-rug logs of one real V2 liquidity removal (AUD-AN
                 replayMode: replay.mode,
                 replayFailedAttempts: replay.failedAttempts,
                 replayBlockPrefix: replay.blockPrefix,
+                replayFeeSource: replay.feeSource,
                 removalIndexInBlock: removal.index,
                 matchedCount: replayed.length,
                 matchedOrder: replayed.map((m) => m.event),

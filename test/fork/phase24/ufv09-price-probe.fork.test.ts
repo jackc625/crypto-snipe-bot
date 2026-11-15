@@ -166,7 +166,12 @@ async function v3Case(ctx: Parameters<typeof recordForkResult>[0], f: Launch): P
     // test/fork/realLaunchReplay.fork.test.ts uses on PEPE): no transfer runs and the pool is not
     // touched. Added by the 24-04 repair route after the operator's second run, where both
     // impersonated transfers reverted for PEPE. tokenSource records which ran; tokenSourceFailures
-    // the reason of each source tried before it.
+    // the reason of each source tried before it. The node's own reason for both, recorded once
+    // safeReason was repaired, was its fee check ("Transaction maxFeePerGas (...) is too low for the
+    // next block, which has a baseFeePerGas of 30511832792"): the send had left its fee for the node to
+    // fill in. impersonate() now gives a send with no fee fields one from the pinned state (forkKit
+    // replayFeeFields on nextBlockBaseFee; 24-04 repair route, third round), so the two transfers now
+    // run and the sources are tried on their own merits.
     const factory = new ethers.Contract(V2_FACTORY, ['function getPair(address, address) view returns (address)'], provider);
     const v2Pair = String(await factory.getFunction('getPair')(f.tokenAddress, WETH));
     const poolTokens = (await tok.getFunction('balanceOf')(pool)) as bigint;

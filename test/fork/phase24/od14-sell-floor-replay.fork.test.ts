@@ -172,6 +172,7 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
                 removalReplay: replay.mode,
                 removalReplayFailedAttempts: replay.failedAttempts,
                 removalReplayBlockPrefix: replay.blockPrefix,
+                removalReplayFeeSource: replay.feeSource,
                 reservesBefore: [before.r0, before.r1],
                 reservesAfter: [after.r0, after.r1],
                 antirugZeroFloorReverted: antirug.reverted,
@@ -250,7 +251,7 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
             recordForkResult(ctx, {
                 id: 'OD-14',
                 forkBlock,
-                result: { case: 'v3-rug', fixture: name, held, removalReplay: replay.mode, removalReplayFailedAttempts: replay.failedAttempts, removalReplayBlockPrefix: replay.blockPrefix, poolLiquidityAfterRemoval, antirugZeroFloorReverted: sell.reverted, antirugProceedsWethWei: sell.reverted ? null : wethAfter - wethBefore, antirugRevertReason: sell.reason },
+                result: { case: 'v3-rug', fixture: name, held, removalReplay: replay.mode, removalReplayFailedAttempts: replay.failedAttempts, removalReplayBlockPrefix: replay.blockPrefix, removalReplayFeeSource: replay.feeSource, poolLiquidityAfterRemoval, antirugZeroFloorReverted: sell.reverted, antirugProceedsWethWei: sell.reverted ? null : wethAfter - wethBefore, antirugRevertReason: sell.reason },
                 detail: 'V3 position bought at forkBlockNumber, real removal replayed from its sender, anti-rug exactInputSingle with amountOutMinimum 0',
             });
             results.push({ file: name, reverted: sell.reverted });
