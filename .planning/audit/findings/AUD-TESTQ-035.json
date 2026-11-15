@@ -20,7 +20,7 @@
   "classes": [],
   "capital_impact": "none",
   "origin": "re-audit",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S2 by the plan: an unrun change can hide a fork-mode break. Owner moved to Phase 24 with the first real fork run (24-SPEC R8); closed by 24-04 Task 11 from the operator's run.",
   "area": "test",
   "slice": "TESTQ",
@@ -51,5 +51,11 @@
   "recommendation": "Run the whole fork suite at the first npm run test:fork of v7.0, owner Phase 25, and record the pass or fail of each file.",
   "related_inputs": [
     "inputs/fork-acceptance.json"
-  ]
+  ],
+  "resolution": {
+    "status": "closed",
+    "outcome": "ran-under-real-fork",
+    "statement": "All 8 Phase-22-changed fork test files ran under the real fork project in the 24-04 operator run and passed: the six older files 25/25 in phase22-files.json (ledger vpu-20261115T064959-3316-7d2a83: nonLoopbackAllowed 0, telegramAllowed 0, data untouched) and forkRails plus honeypotDeploy.eth 7/7 in rails.json; the helpers and test/fork/setup.ts are exercised by every run (phase22Files rows in 24-FORK-RESULTS.json). New finding from this run: AUD-BUY-040 (S2, owner Phase 29: the V2 buy waits for the liquidity-lock HTTP check's full retry schedule), found because the first run's older files let the real handler's Unicrypt lock call reach the live API (ledger nonLoopbackAllowed 16), a test defect fenced in those files by 5b4c006 before the second run. One honeypotChecker case passed without running (null V3 fixture pin); that is the already-registered AUD-TESTI-021.",
+    "ref": ".planning/phases/24-capital-safety-fixes/24-FORK-RESULTS.json"
+  }
 }

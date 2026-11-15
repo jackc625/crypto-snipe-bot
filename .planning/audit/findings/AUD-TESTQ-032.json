@@ -20,7 +20,7 @@
   "classes": [],
   "capital_impact": "none",
   "origin": "re-audit",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S2 by the plan: an unexecuted rail assertion can hide a fork-mode leak. Capital none: no fork test runs against live funds and the bot is off. Owner moved to Phase 24 with the first real fork run (24-SPEC R8); closed by 24-04 Task 11 from the operator's run.",
   "area": "test",
   "slice": "TESTQ",
@@ -44,5 +44,11 @@
   "recommendation": "Run it by name at the first npm run test:fork of v7.0, owner Phase 25 (ROADMAP Phase 25 success criterion 3) or any earlier phase that runs the fork suite, and record pass or fail for this named assertion.",
   "related_inputs": [
     "inputs/fork-acceptance.json"
-  ]
+  ],
+  "resolution": {
+    "status": "closed",
+    "outcome": "ran-under-real-fork",
+    "statement": "UFV-03 passed in the 24-04 operator fork run (rails row in 24-FORK-RESULTS.json)",
+    "ref": ".planning/phases/24-capital-safety-fixes/24-FORK-RESULTS.json"
+  }
 }
