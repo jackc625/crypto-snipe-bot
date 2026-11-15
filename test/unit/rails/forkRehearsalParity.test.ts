@@ -2,7 +2,9 @@
 // Phase 22 plan 22-08 Task 3 — pins the Hardhat-free fork rehearsal config to the real fork
 // project of vitest.config.ts, so the rehearsal keeps rehearsing what the fork project does.
 // The ONLY intended difference is the globalSetup: the rehearsal has the rail-ledger run record
-// only, never test/fork/setup.ts (which starts Hardhat).
+// only, never test/fork/setup.ts (which starts Hardhat). Since plan 24-04 Task 9 the fork project
+// loads the same rail-ledger run record first, then test/fork/setup.ts, so the difference is still
+// only Hardhat.
 
 import { describe, it, expect } from 'vitest';
 import mainConfig from '../../../vitest.config';
@@ -43,7 +45,7 @@ describe('fork rehearsal parity with the fork project', () => {
 
     it('the rehearsal has no globalSetup other than the rail-ledger run record (no Hardhat)', () => {
         expect(rehearsal.globalSetup).toEqual(['test/rails/ledgerRun.ts']);
-        expect(fork.globalSetup).toEqual(['test/fork/setup.ts']);
+        expect(fork.globalSetup).toEqual(['test/rails/ledgerRun.ts', 'test/fork/setup.ts']);
     });
 
     it('the rehearsal include matches only test/fork/rails/', () => {
