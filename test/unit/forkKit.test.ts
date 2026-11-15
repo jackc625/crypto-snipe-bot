@@ -21,7 +21,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { ethers } from 'ethers';
-import { impersonate, zeroV2RemovalMins, zeroV3RemovalMins, replayTimestamp, safeReason, blockPrefixOf, prefixTimestamps } from '../fork/phase24/forkKit';
+import { impersonate, zeroV2RemovalMins, zeroV3RemovalMins, replayTimestamp, safeReason, blockPrefixOf, prefixTimestamps, seedTokenBalance } from '../fork/phase24/forkKit';
 import { refusalReason } from '../../scripts/fork-results-extract';
 
 const HARDHAT_ACCOUNT_0 = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
@@ -296,5 +296,44 @@ describe('forkKit block-prefix replay (24-04 repair)', () => {
     it('prefixTimestamps with no earlier transaction gives the replayTimestamp of the replay alone', () => {
         expect(prefixTimestamps(0, 1000, 988)).toEqual({ prefix: [], replay: replayTimestamp(1000, 988) });
         expect(prefixTimestamps(0, 1000, 1000)).toEqual({ prefix: [], replay: replayTimestamp(1000, 1000) });
+    });
+});
+
+// seedTokenBalance (24-04 repair, second operator run 2026-11-15): UFV-09's V3 case took PEPE by
+// impersonating its V2 pair, then its V3 pool, and both transfers reverted. The third source writes
+// the wallet's balance straight into the token's balance mapping (the storage-slot probe
+// test/fork/realLaunchReplay.fork.test.ts seedTokenBalance uses for PEPE, which passed in the
+// Phase-22-files run): no transfer, no pool touched. The fake node keeps balances in mapping slot 3.
+describe('forkKit seedTokenBalance (24-04 repair: a token source that moves no token)', () => {
+    const SEED_TOKEN = ethers.getAddress('0x00000000000000000000000000000000000c0c0a');
+    const slotOf = (holder: string, i: number) => ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['address', 'uint256'], [holder, i])).toLowerCase();
+
+    it('finds the balance slot, sets the balance, and restores every slot it probed wrongly', async () => {
+        storage.clear();
+        const before1 = '0x' + '00'.repeat(31) + '2a';
+        storage.set(`${SEED_TOKEN.toLowerCase()}:${slotOf(IMPERSONATED, 1)}`, before1);
+        const provider = freshProvider();
+        try {
+            const slot = await seedTokenBalance(provider, SEED_TOKEN, IMPERSONATED, 123_456n);
+            expect(slot).toBe(BALANCE_SLOT);
+            expect(BigInt(storage.get(`${SEED_TOKEN.toLowerCase()}:${slotOf(IMPERSONATED, BALANCE_SLOT)}`)!)).toBe(123_456n);
+            expect(storage.get(`${SEED_TOKEN.toLowerCase()}:${slotOf(IMPERSONATED, 1)}`)).toBe(before1);
+            for (const i of [0, 2]) expect(storage.get(`${SEED_TOKEN.toLowerCase()}:${slotOf(IMPERSONATED, i)}`)).toBe(ZERO_WORD);
+        } finally {
+            provider.destroy();
+            storage.clear();
+        }
+    });
+
+    it('throws by name when no slot up to the limit holds the balance, leaving every probed slot restored', async () => {
+        storage.clear();
+        const provider = freshProvider();
+        try {
+            await expect(seedTokenBalance(provider, SEED_TOKEN, IMPERSONATED, 5n, 3)).rejects.toThrow('seedTokenBalance: no balance slot found');
+            for (const i of [0, 1, 2]) expect(storage.get(`${SEED_TOKEN.toLowerCase()}:${slotOf(IMPERSONATED, i)}`)).toBe(ZERO_WORD);
+        } finally {
+            provider.destroy();
+            storage.clear();
+        }
     });
 });

@@ -13,7 +13,8 @@
 //     move the price), then from that baseline the token is sold into the pair to drop its WETH price
 //     about 25 % and 50 %; the real price is reserveWETH / reserveToken.
 //   - V3: tokens are taken by impersonation from the token's V2 pair (else from the V3 pool's own
-//     balance; neither moves the V3 price; tokenSource records which), then sold into the V3 pool with a sqrtPriceLimitX96 at exactly 75 % and 50 % of the baseline price;
+//     balance, else written into the wallet's balance slot; none moves the V3 price; tokenSource
+//     records which), then sold into the V3 pool with a sqrtPriceLimitX96 at exactly 75 % and 50 % of the baseline price;
 //     the real price comes from slot0.
 // For each drop it records the probe output before and after, probeRatio = after / before, the real
 // price ratio, their drift and the token's decimals. Asserts only that each scenario ran and recorded.
@@ -44,6 +45,8 @@ import {
     approveMax,
     impersonate,
     stopImpersonating,
+    seedTokenBalance,
+    safeReason,
     sendAndWait,
     evmSnapshot,
     evmRevert,
@@ -158,15 +161,21 @@ async function v3Case(ctx: Parameters<typeof recordForkResult>[0], f: Launch): P
     // liquidity, and a later swap's payment check compares the pool's balance before and after that
     // swap only). The second source exists because a launch token may refuse a transfer out of its V2
     // pair (a holding limit on transfers from the pair, as PEPE's contract can set); added by the 24-04
-    // repair route after reading this setup, before any run reached it. tokenSource records which ran.
+    // repair route after reading this setup, before any run reached it. The third source writes the
+    // wallet's balance into the token's balance mapping (seedTokenBalance, the storage probe
+    // test/fork/realLaunchReplay.fork.test.ts uses on PEPE): no transfer runs and the pool is not
+    // touched. Added by the 24-04 repair route after the operator's second run, where both
+    // impersonated transfers reverted for PEPE. tokenSource records which ran; tokenSourceFailures
+    // the reason of each source tried before it.
     const factory = new ethers.Contract(V2_FACTORY, ['function getPair(address, address) view returns (address)'], provider);
     const v2Pair = String(await factory.getFunction('getPair')(f.tokenAddress, WETH));
     const poolTokens = (await tok.getFunction('balanceOf')(pool)) as bigint;
     const pairTokens = v2Pair === ethers.ZeroAddress ? 0n : ((await tok.getFunction('balanceOf')(v2Pair)) as bigint);
     const sources: { name: 'v2-pair' | 'v3-pool'; from: string; amount: bigint }[] = [];
+    const seedAmount = poolTokens * 2n;
     if (pairTokens > 0n) sources.push({ name: 'v2-pair', from: v2Pair, amount: poolTokens * 2n < pairTokens ? poolTokens * 2n : pairTokens / 2n });
     sources.push({ name: 'v3-pool', from: pool, amount: poolTokens / 2n });
-    let tokenSource: 'v2-pair' | 'v3-pool' | null = null;
+    let tokenSource: 'v2-pair' | 'v3-pool' | 'storage-seed' | null = null;
     const tokenSourceFailures: string[] = [];
     for (const src of sources) {
         const holder = await impersonate(provider, src.from);
@@ -177,6 +186,15 @@ async function v3Case(ctx: Parameters<typeof recordForkResult>[0], f: Launch): P
             break;
         }
         tokenSourceFailures.push(`${src.name}: ${t.reason ?? 'status 0'}`);
+    }
+    if (tokenSource === null) {
+        try {
+            if (seedAmount <= 0n) throw new Error('the V3 pool holds no token to size the seed from');
+            await seedTokenBalance(provider, f.tokenAddress, wallet.address, seedAmount);
+            tokenSource = 'storage-seed';
+        } catch (err) {
+            tokenSourceFailures.push(`storage-seed: ${safeReason(err)}`);
+        }
     }
     if (tokenSource === null) throw new Error(`UFV-09 ${f.tokenSymbol}: taking tokens reverted from every source (${tokenSourceFailures.join('; ')})`);
     await approveMax(wallet, f.tokenAddress, V3_SWAP_ROUTER02, `UFV-09 ${f.tokenSymbol}`);

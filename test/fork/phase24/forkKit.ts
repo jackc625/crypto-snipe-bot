@@ -611,6 +611,27 @@ export async function approveMax(wallet: ethers.Wallet, token: string, spender: 
     if (r.reverted) throw new Error(`${label}: approve reverted: ${r.reason ?? 'status 0'}`);
 }
 
+/**
+ * Give `holder` a balance of `amount` of `token` by writing it into the token's balance mapping
+ * (Solidity layout: keccak256(abi.encode(holder, slot)) for slot 0..maxSlot-1), probing each slot and
+ * restoring every wrongly probed word. No transfer runs and no pool or pair is touched, so a token's
+ * transfer rules (a holding limit on transfers out of its pair) and the pool's price are unaffected.
+ * The probe is the one test/fork/realLaunchReplay.fork.test.ts seedTokenBalance uses on PEPE (its
+ * copy is private to that file). Returns the slot; throws by name when none matched.
+ */
+export async function seedTokenBalance(provider: ethers.JsonRpcProvider, token: string, holder: string, amount: bigint, maxSlot = 20): Promise<number> {
+    const erc = new ethers.Contract(token, ERC20_RW_ABI, provider);
+    const word = ethers.toBeHex(amount, 32);
+    for (let i = 0; i < maxSlot; i++) {
+        const slot = ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['address', 'uint256'], [holder, i]));
+        const original = (await provider.send('eth_getStorageAt', [token, slot, 'latest'])) as string;
+        await provider.send('hardhat_setStorageAt', [token, slot, word]);
+        if (((await erc.getFunction('balanceOf')(holder)) as bigint) === amount) return i;
+        await provider.send('hardhat_setStorageAt', [token, slot, original]);
+    }
+    throw new Error(`seedTokenBalance: no balance slot found for ${token} in slots 0..${maxSlot - 1}`);
+}
+
 /** A V2 sell of `amount` for ETH with `minOut`, plain or fee-on-transfer-safe; never throws on a revert. */
 export async function v2Sell(
     wallet: ethers.Wallet,
