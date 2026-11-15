@@ -369,7 +369,9 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
     });
 
     it('reorged-sales-not-counted-by-money-readers: a reorged-out partial sell and full sell still count as sales in exposure, daily loss and P&L', { timeout: 150_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:25' } });
+        // Confirmation depth 10, so both sales are reorged out while their own depth re-checks still
+        // wait (a reorg deeper than the confirmation depth is final by design and repaired by none).
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:25', ETH_CONFIRM_DEPTH: '10' } });
         const { node } = sc;
         const pos = await heldPosition(sc);
         const before = await moneyReaders(sc);
@@ -382,9 +384,11 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
         await stepFor(2_000, 50);
         const fromLog = recordedLogs().length;
 
-        // Both sales (and every wallet transaction after the partial) are reorged out.
+        // Both sales (and every wallet transaction after the partial) are reorged out, inside the
+        // partial's depth window.
+        expect(node.head).toBeLessThan(block + 9);
         node.reorg({ fromBlock: block, drop: walletMinedFrom(sc, block).map((s) => s.hash) });
-        await emptyBlocks(sc, 6);
+        await emptyBlocks(sc, 12);
         await stepUntilOrFor(() => opEntries('exit.sell.reorged-row-removed', fromLog).length >= 2, 60_000);
         await stepFor(2_000, 50);
         const after = await moneyReaders(sc);
