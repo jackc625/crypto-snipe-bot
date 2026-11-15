@@ -294,12 +294,14 @@ export async function escalatePrivateBuy(
     txBuilder: () => Promise<TransactionRequest>,
     ctx: ChainContext,
     attempts: number,
+    onFinality?: FinalityHandler,
 ): Promise<PrivateBuyResult> {
     // The side-channel the strategy populates with the ACTUALLY-BROADCAST signed-
     // tx hash + submitted nonce of its LAST attempt — even when it throws (genuine
     // not-landed / ceiling-hit). This is the stable, ON-CHAIN handle the
-    // no-double-buy guard probes (CR-02). NO local pre-sign.
-    const broadcast: BroadcastHandle = {};
+    // no-double-buy guard probes (CR-02). NO local pre-sign. It also carries the
+    // caller's reorg repair (AUD-TX-031, OD-54, D-04: the deliberate buy's private leg).
+    const broadcast: BroadcastHandle = { onFinality };
 
     // WR-05: budget (submissions) → maxRetries. The deliberate budget defaults to 2
     // → maxRetries 1 → 2 private submissions. A budget of 0 maps to -1, which the

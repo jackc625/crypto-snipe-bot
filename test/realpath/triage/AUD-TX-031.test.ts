@@ -42,16 +42,25 @@
 //     position land and are both reorged out. Correct: exposure, daily loss, P&L and the P&L chart
 //     read as they did before either sale.
 //
+// Phase 24 plan 24-05 (OD-54, D-04; REORG-REVIEW-01): converted to fixedBug. The partial sell
+// (src/exitEngine.ts executePartialSell) and both deliberate-buy legs (src/bot.ts
+// executeDeliberateBuy, the snipe's buyFinalityWatch) pass a finality repair to the shared depth
+// re-check; a reorged-out sell's own row is removed (src/exitEngine.ts sellRowForRemoval) once the sell
+// can no longer land, after a log line with every column and the alert that names it. Two plain
+// regression tests follow the claims: a reorged-out exit-time approval is repaired through its sell,
+// and a reorged-out public-fallback full sell is restored at once and its row kept until its 600 s
+// swap deadline passes.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
 import { harnessState, encodeResult, type Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain, heldPosition, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+import { approvalsSubmitted, foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
 
@@ -213,14 +222,17 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
         };
         const observedState = { whileCouldLand, after, reorgAlerts: reorgAlerts(fromAlert).length, removedRowLogged: removedRowLogged(sc, partial.id, fromLog) };
 
-        knownBug(ctx, 'AUD-TX-031', {
+        // closes-finding: AUD-TX-031
+        fixedBug(ctx, 'AUD-TX-031', {
             claim: 'reorged-partial-sell-repaired',
             correct: { whileCouldLand: { rowPresent: true, tierCompleted: true }, after: { rowPresent: false, tierCompleted: false, partialSellResent: true }, reorgAlerts: 1, removedRowLogged: true },
-            observed: { whileCouldLand: { rowPresent: true, tierCompleted: true }, after: { rowPresent: true, tierCompleted: true, partialSellResent: false }, reorgAlerts: 1, removedRowLogged: false },
             actual: observedState,
-            expectedPlain: 'Once the reorged-out partial sell can no longer land, its sold row is removed and its take-profit target can be sold again, with one alert.',
-            actualPlain: 'The partial sell row stays recorded as sold, with proceeds the wallet never received, and the target stays completed, so it is never sold again.',
         });
+        // Correct-behavior detail: one pending record while it could land, the row removal logged once,
+        // the tiers reopened once.
+        expect(opEntries('exit.partial.reorged-pending', fromLog)).toHaveLength(1);
+        expect(opEntries('exit.sell.reorged-row-removed', fromLog)).toHaveLength(1);
+        expect(opEntries('exit.partial.reorged-tiers-reopened', fromLog)).toHaveLength(1);
     });
 
     it('reorged-deliberate-private-buy-ends-failed: a deliberate buy whose private bundle is reorged out stays pending and armed for good', { timeout: 90_000 }, async (ctx) => {
@@ -263,14 +275,16 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             failedAlert: reorgAlerts(fromAlert).some((m) => /did not land again; recorded failed/.test(m)),
         };
 
-        knownBug(ctx, 'AUD-TX-031', {
+        // closes-finding: AUD-TX-031
+        fixedBug(ctx, 'AUD-TX-031', {
             claim: 'reorged-deliberate-private-buy-ends-failed',
             correct: { whileCouldLand: { status: 'pending', monitorArmed: true, antiRugRegistered: true }, final: { status: 'failed', monitorArmed: false, antiRugRegistered: false }, failedLogReason: 'reorged-out', failedAlert: true },
-            observed: { whileCouldLand: { status: 'pending', monitorArmed: true, antiRugRegistered: true }, final: { status: 'pending', monitorArmed: true, antiRugRegistered: true }, failedLogReason: null, failedAlert: false },
             actual: observedState,
-            expectedPlain: 'A deliberate buy whose private bundle was reorged out stays pending while it could land, then is recorded failed with its monitoring stopped and an alert.',
-            actualPlain: 'The reorged-out deliberate buy stays recorded pending and monitored on an empty wallet, counting against the open-position and exposure limits.',
         });
+        // Correct-behavior detail: one failed record for this buy's row and hash.
+        expect(failed).toHaveLength(1);
+        expect(failed[0].tradeId).toBe(row.id);
+        expect(failed[0].hash).toBe(buy.hash);
     });
 
     it('reorged-deliberate-public-buy-ends-failed: a deliberate buy whose public transaction is reorged out stays pending and armed for good', { timeout: 120_000 }, async (ctx) => {
@@ -320,14 +334,16 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             failedAlert: reorgAlerts(fromAlert).some((m) => /did not land again; recorded failed/.test(m)),
         };
 
-        knownBug(ctx, 'AUD-TX-031', {
+        // closes-finding: AUD-TX-031
+        fixedBug(ctx, 'AUD-TX-031', {
             claim: 'reorged-deliberate-public-buy-ends-failed',
             correct: { whileCouldLand: { status: 'pending', monitorArmed: true, antiRugRegistered: true }, final: { status: 'failed', monitorArmed: false, antiRugRegistered: false }, failedLogReason: 'reorged-out', failedAlert: true },
-            observed: { whileCouldLand: { status: 'pending', monitorArmed: true, antiRugRegistered: true }, final: { status: 'pending', monitorArmed: true, antiRugRegistered: true }, failedLogReason: null, failedAlert: false },
             actual: observedState,
-            expectedPlain: 'A deliberate buy whose public transaction was reorged out stays pending until its swap deadline passes, then is recorded failed with its monitoring stopped and an alert.',
-            actualPlain: 'Nothing re-checks the public leg: the reorged-out buy stays pending and monitored on an empty wallet, with no alert.',
         });
+        // Correct-behavior detail: one failed record for this buy's row and hash.
+        expect(failed).toHaveLength(1);
+        expect(failed[0].tradeId).toBe(row.id);
+        expect(failed[0].hash).toBe(pub.hash);
     });
 
     it('reorged-full-sell-row-removed: a reorged-out full sell keeps its trade row, marked failed, where the money readers count it', { timeout: 90_000 }, async (ctx) => {
@@ -357,14 +373,16 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             reorgAlerts: alerts.length,
         };
 
-        knownBug(ctx, 'AUD-TX-031', {
+        // closes-finding: AUD-TX-031
+        fixedBug(ctx, 'AUD-TX-031', {
             claim: 'reorged-full-sell-row-removed',
             correct: { buyRowStatus: 'pending', monitorArmed: true, antiRugRegistered: true, sellRowRemoved: true, removedRowLogged: true, alertNamesRemovedRow: true, reorgAlerts: 1 },
-            observed: { buyRowStatus: 'pending', monitorArmed: true, antiRugRegistered: true, sellRowRemoved: false, removedRowLogged: false, alertNamesRemovedRow: false, reorgAlerts: 1 },
             actual: observedState,
-            expectedPlain: 'The reorged-out full sell restores the position and removes its own sell row, after logging every column of it and naming it in the one alert.',
-            actualPlain: "The reorged-out sell's row stays in trades, marked failed (a status D-23 keeps for buys that never landed), where the money readers still count it as a sale.",
         });
+        // Correct-behavior detail: one restore record, exit_state kept, the removal logged once.
+        expect(opEntries('exit.sell.reorged-restored', fromLog)).toHaveLength(1);
+        expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
+        expect(opEntries('exit.sell.reorged-row-removed', fromLog)).toHaveLength(1);
         await settleAntiRugArming(sc, antiRugRegistrations());
     });
 
@@ -394,15 +412,101 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
         const after = await moneyReaders(sc);
         const observedState = { readersAsBefore: JSON.stringify(after) === JSON.stringify(before), partialRow: rowById(sc, partial.id) !== undefined, sellRow: rowById(sc, sell.id) !== undefined };
 
-        knownBug(ctx, 'AUD-TX-031', {
+        // closes-finding: AUD-TX-031
+        fixedBug(ctx, 'AUD-TX-031', {
             claim: 'reorged-sales-not-counted-by-money-readers',
             correct: { readersAsBefore: true, partialRow: false, sellRow: false },
-            observed: { readersAsBefore: false, partialRow: true, sellRow: true },
             actual: observedState,
-            expectedPlain: 'After both sales were reorged out, exposure, daily loss, P&L and the P&L chart read exactly as before either sale.',
-            actualPlain: 'Both reorged-out sales stay in trades and every money reader counts them: exposure is lowered by proceeds never received and P&L reports sales that did not happen.',
         });
         expect(pos.tradeId).toBe(buyRow(sc)!.id);
+        await settleAntiRugArming(sc, antiRugRegistrations());
+    });
+
+    it('a reorged-out exit-time approval is repaired through its sell: the position is restored, the sell row removed, and the next sell approves again first', { timeout: 120_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const { node } = sc;
+        const pos = await heldPosition(sc);
+        const approvalsBefore = approvalsSubmitted(sc).length;
+        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+        await driveChain(sc, { mode: 'land', until: () => rowsOf(sc, 'sell').length === 1, what: 'the stop-loss exit approving, then its sell landing' });
+        const sell = rowsOf(sc, 'sell')[0];
+        const approvals = approvalsSubmitted(sc).slice(approvalsBefore);
+        // Setup fact: the exit approved first (the buy sent no approval), in an earlier block.
+        expect(approvals).toHaveLength(1);
+        const approveBlock = node.submitted.find((s) => s.hash === approvals[0].hash)!.block!;
+        const sellBlock = node.submitted.find((s) => s.hash === sell.tx_hash)!.block!;
+        expect(approveBlock).toBeLessThan(sellBlock);
+        await stepFor(2_000, 50);
+        const fromLog = recordedLogs().length;
+        const fromSubmit = node.submitted.length;
+
+        // The approval's block and everything after it are reorged out: the sell cannot stay on
+        // chain without its lower-nonce approval.
+        const dropped = walletMinedFrom(sc, approveBlock).map((s) => s.hash);
+        expect(dropped).toEqual(expect.arrayContaining([approvals[0].hash, sell.tx_hash!]));
+        node.reorg({ fromBlock: approveBlock, drop: dropped });
+        await emptyBlocks(sc, 5);
+        await stepFor(12_000, 50);
+
+        // Restored through the sell's repair, and the sell's row removed.
+        expect(buyRow(sc)!.status).toBe('pending');
+        expect(monitorArmed(sc, pos.tradeId)).toBe(true);
+        expect(registeredWithAntiRug(sc, pos.tradeId)).toBe(true);
+        expect(rowById(sc, sell.id)).toBeUndefined();
+        expect(opEntries('exit.sell.reorged-restored', fromLog)).toHaveLength(1);
+        // The restored exit fires again at the fallen price; it re-reads the allowance on chain (back
+        // to zero) and approves before it signs a sell.
+        const sentAfter = (): Array<{ kind: 'approve' | 'sell'; at: number }> => {
+            const approveHashes = new Set(approvalsSubmitted(sc).map((a) => a.hash));
+            const sellHashes = new Set(sellsAfter(sc, fromSubmit));
+            return node.submitted
+                .slice(fromSubmit)
+                .map((s, i) => (approveHashes.has(s.hash) ? { kind: 'approve' as const, at: i } : sellHashes.has(s.hash) ? { kind: 'sell' as const, at: i } : null))
+                .filter((x): x is { kind: 'approve' | 'sell'; at: number } => x !== null);
+        };
+        await stepUntilOrFor(() => sentAfter().length > 0, 60_000);
+        expect(sentAfter()[0]?.kind).toBe('approve');
+        await settleAntiRugArming(sc, antiRugRegistrations());
+    });
+
+    it('a reorged-out public-fallback full sell restores the position at once and keeps its row until its swap deadline passes, then removes it', { timeout: 120_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const { node } = sc;
+        const pos = await heldPosition(sc);
+        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+        // Every private attempt misses; the public fallback's transactions are mined in the next block.
+        await driveChain(sc, { mode: 'miss', until: () => rowsOf(sc, 'sell').length === 1, what: 'the public fallback sell landing and its row being written' });
+        const sell = rowsOf(sc, 'sell')[0];
+        const sub = node.submitted.find((s) => s.hash === sell.tx_hash)!;
+        expect(sub.route).toBe('public');
+        await stepFor(2_000, 50);
+        const fromLog = recordedLogs().length;
+        const fromAlert = harnessState().alerts.length;
+
+        node.reorg({ fromBlock: sub.block!, drop: walletMinedFrom(sc, sub.block!).map((s) => s.hash) });
+        await emptyBlocks(sc, 4);
+        await stepFor(2_000, 50);
+        // Restored at once (pending, monitor and anti-rug re-armed); the transaction is back in the
+        // pool and could still land, so its row stays and the one alert says so.
+        expect(buyRow(sc)!.status).toBe('pending');
+        expect(monitorArmed(sc, pos.tradeId)).toBe(true);
+        expect(registeredWithAntiRug(sc, pos.tradeId)).toBe(true);
+        expect(opEntries('exit.sell.reorged-restored', fromLog)).toHaveLength(1);
+        expect(rowById(sc, sell.id)).toBeDefined();
+        const restoreAlerts = reorgAlerts(fromAlert);
+        expect(restoreAlerts).toHaveLength(1);
+        expect(restoreAlerts[0]).toMatch(/could still land, so its trade row \d+ is kept/);
+
+        // Blocks follow every 12 s, none holding a transaction of the wallet, until 11 minutes of
+        // fake time passed: the swap deadline (600 s) passes and the row is removed.
+        const end = Date.now() + 11 * 60_000;
+        while (Date.now() < end && rowById(sc, sell.id) !== undefined) {
+            await stepFor(12_000, 200);
+            node.mine({ include: [] });
+        }
+        expect(rowById(sc, sell.id)).toBeUndefined();
+        expect(removedRowLogged(sc, sell.id, fromLog)).toBe(true);
+        expect(reorgAlerts(fromAlert).some((m) => m.includes(sell.tx_hash!) && /can no longer land/.test(m))).toBe(true);
         await settleAntiRugArming(sc, antiRugRegistrations());
     });
 });

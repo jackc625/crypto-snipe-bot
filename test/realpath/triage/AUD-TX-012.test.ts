@@ -244,11 +244,12 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
         });
         // Correct-behavior detail: the close at depth 1 was pending (since the AUD-EXIT-020 fix the
         // exit_state row waits for the confirmation depth), and the restore undid it (one
-        // exit.sell.reorged-restored record; exit_state exists); the sell row stays, annotated failed.
+        // exit.sell.reorged-restored record; exit_state exists); since the AUD-TX-031 fix
+        // (REORG-REVIEW-01) the reorged-out sell's row is removed, not kept as 'failed'.
         expect(tornDown).toBe(false);
         expect(opEntries('exit.sell.reorged-restored')).toHaveLength(1);
         expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
         const sellRow = sc.graph.db.prepare('SELECT status FROM trades WHERE tx_hash = ?').get(sell.hash) as { status: string } | undefined;
-        expect(sellRow?.status).toBe('failed');
+        expect(sellRow).toBeUndefined();
     });
 });

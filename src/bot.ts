@@ -70,7 +70,7 @@ import type { TransactionRequest } from "ethers";
 // buildReconcileConfig('buy') (the independent higher buy ceiling + confirm window
 // from plan 01). The public leg's fee-on-transfer-safe minOut reuses the
 // single-source computePublicMinOut from the exit ladder (no new slippage math).
-import { reconcileInclusion, buildReconcileConfig } from "./utils/mevStrategies/reconciliation";
+import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck } from "./utils/mevStrategies/reconciliation";
 import { computePublicMinOut } from "./exitEngine";
 // Phase 21.2 Plan 21.2-13 / WR-01 (D-NONCE-AUTHORITY-ALL): the buy entry path
 // joins the bot-wide per-wallet nonce authority. Every signing submit — buys,
@@ -291,6 +291,12 @@ export async function submitBuyTx(
 //     mev.inclusion.reorged-failed and the alert, and its exit monitor and anti-rug are stopped.
 // The in-memory watch does not survive a restart; the durable records that replace it at boot are
 // 24-10's buy intents (every signed hash), which boot reconciliation re-checks from chain truth.
+//
+// AUD-TX-031 (OD-54, D-04; REORG-REVIEW-01): the deliberate buy uses the same repair for both legs
+// (executeDeliberateBuy): its private leg passes it to the shared re-check, a late-landed private
+// buy and the public leg start their own re-check. `baselineBalance` is the token balance the
+// wallet held before the buy (a deliberate buy can be of a token already held), so "the wallet
+// holds the token" means more than it held before; a snipe passes 0.
 // ---------------------------------------------------------------------------
 
 /** The longest the reorged-out buy repair keeps re-checking (a backstop above every validity window). */
@@ -308,7 +314,7 @@ function sleepMs(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadlineSec: number): BuyFinalityWatch {
+function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadlineSec: number, baselineBalance: bigint = 0n): BuyFinalityWatch {
     let settle!: (tradeId: number | null) => void;
     const bound = new Promise<number | null>((resolve) => (settle = resolve));
     const onFinality: FinalityHandler = async (outcome, info) => {
@@ -339,7 +345,7 @@ function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadlineSec: 
                 return;
             }
             const balance: bigint = await token.balanceOf(ctx.wallet.address);
-            if (balance > 0n) {
+            if (balance > baselineBalance) {
                 ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, balance: balance.toString(), op: 'mev.inclusion.reorged-held' }, 'The buy was reorged out, but the wallet holds the token; kept as held');
                 await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain, but the wallet holds ${balance.toString()} of the token: kept as a held position and monitored. Inspect it by hand.`);
                 return;
@@ -658,16 +664,26 @@ export async function executeDeliberateBuy(
     // strategy's submit is nonce-safe; the WHOLE private leg runs under withNonceLock
     // so it serializes with every other same-wallet submit (D-NONCE-AUTHORITY-ALL).
     const attempts = parsePositiveIntDefault(process.env.DELIBERATE_BUY_PRIVATE_ATTEMPTS, 2);
-    const priv = await withNonceLock(ctx.wallet.address, () => escalatePrivateBuy(privBuyTxBuilder, ctx, attempts));
+    // AUD-TX-031 (OD-54, D-04): the private leg's inclusion is provisional; the shared re-check at
+    // <PREFIX>_CONFIRM_DEPTH calls this repair (the snipe's buyFinalityWatch: pending and armed while
+    // the bundle could still land, then failed by row id with its monitoring stopped). Bound to the
+    // row below; a private leg that wrote no row unbinds it.
+    const privWatch = buyFinalityWatch(ctx, targetToken, privDeadline, heldBalanceBefore);
+    const priv = await withNonceLock(ctx.wallet.address, () => escalatePrivateBuy(privBuyTxBuilder, ctx, attempts, privWatch.broadcast.onFinality));
 
     if (priv.landed && priv.txHash) {
         // The private bundle landed (possibly late-reconciled by 21.1). Done — record
         // the real hash. No public buy.
         ctx.log.info({ token: targetToken, txHash: priv.txHash, op: 'buy.deliberate.private-landed' }, 'Deliberate buy: private bundle landed');
         // STOP-THE-LINE-06: record AND arm monitoring for the landed position.
-        await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, priv.txHash);
+        const privTradeId = await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, priv.txHash);
+        if (privTradeId !== null) privWatch.bind(privTradeId);
+        else privWatch.unbind();
         return priv.txHash;
     }
+    // The private leg reported nothing included, so the shared re-check never runs for it; a late
+    // landing found below starts its own.
+    privWatch.unbind();
 
     // (2) NO-DOUBLE-BUY GUARD before going public (D-NO-DOUBLE-BUY). Mirror
     // exitEngine.ts:902-979, INVERTED. Reconcile the REAL broadcast handle.
@@ -694,7 +710,23 @@ export async function executeDeliberateBuy(
                 `*[DELIBERATE BUY GUARD]* private buy landed late (reconciled) — public buy ABORTED to prevent a double-SPEND of ETH for \`${targetToken}\`.`,
             );
             // STOP-THE-LINE-06: record AND arm monitoring for the late-landed position.
-            await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, landedHash);
+            const lateTradeId = await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, landedHash);
+            // AUD-TX-031: the late landing is provisional too; re-check it at the confirmation depth
+            // with the same repair (its swap deadline bounds when it could land again).
+            if (lateTradeId !== null) {
+                const lateWatch = buyFinalityWatch(ctx, targetToken, privDeadline, heldBalanceBefore);
+                startInclusionRecheck({
+                    hash: landedHash,
+                    submittedNonce: priv.lastNonce,
+                    receipt: recon.receipt ?? null,
+                    lastTargetBlock: null,
+                    wallet: ctx.wallet,
+                    provider: ctx.httpProvider,
+                    finality: deliberateFinality(ctx),
+                    onFinality: lateWatch.broadcast.onFinality,
+                });
+                lateWatch.bind(lateTradeId);
+            }
             return landedHash;
         }
         if (recon.outcome === 'landed-not-ours' || recon.outcome === 'reverted') {
@@ -846,7 +878,7 @@ export async function executeDeliberateBuy(
         `*[DELIBERATE BUY → PUBLIC]* private inclusion did not land — buying \`${targetToken}\` on the public mempool (slippage ${slippagePct}%).`,
     );
 
-    const txHash = await withNonceLock(ctx.wallet.address, async () => {
+    const mined = await withNonceLock(ctx.wallet.address, async () => {
         const stx = await router.swapExactETHForTokensSupportingFeeOnTransferTokens(
             minOut, path, ctx.wallet.address, deadline, { value: amountInWei },
         );
@@ -855,12 +887,36 @@ export async function executeDeliberateBuy(
             { token: targetToken, txHash: stx.hash, blockNumber: rec?.blockNumber, op: 'buy.fallback.public.mined' },
             'Deliberate public-mempool buy mined',
         );
-        return stx.hash as string;
+        return { hash: stx.hash as string, nonce: stx.nonce as number, receipt: rec };
     });
+    const txHash = mined.hash;
 
     // STOP-THE-LINE-06: record AND arm monitoring for the public-landed position.
-    await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, txHash);
+    const pubTradeId = await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, txHash);
+    // AUD-TX-031 (OD-54, D-04): the public leg's inclusion is provisional; re-check it at the
+    // confirmation depth with the buy repair. A reorged-out public transaction returns to the pool
+    // and could land until its 600 s swap deadline or until its nonce is taken, so the row stays
+    // pending and armed until then.
+    if (pubTradeId !== null) {
+        const pubWatch = buyFinalityWatch(ctx, targetToken, deadline, heldBalanceBefore);
+        startInclusionRecheck({
+            hash: txHash,
+            submittedNonce: mined.nonce,
+            receipt: mined.receipt ?? null,
+            lastTargetBlock: null,
+            wallet: ctx.wallet,
+            provider: ctx.httpProvider,
+            finality: deliberateFinality(ctx),
+            onFinality: pubWatch.broadcast.onFinality,
+        });
+        pubWatch.bind(pubTradeId);
+    }
     return txHash;
+}
+
+/** The chain's inclusion re-check settings (as src/utils/txManager.ts sendTxWithRetry fills them). */
+function deliberateFinality(ctx: ChainContext): { depth: number; blockTimeMs: number; alert: (msg: string) => Promise<void> } {
+    return { depth: ctx.chain.confirmDepth ?? 3, blockTimeMs: ctx.chain.blockTimeMs ?? 12_000, alert: (msg: string) => sendCtxAlert(ctx, msg) };
 }
 
 // Record a successful deliberate buy in the trades audit trail. Kept separate so
@@ -926,7 +982,7 @@ async function recordAndArmDeliberateBuy(
     dex: DexConfigV2,
     amountInWei: bigint,
     txHash: string,
-): Promise<void> {
+): Promise<number | null> {
     recordDeliberateBuy(ctx, targetToken, dex, amountInWei, txHash);
 
     // Post-buy token balance (D-07: original buy amount needed for partial sells).
@@ -937,7 +993,7 @@ async function recordAndArmDeliberateBuy(
     const tradeRow = getTradeIdForPendingToken.get(targetToken.toLowerCase(), ctx.chain.name) as { id: number } | undefined;
     if (!tradeRow) {
         ctx.log.error({ token: targetToken }, 'Could not find trade ID for exit monitor');
-        return;
+        return null;
     }
 
     // Resolve the V2 pair address via the dex factory (the codebase pattern —
@@ -963,6 +1019,7 @@ async function recordAndArmDeliberateBuy(
     await armPositionMonitoring(
         ctx, dex, targetToken, pairAddress, tradeRow.id, originalTokenAmount, ethers.formatEther(amountInWei),
     );
+    return tradeRow.id;
 }
 
 

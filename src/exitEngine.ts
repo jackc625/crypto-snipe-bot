@@ -10,8 +10,8 @@ import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainR
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
 import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue } from './utils/exitManager';
 import { withNonceLock } from './utils/nonceAuthority';
-import { insertTrade, updateTradeStatus, upsertExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline } from './utils/db';
-import type { FinalityHandler } from './utils/mevStrategies/types';
+import { insertTrade, updateTradeStatus, upsertExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById } from './utils/db';
+import type { FinalityHandler, FinalityOutcome, InclusionInfo } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
 import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck } from './utils/mevStrategies/reconciliation';
@@ -362,7 +362,7 @@ function buildV2SellTx(
     return async () => {
         const router = new Contract(dex.routerAddress, ROUTER_ABI);
         const path = [tokenAddress, wethAddress];
-        const deadline = Math.floor(Date.now() / 1000) + 60;
+        const deadline = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
         const data = router.interface.encodeFunctionData('swapExactTokensForETH', [
             amount, 0, path, walletAddress, deadline,
         ]);
@@ -399,7 +399,7 @@ function buildV3SellTx(
             sqrtPriceLimitX96: 0n,
         };
         const swapData = v3Router.interface.encodeFunctionData('exactInputSingle', [swapParams]);
-        const deadline = Math.floor(Date.now() / 1000) + 60;
+        const deadline = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
         const data = v3Router.interface.encodeFunctionData('multicall', [deadline, [swapData]]);
         return {
             to: dex.swapRouterAddress,
@@ -551,7 +551,7 @@ async function executePublicFallbackSell(
 
     // The swap (nonce-locked). Fee-on-transfer-safe variant + a generous deadline
     // (promoted from recover-sell-ladys.ts:76-80).
-    const deadline = Math.floor(Date.now() / 1000) + 600;
+    const deadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
     const txHash = await withNonceLock(ctx.wallet.address, async () => {
         const stx = await router.swapExactTokensForETHSupportingFeeOnTransferTokens(
             heldBalance, minOut, path, ctx.wallet.address, deadline,
@@ -689,6 +689,96 @@ export function stopMonitoringReorgedBuy(ctx: ChainContext, tokenAddress: string
     unsubscribeAntiRug(ctx.chain.name, tradeId);
 }
 
+// ---------------------------------------------------------------------------
+// Reorged-out sells (Phase 24 plan 24-05, AUD-TX-031, OD-54, D-04; operator rulings
+// REORG-REVIEW-01)
+//
+// A sell of ours that the depth re-check found reorged out did not happen on the canonical chain,
+// so its trade row (sell or partial_sell) must not stay in trades, where every money reader
+// (src/utils/db.ts getPnL, getTotalExposure, getDailyRealizedLoss, getPnLChartData;
+// src/riskManager.ts exposureByChain) counts it as a sale whatever its status. The operator ruled
+// (REORG-REVIEW-01, "Remove the row") that the row is removed, its full contents kept in a log line
+// and the alert, instead of being marked 'failed' (D-23 keeps 'failed' for buys that never landed);
+// this overrides 24-05-PLAN.md's "the sell row it wrote stays and is annotated, never deleted" for
+// reorged-out sells. A reorged-out transaction returns to the pool, so the row is removed only once
+// the sell can no longer land: a Flashbots bundle once the head is at or past its last target block
+// (every block it targets exists), any route once the wallet's nonce was taken by another
+// transaction, a public transaction once its swap deadline passed. Until 24-17 adds exit_attempts,
+// the log line and the alert are the only record of the attempted sale.
+// ---------------------------------------------------------------------------
+
+/** The swap deadline the private and partial sell builders sign, in seconds after the build. */
+const SELL_TX_DEADLINE_SEC = 60;
+/** The swap deadline the public-mempool fallback sell signs, in seconds after the build. */
+const PUBLIC_SELL_DEADLINE_SEC = 600;
+/** The longest a reorged-out sell is watched (a backstop far above every swap deadline). */
+const SELL_REORG_WATCH_MAX_MS = 60 * 60_000;
+
+type ReorgedSellState = 'landed' | 'can-land' | 'cannot-land';
+
+/**
+ * Whether a sell the depth re-check reported reorged out can still land, read from chain truth: a
+ * status-1 receipt of its hash means it landed again; a nonce used by another transaction, a head
+ * at or past a bundle's last target block or a passed swap deadline means it can no longer land.
+ * `deadlineSec` is an upper bound of the sell's signed swap deadline.
+ */
+async function reorgedSellState(ctx: ChainContext, outcome: FinalityOutcome, info: InclusionInfo, deadlineSec: number): Promise<ReorgedSellState> {
+    const receipt = await ctx.httpProvider.getTransactionReceipt(info.hash);
+    if (receipt && receipt.status === 1) return 'landed';
+    if (outcome.kind === 'reorged-out' && outcome.nonceConsumedByOther) return 'cannot-land';
+    const nonce = await ctx.httpProvider.getTransactionCount(ctx.wallet.address, 'latest');
+    if (nonce > info.submittedNonce) return 'cannot-land';
+    if (info.lastTargetBlock !== null) {
+        const head = await ctx.httpProvider.getBlockNumber();
+        return head >= info.lastTargetBlock ? 'cannot-land' : 'can-land';
+    }
+    return Math.floor(Date.now() / 1000) > deadlineSec ? 'cannot-land' : 'can-land';
+}
+
+/** Re-read {@link reorgedSellState} once per block until the sell landed again or can no longer land. */
+async function settleReorgedSell(ctx: ChainContext, outcome: FinalityOutcome, info: InclusionInfo, deadlineSec: number): Promise<'landed' | 'cannot-land'> {
+    const end = Date.now() + SELL_REORG_WATCH_MAX_MS;
+    for (;;) {
+        const state = await reorgedSellState(ctx, outcome, info, deadlineSec);
+        if (state !== 'can-land') return state;
+        if (Date.now() >= end) return 'cannot-land';
+        await new Promise<void>((resolve) => setTimeout(resolve, ctx.chain.blockTimeMs ?? 12_000));
+    }
+}
+
+/**
+ * Read the sell-side row a reorged-out sell wrote, by its exact id, for removal: every column, or
+ * null (logged and alerted) when the row is gone, is not a sell or partial_sell, or is referenced as
+ * a position by exit_state or lp_baseline (both keyed by the buy row; a sell row is never one), so
+ * nothing can be left pointing at a removed id.
+ */
+async function sellRowForRemoval(ctx: ChainContext, rowId: number): Promise<Record<string, unknown> | null> {
+    const row = getTradeById.get(rowId) as Record<string, unknown> | undefined;
+    let refusal: string | null = null;
+    if (!row) refusal = 'no such trade row';
+    else if (row.action !== 'sell' && row.action !== 'partial_sell') refusal = `the row is a ${String(row.action)} row, not a sell`;
+    else if (getExitState.get(rowId) || getLpBaseline.get(rowId)) refusal = 'the row id is referenced by exit_state or lp_baseline';
+    if (refusal === null) return row!;
+    ctx.log.error({ rowId, refusal, row: row ?? null, op: 'exit.sell.reorged-row-kept' }, 'Reorged-out sell: its trade row is not removed');
+    await sendCtxAlert(ctx, `*[REORG]* a reorged-out sell's trade row ${rowId} was NOT removed (${refusal}); inspect the trades table by hand.`);
+    return null;
+}
+
+/** The removal note an alert carries: the row's every column, inline (Markdown code keeps it literal). */
+function removedRowText(row: Record<string, unknown>): string {
+    return `its trade row ${String(row.id)} is removed: \`${JSON.stringify(row)}\``;
+}
+
+/** Log every column of the row, then (after the caller's alert named it) delete it by its exact id. */
+function logRemovedSellRow(ctx: ChainContext, row: Record<string, unknown>, why: string, hash: string): void {
+    ctx.log.error({ rowId: row.id, row, hash, why, op: 'exit.sell.reorged-row-removed' }, 'Reorged-out sell can no longer land: its trade row is removed (every column in row)');
+}
+
+function deleteRemovedSellRow(ctx: ChainContext, row: Record<string, unknown>): void {
+    const res = deleteTradeById.run(row.id);
+    if (res.changes !== 1) ctx.log.error({ rowId: row.id, changes: res.changes, op: 'exit.sell.reorged-row-delete-mismatch' }, 'Reorged-out sell row delete did not remove exactly one row');
+}
+
 /**
  * AUD-TX-012 (OD-54, D-04; review L129@0b6e6a0): a sell (or the close it caused) was reorged out of
  * the chain and the wallet still holds the position, so restore it as held: the buy row back to
@@ -698,11 +788,14 @@ export function stopMonitoringReorgedBuy(ctx: ChainContext, tokenAddress: string
  * in-memory watch that calls it does not survive a restart; the durable records that replace it at
  * boot are 24-10's buy intents and 24-17's exit attempts.
  */
-export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, reason: string, saved?: ExitStateRow): Promise<void> {
+export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, reason: string, saved?: ExitStateRow, alertNote = ''): Promise<void> {
+    // AUD-TX-031: `alertNote` is appended to the one alert this sends (the reorged-out sell's row
+    // removal, which the caller performs only after this alert), so a restore still sends one alert.
+    const note = alertNote ? ` ${alertNote}` : '';
     const row = getTradeById.get(tradeId) as { token: string; dex_name: string | null; pool_type: string | null; fee_tier: number | null } | undefined;
     if (!row) {
         ctx.log.error({ tradeId, reason, op: 'exit.sell.reorged-restore-failed' }, 'Reorg restore: no trade row for this position');
-        await sendCtxAlert(ctx, `*[REORG]* a sell of trade ${tradeId} was reorged out, but its trade row is missing; inspect the position by hand.`);
+        await sendCtxAlert(ctx, `*[REORG]* a sell of trade ${tradeId} was reorged out, but its trade row is missing; inspect the position by hand.${note}`);
         return;
     }
     const tokenAddress = row.token;
@@ -712,7 +805,7 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     updateTradeStatusById.run('pending', tradeId);
     if (!dex) {
         ctx.log.error({ tradeId, reason, dexName: row.dex_name, op: 'exit.sell.reorged-restore-failed' }, 'Reorg restore: the position DEX is not configured on this chain');
-        await sendCtxAlert(ctx, `*[REORG]* ${tokenAddress} sell was reorged out and the wallet still holds the position; it is recorded pending again, but its DEX is not configured, so it is NOT monitored. Inspect it by hand.`);
+        await sendCtxAlert(ctx, `*[REORG]* ${tokenAddress} sell was reorged out and the wallet still holds the position; it is recorded pending again, but its DEX is not configured, so it is NOT monitored. Inspect it by hand.${note}`);
         return;
     }
     // exit_state: re-seed from its last stored values, or re-baseline when none was kept.
@@ -737,7 +830,7 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     ctx.log.warn({ token: tokenAddress, tradeId, reason, antiRug, op: 'exit.sell.reorged-restored' }, 'Sell reorged out: the still-held position is restored (pending, exit monitor and anti-rug re-armed)');
     await sendCtxAlert(
         ctx,
-        `*[REORG]* ${tokenAddress} sell was reorged out of the chain and the wallet still holds the position: restored as held (pending), exit monitor re-armed, anti-rug ${antiRug ? 're-armed' : 'NOT re-armed (no LP baseline; inspect by hand)'}.`,
+        `*[REORG]* ${tokenAddress} sell was reorged out of the chain and the wallet still holds the position: restored as held (pending), exit monitor re-armed, anti-rug ${antiRug ? 're-armed' : 'NOT re-armed (no LP baseline; inspect by hand)'}.${note}`,
     );
 }
 
@@ -904,12 +997,15 @@ export async function executeFullSell(
 
     // AUD-TX-012 (OD-54, D-04): the private sell's inclusion is provisional. Its re-check at the
     // chain's confirmation depth calls this repair: a relanded sell updates its row's block; a sell
-    // reorged out while the wallet still holds the position restores it as held (the sell row stays,
-    // annotated 'failed', never deleted). The exit_state row and dust threshold are read now, before
-    // any teardown can delete them.
+    // reorged out while the wallet still holds the position restores it as held. AUD-TX-031
+    // (REORG-REVIEW-01): the reorged-out sell's own row is removed (every column logged and named in
+    // the alert first) once the sell can no longer land, never kept as 'failed'. The exit_state row
+    // and dust threshold are read now, before any teardown can delete them.
     const savedExitState = getExitState.get(tradeId) as ExitStateRow | undefined;
     const dustAtSell = computeDustThreshold(readOriginalTokenAmount(tradeId));
     let sellRowId: number | null = null;
+    // An upper bound of the landed sell's signed swap deadline (set once the ladder knows its leg).
+    let sellDeadlineSec: number | null = null;
     let sellRowSettled!: () => void;
     const sellRowReady = new Promise<void>((r) => (sellRowSettled = r));
     // AUD-EXIT-020 (OD-42, D-36): a landed sell that closed the position tears down only the parts
@@ -950,8 +1046,35 @@ export async function executeFullSell(
             return;
         }
         closePending = false;
-        if (sellRowId !== null) updateTradeStatusById.run('failed', sellRowId);
-        await restoreHeldAfterReorg(ctx, tradeId, 'reorged-out', savedExitState);
+        // AUD-TX-031: decide the sell row's fate from chain truth before the restore's one alert.
+        const deadlineSec = sellDeadlineSec ?? Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
+        const state = sellRowId !== null ? await reorgedSellState(ctx, outcome, info, deadlineSec) : 'landed';
+        const removable = state === 'cannot-land' && sellRowId !== null ? await sellRowForRemoval(ctx, sellRowId) : null;
+        if (removable) logRemovedSellRow(ctx, removable, 'reorged-out', info.hash);
+        const note = removable
+            ? `The sell can no longer land: ${removedRowText(removable)}`
+            : state === 'can-land'
+              ? `The sell could still land, so its trade row ${String(sellRowId)} is kept until it lands again or can no longer land.`
+              : '';
+        await restoreHeldAfterReorg(ctx, tradeId, 'reorged-out', savedExitState, note);
+        if (removable) {
+            deleteRemovedSellRow(ctx, removable);
+            return;
+        }
+        if (state !== 'can-land' || sellRowId === null) return;
+        const settled = await settleReorgedSell(ctx, outcome, info, deadlineSec);
+        if (settled === 'landed') {
+            const r = await ctx.httpProvider.getTransactionReceipt(info.hash);
+            if (r) updateTradeBlockById.run(r.blockNumber, sellRowId);
+            ctx.log.warn({ token: tokenAddress, tradeId, sellRowId, hash: info.hash, block: r?.blockNumber ?? null, op: 'exit.sell.relanded-after-reorg' }, 'The reorged-out sell landed again; its trade row stays');
+            await sendCtxAlert(ctx, `*[REORG]* ${tokenAddress} sell ${info.hash} landed again after the reorg; its trade row stays and the restored monitor sees the balance.`);
+            return;
+        }
+        const later = await sellRowForRemoval(ctx, sellRowId);
+        if (!later) return;
+        logRemovedSellRow(ctx, later, 'reorged-out', info.hash);
+        await sendCtxAlert(ctx, `*[REORG]* ${tokenAddress} sell ${info.hash} was reorged out and can no longer land: ${removedRowText(later)}`);
+        deleteRemovedSellRow(ctx, later);
     };
 
     try {
@@ -1031,6 +1154,7 @@ export async function executeFullSell(
         if (priv.landed && priv.txHash) {
             // The private bundle landed (possibly late-reconciled by 21.1). Done.
             txHash = priv.txHash;
+            sellDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
             ctx.log.info({ token: tokenAddress, reason, txHash, op: 'exit.full.private-landed' }, 'Private exit bundle landed');
         } else {
             // (2) NO-DOUBLE-SELL GUARD before going public (D-FALLBACK-NO-DOUBLE-SELL).
@@ -1063,6 +1187,7 @@ export async function executeFullSell(
                 );
                 if (recon.outcome === 'included') {
                     txHash = recon.hash ?? priv.lastSignedHash;
+                    sellDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
                     ctx.log.info(
                         { token: tokenAddress, reason, txHash, op: 'exit.fallback.aborted.late-land' },
                         'No-double-sell guard: the private bundle landed late — aborting the public fallback',
@@ -1139,6 +1264,7 @@ export async function executeFullSell(
                     // reason-aware slippage, every submit nonce-locked.
                     soldAmountIn = held;
                     txHash = await executePublicFallbackSell(ctx, dex, token, tokenAddress, held, reason);
+                    sellDeadlineSec = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
                 } else {
                     // V3 has no fee-on-transfer-safe public router analog wired here;
                     // surface loudly rather than silently strand (D-ALERTS). The
@@ -1652,6 +1778,60 @@ export async function executePartialSell(
         return false;
     }
 
+    // AUD-TX-031 (OD-54, D-04; REORG-REVIEW-01): the partial sell's inclusion is provisional. Its
+    // re-check at the chain's confirmation depth calls this repair: a relanded sell updates its row's
+    // block; a reorged-out sell changes nothing while it could still land (its row stays and its
+    // tiers stay completed, so the tier is never sold twice), and once it can no longer land its
+    // partial_sell row is removed (every column logged and named in the one alert first) and its
+    // tiers are reopened in memory and in exit_state, so the poll can sell them again. It never takes
+    // the nonce lock (it signs nothing).
+    const tradeId = state.tradeId;
+    const tierIndices = tiers.map((t) => t.index);
+    let partialRowId: number | null = null;
+    let partialDeadlineSec: number | null = null;
+    let partialRowSettled!: () => void;
+    const partialRowReady = new Promise<void>((r) => (partialRowSettled = r));
+    const onPartialFinality: FinalityHandler = async (outcome, info) => {
+        if (outcome.kind === 'final') return;
+        await Promise.race([partialRowReady, new Promise<void>((r) => { const t = setTimeout(r, 120_000); if (t.unref) t.unref(); })]);
+        if (partialRowId === null) {
+            ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, outcome: outcome.kind, op: 'exit.partial.reorged-unbound' }, 'Partial sell inclusion changed after a reorg, but the partial sell wrote no row; nothing to repair');
+            return;
+        }
+        const rowId = partialRowId;
+        if (outcome.kind === 'relanded') {
+            updateTradeBlockById.run(outcome.blockNumber, rowId);
+            ctx.log.warn({ token: tokenAddress, tradeId, rowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.partial.relanded' }, 'Partial sell relanded in another block after a reorg');
+            return;
+        }
+        const deadlineSec = partialDeadlineSec ?? Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
+        let settled = await reorgedSellState(ctx, outcome, info, deadlineSec);
+        if (settled === 'can-land') {
+            ctx.log.warn({ token: tokenAddress, tradeId, rowId, hash: info.hash, lastTargetBlock: info.lastTargetBlock, op: 'exit.partial.reorged-pending' }, 'Partial sell reorged out, but it could still land: its row and completed tiers stay until it lands again or can no longer land');
+            settled = await settleReorgedSell(ctx, outcome, info, deadlineSec);
+        }
+        if (settled === 'landed') {
+            const r = await ctx.httpProvider.getTransactionReceipt(info.hash);
+            if (r) updateTradeBlockById.run(r.blockNumber, rowId);
+            ctx.log.warn({ token: tokenAddress, tradeId, rowId, hash: info.hash, block: r?.blockNumber ?? null, op: 'exit.partial.relanded-after-reorg' }, 'The reorged-out partial sell landed again; its row and tiers stay');
+            return;
+        }
+        const row = await sellRowForRemoval(ctx, rowId);
+        if (!row) return;
+        logRemovedSellRow(ctx, row, 'reorged-out', info.hash);
+        const labels = tiers.map((t) => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
+        await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` partial sell (${labels}) was reorged out of the chain and can no longer land: ${removedRowText(row)}; the take-profit target(s) can be sold again.`);
+        deleteRemovedSellRow(ctx, row);
+        for (const i of tierIndices) state.completedTierIndices.delete(i);
+        const stored = getExitState.get(tradeId) as ExitStateRow | undefined;
+        if (stored) {
+            const fresh = deserializeExitState(stored);
+            for (const i of tierIndices) fresh.completedTierIndices.delete(i);
+            upsertExitState.run(serializeExitState(fresh));
+        }
+        ctx.log.warn({ token: tokenAddress, tradeId, tiers: tierIndices, stored: stored !== undefined, op: 'exit.partial.reorged-tiers-reopened' }, 'Reorged-out partial sell: its tiers are reopened');
+    };
+
     try {
         const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
         const balance: bigint = await token.balanceOf(ctx.wallet.address);
@@ -1695,7 +1875,8 @@ export async function executePartialSell(
         // partial sell simply retries on the next poll cycle (the clamp to the
         // re-fetched balance prevents selling more than is held). Verified by
         // antiRugReason.test.ts Test 7 (source) + Test 8 (runtime).
-        const txHash = await withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx));
+        const txHash = await withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality }));
+        partialDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
 
         ctx.log.info({ token: tokenAddress, tiers: tierLabels, txHash, op: 'exit.partial.executed' }, 'Partial sell TX confirmed');
 
@@ -1714,7 +1895,7 @@ export async function executePartialSell(
         }
 
         // D-10: Record each partial sell as separate trade row
-        insertTrade.run({
+        const partialInsert = insertTrade.run({
             token: tokenAddress.toLowerCase(),
             chain: ctx.chain.name,
             action: 'partial_sell',
@@ -1730,6 +1911,8 @@ export async function executePartialSell(
             feeTier: feeTier,
             dexName: dex.name,
         });
+        const partialRowid = (partialInsert as { lastInsertRowid?: number | bigint } | undefined)?.lastInsertRowid;
+        partialRowId = partialRowid === undefined ? null : Number(partialRowid);
 
         // Mark tiers as completed (D-11: high-water mark NOT reset)
         for (const { index } of tiers) {
@@ -1754,6 +1937,7 @@ export async function executePartialSell(
         ctx.log.warn({ err: e, token: tokenAddress, op: 'exit.partial.failed' }, 'Partial sell failed, will retry next cycle');
         return false;
     } finally {
+        partialRowSettled();
         releaseSellLock(ctx.chain.name, tokenAddress);
     }
 }

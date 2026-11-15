@@ -146,6 +146,14 @@ const updateTradeBlockById = db.prepare(`
 `);
 // AUD-TX-012: the trade row a reorg repair acts on (token, DEX, pool type, fee tier).
 const getTradeById = db.prepare(`SELECT * FROM trades WHERE id = ?`);
+// Phase 24 plan 24-05 (AUD-TX-031, OD-54, D-04; operator ruling REORG-REVIEW-01): a sell-side row
+// (sell or partial_sell) of a sale that was reorged out of the chain and can no longer land is
+// removed by the exact id the sell wrote, never by token or chain, so trades only ever lists sales
+// that really happened and no money reader counts one that did not. The caller logs every column
+// of the row and sends the alert that names it first (src/exitEngine.ts sellRowForRemoval and its callers).
+const deleteTradeById = db.prepare(`
+    DELETE FROM trades WHERE id = ? AND action IN ('sell', 'partial_sell')
+`);
 
 /**
  * Factory for the chain-scoped `isTokenSniped` prepared statement.
@@ -572,6 +580,7 @@ export {
     updateTradeStatusById,
     updateTradeBlockById,
     getTradeById,
+    deleteTradeById,
     isTokenSniped,
     getOpenPositionCount,
     getTotalExposure,
