@@ -52,8 +52,15 @@ describe('AUD-EXIT-023: closing a trade does not cancel in-flight exit work', ()
         // 2. The next exit poll's quote, held: the poll is in flight.
         const quote: HoldHandle = node.hold('eth_call', { selector: 'getAmountsOut(uint256,address[])', to: sc.dex.routerAddress });
         await stepUntilTrue(() => quote.parkedNow === 1, { what: 'the next exit poll sending its price quote', maxSteps: 2_000 });
-        // 3. The teardown.
+        // 3. The teardown. Since plan 24-05 (AUD-EXIT-020, OD-42, D-36) the close is pending at the
+        // sell's block (buy row 'sold', timers cleared) and exit_state is deleted once the sell is final
+        // at the confirmation depth. The two blocks it needs arrive at once, so the re-check's next head
+        // poll (at most one 12 s block time later) finds the depth reached while the poll's quote is
+        // still held, and inside the 15 s RPC_TIMEOUT_MS bound on that quote (AUD-TX-008).
         balanceRead.release();
+        await stepUntilTrue(() => buyRow(sc)?.status === 'sold', { what: 'the bot closing the position', maxSteps: 2_000 });
+        node.mine({ include: [] });
+        node.mine({ include: [] });
         await stepUntilTrue(() => exitStateRow(sc, pos.tradeId) === undefined && buyRow(sc)?.status === 'sold', { what: 'the bot tearing the position down', maxSteps: 2_000 });
         // 4. The in-flight poll finishes.
         quote.release();

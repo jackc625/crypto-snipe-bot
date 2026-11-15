@@ -627,8 +627,12 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             at((e) => e.kind === 'op' && e.op === 'exit.receipt.decoded', 'receipt decoded'),
             at((e) => e.kind === 'db' && e.table === 'trades' && e.op === 'insert' && e.row?.action === 'sell', 'sell row'),
             at((e) => e.kind === 'db' && e.table === 'trades' && e.op === 'update' && e.row?.status === 'sold', 'buy row sold'),
-            at((e) => e.kind === 'db' && e.table === 'exit_state' && e.op === 'delete', 'exit state deleted'),
+            // Since plan 24-05 (AUD-EXIT-020, OD-42, D-36): anti-rug unregisters at the close, and the
+            // exit_state row is deleted only once the sell is final at the confirmation depth.
             at((e) => e.kind === 'op' && e.op === 'antirug.unregister', 'anti-rug unregistered'),
+            at((e) => e.kind === 'op' && e.op === 'exit.full.close-pending', 'close pending'),
+            at((e) => e.kind === 'db' && e.table === 'exit_state' && e.op === 'delete', 'exit state deleted at the confirmation depth'),
+            at((e) => e.kind === 'op' && e.op === 'exit.full.final-teardown', 'final teardown'),
         ];
         expect(order).toEqual([...order].sort((a, b) => a - b));
         expect(new Set(order).size).toBe(order.length);
