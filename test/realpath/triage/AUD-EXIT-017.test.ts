@@ -293,7 +293,14 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
         });
         expect(sell).toEqual({ status: 'sold', amount_in: pos.bought.toString() });
         expect(sc.graph.db.prepare('SELECT exit_status FROM exit_state WHERE trade_id = ?').get(pos.tradeId)).toEqual({ exit_status: 'exit_failed_held' });
-        // Let the next poll sell the rest, so nothing is in flight at teardown.
-        await driveChain(sc, { mode: 'land', until: () => exitStateRow(sc, pos.tradeId) === undefined, what: 'the rest being sold and the position closing' });
+        // Let the next poll sell the rest, so nothing is in flight at teardown. Since plan 24-05
+        // (AUD-EXIT-020, OD-42, D-36) the exit_state row is deleted only once that sell is final at the
+        // confirmation depth, so the chain then goes on (two blocks, 12 s apart).
+        await driveChain(sc, { mode: 'land', until: () => opLogged('exit.full.close-pending') || exitStateRow(sc, pos.tradeId) === undefined, what: 'the rest being sold and the position closing' });
+        for (let i = 0; i < 2; i++) {
+            await stepFor(12_000, 50);
+            sc.node.mine({ include: [] });
+        }
+        await stepUntilTrue(() => exitStateRow(sc, pos.tradeId) === undefined, { what: 'the close becoming final at the confirmation depth', maxSteps: 20_000 });
     });
 });

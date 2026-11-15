@@ -166,8 +166,19 @@ describe('AUD-EXIT-011: the public fallback floor', () => {
         // The next poll retries the exit (with a fresh quote, the allowance now in place); let it sell
         // and the position close (teardown deletes its exit_state row). The buy row itself stays
         // 'failed' from the failed exit's catch, the status lifecycle AUD-API-001 proves.
+        // Since plan 24-05 (AUD-EXIT-020, OD-42, D-36) the exit_state row is deleted only once the
+        // sell is final at the confirmation depth, so once the sell has mined the chain goes on, one
+        // block per 12 s.
         const sellUntil = Date.now() + 400_000;
-        while (exitStateRow(sc, pos.tradeId) !== undefined && Date.now() < sellUntil) await step();
+        const sold = (): boolean => node.submitted.slice(fromSubmit).some((x) => x.tx.data.slice(0, 10) === FOT_SELL && node.succeeded(x.hash));
+        let nextBlock = Date.now() + 12_000;
+        while (exitStateRow(sc, pos.tradeId) !== undefined && Date.now() < sellUntil) {
+            await step();
+            if (Date.now() >= nextBlock) {
+                if (sold()) node.mine({ include: [] });
+                nextBlock = Date.now() + 12_000;
+            }
+        }
         expect(exitStateRow(sc, pos.tradeId)).toBeUndefined();
         expect(node.submitted.slice(fromSubmit).some((x) => x.tx.data.slice(0, 10) === FOT_SELL && node.succeeded(x.hash))).toBe(true);
     });

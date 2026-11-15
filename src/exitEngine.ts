@@ -14,7 +14,7 @@ import { insertTrade, updateTradeStatus, upsertExitState, getExitState, deleteEx
 import type { FinalityHandler } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
-import { reconcileInclusion, buildReconcileConfig } from './utils/mevStrategies/reconciliation';
+import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck } from './utils/mevStrategies/reconciliation';
 import { decodeReceipt } from './utils/receiptDecoder';
 // Phase 19 / Plan 19-05 — terminate the anti-rug position subscription on
 // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
@@ -912,9 +912,29 @@ export async function executeFullSell(
     let sellRowId: number | null = null;
     let sellRowSettled!: () => void;
     const sellRowReady = new Promise<void>((r) => (sellRowSettled = r));
+    // AUD-EXIT-020 (OD-42, D-36): a landed sell that closed the position tears down only the parts
+    // that can be undone at once (the row says sold, the poll timers stop, anti-rug unregisters); the
+    // exit_state row (the restart state) is deleted only once the sell's inclusion reaches
+    // <PREFIX>_CONFIRM_DEPTH and a re-read balance is still at or below dust (closePending).
+    let closePending = false;
+    const finishClose = (): void => {
+        deleteExitState.run(tradeId);
+        ctx.log.info({ token: tokenAddress, tradeId, op: 'exit.full.final-teardown' }, 'Sell final at the confirmation depth and the balance is still at or below dust: exit_state deleted');
+    };
     const onSellFinality: FinalityHandler = async (outcome, info) => {
-        if (outcome.kind === 'final') return;
         await Promise.race([sellRowReady, new Promise<void>((r) => { const t = setTimeout(r, 120_000); if (t.unref) t.unref(); })]);
+        if (outcome.kind === 'final') {
+            if (!closePending) return;
+            closePending = false;
+            const heldAtDepth: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+            if (heldAtDepth <= dustAtSell) {
+                finishClose();
+                return;
+            }
+            ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, held: heldAtDepth.toString(), op: 'exit.full.held-at-depth' }, 'Sell final, but the re-read balance is above dust: the position is restored as held');
+            await restoreHeldAfterReorg(ctx, tradeId, 'held-at-depth', savedExitState);
+            return;
+        }
         if (outcome.kind === 'relanded') {
             if (sellRowId !== null) updateTradeBlockById.run(outcome.blockNumber, sellRowId);
             ctx.log.warn({ token: tokenAddress, tradeId, sellRowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.sell.relanded' }, 'Sell relanded in another block after a reorg');
@@ -923,8 +943,13 @@ export async function executeFullSell(
         const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
         if (held <= dustAtSell) {
             ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, held: held.toString(), op: 'exit.sell.reorged-closed' }, 'Sell reorged out, but the wallet no longer holds the position; nothing to restore');
+            if (closePending) {
+                closePending = false;
+                finishClose();
+            }
             return;
         }
+        closePending = false;
         if (sellRowId !== null) updateTradeStatusById.run('failed', sellRowId);
         await restoreHeldAfterReorg(ctx, tradeId, 'reorged-out', savedExitState);
     };
@@ -1187,7 +1212,6 @@ export async function executeFullSell(
         });
         const sellRowid = (sellInsert as { lastInsertRowid?: number | bigint } | undefined)?.lastInsertRowid;
         sellRowId = sellRowid === undefined ? null : Number(sellRowid);
-        sellRowSettled();
         // Finding D balance-truth teardown (D-BALANCE-IS-TRUTH) — SUCCESS PATH.
         // Even on the "success" path the submit-report can lie (a fee-on-transfer
         // remainder, a partial fill, a late-landed bundle that only sold part).
@@ -1197,7 +1221,50 @@ export async function executeFullSell(
         const postSellBalance: bigint = await token.balanceOf(ctx.wallet.address);
         const dust = computeDustThreshold(readOriginalTokenAmount(tradeId));
         if (postSellBalance <= dust) {
-            teardownGenuineClose(ctx, tokenAddress, tradeId);
+            if (txHash) {
+                // AUD-EXIT-020 (OD-42, D-36): the close of a sell of ours waits for the confirmation
+                // depth before its exit_state is deleted (onSellFinality). The private leg's
+                // inclusion is already re-checked by the shared reconciliation; a late-landed private
+                // sell (the guard's reconcile) and a public fallback sell are watched here.
+                updateTradeStatus.run('sold', tokenAddress.toLowerCase(), ctx.chain.name);
+                clearAllTimersForToken(ctx.chain.name, tokenAddress);
+                unsubscribeAntiRug(ctx.chain.name, tradeId);
+                routinePausedPositions.delete(pauseKey(ctx.chain.name, tokenAddress));
+                closePending = true;
+                let watched = priv.landed && priv.txHash === txHash;
+                if (!watched) {
+                    let nonce: number | undefined;
+                    if (priv.lastSignedHash === txHash && priv.lastNonce != null) nonce = priv.lastNonce;
+                    else {
+                        try {
+                            nonce = (await ctx.httpProvider.getTransaction(txHash))?.nonce;
+                        } catch (err) {
+                            ctx.log.warn({ token: tokenAddress, tradeId, txHash, err, op: 'exit.full.close-nonce-read-failed' }, 'Could not read the landed sell\'s nonce for its finality re-check; closing now');
+                        }
+                    }
+                    if (nonce != null) {
+                        startInclusionRecheck({
+                            hash: txHash,
+                            submittedNonce: nonce,
+                            receipt: null,
+                            lastTargetBlock: null,
+                            wallet: ctx.wallet,
+                            provider: ctx.httpProvider,
+                            finality: { depth: ctx.chain.confirmDepth ?? 3, blockTimeMs: ctx.chain.blockTimeMs ?? 12_000, alert: (m: string) => sendCtxAlert(ctx, m) },
+                            onFinality: onSellFinality,
+                        });
+                        watched = true;
+                    }
+                }
+                if (!watched) {
+                    // The sell's nonce could not be read, so no re-check can run: close now, as before.
+                    closePending = false;
+                    finishClose();
+                }
+                ctx.log.info({ token: tokenAddress, tradeId, txHash, watched, op: 'exit.full.close-pending' }, 'Position closed; exit_state is kept until the sell is final at the confirmation depth');
+            } else {
+                teardownGenuineClose(ctx, tokenAddress, tradeId);
+            }
             const confirmHeader = reason === 'anti-rug' ? '*[ANTI-RUG EXIT] confirmed*' : `*${reason} confirmed*`;
             await sendCtxAlert(ctx, confirmHeader);
             return true;

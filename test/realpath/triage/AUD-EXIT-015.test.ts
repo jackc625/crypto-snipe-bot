@@ -124,6 +124,13 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
         // (Its output floor is AUD-EXIT-001's claim, proven in that file.)
         expect(sell).toEqual(expect.objectContaining({ to: sellRouterOf(sc), call: 'swapExactTokensForETH', amountIn: bought, tokenOut: getAddress(sc.weth) }));
         await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing after the stop-loss sell', maxSteps: 20_000 });
+        // Since plan 24-05 (AUD-EXIT-020, OD-42, D-36) the exit_state row is deleted only once the
+        // sell is final at the confirmation depth: two more blocks, 12 s apart.
+        for (let i = 0; i < 2; i++) {
+            await stepFor(12_000, 50);
+            sc.node.mine({ include: [] });
+        }
+        await stepUntilTrue(() => exitStateRow(sc, row.id) === undefined, { what: 'the close becoming final at the confirmation depth', maxSteps: 20_000 });
         expect(exitStateRow(sc, row.id)).toBeUndefined();
     });
 });

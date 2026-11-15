@@ -430,7 +430,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
     });
 
     describe('unsubscribeAntiRug call sites (Tests 4-7)', () => {
-        it('Test 4: full-close success path calls unsubscribeAntiRug after deleteExitState.run', async () => {
+        it('Test 4: full-close success path calls unsubscribeAntiRug at once and deletes exit_state only when the sell is final', async () => {
             const { executeFullSell } = await import('../../../src/exitEngine');
 
             const ctx = buildCtx();
@@ -445,12 +445,18 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             );
 
             expect(result).toBe(true);
-            expect(deleteExitStateRun).toHaveBeenCalledWith(42);
             expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', 42);
-            // unsubscribe is called AFTER deleteExitState — assert call order
+            // Phase 24 plan 24-05 (AUD-EXIT-020, OD-42, D-36): the exit_state row is deleted only once
+            // the sell is final at the confirmation depth. The private leg's finality handler is the
+            // fifth argument of escalatePrivateSell; until it reports 'final', nothing is deleted.
+            expect(deleteExitStateRun).not.toHaveBeenCalled();
+            const onFinality = escalatePrivateSellMock.mock.calls[0][4] as (o: { kind: 'final' }, info: unknown) => Promise<void>;
+            await onFinality({ kind: 'final' }, { hash: '0xtxhash', submittedNonce: 7, blockNumber: 1, blockHash: '0x01', lastTargetBlock: null });
+            expect(deleteExitStateRun).toHaveBeenCalledWith(42);
+            // unsubscribe is called BEFORE the final deleteExitState — assert call order
             const deleteOrder = deleteExitStateRun.mock.invocationCallOrder[0];
             const unsubscribeOrder = unregisterAntiRugPositionMock.mock.invocationCallOrder[0];
-            expect(unsubscribeOrder).toBeGreaterThan(deleteOrder);
+            expect(unsubscribeOrder).toBeLessThan(deleteOrder);
         });
 
         it('Test 5: zero-balance branch ALSO calls unsubscribeAntiRug', async () => {

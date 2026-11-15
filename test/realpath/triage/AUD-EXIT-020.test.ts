@@ -30,7 +30,9 @@
 // position restores it as held (src/exitEngine.ts restoreHeldAfterReorg). The 24-05 contingency for
 // AUD-EXIT-020 fired on that commit (the flip gate reported this test flipping), so the fix commit
 // names AUD-EXIT-020, and the rest of its ruled fix (D-36: the balance re-checked a few blocks later
-// before the teardown) is the next commit.
+// before the teardown) is the next commit: a landed sell that closes the position deletes its
+// exit_state only once the sell is final at the confirmation depth and a re-read balance is still at
+// or below dust.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
@@ -63,6 +65,7 @@ describe('AUD-EXIT-020: teardown on one confirmation', () => {
         await stepFor(10_000);
         expect(node.head).toBe(sellBlock);
         const tornDownAtDepth1 = exitStateRow(sc, pos.tradeId) === undefined;
+        const closePendingAtDepth1 = !tornDownAtDepth1 && buyRow(sc)?.status === 'sold' && !registeredWithAntiRug(sc, pos.tradeId);
 
         // The reorg: block N is replaced by one without the sell; the wallet holds the position again.
         node.reorg({ fromBlock: sellBlock, drop: [sell.hash] });
@@ -81,10 +84,13 @@ describe('AUD-EXIT-020: teardown on one confirmation', () => {
             actual: { heldPositionMonitoredAfterReorg: monitored },
         });
         // Correct-behavior detail (each replaces a pin of the buggy shape): the sell was executed
-        // (exit.full.executed) and the position torn down at depth 1, then restored once the re-check
-        // at depth found the sell gone: exit_state exists again, the position is registered with
-        // anti-rug again and the buy row is pending.
-        expect(tornDownAtDepth1).toBe(true);
+        // (exit.full.executed); at depth 1 the close was pending (buy row sold, poll and anti-rug
+        // stopped, exit_state kept until the sell is final at the confirmation depth, D-36), then
+        // restored once the re-check at depth found the sell gone: exit_state exists, the position is
+        // registered with anti-rug again and the buy row is pending.
+        expect(tornDownAtDepth1).toBe(false);
+        expect(closePendingAtDepth1).toBe(true);
+        expect(opLogged('exit.full.close-pending', fromLog)).toBe(true);
         expect(opLogged('exit.full.executed', fromLog)).toBe(true);
         expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
         expect(registeredWithAntiRug(sc, pos.tradeId)).toBe(true);

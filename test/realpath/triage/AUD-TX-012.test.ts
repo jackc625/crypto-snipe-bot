@@ -237,10 +237,10 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
             correct: { tradeStatus: 'pending', monitorArmed: true, antiRugRegistered: true, alerts: 1 },
             actual: { tradeStatus: buyRow(sc)!.status, monitorArmed: monitorArmed(sc, pos.tradeId), antiRugRegistered: registeredWithAntiRug(sc, pos.tradeId), alerts },
         });
-        // Correct-behavior detail: the teardown at depth 1 was undone by the restore (one
-        // exit.sell.reorged-restored record; exit_state exists again); the sell row stays, annotated
-        // failed.
-        expect(tornDown).toBe(true);
+        // Correct-behavior detail: the close at depth 1 was pending (since the AUD-EXIT-020 fix the
+        // exit_state row waits for the confirmation depth), and the restore undid it (one
+        // exit.sell.reorged-restored record; exit_state exists); the sell row stays, annotated failed.
+        expect(tornDown).toBe(false);
         expect(opEntries('exit.sell.reorged-restored')).toHaveLength(1);
         expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
         const sellRow = sc.graph.db.prepare('SELECT status FROM trades WHERE tx_hash = ?').get(sell.hash) as { status: string } | undefined;
