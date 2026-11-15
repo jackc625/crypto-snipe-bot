@@ -93,6 +93,10 @@ function makeProvider(): JsonRpcProvider {
         // affordability bound (D-FEE-ESCALATION). A generous 10 ETH balance keeps
         // the tiny test tx affordable so the included-path assertions below hold.
         getBalance: vi.fn().mockResolvedValue(10_000_000_000_000_000_000n), // 10 ETH
+        // Phase 24 plan 24-05 (AUD-TX-020, OD-54, D-04): a native confirmation is checked against the
+        // signed hash's receipt before it counts as success; an included bundle transaction has a
+        // status-1 receipt in its target block (25_000_001), as a real node serves it.
+        getTransactionReceipt: vi.fn().mockResolvedValue({ status: 1, blockNumber: 25_000_001, blockHash: '0x' + 'b1'.repeat(32) }),
     } as unknown as JsonRpcProvider;
 }
 

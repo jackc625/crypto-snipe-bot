@@ -746,9 +746,35 @@ export async function submitWithReconciliation(
 
     if (result.nativeConfirmed) {
       // The strategy's own native confirm succeeded; it preserves its own
-      // included-path op log (e.g. flashbots.bundle.included). Return the hash.
-      watchInclusion(result.signedTxHash, result.submittedNonce, null, prevLastTargetBlock);
-      return result.signedTxHash;
+      // included-path op log (e.g. flashbots.bundle.included).
+      // AUD-TX-020 (OD-54, D-04): a native confirmation is not proof of success (the Flashbots
+      // library decides BundleIncluded from the target block's transaction list alone), so the
+      // receipt of the signed hash is read first: status 0 is a revert (never a same-nonce
+      // resubmit); status 1 returns the hash; no receipt yet (or a failed read) is decided from
+      // chain truth by the reconcile below, as any unconfirmed attempt is.
+      let nativeReceipt: TransactionReceipt | null = null;
+      try {
+        nativeReceipt = await provider.getTransactionReceipt(result.signedTxHash);
+      } catch (err) {
+        logSink.warn(
+          { op: 'mev.native-confirm.receipt-error', attempt, signedTxHash: result.signedTxHash, err },
+          'Native confirm reported included, but its receipt read failed — deciding from chain state'
+        );
+      }
+      if (nativeReceipt && nativeReceipt.status === 0) {
+        const msg = `MEV tx mined but REVERTED (status 0) on attempt ${attempt} (native confirm said included); not resubmitting the same nonce.`;
+        logSink.error({ op: 'mev.reconcile.mined-but-reverted', attempt, signedTxHash: result.signedTxHash, nativeConfirmed: true }, msg);
+        await alert(msg);
+        throw new Error(msg);
+      }
+      if (nativeReceipt && nativeReceipt.status === 1) {
+        watchInclusion(result.signedTxHash, result.submittedNonce, nativeReceipt, prevLastTargetBlock);
+        return result.signedTxHash;
+      }
+      logSink.warn(
+        { op: 'mev.native-confirm.no-receipt', attempt, signedTxHash: result.signedTxHash },
+        'Native confirm reported included, but no receipt is visible yet — reconciling against chain state'
+      );
     }
 
     // (4) Native confirm did NOT report success → reconcile against chain state.

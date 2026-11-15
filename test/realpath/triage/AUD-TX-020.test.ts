@@ -34,7 +34,7 @@ import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
 import { encodeResult, revertReason } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
@@ -85,17 +85,23 @@ describe('AUD-TX-020: a Flashbots native confirmation skips the receipt status',
         const armed = opLogged('exit.monitor.started', fromLog);
         if (row !== undefined) await waitAntiRugArmed(sc);
 
-        knownBug(ctx, 'AUD-TX-020', {
+        // Phase 24 plan 24-05 (OD-54, D-04): converted to fixedBug; correct unchanged (byte-identical).
+        // A buy whose transaction was mined but reverted (receipt status 0) is treated as a failed buy:
+        // no open position is recorded and nothing is armed for tokens the wallet never received.
+        // closes-finding: AUD-TX-020
+        fixedBug(ctx, 'AUD-TX-020', {
             claim: 'native-confirm-ignores-receipt-status',
             correct: { revertedBuyTreatedAsLanded: false },
-            observed: { revertedBuyTreatedAsLanded: true },
             actual: { revertedBuyTreatedAsLanded: row?.status === 'pending' && armed },
-            expectedPlain: 'A buy whose transaction was mined but reverted (receipt status 0) is treated as a failed buy: no open position is recorded and nothing is armed for tokens the wallet never received.',
-            actualPlain: 'The Flashbots bundle was mined in its target block with receipt status 0; the library reported it included, the bot took that as success without reading the receipt, wrote a pending buy row and started an exit monitor.',
         });
-        // Bug detail, after the marker: the native-confirm path, never the receipt reconcile.
+        // Correct-behavior detail, after the marker: the library still reports the bundle included,
+        // and the bot reads the signed hash's receipt before believing it: status 0 is a revert,
+        // reported once with the native confirmation named, and no buy row is written.
         expect(opEntries('flashbots.bundle.included', fromLog)).toHaveLength(1);
-        expect(opEntries('mev.reconcile.mined-but-reverted', fromLog)).toEqual([]);
-        expect(row).toEqual(expect.objectContaining({ status: 'pending' }));
+        expect(opEntries('mev.reconcile.mined-but-reverted', fromLog)).toEqual([
+            expect.objectContaining({ op: 'mev.reconcile.mined-but-reverted', signedTxHash: buy.hash, nativeConfirmed: true }),
+        ]);
+        expect(row).toBeUndefined();
+        expect(armed).toBe(false);
     });
 });

@@ -81,6 +81,9 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
             // affordable; call resolves (no revert) so the submit is reached.
             getBalance: vi.fn().mockResolvedValue(10_000_000_000_000_000_000n), // 10 ETH
             call: vi.fn().mockResolvedValue('0x'),
+            // Phase 24 plan 24-05 (AUD-TX-020, OD-54, D-04): a native confirmation (the mined wait)
+            // is checked against the signed hash's receipt; a mined transaction has a status-1 one.
+            getTransactionReceipt: vi.fn().mockResolvedValue({ status: 1, blockNumber: 999, blockHash: '0x' + 'b1'.repeat(32) }),
         } as unknown as JsonRpcProvider;
     }
 

@@ -352,6 +352,10 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
                 hash: BROADCAST_HASH_H,
                 wait: vi.fn().mockResolvedValue({ status: 1, blockNumber: 18_000_055, hash: BROADCAST_HASH_H }),
             });
+        // Phase 24 plan 24-05 (AUD-TX-020, OD-54, D-04): the native confirmation is checked against the
+        // signed hash's receipt; the mined transaction's receipt is the same status-1 one the wait read.
+        (ctx.httpProvider as unknown as { getTransactionReceipt: ReturnType<typeof vi.fn> }).getTransactionReceipt =
+            vi.fn().mockResolvedValue({ status: 1, blockNumber: 18_000_055, blockHash: '0x' + 'b1'.repeat(32), hash: BROADCAST_HASH_H });
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);
 
