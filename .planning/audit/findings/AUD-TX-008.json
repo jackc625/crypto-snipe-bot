@@ -83,5 +83,11 @@
     "claude (22-20 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "24-05 RED: a held receipt read inside a private buy attempt and a held relay simulation are each waited on for a whole 30 s window with the wallet lock held; RPC_TIMEOUT_MS is read nowhere",
+    "test_id": "AUD-TX-008"
+  }
 }
