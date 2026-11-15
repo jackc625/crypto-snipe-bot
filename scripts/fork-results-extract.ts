@@ -14,15 +14,28 @@
 //
 // It REFUSES (exit 1, nothing written) if any string in the output holds `http`, `://`, `wss`,
 // `alchemy`, `infura`, `quiknode`, `key` followed by `=`, or a run of 32 or more hex or base64
-// characters that is not a 0x address, a 0x 32-byte hash or a decimal number. The refusal names the
+// characters that is not a 0x address, a 0x 32-byte hash, a decimal number or a hyphen-joined run of
+// the scripts' own lower-case vocabulary words (e.g. the V3 fixture bugPattern
+// 'v3-decrease-liquidity-then-collect'; plan 24-04 Task 7). When ETH_FORK_RPC_URL is set (only ever
+// in the operator's shell) it also refuses any string holding that URL or a part the fork redactor
+// derives from it (the path key, query values, userinfo, their percent-encoded forms) at ANY length:
+// the 32+ rule is only a backstop, and the operator's key part is 21 characters. The refusal names the
 // JSON path of the offending string, never the string (the archive URL holds an API key).
+//
+// --check-secrets <file> [<file> ...] is the operator-shell check of raw fork output files (the
+// Vitest JSON reports of a fork run, the capture output) before the agent reads or commits anything
+// from them: it needs ETH_FORK_RPC_URL, checks each file's raw text and every JSON string for the URL
+// and its derived parts, prints `clean`, `MISSING` or `REFUSED` (with JSON paths, never the value) per
+// file, and exits 0 only when every file is present and clean.
 //
 // Usage (Node 22.16.0 only, D-21):
 //   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
 //   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --report <vitest json> [--report <json> ...] --out <file>
+//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --check-secrets <file> [<file> ...]
 //   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --self-test
 //
-// Node built-ins only; nothing from src/ is imported.
+// Node built-ins plus the two fork helpers (test/fork/helpers/forkRpcUrl.ts, redactForkUrl.ts, both
+// free of runtime imports); nothing from src/ is imported.
 
 if (process.versions.modules !== '127') {
     console.error(
@@ -36,6 +49,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
+import { hasForkRpcUrl, resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl';
+import { containsForkSecret, forkUrlSecrets } from '../test/fork/helpers/redactForkUrl';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
@@ -65,11 +80,35 @@ const BANNED: { name: string; re: RegExp }[] = [
     { name: 'key=', re: /key\s*=/i },
 ];
 
+/**
+ * A hyphen-joined run of lower-case words bounded by non-key characters, e.g. the V3 fixture field
+ * bugPattern 'v3-decrease-liquidity-then-collect' (plan 24-04 Task 7: the capture's first real run was
+ * refused on that constant). Only removed when EVERY word passes isVocabularyWord.
+ */
+const VOCAB_RUN_RE = /(?<![A-Za-z0-9_+/=-])[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)+(?![A-Za-z0-9_+/=-])/g;
+
+/**
+ * One word of the scripts' own fixed vocabulary: 1-10 lower-case letters, then at most 2 digits, and at
+ * least one letter outside a-f. The last rule means a group of hex characters (a UUID group, a hash
+ * slice) is never a word, so a UUID-shaped key and hyphen-joined hex stay refused; mixed case, `_`,
+ * a 3+ digit run or an 11+ letter run anywhere in the run keep it refused too.
+ */
+function isVocabularyWord(w: string): boolean {
+    return /^[a-z]{1,10}[0-9]{0,2}$/.test(w) && /[g-z]/.test(w);
+}
+
 /** Why `s` must not be committed, or null. Never returns any part of `s`. */
-export function refusalReason(s: string): string | null {
+export function refusalReason(s: string, url?: string): string | null {
+    // The exact fork URL and every part the redactor derives from it, at ANY length (the 32+ rule
+    // below is only a backstop: the operator's key part is 21 characters).
+    if (containsForkSecret(s, url)) return 'holds the fork URL or a part of it';
     for (const b of BANNED) if (b.re.test(s)) return `holds "${b.name}"`;
-    // Remove what can be classified: 0x addresses, 0x 32-byte hashes, decimal numbers.
-    const rest = s.replace(/0x[0-9a-fA-F]{64}(?![0-9a-fA-F])/g, ' ').replace(/0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g, ' ').replace(/(?<![A-Za-z0-9+/_-])-?\d+(?![A-Za-z0-9+/_-])/g, ' ');
+    // Remove what can be classified: 0x addresses, 0x 32-byte hashes, decimal numbers, vocabulary words.
+    const rest = s
+        .replace(/0x[0-9a-fA-F]{64}(?![0-9a-fA-F])/g, ' ')
+        .replace(/0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g, ' ')
+        .replace(/(?<![A-Za-z0-9+/_-])-?\d+(?![A-Za-z0-9+/_-])/g, ' ')
+        .replace(VOCAB_RUN_RE, (run) => (run.split('-').every(isVocabularyWord) ? ' ' : run));
     if (/[0-9a-fA-F]{32,}/.test(rest)) return 'holds a run of 32+ hex characters it cannot classify';
     if (/[A-Za-z0-9+/]{32,}={0,2}/.test(rest) || /[A-Za-z0-9_-]{32,}/.test(rest)) return 'holds a run of 32+ base64 characters it cannot classify';
     return null;
@@ -87,16 +126,60 @@ function* strings(v: unknown, p: string): Generator<[string, string]> {
     }
 }
 
-/** The JSON path of each string that must not be committed, with the reason. */
-export function scanForSecrets(v: unknown): string[] {
+/**
+ * The JSON path of each string that must not be committed, with the reason. With `opts.url` (the
+ * operator's ETH_FORK_RPC_URL, known only in the operator's shell) a string holding that URL or any
+ * part the redactor derives from it is refused at any length.
+ */
+export function scanForSecrets(v: unknown, opts: { url?: string } = {}): string[] {
     const out: string[] = [];
     for (const [p, s] of strings(v, '$')) {
         // The one classified field that is a bare hex run: the sha256 this script computes over a report.
-        if (/^\$\.runs\[\d+\]\.report_sha256$/.test(p) && /^[0-9a-f]{64}$/.test(s)) continue;
-        const why = refusalReason(s);
+        if (/^\$\.runs\[\d+\]\.report_sha256$/.test(p) && /^[0-9a-f]{64}$/.test(s) && !containsForkSecret(s, opts.url)) continue;
+        const why = refusalReason(s, opts.url);
         if (why) out.push(`${p} ${why}`);
     }
     return out;
+}
+
+/**
+ * The operator-shell check of raw fork output files (Vitest JSON reports, the capture output) before
+ * the agent reads or commits anything from them: each file is checked as raw text and, when it parses
+ * as JSON, string by string (so a JSON-escaped form is found too) for the fork URL and every part the
+ * redactor derives from it. Prints one line per file, `clean`, `MISSING` or `REFUSED` with the JSON
+ * paths (never the value), and returns 0 only when every file is present and clean.
+ */
+export function checkFilesForForkSecret(files: string[], url: string, log: (s: string) => void = console.log): number {
+    if (forkUrlSecrets(url).length === 0) throw new UsageError('--check-secrets needs the fork URL (ETH_FORK_RPC_URL)');
+    let bad = 0;
+    for (const f of files) {
+        const name = path.basename(f);
+        if (!fs.existsSync(f)) {
+            log(`fork-results-extract: secret check ${name}: MISSING`);
+            bad++;
+            continue;
+        }
+        const text = fs.readFileSync(f, 'utf8');
+        const paths: string[] = [];
+        let parsed: unknown;
+        let isJson = false;
+        try {
+            parsed = JSON.parse(text);
+            isJson = true;
+        } catch {
+            /* not JSON: the raw-text check below covers it */
+        }
+        if (isJson) for (const [p, s] of strings(parsed, '$')) if (containsForkSecret(s, url)) paths.push(p);
+        const rawHit = containsForkSecret(text, url);
+        if (paths.length === 0 && !rawHit) {
+            log(`fork-results-extract: secret check ${name}: clean`);
+            continue;
+        }
+        bad++;
+        const where = paths.length ? `${paths.length} string(s), first at ${paths.slice(0, 3).join(', ')}` : 'in its raw text';
+        log(`fork-results-extract: secret check ${name}: REFUSED, holds the fork URL or a part of it (${where})`);
+    }
+    return bad === 0 ? 0 : 1;
 }
 
 function relTestFile(name: unknown): string {
@@ -130,10 +213,15 @@ export function extract(reports: { raw: Buffer; data: any }[]): Extracted {
     return out;
 }
 
-function parseArgs(argv: string[]): { reports: string[]; out: string | null; selfTest: boolean } {
+function parseArgs(argv: string[]): { reports: string[]; out: string | null; selfTest: boolean; checkSecrets: string[] | null } {
     const reports: string[] = [];
     let out: string | null = null;
     let selfTest = false;
+    if (argv[0] === '--check-secrets') {
+        const files = argv.slice(1);
+        if (files.length === 0 || files.some((f) => f.startsWith('--'))) throw new UsageError('usage: --check-secrets <file> [<file> ...]');
+        return { reports, out, selfTest, checkSecrets: files };
+    }
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         if (a === '--report') {
@@ -147,18 +235,21 @@ function parseArgs(argv: string[]): { reports: string[]; out: string | null; sel
         } else if (a === '--self-test') selfTest = true;
         else throw new UsageError(`unknown argument ${JSON.stringify(a)}`);
     }
-    if (!selfTest && (reports.length === 0 || !out)) throw new UsageError('usage: --report <vitest json> [--report <json> ...] --out <file> | --self-test');
-    return { reports, out, selfTest };
+    if (!selfTest && (reports.length === 0 || !out)) throw new UsageError('usage: --report <vitest json> [--report <json> ...] --out <file> | --check-secrets <file> [<file> ...] | --self-test');
+    return { reports, out, selfTest, checkSecrets: null };
 }
 
-/** Run one extraction; returns the exit code and prints only paths and counts. */
-export function runExtract(reportFiles: string[], outFile: string, log: (s: string) => void = console.log, err: (s: string) => void = console.error): number {
+/**
+ * Run one extraction; returns the exit code and prints only paths and counts. `url` (the operator's
+ * ETH_FORK_RPC_URL, when the extraction runs in the operator's shell) adds the exact-URL refusal.
+ */
+export function runExtract(reportFiles: string[], outFile: string, log: (s: string) => void = console.log, err: (s: string) => void = console.error, url?: string): number {
     const reports = reportFiles.map((f) => {
         const raw = fs.readFileSync(f);
         return { raw, data: JSON.parse(raw.toString('utf8')) };
     });
     const ex = extract(reports);
-    const bad = scanForSecrets(ex);
+    const bad = scanForSecrets(ex, { url });
     if (bad.length) {
         for (const b of bad) err(`fork-results-extract: REFUSED ${b}`);
         err(`fork-results-extract: REFUSED ${bad.length} string(s); nothing written`);
@@ -218,6 +309,23 @@ function selfTest(): number {
         const ok3 = code3 === 1 && !lines.some((l) => l.includes('SELFTEST'));
         console.log(`${ok3 ? 'PASS' : 'FAIL'} a bare 32+ character key run is refused without echoing it`);
         if (!ok3) failed++;
+
+        lines.length = 0;
+        const vocab = path.join(dir, 'vocab.json');
+        fs.writeFileSync(vocab, JSON.stringify(report('bugPattern v3-decrease-liquidity-then-collect')));
+        const code4 = runExtract([vocab], path.join(dir, 'out-vocab.json'), sink, sink);
+        const ok4 = code4 === 0;
+        console.log(`${ok4 ? 'PASS' : 'FAIL'} the scripts' own hyphenated vocabulary (32+ characters) is not refused`);
+        if (!ok4) failed++;
+
+        lines.length = 0;
+        const key21 = 'SelfTestK3y21charsXyZ';
+        const short = path.join(dir, 'short.json');
+        fs.writeFileSync(short, JSON.stringify(report(`401 for ${key21}`)));
+        const code5 = runExtract([short], path.join(dir, 'out-short.json'), sink, sink, `https://rpc.example.test/v2/${key21}`);
+        const ok5 = code5 === 1 && !lines.some((l) => l.includes(key21)) && lines.some((l) => l.includes('$.results[0].detail holds the fork URL or a part of it'));
+        console.log(`${ok5 ? 'PASS' : 'FAIL'} a 21-character key is refused when the fork URL is known, without echoing it`);
+        if (!ok5) failed++;
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -228,7 +336,13 @@ function selfTest(): number {
 function main(): number {
     const args = parseArgs(process.argv.slice(2));
     if (args.selfTest) return selfTest();
-    return runExtract(args.reports, args.out as string);
+    // The exact-URL check needs the URL, which only the operator's shell holds: --check-secrets
+    // refuses to run without it (a named error from the one resolver, which never prints a value).
+    if (args.checkSecrets) {
+        if (!hasForkRpcUrl()) throw new UsageError('--check-secrets needs ETH_FORK_RPC_URL set in the shell (the operator\'s archive URL; never read from .env)');
+        return checkFilesForForkSecret(args.checkSecrets, resolveForkRpcUrl());
+    }
+    return runExtract(args.reports, args.out as string, console.log, console.error, hasForkRpcUrl() ? resolveForkRpcUrl() : undefined);
 }
 
 if (require.main === module) {

@@ -10,6 +10,9 @@
 //   - and, as the catch-all, every line a wrapped fork command prints:
 //     scripts/verify-prod-untouched.ts --redact-fork-url pipes the child's stdout and stderr through
 //     createForkRedactor line by line.
+// forkUrlSecrets / containsForkSecret expose the same derived list to the output secret scan of
+// scripts/fork-results-extract.ts (plan 24-04 Task 7), so a write of operator fork output is refused
+// when it holds the key at any length, not only when a key-like run is 32+ characters.
 //
 // What is removed, each replaced by <redacted-fork-url>, longest first: the full URL; host plus
 // path; every path segment of 8 or more characters; every query value and the userinfo parts
@@ -97,6 +100,21 @@ function removeOtherUrls(text: string): string {
         return i !== -1 && isLoopbackHost(decoded.slice(i + 3)) ? u : MARK;
     });
     return out;
+}
+
+/**
+ * The secret strings derived from the fork URL (the same list redactForkSecret removes), longest
+ * first; empty for no URL. Plan 24-04 Task 7: the output secret scan (scripts/fork-results-extract.ts)
+ * refuses any string holding one of them, at any length, before operator fork output is written.
+ */
+export function forkUrlSecrets(url?: string): string[] {
+    return typeof url === 'string' && url !== '' ? secretsOf(url) : [];
+}
+
+/** True when `text` holds the fork URL or one of its derived parts (never says which). */
+export function containsForkSecret(text: string, url?: string): boolean {
+    const s = String(text);
+    return forkUrlSecrets(url).some((secret) => s.includes(secret));
 }
 
 /** `text` with the fork URL (when given), its parts and any other non-loopback URL removed. */

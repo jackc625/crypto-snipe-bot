@@ -29,16 +29,25 @@
 //   ... scripts/fork-capture.ts taxed-v2 --candidates <capture-candidates.json>
 //         for each taxedTokens entry: its WETH V2 pair and a recent block where the pair holds at
 //         least 2 WETH; prints [{ token, pair, block }].
+//   ... scripts/fork-capture.ts taxed-v3 --candidates <capture-candidates.json>
+//         for each taxedTokens entry: its WETH V3 pool (fee tiers 100/500/3000/10000) holding the most
+//         WETH, at a recent block where it holds at least 2 WETH (D-34's V3 half, 24-03 hand-off);
+//         prints [{ token, pool, fee, block, wethBalance }].
 //   ... scripts/fork-capture.ts v2-fixture --fixture <V2 rug fixture>
 //         the pair's non-WETH side at forkBlockNumber (tokenAddress) and the removal receipt's V2
 //         Burn `to` (destinationOnBurn); prints { file, tokenAddress, destinationOnBurn, checkedAtBlock }.
 //   ... scripts/fork-capture.ts all --candidates <capture-candidates.json> --out <file>
-//         v2-fixture for each v2Fixtures entry, v3-rug --tx for each v3RugTxs entry, v3-rug --scan
-//         over scanWindow only if no --tx candidate classifies as a rug, then taxed-v2; writes
-//         { v2Fixtures, v3Rugs, v3Scan, taxed }.
+//         v2-fixture for each v2Fixtures entry, v3-rug --tx for each v3RugTxs entry (on its pool) and
+//         each optional v3ScanHits entry (earlier scan hits named by tx hash only, classified on every
+//         pool the receipt burns, the first rug kept), v3-rug --scan over scanWindow only if no --tx
+//         candidate classifies as a rug, then taxed-v2 and taxed-v3; writes
+//         { v2Fixtures, v3Rugs, v3Scan, taxed, taxedV3 }.
 //
-// Output holds addresses, hashes, block numbers, amounts and percentages only, and is refused
-// (nothing written) if any string in it matches the URL/key patterns of scripts/fork-results-extract.ts.
+// Output holds addresses, hashes, block numbers, amounts, percentages and the fixture field set's
+// fixed words only, and is refused (nothing printed or written; the refusal names JSON paths, never
+// a value) if any string in it matches the URL/key patterns of scripts/fork-results-extract.ts or
+// holds the ETH_FORK_RPC_URL value or any part the redactor derives from it (its path key, query
+// values, userinfo, their percent-encoded forms), at any length.
 // Exit codes: 0 done, 1 any failure (the redacted error is the only error text printed).
 
 if (process.versions.modules !== '127') {
@@ -133,6 +142,9 @@ const PAIR_ABI = ['function token0() view returns (address)', 'function token1()
 const ERC20_ABI = ['function symbol() view returns (string)', 'function balanceOf(address) view returns (uint256)'];
 const NPM_ABI = ['function ownerOf(uint256) view returns (address)'];
 const V2_FACTORY_ABI = ['function getPair(address, address) view returns (address)'];
+const V3_FACTORY_ABI = ['function getPool(address, address, uint24) view returns (address)'];
+/** The Uniswap V3 fee tiers searched for a taxed token's WETH pool. */
+export const V3_FEE_TIERS: readonly number[] = Object.freeze([100, 500, 3000, 10000]);
 
 export interface LogLike {
     address: string;
@@ -238,6 +250,11 @@ export function decodeV2BurnTo(logs: readonly LogLike[], pair: string): string {
 export interface Candidates {
     v2Fixtures: string[];
     v3RugTxs: { tx: string; pool: string; source: string }[];
+    /**
+     * Optional: removal transactions an earlier on-chain scan classified as rugs, named by tx hash
+     * only; each is classified again on every pool its receipt burns (the pool is never invented).
+     */
+    v3ScanHits?: { tx: string; source: string }[];
     taxedTokens: { token: string; symbol: string; source: string }[];
     scanWindow: { from: number; to: number };
 }
@@ -264,6 +281,16 @@ export function parseCandidates(data: unknown): Candidates {
         if (typeof e.pool !== 'string' || !ADDR_RE.test(e.pool)) bad(`v3RugTxs[${i}].pool`, 'must be a 0x address of 40 hex');
         if (typeof e.source !== 'string' || e.source === '') bad(`v3RugTxs[${i}].source`, 'must name a public page');
     });
+    if (c.v3ScanHits !== undefined) {
+        if (!Array.isArray(c.v3ScanHits)) bad('v3ScanHits', 'must be an array when present');
+        (c.v3ScanHits as unknown[]).forEach((x, i) => {
+            const e = x as Record<string, unknown>;
+            if (!e || typeof e !== 'object') bad(`v3ScanHits[${i}]`, 'must be an object');
+            if (typeof e.tx !== 'string' || !HASH_RE.test(e.tx)) bad(`v3ScanHits[${i}].tx`, 'must be a 0x hash of 64 hex');
+            if (e.pool !== undefined) bad(`v3ScanHits[${i}].pool`, 'must be absent (the pool is taken from the receipt; list a known pool under v3RugTxs)');
+            if (typeof e.source !== 'string' || e.source === '') bad(`v3ScanHits[${i}].source`, 'must say where the hit came from');
+        });
+    }
     if (!Array.isArray(c.taxedTokens)) bad('taxedTokens', 'is missing or not an array');
     (c.taxedTokens as unknown[]).forEach((x, i) => {
         const e = x as Record<string, unknown>;
@@ -284,8 +311,13 @@ export function parseCandidates(data: unknown): Candidates {
 
 const say = (s: string) => console.log(`fork-capture: ${s}`);
 
-/** eth_getLogs over [from, to] in chunks; a refused range shrinks the chunk (down to 10 blocks). */
-export async function getLogsChunked(provider: ethers.JsonRpcProvider, filter: { address?: string | string[]; topics?: (string | string[] | null)[] }, from: number, to: number, chunk: number): Promise<ethers.Log[]> {
+/**
+ * eth_getLogs over [from, to] in ascending chunks; a refused range shrinks the chunk (down to 10
+ * blocks). With `stopAtFirst` it returns as soon as a chunk holds a log, so the earliest log is found
+ * without reading the rest of the range (the first-Mint search: on a provider capped at 10 blocks per
+ * eth_getLogs, one call instead of up to 720 per pool).
+ */
+export async function getLogsChunked(provider: ethers.JsonRpcProvider, filter: { address?: string | string[]; topics?: (string | string[] | null)[] }, from: number, to: number, chunk: number, opts: { stopAtFirst?: boolean } = {}): Promise<ethers.Log[]> {
     const out: ethers.Log[] = [];
     let size = Math.max(1, chunk);
     let start = from;
@@ -294,6 +326,7 @@ export async function getLogsChunked(provider: ethers.JsonRpcProvider, filter: {
         try {
             out.push(...(await provider.getLogs({ ...filter, fromBlock: start, toBlock: end })));
             start = end + 1;
+            if (opts.stopAtFirst && out.length > 0) break;
         } catch (err) {
             if (size > 10) {
                 size = Math.max(10, Math.floor(size / 4));
@@ -331,14 +364,31 @@ async function symbolOf(provider: ethers.JsonRpcProvider, token: string): Promis
     }
 }
 
-export async function captureV3RugTx(provider: ethers.JsonRpcProvider, tx: string, poolHint?: string, createdHint?: number): Promise<{ tx: string; classification: V3Classification; fixture: Record<string, unknown> }> {
+type V3RugCapture = { tx: string; classification: V3Classification; fixture: Record<string, unknown> };
+
+/**
+ * Classify one removal transaction. With `poolHint` (a pool the transaction burned) that pool is
+ * classified; without it (a candidate named by its tx hash only) every pool the receipt burns is
+ * classified in receipt order and the first that classifies as a rug is returned, else the first pool.
+ */
+export async function captureV3RugTx(provider: ethers.JsonRpcProvider, tx: string, poolHint?: string, createdHint?: number): Promise<V3RugCapture> {
     const receipt = await provider.getTransactionReceipt(tx);
     if (!receipt) throw new Error(`v3-rug: no receipt for ${tx}`);
     if (receipt.status !== 1) throw new Error(`v3-rug: ${tx} reverted`);
     const removal = decodeV3RemovalLogs(receipt.logs);
     const pools = [...new Set(removal.burns.map((b) => b.pool))];
-    const pool = poolHint && pools.some((p) => eq(p, poolHint)) ? ethers.getAddress(poolHint) : pools[0];
-    if (!pool) throw new Error(`v3-rug: ${tx} holds no V3 Burn`);
+    if (pools.length === 0) throw new Error(`v3-rug: ${tx} holds no V3 Burn`);
+    if (poolHint && pools.some((p) => eq(p, poolHint))) return captureV3RugPool(provider, tx, receipt, removal, ethers.getAddress(poolHint), createdHint);
+    let first: V3RugCapture | null = null;
+    for (const pool of pools) {
+        const r = await captureV3RugPool(provider, tx, receipt, removal, pool, undefined);
+        if (r.classification.isRug) return r;
+        first ??= r;
+    }
+    return first as V3RugCapture;
+}
+
+async function captureV3RugPool(provider: ethers.JsonRpcProvider, tx: string, receipt: ethers.TransactionReceipt, removal: V3Removal, pool: string, createdHint: number | undefined): Promise<V3RugCapture> {
     const block = receipt.blockNumber;
     const pc = new ethers.Contract(pool, POOL_ABI, provider);
     const liquidityBefore = BigInt(await pc.getFunction('liquidity')({ blockTag: block - 1 }));
@@ -359,9 +409,10 @@ export async function captureV3RugTx(provider: ethers.JsonRpcProvider, tx: strin
     const fee = Number(await pc.getFunction('fee')({ blockTag: block - 1 }));
     const token = eq(token0, WETH) ? token1 : eq(token1, WETH) ? token0 : null;
     // The scan already knows the pool's creation block (its PoolCreated log); a --tx candidate finds it by eth_getCode search.
-    const created = createdHint !== undefined && poolHint && eq(pool, poolHint) ? createdHint : await creationBlock(provider, pool, block - 1);
+    const created = createdHint !== undefined ? createdHint : await creationBlock(provider, pool, block - 1);
     const mintT = V3_POOL_EVENTS.getEvent('Mint')!.topicHash;
-    const mints = await getLogsChunked(provider, { address: pool, topics: [mintT] }, created, Math.min(block - 1, created + 7200), 2000);
+    // Only the earliest Mint is used (lpAddBlock), so the ascending search stops at the first hit.
+    const mints = await getLogsChunked(provider, { address: pool, topics: [mintT] }, created, Math.min(block - 1, created + 7200), 2000, { stopAtFirst: true });
     const lpAddBlock = mints.length ? mints[0].blockNumber : null;
     const symbol = token ? await symbolOf(provider, token) : 'token';
     const burnOwner = removal.burns.find((b) => eq(b.pool, pool))?.owner ?? null;
@@ -463,6 +514,49 @@ export async function captureTaxedV2(provider: ethers.JsonRpcProvider, candidate
     return out;
 }
 
+/**
+ * D-34, the V3 half (24-03 hand-off: whether the deployed checker reports a tax for a real taxed V3
+ * token is open): for each taxedTokens entry, its WETH Uniswap V3 pool with the largest WETH balance
+ * over the fee tiers, at the first sampled block (head - 64, then every 50 000 blocks back) where that
+ * pool holds at least 2 WETH; prints [{ token, pool, fee, block, wethBalance }]. A token with no such
+ * pool is reported and skipped.
+ */
+export async function captureTaxedV3(provider: ethers.JsonRpcProvider, candidates: Candidates): Promise<{ token: string; pool: string; fee: number; block: number; wethBalance: string }[]> {
+    const head = await provider.getBlockNumber();
+    const factory = new ethers.Contract(V3_FACTORY, V3_FACTORY_ABI, provider);
+    const weth = new ethers.Contract(WETH, ERC20_ABI, provider);
+    const out: { token: string; pool: string; fee: number; block: number; wethBalance: string }[] = [];
+    for (const t of candidates.taxedTokens) {
+        const token = ethers.getAddress(t.token);
+        const pools: { pool: string; fee: number }[] = [];
+        for (const fee of V3_FEE_TIERS) {
+            const pool = ethers.getAddress(await factory.getFunction('getPool')(token, WETH, fee, { blockTag: head }));
+            if (pool !== ethers.ZeroAddress) pools.push({ pool, fee });
+        }
+        let best: { pool: string; fee: number; block: number; bal: bigint } | null = null;
+        for (let k = 0; k < 24 && best === null; k++) {
+            const block = head - 64 - k * 50_000;
+            if (block <= 0) break;
+            for (const p of pools) {
+                let bal: bigint;
+                try {
+                    bal = BigInt(await weth.getFunction('balanceOf')(p.pool, { blockTag: block }));
+                } catch {
+                    continue;
+                }
+                if (bal >= ethers.parseEther('2') && (best === null || bal > best.bal)) best = { ...p, block, bal };
+            }
+        }
+        if (best === null) {
+            say(`taxed-v3: ${token} has no WETH V3 pool holding 2 WETH at the sampled blocks; skipped`);
+            continue;
+        }
+        say(`taxed-v3: ${token} pool ${best.pool} fee ${best.fee} at block ${best.block}`);
+        out.push({ token, pool: best.pool, fee: best.fee, block: best.block, wethBalance: best.bal.toString() });
+    }
+    return out;
+}
+
 export async function captureV2Fixture(provider: ethers.JsonRpcProvider, file: string): Promise<{ file: string; tokenAddress: string; destinationOnBurn: string; checkedAtBlock: number }> {
     const f = JSON.parse(fs.readFileSync(file, 'utf8')) as { pairAddress?: string; forkBlockNumber?: number; lpRemovalTxHash?: string };
     if (!f.pairAddress || !ADDR_RE.test(f.pairAddress)) throw new Error(`v2-fixture: ${file} pairAddress malformed`);
@@ -487,6 +581,7 @@ const HELP = `Usage (read-only; ETH_FORK_RPC_URL set in the shell):
   fork-capture.ts v3-rug --tx <hash>
   fork-capture.ts v3-rug --scan --from <block> --to <block> [--chunk <n>]
   fork-capture.ts taxed-v2 --candidates <file>
+  fork-capture.ts taxed-v3 --candidates <file>
   fork-capture.ts v2-fixture --fixture <file>
   fork-capture.ts all --candidates <file> --out <file>
   fork-capture.ts --help`;
@@ -502,34 +597,46 @@ function needInt(v: string | undefined, name: string): number {
     return n;
 }
 
-function printJson(v: unknown): void {
-    const bad = scanForSecrets(v);
-    if (bad.length) throw new Error(`refused to print output: ${bad.join('; ')}`);
-    console.log(JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? x.toString() : x), 2));
+const bigintSafe = (_k: string, x: unknown) => (typeof x === 'bigint' ? x.toString() : x);
+
+/**
+ * Throws (naming JSON paths only) when the output holds URL/key text, including the exact fork URL
+ * and every part the redactor derives from it at any length (plan 24-04 Task 7: the operator's key
+ * part is 21 characters, below the scan's 32+ backstop).
+ */
+export function assertSafeOutput(v: unknown, url: string | undefined, what: string): void {
+    const bad = scanForSecrets(JSON.parse(JSON.stringify(v, bigintSafe)), { url });
+    if (bad.length) throw new Error(`refused to ${what}: ${bad.join('; ')}`);
+}
+
+function printJson(v: unknown, url: string): void {
+    assertSafeOutput(v, url, 'print output');
+    console.log(JSON.stringify(v, bigintSafe, 2));
 }
 
 async function run(args: string[], provider: ethers.JsonRpcProvider, url: string): Promise<void> {
     const [cmd] = args;
     if (cmd === 'v3-rug') {
         if (args.includes('--scan')) {
-            printJson(await scanV3Rugs(provider, needInt(opt(args, '--from'), '--from'), needInt(opt(args, '--to'), '--to'), Number(opt(args, '--chunk') ?? 2000)));
+            printJson(await scanV3Rugs(provider, needInt(opt(args, '--from'), '--from'), needInt(opt(args, '--to'), '--to'), Number(opt(args, '--chunk') ?? 2000)), url);
             return;
         }
         const tx = opt(args, '--tx');
         if (!tx || !HASH_RE.test(tx)) throw new Error('v3-rug --tx needs a 0x transaction hash of 64 hex');
-        printJson(await captureV3RugTx(provider, tx));
+        printJson(await captureV3RugTx(provider, tx), url);
         return;
     }
-    if (cmd === 'taxed-v2') {
+    if (cmd === 'taxed-v2' || cmd === 'taxed-v3') {
         const f = opt(args, '--candidates');
-        if (!f) throw new Error('taxed-v2 needs --candidates <file>');
-        printJson(await captureTaxedV2(provider, parseCandidates(JSON.parse(fs.readFileSync(f, 'utf8')))));
+        if (!f) throw new Error(`${cmd} needs --candidates <file>`);
+        const c = parseCandidates(JSON.parse(fs.readFileSync(f, 'utf8')));
+        printJson(cmd === 'taxed-v2' ? await captureTaxedV2(provider, c) : await captureTaxedV3(provider, c), url);
         return;
     }
     if (cmd === 'v2-fixture') {
         const f = opt(args, '--fixture');
         if (!f) throw new Error('v2-fixture needs --fixture <file>');
-        printJson(await captureV2Fixture(provider, f));
+        printJson(await captureV2Fixture(provider, f), url);
         return;
     }
     if (cmd === 'all') {
@@ -543,7 +650,9 @@ async function run(args: string[], provider: ethers.JsonRpcProvider, url: string
             v2Fixtures.push(await captureV2Fixture(provider, file));
         }
         const v3Rugs = [];
-        for (const cand of c.v3RugTxs) {
+        // Named candidates first (with their pool), then earlier scan hits (pool from the receipt).
+        const v3Candidates: { tx: string; pool?: string }[] = [...c.v3RugTxs, ...(c.v3ScanHits ?? [])];
+        for (const cand of v3Candidates) {
             say(`v3-rug --tx ${cand.tx}`);
             try {
                 const r = await captureV3RugTx(provider, cand.tx, cand.pool);
@@ -565,11 +674,11 @@ async function run(args: string[], provider: ethers.JsonRpcProvider, url: string
             }
         }
         const taxed = await captureTaxedV2(provider, c);
-        const doc = { v2Fixtures, v3Rugs, v3Scan, taxed };
-        const bad = scanForSecrets(JSON.parse(JSON.stringify(doc, (_k, x) => (typeof x === 'bigint' ? x.toString() : x))));
-        if (bad.length) throw new Error(`refused to write the output: ${bad.join('; ')}`);
-        fs.writeFileSync(outFile, JSON.stringify(doc, (_k, x) => (typeof x === 'bigint' ? x.toString() : x), 2) + '\n');
-        say(`wrote ${v2Fixtures.length} V2 fixture pin set(s), ${v3Rugs.length} V3 candidate(s) (${v3Rugs.filter((r) => 'classification' in r && r.classification.isRug).length} rug), ${taxed.length} taxed pair(s) to csb-fork-capture output ${outFile.replace(/^.*[\\/]/, '')}`);
+        const taxedV3 = await captureTaxedV3(provider, c);
+        const doc = { v2Fixtures, v3Rugs, v3Scan, taxed, taxedV3 };
+        assertSafeOutput(doc, url, 'write the output');
+        fs.writeFileSync(outFile, JSON.stringify(doc, bigintSafe, 2) + '\n');
+        say(`wrote ${v2Fixtures.length} V2 fixture pin set(s), ${v3Rugs.length} V3 candidate(s) (${v3Rugs.filter((r) => 'classification' in r && r.classification.isRug).length} rug), ${taxed.length} taxed V2 pair(s), ${taxedV3.length} taxed V3 pool(s) to csb-fork-capture output ${outFile.replace(/^.*[\\/]/, '')}`);
         return;
     }
     throw new Error(`unknown command ${JSON.stringify(cmd)}\n${HELP}`);
