@@ -90,5 +90,11 @@
   "found_date": "2026-11-15",
   "audited_sha": "dc4cfacafbee1529779cd4ee7177716b131a412d",
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real ETH V2 paths with FakeNode.reorg: a reorged-out 2x partial sell keeps its sold row and completed tier; a reorged-out deliberate buy (private bundle, and public leg) stays pending and armed on an empty wallet; a reorged-out full sell's row stays, marked failed; after a reorged partial and full sell the money readers still count both sales",
+    "test_id": "AUD-TX-031"
+  }
 }
