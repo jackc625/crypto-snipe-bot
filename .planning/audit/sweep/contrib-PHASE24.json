@@ -24,6 +24,14 @@
         "AUD-TESTI-030"
       ],
       "search": "Phase 24 orchestrator-assigned fix (between 24-01 and 24-02): read of createState and readLedger in test/rails/core.cjs at 337aa0b (the ledger file named by pid alone) and git grep for ledgerFile, ledgerPath, readLedger, rail-ledger, ledgerDir and .jsonl over test, scripts, src, .github, the vitest configs and .planning/audit/tools (every name builder, parser and run-folder reader), with the orchestrator gate's run folder run-20261114T163224-11952-a213e3 (10284.jsonl holding two processes with pid 10284)"
+    },
+    {
+      "class": "C05",
+      "area": "src",
+      "ids": [
+        "AUD-BUY-040"
+      ],
+      "search": "24-04 Task 11: the operator's first fork run's Phase-22-files rail ledger (16 non-loopback net-allow records, read with no host printed) traced to the real V2 handler's lock check; read of src/bot.ts:977-985 (the V2 safety bank), src/utils/tokenSafety.ts isLiquidityLockedForChain, src/utils/safetyProviders/unicrypt.ts, goplus.ts, mudra.ts, honeypotIs.ts and src/utils/retry.ts, and git grep -n 'retry(' -- src/utils/safetyProviders, at 5b4c006"
     }
   ]
 }

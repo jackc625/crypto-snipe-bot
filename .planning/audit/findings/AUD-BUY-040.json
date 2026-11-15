@@ -1,0 +1,69 @@
+{
+  "id": "AUD-BUY-040",
+  "title": "The V2 buy waits for the liquidity-lock HTTP check's full retry schedule: the safety bank awaits every check together, and the lock providers wrap their one GET in retry() (3 retries, 1, 2 and 4 s apart, on any error, a definitive HTTP answer included), so when the lock API fails every ETH V2 snipe is sent at least 7 s later than the other checks allow; in the first real fork run the Unicrypt API failed all 16 attempts of 4 V2 buys",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S2",
+  "capital_impact": "none",
+  "classes": [
+    "C05"
+  ],
+  "files": [
+    "src/utils/safetyProviders/unicrypt.ts",
+    "src/bot.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/bot.ts:977-985@5b4c0065b8ccc62141426f7c0624adb9d04fc4f5",
+      "note": "the V2 safety bank awaits seven checks with one Promise.all, isLiquidityLockedForChain(ctx, pairAddress) among them (:979); the buy is built and sent only after the slowest one settles"
+    },
+    {
+      "type": "code",
+      "ref": "src/chainRegistry.ts:203@5b4c0065b8ccc62141426f7c0624adb9d04fc4f5",
+      "note": "ETH's safetyApis.liquidityLock is 'unicrypt', so isLiquidityLockedForChain dispatches every ETH V2 snipe to unicryptLockCheck (src/utils/tokenSafety.ts isLiquidityLockedForChain)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/safetyProviders/unicrypt.ts:18-32@5b4c0065b8ccc62141426f7c0624adb9d04fc4f5",
+      "note": "await retry(() => axios.get(UNICRYPT_API + pair + '?chainId=...')), then on any thrown error fallbackCheckBurned (an on-chain read of the pair's dead-address share)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/retry.ts:5-24@5b4c0065b8ccc62141426f7c0624adb9d04fc4f5",
+      "note": "defaults retries 3, delayMs 1000, backoffFactor 2: every thrown error (no distinction between a network failure and a definitive 4xx answer) is retried after 1, 2 and 4 s, so a failing call takes 7 s of sleeps plus four request round trips before the fallback runs"
+    },
+    {
+      "type": "command",
+      "ref": "the operator's first real fork run, Phase-22-files command (plan 24-04 Task 10, 2026-11-15, rail ledger run vpu-20261115T034029-13992-77b84a), read by the 24-04 Task 11 executor with a script that prints no host: each net-allow record's class, port, an anonymous host group and the repo stack frames, the host then labelled only by matching it against the public API constants in src",
+      "note": "16 connections to the Unicrypt API host (UNICRYPT_API), port 443, through axios (follow-redirects frames), in 4 bursts of 4 at 1, 2 and 4 s intervals (03:40:38-45, 03:41:00-07, 03:41:40-47, 03:42:04-11 UTC), from the three fork replays that drive the real V2 handler (captureRehearsal, exitStatePersistence, realLaunchReplay); every attempt failed (a success ends the burst after one connection) and each buy went on after the burn-check fallback"
+    }
+  ],
+  "sibling_sites_checked": "Every provider isLiquidityLockedForChain dispatches to (src/utils/tokenSafety.ts): unicrypt (ETH, src/chainRegistry.ts:203), mudra (BSC, :272, which falls back to GoPlus) and goplus (base :329, arb :386); all three wrap their GET in retry() with the defaults (git grep -n 'retry(' -- src/utils/safetyProviders: goplus.ts:32, honeypotIs.ts:15, mudra.ts:15, unicrypt.ts:18). GoPlus and Mudra set a 10 s timeout per attempt, so a hung GoPlus answer costs up to 4 x 10 s + 7 s; Unicrypt sets none (that half is AUD-BUY-016). honeypotIs.ts is not in the V2 bank (checkHoneypotForChain was removed from it in 18-CR-01b). The V3 bank (src/bot.ts:1315) has no lock check (no pair address). retry() callers outside the safety providers were not re-graded here.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital none, graded by the 24-04 Task 11 executor under the operator's standing instruction (2026-11-11, verbatim: \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. A robustness defect with an indirect capital effect: no funds are lost, overspent or stranded and the buy is still floored, but a snipe meant to land in the launch block is sent at least 7 s later whenever the lock API errors, which the fork run shows it did on every attempt, so the entry is later and dearer or the snipe misses (graded like AUD-BUY-039, S2/none, a snipe's lost timing). Not S1: no limit or protection is bypassed and the fallback still decides the lock. Related to AUD-BUY-016 (the same Unicrypt call has no timeout, so a hung request is unbounded); that fix adds a timeout and leaves this retry schedule.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-BUY-016",
+    "AUD-BUY-039",
+    "AUD-TESTI-017"
+  ],
+  "tags": [
+    "found-by-fork-run",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29 (S2, on no Phase 24 card): do not retry a definitive answer in the buy path; give the lock check one bounded attempt (or a total budget well under a block) inside the safety bank, and decide from the on-chain fallback when it fails, as the code already does after the retries. The fork replays now refuse the live call (test/fork/helpers/thirdPartyHttpFence.ts, 24-04), so a fork run no longer measures the live API; a unit or real-path case with a failing lock API and fake time can pin the bound.",
+  "reported_by": [
+    "claude (24-04 Task 11 executor)"
+  ],
+  "found_date": "2026-11-15",
+  "audited_sha": "5b4c0065b8ccc62141426f7c0624adb9d04fc4f5",
+  "owner_phase": "29",
+  "found_phase": "24"
+}
