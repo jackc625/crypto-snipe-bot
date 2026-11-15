@@ -1811,6 +1811,12 @@
           "AUD-TESTQ-034"
         ],
         "note": "Reviewed: The ETH HoneypotChecker has real bytecode on mainnet (not 0x, longer than 100 characters)."
+      },
+      {
+        "from_sha": "d66d8d061cd0760af9269b5e48cf8e5ef6cfca7b",
+        "to_sha": "8fdf32ba71687c7ce2561a9919116d65004d32b6",
+        "findings": "none",
+        "note": "Plan 24-04 Task 9 (2db8aae, 8fdf32b), reviewed in full by its author: the file now reads the HoneypotChecker code through the local Hardhat fork on 127.0.0.1:8545 (hardhat_metadata forkedNetwork present with chainId 1, getCode at forkedNetwork.forkBlockNumber) instead of a JsonRpcProvider on the archive URL in the worker, which the fork rails would have counted as nonLoopbackAllowed and verify-prod-untouched would have failed (AC-73; ESC-RAILS-01 option b, the real bytecode check against forked mainnet). Both original assertions are byte-identical, two are added (forked network present, chain id 1), titles unchanged, the resolveForkRpcUrl import removed; 8fdf32b is a comment-only follow-up. No new finding; AUD-TESTQ-003 and AUD-TESTQ-034 are unchanged by this delta (AUD-TESTQ-034, UFV-05 never run on a real fork, closes from the operator run in 24-04 Task 11)."
       }
     ]
   },

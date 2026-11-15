@@ -2480,6 +2480,12 @@
           "AUD-REAUDIT-001"
         ],
         "note": "Reviewed: The rehearsal config matches the fork project on every setting that matters, and has only the ledger globalSetup, so it starts no Hardhat."
+      },
+      {
+        "from_sha": "64bc83235844077c7975ae0e0c0275cf31b73cb3",
+        "to_sha": "4a4e06ac4caca1832eb27104dd03ec25175f8450",
+        "findings": "none",
+        "note": "Plan 24-04 Task 9 (4a4e06a), reviewed in full by its author: the fork project pin expect(fork.globalSetup).toEqual(['test/fork/setup.ts']) becomes toEqual(['test/rails/ledgerRun.ts', 'test/fork/setup.ts']) because vitest.config.ts now loads the rail-ledger run record first (review L106@0b6e6a0); stricter, it proves the fork project loads the ledger. The rehearsal pin stays ['test/rails/ledgerRun.ts'], so the only difference is still Hardhat; the header says so. test/unit/rails/forkLedgerProject.test.ts (new) pins the same and runs ledgerRun.ts setup/teardown in a railed child. No new finding; AUD-REAUDIT-001 is unchanged by this delta."
       }
     ]
   },
