@@ -277,6 +277,16 @@ export function fixtureFile(rel: string): string {
 // Replays and trades on the local fork (shared by the OD-14, UFV-06, UFV-09 and D-34 checks)
 // ---------------------------------------------------------------------------
 
+/** A transaction mined ahead of a replayed one in the same block (`to` null for a contract creation). */
+export interface PrefixTx {
+    hash: string;
+    from: string;
+    to: string | null;
+    data: string;
+    value: bigint;
+    gasLimit: bigint;
+}
+
 /** A historical transaction as the local fork returns it (the fork must be pinned at or after its block). */
 export interface RemoteTx {
     hash: string;
@@ -287,13 +297,31 @@ export interface RemoteTx {
     gasLimit: bigint;
     blockNumber: number;
     blockTimestamp: number;
+    /** Its position in its block. */
+    index: number;
+    /** Every transaction mined ahead of it in its own block, in block order (the block-prefix replay), or null when the block could not be read in full. */
+    blockPrefix: PrefixTx[] | null;
+    /** Why blockPrefix is null (safeReason of the block read), else null. */
+    blockPrefixUnavailable: string | null;
     logs: { address: string; topics: string[]; data: string; index: number }[];
 }
 
+/** The transactions of a block mined ahead of position `index`, in block order. */
+export function blockPrefixOf(
+    txs: readonly { index: number; hash: string; from: string; to: string | null; data: string; value: bigint; gasLimit: bigint }[],
+    index: number,
+): PrefixTx[] {
+    return txs
+        .filter((t) => t.index < index)
+        .sort((a, b) => a.index - b.index)
+        .map((t) => ({ hash: t.hash, from: ethers.getAddress(t.from), to: t.to ? ethers.getAddress(t.to) : null, data: t.data, value: t.value, gasLimit: t.gasLimit }));
+}
+
 /**
- * Read a mined mainnet transaction, its block timestamp and its receipt logs through the local node.
- * Call it while the fork is pinned at (or after) the transaction's block; the node fetches it from
- * the archive itself. Throws by name when the node does not have it.
+ * Read a mined mainnet transaction, its block timestamp, its receipt logs and the transactions mined
+ * ahead of it in its block through the local node. Call it while the fork is pinned at (or after)
+ * the transaction's block; the node fetches it from the archive itself. Throws by name when the node
+ * does not have it.
  */
 export async function readRemoteTx(provider: ethers.JsonRpcProvider, hash: string, label: string): Promise<RemoteTx> {
     const tx = await provider.getTransaction(hash);
@@ -301,6 +329,21 @@ export async function readRemoteTx(provider: ethers.JsonRpcProvider, hash: strin
     if (!tx || !receipt || tx.blockNumber === null || !tx.to) throw new Error(`${label}: the local fork has no mined transaction ${hash} (pin at or after its block first)`);
     const block = await provider.getBlock(tx.blockNumber);
     if (!block) throw new Error(`${label}: the local fork has no block ${tx.blockNumber}`);
+    // The earlier transactions of the block, for the block-prefix replay only: a failure to read them
+    // is recorded and leaves the exact and zero-minimum replays as they were.
+    let blockPrefix: PrefixTx[] | null = null;
+    let blockPrefixUnavailable: string | null = null;
+    try {
+        const full = await provider.getBlock(tx.blockNumber, true);
+        const mined = full?.prefetchedTransactions ?? [];
+        if (!full || mined.length !== full.transactions.length) throw new Error(`block ${tx.blockNumber} came back without its full transactions (${mined.length} of ${full?.transactions.length ?? '?'})`);
+        blockPrefix = blockPrefixOf(
+            mined.map((t) => ({ index: t.index, hash: t.hash, from: t.from, to: t.to, data: t.data, value: t.value, gasLimit: t.gasLimit })),
+            receipt.index,
+        );
+    } catch (err) {
+        blockPrefixUnavailable = safeReason(err);
+    }
     return {
         hash,
         from: ethers.getAddress(tx.from),
@@ -310,6 +353,9 @@ export async function readRemoteTx(provider: ethers.JsonRpcProvider, hash: strin
         gasLimit: tx.gasLimit,
         blockNumber: tx.blockNumber,
         blockTimestamp: block.timestamp,
+        index: receipt.index,
+        blockPrefix,
+        blockPrefixUnavailable,
         logs: receipt.logs.map((l) => ({ address: ethers.getAddress(l.address), topics: [...l.topics], data: l.data, index: l.index })),
     };
 }
@@ -415,36 +461,115 @@ export function replayTimestamp(originalTs: number, latestTs: number): number {
 }
 
 /**
+ * Block timestamps for a block-prefix replay: `count` earlier transactions, one block each, then the
+ * replayed transaction. They end at the original timestamp when there is room after the latest block
+ * (Hardhat mines one transaction per block and needs strictly increasing timestamps), else they start
+ * one second after the latest block. With count 0 the replay gets replayTimestamp(originalTs, latestTs).
+ */
+export function prefixTimestamps(count: number, originalTs: number, latestTs: number): { prefix: number[]; replay: number } {
+    const start = Math.max(latestTs + 1, originalTs - count);
+    return { prefix: Array.from({ length: count }, (_, i) => start + i), replay: start + count };
+}
+
+export type ReplayMode = 'exact' | 'mins-zeroed' | 'block-prefix' | 'block-prefix-mins-zeroed';
+
+export interface ReplayResult {
+    receipt: ethers.TransactionReceipt;
+    mode: ReplayMode;
+    /** The modes tried before the one that executed, each with its revert reason (safeReason). */
+    failedAttempts: { mode: ReplayMode; reason: string }[];
+    /** The block-prefix replay, when it ran: how many earlier transactions, and how many of them reverted. */
+    blockPrefix: { count: number; reverted: number } | null;
+}
+
+/**
  * Replay `tx` on the local fork from its impersonated sender with the same calldata, in a block with
- * the original timestamp (or one second after the latest block, replayTimestamp). With
- * `zeroMinsFallback`, a V2 router removal or a V3 NonfungiblePositionManager removal that reverts
- * (because the test traded the pool first, or because the pinned state is the end of the block before,
- * without the transactions that came before it in its own block) is re-sent once with its minimum
- * amounts set to 0 (zeroV2RemovalMins, zeroV3RemovalMins); the mode is reported.
+ * the original timestamp (or one second after the latest block, replayTimestamp). Modes, in order,
+ * each tried only when the one before it reverted:
+ *   1. exact: the original calldata.
+ *   2. mins-zeroed (`zeroMinsFallback`): a V2 router removal or a V3 NonfungiblePositionManager
+ *      removal re-sent with its minimum amounts set to 0 (zeroV2RemovalMins, zeroV3RemovalMins),
+ *      for a removal whose minimums no longer hold because the test traded the pool first.
+ *   3. block-prefix, then block-prefix-mins-zeroed (`blockPrefixFallback`, when the block has
+ *      earlier transactions): the fork goes back to the state it had when replayTx was called
+ *      (evm_snapshot / evm_revert, so the failed attempts leave nothing behind), every transaction
+ *      mined ahead of `tx` in its own block is replayed from its own impersonated sender in block
+ *      order (a reverting one is counted, not fatal), then `tx` exactly, then with zero minimums.
+ *      A pin at the block before ends there, without those earlier transactions; added by the 24-04
+ *      repair route after the operator's second run, where UFV-06's HORSE removal reverted at
+ *      forkBlockNumber with its exact calldata and with zero minimums.
+ * Throws with every mode's reason when all of them revert. The executed mode, the reasons of the
+ * modes before it and the prefix counts are returned for the record.
  */
 export async function replayTx(
     provider: ethers.JsonRpcProvider,
     tx: RemoteTx,
-    opts: { zeroMinsFallback?: boolean } = {},
-): Promise<{ receipt: ethers.TransactionReceipt; mode: 'exact' | 'mins-zeroed' }> {
-    const signer = await impersonate(provider, tx.from);
-    const attempt = async (data: string) => {
+    opts: { zeroMinsFallback?: boolean; blockPrefixFallback?: boolean } = {},
+): Promise<ReplayResult> {
+    const prefixTxs = tx.blockPrefix ?? [];
+    const usePrefix = opts.blockPrefixFallback === true && prefixTxs.length > 0;
+    const snapshot = usePrefix ? await evmSnapshot(provider) : null;
+    const zeroed = opts.zeroMinsFallback ? (zeroV2RemovalMins(tx.data) ?? zeroV3RemovalMins(tx.data)) : null;
+    const failedAttempts: { mode: ReplayMode; reason: string }[] = [];
+    const impersonated = new Set<string>([tx.from]);
+    let blockPrefix: { count: number; reverted: number } | null = null;
+    const attempt = async (mode: ReplayMode, data: string): Promise<ReplayResult | null> => {
+        const signer = await impersonate(provider, tx.from);
         const latest = await provider.getBlock('latest');
         await setNextTimestamp(provider, replayTimestamp(tx.blockTimestamp, latest?.timestamp ?? 0));
-        return sendAndWait(() => signer.sendTransaction({ to: tx.to, data, value: tx.value, gasLimit: tx.gasLimit + 300_000n }));
+        const r = await sendAndWait(() => signer.sendTransaction({ to: tx.to, data, value: tx.value, gasLimit: tx.gasLimit + 300_000n }));
+        if (!r.reverted && r.receipt) return { receipt: r.receipt, mode, failedAttempts: [...failedAttempts], blockPrefix };
+        failedAttempts.push({ mode, reason: r.reason ?? 'status 0' });
+        return null;
     };
     try {
-        const exact = await attempt(tx.data);
-        if (!exact.reverted && exact.receipt) return { receipt: exact.receipt, mode: 'exact' };
-        const zeroed = opts.zeroMinsFallback ? (zeroV2RemovalMins(tx.data) ?? zeroV3RemovalMins(tx.data)) : null;
+        const exact = await attempt('exact', tx.data);
+        if (exact) return exact;
         if (zeroed) {
-            const z = await attempt(zeroed);
-            if (!z.reverted && z.receipt) return { receipt: z.receipt, mode: 'mins-zeroed' };
-            throw new Error(`replay of ${tx.hash} reverted, exact (${exact.reason ?? 'status 0'}) and with zero minimums (${z.reason ?? 'status 0'})`);
+            const z = await attempt('mins-zeroed', zeroed);
+            if (z) return z;
         }
-        throw new Error(`replay of ${tx.hash} reverted: ${exact.reason ?? 'status 0'}${opts.zeroMinsFallback ? ' (no minimum amount to zero in its calldata)' : ''}`);
+        if (snapshot !== null) {
+            await evmRevert(provider, snapshot);
+            const latest = await provider.getBlock('latest');
+            const times = prefixTimestamps(prefixTxs.length, tx.blockTimestamp, latest?.timestamp ?? 0);
+            const feeBound = 2n * (latest?.baseFeePerGas ?? 0n) + ethers.parseUnits('10', 'gwei');
+            let reverted = 0;
+            for (let i = 0; i < prefixTxs.length; i++) {
+                const p = prefixTxs[i];
+                await provider.send('hardhat_impersonateAccount', [p.from]);
+                impersonated.add(p.from);
+                // Only top up a sender that could not pay for its own transaction here; a real balance is kept.
+                const need = p.value + p.gasLimit * feeBound;
+                if ((await provider.getBalance(p.from)) < need) await provider.send('hardhat_setBalance', [p.from, ethers.toQuantity(need)]);
+                await setNextTimestamp(provider, times.prefix[i]);
+                const s = new ethers.JsonRpcSigner(provider, p.from);
+                const r = await sendAndWait(() =>
+                    s.sendTransaction(p.to === null ? { data: p.data, value: p.value, gasLimit: p.gasLimit } : { to: p.to, data: p.data, value: p.value, gasLimit: p.gasLimit }),
+                );
+                if (r.reverted) reverted++;
+            }
+            blockPrefix = { count: prefixTxs.length, reverted };
+            const bp = await attempt('block-prefix', tx.data);
+            if (bp) return bp;
+            if (zeroed) {
+                const bz = await attempt('block-prefix-mins-zeroed', zeroed);
+                if (bz) return bz;
+            }
+        }
+        const notes = [
+            !opts.zeroMinsFallback || zeroed ? null : 'no minimum amount to zero in its calldata',
+            !opts.blockPrefixFallback
+                ? null
+                : usePrefix
+                  ? `block prefix of ${prefixTxs.length} replayed, ${blockPrefix?.reverted ?? 0} of them reverted`
+                  : tx.blockPrefix === null
+                    ? `block prefix unavailable: ${tx.blockPrefixUnavailable ?? 'unknown'}`
+                    : 'no earlier transaction in its block',
+        ].filter((n): n is string => n !== null);
+        throw new Error(`replay of ${tx.hash} reverted in every mode: ${failedAttempts.map((f) => `${f.mode} (${f.reason})`).join(', ')}${notes.length ? ` [${notes.join('; ')}]` : ''}`);
     } finally {
-        await stopImpersonating(provider, tx.from);
+        for (const a of impersonated) await stopImpersonating(provider, a);
     }
 }
 

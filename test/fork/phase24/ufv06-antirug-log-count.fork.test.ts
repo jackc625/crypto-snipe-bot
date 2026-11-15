@@ -14,7 +14,11 @@
 // mined receipt's matched logs are listed with their order. If the exact calldata reverts at that
 // state (the pin is the end of the block before, without the transactions ahead of the removal in its
 // own block), the same removal is re-sent once with its minimum amounts set to 0 (replayTx
-// zeroMinsFallback, added by the 24-04 repair route); replayMode records which one ran, and the
+// zeroMinsFallback, added by the 24-04 repair route); if that reverts too, the fork goes back to the
+// pinned state, the transactions mined ahead of the removal in its own block are replayed first from
+// their own senders, then the removal (replayTx blockPrefixFallback, added by the 24-04 repair route
+// after the operator's second run, where the exact and the zero-minimum replays both reverted).
+// replayMode records which one ran, replayFailedAttempts the reasons of the modes before it, and the
 // mainnet receipt's own matched logs are recorded beside it (originalMatched*). Asserts only that the
 // scenario ran and recorded its answer.
 
@@ -68,7 +72,7 @@ describe('UFV-06: matched anti-rug logs of one real V2 liquidity removal (AUD-AN
 
         const forkBlock = await pinFork(provider, f.forkBlockNumber, 'UFV-06');
         await prepareFork(provider, forkWallet(provider));
-        const replay = await replayTx(provider, removal, { zeroMinsFallback: true });
+        const replay = await replayTx(provider, removal, { zeroMinsFallback: true, blockPrefixFallback: true });
         const replayed = matched(
             replay.receipt.logs.map((l) => ({ address: l.address, topics: [...l.topics], index: l.index })),
             f.pairAddress,
@@ -82,6 +86,9 @@ describe('UFV-06: matched anti-rug logs of one real V2 liquidity removal (AUD-AN
                 removalSelector: selector,
                 removalTo: removal.to,
                 replayMode: replay.mode,
+                replayFailedAttempts: replay.failedAttempts,
+                replayBlockPrefix: replay.blockPrefix,
+                removalIndexInBlock: removal.index,
                 matchedCount: replayed.length,
                 matchedOrder: replayed.map((m) => m.event),
                 matched: replayed,

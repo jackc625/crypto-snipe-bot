@@ -10,7 +10,9 @@
 //       (status 1, proceeds >= floor).
 //   case 'horse-antirug' — the HORSE V2 rug (eth-v2-horse.json): a position is bought at
 //       forkBlockNumber (the block before the removal), the real removal transaction is replayed from
-//       its impersonated sender at its own timestamp, and the anti-rug sell with amountOutMin = 0 MUST
+//       its impersonated sender at its own timestamp (exact; else with its minimum amounts set to 0;
+//       else after replaying the transactions mined ahead of it in its own block, replayTx
+//       blockPrefixFallback, 24-04 repair route; removalReplay records which), and the anti-rug sell with amountOutMin = 0 MUST
 //       execute (status 1); a floored sell at the same state is recorded (the reason D-28 keeps 0 for
 //       anti-rug).
 //   case 'v3-rug' — a captured Uniswap V3 liquidity-removal rug (test/fork/fixtures/rugs/eth-v3-*.json
@@ -148,7 +150,7 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
         await setNextTimestamp(provider, t0 + 2);
         await approveMax(wallet, f.tokenAddress, f.routerAddress, 'OD-14 horse-antirug');
         const before = await reserves(f.pairAddress);
-        const replay = await replayTx(provider, removal, { zeroMinsFallback: true });
+        const replay = await replayTx(provider, removal, { zeroMinsFallback: true, blockPrefixFallback: true });
         const after = await reserves(f.pairAddress);
 
         const snap = await evmSnapshot(provider);
@@ -168,6 +170,8 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
                 case: 'horse-antirug',
                 held,
                 removalReplay: replay.mode,
+                removalReplayFailedAttempts: replay.failedAttempts,
+                removalReplayBlockPrefix: replay.blockPrefix,
                 reservesBefore: [before.r0, before.r1],
                 reservesAfter: [after.r0, after.r1],
                 antirugZeroFloorReverted: antirug.reverted,
@@ -233,7 +237,7 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
             if (held <= 0n) throw new Error(`OD-14 v3-rug ${name}: the V3 buy delivered no tokens`);
             await setNextTimestamp(provider, t0 + 4);
             await approveMax(wallet, f.tokenAddress, V3_SWAP_ROUTER02, `OD-14 v3-rug ${name}`);
-            const replay = await replayTx(provider, removal, { zeroMinsFallback: true });
+            const replay = await replayTx(provider, removal, { zeroMinsFallback: true, blockPrefixFallback: true });
             // Recorded, not asserted: the pool's in-range liquidity left by the removal. A V3 swap that
             // meets no liquidity reverts in the router whatever the floor (SwapRouter02 refuses a swap
             // entirely inside a zero-liquidity region), so a revert here is told apart from a floor revert.
@@ -246,7 +250,7 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
             recordForkResult(ctx, {
                 id: 'OD-14',
                 forkBlock,
-                result: { case: 'v3-rug', fixture: name, held, removalReplay: replay.mode, poolLiquidityAfterRemoval, antirugZeroFloorReverted: sell.reverted, antirugProceedsWethWei: sell.reverted ? null : wethAfter - wethBefore, antirugRevertReason: sell.reason },
+                result: { case: 'v3-rug', fixture: name, held, removalReplay: replay.mode, removalReplayFailedAttempts: replay.failedAttempts, removalReplayBlockPrefix: replay.blockPrefix, poolLiquidityAfterRemoval, antirugZeroFloorReverted: sell.reverted, antirugProceedsWethWei: sell.reverted ? null : wethAfter - wethBefore, antirugRevertReason: sell.reason },
                 detail: 'V3 position bought at forkBlockNumber, real removal replayed from its sender, anti-rug exactInputSingle with amountOutMinimum 0',
             });
             results.push({ file: name, reverted: sell.reverted });

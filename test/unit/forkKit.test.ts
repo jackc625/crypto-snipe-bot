@@ -21,7 +21,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { ethers } from 'ethers';
-import { impersonate, zeroV2RemovalMins, zeroV3RemovalMins, replayTimestamp, safeReason } from '../fork/phase24/forkKit';
+import { impersonate, zeroV2RemovalMins, zeroV3RemovalMins, replayTimestamp, safeReason, blockPrefixOf, prefixTimestamps } from '../fork/phase24/forkKit';
 import { refusalReason } from '../../scripts/fork-results-extract';
 
 const HARDHAT_ACCOUNT_0 = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
@@ -261,5 +261,40 @@ describe('forkKit safeReason (24-04 repair: the node reason behind ethers "could
     it('an error ethers already classified keeps its own reason', () => {
         expect(safeReason({ reason: 'UniswapV2Router: EXPIRED', shortMessage: 'execution reverted' })).toBe('UniswapV2Router: EXPIRED');
         expect(safeReason(new Error('plain failure\nsecond line'))).toBe('plain failure');
+    });
+});
+
+// Block-prefix replay (24-04 repair, second operator run 2026-11-15): UFV-06 replays the HORSE removal
+// at forkBlockNumber, the END of the block before it, so the transactions mined ahead of the removal
+// in its own block are missing; there its exact calldata AND the zero-minimum form both reverted,
+// while the same zero-minimum removal executed in the OD-14 case after that case's own buy. The
+// replay's last fallback now replays those earlier transactions first, from their own senders, in
+// block order, then the removal. These are its pure pieces.
+describe('forkKit block-prefix replay (24-04 repair)', () => {
+    it('blockPrefixOf keeps only the transactions mined ahead of the replayed one, in block order', () => {
+        const t = (index: number) => ({ index, hash: '0x' + String(index).padStart(64, '0'), from: HARDHAT_ACCOUNT_0, to: TOKEN, data: '0x', value: 0n, gasLimit: 21_000n });
+        const prefix = blockPrefixOf([t(3), t(0), t(5), t(1), t(2)], 3);
+        expect(prefix.map((p) => p.hash)).toEqual([t(0).hash, t(1).hash, t(2).hash]);
+        expect(blockPrefixOf([t(0), t(1)], 0)).toEqual([]);
+    });
+
+    it('blockPrefixOf keeps a contract creation (no `to`) as to null', () => {
+        const prefix = blockPrefixOf([{ index: 0, hash: '0x' + '0'.repeat(64), from: HARDHAT_ACCOUNT_0, to: null, data: '0x6000', value: 0n, gasLimit: 90_000n }], 1);
+        expect(prefix).toHaveLength(1);
+        expect(prefix[0].to).toBeNull();
+    });
+
+    it('prefixTimestamps places the earlier transactions before the original timestamp when there is room', () => {
+        expect(prefixTimestamps(3, 1000, 988)).toEqual({ prefix: [997, 998, 999], replay: 1000 });
+    });
+
+    it('prefixTimestamps starts right after the latest block when there is no room, keeping every timestamp increasing', () => {
+        expect(prefixTimestamps(20, 1000, 988)).toEqual({ prefix: Array.from({ length: 20 }, (_, i) => 989 + i), replay: 1009 });
+        expect(prefixTimestamps(2, 1000, 1004)).toEqual({ prefix: [1005, 1006], replay: 1007 });
+    });
+
+    it('prefixTimestamps with no earlier transaction gives the replayTimestamp of the replay alone', () => {
+        expect(prefixTimestamps(0, 1000, 988)).toEqual({ prefix: [], replay: replayTimestamp(1000, 988) });
+        expect(prefixTimestamps(0, 1000, 1000)).toEqual({ prefix: [], replay: replayTimestamp(1000, 1000) });
     });
 });
