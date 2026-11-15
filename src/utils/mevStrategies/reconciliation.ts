@@ -34,7 +34,7 @@
 // @ ethersproject scoped imports) are NOT used here; v6 uses
 // contract.method.staticCall(...), native bigint, and top-level ethers exports.
 import type { JsonRpcProvider, Wallet, TransactionReceipt } from 'ethers';
-import { parseUnits } from 'ethers';
+import { isError, parseUnits } from 'ethers';
 import { applyGasMultiplier } from './types';
 import { logger } from '../logger';
 
@@ -90,6 +90,46 @@ export interface SubmitResult {
   submittedNonce: number;
   /** Strategy's own confirmation signal: did its native wait/relay report success? */
   nativeConfirmed: boolean;
+  /**
+   * AUD-TX-011 (OD-54, D-04): the strategy's native wait already proved this attempt reverted
+   * (a CALL_EXCEPTION, or our own repriced replacement mined with receipt status 0). The helper
+   * then reports mined-but-reverted without a reconcile window (never a same-nonce resubmit).
+   */
+  revertedHash?: string;
+}
+
+/**
+ * The classified outcome of an ethers v6 `TransactionResponse.wait()` error (AUD-TX-011, OD-54,
+ * D-04: wait() errors are classified, so a replacement receipt is used):
+ *   - `landed`   TRANSACTION_REPLACED with reason "repriced" (the same to, data and value: our own
+ *                swap at a higher fee) and a status-1 receipt: our swap landed under `hash`, the
+ *                replacement's hash;
+ *   - `reverted` CALL_EXCEPTION (the wait read a status-0 receipt), or our own repriced replacement
+ *                mined with status 0: `hash` is the hash that mined;
+ *   - `unknown`  anything else (a timeout, an RPC error, a replacement by a different transaction,
+ *                "cancelled" or "replaced"): the outcome is decided from receipt and nonce
+ *                (reconcileInclusion), never from the error.
+ */
+export type WaitErrorClass =
+  | { kind: 'landed'; hash: string; receipt: TransactionReceipt }
+  | { kind: 'reverted'; hash: string | null }
+  | { kind: 'unknown' };
+
+export function classifyWaitError(err: unknown): WaitErrorClass {
+  if (isError(err, 'TRANSACTION_REPLACED')) {
+    const receipt = err.receipt;
+    const hash = err.hash ?? receipt?.hash ?? err.replacement?.hash ?? null;
+    if (err.reason === 'repriced' && receipt && hash) {
+      if (receipt.status === 1) return { kind: 'landed', hash, receipt };
+      if (receipt.status === 0) return { kind: 'reverted', hash };
+    }
+    return { kind: 'unknown' };
+  }
+  if (isError(err, 'CALL_EXCEPTION')) {
+    const receipt = (err as { receipt?: TransactionReceipt | null }).receipt ?? null;
+    return { kind: 'reverted', hash: receipt?.hash ?? null };
+  }
+  return { kind: 'unknown' };
 }
 
 export interface ReconcileConfig {
@@ -595,6 +635,15 @@ export async function submitWithReconciliation(
     if (broadcast) {
       broadcast.signedTxHash = result.signedTxHash;
       broadcast.submittedNonce = result.submittedNonce;
+    }
+
+    if (result.revertedHash !== undefined) {
+      // AUD-TX-011 (D-04): the strategy's classified wait error proved the attempt mined and
+      // reverted (status 0). A genuine failure: never a same-nonce resubmit.
+      const msg = `MEV tx mined but REVERTED (status 0) on attempt ${attempt}; not resubmitting the same nonce.`;
+      logSink.error({ op: 'mev.reconcile.mined-but-reverted', attempt, signedTxHash: result.signedTxHash, minedTxHash: result.revertedHash }, msg);
+      await alert(msg);
+      throw new Error(msg);
     }
 
     if (result.nativeConfirmed) {

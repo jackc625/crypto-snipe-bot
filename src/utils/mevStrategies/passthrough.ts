@@ -20,6 +20,7 @@ import { applyGasMultiplier } from './types';
 import {
   submitWithReconciliation,
   buildReconcileConfig,
+  classifyWaitError,
   type AttemptContext,
   type SubmitResult,
 } from './reconciliation';
@@ -143,6 +144,25 @@ export class PassthroughMevStrategy implements MevStrategy {
           nativeConfirmed = true;
         }
       } catch (waitErr) {
+        // AUD-TX-011 (OD-54, D-04): the wait error is classified, so a replacement receipt is used.
+        // Our own repriced replacement (same to, data, value) that mined with status 1 is our swap,
+        // landed under the replacement's hash; a CALL_EXCEPTION (or our repriced replacement with
+        // status 0) is a revert; anything else is decided from receipt and nonce.
+        const c = classifyWaitError(waitErr);
+        if (c.kind === 'landed') {
+          log.info(
+            { op: 'passthrough.wait.repriced-landed', attempt: a.attempt, txHash: tx.hash, replacementHash: c.hash, block: c.receipt.blockNumber },
+            'Our transaction was repriced (same swap, higher fee) and the replacement mined — reporting it landed under the replacement hash'
+          );
+          return { signedTxHash: c.hash, submittedNonce: a.nonce, nativeConfirmed: true };
+        }
+        if (c.kind === 'reverted') {
+          log.warn(
+            { op: 'passthrough.wait.reverted', attempt: a.attempt, txHash: tx.hash, minedTxHash: c.hash, err: waitErr },
+            'tx.wait read a status-0 receipt for our transaction — reporting it reverted'
+          );
+          return { signedTxHash: tx.hash, submittedNonce: a.nonce, nativeConfirmed: false, revertedHash: c.hash ?? tx.hash };
+        }
         log.warn(
           { op: 'passthrough.wait.timeout', attempt: a.attempt, txHash: tx.hash, err: waitErr },
           'tx.wait timed out / rejected — deferring to chain-state reconciliation (not a failure)'

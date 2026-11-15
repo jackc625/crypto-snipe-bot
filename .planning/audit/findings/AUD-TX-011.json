@@ -41,7 +41,7 @@
     }
   ],
   "sibling_sites_checked": "The only wait() in the slice is passthrough.ts:140 (flashbots uses the library bundle.wait, bloXroute never waits). The status-0 case is handled correctly: the catch defers to reconcile, which reads receipt status 0 as reverted (reconciliation.ts:376-378). The exit-path sites (exitEngine.ts:422, :545, :556) are AUD-EXIT-010; the deliberate public buy (bot.ts:750) is part of AUD-BUY-025. A repricing can only come from outside the process (operator wallet \"speed up\", a second process AUD-TX-005, or an out-of-process script).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,
@@ -65,9 +65,10 @@
   "found_date": "2026-11-07",
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Real base V3 public buy sped up at the same nonce (repriced replacement signed by the bot's wallet) and mined: passthrough's wait() catch drops the TRANSACTION_REPLACED repriced error, the reconcile reads landed-not-ours and the snipe fails clean with no buy recorded",
-    "test_id": "AUD-TX-011"
+    "note": "passthrough classifies wait() errors (reconciliation.ts classifyWaitError): our own repriced replacement that mined with status 1 is our swap, landed under the replacement hash the buy row stores; CALL_EXCEPTION or a status-0 repriced replacement is a revert; anything else reconciles from receipt and nonce",
+    "test_id": "AUD-TX-011",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-TX-011.json"
   }
 }

@@ -23,11 +23,15 @@
 // replacement receipt is used): the buy is recorded under the replacement's hash. Today: the snipe
 // fails clean and no buy is recorded.
 //
+// Phase 24 plan 24-05 (OD-54, D-04): converted to fixedBug. passthrough.ts classifies the wait error
+// (reconciliation.ts classifyWaitError): our own repriced replacement that mined with status 1 is our
+// swap, landed under the replacement's hash, which the buy row stores.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { Transaction } from 'ethers';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { listen, opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
 
@@ -80,23 +84,23 @@ describe('AUD-TX-011: a repriced replacement of the bot\'s own swap is read as n
         }
         const row = buyRowWithHash(sc);
 
-        knownBug(ctx, 'AUD-TX-011', {
+        // closes-finding: AUD-TX-011
+        fixedBug(ctx, 'AUD-TX-011', {
             claim: 'repriced-replacement-read-as-not-ours',
             correct: { buyRecorded: true, recordedHash: replacementHash },
-            observed: { buyRecorded: false, recordedHash: null },
             actual: { buyRecorded: row !== undefined, recordedHash: row?.tx_hash ?? null },
-            expectedPlain: 'A speed-up of the bot\'s own swap that mined (same transaction, higher fee, same nonce) is reported as the bot\'s landed buy, recorded under the replacement\'s hash, and the position is armed.',
-            actualPlain: 'The bot read the replacement as someone else\'s transaction: its wait error was swallowed, the original hash had no receipt and the nonce had moved, so the snipe failed clean and no buy was recorded although the wallet holds the tokens.',
         });
-        // Bug detail, after the marker: the wait error was the ethers TRANSACTION_REPLACED repriced
-        // error naming the replacement; the reconcile called it landed-not-ours; the snipe failed clean.
-        const waitErr = opEntries('passthrough.wait.timeout')[0]?.err as { code?: string; reason?: string; hash?: string } | undefined;
-        expect(waitErr?.code).toBe('TRANSACTION_REPLACED');
-        expect(waitErr?.reason).toBe('repriced');
-        expect(waitErr?.hash).toBe(replacementHash);
-        expect(opLogged('mev.reconcile.landed-not-ours')).toBe(true);
-        expect(opLogged('buy.snipe.fail-clean')).toBe(true);
-        expect(row).toBeUndefined();
+        // Correct-behavior detail (each replaces a pin of the buggy shape): the wait error was
+        // classified as our repriced swap landing under the replacement's hash (no swallowed
+        // passthrough.wait.timeout); no landed-not-ours reconcile; no fail-clean; a pending buy row.
+        const landed = opEntries('passthrough.wait.repriced-landed');
+        expect(landed).toHaveLength(1);
+        expect(landed[0].replacementHash).toBe(replacementHash);
+        expect(landed[0].txHash).toBe(original.hash);
+        expect(opLogged('passthrough.wait.timeout')).toBe(false);
+        expect(opLogged('mev.reconcile.landed-not-ours')).toBe(false);
+        expect(opLogged('buy.snipe.fail-clean')).toBe(false);
+        expect(row!.status).toBe('pending');
         // Settle: with a recorded buy the position is armed before teardown.
         if (row !== undefined) await stepUntilTrue(() => subscribedTo(sc, sc.pair), { what: 'the anti-rug arming of the bought position', maxSteps: 20_000 });
     });
