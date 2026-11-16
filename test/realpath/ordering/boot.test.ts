@@ -313,22 +313,16 @@ async function pinShutdown(sc: Scenario, run: BootRun, armedToken?: string): Pro
     //     getProvider('eth') object the boot's context holds.
     expect(sc.ctx.httpProvider.destroyed).toBe(false);
     //   - the two 5-minute intervals the boot leaves untracked (MEV health check, mid-run wallet
-    //     check), the armed 8 s force-exit timer, and each reconnect loop's delay timer: fake
-    //     timers, cleared by teardown step 2 (vi.clearAllTimers) before any of them fires.
-    //   - the WebSocket reconnect loops: in production exit(0) ends the process inside this same
-    //     synchronous cleanup, before the destroyed socket's close events run. Here process.exit is
-    //     the spy, so once microtasks run each DEX listener and the anti-rug lifecycle see the close
-    //     and start a reconnect loop, which parks on its first delay timer. Teardown step 3 detaches
-    //     the old sockets' listeners and step 2 clears those timers, so no loop ever reconnects.
+    //     check) and the armed 8 s force-exit timer: fake timers, cleared by teardown step 2
+    //     (vi.clearAllTimers) before any of them fires.
+    //   - no WebSocket reconnect: the cleanup destroys the chain's WebSocket owner (Phase 24 plan
+    //     24-07, D-38), so the destroyed socket's close starts nothing. (Was: each DEX listener and
+    //     the anti-rug lifecycle saw the close and started its own reconnect loop, four warn lines,
+    //     each parked on its first delay timer until the teardown cleared it.)
     for (let i = 0; i < 50; i++) await Promise.resolve();
     const afterDrain = recordedLogs().slice(from + lines.length);
-    expect(afterDrain.filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal').map(label)).toEqual([
-        'WebSocket disconnected, reconnecting',
-        'WebSocket disconnected, reconnecting',
-        'WebSocket disconnected (V3), reconnecting',
-        'op:antirug.ws.disconnected',
-    ]);
-    // Parked, not reconnecting: no new socket was opened and none is open.
+    expect(afterDrain.filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal').map(label)).toEqual([]);
+    // Not reconnecting: no new socket was opened and none is open.
     expect(sc.node.socketsOpened).toBe(socketsBefore);
     expect(sc.node.openSocketCount).toBe(0);
     expect(run.exitCalls).toEqual([]);
@@ -435,7 +429,13 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 // then the allowlist reads.
                 const calls = sc.node.callLog.slice(run.fromCall);
                 const allowlist = allowlistAddresses(sc);
-                const subscribes = calls.filter((c) => c.method === 'eth_subscribe');
+                // The DEX log subscriptions (the chain's WebSocket owner adds its own newHeads health
+                // subscription when the socket opens, before the listeners: Phase 24 plan 24-07, D-38;
+                // pinned separately below).
+                const allSubscribes = calls.filter((c) => c.method === 'eth_subscribe');
+                const subscribes = allSubscribes.filter((c) => (c.params as unknown[])[0] === 'logs');
+                expect(allSubscribes.filter((c) => (c.params as unknown[])[0] === 'newHeads')).toHaveLength(1);
+                expect(allSubscribes).toHaveLength(subscribes.length + 1);
                 const allowlistReads = calls.filter((c) => c.method === 'eth_getCode' && allowlist.has(String((c.params as unknown[])[0]).toLowerCase()));
                 const checkerRead = calls.find((c) => c.method === 'eth_getCode' && String((c.params as unknown[])[0]).toLowerCase() === sc.checker.toLowerCase());
                 expect(subscribes).toHaveLength(3);
@@ -446,9 +446,12 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 expect(subscribes[0].seq).toBeGreaterThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
                 expect(subscribes[2].seq).toBeLessThan(allowlistReads[0].seq);
                 expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(seqOf(byMsg('Anti-rug allowlist verified at startup'), 'the allowlist line'));
-                // Subscriptions held by the node after the boot: one per DEX, nothing else.
+                // Subscriptions held by the node after the boot: one per DEX and the WebSocket
+                // owner's newHeads health subscription, nothing else (was: 3, before the owner).
                 expectDexSubscriptions(sc);
-                expect(sc.node.subscriptions).toHaveLength(3);
+                expect(sc.node.subscriptions.filter((s) => s.kind === 'logs')).toHaveLength(3);
+                expect(sc.node.subscriptions.filter((s) => s.kind === 'newHeads')).toHaveLength(1);
+                expect(sc.node.subscriptions).toHaveLength(4);
                 expect(sc.node.strays).toEqual([]);
 
                 // The API server answers on its real port over loopback.
@@ -661,8 +664,8 @@ describe('arm ordering: armPositionMonitoring and its V3 twin, per caller, on th
 describe('nothing a booted bot started outlives its test', () => {
     it('after the boot tests, ten virtual minutes and real event-loop turns bring no log, alert, socket or signal listener from them', async () => {
         // Runs after the two boot tests in this file (Vitest runs a file's tests in order). Their
-        // reconnect loops were parked on fake timers that the harness teardown cleared, and their
-        // sockets' listeners were detached; a fresh fake clock stepped for ten minutes and real
+        // WebSocket owners were destroyed by the boot's own cleanup (no reconnect loop starts), and
+        // their sockets' listeners were detached; a fresh fake clock stepped for ten minutes and real
         // event-loop turns must show nothing from them.
         expect(recordedLogs()).toEqual([]);
         expect(recordedAlerts()).toEqual([]);

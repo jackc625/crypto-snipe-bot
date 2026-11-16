@@ -61,7 +61,8 @@ import { preflight, checkWalletBalance, checkEntryExitAffordability } from "./pr
 // dashboard banner (Plan 20-05/06) reacts within one WS round-trip.
 import { broadcast } from "./api/ws/broadcaster";
 import { logger } from "./utils/logger";
-import { buildWsProvider, getProvider, getWallet, getWsProvider, removeWsProvider } from "./utils/provider";
+import { getProvider, getWallet, type WsSubscriber } from "./utils/provider";
+import { getLogsChunked } from "./utils/logRange";
 import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from "./utils/abis";
 import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from "./utils/txManager";
 import type { TransactionRequest } from "ethers";
@@ -1740,8 +1741,30 @@ export async function handleNewV3PoolForChain(
 }
 
 // ---------------------------------------------------------------------------
-// WebSocket listener with auto-reconnect (per D-11)
+// WebSocket DEX listeners: subscribers of the chain's WebSocket owner (D-11, D-38)
 // ---------------------------------------------------------------------------
+//
+// Phase 24 plan 24-07 (AUD-BUY-008, AUD-ANTIRUG-001, OD-11, OD-6, D-38): each DEX listener registers
+// with the chain's WebSocket owner (src/utils/provider.ts ChainWsOwner) as a kind 'dex' subscriber
+// named after its DEX; the owner alone reconnects and re-attaches it after every reconnect. Before,
+// every startDexListener call added its own close handler and reconnect loop on the socket (each
+// building a provider, writing ctx.wsProvider, never destroying what it replaced), and the dashboard
+// Start stacked one more per DEX. Registering the same DEX again (the dashboard Start's onRestart)
+// replaces the subscriber in place, so one socket close reconnects each DEX once. After a reconnect
+// the listener replays the factory events of the blocks it missed (from the last live block), read
+// with the shared chunked eth_getLogs helper (D-41, C11).
+
+/** The owner subscriber name of a DEX listener. */
+export function dexWsSubscriberName(dex: DexConfig): string {
+    return `dex:${dex.name}`;
+}
+
+/** Send a Telegram alert without awaiting it (D-33: an alert never delays the reconnect). */
+function dexAlertQuietly(ctx: ChainContext, message: string): void {
+    void Promise.resolve()
+        .then(() => sendCtxAlert(ctx, message))
+        .catch((err: unknown) => ctx.log.error({ err, op: 'dex.ws.alert-failed' }, 'DEX WebSocket alert could not be sent'));
+}
 
 export async function startDexListener(
     ctx: ChainContext,
@@ -1755,98 +1778,78 @@ export async function startDexListener(
         contain(startHttpPollingListener(ctx, dex), ctx, 'dex.http-poller.start-failed', `HTTP POLLER NOT STARTED for ${dex.name}: no new pairs are seen on this DEX`, { dex: dex.name });
         return;
     }
-
-    // Branch based on DEX type
-    if (isDexV3(dex)) {
-        // V3: Subscribe to PoolCreated events (V3-01, D-06: all fee tiers)
-        const v3Factory = new Contract(dex.factoryAddress, V3_FACTORY_ABI, wsProvider);
-        const v3Listener = (token0: string, token1: string, fee: bigint, _tickSpacing: bigint, pool: string, event: any) => {
-            const feeTier = Number(fee);
-            const blockNumber = event?.log?.blockNumber ?? 0;
-            // AUD-BUY-005 (D-01): the handler is un-awaited; contain its rejection here.
-            contain(handleNewV3PoolForChain(ctx, dex, token0, token1, feeTier, pool, blockNumber), ctx, 'dex.v3.pool-handler-failed', `V3 POOL HANDLER FAILED for pool ${pool} on ${dex.name}: the pool was skipped, listening continues`, { dex: dex.name, pool, token0, token1, feeTier });
-        };
-
-        v3Factory.on('PoolCreated', v3Listener);
-        ctx.log.info({ dex: dex.name, factory: dex.factoryAddress }, 'Listening for V3 PoolCreated events via WebSocket');
-
-        // Reconnect handling for V3
-        let reconnectDelay = 1000;
-        const maxDelay = 60000;
-
-        // AUD-BUY-005 (D-01): the async close handler is registered as a raw socket listener, which
-        // drops its promise; every registration goes through this containing wrapper.
-        const onWsCloseV3 = (): void => contain(handleWsCloseV3(), ctx, 'dex.ws.reconnect-failed', `WEBSOCKET RECONNECT FAILED for ${dex.name}: no new V3 pools are seen until a restart`, { dex: dex.name });
-        async function handleWsCloseV3(): Promise<void> {
-            ctx.log.warn({ dex: dex.name, delay: reconnectDelay }, 'WebSocket disconnected (V3), reconnecting');
-            await sendCtxAlert(ctx, `WebSocket disconnected for ${dex.name}, reconnecting...`);
-            removeWsProvider(ctx.chain.name);
-
-            while (true) {
-                await new Promise(r => setTimeout(r, reconnectDelay));
-                reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
-                try {
-                    const newWsProvider = buildWsProvider(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
-                    ctx.wsProvider = newWsProvider;
-                    const newV3Factory = new Contract(dex.factoryAddress, V3_FACTORY_ABI, newWsProvider);
-                    newV3Factory.on('PoolCreated', v3Listener);
-                    reconnectDelay = 1000;
-                    ctx.log.info({ dex: dex.name }, 'WebSocket reconnected, re-subscribed to V3 PoolCreated');
-                    await sendCtxAlert(ctx, `WebSocket reconnected for ${dex.name}`);
-                    (newWsProvider.websocket as any).on('close', onWsCloseV3);
-                    break;
-                } catch (err) {
-                    ctx.log.error({ err, dex: dex.name, delay: reconnectDelay }, 'V3 reconnect failed, will retry');
-                }
-            }
-        }
-
-        (wsProvider.websocket as any).on('close', onWsCloseV3);
+    const subscriber = dexWsSubscriber(ctx, dex);
+    const owner = ctx.wsOwner ?? null;
+    if (!owner) {
+        // A hand-built context whose provider no owner holds (unit-test stubs): subscribe on it
+        // directly, with no reconnect.
+        await subscriber.attach(wsProvider, { reconnect: false, generation: 0 });
         return;
     }
+    await owner.register(subscriber);
+}
 
+/** The DEX listener as a WebSocket owner subscriber (V2 PairCreated or V3 PoolCreated). */
+function dexWsSubscriber(ctx: ChainContext, dex: DexConfig): WsSubscriber {
+    const v3 = isDexV3(dex);
+    const eventName = v3 ? 'PoolCreated' : 'PairCreated';
+    const abi = v3 ? V3_FACTORY_ABI : FACTORY_ABI;
+    // V3: Subscribe to PoolCreated events (V3-01, D-06: all fee tiers)
+    const v3Listener = (token0: string, token1: string, fee: bigint, _tickSpacing: bigint, pool: string, event: any): void => {
+        const feeTier = Number(fee);
+        const blockNumber = event?.log?.blockNumber ?? 0;
+        // AUD-BUY-005 (D-01): the handler is un-awaited; contain its rejection here.
+        contain(handleNewV3PoolForChain(ctx, dex as DexConfigV3, token0, token1, feeTier, pool, blockNumber), ctx, 'dex.v3.pool-handler-failed', `V3 POOL HANDLER FAILED for pool ${pool} on ${dex.name}: the pool was skipped, listening continues`, { dex: dex.name, pool, token0, token1, feeTier });
+    };
     // V2: existing PairCreated logic
-    const dexFactory = new Contract(dex.factoryAddress, FACTORY_ABI, wsProvider);
-    const listener = (token0: string, token1: string, pair: string) => {
+    const v2Listener = (token0: string, token1: string, pair: string): void => {
         // AUD-BUY-005 (D-01): the handler is un-awaited; contain its rejection here.
         contain(handleNewPairForChain(ctx, dex as DexConfigV2, token0, token1, pair), ctx, 'dex.v2.pair-handler-failed', `V2 PAIR HANDLER FAILED for pair ${pair} on ${dex.name}: the pair was skipped, listening continues`, { dex: dex.name, pair, token0, token1 });
     };
-
-    dexFactory.on('PairCreated', listener);
-    ctx.log.info({ dex: dex.name, factory: dex.factoryAddress }, 'Listening for PairCreated events via WebSocket');
-
-    // Reconnect handling (per D-11)
-    let reconnectDelay = 1000;
-    const maxDelay = 60000;
-
-    // AUD-BUY-005 (D-01): as for V3, every registration of the async close handler is contained.
-    const onWsClose = (): void => contain(handleWsClose(), ctx, 'dex.ws.reconnect-failed', `WEBSOCKET RECONNECT FAILED for ${dex.name}: no new pairs are seen until a restart`, { dex: dex.name });
-    async function handleWsClose(): Promise<void> {
-        ctx.log.warn({ dex: dex.name, delay: reconnectDelay }, 'WebSocket disconnected, reconnecting');
-        await sendCtxAlert(ctx, `WebSocket disconnected for ${dex.name}, reconnecting...`);
-        removeWsProvider(ctx.chain.name);
-
-        while (true) {
-            await new Promise(r => setTimeout(r, reconnectDelay));
-            reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
-
-            try {
-                const newWsProvider = buildWsProvider(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
-                ctx.wsProvider = newWsProvider;
-                const newFactory = new Contract(dex.factoryAddress, FACTORY_ABI, newWsProvider);
-                newFactory.on('PairCreated', listener);
-                reconnectDelay = 1000;
-                ctx.log.info({ dex: dex.name }, 'WebSocket reconnected, re-subscribed to PairCreated');
-                await sendCtxAlert(ctx, `WebSocket reconnected for ${dex.name}`);
-                (newWsProvider.websocket as any).on('close', onWsClose);
-                break;
-            } catch (err) {
-                ctx.log.error({ err, dex: dex.name, delay: reconnectDelay }, 'Reconnect failed, will retry');
+    const listener = v3 ? v3Listener : v2Listener;
+    return {
+        name: dexWsSubscriberName(dex),
+        kind: 'dex',
+        attach: async (provider: WebSocketProvider, { reconnect }) => {
+            const factory = new Contract(dex.factoryAddress, abi, provider);
+            await factory.on(eventName, listener);
+            if (reconnect) {
+                ctx.log.info({ dex: dex.name }, v3 ? 'WebSocket reconnected, re-subscribed to V3 PoolCreated' : 'WebSocket reconnected, re-subscribed to PairCreated');
+                dexAlertQuietly(ctx, `WebSocket reconnected for ${dex.name}`);
+            } else {
+                ctx.log.info({ dex: dex.name, factory: dex.factoryAddress }, v3 ? 'Listening for V3 PoolCreated events via WebSocket' : 'Listening for PairCreated events via WebSocket');
             }
-        }
-    }
-
-    (wsProvider.websocket as any).on('close', onWsClose);
+            return async () => {
+                await factory.off(eventName, listener);
+            };
+        },
+        backfill: async (fromBlock: number, toBlock: number) => {
+            const missed = toBlock - fromBlock + 1;
+            if (missed > ctx.chain.antiRug.maxBackfillBlocks) {
+                // A launch older than the anti-rug backfill bound is not bought late: fail closed and tell
+                // the operator, as the anti-rug backfill does for its own gap.
+                ctx.log.error({ dex: dex.name, fromBlock, toBlock, missed, maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks, op: 'dex.backfill.gap-too-large' }, 'DEX backfill skipped: the WebSocket outage is longer than the backfill bound');
+                dexAlertQuietly(ctx, `*[DEX GAP]* ${dex.name} on ${ctx.chain.name} missed ${missed} blocks (${fromBlock}-${toBlock}) while the WebSocket was down; launches in that window were not replayed`);
+                return;
+            }
+            const iface = new ethers.Interface(abi);
+            const topic = iface.getEvent(eventName)!.topicHash;
+            const logs = await getLogsChunked(ctx.httpProvider, { address: dex.factoryAddress, topics: [topic] }, fromBlock, toBlock, ctx.chain.antiRug.backfillCapBlocks);
+            ctx.log.info({ dex: dex.name, fromBlock, toBlock, events: logs.length, op: 'dex.backfill.window' }, 'DEX backfill window replayed after the WebSocket reconnect');
+            for (const log of logs) {
+                const parsed = iface.parseLog(log);
+                if (!parsed) continue;
+                const a = parsed.args;
+                if (v3) v3Listener(a[0], a[1], a[2], a[3], a[4], { log });
+                else v2Listener(a[0], a[1], a[2]);
+            }
+        },
+        onLifecycle: (event) => {
+            if (event.type !== 'disconnected') return;
+            ctx.log.warn({ dex: dex.name }, v3 ? 'WebSocket disconnected (V3), reconnecting' : 'WebSocket disconnected, reconnecting');
+            dexAlertQuietly(ctx, `WebSocket disconnected for ${dex.name}, reconnecting...`);
+        },
+    };
 }
 
 // ---------------------------------------------------------------------------
@@ -2113,16 +2116,12 @@ export async function startMultiChainBot(): Promise<void> {
     const onRestart = async (ctx: ChainContext): Promise<{ warnings: string[] }> => {
         const warnings: string[] = [];
 
-        // D-11: Reconnect WebSocket provider if disconnected
-        if (!ctx.wsProvider || ctx.wsProvider.destroyed) {
-            if (ctx.chain.wsRpcUrl) {
-                removeWsProvider(ctx.chain.name);
-                const newWs = getWsProvider(ctx.chain.name, ctx.chain.wsRpcUrl, ctx.chain.chainId);
-                ctx.wsProvider = newWs;
-                ctx.log.info('WebSocket provider reconnected for chain restart');
-            } else {
-                warnings.push('No WebSocket URL configured, using HTTP polling');
-            }
+        // D-11 (Phase 24 plan 24-07, D-38): the chain's WebSocket owner alone builds and reconnects
+        // the provider (a dropped connection is already being reconnected by it), so Start builds
+        // none; it re-registers each DEX listener with the owner below, which replaces the earlier
+        // registration of that DEX instead of adding a second one (AUD-BUY-008).
+        if (!ctx.chain.wsRpcUrl) {
+            warnings.push('No WebSocket URL configured, using HTTP polling');
         }
 
         // D-10: MEV health check (warn only, don't block)
@@ -2813,13 +2812,19 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
     // Clear all timers across all chains (the started exit monitors with them)
     clearAllTimers();
 
-    // Remove all factory listeners and destroy WebSocket providers
+    // Remove all factory listeners and destroy WebSocket providers. Phase 24 plan 24-07 (D-38): the
+    // chain's WebSocket owner is destroyed, so its current provider is destroyed and no reconnect
+    // starts from the closing socket (a context with no owner destroys its provider directly).
     if (resources.contexts) {
         for (const ctx of resources.contexts) {
             if (ctx.wsProvider) {
                 try {
                     ctx.wsProvider.removeAllListeners();
-                    ctx.wsProvider.destroy();
+                    if (ctx.wsOwner) {
+                        ctx.wsOwner.destroy().catch(e => ctx.log.warn({ err: e }, 'Error destroying the WebSocket owner during shutdown'));
+                    } else {
+                        ctx.wsProvider.destroy();
+                    }
                 } catch (e) {
                     ctx.log.warn({ err: e }, 'Error destroying WebSocket provider during shutdown');
                 }

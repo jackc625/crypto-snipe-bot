@@ -14,11 +14,24 @@
 //     - Disconnect >60s → WS DISCONNECTED >60s alert (Test 28)
 //     - Backfill gap > max → GAP DETECTED alert message format (Test 29)
 //
+// Phase 24 plan 24-07 (D-38, OD-11; AC-68): the anti-rug detector's own reconnect loop
+// (handleWsClose) and heartbeat (setupHeartbeat) are gone; the chain's WebSocket owner
+// (src/utils/provider.ts ChainWsOwner) alone reconnects and heartbeats, and anti-rug is its
+// subscriber. These tests now drive the REAL owner instead of handleWsClose: the context's
+// wsProvider is a getter for the owner's current provider (as createChainContext defines it), the
+// provider double is built by the owner's own creator (so the socket is the owner's, with its
+// 'error' listener), and the socket double replaces the WebSocket class of the ws module ethers
+// loads (the module the owner builds sockets from), so nothing connects anywhere. A drop is the
+// socket emitting 'close' (was: calling the detector's raw close handlers); a failed attempt is a
+// socket that emits 'error' then 'close' before 'open' (was: a WebSocketProvider constructor that
+// throws, which never happens in production). Each changed assertion is mapped old -> new in the
+// owner commit's body; none is deleted without a counterpart.
+//
 // Mock strategy (mirrors test/integration/wsReconnect.test.ts):
 //   - vi.doMock('ethers', ...) — class-based MockWebSocketProvider tracks
-//     constructor calls + on(filter, cb) / off / .websocket.on('close', ...) +
-//     .websocket.on('pong', ...) + .websocket.ping() + .websocket.terminate() +
-//     .destroy() — captures the lifecycle entry points the production code uses.
+//     constructor calls + on(filter, cb) / off + .destroy() and exposes the socket its creator
+//     made as .websocket (MockSocket: 'open' / 'error' / 'close' / 'pong' events, ping(),
+//     terminate()).
 //   - vi.doMock('../../../src/utils/db', ...) — upsertChainState + getChainState
 //     as spy stmts so we can assert (lastSeen, currentBlock) round-trips and
 //     drive the gap-detected branch.
@@ -26,16 +39,14 @@
 //     we can assert exact Telegram alert message format per D-VIS-WS-HEALTH.
 //   - vi.doMock('../../../src/api/ws/broadcaster', ...) — broadcast spy for the
 //     chain_ws_health_change + antirug_event events Plan 19-06 consumes.
-//   - vi.doMock('../../../src/utils/provider', ...) — removeWsProvider spy for
-//     clean reconnect verification.
 //   - vi.doMock('../../../src/anti-rug/exitTrigger', ...) — triggerAntiRugExit
 //     spy so Test 25 can assert NEVER-CALLED on backfilled events.
 //   - vi.doMock('../../../src/anti-rug/lpBaseline', ...) + injected
 //     evaluateRugSignals via the FOUNDATION's _setEvaluateRugSignalsForTesting
 //     hook so test 25 can inject a `verdict:'unsafe'` evaluator without
 //     reaching the real V2/V3 signal evaluation in 19-04b.
-//   - vi.useFakeTimers() — drives the 30s heartbeat interval (Test 21) + the
-//     60s disconnect threshold (Test 28).
+//   - vi.useFakeTimers() — drives the owner's reconnect backoff, its 30s heartbeat interval
+//     (Test 21) + the 60s disconnect threshold (Test 28).
 //
 // Each test gets a FRESH module instance via vi.resetModules() + vi.doMock + a
 // dynamic await import() inside the test body — same module-isolation pattern
@@ -49,6 +60,8 @@ import {
     beforeEach,
     afterEach,
 } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { createRequire } from 'node:module';
 
 // ---------------------------------------------------------------------------
 // Shared spy declarations (assigned in beforeEach)
@@ -62,94 +75,89 @@ let logDebug: ReturnType<typeof vi.fn>;
 
 let sendCtxAlertMock: ReturnType<typeof vi.fn>;
 let broadcastMock: ReturnType<typeof vi.fn>;
-let removeWsProviderMock: ReturnType<typeof vi.fn>;
 let triggerAntiRugExitMock: ReturnType<typeof vi.fn>;
 let loadLpBaselineMock: ReturnType<typeof vi.fn>;
 
 let upsertChainStateRun: ReturnType<typeof vi.fn>;
 let getChainStateGet: ReturnType<typeof vi.fn>;
 
+// The socket double: what the owner's creator builds instead of a ws WebSocket. It opens on the
+// next microtask (as ws does after its handshake), unless socketFailuresRemaining is above zero:
+// then it is refused, as ws refuses a connect (CLOSING at once, then 'error' and 'close' 1006 on
+// the next tick, never 'open').
+let mockSockets: MockSocket[];
+let socketFailuresRemaining: number;
+
+class MockSocket extends EventEmitter {
+    url: string;
+    readyState = 0;
+    isAlive?: boolean;
+    pingCount = 0;
+    terminateCount = 0;
+
+    constructor(url: string) {
+        super();
+        this.url = url;
+        mockSockets.push(this);
+        queueMicrotask(() => {
+            if (this.readyState !== 0) return;
+            if (socketFailuresRemaining > 0) {
+                socketFailuresRemaining -= 1;
+                this.readyState = 2;
+                process.nextTick(() => {
+                    this.readyState = 3;
+                    this.emit('error', Object.assign(new Error(`connect ECONNREFUSED (mock) ${url}`), { code: 'ECONNREFUSED' }));
+                    this.emit('close', 1006, '');
+                });
+                return;
+            }
+            this.readyState = 1;
+            this.emit('open');
+        });
+    }
+
+    ping(): void {
+        if (this.readyState === 0) throw new Error('WebSocket is not open: readyState 0 (CONNECTING)');
+        this.pingCount += 1;
+    }
+
+    terminate(): void {
+        this.terminateCount += 1;
+        this.close();
+    }
+
+    close(): void {
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        this.emit('close', 1006, '');
+    }
+
+    send(): void {}
+}
+
 // MockWebSocketProvider tracking — populated by the ethers mock factory.
 interface MockWsInstance {
-    url: string;
-    chainId: number | undefined;
     onCalls: Array<[unknown, (logEvent: unknown) => void]>;
     offCalls: Array<[unknown, (logEvent: unknown) => void]>;
     destroyed: boolean;
-    websocket: {
-        isAlive: boolean;
-        // ws readyState: the heartbeat pings only an OPEN socket (1) since Phase 24 plan 24-07
-        // (AUD-ANTIRUG-026); the mock is an opened socket, as a real one is after its handshake.
-        readyState: number;
-        pingCount: number;
-        terminateCount: number;
-        // Event handlers registered via `.on(event, handler)`. We use Arrays
-        // because the production code may register multiple handlers for the
-        // same event (e.g. 'close' is registered by setupHeartbeat to clear
-        // the interval AND by the parent reconnect path to start reconnecting).
-        closeHandlers: Array<() => void>;
-        pongHandlers: Array<() => void>;
-        on(event: string, handler: () => void): void;
-        ping(): void;
-        terminate(): void;
-    };
+    websocket: MockSocket;
     on(filter: unknown, handler: (logEvent: unknown) => void): void;
     off(filter: unknown, handler: (logEvent: unknown) => void): void;
-    destroy(): void;
+    destroy(): Promise<void>;
 }
 
 let mockWsInstances: MockWsInstance[];
-// Constructor-override toggle: when set to a number, the next N constructor
-// calls THROW (used by Test 27 to drive 3 consecutive reconnect failures).
-let constructorFailuresRemaining: number;
-let constructorFailureError: Error;
 
-// The mock provider class, shared by the ethers mock (WebSocketProvider) and the provider mock
-// (buildWsProvider, the WebSocket owner's creator the reconnect path builds through since Phase 24
-// plan 24-07): each construction is tracked, and the next constructorFailuresRemaining ones throw.
+// The provider double ethers' WebSocketProvider becomes: the owner gives it its creator function,
+// which it calls once, as ethers does, to get the socket.
 class MockWebSocketProvider {
-    url: string;
-    chainId: number | undefined;
     onCalls: Array<[unknown, (logEvent: unknown) => void]> = [];
     offCalls: Array<[unknown, (logEvent: unknown) => void]> = [];
     destroyed = false;
-    websocket: MockWsInstance['websocket'];
+    websocket: MockSocket;
 
-    constructor(url: string, chainId?: number) {
-        if (constructorFailuresRemaining > 0) {
-            constructorFailuresRemaining -= 1;
-            throw constructorFailureError;
-        }
-        this.url = url;
-        this.chainId = chainId;
-        const closeHandlers: Array<() => void> = [];
-        const pongHandlers: Array<() => void> = [];
-        // The detector code does `(rawWs as any).isAlive = true` —
-        // we expose isAlive on websocket itself so the same `as any`
-        // path can read/write it.
-        this.websocket = {
-            isAlive: true,
-            readyState: 1,
-            pingCount: 0,
-            terminateCount: 0,
-            closeHandlers,
-            pongHandlers,
-            on(event: string, handler: () => void) {
-                if (event === 'close') closeHandlers.push(handler);
-                else if (event === 'pong') pongHandlers.push(handler);
-            },
-            ping() {
-                this.pingCount += 1;
-            },
-            terminate() {
-                this.terminateCount += 1;
-                // Fire 'close' handlers — production code wires the
-                // reconnect loop on close.
-                for (const h of closeHandlers) {
-                    h();
-                }
-            },
-        };
+    constructor(urlOrCreator: string | (() => unknown), _chainId?: number) {
+        this.websocket = (typeof urlOrCreator === 'function' ? urlOrCreator() : new MockSocket(urlOrCreator)) as MockSocket;
         mockWsInstances.push(this as unknown as MockWsInstance);
     }
     on(filter: unknown, handler: (logEvent: unknown) => void) {
@@ -158,10 +166,15 @@ class MockWebSocketProvider {
     off(filter: unknown, handler: (logEvent: unknown) => void) {
         this.offCalls.push([filter, handler]);
     }
-    destroy() {
+    async destroy(): Promise<void> {
         this.destroyed = true;
+        this.websocket.close();
     }
 }
+
+// The ws module ethers itself loads, whose WebSocket export the owner reads at each build.
+const wsExports = createRequire(createRequire(import.meta.url).resolve('ethers'))('ws') as { WebSocket: unknown };
+const realWsClass = wsExports.WebSocket;
 
 // ---------------------------------------------------------------------------
 // Per-test setup
@@ -179,7 +192,6 @@ beforeEach(() => {
 
     sendCtxAlertMock = vi.fn().mockResolvedValue(undefined);
     broadcastMock = vi.fn();
-    removeWsProviderMock = vi.fn();
     triggerAntiRugExitMock = vi.fn().mockResolvedValue(true);
     loadLpBaselineMock = vi.fn();
 
@@ -187,8 +199,9 @@ beforeEach(() => {
     getChainStateGet = vi.fn().mockReturnValue(undefined);
 
     mockWsInstances = [];
-    constructorFailuresRemaining = 0;
-    constructorFailureError = new Error('Mock WS construction rejected');
+    mockSockets = [];
+    socketFailuresRemaining = 0;
+    wsExports.WebSocket = MockSocket;
 
     vi.doMock('../../../src/utils/logger', () => ({
         logger: {
@@ -213,15 +226,6 @@ beforeEach(() => {
 
     vi.doMock('../../../src/api/ws/broadcaster', () => ({
         broadcast: broadcastMock,
-    }));
-
-    vi.doMock('../../../src/utils/provider', () => ({
-        removeWsProvider: removeWsProviderMock,
-        buildWsProvider: (_network: string, url: string, chainId?: number) => new MockWebSocketProvider(url, chainId),
-        // unused-but-imported by detector.ts in case the module shape grows
-        getProvider: vi.fn(),
-        getWsProvider: vi.fn(),
-        getWallet: vi.fn(),
     }));
 
     vi.doMock('../../../src/anti-rug/exitTrigger', () => ({
@@ -259,13 +263,15 @@ beforeEach(() => {
         getAntirugDryRunStarted: { get: vi.fn().mockReturnValue(undefined) },
     }));
 
-    // Mock ethers — class-based WebSocketProvider; bare-bones Contract.
+    // Mock ethers — class-based WebSocketProvider (namespace and named export, so the owner's
+    // `ethers.WebSocketProvider` reaches it); bare-bones Contract.
     vi.doMock('ethers', async () => {
         const actual = await vi.importActual<typeof import('ethers')>('ethers');
 
         return {
             ...actual,
             WebSocketProvider: MockWebSocketProvider,
+            ethers: { ...actual.ethers, WebSocketProvider: MockWebSocketProvider },
             // Contract — minimal mock; only used by the V2/V3 evaluator paths
             // which 19-04c does NOT exercise (we inject the evaluator shim
             // via _setEvaluateRugSignalsForTesting so the real evaluator is
@@ -279,9 +285,7 @@ beforeEach(() => {
 
 afterEach(async () => {
     // Best-effort registry reset between tests — this also clears any
-    // active heartbeat setIntervals (Plan 19-04c added this guard in
-    // _resetRegistryForTesting to prevent setInterval closures from
-    // bleeding state into subsequent tests).
+    // anti-rug disconnect timers (they would otherwise bleed into the next test).
     try {
         const mod = await import('../../../src/anti-rug/detector');
         if (typeof mod._resetRegistryForTesting === 'function') {
@@ -292,12 +296,13 @@ afterEach(async () => {
     }
     // Clear any remaining pending timers BEFORE switching back to real
     // timers, so background work scheduled by the production code (e.g.
-    // reconnect-backoff sleeps awaiting fake-timer advances) does not
+    // the owner's reconnect-backoff sleeps and heartbeat interval) does not
     // race through real time and call into now-unmocked binaries.
     if (vi.isFakeTimers()) {
         vi.clearAllTimers();
     }
     vi.useRealTimers();
+    wsExports.WebSocket = realWsClass;
     // NOTE: do NOT call vi.doUnmock here. vi.resetModules() at the start
     // of the next beforeEach reloads the module graph fresh, and the
     // next beforeEach re-establishes vi.doMock for each dependency. An
@@ -359,9 +364,8 @@ function buildCtx(opts: {
                 allowlistV3: [],
             },
         },
-        // Constructing a real MockWebSocketProvider here ensures wsProvider
-        // is a tracked instance with the same shape the production code uses.
-        wsProvider: withWs ? null : null, // installed in beforeEach via the ethers mock
+        // With a WebSocket URL, buildCtxWithWs replaces this with the owner getter.
+        wsProvider: null,
         httpProvider: {
             getBlockNumber: vi.fn().mockResolvedValue(18_000_000),
             getLogs: vi.fn().mockResolvedValue([]),
@@ -372,17 +376,28 @@ function buildCtx(opts: {
     };
 }
 
-// Build a ctx and instantiate a fresh MockWebSocketProvider for it.
+// Build a ctx whose wsProvider is the chain WebSocket owner's current provider, as
+// createChainContext defines it (the owner's first provider is built by getWsProvider).
 async function buildCtxWithWs(opts: {
     backfillCapBlocks?: number;
     maxBackfillBlocks?: number;
     chainName?: string;
 } = {}): Promise<{ ctx: StubChainCtx; wsProvider: MockWsInstance }> {
     const ctx = buildCtx({ ...opts, withWs: true });
-    const ethers = await import('ethers');
-    const ws = new ethers.WebSocketProvider(ctx.chain.wsRpcUrl!, ctx.chain.chainId);
-    ctx.wsProvider = ws;
-    return { ctx, wsProvider: ws as unknown as MockWsInstance };
+    const provider = await import('../../../src/utils/provider');
+    provider.getWsProvider(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
+    const owner = provider.getWsOwner(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
+    Object.defineProperty(ctx, 'wsProvider', { get: () => owner.current, enumerable: true, configurable: true });
+    Object.defineProperty(ctx, 'wsOwner', { value: owner, enumerable: false });
+    // The socket opens on the next microtask.
+    await Promise.resolve();
+    expect(owner.isUp()).toBe(true);
+    return { ctx, wsProvider: owner.current as unknown as MockWsInstance };
+}
+
+/** The endpoint drops the live connection: its socket emits 'close' (was: the detector's close handlers called directly). */
+function dropSocket(wsProvider: MockWsInstance): void {
+    wsProvider.websocket.close();
 }
 
 function makeBaseline(poolType: 'v2' | 'v3', addr: string, tradeId: number) {
@@ -438,20 +453,21 @@ describe('Phase 19 — Anti-rug WS lifecycle: heartbeat', () => {
 
         // Sanity: one WS subscription installed.
         expect(wsProvider.onCalls.length).toBeGreaterThan(0);
-        // Sanity: heartbeat 'pong' handler registered + a 'close' handler registered.
-        expect(wsProvider.websocket.pongHandlers.length).toBeGreaterThan(0);
-        expect(wsProvider.websocket.closeHandlers.length).toBeGreaterThan(0);
+        // Sanity: the owner's heartbeat 'pong' listener and its 'close' listener are on the socket
+        // (was: the detector's pongHandlers / closeHandlers arrays of the old socket double).
+        expect(wsProvider.websocket.listenerCount('pong')).toBeGreaterThan(0);
+        expect(wsProvider.websocket.listenerCount('close')).toBeGreaterThan(0);
 
-        // First heartbeat tick: marks isAlive=false + ping().
-        wsProvider.websocket.isAlive = true;
+        // First heartbeat tick: the owner pings the open socket and now waits for a pong.
         await vi.advanceTimersByTimeAsync(30_000);
         expect(wsProvider.websocket.pingCount).toBeGreaterThanOrEqual(1);
-        // After ping, isAlive was set to false by the heartbeat tick (per the
-        // canonical pattern: `(rawWs as any).isAlive = false; rawWs.ping();`).
-        expect(wsProvider.websocket.isAlive).toBe(false);
+        // (was: isAlive set false on the socket by the detector's tick; the owner keeps that
+        // pong-pending flag itself.) No pong yet and nothing replaced: still the one provider.
+        expect(wsProvider.websocket.terminateCount).toBe(0);
+        expect(mockWsInstances.length).toBe(1);
 
         // Force the second tick — production code does:
-        //   if ((rawWs as any).isAlive === false) return ws.terminate();
+        //   if (!alive) return ws.terminate();
         // Capture the existing terminate count to assert progress.
         const terminateCountBefore = wsProvider.websocket.terminateCount;
         await vi.advanceTimersByTimeAsync(30_000);
@@ -503,9 +519,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
         expect(originalFilter.address).toContain(pair.toLowerCase());
 
         // Fire 'close' on the original ws to trigger the reconnect path.
-        for (const h of wsProvider.websocket.closeHandlers) {
-            h();
-        }
+        dropSocket(wsProvider);
         // Reconnect uses exponential backoff starting at 1s; drive past the
         // first attempt. Bounded advance (NOT runAllTimersAsync) so the
         // post-reconnect heartbeat setInterval doesn't loop forever.
@@ -554,12 +568,11 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
             ctx as unknown as Parameters<typeof mod.startChainAntiRugListener>[0],
         );
 
-        // Force the next 3 WebSocketProvider constructions to throw.
-        constructorFailuresRemaining = 3;
+        // The next 3 reconnect attempts fail: each attempt's socket emits 'error' before 'open'
+        // (was: the next 3 WebSocketProvider constructions throw, which never happens in production).
+        socketFailuresRemaining = 3;
         // Fire 'close' on the original ws to trigger reconnect.
-        for (const h of wsProvider.websocket.closeHandlers) {
-            h();
-        }
+        dropSocket(wsProvider);
         // Drive the exponential backoff: 1s + 2s + 4s + 8s = 15s covers the
         // first 4 attempts (3 failures + 1 success). Use bounded advance
         // (NOT runAllTimersAsync) so the post-reconnect heartbeat setInterval
@@ -576,9 +589,13 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
         expect(reconnectFailedCall).toBeTruthy();
         // Chain name in the alert.
         expect(reconnectFailedCall![1] as string).toContain('eth');
-        // After eventual success, a new ws was installed.
+        // After eventual success, a new ws was installed: the owner built five providers (the
+        // first, three failed attempts, the success) and destroyed every one it replaced, so exactly
+        // one is alive and it is the context's provider (was: at least two left alive).
+        expect(mockWsInstances.length).toBe(5);
         const successfulInstances = mockWsInstances.filter((w) => !w.destroyed);
-        expect(successfulInstances.length).toBeGreaterThanOrEqual(2);
+        expect(successfulInstances).toEqual([ctx.wsProvider]);
+        expect(successfulInstances[0].websocket.readyState).toBe(1);
     });
 
     it('Test 28: disconnect duration >60s → WS DISCONNECTED >60s alert (D-VIS-WS-HEALTH)', async () => {
@@ -602,13 +619,11 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
             ctx as unknown as Parameters<typeof mod.startChainAntiRugListener>[0],
         );
 
-        // Make ALL subsequent constructor attempts fail so the reconnect loop
-        // keeps spinning past the 60s threshold.
-        constructorFailuresRemaining = 100; // effectively infinite
+        // Make ALL subsequent attempts fail (each socket emits 'error' before 'open') so the
+        // reconnect loop keeps spinning past the 60s threshold.
+        socketFailuresRemaining = 100; // effectively infinite
         // Fire 'close' to trigger reconnect.
-        for (const h of wsProvider.websocket.closeHandlers) {
-            h();
-        }
+        dropSocket(wsProvider);
         // Advance time past the 60s threshold — backoff sequence
         // 1+2+4+8+16+32+60+60 = 183s; 90s is enough to fire the >60s alert
         // (which checks elapsed disconnected duration on every retry).
@@ -667,9 +682,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         ctx.httpProvider.getLogs.mockResolvedValue([]); // no events to evaluate
 
         // Trigger reconnect → backfill path.
-        for (const h of wsProvider.websocket.closeHandlers) {
-            h();
-        }
+        dropSocket(wsProvider);
         // Bounded advance past the 1s backoff + the cascade of awaits in
         // handleWsClose → startChainAntiRugListener → backfillSinceLastSeen.
         // Use 5s to drain the multi-tick microtask chain (the heartbeat
@@ -728,9 +741,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         ctx.httpProvider.getBlockNumber.mockResolvedValue(18_000_000);
 
         // Trigger reconnect → backfill.
-        for (const h of wsProvider.websocket.closeHandlers) {
-            h();
-        }
+        dropSocket(wsProvider);
         await vi.advanceTimersByTimeAsync(5_000);
 
         // FAIL CLOSED: no getLogs calls made.
@@ -804,9 +815,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         };
         ctx.httpProvider.getLogs.mockResolvedValue([syntheticBurnLog]);
 
-        for (const h of wsProvider.websocket.closeHandlers) {
-            h();
-        }
+        dropSocket(wsProvider);
         await vi.advanceTimersByTimeAsync(2_000);
 
         // CRITICAL: triggerAntiRugExit NEVER called on backfilled events.
@@ -857,9 +866,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         });
         ctx.httpProvider.getBlockNumber.mockResolvedValue(18_000_000);
 
-        for (const h of wsProvider.websocket.closeHandlers) {
-            h();
-        }
+        dropSocket(wsProvider);
         await vi.advanceTimersByTimeAsync(5_000);
 
         const gapAlert = sendCtxAlertMock.mock.calls.find(

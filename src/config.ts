@@ -178,7 +178,7 @@ const REQUIRED_ENV_VARS: EnvVarSpec[] = [
     // never log their values as secrets. Read via the never-NaN/never-negative
     // parsePositiveInt discipline (reconciliation.ts:564). Registered here so plan
     // 21.2-09 (watchdog + two-stage SIGINT) consumes them without re-touching config.ts.
-    { name: 'RPC_TIMEOUT_MS', required: false, description: 'Wall-clock bound (ms) on every RPC and relay call; a timed-out call is reconciled from chain truth, it never releases the nonce lock early. Read through src/utils/envNumber.ts by src/utils/provider.ts (AUD-TX-008). (default: 15000)' },
+    { name: 'RPC_TIMEOUT_MS', required: false, description: 'Wall-clock bound (ms) on every RPC and relay call and every WebSocket opening handshake; a timed-out call is reconciled from chain truth, it never releases the nonce lock early, and a WebSocket that has not opened in time is terminated and retried by the chain WebSocket owner (AUD-ANTIRUG-008, D-38). Read through src/utils/envNumber.ts by src/utils/provider.ts (AUD-TX-008). (default: 15000)' },
     { name: 'WATCHDOG_BUDGET_MS', required: false, description: 'Watchdog wall-clock budget per submit/cycle (ms); must exceed one 45s confirm-window + margin. Finding B. (default: 60000)' },
     { name: 'SIGINT_GRACE_MS', required: false, description: 'Two-stage SIGINT grace period (ms) before force-exit. Finding B. (default: 8000)' },
 

@@ -7,7 +7,11 @@
 //                                       provider counts as reconnected and the loop exits, so the
 //                                       3-failure and >60 s tiers never fire, however long the
 //                                       endpoint refuses (each refusal restarts the loop with fresh
-//                                       counters).
+//                                       counters). FIXED by plan 24-07's WebSocket owner commit
+//                                       (OD-11, OD-52, D-38, D-44): the owner's one reconnect loop
+//                                       judges an attempt by its socket ('error' or 'close' before
+//                                       'open', or no 'open' within RPC_TIMEOUT_MS) and anti-rug
+//                                       fires both tiers from its lifecycle events.
 //   connected-without-subscription     startChainAntiRugListener broadcasts 'connected' with zero
 //                                       positions (no rug-log subscription exists) and the HTTP
 //                                       fallback broadcasts it before its first poll; the health
@@ -39,6 +43,7 @@ import { describe, expect, it } from 'vitest';
 import { id } from 'ethers';
 import { FakeWebSocket, harnessState } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, createTempDbFile, disposeScenarios, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard';
@@ -134,22 +139,21 @@ describe('AUD-ANTIRUG-008: anti-rug health signals do not track protection', () 
         // backoff makes seven in 150 s), so the 3-failure tier had its attempts.
         expect(FakeWebSocket.instances.length - fromAttempts).toBeGreaterThanOrEqual(3);
 
-        knownBug(ctx, 'AUD-ANTIRUG-008', {
+        // closes-finding: AUD-ANTIRUG-008
+        fixedBug(ctx, 'AUD-ANTIRUG-008', {
             claim: 'reconnect-alerts-cannot-fire',
             correct: { disconnectedOver60sAlerts: 1, reconnectFailedAlerts: 1, disconnectedBroadcast: true },
-            observed: { disconnectedOver60sAlerts: 0, reconnectFailedAlerts: 0, disconnectedBroadcast: false },
             actual: {
                 disconnectedOver60sAlerts: texts.filter((t) => t.includes('[WS DISCONNECTED >60s]') && t.includes('eth')).length,
                 reconnectFailedAlerts: texts.filter((t) => t.includes('[WS RECONNECT FAILED]') && t.includes('eth')).length,
                 disconnectedBroadcast: healthStates('eth', fromBroadcast).includes('disconnected'),
             },
-            expectedPlain: 'When the endpoint keeps refusing the anti-rug WebSocket, the operator gets one "[WS RECONNECT FAILED]" alert after three failed attempts and one "[WS DISCONNECTED >60s]" alert once the outage passes 60 s, and the dashboard shows the chain disconnected.',
-            actualPlain: 'Each refused attempt counts as a reconnect: the provider object is built, the loop ends, the refusal restarts it with fresh counters, so neither alert ever fires and the dashboard never shows disconnected, while the positions are unmonitored.',
         });
-
-        // The endpoint comes back; let the reconnect and the subscription traffic settle.
+        // Once the endpoint is back the owner reconnects and anti-rug reports connected again.
         sc.node.refuseSocketOpens(false);
         await stepFor(70_000, 100);
+        expect(sc.node.socketsOpened).toBeGreaterThan(fromSockets);
+        expect(lastHealthState('eth', fromBroadcast)).toBe('connected');
         await settleSubscriptions(sc);
     });
 

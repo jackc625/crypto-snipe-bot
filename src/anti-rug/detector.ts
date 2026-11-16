@@ -93,7 +93,7 @@ import { triggerAntiRugExit } from './exitTrigger';
 // + HTTP polling fallback + tiered D-VIS-WS-HEALTH alerts).
 import { sendCtxAlert } from '../utils/notifier';
 import { broadcast } from '../api/ws/broadcaster';
-import { buildWsProvider, removeWsProvider } from '../utils/provider';
+import type { ChainWsOwner, WsLifecycleEvent, WsSubscriber } from '../utils/provider';
 import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../utils/db';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
@@ -104,26 +104,14 @@ const log = logger.child({ module: 'antiRug:detector' });
 // Plan 19-04c — WS lifecycle constants
 // ---------------------------------------------------------------------------
 
-/** Heartbeat ping interval per ANTIRUG-12 + ws@^8.20.0 README §heartbeat. */
-const HEARTBEAT_INTERVAL_MS = 30_000;
-
-/**
- * The WebSocket readyState of an open socket (the WHATWG value ws uses: CONNECTING 0, OPEN 1,
- * CLOSING 2, CLOSED 3). Phase 24 plan 24-07 (AUD-ANTIRUG-026, OD-11, D-38, D-62): the heartbeat
- * pings only a socket in this state.
- */
-const WS_READY_STATE_OPEN = 1;
-
-/**
- * Reconnect exponential-backoff ceiling — matches src/bot.ts:660-752
- * precedent (1s → 2s → 4s → ... → capped at 60s).
- */
-const MAX_RECONNECT_DELAY_MS = 60_000;
+// The heartbeat (30 s ping/pong/terminate, pinging only an OPEN socket: AUD-ANTIRUG-026, D-62) and
+// the reconnect backoff (1 s doubling to 60 s) moved to the chain's WebSocket owner in Phase 24 plan
+// 24-07 (src/utils/provider.ts ChainWsOwner, D-38); anti-rug hears their outcomes as lifecycle events.
 
 /**
  * Threshold for the "[WS DISCONNECTED >60s]" alert tier per D-VIS-WS-HEALTH
  * (Warning 9 from plan-checker iteration 1). Fires AT MOST ONCE per
- * disconnect window via the `alertedFor60s` flag in handleWsClose.
+ * disconnect window: one timer per window, started on the owner's 'disconnected' event.
  */
 const DISCONNECT_ALERT_THRESHOLD_MS = 60_000;
 
@@ -174,8 +162,6 @@ export interface RegisteredPosition {
  * populates the rest as part of the heartbeat + reconnect + backfill cycle.
  */
 interface ChainAntiRugState {
-    wsProvider: WebSocketProvider | null;
-    heartbeatInterval: NodeJS.Timeout | null;
     reconnectAttempts: number;
     lastSeenBlock: number;
     healthState: 'connected' | 'reconnecting' | 'disconnected';
@@ -192,6 +178,14 @@ interface ChainAntiRugState {
      * `wsProvider.off(...)` call when re-subscribing.
      */
     activeFilter: { address: string[]; topics: string[][] } | null;
+    /** The provider the active dispatcher is subscribed on (ctx.wsProvider at that moment). */
+    subscribedOn: WebSocketProvider | null;
+    /** The chain WebSocket owner anti-rug is registered with (once per owner). */
+    wsOwner: ChainWsOwner | null;
+    /** The ">60 s disconnected" alert timer of the current disconnect window. */
+    disconnectTimer: NodeJS.Timeout | null;
+    /** The "[WS RECONNECT FAILED]" alert fired in the current disconnect window. */
+    alertedForReconnectFailures: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -317,9 +311,9 @@ export function _resetRegistryForTesting(): void {
     // WebSocketProvider against the now-unmocked ethers binding, leading
     // to ENOTFOUND DNS errors against the test URL).
     for (const state of chainState.values()) {
-        if (state.heartbeatInterval) {
-            clearInterval(state.heartbeatInterval);
-            state.heartbeatInterval = null;
+        if (state.disconnectTimer) {
+            clearTimeout(state.disconnectTimer);
+            state.disconnectTimer = null;
         }
     }
     positionRegistry.clear();
@@ -427,18 +421,7 @@ export async function registerAntiRugPosition(
         perChain.set(lcAddress, [position]);
     }
 
-    if (!chainState.has(chainName)) {
-        chainState.set(chainName, {
-            wsProvider: null,
-            heartbeatInterval: null,
-            reconnectAttempts: 0,
-            lastSeenBlock: 0,
-            healthState: 'disconnected',
-            lastPongTs: 0,
-            activeDispatcher: null,
-            activeFilter: null,
-        });
-    }
+    ensureChainState(chainName);
 
     log.info(
         {
@@ -572,19 +555,7 @@ export async function startChainAntiRugListener(
     // buy's register seeds chain_state.last_seen_block with the CURRENT
     // block, not the restart-window). Now the WS lifecycle arms
     // regardless of position count.
-    if (!chainState.has(chainName)) {
-        chainState.set(chainName, {
-            wsProvider: null,
-            heartbeatInterval: null,
-            reconnectAttempts: 0,
-            lastSeenBlock: 0,
-            healthState: 'disconnected',
-            lastPongTs: 0,
-            activeDispatcher: null,
-            activeFilter: null,
-        });
-    }
-    const state = chainState.get(chainName)!;
+    const state = ensureChainState(chainName);
 
     // Phase 20 / D-ANTIRUG-LIVE-GATE-CODE — record first-time dry-run start
     // timestamp per chain. The UPSERT uses COALESCE so subsequent calls do
@@ -610,83 +581,33 @@ export async function startChainAntiRugListener(
         return;
     }
 
-    const addresses = getRegisteredPositions(chainName).map(
-        (p) => p.pairOrPoolAddress,
-    );
-    // CR-05: do NOT early-return when addresses.length === 0. We still
-    // need to seed the WS handle + heartbeat + close-handler +
-    // backfillSinceLastSeen so the resume window between restart and
-    // first-buy isn't lost. The address-filter subscription is skipped
-    // when empty (no events to dispatch yet); the lifecycle scaffolding
-    // arms regardless. registerAntiRugPosition will call
-    // startChainAntiRugListener again when the first position lands,
-    // which will install the actual address-filter subscription.
-
-    // CR-05: only install the address-filter subscription when at least
-    // one position is registered. With empty addresses, ethers v6 filter
-    // semantics are RPC-provider-specific (some return all matching
-    // topics chain-wide; others return nothing) — neither is what we
-    // want. Skip the filter; the next registerAntiRugPosition call will
-    // re-enter startChainAntiRugListener and install the correct filter
-    // at that point. The heartbeat / close-handler / backfill scaffolding
-    // below still arms regardless.
-    if (addresses.length > 0) {
-        // Topic filter union — single subscription covers all four topics
-        // (V2 Pair.Burn + Pair.Transfer + V3 Pool.Burn + Pool.Collect).
-        // ethers v6 treats `topics: [[topic0_a, topic0_b, ...]]` as the
-        // standard OR-at-position-0 filter shape.
-        const topicUnion = [
-            PAIR_BURN_TOPIC,
-            PAIR_TRANSFER_TOPIC,
-            POOL_BURN_TOPIC,
-            POOL_COLLECT_TOPIC,
-        ];
-        const filter = {
-            address: addresses,
-            topics: [topicUnion],
-        };
-
-        // Drop the prior dispatcher before installing the fresh one. ethers v6
-        // does not support filter-replace natively; calling .on(...) twice on
-        // the same provider would install BOTH handlers and dispatch each
-        // event twice. Drop+recreate is the explicit pattern.
-        if (state.activeDispatcher && state.activeFilter) {
-            ctx.wsProvider.off(state.activeFilter, state.activeDispatcher);
-        }
-
-        const dispatcher = (logEvent: Log): void => {
-            // dispatchEvent is intentionally fire-and-forget at this layer.
-            // The evaluator is async; we await internally via the shim, but
-            // any rejection is logged inside dispatchEvent so unhandled
-            // rejections do not surface to the WS subscription wrapper.
-            void dispatchEvent(ctx, logEvent);
-        };
-
-        ctx.wsProvider.on(filter, dispatcher);
-        state.activeDispatcher = dispatcher;
-        state.activeFilter = filter;
-
-        log.info(
-            {
-                chain: chainName,
-                addresses: addresses.length,
-                topics: topicUnion.length,
-                op: 'antirug.listener.subscribed',
-            },
-            'Anti-rug WS subscription installed',
-        );
+    // Phase 24 plan 24-07 (AUD-ANTIRUG-001, AUD-ANTIRUG-008, OD-11, D-38): the chain's WebSocket
+    // owner alone reconnects. Anti-rug registers with it once (kind 'antirug'); after each reconnect
+    // the owner re-attaches it on the new provider (a fresh rug-log subscription for the current
+    // positions) and tells it the lifecycle (disconnected, attempt-failed, reconnected, heartbeat),
+    // from which it sends the health broadcasts and the two alert tiers. This refresh (a new or
+    // closed position changes the address union) runs in the owner's queue: during a reconnect it
+    // subscribes nothing, because the owner subscribes the current positions on the new connection.
+    // A hand-built context with no owner (unit-test stubs) subscribes on its provider directly.
+    const owner = ctx.wsOwner ?? null;
+    if (owner) {
+        await ensureAntiRugWsSubscriber(ctx, owner, state);
+        const subscribed = await owner.serialize(() => {
+            const provider = owner.current;
+            if (owner.reconnecting || !provider) {
+                log.info(
+                    { chain: chainName, op: 'antirug.listener.deferred' },
+                    'Anti-rug subscription deferred: the WebSocket is reconnecting; the owner subscribes the current positions on the new connection',
+                );
+                return false;
+            }
+            refreshRugLogSubscription(ctx, provider, state);
+            return true;
+        });
+        if (!subscribed) return;
     } else {
-        log.info(
-            {
-                chain: chainName,
-                op: 'antirug.listener.armed-no-positions',
-            },
-            'Anti-rug WS lifecycle armed with zero registered positions — heartbeat + backfill active, address-filter deferred until first register',
-        );
+        refreshRugLogSubscription(ctx, ctx.wsProvider, state);
     }
-
-    state.wsProvider = ctx.wsProvider;
-    state.healthState = 'connected';
 
     // Plan 19-04c — populate health bookkeeping on (re-)subscription so the
     // dashboard's per-chain WS-status indicator (D-VIS-WS-HEALTH) reflects the
@@ -702,113 +623,287 @@ export async function startChainAntiRugListener(
         lastPongTs: state.lastPongTs,
     });
 
-    // Plan 19-04c — heartbeat + reconnect 'close' handler + backfill.
-    // setupHeartbeat installs the 30s ws.ping()/pong/terminate cycle per
-    // ws@^8.20.0 README + ANTIRUG-12. The 'close' handler below kicks off
-    // handleWsClose's exponential-backoff reconnect with tiered alerts.
+    // backfillSinceLastSeen reads chain_state.last_seen_block and replays the missed-block window
+    // through evaluateRugSignals — backfilled triggers log 'antirug.backfill.too-late' but NEVER
+    // call triggerAntiRugExit per D-BACKFILL (anti-pattern: live exit on stale event).
     //
-    // Defensive: production WebSocketProvider always exposes `.websocket`,
-    // but unit tests (Plans 19-04a/b) use synthetic `wsProvider` stubs
-    // without `.websocket` — they exercise registry / dispatch / evaluator
-    // semantics only, NOT the WS lifecycle. Skip heartbeat/close-handler
-    // wiring when `.websocket` is absent so those unit tests can still
-    // exercise startChainAntiRugListener without the lifecycle scaffolding.
-    const rawWs = (ctx.wsProvider as unknown as { websocket?: WsLike })
-        .websocket;
+    // Defensive: production WebSocketProvider always exposes `.websocket`, but unit tests (Plans
+    // 19-04a/b) use synthetic `wsProvider` stubs without `.websocket` — they exercise registry /
+    // dispatch / evaluator semantics only, NOT the WS lifecycle, so the backfill is skipped there.
+    const rawWs = socketHandle(ctx.wsProvider);
     if (rawWs && typeof rawWs.on === 'function') {
-        setupHeartbeat(ctx);
-        rawWs.on('close', () => {
-            void handleWsClose(ctx);
-        });
-        // backfillSinceLastSeen reads chain_state.last_seen_block and replays
-        // the missed-block window through evaluateRugSignals — backfilled
-        // triggers log 'antirug.backfill.too-late' but NEVER call
-        // triggerAntiRugExit per D-BACKFILL (anti-pattern: live exit on stale
-        // event).
         await backfillSinceLastSeen(ctx);
     }
 }
 
 // ---------------------------------------------------------------------------
-// Plan 19-04c — WS lifecycle internals
+// Plan 19-04c / Phase 24 plan 24-07 — WS lifecycle internals
 // ---------------------------------------------------------------------------
 
-/**
- * Minimal shape of the underlying ws WebSocket exposed by ethers v6's
- * WebSocketProvider via `(provider as any).websocket`. Strongly-typed here
- * so the lifecycle code reads cleanly without `(rawWs as any)` proliferation.
- *
- * ethers v6 does NOT publicly type this surface — the cast is necessary per
- * 19-RESEARCH.md §6.1 + ethers-io/ethers.js#1053 (no built-in heartbeat;
- * direct ws access is the recommended workaround).
- */
-interface WsLike {
-    isAlive?: boolean;
-    /** ws readyState (0 CONNECTING, 1 OPEN, 2 CLOSING, 3 CLOSED); ping() throws while CONNECTING. */
-    readonly readyState: number;
-    on(event: 'close' | 'pong', handler: () => void): void;
-    ping(): void;
-    terminate(): void;
+/** The chain's anti-rug state record, created empty on first use. */
+function ensureChainState(chainName: string): ChainAntiRugState {
+    let state = chainState.get(chainName);
+    if (!state) {
+        state = {
+            reconnectAttempts: 0,
+            lastSeenBlock: 0,
+            healthState: 'disconnected',
+            lastPongTs: 0,
+            activeDispatcher: null,
+            activeFilter: null,
+            subscribedOn: null,
+            wsOwner: null,
+            disconnectTimer: null,
+            alertedForReconnectFailures: false,
+        };
+        chainState.set(chainName, state);
+    }
+    return state;
+}
+
+/** The ws socket ethers holds for `provider`, if it exposes one (a destroyed provider throws on `.websocket`). */
+function socketHandle(provider: WebSocketProvider): { on?: unknown } | undefined {
+    try {
+        return (provider as unknown as { websocket?: { on?: unknown } }).websocket;
+    } catch {
+        return undefined;
+    }
 }
 
 /**
- * Install the heartbeat ping/pong cycle on the active wsProvider.
+ * Install (or refresh) the chain's rug-log subscription on `provider`: one filter for the union
+ * of every registered pair/pool address and the four rug topics.
  *
- * Pattern from 19-RESEARCH.md §6.1 + ws@^8.20.0 README "How to detect and close
- * broken connections":
- *   1. Initialise isAlive=true on the raw ws.
- *   2. Register pong handler that re-sets isAlive=true.
- *   3. Every HEARTBEAT_INTERVAL_MS:
- *      - If isAlive is still false from the previous tick (no pong arrived)
- *        → ws.terminate() to fire 'close' → reconnect path.
- *      - Otherwise: set isAlive=false; call ws.ping(). The remote SHOULD
- *        respond with a pong before the next tick, flipping isAlive=true
- *        via the registered pong handler.
- *   4. Clear the heartbeat interval on close so we don't leak setInterval
- *      handles across reconnects.
- *
- * ANTIRUG-12 mandates this surface because ethers v6 has no built-in
- * heartbeat (issue #1053) — NAT timeouts and half-open sockets would
- * otherwise leave the anti-rug detector silently dead.
+ * Skeleton semantics kept from plan 19-04a: with no registered position nothing is subscribed (an
+ * empty address list means different things to different RPC providers); the next
+ * registerAntiRugPosition subscribes. A prior dispatcher is dropped before the new one is
+ * installed, so the chain holds one subscription (Pitfall #10).
  */
-function setupHeartbeat(ctx: ChainContext): void {
+function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketProvider, state: ChainAntiRugState): void {
     const chainName = ctx.chain.name;
-    const state = chainState.get(chainName);
-    if (!state || !ctx.wsProvider) return;
+    const addresses = getRegisteredPositions(chainName).map(
+        (p) => p.pairOrPoolAddress,
+    );
+    if (addresses.length === 0) {
+        log.info(
+            {
+                chain: chainName,
+                op: 'antirug.listener.armed-no-positions',
+            },
+            'Anti-rug WS lifecycle armed with zero registered positions — heartbeat + backfill active, address-filter deferred until first register',
+        );
+        return;
+    }
+    // Topic filter union — single subscription covers all four topics
+    // (V2 Pair.Burn + Pair.Transfer + V3 Pool.Burn + Pool.Collect).
+    // ethers v6 treats `topics: [[topic0_a, topic0_b, ...]]` as the
+    // standard OR-at-position-0 filter shape.
+    const topicUnion = [
+        PAIR_BURN_TOPIC,
+        PAIR_TRANSFER_TOPIC,
+        POOL_BURN_TOPIC,
+        POOL_COLLECT_TOPIC,
+    ];
+    const filter = {
+        address: addresses,
+        topics: [topicUnion],
+    };
 
-    const rawWs = (ctx.wsProvider as unknown as { websocket: WsLike })
-        .websocket;
-    rawWs.isAlive = true;
-
-    rawWs.on('pong', () => {
-        rawWs.isAlive = true;
-        state.lastPongTs = Date.now();
-    });
-
-    // Clear any pre-existing interval (defence-in-depth — if reconnect raced
-    // a stale heartbeat tick).
-    if (state.heartbeatInterval) {
-        clearInterval(state.heartbeatInterval);
+    // Drop the prior dispatcher before installing the fresh one. ethers v6
+    // does not support filter-replace natively; calling .on(...) twice on
+    // the same provider would install BOTH handlers and dispatch each
+    // event twice. Drop+recreate is the explicit pattern.
+    if (state.activeDispatcher && state.activeFilter && state.subscribedOn === provider) {
+        provider.off(state.activeFilter, state.activeDispatcher);
     }
 
-    // Phase 24 plan 24-07 (AUD-ANTIRUG-026, OD-11, D-38, D-62): this callback runs from a timer, so
-    // a throw out of it is an uncaughtException that ends the process. The ws library's ping()
-    // throws while the socket is CONNECTING (a reconnect whose opening handshake has not completed),
-    // so the tick pings, and judges liveness, only an OPEN socket; and its body is caught, so no
-    // other throw can leave the timer either.
-    state.heartbeatInterval = setInterval(() => {
-        try {
-            if (rawWs.isAlive === false) {
-                log.warn(
+    const dispatcher = (logEvent: Log): void => {
+        // dispatchEvent is intentionally fire-and-forget at this layer.
+        // The evaluator is async; we await internally via the shim, but
+        // any rejection is logged inside dispatchEvent so unhandled
+        // rejections do not surface to the WS subscription wrapper.
+        void dispatchEvent(ctx, logEvent);
+    };
+
+    provider.on(filter, dispatcher);
+    state.activeDispatcher = dispatcher;
+    state.activeFilter = filter;
+    state.subscribedOn = provider;
+
+    log.info(
+        {
+            chain: chainName,
+            addresses: addresses.length,
+            topics: topicUnion.length,
+            op: 'antirug.listener.subscribed',
+        },
+        'Anti-rug WS subscription installed',
+    );
+}
+
+/**
+ * Register anti-rug with the chain's WebSocket owner once per owner (kind 'antirug'). Its attach
+ * on a reconnect subscribes the current positions on the new provider (the previous subscription
+ * died with the replaced provider); its detach removes the subscription it installed.
+ */
+async function ensureAntiRugWsSubscriber(ctx: ChainContext, owner: ChainWsOwner, state: ChainAntiRugState): Promise<void> {
+    if (state.wsOwner === owner) return;
+    state.wsOwner = owner;
+    const subscriber: WsSubscriber = {
+        name: 'antirug',
+        kind: 'antirug',
+        attach: (provider, { reconnect }) => {
+            if (reconnect) {
+                state.activeDispatcher = null;
+                state.activeFilter = null;
+                state.subscribedOn = null;
+                refreshRugLogSubscription(ctx, provider, state);
+            }
+            return () => {
+                if (state.subscribedOn !== provider || !state.activeDispatcher || !state.activeFilter) return;
+                const dispatcher = state.activeDispatcher;
+                const filter = state.activeFilter;
+                state.activeDispatcher = null;
+                state.activeFilter = null;
+                state.subscribedOn = null;
+                void Promise.resolve(provider.off(filter, dispatcher)).catch(() => undefined);
+            };
+        },
+        onLifecycle: (event) => onAntiRugLifecycle(ctx, state, event),
+    };
+    await owner.register(subscriber);
+}
+
+/** Send a Telegram alert without awaiting it (D-33: an alert never delays the reconnect). */
+function alertQuietly(ctx: ChainContext, message: string): void {
+    void Promise.resolve()
+        .then(() => sendCtxAlert(ctx, message))
+        .catch((err: unknown) => {
+            log.error({ chain: ctx.chain.name, err: err instanceof Error ? err.message : String(err), op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent');
+        });
+}
+
+/**
+ * The operator-visible duties of the deleted handleWsClose loop, driven by the owner's real attempt
+ * outcomes (D-VIS-WS-HEALTH tiers, same texts, ops and thresholds):
+ *   disconnected   'reconnecting' broadcast and the antirug.ws.disconnected log; once per disconnect
+ *                  window, after DISCONNECT_ALERT_THRESHOLD_MS (60 s) still down, the
+ *                  "[WS DISCONNECTED >60s]" alert, its log and the 'disconnected' broadcast.
+ *   attempt-failed the antirug.ws.reconnect-failed log; once per window, at
+ *                  RECONNECT_FAILURE_ALERT_THRESHOLD (3) consecutive failed attempts, the
+ *                  "[WS RECONNECT FAILED]" alert and its log.
+ *   reconnected    the antirug.ws.reconnected log, the 'connected' broadcast, then
+ *                  backfillSinceLastSeen (the owner has already re-subscribed the positions).
+ *   heartbeat      the 'connected' re-broadcast on every healthy 30 s tick, so a dashboard that
+ *                  connected later still gets the chain's state.
+ * Alerts are never awaited (D-33).
+ */
+function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, event: WsLifecycleEvent): void {
+    const chainName = ctx.chain.name;
+    switch (event.type) {
+        case 'disconnected': {
+            state.healthState = 'reconnecting';
+            state.reconnectAttempts = 0;
+            state.alertedForReconnectFailures = false;
+            broadcast('chain_ws_health_change', {
+                chain: chainName,
+                state: 'reconnecting',
+            });
+            log.warn(
+                {
+                    chain: chainName,
+                    op: 'antirug.ws.disconnected',
+                },
+                'Anti-rug WS disconnected — the chain WebSocket owner is reconnecting',
+            );
+            if (state.disconnectTimer) clearTimeout(state.disconnectTimer);
+            const disconnectStartTs = Date.now();
+            state.disconnectTimer = setTimeout(() => {
+                state.disconnectTimer = null;
+                if (state.healthState === 'connected') return;
+                const durationSec = Math.floor((Date.now() - disconnectStartTs) / 1000);
+                log.error(
                     {
                         chain: chainName,
-                        op: 'antirug.heartbeat.dead',
+                        durationSec,
+                        op: 'antirug.ws.disconnected-over-60s',
                     },
-                    'WS heartbeat dead — terminating',
+                    'WS disconnected >60s',
                 );
-                rawWs.terminate(); // triggers 'close' → handleWsClose
-                return;
+                alertQuietly(
+                    ctx,
+                    `*[WS DISCONNECTED >60s]* ${chainName} — anti-rug monitor offline for ${durationSec} seconds; positions on this chain are UNMONITORED`,
+                );
+                state.healthState = 'disconnected';
+                broadcast('chain_ws_health_change', {
+                    chain: chainName,
+                    state: 'disconnected',
+                    disconnectedDurationSec: durationSec,
+                });
+            }, DISCONNECT_ALERT_THRESHOLD_MS);
+            return;
+        }
+        case 'attempt-failed': {
+            state.reconnectAttempts = event.attempts;
+            log.warn(
+                {
+                    chain: chainName,
+                    attempts: event.attempts,
+                    disconnectedMs: event.disconnectedMs,
+                    op: 'antirug.ws.reconnect-failed',
+                },
+                'Anti-rug WS reconnect failed — retrying',
+            );
+            // Fires AT MOST ONCE per disconnect window so a long outage with
+            // many failures does not spam Telegram.
+            if (event.attempts >= RECONNECT_FAILURE_ALERT_THRESHOLD && !state.alertedForReconnectFailures) {
+                state.alertedForReconnectFailures = true;
+                log.error(
+                    {
+                        chain: chainName,
+                        attempts: event.attempts,
+                        op: 'antirug.ws.reconnect-failed-3x',
+                    },
+                    'Anti-rug WS reconnect failed 3 consecutive times',
+                );
+                alertQuietly(
+                    ctx,
+                    `*[WS RECONNECT FAILED]* ${chainName} — 3 consecutive reconnect attempts failed; manual intervention may be required`,
+                );
             }
+            return;
+        }
+        case 'reconnected': {
+            if (state.disconnectTimer) {
+                clearTimeout(state.disconnectTimer);
+                state.disconnectTimer = null;
+            }
+            state.reconnectAttempts = 0;
+            log.info(
+                {
+                    chain: chainName,
+                    attempts: event.attempts,
+                    op: 'antirug.ws.reconnected',
+                },
+                'Anti-rug WS reconnected — re-subscribed + backfilling',
+            );
+            state.healthState = 'connected';
+            state.lastPongTs = Date.now();
+            broadcast('chain_ws_health_change', {
+                chain: chainName,
+                state: 'connected',
+                lastPongTs: state.lastPongTs,
+            });
+            void backfillSinceLastSeen(ctx).catch((err: unknown) => {
+                log.error(
+                    { chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.backfill.failed' },
+                    'Anti-rug backfill after the reconnect failed',
+                );
+            });
+            return;
+        }
+        case 'heartbeat': {
+            if (event.lastPongAt !== undefined) state.lastPongTs = event.lastPongAt;
             // Re-broadcast the connected state on every healthy tick so dashboards
             // that connected AFTER the initial startChainAntiRugListener broadcast
             // still receive a chain_ws_health_change within HEARTBEAT_INTERVAL_MS.
@@ -820,206 +915,7 @@ function setupHeartbeat(ctx: ChainContext): void {
                 state: 'connected',
                 lastPongTs: state.lastPongTs,
             });
-            if (rawWs.readyState !== WS_READY_STATE_OPEN) {
-                // Not open yet (CONNECTING) or already going away (CLOSING/CLOSED, whose 'close'
-                // clears this interval): no ping, and isAlive stays as it is, so a socket that has
-                // not opened is never pinged nor terminated as dead here.
-                log.debug(
-                    {
-                        chain: chainName,
-                        readyState: rawWs.readyState,
-                        op: 'antirug.heartbeat.not-open',
-                    },
-                    'WS heartbeat skipped: the socket is not open',
-                );
-                return;
-            }
-            rawWs.isAlive = false;
-            rawWs.ping();
-        } catch (err) {
-            log.error(
-                {
-                    chain: chainName,
-                    err: err instanceof Error ? err.message : String(err),
-                    op: 'antirug.heartbeat.tick-failed',
-                },
-                'WS heartbeat tick failed (caught; the timer keeps running)',
-            );
-        }
-    }, HEARTBEAT_INTERVAL_MS);
-
-    rawWs.on('close', () => {
-        if (state.heartbeatInterval) {
-            clearInterval(state.heartbeatInterval);
-            state.heartbeatInterval = null;
-        }
-    });
-}
-
-/**
- * Reconnect loop with exponential backoff (1s → 60s capped) + tiered
- * D-VIS-WS-HEALTH alerts.
- *
- * Tier 1 (info): each reconnect attempt logs at warn level with structured
- *   fields (chain, attempts, delay). No Telegram alert.
- * Tier 2 (warning): consecutive failures hits RECONNECT_FAILURE_ALERT_THRESHOLD
- *   → sendCtxAlert with "[WS RECONNECT FAILED] {chain} — 3 consecutive
- *   reconnect attempts failed; manual intervention may be required".
- *   Fires AT MOST ONCE per disconnect window.
- * Tier 3 (critical): elapsed disconnected duration exceeds
- *   DISCONNECT_ALERT_THRESHOLD_MS → sendCtxAlert with "[WS DISCONNECTED >60s]
- *   {chain} — anti-rug monitor offline for {N} seconds; positions on this
- *   chain are UNMONITORED" + broadcast 'chain_ws_health_change' state='disconnected'.
- *   Fires AT MOST ONCE per disconnect window via `alertedFor60s`.
- *
- * On successful reconnect:
- *   1. Construct new WebSocketProvider (raises if RPC unreachable; loops).
- *   2. Mutate ctx.wsProvider to the new instance — preserves the same
- *      ChainContext shape callers across the codebase expect.
- *   3. Re-subscribe via startChainAntiRugListener (which re-arms heartbeat
- *      + close handler + backfill).
- *
- * Pre-existing wsProvider is `destroy()`-ed via removeWsProvider so the
- * cached singleton in src/utils/provider.ts doesn't leak.
- */
-async function handleWsClose(ctx: ChainContext): Promise<void> {
-    const chainName = ctx.chain.name;
-    const state = chainState.get(chainName);
-    if (!state) return;
-
-    // Idempotency guard: if we are already mid-reconnect for this chain,
-    // skip a second concurrent loop. ethers v6 + ws's terminate() can fire
-    // 'close' multiple times in rapid succession (e.g. heartbeat-dead +
-    // server-side hangup race).
-    if (state.healthState === 'reconnecting') {
-        log.debug(
-            {
-                chain: chainName,
-                op: 'antirug.ws.reconnect-already-in-progress',
-            },
-            'Skipping duplicate close — reconnect already underway',
-        );
-        return;
-    }
-    state.healthState = 'reconnecting';
-
-    broadcast('chain_ws_health_change', {
-        chain: chainName,
-        state: 'reconnecting',
-    });
-
-    log.warn(
-        {
-            chain: chainName,
-            op: 'antirug.ws.disconnected',
-        },
-        'Anti-rug WS disconnected — beginning reconnect loop',
-    );
-
-    const disconnectStartTs = Date.now();
-    let reconnectDelay = 1000;
-    let consecutiveFailures = 0;
-    let alertedFor60s = false;
-    let alertedForReconnectFailures = false;
-
-    // Reconnect loop — terminates on successful reconnect (break).
-    // eslint-disable-next-line no-constant-condition
-    while (true) {
-        await new Promise((r) => setTimeout(r, reconnectDelay));
-        reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY_MS);
-
-        // Tier 3 check: elapsed disconnected duration > 60s threshold.
-        const disconnectedDurationMs = Date.now() - disconnectStartTs;
-        if (
-            disconnectedDurationMs > DISCONNECT_ALERT_THRESHOLD_MS &&
-            !alertedFor60s
-        ) {
-            const durationSec = Math.floor(disconnectedDurationMs / 1000);
-            log.error(
-                {
-                    chain: chainName,
-                    durationSec,
-                    op: 'antirug.ws.disconnected-over-60s',
-                },
-                'WS disconnected >60s',
-            );
-            await sendCtxAlert(
-                ctx,
-                `*[WS DISCONNECTED >60s]* ${chainName} — anti-rug monitor offline for ${durationSec} seconds; positions on this chain are UNMONITORED`,
-            );
-            broadcast('chain_ws_health_change', {
-                chain: chainName,
-                state: 'disconnected',
-                disconnectedDurationSec: durationSec,
-            });
-            alertedFor60s = true;
-        }
-
-        try {
-            // Drop the stale provider from the singleton cache and construct
-            // a fresh one. removeWsProvider's destroy() releases the underlying
-            // ws socket.
-            removeWsProvider(chainName);
-            const newWsProvider = buildWsProvider(
-                chainName,
-                ctx.chain.wsRpcUrl!,
-                ctx.chain.chainId,
-            );
-            ctx.wsProvider = newWsProvider;
-            state.wsProvider = newWsProvider;
-            state.reconnectAttempts = 0;
-
-            log.info(
-                {
-                    chain: chainName,
-                    op: 'antirug.ws.reconnected',
-                },
-                'Anti-rug WS reconnected — re-subscribing + backfilling',
-            );
-
-            // Force a fresh subscription. startChainAntiRugListener is
-            // idempotent: it drops the prior activeDispatcher/activeFilter
-            // (which point at the now-dead ws) before installing a fresh one.
-            // Then it re-arms the heartbeat + close handler + backfill.
-            state.activeDispatcher = null;
-            state.activeFilter = null;
-            await startChainAntiRugListener(ctx);
-            break;
-        } catch (err) {
-            consecutiveFailures += 1;
-            state.reconnectAttempts = consecutiveFailures;
-            log.warn(
-                {
-                    err: err instanceof Error ? err.message : String(err),
-                    chain: chainName,
-                    attempts: consecutiveFailures,
-                    delay: reconnectDelay,
-                    op: 'antirug.ws.reconnect-failed',
-                },
-                'Anti-rug WS reconnect failed — retrying',
-            );
-
-            // Tier 2 check: hit RECONNECT_FAILURE_ALERT_THRESHOLD consecutive failures.
-            // Fires AT MOST ONCE per disconnect window so a long outage with
-            // many failures does not spam Telegram.
-            if (
-                consecutiveFailures >= RECONNECT_FAILURE_ALERT_THRESHOLD &&
-                !alertedForReconnectFailures
-            ) {
-                log.error(
-                    {
-                        chain: chainName,
-                        attempts: consecutiveFailures,
-                        op: 'antirug.ws.reconnect-failed-3x',
-                    },
-                    'Anti-rug WS reconnect failed 3 consecutive times',
-                );
-                await sendCtxAlert(
-                    ctx,
-                    `*[WS RECONNECT FAILED]* ${chainName} — 3 consecutive reconnect attempts failed; manual intervention may be required`,
-                );
-                alertedForReconnectFailures = true;
-            }
+            return;
         }
     }
 }

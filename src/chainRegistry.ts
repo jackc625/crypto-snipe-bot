@@ -4,7 +4,7 @@
 import { ethers, JsonRpcProvider, WebSocketProvider, Wallet } from 'ethers';
 import type pino from 'pino';
 import { logger } from './utils/logger';
-import { getProvider, getWsProvider } from './utils/provider';
+import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from './utils/provider';
 import { readChainEnvNumber, type ChainPrefix } from './utils/envNumber';
 import type { HoneypotCheckerConfig } from './utils/honeypot/types';
 import type { AllowlistEntry, AntiRugConfig } from './anti-rug/types';
@@ -113,7 +113,15 @@ export interface ChainConfig {
 export interface ChainContext {
     chain: ChainConfig;
     httpProvider: JsonRpcProvider;
-    wsProvider: WebSocketProvider | null;
+    /**
+     * The chain's current WebSocket provider (null when no WebSocket URL is configured). In a
+     * context from createChainContext it is a getter for the chain WebSocket owner's current
+     * provider (Phase 24 plan 24-07, D-38): only the owner (src/utils/provider.ts ChainWsOwner)
+     * replaces it, on a reconnect, so a reader never caches it.
+     */
+    readonly wsProvider: WebSocketProvider | null;
+    /** The chain's WebSocket owner (createChainContext; absent in hand-built contexts). */
+    readonly wsOwner?: ChainWsOwner | null;
     wallet: Wallet;
     log: pino.Logger;
 }
@@ -1077,17 +1085,25 @@ export function getEnabledChains(registry: Map<string, ChainConfig>): ChainConfi
  */
 export function createChainContext(chain: ChainConfig): ChainContext {
     const httpProvider = getProvider(chain.name, chain.httpRpcUrl, chain.chainId);
-    const wsProvider = getWsProvider(chain.name, chain.wsRpcUrl, chain.chainId);
+    // The chain's WebSocket owner builds the provider (through its one creator) and alone replaces
+    // it; ctx.wsProvider reads the owner's current provider every time (Phase 24 plan 24-07, D-38).
+    getWsProvider(chain.name, chain.wsRpcUrl, chain.chainId);
+    const wsOwner = chain.wsRpcUrl ? getWsOwner(chain.name, chain.wsRpcUrl, chain.chainId) : null;
+    wsOwner?.configure({ blockTimeMs: chain.blockTimeMs, readHead: () => httpProvider.getBlockNumber() });
     const wallet = new ethers.Wallet(process.env.PRIVATE_KEY!, httpProvider);
     const chainLog = logger.child({ chain: chain.name });
 
-    return {
+    const ctx: ChainContext = {
         chain,
         httpProvider,
-        wsProvider,
+        get wsProvider(): WebSocketProvider | null {
+            return wsOwner?.current ?? null;
+        },
         wallet,
         log: chainLog,
     };
+    Object.defineProperty(ctx, 'wsOwner', { value: wsOwner, enumerable: false });
+    return ctx;
 }
 
 // ---------------------------------------------------------------------------

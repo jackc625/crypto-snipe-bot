@@ -215,8 +215,6 @@ const CLEANUP_TODAY = [
     'Dashboard API server stopped',
     'Error during graceful shutdown cleanup — grace timer will force exit',
 ];
-/** The first line of each reconnect loop a closed socket starts (DEX V2, DEX V3, anti-rug). */
-const RECONNECT_STARTS = new Set(['WebSocket disconnected, reconnecting', 'WebSocket disconnected (V3), reconnecting', 'op:antirug.ws.disconnected']);
 
 /**
  * End the boot through its real SIGINT listener and pin how far the real cleanup gets today
@@ -251,17 +249,16 @@ async function endThroughSigint(sc: Scenario, run: BootRun, armedToken: string |
     // The bot's timer registry was cleared.
     if (armedToken) expect(sc.graph.exitManager.hasExitMonitorTimer('eth', armedToken), 'the exit timer after the signal').toBe(false);
     // The WebSocket provider the boot's context holds was destroyed: exactly one open socket
-    // closed. (Which provider that is depends on what the test did: after a reconnect it is the
-    // one the last loop wrote, AUD-ANTIRUG-001, so it is counted on the node, not named.)
+    // closed (the chain's WebSocket owner holds one provider, D-38).
     for (let i = 0; i < 50; i++) await Promise.resolve();
     expect(sc.node.openSocketCount, 'open sockets after the signal').toBe(openBefore - 1);
-    // The closed socket's handlers start their reconnect loops (process.exit is the spy here, so
-    // the process does not end inside the cleanup as in production); each parks on its first fake
-    // delay timer, which teardown step 2 clears. Every warning after the cleanup is such a start,
-    // and no socket was opened.
+    // Phase 24 plan 24-07 (D-38): the cleanup destroys the chain's WebSocket owner, so the closed
+    // socket starts no reconnect (was: each DEX listener's and the anti-rug lifecycle's own close
+    // handler started a reconnect loop, every warning after the cleanup was such a start, and each
+    // parked on its first fake delay timer). Now no warning at all follows the cleanup, and no
+    // socket was opened.
     const after = recordedLogs().slice(from + lines.length).filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal').map(label);
-    expect(after.length, 'reconnect loops started by the destroyed socket').toBeGreaterThan(0);
-    expect(after.filter((x) => !RECONNECT_STARTS.has(x)), 'warnings after the cleanup that are not a reconnect start').toEqual([]);
+    expect(after, 'warnings after the cleanup (no reconnect starts from the destroyed owner)').toEqual([]);
     expect(sc.node.socketsOpened).toBe(socketsBefore);
     // Not reached by the cleanup: the database (closed by teardown step 4).
     expect(sc.graph.db.open).toBe(true);
