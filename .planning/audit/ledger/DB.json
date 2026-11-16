@@ -141,7 +141,7 @@
   },
   {
     "path": "src/utils/dbSchema.ts",
-    "audited_sha": "1d1991d26c4d906c2fc2a7a48dbb93457b69e04e",
+    "audited_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
     "findings": "none",
     "re_audit": [
       {
@@ -149,6 +149,12 @@
         "to_sha": "1d1991d26c4d906c2fc2a7a48dbb93457b69e04e",
         "findings": "none",
         "note": "Moved verbatim from db.ts (D-24, operator-accepted). Body hash equals the audit-base body on HEAD; only the signature line differs, plus the CURRENT_SCHEMA_VERSION export (still 7). Migration idempotence and transaction wrapping unchanged from the base; the base-audited issues stay on their base findings."
+      },
+      {
+        "from_sha": "1d1991d26c4d906c2fc2a7a48dbb93457b69e04e",
+        "to_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+        "findings": "none",
+        "note": "Plan 24-06 (c0fb39e, D-08, OD-59), reviewed in full by its author: fixes AUD-DB-015 with schema version 8. CURRENT_SCHEMA_VERSION 7 -> 8; a new if (version < 8) block creates db_meta(id INTEGER PRIMARY KEY CHECK(id = 1), owner_wallet TEXT COLLATE NOCASE) and inserts one unclaimed row (INSERT OR IGNORE) inside one transaction, then logs. Additive: blocks 1-7 and the final unconditional user_version write (AUD-DB-006, 24-14) are byte-identical; a re-run is a no-op and never resets a claimed owner. R9 schema v8 passed on a baseline copy (a0145ba). No secret, no new finding."
       }
     ]
   },

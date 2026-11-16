@@ -1894,7 +1894,7 @@
   },
   {
     "path": "test/integration/dbGuards.test.ts",
-    "audited_sha": "c3b48014e72626e1e770d67098de46999b939664",
+    "audited_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
     "findings": "none",
     "quality_label": {
       "claims": "Real file databases: the version guard, refuse-to-create, write-boundary races, repo-root anchoring and the no-trace probe, through the production path.",
@@ -1923,12 +1923,18 @@
         "to_sha": "c3b48014e72626e1e770d67098de46999b939664",
         "findings": "none",
         "note": "Reviewed by plan 24-06 (c3b4801): the WR-04 case (a failed probe cleanup) now asserts the leftover probe folder is beside the database (one .csb-db-probe-<pid>-* folder) and that the OS temp folder gained no csb-db-probe-* entry, then removes its temp folder (stricter, AC-68; it used to leave one copy in the OS temp folder per run). No other case changed."
+      },
+      {
+        "from_sha": "c3b48014e72626e1e770d67098de46999b939664",
+        "to_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+        "findings": "none",
+        "note": "Reviewed by plan 24-06 (c0fb39e): the CURRENT+1 refusal case now names version 9 (title v8 -> v9, regex '9 ... up to 8'), because the schema moved to 8; same strictness. No other change."
       }
     ]
   },
   {
     "path": "test/integration/dbInit.test.ts",
-    "audited_sha": "fe4649ecde03140e4385a6e25d82bb88670aa239",
+    "audited_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
     "findings": "none",
     "quality_label": {
       "claims": "db:init creates the database atomically and refuses every unsafe target, with the exact-path confirmation.",
@@ -1945,6 +1951,12 @@
         "to_sha": "fe4649ecde03140e4385a6e25d82bb88670aa239",
         "findings": "none",
         "note": "Reviewed: db:init creates the database atomically and refuses every unsafe target, with the exact-path confirmation."
+      },
+      {
+        "from_sha": "fe4649ecde03140e4385a6e25d82bb88670aa239",
+        "to_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+        "findings": "none",
+        "note": "Reviewed by plan 24-06 (c0fb39e): the existing-database refusal text expects 'schema version 8' (was 7), because the schema moved to 8; same strictness. No other change."
       }
     ]
   },
