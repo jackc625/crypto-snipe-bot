@@ -1,0 +1,140 @@
+{
+  "id": "AUD-DB-003",
+  "kind": "finding",
+  "head": "65fbf5336a7dc29737d7f784f15eb7a803b02554",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "4355e1b291ceb0ed521d091efcabae988690fdd0"
+  ],
+  "codeCommits": [],
+  "provedAt": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+  "revertedPaths": [
+    "scripts/check-real-db-migration.ts",
+    "src/bot.ts",
+    "src/exitEngine.ts",
+    "src/utils/db.ts",
+    "src/utils/dbSchema.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-003.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-003.test.ts": "b642bfc3ce265ad59eac672eb9204d0c36b0ee5291b87d5fca794843eddc0d84"
+  },
+  "tests": [
+    "failed-held-not-counted-in-exposure: with one still-held failed-exit 0.01 ETH position and MAX_TOTAL_EXPOSURE 0.015, canSnipe allows the next 0.01 ETH snipe",
+    "failed-held-not-counted-open: with one still-held failed-exit position and MAX_OPEN_POSITIONS 1, canSnipe allows the next snipe",
+    "zero-balance-landed-row-reopened-or-failed: after the migration a resume closes a zero-balance landed row as sold and keeps a still-held one open"
+  ],
+  "claims": [
+    "failed-held-not-counted-in-exposure",
+    "failed-held-not-counted-open",
+    "zero-balance-landed-row-reopened-or-failed"
+  ],
+  "assertions": [
+    {
+      "claim": "failed-held-not-counted-in-exposure",
+      "file": "test/realpath/triage/AUD-DB-003.test.ts",
+      "testTitle": "failed-held-not-counted-in-exposure: with one still-held failed-exit 0.01 ETH position and MAX_TOTAL_EXPOSURE 0.015, canSnipe allows the next 0.01 ETH snipe",
+      "correctSha256": "0599e0252029c4c3ef1a7882aa1381a89f3ca244500af227c7927a1db4307dd8",
+      "actualSha256": "c25dea0b0f909ae4d3eb3719f913462e71eb3a040d21235aa65163ecec77be1c"
+    },
+    {
+      "claim": "failed-held-not-counted-open",
+      "file": "test/realpath/triage/AUD-DB-003.test.ts",
+      "testTitle": "failed-held-not-counted-open: with one still-held failed-exit position and MAX_OPEN_POSITIONS 1, canSnipe allows the next snipe",
+      "correctSha256": "dacfa8e90bcfd224762f8619042c9fd781803e29d6917e78a1d44ecffaff39ce",
+      "actualSha256": "4ce1e1b08facb06dc838c6780679e386bbe21511f1823d3c09c49ff0b4997a96"
+    },
+    {
+      "claim": "zero-balance-landed-row-reopened-or-failed",
+      "file": "test/realpath/triage/AUD-DB-003.test.ts",
+      "testTitle": "zero-balance-landed-row-reopened-or-failed: after the migration a resume closes a zero-balance landed row as sold and keeps a still-held one open",
+      "correctSha256": "70d16b44b7922c579dd27734d90f2253cb11982ebec1c63fcf8d8ba816bfe1c0",
+      "actualSha256": "89628318d4d0222fe574ebf6ad7492a56d5264fe0c93b4e4e70c7d65496f9136"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T224553-7644-d68ab7"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "failed-held-not-counted-open",
+        "failed-held-not-counted-in-exposure",
+        "zero-balance-landed-row-reopened-or-failed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T224557-18692-c2936e"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "failed-held-not-counted-open",
+        "failed-held-not-counted-in-exposure",
+        "zero-balance-landed-row-reopened-or-failed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T224603-14504-1bfaab"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T224607-22696-34ee06"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T22:45:38.613Z",
+  "finishedAt": "2026-11-16T22:46:11.015Z"
+}
