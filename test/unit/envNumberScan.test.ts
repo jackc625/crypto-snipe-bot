@@ -39,13 +39,6 @@ interface AllowEntry {
 }
 
 const ALLOW: readonly AllowEntry[] = [
-    // Task 2 (AUD-API-003): the dashboard routes still re-read three risk limits on every request.
-    { file: 'src/api/routes/risk.ts', key: 'MAX_OPEN_POSITIONS', reason: 'dashboard display of a risk limit; Task 2 makes the route ask the risk manager (getRiskLimits)', pendingTask: 'Task 2' },
-    { file: 'src/api/routes/risk.ts', key: 'MAX_TOTAL_EXPOSURE', reason: 'dashboard display of a risk limit; Task 2 makes the route ask the risk manager (getRiskLimits)', pendingTask: 'Task 2' },
-    { file: 'src/api/routes/risk.ts', key: 'DAILY_LOSS_PCT', reason: 'dashboard display of a risk limit; Task 2 makes the route ask the risk manager (getRiskLimits)', pendingTask: 'Task 2' },
-    { file: 'src/api/routes/chains.ts', key: 'MAX_OPEN_POSITIONS', reason: 'dashboard display of a risk limit; Task 2 makes the route ask the risk manager (getRiskLimits)', pendingTask: 'Task 2' },
-    { file: 'src/api/routes/chains.ts', key: 'MAX_TOTAL_EXPOSURE', reason: 'dashboard display of a risk limit; Task 2 makes the route ask the risk manager (getRiskLimits)', pendingTask: 'Task 2' },
-    { file: 'src/api/routes/chains.ts', key: 'DAILY_LOSS_PCT', reason: 'dashboard display of a risk limit; Task 2 makes the route ask the risk manager (getRiskLimits)', pendingTask: 'Task 2' },
     // Task 3 (AUD-ANTIRUG-017): the anti-rug numbers and the watchdog budget.
     { file: 'src/anti-rug/exitTrigger.ts', key: 'WATCHDOG_BUDGET_MS', reason: 'anti-rug exit watchdog budget; Task 3 reads it through the parser', pendingTask: 'Task 3' },
     { file: 'src/bot.ts', key: 'WATCHDOG_BUDGET_MS', reason: 'exit-worker watchdog budget (the same key as the anti-rug watchdog); Task 3 reads both through the parser', pendingTask: 'Task 3' },

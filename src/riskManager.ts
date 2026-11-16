@@ -159,6 +159,25 @@ export function canSnipe(chainName: string, amountNative: string, maxCapitalNati
     return { allowed: true };
 }
 
+/** The global risk limits canSnipe enforces, as parsed once when this module loaded. */
+export interface RiskLimits {
+    maxOpenPositions: number;
+    maxTotalExposure: number;
+    dailyLossPct: number;
+    snipeCooldownMs: number;
+    /** null: no extra cap beyond the per-chain snipe amount. */
+    maxPositionSize: number | null;
+}
+
+/**
+ * Phase 24 plan 24-09 Task 2 (AUD-API-003, OD-25, D-20): the limits the risk gate enforces, for the
+ * dashboard. The routes ask this function instead of re-reading process.env on every request, so
+ * what the operator sees is exactly what canSnipe compares against.
+ */
+export function getRiskLimits(): RiskLimits {
+    return { ...riskConfig };
+}
+
 /**
  * Record a successful snipe for cooldown tracking.
  * Call AFTER successful TX submission (Pitfall 5: never before TX confirmation).

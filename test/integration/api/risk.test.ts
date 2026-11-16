@@ -9,6 +9,8 @@ import { riskRoutes } from '../../../src/api/routes/risk';
 // Mock riskManager
 vi.mock('../../../src/riskManager', () => ({
     getPortfolioExposure: vi.fn(),
+    // Plan 24-09 Task 2 (AUD-API-003, OD-25, D-20): the route asks the risk manager for the limits.
+    getRiskLimits: vi.fn(() => ({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null })),
 }));
 
 // Mock db module
@@ -20,7 +22,7 @@ vi.mock('../../../src/utils/db', () => ({
     getDailyRealizedLoss: { get: vi.fn() },
 }));
 
-import { getPortfolioExposure } from '../../../src/riskManager';
+import { getPortfolioExposure, getRiskLimits } from '../../../src/riskManager';
 import { getPnL, getPnLChartData, getOpenPositionCount, getTotalExposure, getDailyRealizedLoss } from '../../../src/utils/db';
 
 // Helper to create test app with risk routes
@@ -207,10 +209,14 @@ describe('GET /api/risk/limits', () => {
         expect(res.body.dailyLoss.used).toBe(-0.5);
     });
 
-    it('reads risk config from environment variables', async () => {
+    // Plan 24-09 Task 2 (AUD-API-003): the old case "reads risk config from environment variables"
+    // pinned the bug; its counterpart: the route reports the risk manager's enforced limits, whatever
+    // the environment holds at request time.
+    it('reports the limits the risk manager enforces (getRiskLimits), not the environment at request time', async () => {
         process.env.MAX_OPEN_POSITIONS = '20';
         process.env.MAX_TOTAL_EXPOSURE = '50.0';
         process.env.DAILY_LOSS_PCT = '5';
+        (getRiskLimits as ReturnType<typeof vi.fn>).mockReturnValueOnce({ maxOpenPositions: 3, maxTotalExposure: 7.5, dailyLossPct: 2, snipeCooldownMs: 30000, maxPositionSize: null });
 
         (getOpenPositionCount.get as ReturnType<typeof vi.fn>).mockReturnValue({ count: 0 });
         (getTotalExposure.get as ReturnType<typeof vi.fn>).mockReturnValue({ total: 0 });
@@ -219,8 +225,8 @@ describe('GET /api/risk/limits', () => {
         const app = createTestApp();
         const res = await request(app, '/limits');
 
-        expect(res.body.positionLimit.max).toBe(20);
-        expect(res.body.exposureLimit.max).toBe(50.0);
-        expect(res.body.dailyLoss.limitPct).toBe(5);
+        expect(res.body.positionLimit.max).toBe(3);
+        expect(res.body.exposureLimit.max).toBe(7.5);
+        expect(res.body.dailyLoss.limitPct).toBe(2);
     });
 });

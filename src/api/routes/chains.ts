@@ -7,6 +7,7 @@
 import { Router, Request, Response } from 'express';
 import type { ChainContext } from '../../chainRegistry';
 import { exitConfig } from '../../exitEngine';
+import { getRiskLimits } from '../../riskManager';
 import { broadcast } from '../ws/broadcaster';
 import { logger } from '../../utils/logger';
 
@@ -50,6 +51,7 @@ export function chainRoutes(
         exitStrategy: Record<string, unknown>; connection: Record<string, unknown>;
         dexes: string[];
     }>> {
+        const limits = getRiskLimits();
         return Promise.all(
             contexts.map(async (ctx) => {
                 const name = ctx.chain.name;
@@ -86,10 +88,12 @@ export function chainRoutes(
                         maxCapital: ctx.chain.maxCapital,
                         minLiquidity: ctx.chain.minLiquidityThreshold,
                     },
+                    // Phase 24 plan 24-09 Task 2 (AUD-API-003, OD-25, D-20): the limits the risk gate
+                    // enforces, asked from the risk manager; text, as the dashboard type reads them.
                     riskLimits: {
-                        maxOpenPositions: process.env.MAX_OPEN_POSITIONS || '10',
-                        maxTotalExposure: process.env.MAX_TOTAL_EXPOSURE || '10.0',
-                        dailyLossPct: process.env.DAILY_LOSS_PCT || '10',
+                        maxOpenPositions: String(limits.maxOpenPositions),
+                        maxTotalExposure: String(limits.maxTotalExposure),
+                        dailyLossPct: String(limits.dailyLossPct),
                     },
                     exitStrategy: {
                         trailingStopPct: exitConfig.trailingStopPct,

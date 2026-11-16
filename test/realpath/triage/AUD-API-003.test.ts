@@ -19,11 +19,12 @@
 // real insertTrade statement (canSnipe counts pending buys). Then the three keys are changed in the
 // process environment to other valid values (4, 7, 20) and both routes are called.
 // Correct: both routes report the values canSnipe enforces (3, 5, 10). Observed: they report 4, 7, 20.
+// Fixed by plan 24-09 Task 2 (OD-25, D-20): both routes ask the risk manager (getRiskLimits).
 // The per-chain <PREFIX>_MAX_CAPITAL is not part of the claim: the chains route reports
 // ctx.chain.maxCapital, parsed once at boot, and canSnipe does not enforce it until AUD-DB-014.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, type Scenario } from '../harness/world';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
@@ -105,13 +106,11 @@ describe('AUD-API-003: the dashboard re-reads the risk limits instead of asking 
                 chains: { maxOpenPositions: Number(cb?.riskLimits.maxOpenPositions), maxTotalExposure: Number(cb?.riskLimits.maxTotalExposure), dailyLossPct: Number(cb?.riskLimits.dailyLossPct) },
             };
 
-            knownBug(ctx, 'AUD-API-003', {
+            // closes-finding: AUD-API-003
+            fixedBug(ctx, 'AUD-API-003', {
                 claim: 'dashboard-reparses-limits',
                 correct: { limits: enforced, chains: enforced },
-                observed: { limits: { maxOpenPositions: 4, maxTotalExposure: 7, dailyLossPct: 20 }, chains: { maxOpenPositions: 4, maxTotalExposure: 7, dailyLossPct: 20 } },
                 actual: shown,
-                expectedPlain: 'The dashboard shows the limits the risk manager enforces (3 open positions, 5 exposure, 10 percent daily loss), whatever the process environment holds later.',
-                actualPlain: 'After the three keys changed in the running process to 4, 7 and 20, GET /api/risk/limits and GET /api/chains showed 4, 7 and 20 while canSnipe still enforced 3, 5 and 10.',
             });
         } finally {
             for (const [k, v] of Object.entries(saved)) {

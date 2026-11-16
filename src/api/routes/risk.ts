@@ -7,7 +7,7 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import type { ChainContext } from '../../chainRegistry';
-import { getPortfolioExposure } from '../../riskManager';
+import { getPortfolioExposure, getRiskLimits } from '../../riskManager';
 import { getPnL, getPnLChartData, getOpenPositionCount, getTotalExposure, getDailyRealizedLoss } from '../../utils/db';
 
 // Inline async handler to avoid dependency on errorHandler middleware timing (parallel plan execution)
@@ -76,10 +76,9 @@ export function riskRoutes(contexts: ChainContext[]): Router {
 
     // GET /limits -- Position limit, exposure limit, and daily loss utilization
     router.get('/limits', asyncHandler(async (_req: Request, res: Response) => {
-        // Read risk config from env (same sources as riskManager.ts)
-        const maxOpenPositions = parseInt(process.env.MAX_OPEN_POSITIONS || '10', 10);
-        const maxTotalExposure = parseFloat(process.env.MAX_TOTAL_EXPOSURE || '10.0');
-        const dailyLossPct = parseFloat(process.env.DAILY_LOSS_PCT || '10');
+        // Phase 24 plan 24-09 Task 2 (AUD-API-003, OD-25, D-20): the limits the risk gate enforces,
+        // asked from the risk manager (parsed once at load), never re-read from the environment.
+        const { maxOpenPositions, maxTotalExposure, dailyLossPct } = getRiskLimits();
 
         // Current open positions
         const posResult = getOpenPositionCount.get() as { count: number };
