@@ -1906,7 +1906,7 @@
   },
   {
     "path": "test/integration/dbGuards.test.ts",
-    "audited_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+    "audited_sha": "1120ee35364f715409f748e576902e55164c89de",
     "findings": "none",
     "quality_label": {
       "claims": "Real file databases: the version guard, refuse-to-create, write-boundary races, repo-root anchoring and the no-trace probe, through the production path.",
@@ -1947,12 +1947,18 @@
         "to_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
         "findings": "none",
         "note": "Plan 24-09 Task 6 (AUD-DB-003, D-23): diff reviewed (git diff c0fb39e 4355e1b). CURRENT_SCHEMA_VERSION is 9, so the newer-schema case seeds v10 (title 'a v9 database' -> 'a v10 database (CURRENT+1)') and its refusal line reads 'schema version 10 ... up to 9'; same assertion, same refusal, version numbers moved by one. No finding."
+      },
+      {
+        "from_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+        "to_sha": "1120ee35364f715409f748e576902e55164c89de",
+        "findings": "none",
+        "note": "Plan 24-09 Task 8 (D-21): diff reviewed (git diff 4355e1b 1120ee3). The newer-schema case's title and refusal pattern are derived from CURRENT_SCHEMA_VERSION ('a CURRENT+1 database refuses ...', 'schema version CURRENT+1 ... up to CURRENT') instead of written per version; same seeded database, same refusal, same unchanged-bytes check. No finding."
       }
     ]
   },
   {
     "path": "test/integration/dbInit.test.ts",
-    "audited_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+    "audited_sha": "1120ee35364f715409f748e576902e55164c89de",
     "findings": "none",
     "quality_label": {
       "claims": "db:init creates the database atomically and refuses every unsafe target, with the exact-path confirmation.",
@@ -1981,6 +1987,12 @@
         "to_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
         "findings": "none",
         "note": "Plan 24-09 Task 6 (AUD-DB-003, D-23): diff reviewed (git diff c0fb39e 4355e1b). buildV7 migrates to the current version, now 9, so the expected text reads 'already holds a database at schema version 9' (was 8); one comment line. No finding."
+      },
+      {
+        "from_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+        "to_sha": "1120ee35364f715409f748e576902e55164c89de",
+        "findings": "none",
+        "note": "Plan 24-09 Task 8 (D-21): diff reviewed (git diff 4355e1b 1120ee3). The expected 'already holds a database at schema version N' text uses CURRENT_SCHEMA_VERSION (10) instead of a literal. No finding."
       }
     ]
   },

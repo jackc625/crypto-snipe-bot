@@ -141,7 +141,7 @@
   },
   {
     "path": "src/utils/dbSchema.ts",
-    "audited_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+    "audited_sha": "1120ee35364f715409f748e576902e55164c89de",
     "findings": "none",
     "re_audit": [
       {
@@ -161,6 +161,12 @@
         "to_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
         "findings": "none",
         "note": "Plan 24-09 Task 6 (AUD-DB-003, OD-64, D-23): diff reviewed (git diff c0fb39e 4355e1b). CURRENT_SCHEMA_VERSION 9; the version 9 step, in one transaction, adds trades.close_kind TEXT CHECK(close_kind IS NULL OR close_kind IN ('zero-balance')) when absent and sets status 'pending' on buy rows that are 'failed' and have an exit_state row (the stored landed evidence); a failed buy with no exit_state row stays failed. Proven by migrations.golden.test.ts (schema-v9.json) and R9 (r9/schema-v9.json). No finding."
+      },
+      {
+        "from_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+        "to_sha": "1120ee35364f715409f748e576902e55164c89de",
+        "findings": "none",
+        "note": "Plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): diff reviewed (git diff 4355e1b 1120ee3). CURRENT_SCHEMA_VERSION 10; the version 10 step, in one transaction, converts every 'buy' row's amount_in (and a 'fail' row's when present) with parseEther, keyed on version, action and column; sell-side rows untouched; an unreadable or negative amount throws naming the row so nothing is converted. Proven by migrations.golden.test.ts (schema-v10.json, the version 10 cases) and R9 (r9/schema-v10.json). No finding."
       }
     ]
   },
