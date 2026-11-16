@@ -1,0 +1,149 @@
+{
+  "id": "AUD-ANTIRUG-002",
+  "kind": "finding",
+  "head": "001958b5c174d5fc9ab2de17504a700db13efaf6",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "001958b5c174d5fc9ab2de17504a700db13efaf6"
+  ],
+  "codeCommits": [],
+  "provedAt": "001958b5c174d5fc9ab2de17504a700db13efaf6",
+  "revertedPaths": [
+    "src/anti-rug/detector.ts",
+    "src/bot.ts",
+    "src/utils/provider.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-ANTIRUG-002.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-ANTIRUG-002.test.ts": "c74a2f3fcc9015a8c4d9cd1f7a1e12d4f4a49012333dc5cac2a5c56c897a8d1a"
+  },
+  "tests": [
+    "boot-refused-connect-exits: the boot WebSocket connect (getWsProvider) meets a refused port and the process exits",
+    "detector-refused-reconnect-exits: the anti-rug reconnect after a socket drop meets a refused port and the process exits",
+    "dex-v2-refused-reconnect-exits: the V2 DEX listener reconnect after a socket drop meets a refused port and the process exits",
+    "dex-v3-refused-reconnect-exits: the V3 DEX listener reconnect after a socket drop meets a refused port and the process exits"
+  ],
+  "claims": [
+    "boot-refused-connect-exits",
+    "detector-refused-reconnect-exits",
+    "dex-v2-refused-reconnect-exits",
+    "dex-v3-refused-reconnect-exits"
+  ],
+  "assertions": [
+    {
+      "claim": "boot-refused-connect-exits",
+      "file": "test/realpath/triage/AUD-ANTIRUG-002.test.ts",
+      "testTitle": "boot-refused-connect-exits: the boot WebSocket connect (getWsProvider) meets a refused port and the process exits",
+      "correctSha256": "d7e99a28fad6620624b55e723178f25e8d4492ab49bf17c20d583a66172b2c1a",
+      "actualSha256": "df47e5e31ce84f984cbcc79c1df39b1486396fdedfa47de147b7322e8b51408b"
+    },
+    {
+      "claim": "detector-refused-reconnect-exits",
+      "file": "test/realpath/triage/AUD-ANTIRUG-002.test.ts",
+      "testTitle": "detector-refused-reconnect-exits: the anti-rug reconnect after a socket drop meets a refused port and the process exits",
+      "correctSha256": "d7e99a28fad6620624b55e723178f25e8d4492ab49bf17c20d583a66172b2c1a",
+      "actualSha256": "df47e5e31ce84f984cbcc79c1df39b1486396fdedfa47de147b7322e8b51408b"
+    },
+    {
+      "claim": "dex-v2-refused-reconnect-exits",
+      "file": "test/realpath/triage/AUD-ANTIRUG-002.test.ts",
+      "testTitle": "dex-v2-refused-reconnect-exits: the V2 DEX listener reconnect after a socket drop meets a refused port and the process exits",
+      "correctSha256": "d7e99a28fad6620624b55e723178f25e8d4492ab49bf17c20d583a66172b2c1a",
+      "actualSha256": "df47e5e31ce84f984cbcc79c1df39b1486396fdedfa47de147b7322e8b51408b"
+    },
+    {
+      "claim": "dex-v3-refused-reconnect-exits",
+      "file": "test/realpath/triage/AUD-ANTIRUG-002.test.ts",
+      "testTitle": "dex-v3-refused-reconnect-exits: the V3 DEX listener reconnect after a socket drop meets a refused port and the process exits",
+      "correctSha256": "d7e99a28fad6620624b55e723178f25e8d4492ab49bf17c20d583a66172b2c1a",
+      "actualSha256": "df47e5e31ce84f984cbcc79c1df39b1486396fdedfa47de147b7322e8b51408b"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T065939-20900-bc3318"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "detector-refused-reconnect-exits",
+        "dex-v3-refused-reconnect-exits",
+        "dex-v2-refused-reconnect-exits",
+        "boot-refused-connect-exits"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T065953-22604-40da65"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "detector-refused-reconnect-exits",
+        "dex-v3-refused-reconnect-exits",
+        "dex-v2-refused-reconnect-exits",
+        "boot-refused-connect-exits"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T070006-21680-28b6d8"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T070107-19580-caac79"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T06:59:28.900Z",
+  "finishedAt": "2026-11-16T07:02:06.084Z"
+}
