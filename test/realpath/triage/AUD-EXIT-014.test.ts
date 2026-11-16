@@ -286,6 +286,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
 
     // Own time limit: a held position, a second launch, a stop-loss, the rug and the yield, about
     // 3 minutes of fake time (the old code runs the buy's next attempt before the window ends).
+    // Measured on Node 22.16.0: 1.0 s in the plan's changed-files run, 1.6 s in the full railed run.
     it('queued-routine-exit-promoted-ahead-of-buy: a routine exit queued in the routine lane behind a buy escalation is promoted, the buy yields at its current attempt and the anti-rug sell is signed before any further buy attempt', { timeout: 60_000 }, async (ctx) => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v2'>;
         const { node } = sc;
@@ -367,7 +368,8 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
     });
 
     // Own time limit: a held position, a partial tier, the rug and two sells, about 2 minutes of
-    // fake time.
+    // fake time. Measured on Node 22.16.0: 1.0 s in the plan's changed-files run, 1.6 s in the full
+    // railed run.
     it('partial-inflight-remainder-sold-by-antirug: a partial sell already signed when anti-rug fires lands, and the dispatch sells the remainder with a full anti-rug sell', { timeout: 60_000 }, async (ctx) => {
         const r = await partialInFlightThenRug();
         const { sc } = r;
@@ -397,7 +399,8 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
         expect(opEntries('exit.partial.executed', r.fromLog)).toHaveLength(1);
     });
 
-    // Own time limit: about 2 minutes of fake time.
+    // Own time limit: about 2 minutes of fake time. Measured on Node 22.16.0: 0.6 s in the plan's
+    // changed-files run, 1.0 s in the full railed run.
     it('partial-before-sign-yields-to-antirug: a partial sell queued for the wallet lock with nothing signed when anti-rug fires yields, and the dispatch sells the position', { timeout: 60_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', PARTIAL_SELL_TARGETS: '2x:25' } });
         const { node } = sc;

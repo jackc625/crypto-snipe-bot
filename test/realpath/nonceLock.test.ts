@@ -278,7 +278,8 @@ describe('nonce lock: the grant boundary (review L130@0b6e6a0)', () => {
 
 describe('nonce lock: an abandoned caller never runs later (D-06, AC-22)', () => {
     // Own time limit: about 3 minutes of fake time are stepped (a held position, a rug, the 60 s
-    // watchdog, the observation window).
+    // watchdog, the observation window). Measured on Node 22.16.0 (plan 24-05): 0.6 s in the plan's
+    // changed-files run, 1.0 s in the full railed run.
     it("AC-22 abandoned caller: an anti-rug exit whose watchdog fires while it waits for the wallet lock is removed from the queue at once and sends nothing after the holder releases", { timeout: 30_000 }, async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
         const { node } = sc;
@@ -391,7 +392,8 @@ async function buyHoldsLockWhenRugged(opts: { allowanceShort: boolean }): Promis
 
 describe('nonce lock: the priority lane (D-02, AC-24)', () => {
     // Own time limit: about 4 minutes of fake time are stepped (a held position, a second launch, a
-    // rug, the buy's yield, the sell landing).
+    // rug, the buy's yield, the sell landing). Measured on Node 22.16.0 (plan 24-05): 1.3 to 1.5 s in
+    // the plan's changed-files run, 2.6 to 2.9 s in the full railed run.
     it('AC-24: with a buy escalation holding the wallet lock, an anti-rug sell (no approval needed) is signed before any further buy attempt', { timeout: 30_000 }, async () => {
         const r = await buyHoldsLockWhenRugged({ allowanceShort: false });
         await missBundlesUntil(r.sc, { until: () => r.aSends().length > 0, what: "A's anti-rug sell being signed", maxVirtualMs: WATCHDOG_MS });
@@ -680,7 +682,9 @@ async function driveThenClose(sc: Scenario, mode: 'land' | 'miss', until: () => 
 
 describe('nonce lock: a routine private sell steps aside for a priority op between attempts (AUD-EXIT-014, D-03)', () => {
     // Own time limit: a held position, a stop-loss, one missed attempt, the priority op and the
-    // resumed sell, about 1.5 minutes of fake time.
+    // resumed sell, about 1.5 minutes of fake time (the missed-again case about 4 minutes). Measured
+    // on Node 22.16.0: 0.8 s and 7.1 s in the plan's changed-files run, 1.5 s and 10.5 s in the full
+    // railed run.
     it('step-aside then the resumed attempt lands: one sell at the re-read nonce, the first attempt never lands, no false alarm', { timeout: 30_000 }, async () => {
         const r = await routineSellStepsAside();
         const { sc } = r;
