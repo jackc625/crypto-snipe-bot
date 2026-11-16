@@ -276,6 +276,9 @@ export class FlashbotsMevStrategy implements MevStrategy {
       // AUD-TX-012: the last block this attempt's bundle targets (the same signed bytes go to
       // targetBlock .. targetBlock + MEV_BUY_TARGET_BLOCKS - 1); it cannot land after it.
       const lastTargetBlock = targetBlock + parsePositiveIntClamped(process.env.MEV_BUY_TARGET_BLOCKS, 3, 1, 8) - 1;
+      // AUD-TX-003 (OD-17, D-02): this attempt can no longer land once the head is past its last
+      // target block; a buy that an anti-rug exit waits behind waits for that, then yields.
+      const waitUntilCannotLand = () => waitPastTargetBlock(provider, lastTargetBlock, cfg.confirmWindowMs, cfg.pollMs);
 
       // D-SIMULATE-BEFORE-SUBMIT: simulate the bundle before submitting so a
       // reverting tx is never escalated-and-resubmitted. flashbotsProvider.simulate
@@ -341,7 +344,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
           broadcast.signedTxHash = signedTxHash;
           broadcast.submittedNonce = a.nonce;
         }
-        return { signedTxHash, submittedNonce: a.nonce, nativeConfirmed: false, lastTargetBlock };
+        return { signedTxHash, submittedNonce: a.nonce, nativeConfirmed: false, lastTargetBlock, waitUntilCannotLand };
       }
 
       if ('error' in bundle) {
@@ -485,6 +488,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
         submittedNonce,
         nativeConfirmed: inBlock,
         lastTargetBlock,
+        waitUntilCannotLand,
       };
     };
 

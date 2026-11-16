@@ -38,6 +38,7 @@ import { isError, parseUnits } from 'ethers';
 import { applyGasMultiplier } from './types';
 import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo } from './types';
 import { logger } from '../logger';
+import { NonceLockError, currentNonceLockScope } from '../nonceAuthority';
 
 /** Multiplier padding the reserved sell base-fee so a modest base-fee rise
  *  between the buy and the eventual sell does not strand the exit (1.5×).
@@ -99,6 +100,14 @@ export interface SubmitResult {
   revertedHash?: string;
   /** AUD-TX-012: a Flashbots bundle's last target block (it cannot land after it); unset elsewhere. */
   lastTargetBlock?: number;
+  /**
+   * AUD-TX-003 (OD-17, D-02): wait, bounded, until this attempt can no longer land; 'passed' once it
+   * cannot (a Flashbots bundle: the head is past its last target block), 'bound' if the bound came
+   * first. Only a strategy whose attempts stop being able to land supplies it (Flashbots); a public
+   * transaction can land until it is mined, replaced or its nonce is taken (Pitfall 12), so the
+   * public strategies supply none and a buy on them never yields mid-escalation.
+   */
+  waitUntilCannotLand?: () => Promise<'passed' | 'bound'>;
 }
 
 /** The longest the re-check follows a relanded inclusion before it stops (rounds of depth blocks). */
@@ -488,7 +497,8 @@ export async function reconcileInclusion(
   wallet: Wallet,
   provider: JsonRpcProvider,
   windowMs: number,
-  pollMs: number
+  pollMs: number,
+  opts: { stopWhen?: () => boolean } = {}
 ): Promise<ReconcileOutcome> {
   const deadline = Date.now() + windowMs;
 
@@ -547,6 +557,9 @@ export async function reconcileInclusion(
     }
 
     if (Date.now() >= deadline) break;
+    // AUD-TX-003 (D-02): the caller may end the window early (a buy whose attempt an anti-rug exit
+    // now waits behind); never while the nonce has advanced (the receipt may still be propagating).
+    if (!sawAdvancedNonce && opts.stopWhen?.()) break;
     await sleep(pollMs);
   } while (Date.now() < deadline);
 
@@ -639,6 +652,39 @@ export async function submitWithReconciliation(
     startInclusionRecheck({ hash, submittedNonce, receipt, lastTargetBlock, wallet, provider, finality: broadcast.finality, onFinality: broadcast.onFinality, logSink });
   };
 
+  // AUD-TX-003 (OD-17, D-02): a buy escalation yields the wallet to an anti-rug exit queued in the
+  // lock's priority lane (yieldRequested), but only once its current attempt can no longer land:
+  // it waits with the strategy's own bound (Flashbots: head past the attempt's last target block),
+  // re-decides the attempt from chain truth (receipt and nonce), and then gives up with
+  // NONCE_LOCK_PREEMPTED, releasing the lock with no further attempt signed. An attempt that landed
+  // is reported as landed, never dropped. The lock scope reads the live queue on every call.
+  const buyScope = broadcast?.leg === 'buy' ? currentNonceLockScope(wallet.address) : null;
+  let prevWaitUntilCannotLand: (() => Promise<'passed' | 'bound'>) | null = null;
+  /** null: no yield (none requested, or the attempt could still land); else the attempt's outcome, or a throw. */
+  const preemptIfCannotLand = async (
+    hash: string,
+    submittedNonce: number,
+    waitUntilCannotLand: (() => Promise<'passed' | 'bound'>) | null | undefined,
+    attempt: number
+  ): Promise<ReconcileOutcome | null> => {
+    if (buyScope === null || !waitUntilCannotLand || !buyScope.yieldRequested()) return null;
+    const end = await waitUntilCannotLand();
+    if (end !== 'passed') {
+      logSink.warn(
+        { op: 'mev.escalation.yield-deferred', attempt, signedTxHash: hash, submittedNonce },
+        'An anti-rug exit waits for the wallet, but this buy attempt could still land (its last target block did not pass within the bound) — not yielding yet'
+      );
+      return null;
+    }
+    const last = await reconcileInclusion(hash, submittedNonce, wallet, provider, 0, cfg.pollMs);
+    if (last.outcome !== 'not-landed') return last;
+    const msg =
+      `MEV buy escalation preempted after attempt ${attempt}: an anti-rug exit waits for the wallet, and this attempt ` +
+      `can no longer land (head past its last target block, no receipt, nonce not advanced); no further attempt is signed.`;
+    logSink.warn({ op: 'mev.escalation.preempted', attempt, signedTxHash: hash, submittedNonce }, msg);
+    throw new NonceLockError('NONCE_LOCK_PREEMPTED', msg, { wallet: wallet.address.toLowerCase(), heldBy: 'buy escalation', requestedBy: 'priority lane (anti-rug exit)' });
+  };
+
   for (let attempt = 0; attempt <= cfg.maxRetries; attempt++) {
     // (1) Re-fetch 'latest' as THIS attempt's nonce (D-NONCE-SAFE-RETRY).
     const nonce = await provider.getTransactionCount(wallet.address, 'latest');
@@ -662,6 +708,17 @@ export async function submitWithReconciliation(
       const landed = await resolveOutcome(outcome, prevSignedTxHash, logSink, alert, { attempt, ceilingHit: false });
       watchInclusion(landed, prevSubmittedNonce, outcome.receipt, prevLastTargetBlock);
       return landed;
+    }
+
+    // AUD-TX-003 (D-02): before signing a further buy attempt, yield to a queued anti-rug exit once
+    // the previous attempt can no longer land (a late landing found here is reported as landed).
+    if (prevSubmittedNonce !== null && prevSignedTxHash !== null) {
+      const decided = await preemptIfCannotLand(prevSignedTxHash, prevSubmittedNonce, prevWaitUntilCannotLand, attempt - 1);
+      if (decided !== null) {
+        const landed = await resolveOutcome(decided, prevSignedTxHash, logSink, alert, { attempt: attempt - 1, ceilingHit: false });
+        watchInclusion(landed, prevSubmittedNonce, decided.receipt, prevLastTargetBlock);
+        return landed;
+      }
     }
 
     // (2) Escalate the priority fee for this attempt, then clamp by affordability.
@@ -726,6 +783,7 @@ export async function submitWithReconciliation(
     prevSubmittedNonce = result.submittedNonce;
     prevSignedTxHash = result.signedTxHash;
     prevLastTargetBlock = result.lastTargetBlock ?? null;
+    prevWaitUntilCannotLand = result.waitUntilCannotLand ?? null;
     // CR-02 (21.2-12): record the ACTUALLY-BROADCAST handle of this attempt into
     // the caller's side-channel so the no-double-sell guard reconciles the REAL
     // broadcast tx — even if a later attempt throws (ceiling-hit / not-landed),
@@ -777,15 +835,31 @@ export async function submitWithReconciliation(
       );
     }
 
-    // (4) Native confirm did NOT report success → reconcile against chain state.
-    const outcome = await reconcileInclusion(
+    // (4) Native confirm did NOT report success → reconcile against chain state. AUD-TX-003 (D-02):
+    // for a buy that can yield, the confirm window ends early once an anti-rug exit waits; the
+    // attempt is then decided only once it can no longer land (preemptIfCannotLand), and if the
+    // exit left the queue meanwhile the full window runs after all.
+    const yieldStop = { hit: false };
+    let outcome = await reconcileInclusion(
       result.signedTxHash,
       result.submittedNonce,
       wallet,
       provider,
       cfg.confirmWindowMs,
-      cfg.pollMs
+      cfg.pollMs,
+      buyScope !== null && result.waitUntilCannotLand
+        ? {
+            stopWhen: () => {
+              yieldStop.hit = buyScope.yieldRequested();
+              return yieldStop.hit;
+            },
+          }
+        : {}
     );
+    if (yieldStop.hit && outcome.outcome === 'not-landed') {
+      const decided = await preemptIfCannotLand(result.signedTxHash, result.submittedNonce, result.waitUntilCannotLand, attempt);
+      outcome = decided ?? (await reconcileInclusion(result.signedTxHash, result.submittedNonce, wallet, provider, cfg.confirmWindowMs, cfg.pollMs));
+    }
 
     if (outcome.outcome === 'included') {
       logSink.info(

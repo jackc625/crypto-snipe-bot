@@ -51,17 +51,25 @@
 // selling the remains.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
+//
+// Phase 24 plan 24-05 (OD-17, rulings D-06 and D-02; two consecutive fix commits): converted to
+// fixedBug. Commit A bounded every lock wait and removed a waiter whose caller gave up (claim
+// timed-out-waiter-never-runs, the finding's "left queued" part). Commit B gave the lock a priority
+// lane: every acquisition of an anti-rug exit (its approval and its sell) waits there, served before
+// any routine waiter, and a buy escalation holding the lock yields to it once its in-flight attempt
+// can no longer land (src/utils/mevStrategies/reconciliation.ts, NONCE_LOCK_PREEMPTED). The claim
+// antirug-exit-queued-behind-buy now reads the anti-rug sell starting inside its budget with no
+// further buy attempt signed before it (AC-24).
 
 import { describe, expect, it } from 'vitest';
-import { Interface, Transaction, Wallet, getAddress } from 'ethers';
+import { Transaction, Wallet, getAddress } from 'ethers';
 import type { OpEntry, SubmitEntry } from '../harness/capture';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { knownBug } from '../harness/knownBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { ERC20, exitQuotes, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
-import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
+import { ERC20, buyRow, exitQuotes, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
+import { decodeSellRaw, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
 import { graphWithNonceLock, missBundlesUntil } from './fixtures/AUD-TX-002-lock';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
@@ -69,7 +77,6 @@ import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 const BUDGET_MS = 60_000;
 const ROUTINE_WAIT_MS = 450_000;
 const APPROVE = ERC20.getFunction('approve')!.selector;
-const B_SWAP = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
 
 function opsAt(sc: Scenario, op: string, from = 0): OpEntry[] {
     return sc.timeline.entries.slice(from).filter((e): e is OpEntry => e.kind === 'op' && e.op === op);
@@ -138,30 +145,50 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
         ];
         await missBundlesUntil(sc, { until: () => aStarts().length > 0 || opLogged('antirug.exit.bounded-abort', fromLog), what: "A's emergency sell starting or its budget running out", maxVirtualMs: BUDGET_MS + 10_000 });
         const startedInBudget = aStarts().some((at) => at - dispatch.at <= BUDGET_MS);
+        const firstAStart = aStarts().length > 0 ? Math.min(...aStarts()) : null;
+        // B's buy attempts signed after the dispatch and before A's emergency sell started (AC-24: none).
+        const bAttemptsBeforeEmergencySell = submitsAt(sc, fromEntry).filter((e) => bBuys().includes(e.hash) && (firstAStart === null || e.at < firstAStart)).length;
 
-        knownBug(ctx, 'AUD-TX-003', {
+        // Phase 24 plan 24-05 (AUD-TX-003 commit B, OD-17, D-02): converted to fixedBug; correct is
+        // stricter (the anti-rug exit starts within its budget AND no further buy attempt is signed
+        // before it, AC-24).
+        // closes-finding: AUD-TX-003
+        fixedBug(ctx, 'AUD-TX-003', {
             claim: 'antirug-exit-queued-behind-buy',
-            correct: { emergencySellStartedWithinBudget: true },
-            observed: { emergencySellStartedWithinBudget: false },
-            actual: { emergencySellStartedWithinBudget: startedInBudget },
-            expectedPlain: 'An anti-rug emergency sell of one position starts within its time budget even while a snipe of another token is still trying to land on the same wallet.',
-            actualPlain: 'While a snipe of token B held the wallet lock through its private attempts (about 105 s: two attempts, then the relay refused the third once the buy deadline had passed), the anti-rug exit of position A could not send anything: it gave up after its 60 s budget and stayed queued behind the buy.',
+            correct: { emergencySellStartedWithinBudget: true, buyAttemptsSignedBeforeEmergencySell: 0 },
+            actual: { emergencySellStartedWithinBudget: startedInBudget, buyAttemptsSignedBeforeEmergencySell: bAttemptsBeforeEmergencySell },
         });
 
-        // The abort, from the timeline: exactly the budget after the dispatch, while B still escalates.
-        const abort = opsAt(sc, 'antirug.exit.bounded-abort', fromEntry);
-        expect(abort).toHaveLength(1);
-        expect(abort[0].fields.budgetMs).toBe(BUDGET_MS);
-        expect(abort[0].at - dispatch.at).toBe(BUDGET_MS);
-        expect(aStarts()).toEqual([]);
+        // Correct-behavior detail, after the marker. The anti-rug exit waited in the wallet lock's
+        // priority lane; B's buy escalation, holding the lock, read yieldRequested, waited until its
+        // one in-flight attempt could no longer land (the head past its last target block, no
+        // receipt, nonce not advanced) and gave up: one mev.escalation.preempted, one
+        // buy.preempted-by-antirug, no fail-clean, no second attempt. A's emergency sell then started
+        // inside its budget (no watchdog abort), first with the very nonce B's attempt had used, which
+        // B's bundle never consumed and no longer could. Pins replaced (old -> new): the 60 s abort ->
+        // no abort; no A send at the abort -> A's first send inside the budget; B still escalating with
+        // 2 or more attempts -> B gave up after 1; B failing clean after the relay refused its expired
+        // third attempt (about 105 s of lock hold) -> B preempted within one "can no longer land"
+        // window; A's abandoned exit sending only after B let go -> A selling the position now.
+        expect(opsAt(sc, 'antirug.exit.bounded-abort', fromEntry)).toEqual([]);
+        expect(firstAStart).not.toBeNull();
+        expect(firstAStart! - dispatch.at).toBeLessThan(BUDGET_MS);
+        const preempted = opsAt(sc, 'mev.escalation.preempted', fromEntry);
+        expect(preempted).toHaveLength(1);
+        expect(preempted[0].at).toBeLessThanOrEqual(firstAStart!);
+        expect(bBuys()).toHaveLength(1);
         expect(opLogged('buy.snipe.fail-clean')).toBe(false);
-        expect(bBuys().length).toBeGreaterThanOrEqual(2);
+        const bNonce = node.submitted.find((s) => s.hash === bBuys()[0])!.tx.nonce;
+        const firstASend = submitsAt(sc, fromEntry).filter(classify).sort((x, y) => x.at - y.at)[0];
+        expect(firstASend.nonce).toBe(bNonce);
+        // The one "can no longer land" window: B's first submission to its yield, at most 3 target
+        // blocks x 12 s + a poll and an RPC bound (24-FIX-PROTOCOL.md section 11, about 51 s).
+        expect(preempted[0].at - bFirstSubmit.at).toBeLessThanOrEqual(3 * 12_000 + 15_000 + 4_000);
         // No routine exit of A ran before the anti-rug dispatch or took A's sell lock from it. The
-        // first anti-rug exit took the lock and is the one that timed out; the pull's other pair
-        // logs each dispatched again at the same fake time (how many is AUD-ANTIRUG-003's claim,
-        // not asserted here), and each of those was refused by that held sell lock, for reason
-        // anti-rug, at once.
-        expect(opsAt(sc, 'exit.full.submitted')).toEqual([]);
+        // first anti-rug exit took the lock; the pull's other pair logs each dispatched again at the
+        // same fake time (how many is AUD-ANTIRUG-003's claim, not asserted here), and each of those
+        // was refused by that held sell lock, for reason anti-rug, at once.
+        expect(opsAt(sc, 'exit.full.submitted').filter((e) => e.at < dispatch.at)).toEqual([]);
         const dispatches = opsAt(sc, 'antirug.exit.dispatch', fromEntry);
         expect(dispatches.every((d) => d.at === dispatch.at && d.fields.tradeId === pos.tradeId)).toBe(true);
         const refusals = recordedLogs()
@@ -169,48 +196,13 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
             .filter((l) => l.msg === 'Another exit already handling token, skipping');
         expect(refusals).toHaveLength(dispatches.length - 1);
         expect(refusals.every((l) => l.obj?.reason === 'anti-rug' && l.obj?.token === sc.token)).toBe(true);
-        const lockFree = sc.graph.exitManager.tryAcquireSellLock('eth', sc.token);
-        if (lockFree) sc.graph.exitManager.releaseSellLock('eth', sc.token);
-        expect(lockFree).toBe(false);
 
-        // B's buy keeps the lock through its second attempt; the relay refuses the third, past the
-        // buy's own 60 s deadline, and B fails clean; only then does A's abandoned exit send its
-        // approval.
-        await missBundlesUntil(sc, { until: () => opLogged('buy.snipe.fail-clean'), what: "B's buy failing clean", maxVirtualMs: 400_000 });
-        const failClean = opsAt(sc, 'buy.snipe.fail-clean')[0];
-        expect(new Set(bBuys().map((h) => node.submitted.find((s) => s.hash === h)!.tx.nonce)).size).toBe(1);
-        expect(bBuys()).toHaveLength(2);
-        const refused = opsAt(sc, 'flashbots.simulate.revert', fromEntry);
-        expect(refused.map((e) => e.fields.attempt)).toEqual([2]);
-        expect(refused[0].at).toBe(failClean.at);
-        expect(String(failClean.fields.reason)).toBe('Flashbots simulate: tx would revert (execution reverted)');
-        // The cause: the swap's own deadline, decoded from B's signed bundle transaction with real
-        // ethers, had passed when the relay simulated the third attempt.
-        const bDeadlines = bBuys().map((h) => B_SWAP.decodeFunctionData('swapExactETHForTokens', node.submitted.find((s) => s.hash === h)!.tx.data)[3] as bigint);
-        expect(new Set(bDeadlines.map(String)).size).toBe(1);
-        expect(bDeadlines[0]).toBeLessThan(BigInt(Math.floor(refused[0].at / 1000)));
-        expect(bDeadlines[0]).toBeGreaterThanOrEqual(BigInt(Math.floor(opsAt(sc, 'mev.reconcile.not-landed', fromEntry)[0].at / 1000)));
-        // The lock hold: from B's first submission to its fail-clean, past the 60 s deadline.
-        expect(failClean.at - bFirstSubmit.at).toBeGreaterThan(90_000);
-        expect(failClean.at - bFirstSubmit.at).toBeLessThan(120_000);
-        // Phase 24 plan 24-05 (AUD-TX-003 commit A, OD-17, D-06): A's exit, abandoned by its 60 s
-        // budget, was removed from the lock queue at that same instant (its watchdog aborted its lock
-        // wait: nonce.lock.wait-aborted, stage queued) and never runs later, so nothing of A is sent
-        // after B lets go, within a bounded 30 s fake-time window. Before: it sent its approval after
-        // B's fail-clean and sold the remains of A long after the rug. A stays held and monitored
-        // (exit.failed.held; its exit_state row reads exit_failed_held, the record D-23 keeps; its
-        // trades.status is AUD-API-001's claim and is not asserted here); its re-armed poll keeps
-        // polling (exit.poll.cycle) and starts no routine exit within the window, because the pull
-        // removed both reserves in proportion (fixtures/AUD-EXIT-014-rug.ts), which leaves the price
-        // per token, and so the stop-loss, where it was.
-        const removed = opsAt(sc, 'nonce.lock.wait-aborted', fromEntry);
-        expect(removed.map((e) => [e.at - dispatch.at, e.fields.stage])).toEqual([[BUDGET_MS, 'queued']]);
-        await stepFor(30_000, 100);
-        expect(aStarts()).toEqual([]);
-        expect(opsAt(sc, 'exit.failed.held', fromEntry).length).toBeGreaterThanOrEqual(1);
-        expect((sc.graph.db.prepare('SELECT exit_status FROM exit_state WHERE trade_id = ?').get(pos.tradeId) as { exit_status?: string } | undefined)?.exit_status).toBe('exit_failed_held');
-        expect(opsAt(sc, 'exit.poll.cycle', fromEntry).filter((e) => e.at > failClean.at).length).toBeGreaterThan(0);
-        expect(sc.timeline.entries.slice(fromEntry).some((e) => e.kind === 'op' && e.op.startsWith('exit.trigger.'))).toBe(false);
+        // B's handler reports the yield (once) and does not retry; A's exit sells the position.
+        await stepUntilTrue(() => opLogged('buy.preempted-by-antirug', fromLog), { what: "B's handler reporting the yield", maxSteps: 2_000 });
+        expect(opsAt(sc, 'buy.preempted-by-antirug', fromEntry)).toHaveLength(1);
+        await driveChain(sc, { mode: 'land', until: () => buyRow(sc)!.status === 'sold', what: "A's emergency sell landing" });
+        expect(sellsSubmitted(sc).length).toBeGreaterThanOrEqual(1);
+        expect(bBuys()).toHaveLength(1);
     });
 
     it('timed-out-waiter-never-runs: a routine waiter behind a holder kept past NONCE_LOCK_WAIT_MS is dropped and never runs after the holder releases', async (ctx) => {

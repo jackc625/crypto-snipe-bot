@@ -13,7 +13,9 @@
 // two ever contend for a nonce.
 //
 // ── Structure (Phase 24 plan 24-05, RESEARCH Pattern 1) ──────────────────────
-// Each wallet has one `WalletLock`: the current holder and its queue of waiters.
+// Each wallet has one `WalletLock`: the current holder and two FIFO queues of waiters, the
+// priority lane (anti-rug exits) and the routine lane (everything else). A release hands the lock to
+// the head of the priority queue first, else the routine queue (D-02, AC-24).
 // Every state change of a lock (taking it, handing it to the next waiter, adding
 // or removing a waiter) happens in one synchronous step with no `await` in
 // between, so two callers can never both act on one lock state (the same
@@ -57,7 +59,7 @@ registerSingleton('nonceAuthority', __filename, EPOCH);
 
 const log = logger.child({ module: 'nonce-authority' });
 
-/** Which queue a waiter joins. Both lanes are served in arrival order. */
+/** Which queue a waiter joins. The priority queue is served first; each queue in arrival order. */
 export type NonceLockLane = 'priority' | 'routine';
 
 export type NonceLockErrorCode = 'NONCE_LOCK_REENTRANT' | 'NONCE_LOCK_WAIT_TIMEOUT' | 'NONCE_LOCK_ABORTED' | 'NONCE_LOCK_PREEMPTED';
@@ -154,8 +156,10 @@ interface Waiter {
 
 interface WalletLock {
     holder: Holder | null;
-    /** Waiters in arrival order. */
-    queue: Waiter[];
+    /** Priority-lane waiters (anti-rug exits) in arrival order; served before any routine waiter. */
+    priority: Waiter[];
+    /** Routine-lane waiters in arrival order. */
+    routine: Waiter[];
 }
 
 // One lock per wallet address (lowercased).
@@ -166,7 +170,7 @@ const held = new AsyncLocalStorage<ReadonlyMap<string, Holder>>();
 function lockFor(key: string): WalletLock {
     let lock = locks.get(key);
     if (!lock) {
-        lock = { holder: null, queue: [] };
+        lock = { holder: null, priority: [], routine: [] };
         locks.set(key, lock);
     }
     return lock;
@@ -197,10 +201,12 @@ function abortedError(key: string, heldBy: string | null, requestedBy: string, s
     return new NonceLockError('NONCE_LOCK_ABORTED', message, { wallet: key, heldBy, requestedBy });
 }
 
-/** Take the waiter out of the queue that holds it (one synchronous step). */
+/** Take the waiter out of whichever queue holds it (one synchronous step). */
 function unqueue(lock: WalletLock, w: Waiter): void {
-    const i = lock.queue.indexOf(w);
-    if (i >= 0) lock.queue.splice(i, 1);
+    for (const q of [lock.priority, lock.routine]) {
+        const i = q.indexOf(w);
+        if (i >= 0) q.splice(i, 1);
+    }
 }
 
 /**
@@ -212,7 +218,7 @@ function unqueue(lock: WalletLock, w: Waiter): void {
 function acquire(key: string, lane: NonceLockLane, op: string, signal: AbortSignal | undefined): Promise<Holder> {
     const lock = lockFor(key);
     if (signal?.aborted) return Promise.reject(abortedError(key, lock.holder?.op ?? null, op, 'before-queue', signal));
-    if (lock.holder === null && lock.queue.length === 0) {
+    if (lock.holder === null && lock.priority.length === 0 && lock.routine.length === 0) {
         const holder: Holder = { key, lane, op, active: true };
         lock.holder = holder;
         return Promise.resolve(holder);
@@ -253,7 +259,7 @@ function acquire(key: string, lane: NonceLockLane, op: string, signal: AbortSign
             signal.addEventListener('abort', onAbort, { once: true });
             w.detachAbort = () => signal.removeEventListener('abort', onAbort);
         }
-        lock.queue.push(w);
+        (lane === 'priority' ? lock.priority : lock.routine).push(w);
     });
 }
 
@@ -265,7 +271,7 @@ function acquire(key: string, lane: NonceLockLane, op: string, signal: AbortSign
 function release(key: string, holder: Holder): void {
     const lock = locks.get(key);
     if (!lock || lock.holder !== holder) return;
-    const next = lock.queue.shift();
+    const next = lock.priority.shift() ?? lock.routine.shift();
     if (!next) {
         lock.holder = null;
         locks.delete(key);
@@ -343,19 +349,28 @@ export async function withNonceLock<T>(walletAddress: string, op: () => Promise<
     }
 }
 
-const NO_YIELD_SCOPE: NonceLockScope = {
-    yieldRequested: () => false,
-    stepAside: async () => {},
-};
-
 /**
  * The calling op's view of its own hold on `walletAddress`'s lock, or null when
- * the caller holds no lock for that wallet.
+ * the caller holds no lock for that wallet (or no longer holds it).
+ *
+ * yieldRequested() reads true while a priority-lane waiter (an anti-rug exit) is queued behind
+ * this holder (D-02): a buy escalation reads it at each attempt boundary and gives up once its
+ * attempt can no longer land (src/utils/mevStrategies/reconciliation.ts). It reads the live queue
+ * on every call, and false once the hold has ended. stepAside() is a no-op until plan 24-05 Task 7
+ * (routine sell escalations, D-03).
  */
 export function currentNonceLockScope(walletAddress: string): NonceLockScope | null {
-    const holder = held.getStore()?.get(walletAddress.toLowerCase());
+    const key = walletAddress.toLowerCase();
+    const holder = held.getStore()?.get(key);
     if (!holder || !holder.active) return null;
-    return NO_YIELD_SCOPE;
+    return {
+        yieldRequested: () => {
+            if (!holder.active) return false;
+            const lock = locks.get(key);
+            return lock !== undefined && lock.holder === holder && lock.priority.length > 0;
+        },
+        stepAside: async () => {},
+    };
 }
 
 /**

@@ -11,6 +11,7 @@
 import type { TransactionRequest, JsonRpcProvider, Wallet } from "ethers";
 import type { MevStrategy, BroadcastHandle, FinalityHandler } from './mevStrategies/types';
 import { sendCtxAlert } from './notifier';
+import { NonceLockError } from './nonceAuthority';
 import { FlashbotsMevStrategy } from './mevStrategies/flashbots';
 import { BloxrouteMevStrategy } from './mevStrategies/bloxroute';
 import { PassthroughMevStrategy } from './mevStrategies/passthrough';
@@ -300,8 +301,10 @@ export async function escalatePrivateBuy(
     // tx hash + submitted nonce of its LAST attempt — even when it throws (genuine
     // not-landed / ceiling-hit). This is the stable, ON-CHAIN handle the
     // no-double-buy guard probes (CR-02). NO local pre-sign. It also carries the
-    // caller's reorg repair (AUD-TX-031, OD-54, D-04: the deliberate buy's private leg).
-    const broadcast: BroadcastHandle = { onFinality };
+    // caller's reorg repair (AUD-TX-031, OD-54, D-04: the deliberate buy's private leg). AUD-TX-003
+    // (OD-17, D-02): it is a buy escalation, so it yields to a queued anti-rug exit once its
+    // current attempt can no longer land.
+    const broadcast: BroadcastHandle = { onFinality, leg: 'buy' };
 
     // WR-05: budget (submissions) → maxRetries. The deliberate budget defaults to 2
     // → maxRetries 1 → 2 private submissions. A budget of 0 maps to -1, which the
@@ -318,6 +321,9 @@ export async function escalatePrivateBuy(
         const txHash = await sendTxWithRetry(txBuilder, ctx, maxRetries, undefined, undefined, undefined, broadcast);
         return { landed: true, txHash };
     } catch (e) {
+        // AUD-TX-003 (OD-17, D-02): a buy that yielded to an anti-rug exit gives up; it is never
+        // normalized into "not landed", which would send the deliberate ladder on to a public buy.
+        if (e instanceof NonceLockError && e.code === 'NONCE_LOCK_PREEMPTED') throw e;
         // Genuine not-landed / ceiling-hit (the strategy threw). This is NOT a hard
         // error for the deliberate ladder — the no-double-buy-guarded public fallback
         // is the manual escape. PRESERVE the bare-string guard (Flashbots bundle.wait()

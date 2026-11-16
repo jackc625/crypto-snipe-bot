@@ -26,6 +26,13 @@ export interface BroadcastHandle {
    * It never acquires the nonce lock, so it runs while another op of the wallet holds it.
    */
   onFinality?: FinalityHandler;
+  /**
+   * AUD-TX-003 (OD-17, D-02): 'buy' for a buy escalation (src/bot.ts submitBuyTx, the deliberate
+   * private leg in src/utils/txManager.ts escalatePrivateBuy). Such an escalation gives up with
+   * NONCE_LOCK_PREEMPTED, once its current attempt can no longer land, when an anti-rug exit waits
+   * in the wallet lock's priority lane. Unset for every other op.
+   */
+  leg?: 'buy';
 }
 
 /** How a reported inclusion ended once the chain reached the confirmation depth (AUD-TX-012). */

@@ -77,7 +77,7 @@ import { computePublicMinOut } from "./exitEngine";
 // sells, anti-rug, public fallback, approvals, partial sells — routes through
 // withNonceLock so a buy and a concurrent same-wallet sell/anti-rug can never
 // fetch getTransactionCount('latest') and sign against the SAME nonce.
-import { assertNonceLockBounds, withNonceLock } from "./utils/nonceAuthority";
+import { NonceLockError, assertNonceLockBounds, withNonceLock } from "./utils/nonceAuthority";
 import {
     clearAllTimers,
 } from "./utils/exitManager";
@@ -268,7 +268,34 @@ export async function submitBuyTx(
     txBuilder: () => Promise<TransactionRequest>,
     broadcast?: BroadcastHandle,
 ): Promise<string> {
-    return withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, broadcast));
+    // AUD-TX-003 (OD-17, D-02): a buy escalation; it yields the wallet to an anti-rug exit queued in
+    // the lock's priority lane once its current attempt can no longer land (NONCE_LOCK_PREEMPTED).
+    const handle: BroadcastHandle = broadcast ?? {};
+    handle.leg = 'buy';
+    return withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle), { op: 'buy.snipe' });
+}
+
+/** True for the error a buy escalation gives up with when it yields to an anti-rug exit (D-02). */
+function isBuyPreempted(e: unknown): e is NonceLockError {
+    return e instanceof NonceLockError && e.code === 'NONCE_LOCK_PREEMPTED';
+}
+
+/**
+ * AUD-TX-003 (OD-17, D-02): a buy whose escalation yielded the wallet to an anti-rug exit. Its
+ * attempt could no longer land (head past its last target block, no receipt, nonce not advanced),
+ * so nothing was bought and nothing is retried. One log line and one alert; the payload carries only
+ * public values. (24-10 releases the D-13 claim and reservation on this error.)
+ */
+async function reportBuyPreempted(ctx: ChainContext, token: string, kind: 'snipe' | 'deliberate', err: NonceLockError): Promise<void> {
+    ctx.log.warn(
+        { op: 'buy.preempted-by-antirug', token, chain: ctx.chain.name, kind, reason: err.message },
+        'Buy gave up for an anti-rug exit: its attempt could no longer land, nothing was bought, and it is not retried',
+    );
+    await sendCtxAlert(
+        ctx,
+        `*[BUY PREEMPTED]* ${kind} buy of \`${token}\` gave up the wallet to an anti-rug exit: its attempt could no longer land, ` +
+            'nothing was bought, and it is not retried.',
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -669,7 +696,17 @@ export async function executeDeliberateBuy(
     // the bundle could still land, then failed by row id with its monitoring stopped). Bound to the
     // row below; a private leg that wrote no row unbinds it.
     const privWatch = buyFinalityWatch(ctx, targetToken, privDeadline, heldBalanceBefore);
-    const priv = await withNonceLock(ctx.wallet.address, () => escalatePrivateBuy(privBuyTxBuilder, ctx, attempts, privWatch.broadcast.onFinality));
+    let priv: Awaited<ReturnType<typeof escalatePrivateBuy>>;
+    try {
+        priv = await withNonceLock(ctx.wallet.address, () => escalatePrivateBuy(privBuyTxBuilder, ctx, attempts, privWatch.broadcast.onFinality), { op: 'buy.deliberate.private' });
+    } catch (e) {
+        // AUD-TX-003 (OD-17, D-02): the private leg yielded to an anti-rug exit once its attempt could
+        // no longer land; the deliberate buy gives up (no public fallback, no retry).
+        if (!isBuyPreempted(e)) throw e;
+        privWatch.unbind();
+        await reportBuyPreempted(ctx, targetToken, 'deliberate', e);
+        return null;
+    }
 
     if (priv.landed && priv.txHash) {
         // The private bundle landed (possibly late-reconciled by 21.1). Done — record
@@ -888,7 +925,7 @@ export async function executeDeliberateBuy(
             'Deliberate public-mempool buy mined',
         );
         return { hash: stx.hash as string, nonce: stx.nonce as number, receipt: rec };
-    });
+    }, { op: 'buy.deliberate.public' });
     const txHash = mined.hash;
 
     // STOP-THE-LINE-06: record AND arm monitoring for the public-landed position.
@@ -1351,6 +1388,13 @@ export async function handleNewPairForChain(
         // statsRef); the payload carries only public values (NO FLASHBOTS_AUTH_KEY / no
         // signed raw tx).
         finality.unbind();
+        // AUD-TX-003 (OD-17, D-02): a snipe that yielded the wallet to an anti-rug exit is reported
+        // as such (it is not a fail-clean of private inclusion) and is not retried.
+        if (isBuyPreempted(e)) {
+            updateTradeStatus.run('failed', targetToken.toLowerCase(), ctx.chain.name);
+            await reportBuyPreempted(ctx, targetToken, 'snipe', e);
+            return;
+        }
         emitSnipeFailClean(ctx, targetToken, 'v2', null, e);
         updateTradeStatus.run('failed', targetToken.toLowerCase(), ctx.chain.name);
         await sendCtxAlert(ctx, `*TX failed* for \`${symbol}\``);
@@ -1683,6 +1727,12 @@ export async function handleNewV3PoolForChain(
         // (identical posture to V2) — zero ETH spent, NO trades row, structured
         // op:'buy.snipe.fail-clean' alert. The snipe never auto-goes-public.
         finality.unbind();
+        // AUD-TX-003 (OD-17, D-02): as the V2 handler, a snipe that yielded to an anti-rug exit.
+        if (isBuyPreempted(e)) {
+            updateTradeStatus.run('failed', targetToken.toLowerCase(), ctx.chain.name);
+            await reportBuyPreempted(ctx, targetToken, 'snipe', e);
+            return;
+        }
         emitSnipeFailClean(ctx, targetToken, 'v3', feeTier, e);
         updateTradeStatus.run('failed', targetToken.toLowerCase(), ctx.chain.name);
         await sendCtxAlert(ctx, `*V3 TX failed* for \`${symbol}\``);

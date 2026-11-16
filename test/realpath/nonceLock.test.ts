@@ -29,15 +29,17 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { Transaction, Wallet, getAddress } from 'ethers';
+import { MaxUint256, Transaction, Wallet, getAddress } from 'ethers';
 import type { OpEntry, SubmitEntry } from './harness/capture';
 import { recordedAlerts, recordedLogs } from './harness/capture';
+import { encodeResult } from './harness/chain';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from './harness/world';
-import { heldPosition } from './triage/fixtures/AUD-API-001-dashboard-sell';
-import { ERC20, opLogged } from './triage/fixtures/AUD-EXIT-002-position';
+import { driveChain, heldPosition } from './triage/fixtures/AUD-API-001-dashboard-sell';
+import { ERC20, buyRow, exitQuotes, opLogged, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
 import { decodeSellRaw, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path';
 import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
-import { graphWithNonceLock } from './triage/fixtures/AUD-TX-002-lock';
+import { graphWithNonceLock, missBundlesUntil } from './triage/fixtures/AUD-TX-002-lock';
+import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch';
 
 const ROUTINE_BOUND_MS = 450_000;
 const PRIORITY_BOUND_MS = 150_000;
@@ -307,5 +309,128 @@ describe('nonce lock: an abandoned caller never runs later (D-06, AC-22)', () =>
         const sent = sc.timeline.entries.slice(submitsFrom).filter((e): e is SubmitEntry => e.kind === 'submit' && isAExit(e));
         expect(sent).toEqual([]);
         expect(opsAt(sc, 'exit.full.submitted', fromEntry).filter((e) => e.fields.reason === 'anti-rug')).toEqual([]);
+    });
+});
+
+// ---------------------------------------------------------------------------------------------
+// AC-24 (commit B, D-02): the priority lane. A buy escalation holding the wallet lock yields to an
+// anti-rug exit once its in-flight attempt can no longer land, and anti-rug exits are served ahead
+// of every routine waiter, in arrival order.
+// ---------------------------------------------------------------------------------------------
+
+type ASend = SubmitEntry & { what: 'approve' | 'sell' };
+
+interface BuyHoldsLock {
+    sc: Scenario<'v2'>;
+    tradeId: number;
+    dispatchAt: number;
+    fromEntry: number;
+    /** B's buy submissions (private bundles to the sushiswap router), in order. */
+    bBuys(): SubmitEntry[];
+    /** The wallet's approve or sell transactions of position A sent after the dispatch, in order. */
+    aSends(): ASend[];
+}
+
+/**
+ * Position A bought and armed; token B launched 31 s later and sniped privately, its bundles never
+ * included (fixtures/AUD-TX-002-lock.ts missBundlesUntil, which mines an empty block every 12 s
+ * while a wallet bundle is pending), so B's escalation holds the wallet lock; then A is rugged
+ * (95 % of its liquidity pulled) and the real detector dispatches its anti-rug exit through
+ * src/anti-rug/exitTrigger.ts. With `allowanceShort` false the router allowance of A is preset to
+ * the maximum, so the exit needs no approval.
+ */
+async function buyHoldsLockWhenRugged(opts: { allowanceShort: boolean }): Promise<BuyHoldsLock> {
+    const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v2'>;
+    const { node } = sc;
+    const b = secondLaunch(sc);
+    const pos = await heldPosition(sc);
+    if (!opts.allowanceShort) node.setRead(sc.token, 'allowance(address,address)', () => encodeResult(['uint256'], [MaxUint256]));
+    await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+    await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
+    await stepFor(31_000, 100);
+    const bRouter = getAddress(b.dex.routerAddress);
+    const wallet = getAddress(sc.wallet.address);
+    const entriesFrom = sc.timeline.entries.length;
+    const bBuys = (): SubmitEntry[] =>
+        sc.timeline.entries.slice(entriesFrom).filter((e): e is SubmitEntry => e.kind === 'submit' && e.route === 'bundle' && e.from === wallet && e.to === bRouter);
+    await b.fire();
+    await missBundlesUntil(sc, { until: () => bBuys().length === 1, what: "B's first private buy attempt", maxVirtualMs: 60_000 });
+    const quotesBefore = exitQuotes(sc).length;
+    await missBundlesUntil(sc, { until: () => exitQuotes(sc).length > quotesBefore, what: "one of A's exit-monitor polls", maxVirtualMs: 10_000 });
+    const fromLog = recordedLogs().length;
+    const fromEntry = sc.timeline.entries.length;
+    await pullLiquidity(sc, { removeBps: 9_500n });
+    await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromLog), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
+    node.mine({ include: [] });
+    await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
+    const dispatch = opsAt(sc, 'antirug.exit.dispatch', fromEntry)[0];
+    expect(dispatch.fields.tradeId).toBe(pos.tradeId);
+    const aSends = (): ASend[] => {
+        const out: ASend[] = [];
+        for (const e of sc.timeline.entries.slice(fromEntry)) {
+            if (e.kind !== 'submit' || e.from !== wallet) continue;
+            if (e.to === getAddress(sc.token) && Transaction.from(e.raw).data.startsWith(APPROVE)) out.push({ ...e, what: 'approve' });
+            else if (decodeSellRaw(e.raw, sellRouterOf(sc), sc.token) !== null) out.push({ ...e, what: 'sell' });
+        }
+        return out;
+    };
+    return { sc, tradeId: pos.tradeId, dispatchAt: dispatch.at, fromEntry, bBuys, aSends };
+}
+
+describe('nonce lock: the priority lane (D-02, AC-24)', () => {
+    // Own time limit: about 4 minutes of fake time are stepped (a held position, a second launch, a
+    // rug, the buy's yield, the sell landing).
+    it('AC-24: with a buy escalation holding the wallet lock, an anti-rug sell (no approval needed) is signed before any further buy attempt', { timeout: 30_000 }, async () => {
+        const r = await buyHoldsLockWhenRugged({ allowanceShort: false });
+        await missBundlesUntil(r.sc, { until: () => r.aSends().length > 0, what: "A's anti-rug sell being signed", maxVirtualMs: WATCHDOG_MS });
+        const first = r.aSends()[0];
+        expect(first.what).toBe('sell');
+        expect(first.route).toBe('bundle');
+        expect(first.at - r.dispatchAt).toBeLessThan(WATCHDOG_MS);
+        // No further buy attempt was signed before it (B made one attempt, then yielded).
+        expect(r.bBuys()).toHaveLength(1);
+        expect(r.bBuys().every((e) => e.at < first.at)).toBe(true);
+        expect(opsAt(r.sc, 'mev.escalation.preempted', r.fromEntry)).toHaveLength(1);
+        // B's bundle never consumed its nonce, so the sell signs on it.
+        expect(first.nonce).toBe(r.bBuys()[0].nonce);
+        await driveChain(r.sc, { mode: 'land', until: () => buyRow(r.sc)!.status === 'sold', what: "A's anti-rug sell landing" });
+        expect(r.bBuys()).toHaveLength(1);
+        expect(opsAt(r.sc, 'buy.preempted-by-antirug', r.fromEntry)).toHaveLength(1);
+    });
+
+    it('AC-24 with an exit-time approval: the approval and then the sell of the anti-rug exit are both signed before any further buy attempt', { timeout: 30_000 }, async () => {
+        const r = await buyHoldsLockWhenRugged({ allowanceShort: true });
+        await missBundlesUntil(r.sc, { until: () => r.aSends().length > 0, what: "A's exit-time approval being signed", maxVirtualMs: WATCHDOG_MS });
+        expect(r.aSends()[0].what).toBe('approve');
+        expect(r.aSends()[0].at - r.dispatchAt).toBeLessThan(WATCHDOG_MS);
+        expect(r.aSends()[0].nonce).toBe(r.bBuys()[0].nonce);
+        // The approval is mined in the next block; the sell follows on the next nonce.
+        await driveChain(r.sc, { mode: 'land', until: () => r.aSends().some((e) => e.what === 'sell'), what: "A's anti-rug sell being signed after its approval" });
+        const sends = r.aSends();
+        expect(sends.map((e) => e.what).slice(0, 2)).toEqual(['approve', 'sell']);
+        expect(sends[1].nonce).toBe(sends[0].nonce + 1);
+        expect(r.bBuys()).toHaveLength(1);
+        expect(r.bBuys().every((e) => e.at < sends[0].at)).toBe(true);
+        await driveChain(r.sc, { mode: 'land', until: () => buyRow(r.sc)!.status === 'sold', what: "A's anti-rug sell landing" });
+        expect(r.bBuys()).toHaveLength(1);
+    });
+
+    it('AC-24 arrival order: two anti-rug sells arriving in order A, B are both served before a routine sell queued earlier, A before B', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const withNonceLock = await graphWithNonceLock();
+        const { nonceLockOptsForExit } = sc.graph.exitEngine;
+        const wallet = Wallet.createRandom().address;
+        const order: string[] = [];
+        const h = controlledBody();
+        const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+        const routine = track(withNonceLock(wallet, async () => void order.push('routine-sell'), nonceLockOptsForExit('stop-loss', 'sell')));
+        const antiRugA = track(withNonceLock(wallet, async () => void order.push('antirug-sell-A'), nonceLockOptsForExit('anti-rug', 'sell')));
+        const antiRugB = track(withNonceLock(wallet, async () => void order.push('antirug-sell-B'), nonceLockOptsForExit('anti-rug', 'sell')));
+        expect(nonceLockOptsForExit('anti-rug', 'approve')).toEqual({ lane: 'priority', op: 'antirug.approve' });
+        expect(nonceLockOptsForExit('stop-loss', 'approve')).toEqual({ lane: 'routine', op: 'exit.approve' });
+        h.release();
+        await Promise.allSettled([holder.promise, routine.promise, antiRugA.promise, antiRugB.promise]);
+        await stepFor(10, 1);
+        expect(order).toEqual(['antirug-sell-A', 'antirug-sell-B', 'routine-sell']);
     });
 });

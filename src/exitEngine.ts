@@ -448,6 +448,21 @@ function parsePositiveNumberEnv(raw: string | undefined, fallback: number): numb
 }
 
 /**
+ * AUD-TX-003 (OD-17, D-02; AC-24, AC-70): the wallet nonce-lock options of every exit acquisition,
+ * chosen in this one place. An anti-rug exit takes the priority lane for each of its acquisitions
+ * (its approval and its sell), so it is served ahead of every waiting routine op, and a buy
+ * escalation holding the lock yields to it once its attempt can no longer land. Every other reason,
+ * and the partial sell (a routine take-profit), waits in the routine lane. An exit's approval and its
+ * swap keep their separate acquisitions (each taken and released in turn, never nested). 24-18 adds
+ * operator-emergency to the priority branch.
+ */
+export function nonceLockOptsForExit(reason: FullSellReason | 'partial-sell', step: 'approve' | 'sell'): NonceLockOptions {
+    return reason === 'anti-rug'
+        ? { lane: 'priority', op: step === 'approve' ? 'antirug.approve' : 'antirug.sell' }
+        : { lane: 'routine', op: step === 'approve' ? 'exit.approve' : 'exit.sell' };
+}
+
+/**
  * Reason-aware PRIVATE-attempt budget (D-FALLBACK-TRIGGER). A rug is happening
  * NOW, so anti-rug burns at most ONE quick private attempt before going public;
  * routine exits (trailing/stop-loss/urgency) escalate privately for
@@ -547,7 +562,7 @@ async function executePublicFallbackSell(
         await withNonceLock(ctx.wallet.address, async () => {
             const approveTx = await token.approve(dex.routerAddress, heldBalance);
             await approveTx.wait();
-        }, lockOpts);
+        }, { ...nonceLockOptsForExit(reason, 'approve'), ...lockOpts });
     }
 
     // The swap (nonce-locked). Fee-on-transfer-safe variant + a generous deadline
@@ -563,7 +578,7 @@ async function executePublicFallbackSell(
             'Public-mempool fallback sell mined',
         );
         return stx.hash as string;
-    }, lockOpts);
+    }, { ...nonceLockOptsForExit(reason, 'sell'), ...lockOpts });
     return txHash;
 }
 
@@ -1120,10 +1135,10 @@ export async function executeFullSell(
         // — EVERY signing site, including approvals).
         let txBuilder: () => Promise<TransactionRequest>;
         if (dex.dexType === 'v3' && feeTier != null) {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address), lockOpts);
+            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address), { ...nonceLockOptsForExit(reason, 'approve'), ...lockOpts });
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, feeTier, gasLimit);
         } else if (dex.dexType === 'v2') {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.routerAddress, balance, ctx.wallet.address), lockOpts);
+            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.routerAddress, balance, ctx.wallet.address), { ...nonceLockOptsForExit(reason, 'approve'), ...lockOpts });
             txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, gasLimit);
         } else {
             ctx.log.error({ token: tokenAddress, dexType: dex.dexType }, 'Unknown DEX type for sell');
@@ -1158,7 +1173,7 @@ export async function executeFullSell(
         // seam. Previously this called escalatePrivateSell directly — the ONE
         // signing site executeFullSell left outside withNonceLock after the CR-01
         // worker fix removed the outer lock (D-NONCE-AUTHORITY-ALL).
-        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, lockOpts);
+        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell'), ...lockOpts });
 
         if (priv.landed && priv.txHash) {
             // The private bundle landed (possibly late-reconciled by 21.1). Done.
@@ -1865,10 +1880,10 @@ export async function executePartialSell(
         // could contend for the nonce with a concurrent full-exit/buy.
         let txBuilder: () => Promise<TransactionRequest>;
         if (dex.dexType === 'v3' && feeTier != null) {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address));
+            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address), nonceLockOptsForExit('partial-sell', 'approve'));
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, feeTier, gasLimit);
         } else if (dex.dexType === 'v2') {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address));
+            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address), nonceLockOptsForExit('partial-sell', 'approve'));
             txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, gasLimit);
         } else {
             ctx.log.error({ token: tokenAddress }, 'Unknown DEX type for partial sell');
@@ -1887,7 +1902,7 @@ export async function executePartialSell(
         // partial sell simply retries on the next poll cycle (the clamp to the
         // re-fetched balance prevents selling more than is held). Verified by
         // antiRugReason.test.ts Test 7 (source) + Test 8 (runtime).
-        const txHash = await withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality }));
+        const txHash = await withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality }), nonceLockOptsForExit('partial-sell', 'sell'));
         partialDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
 
         ctx.log.info({ token: tokenAddress, tiers: tierLabels, txHash, op: 'exit.partial.executed' }, 'Partial sell TX confirmed');

@@ -88,7 +88,7 @@
     }
   ],
   "sibling_sites_checked": "All long holders of the wallet lock: submitBuyTx (bot.ts:267, snipe, 4 attempts), the deliberate private leg (bot.ts:558, DELIBERATE_BUY_PRIVATE_ATTEMPTS default 2), routine private sells (exitEngine.ts:788, MEV_SELL_FALLBACK_ATTEMPTS default 2) and partial sells (:1531, default 4 attempts), plus every wait() holder in AUD-TX-002. The sell-behind-sell case (a routine exit of token A delaying the anti-rug exit of token B) is already AUD-EXIT-014; this entry is the buy-escalation case RC-11 names and the lock policy itself. That a refused or timed-out anti-rug escape is not retried by the detector is AUD-ANTIRUG-004.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [
     "RC-11"
@@ -161,9 +161,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path with the order forced (plan 23-09, AC-12; re-triaged on the realistic chain in the Phase 23 code-review fix run, WR-01, wording corrected by operator ruling 2026-11-12, PN-002): one ETH wallet holds position A (uniswap-v2, anti-rug live, bought and armed); 31 s later the bot snipes token B on sushiswap-v2 and B's bundles are never included, so submitBuyTx holds the wallet lock; 8.0 s after B's first submission a real 95 percent liquidity pull of A is evaluated unsafe and the anti-rug exit is dispatched; its approval queues on the wallet lock, nothing of A is sent, and antirug.exit.bounded-abort is logged exactly 60000 fake ms after antirug.exit.dispatch on the timeline (claim antirug-exit-queued-behind-buy). B sends 2 bundles at one nonce; the relay refuses its third attempt's simulation because the swap deadline fixed at build (now + 60 s, decoded from B's signed bundle) has passed, so B fails clean about 105 s after its first submission ('Flashbots simulate: tx would revert (execution reverted)'); only then does A's abandoned exit send its approval (dispatch + 96.6 s) and sell the remains. An anti-rug approval that skips the queue reads looks fixed; a priority lane for the anti-rug private sell alone (the approval still queues) records the bug unchanged. The pull's extra dispatches refused by the held sell lock are AUD-ANTIRUG-003 / AUD-EXIT-014 territory and are not counted here.",
-    "test_id": "AUD-TX-003"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Two consecutive fix commits: every wallet nonce-lock wait is bounded (NONCE_LOCK_WAIT_MS / NONCE_LOCK_PRIORITY_WAIT_MS) and a waiter whose wait ended or whose caller (the anti-rug or exit-worker watchdog) gave up is removed and never runs (D-06); then a priority lane: every anti-rug exit acquisition (approval and sell, nonceLockOptsForExit) is served before any routine waiter in arrival order, and a buy escalation holding the lock yields with NONCE_LOCK_PREEMPTED once its in-flight attempt can no longer land (D-02, AC-24)",
+    "test_id": "AUD-TX-003",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-TX-003.json"
   }
 }

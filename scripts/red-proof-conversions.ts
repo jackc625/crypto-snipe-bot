@@ -532,7 +532,7 @@ const reasonRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file
     ...row,
 });
 const GAS_LINE = "const gasMultiplier = reason === 'anti-rug' ? ctx.chain.antiRug.gasMultiplier : undefined;";
-const PRIV_LINE = 'const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, lockOpts);';
+const PRIV_LINE = "const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell'), ...lockOpts });";
 const PARTIAL_D10 = '// D-10: Record each partial sell as separate trade row';
 // Tests 2, 3 and 3b each select themselves (Test 3 alone would also match Test 3b).
 const ONLY_T2_T3_T3B = 'Test (2: when reason=|3: when reason !==|3b: gasMultiplier is threaded)';
@@ -572,7 +572,7 @@ const REASON_MUTANTS: MutantRow[] = [
     reasonRow({
         name: 'multiplier-not-threaded',
         only: ONLY_T2_T3_T3B,
-        edits: [{ find: PRIV_LINE, replace: 'const priv = await submitPrivateSell(ctx, txBuilder, attempts, undefined, onSellFinality, lockOpts);' }],
+        edits: [{ find: PRIV_LINE, replace: "const priv = await submitPrivateSell(ctx, txBuilder, attempts, undefined, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell'), ...lockOpts });" }],
         reach: 'vite',
         expected: [REASON_T2, REASON_T3B],
         messageIncludes: 'undefined',
@@ -679,7 +679,7 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     inclusionRow({
         name: 'buy-submit-outside-lock',
         file: 'src/bot.ts',
-        edits: [{ find: 'return withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, broadcast));', replace: 'return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, broadcast);' }],
+        edits: [{ find: "return withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle), { op: 'buy.snipe' });", replace: 'return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle);' }],
         reach: 'vite',
         expected: [D_RECORD_TITLE],
         messageIncludes: 'buy submits while the wallet lock is held: expected "vi.fn()" to not be called at all, but actually been called 1 times',
