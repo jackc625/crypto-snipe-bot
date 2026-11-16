@@ -5,6 +5,7 @@
 import { ethers, Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
 import { CONFIG } from './config';
+import { readEnvNumber } from './utils/envNumber';
 import { logger } from './utils/logger';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry';
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
@@ -83,12 +84,16 @@ export interface ExitStateRow {
 export function parsePartialSellTargets(envVal: string | undefined): PartialTier[] {
     if (!envVal || envVal.trim() === '') return [];
 
+    // Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): each entry must be exactly
+    // <multiple>x:<percent> (the whole entry, so `2abc:50` or `2x:50pct` is refused instead of read as
+    // 2 and 50), the multiple above 1 (a tier at 1x or below sells at the first tick) and the percent
+    // a whole number from 1 to 99.
     const tiers = envVal.split(',').map(entry => {
-        const [multStr, pctStr] = entry.trim().split(':');
-        const multiple = parseFloat(multStr.replace('x', ''));
-        const percent = parseInt(pctStr, 10);
-        if (isNaN(multiple) || isNaN(percent) || multiple <= 0 || percent <= 0) {
-            throw new Error(`Invalid PARTIAL_SELL_TARGETS entry: "${entry}"`);
+        const m = /^(\d+(?:\.\d+)?)x?:(\d+)$/.exec(entry.trim());
+        const multiple = m ? Number(m[1]) : NaN;
+        const percent = m ? Number(m[2]) : NaN;
+        if (!m || !Number.isFinite(multiple) || multiple <= 1 || !Number.isInteger(percent) || percent < 1 || percent > 99) {
+            throw new Error(`Invalid PARTIAL_SELL_TARGETS entry: "${entry}" (expected <multiple above 1>x:<whole percent from 1 to 99>, for example 2x:50)`);
         }
         return { multiple, percent };
     });
@@ -433,19 +438,10 @@ async function ensureApproval(
 
 type FullSellReason = 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'anti-rug';
 
-/** never-NaN, never-negative positive-int env parse (mirrors reconciliation.ts). */
-function parsePositiveIntEnv(raw: string | undefined, fallback: number): number {
-    if (raw === undefined || raw === '') return fallback;
-    const n = Number.parseInt(raw, 10);
-    return Number.isFinite(n) && n >= 0 ? n : fallback;
-}
-
-/** never-NaN, never-negative positive-number env parse. */
-function parsePositiveNumberEnv(raw: string | undefined, fallback: number): number {
-    if (raw === undefined || raw === '') return fallback;
-    const n = Number.parseFloat(raw);
-    return Number.isFinite(n) && n > 0 ? n : fallback;
-}
+// Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): the fail-open parse helpers that lived here
+// (parsePositiveIntEnv, parsePositiveNumberEnv, parsePositiveIntDefault: a malformed value fell back
+// to the default, `10abc` read as 10) are retired; every exit setting is read through the one strict
+// parser, src/utils/envNumber.ts readEnvNumber, and the boot refuses a bad value (assertEnvNumbers).
 
 /**
  * AUD-TX-003 (OD-17, D-02; AC-24, AC-70): the wallet nonce-lock options of every exit acquisition,
@@ -476,7 +472,7 @@ export function nonceLockOptsForExit(reason: FullSellReason | 'partial-sell', st
  */
 export function privateAttemptBudget(reason: FullSellReason): number {
     if (reason === 'anti-rug') return 1;
-    return parsePositiveIntEnv(process.env.MEV_SELL_FALLBACK_ATTEMPTS, 2);
+    return readEnvNumber('MEV_SELL_FALLBACK_ATTEMPTS');
 }
 
 /**
@@ -493,7 +489,7 @@ export function fallbackSlippagePct(reason: FullSellReason): number {
     // (defaulting to 5%) written plainly.
     const routine = CONFIG.slippagePercent || 5;
     if (reason !== 'anti-rug') return routine;
-    const antiRug = parsePositiveNumberEnv(process.env.MEV_SELL_ANTIRUG_SLIPPAGE_PCT, 15);
+    const antiRug = readEnvNumber('MEV_SELL_ANTIRUG_SLIPPAGE_PCT');
     // Never narrower than the 10% mainnet-proven floor (recover-sell-ladys.ts) and
     // never narrower than the routine slippage (anti-rug must bid AT LEAST as wide).
     return Math.max(antiRug, 10, routine);
@@ -614,16 +610,9 @@ async function executePublicFallbackSell(
 //     BEFORE the sell). After N=5 consecutive ROUTINE failures, routine retries
 //     pause + hard-alert; anti-rug emergency exits ALWAYS bypass the pause.
 
-/** never-NaN/never-negative positive-int parse used for the Finding D knobs. */
-function parsePositiveIntDefault(raw: string | undefined, fallback: number): number {
-    if (raw === undefined || raw === '') return fallback;
-    const n = Number.parseInt(raw, 10);
-    return Number.isFinite(n) && n >= 0 ? n : fallback;
-}
-
-/** EXIT_ROUTINE_MAX_FAILURES (default 5): the bounded-routine-retry ceiling. */
+/** EXIT_ROUTINE_MAX_FAILURES (default 5, at least 1): the bounded-routine-retry ceiling. */
 function routineMaxFailures(): number {
-    return parsePositiveIntDefault(process.env.EXIT_ROUTINE_MAX_FAILURES, 5);
+    return readEnvNumber('EXIT_ROUTINE_MAX_FAILURES');
 }
 
 /**
@@ -638,7 +627,7 @@ function routineMaxFailures(): number {
  * balance (we never tear down a held position on missing metadata).
  */
 function computeDustThreshold(originalTokenAmount: bigint): bigint {
-    const bps = BigInt(parsePositiveIntDefault(process.env.EXIT_DUST_THRESHOLD_BPS, 1));
+    const bps = BigInt(readEnvNumber('EXIT_DUST_THRESHOLD_BPS'));
     const relative = (originalTokenAmount * bps) / 10_000n;
     // Absolute floor: 1000 wei of the token's smallest unit. Negligible value on
     // any real position; catches fee-on-transfer rounding crumbs.

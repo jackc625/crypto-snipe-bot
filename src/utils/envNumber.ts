@@ -288,6 +288,92 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         unit: 'ms',
         description: 'watchdog wall-clock budget per exit submit (ms); must exceed one 45 s confirm window plus margin',
     },
+
+    // ---- Plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): the exit settings. Defaults unchanged (the
+    // values src/config.ts and src/exitEngine.ts enforced). Percentages of a price move are above 0
+    // and below 100: 0 sells at the first tick (a trailing or fixed stop at the peak or the entry
+    // price), 100 or more puts the stop price at or below 0, where it can never fire.
+    TRAILING_STOP_PCT: {
+        default: 15,
+        min: 0,
+        max: 99,
+        integer: false,
+        allowZero: false,
+        unit: 'percent',
+        description: 'trailing stop pullback percent from the peak; active from 2x',
+    },
+    TRAILING_MIN_PCT: {
+        default: 5,
+        min: 0,
+        max: 99,
+        integer: false,
+        allowZero: false,
+        unit: 'percent',
+        description: 'minimum trailing stop percent after volatility and urgency adjustment',
+    },
+    TRAILING_MAX_PCT: {
+        default: 40,
+        min: 0,
+        max: 99,
+        integer: false,
+        allowZero: false,
+        unit: 'percent',
+        description: 'maximum trailing stop percent after volatility adjustment',
+    },
+    STOP_LOSS_PCT: {
+        default: 25,
+        min: 0,
+        max: 99,
+        integer: false,
+        allowZero: false,
+        unit: 'percent',
+        description: 'fixed stop-loss percent below entry, active before trailing activates',
+    },
+    // Routine private sell attempts before the public fallback. 0 keeps its meaning (straight to the
+    // public fallback); 10 attempts is longer than any exit window.
+    MEV_SELL_FALLBACK_ATTEMPTS: {
+        default: 2,
+        min: 0,
+        max: 10,
+        integer: true,
+        allowZero: true,
+        unit: 'attempts',
+        description: 'routine private sell attempts before the public-mempool fallback',
+    },
+    // The anti-rug public fallback's slippage percent: above 0 and at most 99 (the public floor
+    // helper clamped anything higher to 99; the 10 % floor below it still applies at use).
+    MEV_SELL_ANTIRUG_SLIPPAGE_PCT: {
+        default: 15,
+        min: 0,
+        max: 99,
+        integer: false,
+        allowZero: false,
+        unit: 'percent',
+        description: 'public-fallback slippage percent for anti-rug exits',
+    },
+    // The dust threshold in basis points of the original token amount. 0 keeps its meaning (only the
+    // absolute floor counts); above 100 bps (1 %) a still-held remainder would be torn down as a
+    // genuine close, removing its anti-rug protection.
+    EXIT_DUST_THRESHOLD_BPS: {
+        default: 1,
+        min: 0,
+        max: 100,
+        integer: true,
+        allowZero: true,
+        unit: 'bps',
+        description: 'dust threshold in basis points of the original token amount; at or under it a balance is a genuine close',
+    },
+    // Consecutive routine failed exits before routine retries pause: at least 1 (0 paused them after
+    // the first failure).
+    EXIT_ROUTINE_MAX_FAILURES: {
+        default: 5,
+        min: 1,
+        max: 1000,
+        integer: true,
+        allowZero: false,
+        unit: 'failures',
+        description: 'consecutive routine failed exits before routine retries pause and alert',
+    },
 });
 
 /** Every per-chain numeric key, by suffix (empty until a fix registers one). */

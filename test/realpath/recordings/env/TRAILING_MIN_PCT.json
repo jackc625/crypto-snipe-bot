@@ -3,10 +3,31 @@
     "0": {
       "changes": {
         "config": {
-          "value": {
-            "CONFIG": {
-              "trailingMinPct": 0
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "TRAILING_MIN_PCT (set to 0) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 5",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "TRAILING_MIN_PCT (set to 0) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 5",
+              "name": "EnvNumberError"
+            }
+          },
+          "from": "config",
+          "kind": "threw",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },
@@ -17,12 +38,31 @@
     "abc": {
       "changes": {
         "config": {
-          "value": {
-            "CONFIG": {
-              "trailingMinPct": {
-                "$nonFinite": "NaN"
-              }
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "TRAILING_MIN_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 5",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "TRAILING_MIN_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 5",
+              "name": "EnvNumberError"
+            }
+          },
+          "from": "config",
+          "kind": "threw",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },

@@ -117,6 +117,20 @@ describe('parsePartialSellTargets', () => {
         expect(result[0].multiple).toBe(2);
         expect(result[1].multiple).toBe(5);
     });
+
+    // Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): strict entries.
+    it('refuses a tier multiple of 1 or below (it would sell at the first tick)', () => {
+        expect(() => parsePartialSellTargets('0.5x:50')).toThrow(/Invalid PARTIAL_SELL_TARGETS entry: "0.5x:50"/);
+        expect(() => parsePartialSellTargets('1x:50')).toThrow(/Invalid PARTIAL_SELL_TARGETS entry/);
+    });
+
+    it('refuses a malformed entry instead of reading its numeric prefix', () => {
+        expect(() => parsePartialSellTargets('2abc:50')).toThrow(/Invalid PARTIAL_SELL_TARGETS entry/);
+        expect(() => parsePartialSellTargets('2x:50pct')).toThrow(/Invalid PARTIAL_SELL_TARGETS entry/);
+        expect(() => parsePartialSellTargets('2x:12.5')).toThrow(/Invalid PARTIAL_SELL_TARGETS entry/);
+        expect(parsePartialSellTargets('2.5x:30')).toEqual([{ multiple: 2.5, percent: 30 }]);
+        expect(parsePartialSellTargets('3:20')).toEqual([{ multiple: 3, percent: 20 }]);
+    });
 });
 
 // ============================================================

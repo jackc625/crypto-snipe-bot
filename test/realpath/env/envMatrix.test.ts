@@ -636,9 +636,13 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         expect(key.config.logs.map((l) => `${l.level} ${String(l.msg)}`)).toEqual(['fatal Missing required environment variables']);
         expect(key.registry).toEqual({ kind: 'exit', code: 1, from: 'config', logs: [] });
         expect(key.risk.kind).toBe('ok');
-        // A value that parses to NaN is the distinct $nonFinite object (the serializer's form).
+        // A malformed exit setting refuses the config module's load (plan 24-09 Task 4, AUD-EXIT-016,
+        // D-22; before it, abc parsed to NaN), and the registry, which imports it, carries the same
+        // error. A value that is NaN is still the distinct $nonFinite object (the serializer's form).
         const trailing = doc((await evaluateCase(b.list, { name: 'TRAILING_STOP_PCT', value: 'abc' }, b.found)).outcome) as CaseOutcome;
-        expect((trailing.config as { value: { CONFIG: { trailingStopPct: unknown } } }).value.CONFIG.trailingStopPct).toEqual({ $nonFinite: 'NaN' });
+        expect(trailing.config.kind).toBe('threw');
+        expect(JSON.stringify((trailing.config as { error: unknown }).error)).toContain('TRAILING_STOP_PCT (set to abc) is not valid');
+        expect(doc({ v: Number.NaN })).toEqual({ v: { $nonFinite: 'NaN' } });
         // A malformed risk limit refuses the risk gate's load, naming the key and its range (plan
         // 24-09 Task 1, AUD-DB-001, D-19; before it, abc parsed to NaN and the rule never fired).
         const exposure = doc((await evaluateCase(b.list, { name: 'MAX_TOTAL_EXPOSURE', value: 'abc' }, b.found)).outcome) as CaseOutcome;

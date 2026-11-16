@@ -1,6 +1,7 @@
 // src/config.ts
 import * as dotenv from "dotenv";
 import { logger } from './utils/logger';
+import { readEnvNumber } from './utils/envNumber';
 // SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
 if (!process.env.VITEST) dotenv.config();
 
@@ -264,6 +265,21 @@ if (!validNetworks.includes(networkInput)) {
 }
 // --- End Network Validation ---
 
+/**
+ * Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): TRAILING_MAX_PCT through the parser, and the
+ * one cross-key rule of the trailing trio: the minimum may not exceed the maximum (the effective
+ * percentage is clamped into [min, max], which has no meaning when min is above max). Throws an
+ * Error naming both keys, so the load, and the boot, refuses.
+ */
+function trailingMaxChecked(): number {
+    const min = readEnvNumber('TRAILING_MIN_PCT');
+    const max = readEnvNumber('TRAILING_MAX_PCT');
+    if (min > max) {
+        throw new Error(`TRAILING_MIN_PCT (${min}) must not exceed TRAILING_MAX_PCT (${max}): the effective trailing stop is clamped into [min, max]`);
+    }
+    return max;
+}
+
 // Legacy single-chain CONFIG -- being replaced by ChainConfig in chainRegistry.ts.
 // Kept intact for backward compatibility during incremental migration.
 export const CONFIG = {
@@ -288,19 +304,19 @@ export const CONFIG = {
     honeypotCheckURL: "https://api.honeypot.is/v1/TokenInfo/",
 
     // @deprecated Phase 7 replaces these with exit engine
-    stopLossPercent: (() => {
-        const val = parseFloat(process.env.STOP_LOSS_PCT || '25');
-        return isNaN(val) ? 25 : val;
-    })(),
+    // Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): the exit settings through the one
+    // strict parser (src/utils/envNumber.ts), read once here when this module loads, so a malformed
+    // or meaningless value (abc, 0, 100) refuses the load, and the boot, naming the key.
+    stopLossPercent: readEnvNumber('STOP_LOSS_PCT'),
     stopLossCheckInterval: 15000,
     autoSellAfterMs: 5 * 60 * 1000,
     takeProfitPercent: 50,
     takeProfitCheckInterval: 15000,
 
     // --- Exit Strategy (Phase 7) ---
-    trailingStopPct: parseFloat(process.env.TRAILING_STOP_PCT || '15'),
-    trailingMinPct: parseFloat(process.env.TRAILING_MIN_PCT || '5'),
-    trailingMaxPct: parseFloat(process.env.TRAILING_MAX_PCT || '40'),
+    trailingStopPct: readEnvNumber('TRAILING_STOP_PCT'),
+    trailingMinPct: readEnvNumber('TRAILING_MIN_PCT'),
+    trailingMaxPct: trailingMaxChecked(),
     partialSellTargets: process.env.PARTIAL_SELL_TARGETS || '',
     exitPollIntervalMs: 5000,       // D-04: hardcoded 5s
     urgencyWindowMs: 30 * 60 * 1000, // D-17: hardcoded 30 min

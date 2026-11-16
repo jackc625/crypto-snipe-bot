@@ -97,8 +97,25 @@ describe('STOP_LOSS_PCT env var', () => {
         expect(CONFIG.stopLossPercent).toBe(25);
     });
 
-    it('defaults to 25 when STOP_LOSS_PCT is non-numeric', async () => {
+    // Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): the old case "defaults to 25 when
+    // STOP_LOSS_PCT is non-numeric" pinned the fail-open fallback; its counterpart: the load refuses,
+    // naming the key and its range (and 0, which sells at entry, is refused too).
+    it('refuses to load when STOP_LOSS_PCT is non-numeric or 0, naming the key', async () => {
         setEnv('STOP_LOSS_PCT', 'abc');
+        await expect(import('../../src/config')).rejects.toThrow('STOP_LOSS_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent)');
+        vi.resetModules();
+        setEnv('STOP_LOSS_PCT', '0');
+        await expect(import('../../src/config')).rejects.toThrow('STOP_LOSS_PCT (set to 0) is not valid');
+    });
+
+    it('refuses TRAILING_MIN_PCT above TRAILING_MAX_PCT, naming both keys', async () => {
+        setEnv('TRAILING_MIN_PCT', '30');
+        setEnv('TRAILING_MAX_PCT', '20');
+        await expect(import('../../src/config')).rejects.toThrow('TRAILING_MIN_PCT (30) must not exceed TRAILING_MAX_PCT (20)');
+    });
+
+    it('an empty STOP_LOSS_PCT means the default 25 (D-19)', async () => {
+        setEnv('STOP_LOSS_PCT', '');
         const { CONFIG } = await import('../../src/config');
         expect(CONFIG.stopLossPercent).toBe(25);
     });

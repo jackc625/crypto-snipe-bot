@@ -39,15 +39,6 @@ interface AllowEntry {
 }
 
 const ALLOW: readonly AllowEntry[] = [
-    // Task 4 (AUD-EXIT-016): the exit settings.
-    { file: 'src/config.ts', key: 'STOP_LOSS_PCT', reason: 'exit setting; Task 4 reads it through the parser', pendingTask: 'Task 4' },
-    { file: 'src/config.ts', key: 'TRAILING_STOP_PCT', reason: 'exit setting; Task 4 reads it through the parser', pendingTask: 'Task 4' },
-    { file: 'src/config.ts', key: 'TRAILING_MIN_PCT', reason: 'exit setting; Task 4 reads it through the parser', pendingTask: 'Task 4' },
-    { file: 'src/config.ts', key: 'TRAILING_MAX_PCT', reason: 'exit setting; Task 4 reads it through the parser', pendingTask: 'Task 4' },
-    { file: 'src/exitEngine.ts', key: 'MEV_SELL_FALLBACK_ATTEMPTS', reason: 'exit setting; Task 4 reads it through the parser', pendingTask: 'Task 4' },
-    { file: 'src/exitEngine.ts', key: 'EXIT_ROUTINE_MAX_FAILURES', reason: 'exit setting; Task 4 reads it through the parser', pendingTask: 'Task 4' },
-    { file: 'src/exitEngine.ts', key: 'EXIT_DUST_THRESHOLD_BPS', reason: 'exit setting; Task 4 reads it through the parser', pendingTask: 'Task 4' },
-    { file: 'src/exitEngine.ts', key: 'MEV_SELL_ANTIRUG_SLIPPAGE_PCT', reason: 'exit setting; Task 4 reads it through the parser', pendingTask: 'Task 4' },
     // Not a risk, config, dashboard, exit or anti-rug number: a buy-submission (TX slice) knob, how
     // many blocks one signed Flashbots bundle targets (threshold TH-TX-11, card OD-27). Its typed
     // parsing belongs to the Phase 27 env schema (OD-63, AUD-DB-016), with the other MEV submission
