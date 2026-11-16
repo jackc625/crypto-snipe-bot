@@ -25,15 +25,45 @@
 //                                the same wallet; correct: B is refused PROCESS_LOCK_HELD.
 //
 // The child mocks nothing; only the harness setup runs in this process (no scenario, real timers).
+//
+// Fixed by Phase 24 plan 24-06 (OD-71, D-07): defaultLockDir() is one machine-wide folder per
+// platform, from constants only (Windows C:\ProgramData\crypto-snipe-bot\locks, Linux
+// /run/lock/crypto-snipe-bot, macOS /Users/Shared/crypto-snipe-bot/locks), and a lock file or folder
+// the process cannot write is refused PROCESS_LOCK_MECHANISM with "belongs to another OS user". Both
+// claims above are fixedBug calls (correct unchanged), and the fix commit adds:
+//   killed-holder-lock-reacquired (claim, AC-26)  child A acquires the default lock and prints the
+//                                file it holds; A is force-killed while holding it; child C (another
+//                                home, USERPROFILE and working directory) acquires the same wallet;
+//                                correct: C holds the very file A held, in the machine-wide folder.
+//                                Reversed, C acquires a different file under its own home, so the
+//                                claim fails on lockPath and sameFileAsKilledHolder, not on acquired.
+//   Two cross-account cases (plain, review L151@0b6e6a0; a second account matters in exactly two
+//   ways, both proven without its password):
+//     no identity input     the TypeScript compiler reads the process lock module (found by its
+//                           defaultLockDir export through a walk of src/, AC-37) and finds no
+//                           os.homedir, os.userInfo, os.tmpdir or process.env inside defaultLockDir
+//                           or any function of the file it calls (comments are not code);
+//     another user's file   the per-run wallet's lock file is made unwritable for this account
+//                           (fs.chmodSync 0o444: the read-only attribute on Windows, the mode bits
+//                           elsewhere), which is what another account's file is (the creator's file
+//                           is read-only to the others); a child for that wallet is refused
+//                           PROCESS_LOCK_MECHANISM naming the file and "belongs to another OS user",
+//                           and does not acquire; once the permission is restored a holder probe
+//                           acquires. (icacls /deny would need a process spawn, which the 22-11 spawn
+//                           gate allows only through the railed spawner, for Node children.)
+//   A6 (plain): the platform's machine-wide folder exists after a child acquired there and this
+//   account can write it, checked with a failure that names the folder (CI runs Linux), never a skip.
 
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest';
+import * as ts from 'typescript';
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { killProcessTree, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type CliResult, type SpawnRailedOptions } from '../../rails/spawnRailedChild';
+import { loadRepoModules, moduleExporting } from '../../helpers/sourceGraph';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { newCaseId } from './fixtures/crashRun';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'processLockChild.ts');
@@ -57,9 +87,18 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-    // The per-run wallet's lock file in the machine-wide folder (temp homes go with their folders).
+    // The per-run wallet's lock file in the machine-wide folder (temp homes go with their folders),
+    // made writable again first in case the unwritable-file case stopped before it restored it.
     if (MACHINE_LOCK_DIR === undefined || ADDRESS === '') return;
-    for (const f of [`${ADDRESS}.lock`, `${ADDRESS}.lock-journal`]) fs.rmSync(path.join(MACHINE_LOCK_DIR, f), { force: true });
+    for (const f of [`${ADDRESS}.lock`, `${ADDRESS}.lock-journal`]) {
+        const file = path.join(MACHINE_LOCK_DIR, f);
+        try {
+            fs.chmodSync(file, 0o644);
+        } catch {
+            /* absent */
+        }
+        fs.rmSync(file, { force: true });
+    }
 });
 
 interface Identity {
@@ -166,14 +205,14 @@ describe('AUD-TX-026: the process lock follows the OS user home folder', () => {
             // The path check: every child reached defaultLockDir() and printed a folder.
             expect(baseDir, 'the base child printed its lock folder').toBeTruthy();
             for (const [input, dir] of printed) expect(dir, `the ${input} child printed its lock folder`).toBeTruthy();
-            knownBug(ctx, 'AUD-TX-026', {
+            // closes-finding: AUD-TX-026
+            fixedBug(ctx, 'AUD-TX-026', {
                 claim: 'lock-dir-follows-user-env',
                 correct: { changedBy: [] as string[] },
-                observed: { changedBy: ['home'] },
                 actual: { changedBy: printed.filter(([, dir]) => dir !== baseDir).map(([input]) => input) },
-                expectedPlain: 'The default lock folder is the same whatever HOME, USERPROFILE, user name or working directory the process starts with.',
-                actualPlain: 'A different HOME/USERPROFILE gives a different lock folder, so the lock file for the same wallet is a different file.',
             });
+            // Every child names the platform's machine-wide folder.
+            expect(baseDir).toBe(MACHINE_LOCK_DIR);
         },
     );
 
@@ -189,15 +228,140 @@ describe('AUD-TX-026: the process lock follows the OS user home folder', () => {
             expect(holder.alive(), 'holder A is still running').toBe(true);
             expect(lineAfter(second.stdout, 'ACQUIRED') !== undefined || lineAfter(second.stdout, 'REFUSED') !== undefined, 'child B reached acquireProcessLock').toBe(true);
             const refused = lineAfter(second.stdout, 'REFUSED');
-            knownBug(ctx, 'AUD-TX-026', {
+            // closes-finding: AUD-TX-026
+            fixedBug(ctx, 'AUD-TX-026', {
                 claim: 'second-process-not-refused',
                 correct: { bAcquired: false, bRefusedWith: 'PROCESS_LOCK_HELD' as string | null },
-                observed: { bAcquired: true, bRefusedWith: null },
                 actual: { bAcquired: lineAfter(second.stdout, 'ACQUIRED') !== undefined, bRefusedWith: refused === undefined ? null : refused.split(' ')[0] },
-                expectedPlain: 'A second bot process for the same wallet is refused PROCESS_LOCK_HELD while the first one holds the lock, whatever its home folder.',
-                actualPlain: 'The second process, started with another home folder, takes its own lock file and starts.',
             });
+            // The holder holds the machine-wide file, and B exited 1 on the refusal.
+            expect(lineAfter(holder.out(), 'ACQUIRED')).toBe(path.join(MACHINE_LOCK_DIR as string, `${ADDRESS}.lock`));
+            expect(second.status).toBe(1);
             await holder.kill();
         },
     );
+
+    it(
+        'killed-holder-lock-reacquired: after the holder is force-killed, a process under another home and working directory acquires the same lock file (AC-26)',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const a = identity('killed');
+            const c = identity('next');
+            const holder = await startHolder(a, ADDRESS, 'hold-killed');
+            const heldPath = lineAfter(holder.out(), 'ACQUIRED');
+            await holder.kill();
+            // The path check: the holder had acquired and is gone; its lock file is still on disk.
+            expect(holder.alive(), 'the holder was force-killed').toBe(false);
+            expect(heldPath !== undefined && fs.existsSync(heldPath), 'the killed holder left its lock file').toBe(true);
+            const next = runChild(c, ['try', ADDRESS], 'try-next');
+            const lockPath = lineAfter(next.stdout, 'ACQUIRED') ?? null;
+            // closes-finding: AUD-TX-026
+            fixedBug(ctx, 'AUD-TX-026', {
+                claim: 'killed-holder-lock-reacquired',
+                correct: { acquired: true, lockPath: path.join(MACHINE_LOCK_DIR as string, `${ADDRESS}.lock`) as string | null, sameFileAsKilledHolder: true },
+                actual: { acquired: lockPath !== null, lockPath, sameFileAsKilledHolder: lockPath !== null && lockPath === heldPath },
+            });
+            expect(next.status).toBe(0);
+        },
+    );
+
+    // ts.createProgram over the walk of src/ (as processLock.test.ts AC-23d's import check): its own limit.
+    it('cross-account (1): defaultLockDir and every function of processLock.ts it calls read no environment variable, home folder, user name or temp folder', { timeout: 60_000 }, () => {
+        // An identity read is a member access named homedir, userInfo or tmpdir, or anything read
+        // through process.env. Comments are trivia to the parser, so a comment never counts.
+        const identityReads = (sf: ts.SourceFile, rootName: string, declared: Map<string, ts.Node>): { hits: string[]; visited: Set<string> } => {
+            const hits: string[] = [];
+            const visited = new Set<string>();
+            const queue: Array<[string, ts.Node]> = [[rootName, declared.get(rootName) as ts.Node]];
+            while (queue.length > 0) {
+                const [name, node] = queue.shift() as [string, ts.Node];
+                if (visited.has(name)) continue;
+                visited.add(name);
+                const walk = (n: ts.Node): void => {
+                    const read =
+                        ((ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) && /^process\s*\.\s*env\b/.test(n.getText(sf))) ||
+                        (ts.isPropertyAccessExpression(n) && /^(homedir|userInfo|tmpdir)$/.test(n.name.text));
+                    if (read) {
+                        hits.push(`${name}: ${n.getText(sf)}`);
+                        return;
+                    }
+                    if (ts.isIdentifier(n) && declared.has(n.text) && !visited.has(n.text)) queue.push([n.text, declared.get(n.text) as ts.Node]);
+                    ts.forEachChild(n, walk);
+                };
+                walk(node);
+            }
+            return { hits, visited };
+        };
+        const declarations = (sf: ts.SourceFile): Map<string, ts.Node> => {
+            const m = new Map<string, ts.Node>();
+            const visit = (n: ts.Node): void => {
+                if ((ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n)) && n.name) m.set(n.name.text, n);
+                if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) m.set(n.name.text, n);
+                ts.forEachChild(n, visit);
+            };
+            visit(sf);
+            return m;
+        };
+        // The module is found by the symbol it exports, through a walk of src/ (no file named, AC-37).
+        const lockModule = moduleExporting(loadRepoModules(['src']), 'defaultLockDir');
+        expect(lockModule.exports.has('acquireProcessLock'), `${lockModule.file} is the process lock module`).toBe(true);
+        const sf = lockModule.sf;
+        const declared = declarations(sf);
+        expect(declared.has('defaultLockDir'), 'processLock.ts declares defaultLockDir').toBe(true);
+        const real = identityReads(sf, 'defaultLockDir', declared);
+        expect(real.hits).toEqual([]);
+        expect(real.visited.has('ProcessLockError'), 'the walk followed defaultLockDir into what it calls').toBe(true);
+        // The same walk sees an identity read, direct or one call away (so an empty list means none).
+        const plantedSrc = 'function helper() { return process.env.HOME; }\nfunction defaultLockDir() { return require("os").homedir() + helper(); }\n';
+        const planted = ts.createSourceFile('planted.ts', plantedSrc, ts.ScriptTarget.Latest, true);
+        const plantedDecl = declarations(planted);
+        expect(identityReads(planted, 'defaultLockDir', plantedDecl).hits).toEqual(['defaultLockDir: require("os").homedir', 'helper: process.env.HOME']);
+    });
+
+    it(
+        "cross-account (2): a lock file this account cannot write (another OS user's file) refuses PROCESS_LOCK_MECHANISM and never acquires",
+        { timeout: 120_000 },
+        () => {
+            const id = identity('unwritable');
+            const lockFile = path.join(MACHINE_LOCK_DIR as string, `${ADDRESS}.lock`);
+            // The lock file exists (a child took the lock and exited), then it is made read-only.
+            const first = runChild(id, ['try', ADDRESS], 'try-create');
+            expect(lineAfter(first.stdout, 'ACQUIRED')).toBe(lockFile);
+            fs.chmodSync(lockFile, 0o444);
+            let restored = false;
+            const restore = (): void => {
+                if (restored) return;
+                restored = true;
+                fs.chmodSync(lockFile, 0o644);
+            };
+            harnessState().disposers.push(async () => restore());
+            const refusedRun = runChild(id, ['try', ADDRESS], 'try-unwritable');
+            const line = lineAfter(refusedRun.stdout, 'REFUSED') ?? '';
+            expect(refusedRun.status, 'the start is refused').toBe(1);
+            expect(lineAfter(refusedRun.stdout, 'ACQUIRED'), 'the lock was not acquired').toBeUndefined();
+            expect(line.split(' ')[0]).toBe('PROCESS_LOCK_MECHANISM');
+            const message = JSON.parse(line.slice(line.indexOf(' ') + 1)) as string;
+            expect(message).toContain(lockFile);
+            expect(message).toContain('belongs to another OS user');
+            restore();
+            const probe = runChild(id, ['try', ADDRESS], 'try-restored');
+            expect(lineAfter(probe.stdout, 'ACQUIRED'), 'a holder probe acquires once the permission is restored').toBe(lockFile);
+        },
+    );
+
+    it('A6: the machine-wide lock folder exists and this account can write it on this platform', { timeout: 60_000 }, () => {
+        expect(MACHINE_LOCK_DIR, `D-07 defines a machine-wide lock folder for platform ${process.platform}`).toBeDefined();
+        const dir = MACHINE_LOCK_DIR as string;
+        const r = runChild(identity('a6'), ['try', ADDRESS], 'try-a6');
+        expect(lineAfter(r.stdout, 'ACQUIRED'), `assumption A6: a child can take a lock in ${dir}: ${r.stdout}`).toBe(path.join(dir, `${ADDRESS}.lock`));
+        expect(fs.existsSync(dir), `assumption A6: the machine-wide lock folder ${dir} exists after a child acquired there`).toBe(true);
+        let writable = true;
+        try {
+            fs.accessSync(dir, fs.constants.W_OK);
+        } catch {
+            writable = false;
+        }
+        expect(writable, `assumption A6: this account can create lock files in ${dir}`).toBe(true);
+    });
 });
+

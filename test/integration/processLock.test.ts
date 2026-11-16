@@ -1,16 +1,18 @@
 // test/integration/processLock.test.ts
 //
 // Phase 22 plan 22-13 (SAFE-04, AC-23, NAC-07, STL-5): the single-instance lock proven with
-// real child processes that take the real lock. No case loads src/bot.ts or src/main.ts, and
-// every lock lives in a temp folder (or under a temp fake home), never the real one.
+// real child processes that take the real lock. No case loads src/bot.ts or src/main.ts. Every
+// lock lives in a temp folder, except AC-23d's, which takes the real machine-wide default lock
+// (Phase 24 plan 24-06, D-07) for a per-run random test wallet and deletes its lock file afterwards.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { computeAddress } from 'ethers';
+import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { killProcessTree, readSentinels, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type SpawnRailedOptions } from '../rails/spawnRailedChild';
-import { tryAcquireThenRelease } from '../../src/utils/processLock';
+import { defaultLockDir, tryAcquireThenRelease } from '../../src/utils/processLock';
 import { loadRepoModules, modulesExporting, reachable } from '../helpers/sourceGraph';
 
 const TEST_TIMEOUT_MS = 120_000;
@@ -21,6 +23,13 @@ const CONTENDERS = 6;
 const FIXTURE = 'test/integration/fixtures/lockHolder.ts';
 
 const ADDRESS = computeAddress(readSentinels().PRIVATE_KEY).toLowerCase();
+// AC-23d takes the machine-wide default lock (D-07), shared by every run on this machine: it uses
+// its own random wallet per run, never the sentinel wallet, so two runs never contend for one file.
+const DEFAULT_LOCK_ADDRESS = `0x${randomBytes(20).toString('hex')}`;
+
+afterAll(() => {
+    for (const f of [`${DEFAULT_LOCK_ADDRESS}.lock`, `${DEFAULT_LOCK_ADDRESS}.lock-journal`]) fs.rmSync(path.join(defaultLockDir(), f), { force: true });
+});
 
 class Proc {
     readonly lines: string[] = [];
@@ -203,16 +212,18 @@ describe('SAFE-04 single-instance process lock (real holder processes)', () => {
     it(
         'preflight, pause and resume run while the lock is held and leave it held (AC-23d, E15)',
         async () => {
+            // Plan 24-06 (D-07): the default lock is the machine-wide folder; the child's home folder
+            // no longer relocates it. The lock file is there, and no lock file for this wallet is
+            // anywhere under the child's home folder (where the old per-user folders were).
             const home = tempDir('csb-lock-d-home-');
-            const expectedDir =
-                process.platform === 'win32'
-                    ? path.join(home, 'AppData', 'Local', 'crypto-snipe-bot', 'locks')
-                    : path.join(home, '.local', 'state', 'crypto-snipe-bot', 'locks');
-            const holder = start(['default', ADDRESS], { homeOverride: home });
+            const expectedDir = defaultLockDir();
+            const holder = start(['default', DEFAULT_LOCK_ADDRESS], { homeOverride: home });
             await holder.waitForLine('ACQUIRED');
-            expect(fs.existsSync(path.join(expectedDir, `${ADDRESS}.lock`))).toBe(true);
+            expect(fs.existsSync(path.join(expectedDir, `${DEFAULT_LOCK_ADDRESS}.lock`))).toBe(true);
+            const underHome = (fs.readdirSync(home, { recursive: true }) as string[]).filter((f) => path.basename(f) === `${DEFAULT_LOCK_ADDRESS}.lock`);
+            expect(underHome, "no lock file for the wallet under the child's home").toEqual([]);
 
-            const before = start(['default', ADDRESS, '--hold-ms', '0'], { homeOverride: home });
+            const before = start(['default', DEFAULT_LOCK_ADDRESS, '--hold-ms', '0'], { homeOverride: home });
             expect(await before.exited).toBe(1);
             expect(before.find('REFUSED PROCESS_LOCK_HELD')).toBeDefined();
 
@@ -232,7 +243,7 @@ describe('SAFE-04 single-instance process lock (real holder processes)', () => {
                 expect(output).not.toContain('PROCESS_LOCK');
             }
 
-            const after = start(['default', ADDRESS, '--hold-ms', '0'], { homeOverride: home });
+            const after = start(['default', DEFAULT_LOCK_ADDRESS, '--hold-ms', '0'], { homeOverride: home });
             expect(await after.exited).toBe(1);
             expect(after.find('REFUSED PROCESS_LOCK_HELD')).toBeDefined();
             expect(holder.alive).toBe(true);

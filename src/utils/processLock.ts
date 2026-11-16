@@ -27,6 +27,13 @@
 //     fs read).
 //   - The folder is a function parameter set only by tests; the bot passes defaultLockDir().
 //     No environment variable or flag skips or relocates the lock (P5 / NAC-05).
+//   - The lock is machine-wide (Phase 24 plan 24-06, D-07, AUD-TX-026): defaultLockDir() is one
+//     fixed folder per platform, read from constants only. It reads no environment variable, home
+//     folder, user name or working directory, so every OS account and every environment on the
+//     machine resolves the same lock file for a wallet. Nothing relocates it.
+//   - A lock file or folder this process cannot write is another OS account's (the creator's file
+//     is read-only to other users): that start is refused PROCESS_LOCK_MECHANISM with a message
+//     saying so, never acquired (fail closed, NAC-07).
 //
 // tryAcquireThenRelease is the D-06 query API, and it is a point-in-time status query ONLY.
 // Between its release and any later action the bot can take the lock, so it can never be used
@@ -36,7 +43,6 @@
 
 import Database from 'better-sqlite3';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 
 const PIN = Symbol.for('crypto-snipe-bot.processLock');
@@ -74,16 +80,51 @@ function currentPin(): ProcessLockPin | undefined {
 }
 
 /**
- * The per-user lock folder, so a second clone of the repo is blocked too. It follows the OS user
- * and HOME/USERPROFILE: a bot started as another user, or with those changed, gets a different
- * lock file and is not excluded.
+ * The machine-wide lock folder per platform (D-07). Windows: under ProgramData, where every user
+ * may create folders and files and a file created by one user is read-only to the others. Linux:
+ * under /run/lock, a world-writable sticky folder that cleaners leave alone (not /tmp, whose
+ * cleaners could delete a held lock file). macOS: under /Users/Shared, the shared sticky folder.
+ */
+const MACHINE_LOCK_DIRS: Readonly<Record<string, string>> = Object.freeze({
+    win32: 'C:\\ProgramData\\crypto-snipe-bot\\locks',
+    linux: '/run/lock/crypto-snipe-bot',
+    darwin: '/Users/Shared/crypto-snipe-bot/locks',
+});
+
+/**
+ * The one machine-wide lock folder, the same for every OS user, home folder, environment and
+ * working directory (D-07), so a second bot for the same wallet is refused whoever starts it.
+ * Constants only: it reads no environment variable, home folder or user name. On a platform with no
+ * folder defined it refuses (PROCESS_LOCK_MECHANISM) rather than guess one.
  */
 export function defaultLockDir(): string {
-    const home = os.homedir();
-    if (process.platform === 'win32') {
-        return path.join(home, 'AppData', 'Local', 'crypto-snipe-bot', 'locks');
+    const dir = Object.prototype.hasOwnProperty.call(MACHINE_LOCK_DIRS, process.platform) ? MACHINE_LOCK_DIRS[process.platform] : undefined;
+    if (dir === undefined) {
+        throw new ProcessLockError(
+            'PROCESS_LOCK_MECHANISM',
+            `Single-instance lock refused: no machine-wide lock folder is defined for platform ${JSON.stringify(process.platform)}, ` +
+                'so the bot cannot prove it is the only process for this wallet.',
+        );
     }
-    return path.join(home, '.local', 'state', 'crypto-snipe-bot', 'locks');
+    return dir;
+}
+
+/**
+ * Creates the lock folder when it is missing. On Linux and macOS the folders this call creates are
+ * made world-writable with the sticky bit (like /run/lock and /tmp themselves), so another OS user
+ * can lock its own wallet there but can neither write nor remove this user's lock file; the umask
+ * would otherwise leave them writable only by their creator. On Windows the ProgramData ACL that
+ * new folders inherit already gives that split.
+ */
+function ensureLockDir(lockDir: string): void {
+    const firstCreated = fs.mkdirSync(lockDir, { recursive: true });
+    if (firstCreated === undefined || process.platform === 'win32') return;
+    const created: string[] = [];
+    for (let d = path.resolve(lockDir); ; d = path.dirname(d)) {
+        created.push(d);
+        if (d === path.resolve(firstCreated) || path.dirname(d) === d) break;
+    }
+    for (const d of created) fs.chmodSync(d, 0o1777);
 }
 
 function errorText(err: unknown): string {
@@ -126,7 +167,26 @@ function heldError(address: string, lockFile: string, cause: unknown): ProcessLo
     );
 }
 
+/**
+ * A write refused by the OS or by SQLite because this process may not write the lock file or its
+ * folder. On the machine-wide folder that is another OS user's lock file (D-07): the creator's file is
+ * read-only to the others, so SQLite opens it read-only and its first write fails.
+ */
+function isPermissionError(err: unknown): boolean {
+    const code = (err as { code?: unknown } | null | undefined)?.code;
+    return typeof code === 'string' && (code === 'EACCES' || code === 'EPERM' || /^SQLITE_(READONLY|CANTOPEN)(_|$)/.test(code));
+}
+
 function mechanismError(address: string, lockFile: string, cause: unknown): ProcessLockError {
+    if (isPermissionError(cause)) {
+        return new ProcessLockError(
+            'PROCESS_LOCK_MECHANISM',
+            `The single-instance lock for wallet ${address} could not be taken (${lockFile}): ${errorText(cause)}. ` +
+                'The lock folder or file belongs to another OS user; run the bot as that user, or have an administrator ' +
+                `remove ${lockFile}. Refusing to start, because the bot cannot prove it is the only process for this wallet.`,
+            cause,
+        );
+    }
     return new ProcessLockError(
         'PROCESS_LOCK_MECHANISM',
         `The single-instance lock for wallet ${address} could not be taken (${lockFile}): ${errorText(cause)}. ` +
@@ -138,7 +198,7 @@ function mechanismError(address: string, lockFile: string, cause: unknown): Proc
 
 /** One attempt at the exclusive lock. On failure the handle is closed and the raw error is thrown. */
 function openExclusiveOnce(lockDir: string, lockFile: string): Database.Database {
-    fs.mkdirSync(lockDir, { recursive: true });
+    ensureLockDir(lockDir);
     const db = new Database(lockFile, { timeout: 0 });
     try {
         db.pragma('locking_mode = EXCLUSIVE');

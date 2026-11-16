@@ -19,7 +19,7 @@
   ],
   "capital_impact": "none",
   "origin": "rails-discovery",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S3, equal to the estimate: the exclusion needs a second bot started under another OS user or a changed HOME, which is a deliberate unusual act; the header documents it.",
   "area": "src",
   "slice": "TX",
@@ -41,9 +41,10 @@
   "sibling_sites_checked": "Lock file path comes only from defaultLockDir and the wallet address. Nothing else relocates the lock (no env var or flag, by design).",
   "recommendation": "Phase 24 decides on a machine-wide lock location. Documented in src/utils/processLock.ts.",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "railed children: another HOME/USERPROFILE moves the default lock folder, and a second process for the same wallet under another home acquires instead of being refused",
-    "test_id": "AUD-TX-026"
+    "note": "defaultLockDir() is one machine-wide folder per platform from constants only; a lock file another OS user owns refuses PROCESS_LOCK_MECHANISM",
+    "test_id": "AUD-TX-026",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-TX-026.json"
   }
 }
