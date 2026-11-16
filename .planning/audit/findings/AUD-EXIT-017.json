@@ -76,7 +76,7 @@
   "triage": {
     "outcome": "confirmed",
     "phase": "24",
-    "note": "Two railed-child kills at the first receipt read of a landed sell, then a restart on the same temp DB: a base V3 2x partial tier is sold again; a full stop-loss sale is resumed as a failed buy; in process, a full sell that leaves the position held (tokens received mid-exit) is inserted as a sold sell row before the balance check",
+    "note": "Two railed-child kills at the first receipt read of a landed sell, then a restart on the same temp DB: a base V3 2x partial tier is sold again; a full stop-loss sale is resumed as a failed buy; in process, a full sell that leaves the position held (tokens received mid-exit) is inserted as a sold sell row before the balance check. Ruling D-65 (2026-11-16, reviews/EXIT017-REVIEW-01, test commit 8bd2104): the claim sold-position-resumed-as-failed is stricter, correct = the position reads sold AND a sell row records the landed sale from the chain (its tx hash and the WETH its receipt paid the wallet), not a zero-proceeds placeholder; it reproduces on today's code and on 24-09's zero-balance resume close, until 24-17's D-36 chain-truth records",
     "test_id": "AUD-EXIT-017"
   }
 }
