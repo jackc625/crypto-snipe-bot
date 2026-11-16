@@ -1,0 +1,63 @@
+{
+  "id": "AUD-TESTI-034",
+  "title": "restartGraph rewinds the fake clock to the scenario start (2026-01-01T00:00:00Z) although its contract says the clock stays, so every row and timer after a restart is dated before the rows written before it",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "test/realpath/harness/world.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "test/realpath/harness/world.ts:1153-1169@4deac5ca7ec5d570658224aadd40ef805846522b",
+      "note": "restartGraph's contract: 'The file, the FakeNode, the clock, the env snapshot and the scenario's alerts, logs and timeline stay: a restart is the same scenario continuing'"
+    },
+    {
+      "type": "code",
+      "ref": "test/realpath/harness/world.ts:1215-1218@4deac5ca7ec5d570658224aadd40ef805846522b",
+      "note": "step 'clear timers set while stopping' calls vi.clearAllTimers(); stopGraphParts does the same at :699-701"
+    },
+    {
+      "type": "command",
+      "ref": "grep -n 'clearAllTimers() {' -A 2 node_modules/vitest/dist/chunks/test.CBQUpOM3.js (vitest 4.1.1)",
+      "note": "prints :3565 clearAllTimers() { if (this._fakingTime) this._clock.reset(); }; @sinonjs/fake-timers reset() sets clock.now back to its start time (the same file, clock.now = start), so the clock returns to FIXED_EPOCH_MS"
+    },
+    {
+      "type": "command",
+      "ref": "node node_modules/vitest/vitest.mjs run --project realpath test/realpath/triage/AUD-DB-013.test.ts -t without-exit (Node 22.16.0, a debug line around restartGraph, removed after the run)",
+      "note": "Date.now() before restartGraph 1767225612250 (the buy row stored timestamp 1767225612); after it 1767225600000; the resume then wrote its zero-balance close row with timestamp 1767225600, twelve seconds before the buy it closes"
+    }
+  ],
+  "sibling_sites_checked": "Every restartGraph caller under test/realpath (git grep -n restartGraph) at 4deac5ca7ec5d570658224aadd40ef805846522b: AUD-DB-003's zero-balance claim seeds its rows at nowSec - 600 and reads no time order across the restart; AUD-DB-001-limits reloadAndCheck, AUD-API-002-restart, harnessRestart.test.ts and the AUD-DB-015 children compare no timestamp of a row written before the restart with one written after it, so none reads a false result today. dispose's 'restore clock' (vi.useRealTimers) is teardown and not affected.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-09 executor under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. A restart test that compares times across the restart (a daily-loss window, a row-order join by timestamp, a cooldown, an urgency deadline, a stale-data scan) reads a clock that went back to the scenario start, so a time-ordered bug can be hidden or a correct path can read wrong: plan 24-09's AUD-DB-013 zero-balance claims first saw the resume's close row dated before its own buy. No src/ path and no rail is involved, and no committed test reads a false result today (sibling check), so not S2.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TESTI-029"
+  ],
+  "tags": [
+    "test-quality",
+    "found-by-realpath-harness",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29 (S3, on no Phase 24 card): in restartGraph and stopGraphParts keep the fake clock's time across vi.clearAllTimers() (read Date.now() before, vi.setSystemTime(it) after) with a harness self-test that a row written after a restart is dated at or after one written before it. Until then a restart test that compares times steps the clock past the pre-restart time itself (plan 24-09's AUD-DB-013.test.ts does).",
+  "reported_by": [
+    "claude (24-09 executor)"
+  ],
+  "found_date": "2026-11-16",
+  "audited_sha": "4deac5ca7ec5d570658224aadd40ef805846522b",
+  "affected_cases": [],
+  "owner_phase": "29",
+  "found_phase": "24"
+}
