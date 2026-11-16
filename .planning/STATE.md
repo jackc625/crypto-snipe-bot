@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-07-PLAN.md
-last_updated: "2026-11-16T14:35:46.363Z"
+stopped_at: Completed 24-08-PLAN.md
+last_updated: "2026-11-16T15:29:10.647Z"
 last_activity: 2026-11-15
 last_activity_desc: Phase 24 execution started
-state_head: 4824191c6639a7286972f5e2996607b6bba17de0
+state_head: fca5204257c26052e2a237271bde7d095deab053
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 69
+  completed_plans: 70
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 8 of 21
+Plan: 9 of 21
 Status: Ready to execute
 Last activity: 2026-11-15 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -156,11 +156,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P05 | 7h 55m | 7 tasks | 115 files |
 | Phase 24 P06 | 2h57m (wall, two agents) | 10 tasks | 82 files |
 | Phase 24 P07 | 7h52m (wall, three agents) | 5 tasks | 59 files |
+| Phase 24 P08 | 43min | 3 tasks | 30 files |
 
 ## Session
 
-**Last session:** 2026-11-16T14:35:45.823Z
-**Stopped at:** Completed 24-07-PLAN.md
+**Last session:** 2026-11-16T15:29:10.097Z
+**Stopped at:** Completed 24-08-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -390,3 +391,4 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-07: WebSocket owner (D-38) and its findings fixed and proven at their own commits: AUD-ANTIRUG-002 (001958b), AUD-ANTIRUG-026 (00f8dbb, new S1, operator D-62), AUD-ANTIRUG-001 and AUD-BUY-008 (3fea111), AUD-ANTIRUG-008 (3fea111 + 150873f, adjacent), AUD-ANTIRUG-025 (89cb72d); D-63 uncaught-exception backstop pinned (cf29817). One ChainWsOwner per chain (src/utils/provider.ts) alone builds (error listener first), reconnects (1 s doubling to 60 s, jitter, opening deadline RPC_TIMEOUT_MS), health-checks (raw newHeads via SocketProvider._register; stale = no block for max(3 x block time, 30 s) AND HTTP head past the last live block; 30 s heartbeat pinging only an OPEN socket) and destroys the provider; ctx.wsProvider is a getter for owner.current; DEX listeners (dex:<name>, replaced in place on re-register) and anti-rug are subscribers in one serialized queue with generation-tagged attaches; shutdown destroys the owner. 24-18's Stop/Start use owner.pause('dex')/resume('dex').
 - [Phase 24]: 24-07 D-44: anti-rug health is truthful (src/anti-rug/health.ts; GET /health antiRug; chain_ws_health_change; tile): 'connected' only with the positions' live rug-log listener on the owner's current provider or a completed HTTP fallback poll, else armed-no-positions / reconnecting / disconnected / unprotected / starting. An allowlist check that fails on the RPC keeps the chain monitored with the merged list, alerts once and re-checks every 30 s doubling to 10 min (a no-code entry found later is dropped from the in-memory allowlist and alerted; a start still refuses it). A skipped anti-rug registration alerts [ANTI-RUG NOT ARMED] naming token and chain. The DEX reconnect backfill (getLogsChunked) refuses a window longer than maxBackfillBlocks with an alert. AUD-API-002's recorded healthShown is now 'unprotected'.
 - [Phase 24]: 24-07 operator rulings: D-62 (OD-11) AUD-ANTIRUG-026 own fix in 24-07, joins the population (wave A, OD-11, D-38); D-63 (OD-6, amends D-01) the process-level net covers uncaughtException too (same once-only shutdown, UNMONITORED alert with npm start, same window). Recorded in 24-CONTEXT.md Rulings mid-phase, ESC-ANTIRUG-05 and reviews/HEARTBEAT-REVIEW-01.json. AUD-TESTI-032 registered S4 owner Phase 29 (FakeNode records a parked eth_subscribe released after its socket closed). Wave A stage report after 24-07: check.ts phase24 --through-wave A PASS fail=0 pending=86.
+- [Phase 24]: 24-08: Wave A gate closed by a fresh agent (none of 24-05..07): under D-61 every Wave A author record re-judged PROOF VALID (25 entries incl. AUD-EXIT-020, AUD-TX-031, AUD-ANTIRUG-026; pinned 090b5bb, de3e87a, cf29817), none re-run, all 25 promoted verified; 21 author-only named-mutation guards (lending (i)-(xi) at 5f5fedf, (p1)-(p5) and 5 AUD-EXIT-014 upgrade guards at 86d0ab6) re-run RED in scratch worktrees; no converted assertion edited after its proof; wave-gate.sh A at e8cc1a7 GATE_FAIL=0, 253 files 1874/1874, run vpu-20261116T151605-7256-627ba1, nonLoopbackAllowed 0, telegramAllowed 0, GATE-RESULT.json committed; census 24 = floor 24 (no ratchet); AUD-TESTI-033 registered S4 owner Phase 29 (five lending cases await the lender unbounded). Orchestrator through-wave value is now A.
