@@ -175,7 +175,7 @@
   },
   {
     "path": "src/main.ts",
-    "audited_sha": "53784789e2bd2b678afd124a20e2986c51eaee8b",
+    "audited_sha": "de3e87aee38fa6d1b553d52ecadfafad99aeb4d3",
     "findings": [
       "AUD-BUY-034",
       "AUD-BUY-035"
@@ -189,6 +189,12 @@
           "AUD-BUY-035"
         ],
         "note": "Lock-first entry (D-07, RC-18). Lock is taken before require('./bot'); nothing stateful is imported first (only dotenv, ethers computeAddress, processLock). Read the file in full: runMain refuses VITEST before the lock, derives the wallet with the same accept rule as new ethers.Wallet (0x optional, 64 hex) and fails closed with fixed text so a rejected key is never quoted. readStartEnv keeps .env values in a private object so process.env and boot order are unchanged. Lock errors propagate as ProcessLockError codes; both refuse boot (NAC-07). startMultiChainBot is called exactly as before (not awaited; OD-6 owns that). Two defects found in code review before the seal are registered here: VITEST on a real start (AUD-BUY-034) and LOG_LEVEL taking effect from .env (AUD-BUY-035), both fixed in 5378478 and RED-proven."
+      },
+      {
+        "from_sha": "53784789e2bd2b678afd124a20e2986c51eaee8b",
+        "to_sha": "de3e87aee38fa6d1b553d52ecadfafad99aeb4d3",
+        "findings": "none",
+        "note": "Plan 24-06 (de3e87a, D-01, OD-6), reviewed in full by its author: runMain still takes the lock first and calls startBot synchronously on the next line, now through the new exported observeStart, which turns a synchronous throw or an asynchronous rejection of the start into one call of the startup-failure escalation (RunMainOptions.onStartupFailure, default the new exported escalateStartupFailure: stderr line \"The bot could not start: <stack or message>\" and exit 1) and returns the observed promise as started. The require.main block keeps its try/catch for the synchronous refusals and returns startMultiChainBot()s promise. Imports unchanged (dotenv, ethers computeAddress, processLock); nothing stateful before the lock; lock behavior and refusal codes unchanged. No secret, no new finding."
       }
     ]
   }
