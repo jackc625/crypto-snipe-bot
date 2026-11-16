@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-04-PLAN.md
-last_updated: "2026-11-15T18:35:34.009Z"
+stopped_at: Completed 24-05-PLAN.md
+last_updated: "2026-11-16T02:36:13.469Z"
 last_activity: 2026-11-15
 last_activity_desc: Phase 24 execution started
-state_head: 6849b1501ffdc9e0e5725eb9a69aba686f6f21ba
+state_head: a79c69b02468355aaf72671694ebc1941ab5e482
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 66
+  completed_plans: 67
   percent: 9
 ---
 
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 5 of 21
-Status: Executing Phase 24
+Plan: 6 of 21
+Status: Ready to execute
 Last activity: 2026-11-15 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
@@ -153,11 +153,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P02 | 87min | 12 tasks | 19 files |
 | Phase 24 P03 | 96min | 13 tasks | 32 files |
 | Phase 24 P04 | 21h20m | 11 tasks | 59 files |
+| Phase 24 P05 | 7h 55m | 7 tasks | 115 files |
 
 ## Session
 
-**Last session:** 2026-11-15T18:20:55.529Z
-**Stopped at:** Completed 24-04-PLAN.md
+**Last session:** 2026-11-16T02:36:12.871Z
+**Stopped at:** Completed 24-05-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -378,3 +379,6 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-04 D-59 (OD-14): operator's words "1" = keep D-28 as written. Fork: LADYS routine floored sell executed; after the real HORSE removal (1 wei ETH) and three V3 rugs (AGI, DECIST, KEK; zero liquidity) every sell reverted at any floor incl. 0. For 24-16: drained-pool case recorded, not handled; no skip/short-circuit logic
 - [Phase 24]: 24-04 D-60 (OD-36): operator's words "1" = keep D-30 as written. Fork: the fixed 10^16 probe tracked price within 0.005 percentage points on three 18-decimal tokens (LADYS, BOBO V2; PEPE V3); no low-decimal token tested. For 24-17: build the decimals-aware probe as planned; prove low-decimal arithmetic in its own real-path tests
 - [Phase 24]: 24-04: D-34 V3 half not exercised (the one taxed V3 pool, PAXG fee 3000, measured 0 tax at block 26417187); D-34 V2 agrees; D-14, D-40, D-42, AUD-BUY-033 premises agree; AUD-BUY-040 registered S2 owner Phase 29 (V2 buy waits for the lock check's full retry schedule); thirdPartyHttpFence fences the older fork files' live Unicrypt call
+- [Phase 24]: 24-05: wallet nonce lock rebuilt (src/utils/nonceAuthority.ts): AsyncLocalStorage holders, NONCE_LOCK_REENTRANT, bounded waits that remove the waiter (NONCE_LOCK_WAIT_MS 450000, NONCE_LOCK_PRIORITY_WAIT_MS 150000), AbortSignal give-up, atomic grant boundary, anti-rug priority lane via nonceLockOptsForExit, ticket promotion, real stepAside, and the D-57 lending primitive (lendToPriority, takeoverGrant, whenYieldRequested, priorityWaiterOps, isActive; finishTakerTurn); 12 findings fixed and proven at their own commits (AUD-TX-001, -003, -008, -009, -011, -012, -020, -029, -031, AUD-EXIT-014, -020); AUD-EXIT-020 contingency fired (wave A), AUD-ANTIRUG-004 contingency did not (24-19)
+- [Phase 24]: 24-05 step-aside nonce rule (D-03): a routine private sell steps aside only after its attempt was decided not landed (head past its last target block, no receipt, nonce not advanced); on resume the nonce is re-read with a raw eth_getTransactionCount (ethers' 250 ms cache returned the consumed nonce), the previous hash is reconciled once more, and with no receipt the sell continues at the re-read nonce; no step-aside after the last attempt. The plan's literal nonce-advanced branch would have ended every stepped-aside sell with a false landed-not-ours alarm and no public fallback
+- [Phase 24]: 24-05 operator rulings: FLIP-REVIEW-01 (AUD-TX-006 stays Phase 29; its test holds the stats call 10 s), REORG-REVIEW-01 (AUD-TX-031 registered S3 and fixed here; a reorged-out sell row is deleted by id after a full-row log line and alert, overriding the plan's never-deleted line; D-23 unchanged), BUNDLE-WAIT-REVIEW-01 (the Flashbots wait polls to the FIRST target block, today's timing; amends the plan's 'past the last target block' truth). AUD-TESTI-031 registered S4, Phase 29
