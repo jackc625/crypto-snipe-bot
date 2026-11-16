@@ -36,8 +36,13 @@
 //   - sold-position-resumed-as-failed: another wallet dumps 30 percent of the pool's tokens and the
 //     child's stop-loss sells the whole position (lands). Killed at the named point: after
 //     exit.full.submitted and the send, before exit.full.executed, the sell row and teardown. Correct after
-//     the restart: the position is recorded sold. Today: the resume reads a zero balance and marks
-//     the buy row 'failed'.
+//     the restart (made stricter by ruling D-65, before plan 24-09's AUD-DB-003 fix): the position is
+//     recorded sold AND the landed sale is recorded from the chain, a sell row carrying the landed
+//     sell's transaction hash and its real proceeds (the WETH the sale paid the wallet, read from the
+//     sale's own receipt log on the chain), not a zero-proceeds placeholder. Today: the resume reads a
+//     zero balance and marks the buy row 'failed'; after 24-09's zero-balance close it records the
+//     position 'sold' with a placeholder sell row of zero proceeds and no hash. Either way no sell row
+//     records the landed sale, so the claim reproduces until D-36's chain-truth records (24-17).
 // The third claim is not a crash: sold-row-before-still-held-check runs in this process on ETH V2.
 // The stop-loss reads the wallet's balance, and before its private sell lands another holder's real
 // ERC-20 transfer (fixtures/AUD-API-001-dashboard-sell.ts incomingHolder) gives the wallet more of
@@ -48,7 +53,7 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it, vi } from 'vitest';
-import { Transaction } from 'ethers';
+import { Transaction, id } from 'ethers';
 import { harnessState, type HoldHandle } from '../harness/chain';
 import { knownBug } from '../harness/knownBug';
 import { serveLoopback, type RailedChild } from '../harness/loopback';
@@ -165,6 +170,18 @@ function walletSells(sc: Scenario, fromSubmit = 0): Array<{ hash: string; amount
         .map((x) => ({ hash: x.s.hash, amountIn: x.d!.amountIn, mined: sc.node.isMined(x.s.hash) }));
 }
 
+const WETH_TRANSFER_TOPIC = id('Transfer(address,address,uint256)');
+
+/** The WETH the chain paid the wallet in this transaction: its receipt's WETH Transfer-to-wallet logs. */
+function wethPaidToWallet(sc: Scenario, hash: string): bigint {
+    const weth = sc.weth.toLowerCase();
+    const wallet = sc.wallet.address.toLowerCase();
+    return sc.node.logs
+        .filter((l) => l.transactionHash === hash && l.address.toLowerCase() === weth && l.topics[0] === WETH_TRANSFER_TOPIC)
+        .filter((l) => `0x${l.topics[2].slice(26)}`.toLowerCase() === wallet)
+        .reduce((a, l) => a + BigInt(l.data), 0n);
+}
+
 describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
     it(
         'partial-tier-resold-after-crash: a bot killed after its partial sell landed and before the tier was saved sells the same tier again after the restart',
@@ -243,22 +260,30 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             expect(child.out()).not.toContain('CHILD_NOT_KILLED');
             expectRailedLoopbackOnly(runId);
             // What the crash left: the sale landed, no sell row, the buy row still 'pending', its exit_state still there.
-            expect(walletSells(sc).filter((x) => x.mined)).toHaveLength(1);
+            const landedSales = walletSells(sc).filter((x) => x.mined);
+            expect(landedSales).toHaveLength(1);
             expect(sc.graph.db.prepare("SELECT count(*) AS n FROM trades WHERE action = 'sell'").get()).toEqual({ n: 0 });
             expect(buyRow(sc)?.status).toBe('pending');
             expect(exitStateRow(sc, tradeId)).toBeDefined();
+            // The chain's record of the landed sale: its hash and the WETH its receipt paid the wallet.
+            const landedHash = landedSales[0].hash;
+            const landedProceeds = wethPaidToWallet(sc, landedHash);
+            expect(landedProceeds).toBeGreaterThan(0n);
 
             await restartGraph(sc);
             sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
             await stepFor(10_000);
+            const sellRows = sc.graph.db.prepare("SELECT tx_hash, amount_out FROM trades WHERE token = ? AND action = 'sell'").all(sc.token.toLowerCase()) as Array<{ tx_hash: string | null; amount_out: string | null }>;
+            const landedSaleRecorded = sellRows.some((r) => (r.tx_hash ?? '').toLowerCase() === landedHash.toLowerCase() && r.amount_out === landedProceeds.toString());
 
+            // D-65 (stricter correct, 2026-11-16): sold AND the landed sale recorded from the chain.
             knownBug(ctx, 'AUD-EXIT-017', {
                 claim: 'sold-position-resumed-as-failed',
-                correct: { positionAfterRestart: 'sold' },
-                observed: { positionAfterRestart: 'failed' },
-                actual: { positionAfterRestart: buyRow(sc)?.status },
-                expectedPlain: 'A position whose sell landed is recorded sold, even when the bot dies before it finished closing it and then restarts.',
-                actualPlain: 'The bot was killed after its full sell landed and before teardown; the restarted bot read a zero balance and marked the buy row failed, recording a sold position as a buy that never landed.',
+                correct: { recordedSoldWithLandedSaleFromChain: true },
+                observed: { recordedSoldWithLandedSaleFromChain: false },
+                actual: { recordedSoldWithLandedSaleFromChain: buyRow(sc)?.status === 'sold' && landedSaleRecorded },
+                expectedPlain: 'A position whose sell landed is recorded sold, and the landed sale is recorded from the chain (a sell row with the sale\'s transaction hash and the proceeds its receipt paid the wallet), even when the bot dies before it finished closing it and then restarts.',
+                actualPlain: 'The bot was killed after its full sell landed and before teardown; after the restart no sell row records the landed sale: the resume read a zero balance and marked the buy row failed (before plan 24-09) or recorded the position sold with a zero-proceeds placeholder sell row and no hash (after it), so the proceeds and P&L of the real sale are lost.',
             });
         },
         CRASH_TEST_TIMEOUT_MS,
