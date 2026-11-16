@@ -1,0 +1,22 @@
+{
+  "id": "ESC-ANTIRUG-05",
+  "date": "2026-11-16",
+  "tier": "area-batch",
+  "tags": [
+    "phase-24",
+    "new-finding",
+    "d-stop-the-line",
+    "capital",
+    "24-07-task-3"
+  ],
+  "items": [
+    "AUD-ANTIRUG-026"
+  ],
+  "resolved_items": [],
+  "summary": "New S1 found by the 24-07 executor while designing the AUD-ANTIRUG-008 reconnect-alert claim: when a WebSocket reconnect's opening handshake has not completed 30 s after the anti-rug listener armed on it (an endpoint that accepts TCP but stalls the upgrade, or on Linux a blackholed endpoint), the anti-rug heartbeat (src/anti-rug/detector.ts setupHeartbeat) pings the still-connecting socket; the ws library throws synchronously from the heartbeat's timer, which in the bot process is an uncaught exception (the D-01 backstop handles only unhandledRejection), so the process exits and every position on every chain loses its exit monitor and anti-rug protection. Proven by test/realpath/triage/AUD-ANTIRUG-026.test.ts (one knownBug claim, heartbeat-pings-connecting-socket; a fix-shaped mutation that pings only an open socket reads looks fixed, restored byte for byte). Graded S1 STRAND by the executor under the standing instruction. Not fixed in flight (D-STOP-THE-LINE): the 24-07 executor stopped at a clean boundary for the operator's ruling on its owner.",
+  "presented_at": "2026-11-16: in the 24-07 executor's checkpoint return to the execute-phase orchestrator (D-STOP-THE-LINE notice), to be put to the operator before 24-07 Task 3 continues",
+  "operator_response": null,
+  "acknowledgement_evidence": "No operator words exist for this item yet, and none are invented here. The operator's standing instruction of 2026-11-11 (STATE.md Decisions, verbatim: \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\") covers the grade; D-STOP-THE-LINE (24-SPEC AC-08, 24-FIX-PROTOCOL.md section 5) requires the notice and the operator's ruling on who fixes it (a decimal phase 24.x unless the operator rules otherwise).",
+  "ruling": "none",
+  "phase_continued": true
+}

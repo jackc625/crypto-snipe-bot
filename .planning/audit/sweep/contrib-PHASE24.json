@@ -56,6 +56,22 @@
         "AUD-TX-031"
       ],
       "search": "24-05 continuation executors (orchestrator finding A and the reorged-sell-row checkpoint): read of every caller that reports a landed transaction and then writes durable state (git grep -n \"sendTxWithRetry|escalatePrivate|.wait()\" -- src), of the AUD-TX-012 repair (src/bot.ts buyFinalityWatch, src/exitEngine.ts onSellFinality and restoreHeldAfterReorg), and of every SELECT over trades in src/utils/db.ts and src/riskManager.ts, at dc4cfac"
+    },
+    {
+      "class": "C10",
+      "area": "src",
+      "ids": [
+        "AUD-ANTIRUG-026"
+      ],
+      "search": "24-07 executor while designing the AUD-ANTIRUG-008 reconnect-alert claim: read of every raw-socket ping or send in src (git grep -n -e \".ping(\" -e \"websocket.send\" -- src), of detector.ts setupHeartbeat, handleWsClose and startChainAntiRugListener, and of the D-01 process handlers in src/bot.ts, at 12f2569"
+    },
+    {
+      "class": "C11",
+      "area": "src",
+      "ids": [
+        "AUD-ANTIRUG-026"
+      ],
+      "search": "24-07 executor while designing the AUD-ANTIRUG-008 reconnect-alert claim: read of every raw-socket ping or send in src (git grep -n -e \".ping(\" -e \"websocket.send\" -- src), of detector.ts setupHeartbeat, handleWsClose and startChainAntiRugListener, and of the D-01 process handlers in src/bot.ts, at 12f2569"
     }
   ]
 }
