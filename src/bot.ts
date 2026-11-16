@@ -1914,7 +1914,17 @@ async function startHttpPollingV3Listener(ctx: ChainContext, dex: DexConfigV3): 
 // ---------------------------------------------------------------------------
 
 export async function startMultiChainBot(): Promise<void> {
+    // Phase 24 plan 24-06 (D-01): the shutdown object and the unhandledRejection handler come first,
+    // so a rejection at any later boot step (preflight, resume, arming) gets the alert and the
+    // controlled shutdown; each step below registers what it creates, and the boot stops at the
+    // next step once a shutdown began.
+    const shutdown = createBootShutdown();
     const mainLog = logger.child({ module: 'bot' });
+    const stopped = (step: string): boolean => {
+        if (!isShuttingDown()) return false;
+        mainLog.warn({ op: 'boot.stopped-by-shutdown', step }, 'Boot stopped: a shutdown began before this step');
+        return true;
+    };
     mainLog.info('Starting multi-chain bot');
 
     // 1. Build chain registry
@@ -1945,6 +1955,7 @@ export async function startMultiChainBot(): Promise<void> {
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await preflight(preflightRegistry as any);
+    if (stopped('chain contexts')) return;
 
     // 1.5. Exit-worker watchdog (Finding B layer 1, D-WATCHDOG-ABORT) — bound each
     // serial-worker submit by WATCHDOG_BUDGET_MS so no single hung submit parks
@@ -1957,6 +1968,7 @@ export async function startMultiChainBot(): Promise<void> {
 
     // 2. For each enabled chain
     const contexts: ChainContext[] = [];
+    shutdown.resources.contexts = contexts;
     for (const chain of getEnabledChains(registry)) {
         const ctx = createChainContext(chain);
 
@@ -1973,6 +1985,7 @@ export async function startMultiChainBot(): Promise<void> {
         }
 
         contexts.push(ctx);
+        if (stopped('DEX listeners')) return;
 
         // 4. Start listeners per DEX (per D-03, D-10)
         for (const dex of chain.dexes) {
@@ -1981,6 +1994,7 @@ export async function startMultiChainBot(): Promise<void> {
 
         ctx.log.info({ dexCount: chain.dexes.length }, 'Chain listeners started');
     }
+    if (stopped('periodic checks')) return;
 
     // 5. Periodic MEV health check every 5 minutes (per D-07)
     // AUD-BUY-005 (D-01): a timer callback's rejection is dropped by setInterval; each chain's
@@ -2056,6 +2070,7 @@ export async function startMultiChainBot(): Promise<void> {
     // start have finished before the anti-rug resume begins. A failure of the resume as a whole
     // (for example its database read) is escalated per chain, and the anti-rug resume still runs
     // after it: a failed exit resume must not also leave anti-rug off.
+    if (stopped('exit-monitor resume')) return;
     try {
         await resumeMultiChainMonitoring(contexts);
     } catch (err) {
@@ -2063,6 +2078,7 @@ export async function startMultiChainBot(): Promise<void> {
             escalate(ctx, 'exit.resume.failed', err, 'EXIT MONITOR RESUME FAILED', { chain: ctx.chain.name });
         }
     }
+    if (stopped('anti-rug resume')) return;
 
     // Phase 19 / Plan 19-05 — resume anti-rug monitoring for pending trades
     // after exit-engine resume. The lifecycle ordering is intentional:
@@ -2071,6 +2087,7 @@ export async function startMultiChainBot(): Promise<void> {
     // anti-rug. Allowlist verification (D-LIST-VERIFY) runs per chain inside
     // resumeAntiRugMonitoring before the per-position re-register loop.
     await resumeAntiRugMonitoring(contexts);
+    if (stopped('API server')) return;
 
     // 7.5. Build onRestart callback for chain restart via dashboard (revised D-09)
     const onRestart = async (ctx: ChainContext): Promise<{ warnings: string[] }> => {
@@ -2128,10 +2145,13 @@ export async function startMultiChainBot(): Promise<void> {
         error: !telegramHandle.connected ? 'Not connected' : null,
     }));
     mainLog.info('API server started');
+    shutdown.resources.apiServer = apiServer;
+    if (stopped('Telegram listener')) return;
 
     // 7.8. Start Telegram listener (D-13, D-14, D-15)
     try {
         telegramHandle = await startTelegramListener(contexts);
+        shutdown.resources.telegramHandle = telegramHandle;
         if (telegramHandle.connected) {
             mainLog.info('Telegram listener integrated into orchestrator');
         } else {
@@ -2140,10 +2160,11 @@ export async function startMultiChainBot(): Promise<void> {
     } catch (err) {
         mainLog.error({ err }, 'Unexpected error starting Telegram listener');
     }
+    if (stopped('signal handlers')) return;
 
     // 8b. Shutdown handler (D-20: includes telegram disconnect; Finding B layer 2
     // two-stage SIGINT)
-    initMultiChainShutdownHandler(contexts, apiServer, telegramHandle);
+    initMultiChainShutdownHandler(shutdown, apiServer, telegramHandle);
 
     mainLog.info({ chains: contexts.map(c => c.chain.name) }, 'Multi-chain bot fully started');
 }
@@ -2535,17 +2556,35 @@ interface ShutdownLog {
     error: (obj: Record<string, unknown> | string, msg?: string) => void;
 }
 
+/**
+ * How one shutdown began, passed to the cleanup body (Phase 24 plan 24-06, D-01, AC-20).
+ *   kind      'signal' (the first SIGINT/SIGTERM) or 'controlled' (beginControlledShutdown, for
+ *             example after an unhandled rejection).
+ *   reason    the signal name, or the controlled shutdown's reason.
+ *   exitCode  what the cleanup exits with when it completes: 0 after a signal (today's exit), 1
+ *             after a controlled shutdown, so a supervisor sees the bot stopped on a failure.
+ *   pending   work the cleanup waits for (bounded, inside the grace window) before the database
+ *             closes, besides the registered drains: the controlled shutdown's own alert.
+ */
+export interface ShutdownBegin {
+    kind: 'signal' | 'controlled';
+    reason: string;
+    exitCode: number;
+    pending: Promise<unknown>[];
+}
+
 export interface TwoStageShutdownOptions {
     log: ShutdownLog;
     /** Force-exit grace budget (ms) before the armed `.unref()`'d timer fires. */
     graceMs: number;
     /**
-     * Graceful cleanup body — invoked exactly once, on the FIRST signal only.
-     * It owns stopping timers, tearing down providers, closing the DB, and (on a
-     * clean completion) calling `process.exit(0)` itself. If it parks/hangs, the
-     * armed grace timer forces the exit instead.
+     * Graceful cleanup body — invoked exactly once, by whichever starts the shutdown first (the
+     * first signal or beginControlledShutdown). It owns stopping timers, tearing down providers,
+     * closing the DB, and (on a clean completion) calling `process.exit` itself. It may return a
+     * promise (it waits for drains); a throw or a rejection is logged. If it parks/hangs, the armed
+     * grace timer forces the exit instead.
      */
-    cleanup: () => void;
+    cleanup: (begin: ShutdownBegin) => void | Promise<void>;
 }
 
 export interface TwoStageShutdown {
@@ -2553,8 +2592,15 @@ export interface TwoStageShutdown {
     stage: (signal: string) => void;
     /** Register the handler on SIGINT + SIGTERM (one path, both signals). */
     install: () => void;
-    /** Test/inspection accessor: has the first signal already begun shutdown? */
+    /** The ONE shutdown state: set by the first signal and by beginControlledShutdown alike. */
     isShuttingDown: () => boolean;
+    /**
+     * Start the controlled shutdown (the same cleanup body as a signal) unless a shutdown already
+     * began, in which case it returns false at once and runs nothing (AC-20: a second rejection
+     * starts no second shutdown and skips no stage of the first). A signal after it still forces
+     * exit 130 (two-stage), as a second Ctrl+C does today.
+     */
+    beginControlledShutdown: (reason: string, pending?: Promise<unknown>[]) => boolean;
 }
 
 /**
@@ -2562,26 +2608,17 @@ export interface TwoStageShutdown {
  * `.unref()`'d grace force-exit timer and runs the injected cleanup; a SECOND
  * signal OR the grace timeout forces an immediate `process.exit()`. There is
  * exactly ONE force-exit path — the old competing 5s timer is gone.
+ *
+ * Phase 24 plan 24-06 (D-01, AC-20): beginControlledShutdown shares the same `shuttingDown` flag
+ * (read through isShuttingDown), arms the same single grace timer and runs the same cleanup, so a
+ * signal and a controlled shutdown can never both run it.
  */
 export function createTwoStageShutdown(opts: TwoStageShutdownOptions): TwoStageShutdown {
     const { log: shutdownLog, graceMs, cleanup } = opts;
     let shuttingDown = false;
 
-    function stage(signal: string): void {
-        // SECOND signal (or any signal after the first): hard stop, no waiting.
-        // 130 = 128 + SIGINT(2), the conventional exit code for Ctrl+C.
-        if (shuttingDown) {
-            shutdownLog.error({ signal }, 'Second signal — forcing immediate exit');
-            process.exit(130);
-            return;
-        }
-
+    function begin(b: ShutdownBegin): void {
         shuttingDown = true;
-        shutdownLog.info(
-            { signal, graceMs },
-            'Graceful shutdown begun (two-stage SIGINT) — send the signal again to force-exit now',
-        );
-
         // Arm the SINGLE force-exit timer FIRST, BEFORE running cleanup, so even
         // if the cleanup body itself parks the loop the grace timer is already
         // scheduled. `.unref()` so it never keeps the process alive on its own
@@ -2592,17 +2629,47 @@ export function createTwoStageShutdown(opts: TwoStageShutdownOptions): TwoStageS
         }, graceMs);
         if (graceTimer.unref) graceTimer.unref();
 
-        // Run the graceful cleanup body. It may call process.exit(0) on a clean
-        // completion; if it throws or parks, the armed grace timer above is the
+        // Run the graceful cleanup body. It may call process.exit itself on a clean
+        // completion; if it throws, rejects or parks, the armed grace timer above is the
         // safety net (and a second signal forces exit immediately).
-        try {
-            cleanup();
-        } catch (e) {
+        const failed = (e: unknown): void => {
             shutdownLog.error(
                 { err: e instanceof Error ? e.message : String(e) },
                 'Error during graceful shutdown cleanup — grace timer will force exit',
             );
+        };
+        try {
+            const done = cleanup(b);
+            if (done && typeof (done as Promise<void>).then === 'function') (done as Promise<void>).then(undefined, failed);
+        } catch (e) {
+            failed(e);
         }
+    }
+
+    function stage(signal: string): void {
+        // SECOND signal (or any signal after the first): hard stop, no waiting.
+        // 130 = 128 + SIGINT(2), the conventional exit code for Ctrl+C.
+        if (shuttingDown) {
+            shutdownLog.error({ signal }, 'Second signal — forcing immediate exit');
+            process.exit(130);
+            return;
+        }
+
+        shutdownLog.info(
+            { signal, graceMs },
+            'Graceful shutdown begun (two-stage SIGINT) — send the signal again to force-exit now',
+        );
+        begin({ kind: 'signal', reason: signal, exitCode: 0, pending: [] });
+    }
+
+    function beginControlledShutdown(reason: string, pending: Promise<unknown>[] = []): boolean {
+        if (shuttingDown) return false;
+        shutdownLog.info(
+            { reason, graceMs, op: 'shutdown.controlled.begun' },
+            'Controlled shutdown begun — send SIGINT to force-exit now',
+        );
+        begin({ kind: 'controlled', reason, exitCode: 1, pending });
+        return true;
     }
 
     function install(): void {
@@ -2610,65 +2677,239 @@ export function createTwoStageShutdown(opts: TwoStageShutdownOptions): TwoStageS
         process.on('SIGTERM', () => stage('SIGTERM'));
     }
 
-    return { stage, install, isShuttingDown: () => shuttingDown };
+    return { stage, install, isShuttingDown: () => shuttingDown, beginControlledShutdown };
 }
 
-function initMultiChainShutdownHandler(
-    contexts: ChainContext[],
-    apiServer?: { close: () => void },
-    telegramHandle?: TelegramListenerHandle,
-): void {
+// ---------------------------------------------------------------------------
+// Phase 24 plan 24-06 (D-01, OD-6; AC-19 second half, AC-20): the process-level backstop and the
+// boot's ONE shutdown object.
+// ---------------------------------------------------------------------------
+//
+// startMultiChainBot creates the shutdown object at its very start (createBootShutdown), before
+// preflight, the chain contexts, the resume and the API server exist, and installs the
+// unhandledRejection handler with it. The cleanup reads a resource registry each boot step fills as
+// it creates something (the chain contexts and their providers, then the API server, then the
+// Telegram listener), so a rejection at any point of the boot (resume and arming included) gets the
+// alert and the controlled shutdown, and a stage whose resource does not exist yet is logged
+// skipped (op shutdown.stage.skipped-not-started) instead of run. initMultiChainShutdownHandler, at
+// the end of the boot, registers the API server and the Telegram handle and installs the
+// SIGINT/SIGTERM listeners on the same object (signals keep today's install point and their
+// two-stage behavior).
+//
+// Boot steps and what the cleanup can stop at each (the SUMMARY lists them): before the first chain
+// context only the exit timers (none yet) and the database; after a chain context also its
+// WebSocket provider; after the API server also the server; after the Telegram listener also its
+// client. The DEX listeners' sockets go with their chain's WebSocket provider.
+
+/** What the boot has created so far, read by the cleanup (one stage each). */
+interface ShutdownResources {
+    /** The boot's chain contexts, registered (the same array) as soon as the first is built. */
+    contexts?: ChainContext[];
+    apiServer?: { close: () => void };
+    telegramHandle?: TelegramListenerHandle;
+}
+
+interface BootShutdown {
+    machine: TwoStageShutdown;
+    resources: ShutdownResources;
+    graceMs: number;
+}
+
+/** The current boot's shutdown object (the last startMultiChainBot of this process). */
+let bootShutdown: BootShutdown | null = null;
+
+/** Work the cleanup waits for before the database closes (registerShutdownDrain). */
+const shutdownDrains = new Map<string, () => Promise<unknown>>();
+
+/**
+ * Register work the shutdown cleanup must wait for before it closes the database, for example an
+ * in-flight buy writing its row (D-12, plan 24-10). Each drain is called once by the cleanup and
+ * its promise is awaited, all of them together, with a deadline inside the grace window
+ * (SHUTDOWN_DRAIN_SHARE of graceMs); a drain that rejects or overruns is logged and the shutdown
+ * goes on. Returns the function that unregisters it. Nothing in the bot registers one yet, so a
+ * shutdown with no drains runs exactly as before (synchronously, no wait).
+ */
+export function registerShutdownDrain(name: string, fn: () => Promise<unknown>): () => void {
+    shutdownDrains.set(name, fn);
+    return () => {
+        if (shutdownDrains.get(name) === fn) shutdownDrains.delete(name);
+    };
+}
+
+/** The share of the grace window the cleanup waits for drains, leaving the rest to close and exit. */
+const SHUTDOWN_DRAIN_SHARE = 0.75;
+
+/** True once this boot's shutdown began, by a signal or by beginControlledShutdown (one state). */
+export function isShuttingDown(): boolean {
+    return bootShutdown?.machine.isShuttingDown() ?? false;
+}
+
+/**
+ * Start the controlled shutdown: the signal path's cleanup stages, run once. Returns false (and
+ * runs nothing) when a shutdown already began, or when no boot created the shutdown object.
+ */
+export function beginControlledShutdown(reason: string, pending: Promise<unknown>[] = []): boolean {
+    if (!bootShutdown) return false;
+    return bootShutdown.machine.beginControlledShutdown(reason, pending);
+}
+
+/** SIGINT_GRACE_MS (21.2-02 env knob), read when the boot creates its shutdown object. */
+function readSigintGraceMs(): number {
     // SIGINT_GRACE_MS (21.2-02 env knob): two-stage SIGINT grace before the
     // single armed force-exit timer fires. Default 8000ms (RESEARCH A4). Parsed
     // defensively (never NaN/negative) so a bad env value falls back, not zeros.
     const graceRaw = process.env.SIGINT_GRACE_MS;
     const graceParsed = graceRaw === undefined || graceRaw === '' ? NaN : Number.parseInt(graceRaw, 10);
-    const SIGINT_GRACE_MS = Number.isFinite(graceParsed) && graceParsed > 0 ? graceParsed : 8000;
+    return Number.isFinite(graceParsed) && graceParsed > 0 ? graceParsed : 8000;
+}
 
-    const shutdown = createTwoStageShutdown({
-        log,
-        graceMs: SIGINT_GRACE_MS,
-        cleanup: () => {
-            log.info({ op: 'shutdown.cleanup' }, 'Shutdown signal received, cleaning up all chains');
+function skippedStage(stage: string): void {
+    log.info({ op: 'shutdown.stage.skipped-not-started', stage }, `Shutdown stage skipped: the ${stage} was not started yet`);
+}
 
-            // Close API server first (stop accepting requests before providers go down)
-            if (apiServer) {
-                log.info({ op: 'shutdown.api' }, 'Closing API server...');
-                apiServer.close();
-            }
+/** The cleanup body, over the boot's resource registry. */
+function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: ShutdownBegin): void | Promise<void> {
+    log.info({ op: 'shutdown.cleanup', kind: b.kind, reason: b.reason }, 'Shutdown begun, cleaning up all chains');
 
-            // Disconnect Telegram client (D-20)
-            if (telegramHandle?.client) {
-                telegramHandle.client.disconnect().catch(e => {
-                    log.warn({ err: e }, 'Error disconnecting Telegram client');
-                });
-            }
+    // Close API server first (stop accepting requests before providers go down)
+    if (resources.apiServer) {
+        log.info({ op: 'shutdown.api' }, 'Closing API server...');
+        resources.apiServer.close();
+    } else {
+        skippedStage('API server');
+    }
 
-            // Clear all timers across all chains
-            clearAllTimers();
+    // Disconnect Telegram client (D-20)
+    if (resources.telegramHandle) {
+        if (resources.telegramHandle.client) {
+            resources.telegramHandle.client.disconnect().catch(e => {
+                log.warn({ err: e }, 'Error disconnecting Telegram client');
+            });
+        }
+    } else {
+        skippedStage('Telegram listener');
+    }
 
-            // Remove all factory listeners and destroy WebSocket providers
-            for (const ctx of contexts) {
-                if (ctx.wsProvider) {
-                    try {
-                        ctx.wsProvider.removeAllListeners();
-                        ctx.wsProvider.destroy();
-                    } catch (e) {
-                        ctx.log.warn({ err: e }, 'Error destroying WebSocket provider during shutdown');
-                    }
+    // Clear all timers across all chains (the started exit monitors with them)
+    clearAllTimers();
+
+    // Remove all factory listeners and destroy WebSocket providers
+    if (resources.contexts) {
+        for (const ctx of resources.contexts) {
+            if (ctx.wsProvider) {
+                try {
+                    ctx.wsProvider.removeAllListeners();
+                    ctx.wsProvider.destroy();
+                } catch (e) {
+                    ctx.log.warn({ err: e }, 'Error destroying WebSocket provider during shutdown');
                 }
             }
+        }
+    } else {
+        skippedStage('chain providers');
+    }
 
-            // Close database
-            const { closeDb } = require('./utils/db');
-            closeDb();
+    const closeAndExit = (): void => {
+        // Close database
+        const { closeDb } = require('./utils/db');
+        log.info({ op: 'shutdown.db' }, 'Closing database');
+        closeDb();
 
-            log.info({ op: 'shutdown.complete' }, 'Multi-chain shutdown cleanup complete, exiting');
-            process.exit(0);
-        },
+        log.info({ op: 'shutdown.complete', exitCode: b.exitCode }, 'Multi-chain shutdown cleanup complete, exiting');
+        process.exit(b.exitCode);
+    };
+
+    // Registered drains and this shutdown's own pending work (its alert) finish first, bounded.
+    const waits: Promise<unknown>[] = [...b.pending];
+    for (const [name, fn] of shutdownDrains) {
+        try {
+            waits.push(Promise.resolve(fn()).catch((err: unknown) => log.warn({ err, drain: name, op: 'shutdown.drain.failed' }, 'A shutdown drain failed')));
+        } catch (err) {
+            log.warn({ err, drain: name, op: 'shutdown.drain.failed' }, 'A shutdown drain failed');
+        }
+    }
+    if (waits.length === 0) return closeAndExit();
+    const deadlineMs = Math.floor(graceMs * SHUTDOWN_DRAIN_SHARE);
+    log.info({ op: 'shutdown.drains', count: waits.length, deadlineMs }, 'Waiting for in-flight work before closing the database');
+    return new Promise<void>((resolve, reject) => {
+        let finished = false;
+        const proceed = (timedOut: boolean): void => {
+            if (finished) return;
+            finished = true;
+            if (timedOut) log.warn({ op: 'shutdown.drains.deadline', deadlineMs }, 'Shutdown drains still running at their deadline; closing anyway');
+            try {
+                closeAndExit();
+                resolve();
+            } catch (e) {
+                reject(e);
+            }
+        };
+        const deadline = setTimeout(() => proceed(true), deadlineMs);
+        if (deadline.unref) deadline.unref();
+        Promise.allSettled(waits).then(() => {
+            clearTimeout(deadline);
+            proceed(false);
+        });
     });
+}
 
-    shutdown.install();
+/**
+ * The process-level backstop (D-01): one module-level function, so an install is an identity check
+ * (installed again only when it is not in the listener list, for example after a test teardown
+ * removed it). An escaped rejection is logged (op process.unhandled-rejection), alerted once (the
+ * positions on the enabled chains are now UNMONITORED; restart with npm start) and starts the
+ * controlled shutdown, which waits for that alert before it closes the database. During a shutdown
+ * (a signal's or a controlled one) a rejection is only logged
+ * (op process.unhandled-rejection.during-shutdown). An uncaughtException is not handled here: Node
+ * says it is not safe to resume after one, and each source is fixed where it is (AUD-ANTIRUG-002).
+ */
+function onUnhandledRejection(reason: unknown): void {
+    if (isShuttingDown()) {
+        log.error({ op: 'process.unhandled-rejection.during-shutdown', err: reason }, 'Unhandled rejection during the shutdown: logged only, the shutdown already running goes on');
+        return;
+    }
+    const chains = (bootShutdown?.resources.contexts ?? []).map((c) => c.chain.name);
+    const chainList = chains.length > 0 ? chains.join(', ') : 'every enabled chain';
+    const what = reason instanceof Error ? reason.message : String(reason);
+    log.error({ op: 'process.unhandled-rejection', err: reason, chains }, 'Unhandled rejection: alerting and starting the controlled shutdown');
+    const alert = sendTelegramAlert(
+        `*BOT STOPPED* after an unhandled error (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with npm start.`,
+    ).catch((e: unknown) => log.warn({ err: e, op: 'process.unhandled-rejection.alert-failed' }, 'The shutdown alert could not be sent'));
+    beginControlledShutdown('unhandled-rejection', [alert]);
+}
+
+function installUnhandledRejectionHandler(): void {
+    if (!process.listeners('unhandledRejection').includes(onUnhandledRejection)) process.on('unhandledRejection', onUnhandledRejection);
+}
+
+/**
+ * Create this boot's shutdown object and install the rejection handler (the first step of
+ * startMultiChainBot). Signals are not installed here: initMultiChainShutdownHandler installs them
+ * at the end of the boot, on this same object.
+ */
+function createBootShutdown(): BootShutdown {
+    const graceMs = readSigintGraceMs();
+    const resources: ShutdownResources = {};
+    const machine = createTwoStageShutdown({
+        log,
+        graceMs,
+        cleanup: (b) => runShutdownCleanup(resources, graceMs, b),
+    });
+    bootShutdown = { machine, resources, graceMs };
+    installUnhandledRejectionHandler();
+    return bootShutdown;
+}
+
+function initMultiChainShutdownHandler(
+    shutdown: BootShutdown,
+    apiServer?: { close: () => void },
+    telegramHandle?: TelegramListenerHandle,
+): void {
+    // The late resources join the registry the cleanup reads; the signals go on the same object
+    // (Finding B layer 2, D-SIGINT-TWO-STAGE).
+    shutdown.resources.apiServer = apiServer;
+    shutdown.resources.telegramHandle = telegramHandle;
+    shutdown.machine.install();
 }
 
 // ---------------------------------------------------------------------------

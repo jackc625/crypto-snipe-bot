@@ -19,7 +19,7 @@
 // (harnessState().stoppingGraph), the logger, the notifier and the broadcaster drop every call:
 // only the old graph runs then, and a killed process logs, alerts and broadcasts nothing.
 
-import { afterEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { harnessState } from './chain';
 import { assertNoViolations } from './capture';
 import { assertAllFaultsFired, assertNoStrays, disposeScenarios, resetTestState } from './world';
@@ -215,13 +215,32 @@ vi.mock('telegram/events', () => {
     return { NewMessage };
 });
 
-// One awaited hook, in this order: tear every scenario down, then fail on any stray call
+// Phase 24 plan 24-06 (D-01): an in-process startMultiChainBot installs the bot's process-level
+// unhandledRejection handler, and a Vitest worker runs many boots in one process, so a handler left
+// behind would turn a later test's stray rejection into a bot shutdown inside the worker. Each test
+// snapshots the listener list first; the teardown below removes every listener added since (an
+// identity diff, as the boot tests do for SIGINT and SIGTERM), before any scenario is torn down, and
+// fails unless the list equals the snapshot.
+let rejectionListenersBefore: Array<(...args: unknown[]) => void> = [];
+beforeEach(() => {
+    rejectionListenersBefore = process.listeners('unhandledRejection') as Array<(...args: unknown[]) => void>;
+});
+
+// One awaited hook, in this order: remove the unhandledRejection listeners the test added, tear
+// every scenario down, then fail on any stray call
 // (AC-03: a caller's catch can swallow the error the fake returned, so the record decides),
 // then on any fault or hold that never fired, then on any DB capture violation (plan 23-02: the
 // recording function never throws into SQLite, where a production catch would hide it). Per-test
 // state is cleared whatever happened.
 afterEach(async () => {
     const errors: unknown[] = [];
+    for (const l of process.listeners('unhandledRejection')) {
+        if (!rejectionListenersBefore.includes(l as (...args: unknown[]) => void)) process.removeListener('unhandledRejection', l);
+    }
+    const left = process.listeners('unhandledRejection');
+    if (left.length !== rejectionListenersBefore.length || left.some((l, i) => l !== rejectionListenersBefore[i])) {
+        errors.push(new Error(`realpath afterEach: the unhandledRejection listeners (${left.length}) differ from the test's start (${rejectionListenersBefore.length}) after removing the ones it added`));
+    }
     try {
         await disposeScenarios();
     } catch (e) {

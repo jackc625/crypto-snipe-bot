@@ -240,6 +240,19 @@ function rearmAllMocks() {
     });
 }
 
+// Phase 24 plan 24-06 (D-01): every in-process startMultiChainBot below installs the bot's
+// process-level unhandledRejection handler. A handler left in this worker would turn a later test's
+// stray rejection into a bot shutdown, so each test removes the listeners it added (an identity
+// diff against a snapshot taken first) and the list must equal the snapshot again.
+let unhandledRejectionBefore: NodeJS.UnhandledRejectionListener[] = [];
+beforeEach(() => {
+    unhandledRejectionBefore = process.listeners('unhandledRejection');
+});
+afterEach(() => {
+    for (const l of process.listeners('unhandledRejection')) if (!unhandledRejectionBefore.includes(l)) process.removeListener('unhandledRejection', l);
+    expect(process.listeners('unhandledRejection')).toEqual(unhandledRejectionBefore);
+});
+
 describe('preflight() invocation', () => {
     beforeEach(() => {
         vi.useFakeTimers();
