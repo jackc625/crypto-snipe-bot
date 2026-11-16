@@ -1281,8 +1281,8 @@ export interface P24CommitFacts {
 
 const FIXES_LINE_RE = /^Fixes: (\S+)\s*$/;
 const PINNED_LINE_RE = /^Pinned-by: (\S+)\s*$/;
-/** Trailer-shaped lines (Key: value) the AC-48 prose check ignores. */
-const TRAILER_LINE_RE = /^(?:Fixes|Pinned-by|Co-Authored-By|Claude-Session|Signed-off-by|Reviewed-by):/i;
+/** Trailer-shaped lines (Key: value) the AC-48 prose check ignores (Fix-code-in: the D-61 late-flip trailer). */
+const TRAILER_LINE_RE = /^(?:Fixes|Fix-code-in|Pinned-by|Co-Authored-By|Claude-Session|Signed-off-by|Reviewed-by):/i;
 
 export function fixesOf(body: string): string[] {
     return body.split(/\r?\n/).map((l) => FIXES_LINE_RE.exec(l)?.[1]).filter((x): x is string => !!x);
@@ -3764,6 +3764,7 @@ function selfTest(io: Io): number {
             isAncestor: () => true,
             fileAt: (_sha, rel) => (rel === P24_TEST ? Buffer.from(P24_TEST_TEXT, 'utf8') : null),
             fixedBugFilesAt: () => [P24_TEST],
+            changedPathsOf: () => [],
             ...over,
         });
         const P24_FACTS = p24Facts();
@@ -4433,6 +4434,37 @@ function selfTest(io: Io): number {
                 '137 an assertion whose correct hash changed at HEAD fails without an assertion_edits entry and passes with a matching one; a deleted claim fails (review L357, AC-68)',
                 hasFail(noEdit, M) && passes(withEdit) && hasFail(deleted, 'AUD-SRCB-002 fixture-claim: converted assertion removed after its proof'),
                 `${firstFail(noEdit, M)} | with=${withEdit.code} ${firstFail(withEdit, 'FAIL')} | ${firstFail(deleted, 'removed')}`,
+            );
+        }
+
+        // 138-139. D-61 late-flip rule: check.ts's own proof judge accepts a late-flip record and re-judges its codeCommits; Fix-code-in is a trailer, not prose
+        {
+            const P24_X = 'd'.repeat(40);
+            const lateFacts = p24Facts({
+                firstParent: [P24_X, P24_L],
+                bodies: new Map([
+                    [P24_X, 'behavior(24-05): fixture code commit\n\nAUD-SRC-031 under D-02.\n\nFixes: AUD-SRC-031'],
+                    [P24_L, `${P24_FIX_BODY}\nFix-code-in: ${P24_X}`],
+                ]),
+                changedPathsOf: (s) => (s === P24_X ? ['src/b.ts'] : [P24_TEST]),
+            });
+            const lateHooks: CheckHooks = { ...P24_HOOKS, proofFacts: lateFacts };
+            const ok = withFiles(p24Files({ ...P24_VALID, codeCommits: [P24_X] }), () => runP24(p24Root('138a', fixSrcb), 'A', lateHooks));
+            const noCode = withFiles(p24Files(P24_VALID), () => runP24(p24Root('138b', fixSrcb), 'A', lateHooks));
+            const M = 'codeCommits null are not exactly';
+            record(
+                '138 phase24 (D-61): a late-flip proof record whose codeCommits are its Fix-code-in commit closes the entry; the same record without codeCommits does not',
+                cleanFor(ok, 'AUD-SRCB-002') && passes(ok) && hasFail(noCode, M),
+                `${firstFail(ok, 'FAIL')} | ${firstFail(noCode, M)}`,
+            );
+            const lateCommit = (body: string): P24Commit => ({ sha: 'a'.repeat(40), subject: body.split('\n')[0], body, changedPaths: ['test/realpath/triage/AUD-TX-011.test.ts'], parentCards: { 'OD-54': true }, pinnedExists: {} });
+            const cardsFacts: P24CommitFacts = { cardsFor: (id) => (id === 'AUD-TX-011' ? ['OD-54'] : []), findingExists: () => true };
+            const good = judgeCommits([lateCommit(`behavior(24-07): convert AUD-TX-011 (late flip)\n\nAUD-TX-011 under OD-54, D-04, D-61; its code is in bbbbbbb.\n\nFixes: AUD-TX-011\nFix-code-in: ${'b'.repeat(40)}`)], cardsFacts);
+            const trailerOnly = judgeCommits([lateCommit('behavior(24-07): convert AUD-TX-011\n\nAUD-TX-011.\n\nFixes: AUD-TX-011\nFix-code-in: OD-54 D-04')], cardsFacts);
+            record(
+                '139 phase24 rule 11 (AC-48, D-61): a late-flip commit citing its card and ruling in prose passes with its Fix-code-in trailer; a card or ruling written only on a Fix-code-in line is not prose',
+                good.length === 0 && trailerOnly.some((p) => p.msg.includes('does not cite OD-54')) && trailerOnly.some((p) => p.msg.includes('a D-xx ruling ID')),
+                JSON.stringify([...good, ...trailerOnly]),
             );
         }
 

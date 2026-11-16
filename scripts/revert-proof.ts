@@ -13,6 +13,18 @@
 // L. RED twice (every claim fails on its own label "<ID> <claim>: correct behavior"), then, with the
 // reversal undone, GREEN twice. Later commits never affect the proof.
 //
+// The late-flip rule (D-61; 24-FIX-PROTOCOL.md section 3 "How the proof works"): when an earlier
+// commit A's code fixed finding B and the per-task flip gate found it after A stopped being HEAD,
+// a follow-up commit F converts B's test, records B, carries "Fixes: B" and one trailer line
+// "Fix-code-in: <full 40-character sha of A>" per code commit. A must be a non-merge commit of
+// <frozen_at_sha>..F that changes a src/, scripts/ or dashboard/ file, and must not be F or any
+// other of B's own fix commits; anything else is refused (FIX-CODE-IN REFUSED, exit 1), and so is a
+// malformed Fix-code-in line, or a Fix-code-in line on a commit with no Fixes: line that changes
+// B's fixedBug calls. B's own fix commits stay consecutive. The reversal at L is then B's own
+// src/scripts/dashboard diff (possibly empty) followed by each named code commit's diff A^..A,
+// newest first; a reversal that does not apply cleanly at L fails the proof (no fallback). The
+// record lists the code commits in codeCommits, and validateProofRecord re-judges them the same way.
+//
 // Modes:
 //   revert-proof.ts <ID> [--out <file>] [--in-place]
 //       The proof. --in-place is the documented fallback for a checkout where a worktree cannot run
@@ -28,12 +40,15 @@
 //   revert-proof.ts --validate <file> [--id <ID>]
 //       Re-judges a proof record's contents (validateProofRecord) against this repository:
 //       prints each failure (exit 1) or "PROOF VALID <id> provedAt=<sha>" (exit 0).
-//   revert-proof.ts --smoke <test file>
+//   revert-proof.ts --smoke <test file> [--at <sha>]
 //       Plan 24-02 Task 7 (research assumption A7): a fresh detached worktree at HEAD with the
 //       junctioned node_modules (the proof's own code path), the file run once GREEN-only through the
 //       main checkout's wrapper, the worktree removed the proof's way (link first, sentinel checked,
 //       "MAIN NODE_MODULES OK"); exits with the run's status. Proves Vitest and the rails run in a
-//       worktree without any fix commit.
+//       worktree without any fix commit. --at <sha> (D-61) runs the file as committed at that
+//       commit instead of HEAD, the same way; each failed test prints "SMOKE FAILED <test>: <first
+//       message line>" (the late-flip step: a knownBug of B that fails with "B now behaves
+//       correctly" or "B looks fixed" at a commit means that commit's code flipped it).
 //   revert-proof.ts --classify-check
 //       Plan 24-02 Task 7: in a fresh worktree at HEAD, an UNCOMMITTED throwaway file
 //       test/realpath/__revertproof_classify__.test.ts (worktree only) with a HARNESS-SELFTEST red
@@ -70,7 +85,8 @@
 // Exit codes:
 //   0  proof passed (or --validate: the record is valid; --self-test: every case behaved)
 //   1  proof failed (RED or GREEN wrong, a reversal that does not apply, non-consecutive fix commits,
-//      claims sharing a test, MAIN TREE CHANGED, MAIN NODE_MODULES CHANGED), or an invalid record
+//      claims sharing a test, FIX-CODE-IN REFUSED, MAIN TREE CHANGED, MAIN NODE_MODULES CHANGED), or
+//      an invalid record
 //   2  usage or git error (wrong Node, shallow clone, bad arguments, a pinned commit with no Pinned-by:)
 //   3  no fix commit: no commit in the range carries "Fixes: <ID>" (AC-13); never a passing proof
 //
@@ -99,6 +115,10 @@ const WORKTREE_PREFIX = 'csb-proof-';
 const ID_ONE = new RegExp(`^${CITED_ID_RE.source}$`);
 const FIXES_LINE_RE = /^Fixes: (\S+)\s*$/;
 const PINNED_LINE_RE = /^Pinned-by: (\S+)\s*$/;
+/** D-61 late-flip trailer, exactly: `Fix-code-in: <full 40-character lowercase sha>`. */
+const FIX_CODE_IN_RE = /^Fix-code-in: ([0-9a-f]{40})\s*$/;
+/** Any line shaped like a Fix-code-in trailer (any case or spacing): one that is not exact is refused, never ignored. */
+const FIX_CODE_IN_ANY_RE = /^\s*fix-code-in\s*:/i;
 const SCAN_EXT = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
 class UsageError extends Error {}
@@ -158,6 +178,21 @@ export function pinnedOf(body: string): string[] {
         .map((l) => PINNED_LINE_RE.exec(l)?.[1])
         .filter((x): x is string => !!x);
 }
+
+/** The D-61 Fix-code-in lines of a body: the named SHAs, and every Fix-code-in-shaped line that is not exact. */
+export function fixCodeInOf(body: string): { shas: string[]; malformed: string[] } {
+    const shas: string[] = [];
+    const malformed: string[] = [];
+    for (const l of body.split(/\r?\n/)) {
+        if (!FIX_CODE_IN_ANY_RE.test(l)) continue;
+        const m = FIX_CODE_IN_RE.exec(l);
+        if (m) shas.push(m[1]);
+        else malformed.push(l.trim());
+    }
+    return { shas, malformed };
+}
+
+const isCodePath = (p: string) => REVERSED_DIRS.some((d) => norm(p).startsWith(`${d}/`));
 
 // ---------------------------------------------------------------------------
 // Classification of one Vitest JSON report (RED, GREEN, pinned and --classify-check use this one function)
@@ -269,6 +304,8 @@ export interface ProofFacts {
     fileAt: (sha: string, rel: string) => Buffer | null;
     /** The test files at a commit that contain the text "fixedBug(". */
     fixedBugFilesAt: (sha: string) => string[];
+    /** Repo-relative paths a non-merge commit changes against its parent (D-61: a Fix-code-in commit must change code). */
+    changedPathsOf: (sha: string) => string[];
 }
 
 /** The non-merge commits of the range carrying `Fixes: <id>`, in first-parent order (commits off the first-parent chain last). */
@@ -279,6 +316,68 @@ export function fixCommitsFor(facts: ProofFacts, id: string): string[] {
         return i < 0 ? Number.MAX_SAFE_INTEGER : i;
     };
     return all.sort((a, b) => order(a) - order(b) || (a < b ? -1 : 1));
+}
+
+/** First-parent order (commits off the first-parent chain last, then by SHA). */
+function byFirstParent(facts: Pick<ProofFacts, 'firstParent'>): (a: string, b: string) => number {
+    const order = (s: string) => {
+        const i = facts.firstParent.indexOf(s);
+        return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+    };
+    return (a, b) => order(a) - order(b) || (a < b ? -1 : a > b ? 1 : 0);
+}
+
+/**
+ * D-61 late-flip rule: the code commits the Fix-code-in lines of `id`'s fix commits name, in
+ * first-parent order, and every refusal (a malformed line; a named commit that is outside
+ * <frozen_at_sha>..HEAD, a merge, not before the commit that names it, the naming commit itself or
+ * another of `id`'s own fix commits, or a commit that changes no src/, scripts/ or dashboard/ file).
+ */
+export function codeCommitsFor(facts: ProofFacts, id: string, fixCommits: string[] = fixCommitsFor(facts, id)): { commits: string[]; problems: string[] } {
+    const problems: string[] = [];
+    const named = new Set<string>();
+    const own = new Set(fixCommits);
+    const frozen7 = facts.frozenAtSha.slice(0, 7);
+    for (const carrier of fixCommits) {
+        const c7 = carrier.slice(0, 7);
+        const { shas, malformed } = fixCodeInOf(facts.bodies.get(carrier) ?? '');
+        for (const m of malformed) problems.push(`${c7} has a malformed Fix-code-in line ${JSON.stringify(m)}; it must read "Fix-code-in: <full 40-character sha>"`);
+        for (const a of shas) {
+            const at = `${c7} Fix-code-in: ${a.slice(0, 7)}`;
+            if (a === carrier) problems.push(`${at} names the commit itself; it names the earlier commit whose code fixed ${id}`);
+            else if (own.has(a)) problems.push(`${at} names another of ${id}'s own fix commits (they are reversed already); it names an earlier commit without "Fixes: ${id}"`);
+            else if (!facts.bodies.has(a)) {
+                const inRange = facts.isAncestor(a, facts.headSha) && !facts.isAncestor(a, facts.frozenAtSha);
+                problems.push(inRange ? `${at} names a merge commit; it must name a non-merge commit` : `${at} names a commit outside ${frozen7}..HEAD`);
+            } else if (!facts.isAncestor(a, carrier)) problems.push(`${at} names a commit that is not before ${c7} (outside ${frozen7}..${c7})`);
+            else if (!facts.changedPathsOf(a).some(isCodePath)) problems.push(`${at} names a commit that changes no src/, scripts/ or dashboard/ file`);
+            else named.add(a);
+        }
+    }
+    return { commits: [...named].sort(byFirstParent(facts)), problems };
+}
+
+/**
+ * D-61: a Fix-code-in line on a commit with no Fixes: line is refused for every finding whose
+ * fixedBug calls that commit changes (it converted the test without naming the finding it closes).
+ */
+export function orphanFixCodeInProblems(facts: ProofFacts, id: string): string[] {
+    const out: string[] = [];
+    const callsOf = (rev: string, rel: string) => {
+        const b = facts.fileAt(rev, rel);
+        if (!b) return '[]';
+        return JSON.stringify(
+            scanFixedBugSource(rel, b.toString('utf8'))
+                .calls.filter((c: FixedBugCall) => c.id === id)
+                .map((c: FixedBugCall) => [c.claim, c.test?.title ?? null, c.correctSha256, c.actualSha256]),
+        );
+    };
+    for (const [sha, body] of facts.bodies) {
+        if (!body.split(/\r?\n/).some((l) => FIX_CODE_IN_ANY_RE.test(l)) || fixesOf(body).length) continue;
+        const touched = facts.changedPathsOf(sha).map(norm).filter((p) => p.startsWith('test/') && SCAN_EXT.test(p) && callsOf(sha, p) !== callsOf(`${sha}^`, p));
+        if (touched.length) out.push(`${sha.slice(0, 7)} carries a Fix-code-in line but no Fixes: line, and it changes ${id}'s fixedBug calls in ${touched.join(', ')}; the commit that converts ${id}'s test names it with "Fixes: ${id}" (D-61)`);
+    }
+    return out;
 }
 
 /** Empty when the fix commits sit at consecutive first-parent positions; else the separating commit. */
@@ -371,6 +470,13 @@ export function validateProofRecord(record: any, facts: ProofFacts, expectId?: s
         if (record.frozenAtSha !== facts.frozenAtSha) out.push(`frozenAtSha ${JSON.stringify(record.frozenAtSha)} is not the population's frozen_at_sha ${facts.frozenAtSha}`);
         const want = fixCommitsFor(facts, id);
         if (JSON.stringify(record.fixCommits) !== JSON.stringify(want)) out.push(`fixCommits ${JSON.stringify(record.fixCommits)} are not exactly the commits carrying "Fixes: ${id}" in the range, in first-parent order (${JSON.stringify(want)})`);
+        // D-61 late-flip rule: the code commits are re-derived from the trailers and re-judged; a record written before D-61 has none.
+        for (const p of orphanFixCodeInProblems(facts, id)) out.push(`FIX-CODE-IN REFUSED: ${p}`);
+        const late = codeCommitsFor(facts, id, want);
+        for (const p of late.problems) out.push(`FIX-CODE-IN REFUSED: ${p}`);
+        const recCode = record.codeCommits === undefined ? [] : record.codeCommits;
+        if (JSON.stringify(recCode) !== JSON.stringify(late.commits))
+            out.push(`codeCommits ${JSON.stringify(record.codeCommits ?? null)} are not exactly the commits the Fix-code-in lines of ${id}'s fix commits name, in first-parent order (${JSON.stringify(late.commits)}; D-61)`);
         if (want.length) {
             const cp = consecutiveProblem(facts, want);
             if (cp) out.push(`the fix commits of ${id} are not consecutive: ${cp} (AC-14)`);
@@ -444,6 +550,7 @@ export function validateProofRecord(record: any, facts: ProofFacts, expectId?: s
         if (record.result !== 'no-fix-commit') out.push(`result is ${JSON.stringify(record.result)}, not no-fix-commit`);
         const fixes = fixCommitsFor(facts, id);
         if (fixes.length) out.push(`${id} has fix commits in the range (${fixes.map((s) => s.slice(0, 7)).join(', ')}); a no-fix-commit record does not stand`);
+        for (const p of orphanFixCodeInProblems(facts, id)) out.push(`FIX-CODE-IN REFUSED: ${p}`);
     } else out.push(`kind ${JSON.stringify(kind)} is not finding, pinned or no-fix-commit`);
     return out;
 }
@@ -464,6 +571,7 @@ export function buildProofFacts(repo: string): ProofFacts {
     const bodies = new Map<string, string>();
     for (const sha of lines(git(repo, ['rev-list', '--no-merges', '--reverse', `${frozen}..HEAD`]))) bodies.set(sha, git(repo, ['log', '-1', '--format=%B', sha]).replace(/\r\n/g, '\n'));
     const cache = new Map<string, Buffer | null>();
+    const changedCache = new Map<string, string[]>();
     return {
         frozenAtSha: frozen,
         headSha,
@@ -488,6 +596,15 @@ export function buildProofFacts(repo: string): ProofFacts {
             const r = gitRaw(repo, ['grep', '-l', '--fixed-strings', 'fixedBug(', sha, '--', 'test']);
             if (r.status !== 0 && r.status !== 1) throw new UsageError(`git grep failed: ${r.stderr}`);
             return lines(r.stdout.toString('utf8')).map((l) => l.slice(sha.length + 1)).filter((x) => SCAN_EXT.test(x)).sort();
+        },
+        changedPathsOf: (sha) => {
+            if (!changedCache.has(sha)) {
+                if (!/^[0-9a-f]{40}$/.test(sha)) throw new UsageError(`changedPathsOf needs a full SHA, got ${JSON.stringify(sha)}`);
+                const r = gitRaw(repo, ['diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-r', '-z', '--root', sha]);
+                if (r.status !== 0) throw new UsageError(`git diff-tree ${sha.slice(0, 7)} failed: ${r.stderr}`);
+                changedCache.set(sha, r.stdout.toString('utf8').split('\0').filter(Boolean).sort());
+            }
+            return changedCache.get(sha)!;
         },
     };
 }
@@ -815,6 +932,13 @@ export function proveFinding(id: string, o: ProofOptions): ProofOutcome {
     if (!ID_ONE.test(id) || !id.startsWith('AUD-')) throw new UsageError(`${id} is not a finding ID (AUD-<AREA>-<NNN>)`);
     const startedAt = new Date().toISOString();
     const facts = discover(o.repo);
+    const refuse = (problems: string[]): ProofOutcome => {
+        const ls = problems.map((p) => `FIX-CODE-IN REFUSED ${id}: ${p}`);
+        for (const l of ls) (o.log ?? console.log)(l);
+        return { code: 1, lines: ls };
+    };
+    const orphans = orphanFixCodeInProblems(facts, id);
+    if (orphans.length) return refuse(orphans);
     const fixCommits = fixCommitsFor(facts, id);
     if (!fixCommits.length) {
         const lines0 = [`NO FIX COMMIT ${id}: no commit in ${facts.frozenAtSha.slice(0, 7)}..HEAD carries "Fixes: ${id}"`];
@@ -832,16 +956,29 @@ export function proveFinding(id: string, o: ProofOptions): ProofOutcome {
         (o.log ?? console.log)(l);
         return { code: 1, lines: [l] };
     }
+    const late = codeCommitsFor(facts, id, fixCommits);
+    if (late.problems.length) return refuse(late.problems);
     const F = fixCommits[0];
     const L = fixCommits[fixCommits.length - 1];
     const patch = gitRaw(o.repo, ['diff', '--binary', `${F}^`, L, '--', ...REVERSED_DIRS]);
     if (patch.status !== 0) throw new UsageError(`git diff ${F.slice(0, 7)}^ ${L.slice(0, 7)} failed: ${patch.stderr}`);
-    if (!patch.stdout.length) {
+    if (!patch.stdout.length && !late.commits.length) {
         const l = `FIX COMMITS CHANGE NO src/scripts/dashboard FILE ${id}`;
         (o.log ?? console.log)(l);
         return { code: 1, lines: [l] };
     }
-    const revertedPaths = lines(git(o.repo, ['diff', '--name-only', `${F}^`, L, '--', ...REVERSED_DIRS]));
+    // The reversals, applied in this order at L: the finding's own fix diff (when it has one), then
+    // each D-61 code commit's own diff A^..A, newest first, so each undoes onto the tree it produced.
+    const reversals: { label: string; patch: Buffer; paths: string[] }[] = [];
+    if (patch.stdout.length) reversals.push({ label: `${id}'s fix`, patch: patch.stdout, paths: lines(git(o.repo, ['diff', '--name-only', `${F}^`, L, '--', ...REVERSED_DIRS])) });
+    for (const a of [...late.commits].reverse()) {
+        const p = gitRaw(o.repo, ['diff', '--binary', `${a}^`, a, '--', ...REVERSED_DIRS]);
+        if (p.status !== 0) throw new UsageError(`git diff ${a.slice(0, 7)}^ ${a.slice(0, 7)} failed: ${p.stderr}`);
+        if (!p.stdout.length) return refuse([`${a.slice(0, 7)} changes no src/, scripts/ or dashboard/ file`]);
+        reversals.push({ label: `the code commit ${a.slice(0, 7)} that Fix-code-in names for ${id} (D-61, no fallback)`, patch: p.stdout, paths: lines(git(o.repo, ['diff', '--name-only', `${a}^`, a, '--', ...REVERSED_DIRS])) });
+    }
+    const revertedPaths = [...new Set(reversals.flatMap((r) => r.paths))].sort();
+    if (late.commits.length) (o.log ?? console.log)(`LATE FLIP ${id}: the code of ${late.commits.map((s) => s.slice(0, 7)).join(', ')} is reversed with ${id}'s own fix commits at ${L.slice(0, 7)} (D-61)`);
     const at = claimsAt(facts, L, id);
     if (!at.claims.length) {
         const l = `no fixedBug test for ${id} at ${L.slice(0, 7)}`;
@@ -858,15 +995,20 @@ export function proveFinding(id: string, o: ProofOptions): ProofOutcome {
     const pattern = titles ? titlePattern(titles) : null;
     const testFileSha256: Record<string, string> = {};
     for (const f of at.files) testFileSha256[f] = sha256(facts.fileAt(L, f)!);
-    const patchFile = path.join(os.tmpdir(), `csb-proof-patch-${process.pid}-${randomBytes(4).toString('hex')}.diff`);
-    fs.writeFileSync(patchFile, patch.stdout);
+    const patchFiles = reversals.map((r, k) => {
+        const file = path.join(os.tmpdir(), `csb-proof-patch-${process.pid}-${randomBytes(4).toString('hex')}-${k}.diff`);
+        fs.writeFileSync(file, r.patch);
+        return file;
+    });
     const cls: ClassifyOptions = { id, claims: claimNames, selectedTitles: titles, files: at.files };
     try {
         return inCheckout(o, L, id, (cwd, _apply, restore) => {
             o.beforeApply?.(cwd);
-            const check = gitRaw(cwd, ['apply', '-R', '--check', patchFile]);
-            if (check.status !== 0) throw new ProofFail(`the reversal of ${id}'s fix does not apply cleanly at ${L.slice(0, 7)} (AC-11): ${check.stderr.trim()}`);
-            git(cwd, ['apply', '-R', patchFile]);
+            reversals.forEach((r, k) => {
+                const check = gitRaw(cwd, ['apply', '-R', '--check', patchFiles[k]]);
+                if (check.status !== 0) throw new ProofFail(`the reversal of ${r.label} does not apply cleanly at ${L.slice(0, 7)} (AC-11): ${check.stderr.trim()}`);
+                git(cwd, ['apply', '-R', patchFiles[k]]);
+            });
             const counter = { n: 0 };
             const red = runTwice(o, cwd, at.files, pattern, 'RED', cls, counter);
             restore();
@@ -878,6 +1020,7 @@ export function proveFinding(id: string, o: ProofOptions): ProofOutcome {
                 head: facts.headSha,
                 frozenAtSha: facts.frozenAtSha,
                 fixCommits,
+                codeCommits: late.commits,
                 provedAt: L,
                 revertedPaths,
                 testFiles: at.files,
@@ -898,7 +1041,7 @@ export function proveFinding(id: string, o: ProofOptions): ProofOutcome {
             return { ok, record };
         });
     } finally {
-        fs.rmSync(patchFile, { force: true });
+        for (const f of patchFiles) fs.rmSync(f, { force: true });
     }
 }
 
@@ -948,17 +1091,32 @@ export function provePinned(shaArg: string, o: ProofOptions): ProofOutcome {
 // --smoke and --classify-check (plan 24-02 Task 7): the worktree mode on real railed runs
 // ---------------------------------------------------------------------------
 
-export function smoke(file: string, o: ProofOptions): ProofOutcome {
+/**
+ * `at` (D-61, optional): a commit to run the file at instead of HEAD, in the same fresh worktree
+ * (the late-flip step: run B's own test file at each of the task's fix commits to find the one
+ * whose code flipped it). Every failed test's first message line is printed (SMOKE FAILED ...).
+ */
+export function smoke(file: string, o: ProofOptions, at?: string): ProofOutcome {
     const rel = norm(file).replace(/^\.\//, '');
     if (!/^test\/realpath\/.+\.test\.ts$/.test(rel)) throw new UsageError(`--smoke needs a realpath test file (test/realpath/**/*.test.ts), got ${file}`);
-    const head = git(o.repo, ['rev-parse', 'HEAD']).trim();
-    if (gitRaw(o.repo, ['cat-file', '-e', `${head}:${rel}`]).status !== 0) throw new UsageError(`${rel} is not committed at HEAD ${head.slice(0, 7)}`);
+    let head: string;
+    if (at === undefined) head = git(o.repo, ['rev-parse', 'HEAD']).trim();
+    else {
+        const v = gitRaw(o.repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${at}^{commit}`]);
+        head = v.stdout.toString('utf8').trim();
+        if (v.status !== 0 || !/^[0-9a-f]{40}$/.test(head)) throw new UsageError(`--at ${JSON.stringify(at)} names no commit`);
+    }
+    if (gitRaw(o.repo, ['cat-file', '-e', `${head}:${rel}`]).status !== 0) throw new UsageError(`${rel} is not committed at ${at === undefined ? 'HEAD ' : ''}${head.slice(0, 7)}`);
     const started = Date.now();
     return inCheckout(o, head, 'smoke', (cwd) => {
         const r = o.runner({ cwd, files: [rel], pattern: null, label: 'SMOKE' });
         const c = classifyRun(r.report, { id: null, claims: [], selectedTitles: null, files: [rel] });
         const ok = r.exitCode === 0 && c.total > 0 && c.failed === 0 && c.fileErrors.length === 0 && wrapperClean(r.wrapper);
         const say = o.log ?? console.log;
+        for (const f of Array.isArray(r.report?.testResults) ? r.report.testResults : [])
+            for (const a of Array.isArray(f?.assertionResults) ? f.assertionResults : [])
+                if (a?.status === 'failed') say(`SMOKE FAILED ${String(a.fullName ?? a.title ?? '')}: ${String((Array.isArray(a.failureMessages) ? a.failureMessages : []).join('\n')).split(/\r?\n/)[0]}`);
+        for (const e of c.fileErrors) say(`SMOKE FAILED ${e}`);
         say(`SMOKE ${ok ? 'OK' : 'FAIL'} ${rel} at ${head.slice(0, 7)}: exit ${r.exitCode}, ${c.passed}/${c.total} passed, ${c.failed} failed, ${c.skipped} skipped, wrapper ${JSON.stringify(r.wrapper)}, ${((Date.now() - started) / 1000).toFixed(1)} s including the worktree`);
         return { ok, record: null };
     });
@@ -1011,9 +1169,10 @@ export function classifyCheck(o: ProofOptions): ProofOutcome {
 // ---------------------------------------------------------------------------
 
 function cli(argv: string[]): number {
-    const usage = 'usage: revert-proof.ts <ID> [--out <file>] [--in-place] | --pinned <sha> [--out <file>] | --validate <file> [--id <ID>] | --smoke <test file> | --classify-check | --self-test';
+    const usage = 'usage: revert-proof.ts <ID> [--out <file>] [--in-place] | --pinned <sha> [--out <file>] | --validate <file> [--id <ID>] | --smoke <test file> [--at <sha>] | --classify-check | --self-test';
     if (argv.length === 1 && argv[0] === '--self-test') return selfTest();
     if (argv.length === 2 && argv[0] === '--smoke') return smoke(argv[1], { repo: REPO_ROOT, runner: realRunner(REPO_ROOT) }).code;
+    if (argv.length === 4 && argv[0] === '--smoke' && argv[2] === '--at') return smoke(argv[1], { repo: REPO_ROOT, runner: realRunner(REPO_ROOT) }, argv[3]).code;
     if (argv.length === 1 && argv[0] === '--classify-check') return classifyCheck({ repo: REPO_ROOT, runner: realRunner(REPO_ROOT) }).code;
     const flags: Record<string, string | boolean> = {};
     const pos: string[] = [];
@@ -1033,7 +1192,8 @@ function cli(argv: string[]): number {
         const problems = validateProofRecord(record, buildProofFacts(REPO_ROOT), typeof flags.id === 'string' ? flags.id : undefined);
         for (const p of problems) console.log(`INVALID ${p}`);
         if (problems.length) return 1;
-        console.log(`PROOF VALID ${record.kind === 'pinned' ? `pinned ${String(record.commit)}` : String(record.id)} provedAt=${String(record.provedAt ?? record.commit ?? 'none')}`);
+        const code = Array.isArray(record.codeCommits) && record.codeCommits.length ? ` codeCommits=${record.codeCommits.join(',')}` : '';
+        console.log(`PROOF VALID ${record.kind === 'pinned' ? `pinned ${String(record.commit)}` : String(record.id)} provedAt=${String(record.provedAt ?? record.commit ?? 'none')}${code}`);
         return 0;
     }
     const o: ProofOptions = { repo: REPO_ROOT, out: typeof flags.out === 'string' ? flags.out : undefined, inPlace: flags.inPlace === true, runner: realRunner(REPO_ROOT) };
@@ -1280,6 +1440,117 @@ function selfTest(): number {
             run('two claims sharing one test exit 1 CLAIMS SHARE A TEST (review L60)', H, () => proveFinding('AUD-TX-012', { repo: H, runner: fakeRunner(), log: quiet().log }), (x) => x.code === 1 && x.lines.some((l: string) => l.startsWith('CLAIMS SHARE A TEST AUD-TX-012')));
             const r2 = run('the same two claims in two tests each fail RED on their own label in both runs', C, () => proveFinding('AUD-TX-003', { repo: C, runner: fakeRunner(), log: quiet().log }), (x) => x.code === 0 && x.record.red.every((r: RunRecord) => JSON.stringify([...r.labelledClaims].sort()) === '["other-is-two","value-is-two"]'));
             void r2;
+        }
+        // D-61 late-flip rule: commit X fixes AUD-TX-008 and, with the same code, AUD-TX-011; a later
+        // follow-up commit F converts AUD-TX-011's test and carries "Fixes: AUD-TX-011" and "Fix-code-in: <X>".
+        {
+            const A_ID = 'AUD-TX-008';
+            const B_ID = 'AUD-TX-011';
+            const B_TEST = `test/realpath/triage/${B_ID}.test.ts`;
+            const lateRepo = (trailer: (s: Record<string, string>) => string, v: { rewrite?: boolean; merge?: boolean; noFixes?: boolean; twoOwn?: boolean } = {}) => {
+                const s: Record<string, string> = {};
+                const dir = repoWith((d, c) => {
+                    s.base = sh(d, ['rev-list', '--max-parents=0', 'HEAD']);
+                    put(d, `test/realpath/triage/${A_ID}.test.ts`, testFile(fb(A_ID, 'value-is-two', 'value is two')));
+                    put(d, B_TEST, `// knownBug(ctx, '${B_ID}', { claim: 'other-is-two' }): converted by its late-flip commit\n`);
+                    c('test(24-07): RED tests');
+                    put(d, 'src/value.ts', 'export const value = 2; // fixed\n');
+                    put(d, 'src/other.ts', 'export const other = 2; // the same change fixes AUD-TX-011\n');
+                    s.X = c(fixBody(A_ID));
+                    put(d, 'notes.md', 'between\n');
+                    s.U = c('docs(24-07): a commit between the code commit and the late flip');
+                    if (v.rewrite) {
+                        put(d, 'src/other.ts', 'export const other = 1 + 1; // rewritten after the code commit\n');
+                        s.R = c('refactor(24-07): rewrite the line the code commit fixed');
+                    }
+                    if (v.merge) {
+                        sh(d, ['checkout', '-q', '-b', 'side']);
+                        put(d, 'side.md', 'side\n');
+                        c('docs(24-07): a side line');
+                        sh(d, ['checkout', '-q', 'main']);
+                        sh(d, ['merge', '-q', '--no-ff', '-m', 'chore(24-07): merge the side line', 'side']);
+                        s.M = sh(d, ['rev-parse', 'HEAD']);
+                    }
+                    if (v.twoOwn) {
+                        put(d, B_TEST, `// knownBug(ctx, '${B_ID}', { claim: 'other-is-two' }): first part\n`);
+                        s.F1 = c(`behavior(24-07): first part of ${B_ID}\n\n${B_ID} under OD-54, D-04.\n\nFixes: ${B_ID}`);
+                    }
+                    put(d, B_TEST, testFile(fb(B_ID, 'other-is-two', 'other is two')));
+                    s.F = c(`behavior(24-07): convert ${B_ID}, which ${s.X.slice(0, 7)} fixed (late flip)\n\n${B_ID} under OD-54, D-04, D-61.\n\n${v.noFixes ? '' : `Fixes: ${B_ID}\n`}${trailer(s)}`);
+                });
+                return { dir, s };
+            };
+            const LF = lateRepo((s) => `Fix-code-in: ${s.X}`);
+            const lateLog = quiet();
+            const lateRun = run(
+                'D-61 late flip: the follow-up commit (Fixes: B, Fix-code-in: <A>) is proven at its own commit with A\'s code reversed (RED twice on B\'s label, GREEN twice); the record lists codeCommits',
+                LF.dir,
+                () => proveFinding(B_ID, { repo: LF.dir, runner: fakeRunner(), log: lateLog.log }),
+                (x) =>
+                    x.code === 0 &&
+                    x.record?.result === 'pass' &&
+                    JSON.stringify(x.record.codeCommits) === JSON.stringify([LF.s.X]) &&
+                    JSON.stringify(x.record.fixCommits) === JSON.stringify([LF.s.F]) &&
+                    x.record.provedAt === LF.s.F &&
+                    JSON.stringify(x.record.revertedPaths) === '["src/other.ts","src/value.ts"]' &&
+                    x.record.red.every((r: RunRecord) => JSON.stringify(r.labelledClaims) === '["other-is-two"]') &&
+                    lateLog.l.some((l: string) => l.startsWith(`LATE FLIP ${B_ID}: the code of ${LF.s.X.slice(0, 7)} is reversed`)),
+            );
+            const lateRecord = lateRun.record;
+            const lateFacts = buildProofFacts(LF.dir);
+            const noCode = lateRecord ? JSON.parse(JSON.stringify(lateRecord)) : null;
+            if (noCode) delete noCode.codeCommits;
+            const vNo = noCode ? validateProofRecord(noCode, lateFacts, B_ID) : ['no record'];
+            rec(
+                'the late-flip record validates (validateProofRecord re-derives and re-judges codeCommits); the same record without codeCommits does not',
+                !!lateRecord && validateProofRecord(lateRecord, lateFacts, B_ID).length === 0 && vNo.some((p) => p.startsWith('codeCommits null are not exactly')),
+                JSON.stringify([lateRecord ? validateProofRecord(lateRecord, lateFacts, B_ID) : 'no record', vNo]),
+            );
+            run('the code commit\'s own finding is still proven alone in the same repository (codeCommits empty)', LF.dir, () => proveFinding(A_ID, { repo: LF.dir, runner: fakeRunner(), log: quiet().log }), (x) => x.code === 0 && JSON.stringify(x.record?.codeCommits) === '[]' && JSON.stringify(x.record?.revertedPaths) === '["src/other.ts","src/value.ts"]');
+            const RW = lateRepo((s) => `Fix-code-in: ${s.X}`, { rewrite: true });
+            run(
+                'a late flip whose code commit no longer reverses cleanly at B\'s commit fails (no fallback) and writes no record',
+                RW.dir,
+                () => proveFinding(B_ID, { repo: RW.dir, runner: fakeRunner(), log: quiet().log }),
+                (x) => x.code === 1 && !x.record && x.lines.some((l: string) => l.includes('does not apply cleanly') && l.includes('Fix-code-in names')),
+            );
+            const refused = (label: string, built: { dir: string }, want: string) =>
+                run(label, built.dir, () => proveFinding(B_ID, { repo: built.dir, runner: fakeRunner(), log: quiet().log }), (x) => x.code === 1 && !x.record && x.lines.some((l: string) => l.startsWith(`FIX-CODE-IN REFUSED ${B_ID}`) && l.includes(want)));
+            refused('Fix-code-in naming a commit outside <frozen_at_sha>..F (the frozen base) is refused', lateRepo((s) => `Fix-code-in: ${s.base}`), 'names a commit outside');
+            refused('Fix-code-in naming a merge commit is refused', lateRepo((s) => `Fix-code-in: ${s.M}`, { merge: true }), 'names a merge commit');
+            refused('Fix-code-in naming a commit that changes no src/, scripts/ or dashboard/ file is refused', lateRepo((s) => `Fix-code-in: ${s.U}`), 'changes no src/, scripts/ or dashboard/ file');
+            refused('Fix-code-in naming another of B\'s own fix commits is refused', lateRepo((s) => `Fix-code-in: ${s.F1}`, { twoOwn: true }), `names another of ${B_ID}'s own fix commits`);
+            refused('a malformed Fix-code-in line (a short SHA) is refused, never ignored', lateRepo((s) => `Fix-code-in: ${s.X.slice(0, 7)}`), 'malformed Fix-code-in line');
+            {
+                // F cannot name its own SHA in its own message, so this case injects the body into real facts.
+                const selfBodies = new Map(lateFacts.bodies);
+                selfBodies.set(LF.s.F, `${lateFacts.bodies.get(LF.s.F)}\nFix-code-in: ${LF.s.F}`);
+                const selfFacts: ProofFacts = { ...lateFacts, bodies: selfBodies };
+                const cc = codeCommitsFor(selfFacts, B_ID);
+                const vp = lateRecord ? validateProofRecord(lateRecord, selfFacts, B_ID) : ['no record'];
+                rec(
+                    'Fix-code-in naming the late-flip commit F itself is refused (the proof\'s discovery and validateProofRecord)',
+                    cc.problems.some((p) => p.includes('names the commit itself')) && !cc.commits.includes(LF.s.F) && vp.some((p) => p.startsWith('FIX-CODE-IN REFUSED') && p.includes('names the commit itself')),
+                    JSON.stringify([cc, vp]),
+                );
+            }
+            {
+                const NF = lateRepo((s) => `Fix-code-in: ${s.X}`, { noFixes: true });
+                const nfRun = run('a Fix-code-in line on a commit with no Fixes: line that converts B\'s test is refused (exit 1, not a "no fix commit" exit 3)', NF.dir, () => proveFinding(B_ID, { repo: NF.dir, runner: fakeRunner(), log: quiet().log }), (x) => x.code === 1 && !x.record && x.lines.some((l: string) => l.startsWith(`FIX-CODE-IN REFUSED ${B_ID}`) && l.includes('carries a Fix-code-in line but no Fixes: line')));
+                void nfRun;
+                const nfFacts = buildProofFacts(NF.dir);
+                const handNoFix = validateProofRecord({ id: B_ID, kind: 'no-fix-commit', head: nfFacts.headSha, result: 'no-fix-commit', startedAt: '2026-11-16T00:00:00.000Z', finishedAt: '2026-11-16T00:00:01.000Z' }, nfFacts, B_ID);
+                rec('validateProofRecord refuses a no-fix-commit record for that finding the same way', handNoFix.some((p) => p.startsWith('FIX-CODE-IN REFUSED') && p.includes('no Fixes: line')), JSON.stringify(handNoFix));
+            }
+            {
+                // --smoke --at (the late-flip step that finds the flipping commit): the file runs as committed at that commit.
+                const before = sh(A, ['rev-parse', 'HEAD~1']);
+                const qa = quiet();
+                run('--smoke <file> --at <an earlier commit> runs the file in a fresh worktree at that commit and prints each failure (SMOKE FAILED ... SMOKE FAIL)', A, () => smoke('test/realpath/triage/AUD-TX-001.test.ts', { repo: A, runner: fakeRunner(), log: qa.log }, before), (x) => x.code === 1 && qa.l.some((l) => l.startsWith('SMOKE FAILED fixture value is two: AssertionError: AUD-TX-001 value-is-two: correct behavior')) && qa.l.some((l) => l.startsWith(`SMOKE FAIL test/realpath/triage/AUD-TX-001.test.ts at ${before.slice(0, 7)}`)));
+                const qh = quiet();
+                run('--smoke <file> --at HEAD\'s SHA passes where the file passes (SMOKE OK)', A, () => smoke('test/realpath/triage/AUD-TX-001.test.ts', { repo: A, runner: fakeRunner(), log: qh.log }, sh(A, ['rev-parse', 'HEAD'])), (x) => x.code === 0 && qh.l.some((l) => l.startsWith('SMOKE OK ')) && !qh.l.some((l) => l.startsWith('SMOKE FAILED')));
+                run('--smoke --at naming no commit exits 2', A, () => smoke('test/realpath/triage/AUD-TX-001.test.ts', { repo: A, runner: fakeRunner(), log: quiet().log }, '0'.repeat(40)), (x) => x.code === 2 && x.lines.some((l: string) => l.includes('names no commit')));
+            }
         }
         // classifyRun over the selected tests only
         {

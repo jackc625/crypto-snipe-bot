@@ -16,23 +16,36 @@
 // never re-declared). Every other failed test, or a file that failed to load, is a plain failure.
 //
 // Modes:
-//   --head
+//   --head [--since <sha>]
 //       Runs the realpath project once, wrapped by the prod-untouched rails:
 //         scripts/verify-prod-untouched.ts --require-ledger --expect-projects realpath --
 //           node node_modules/vitest/vitest.mjs run --project realpath --reporter=json --outputFile=<temp>
 //       (spawned with process.execPath, no shell; the wrapper proves data/ untouched and the rails
 //       ledger clean), then judges the report against the HEAD commit's Fixes: trailers.
-//   --report <vitest json>
+//   --report <vitest json> [--since <sha>]
 //       Judges an existing report instead of running the suite.
+//   --since <sha> (with --head or --report; D-61, 24-FIX-PROTOCOL.md section 3 step 6: the flip
+//       gate runs once per task, after the task's last fix commit, with --since <task base sha>)
+//       The named set becomes the union of the Fixes: trailer IDs (the same strict fixesOf parsing)
+//       of every non-merge commit in <sha>..HEAD, instead of the HEAD commit's alone. <sha> must be
+//       a commit that is an ancestor of HEAD (or HEAD itself, an empty range that names nothing),
+//       else a usage error (exit 2), checked before any suite run. It prints one extra line
+//       "FIXES SINCE <sha> (<n> non-merge commits in <short>..HEAD): <ids>" before the verdict.
+//       Without --since the behavior and output are exactly the HEAD-only rule.
 //   --self-test
 //       Runs the classification on fixture reports in a temp folder: a named flip passes; an
 //       unnamed flip fails; a plain failure fails; an empty report fails; an unnamed flip of an
-//       out-of-scope pin (AUD-BUY-037) fails. One PASS/FAIL line per case.
+//       out-of-scope pin (AUD-BUY-037) fails. Then, on a throwaway git repository under the OS
+//       temp folder: the --since union over several bodies (merge bodies, prose and commits before
+//       <sha> excluded); --report without --since keeps the HEAD-only rule; --report with --since
+//       passes a flip an earlier commit of the range names; a --since that is not an ancestor of
+//       HEAD, or names no commit, exits 2 before any run. One PASS/FAIL line per case.
 //
 // Usage (Node 22.16.0 only, D-21):
 //   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
 //   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --report <file>
+//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head --since <task base sha>
+//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --report <file> [--since <sha>]
 //   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --self-test
 //
 // Output: one line per unnamed flip ("UNNAMED FLIP <ID> in <file> > <test>") and per plain failure
@@ -43,7 +56,8 @@
 //   0  no unnamed flip and no plain failure (FLIPS OK)
 //   1  an unnamed flip, a plain failure, a report with zero realpath tests, or a wrapper verdict
 //      that is not clean (data/ touched, ledger gate failed)
-//   2  usage error, wrong Node, unreadable report, or a git failure
+//   2  usage error, wrong Node, unreadable report, a --since that is not an ancestor of HEAD, or a
+//      git failure
 //
 // It never reads .env and never opens data/ (the wrapper only hashes it as raw bytes).
 
@@ -148,6 +162,50 @@ function headBody(repoRoot: string): string {
     return r.stdout;
 }
 
+/** The caller's environment without GIT_* variables (a hook's GIT_DIR must never redirect the --since reads). */
+function gitEnv(): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = {};
+    for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] = v;
+    env.GIT_TERMINAL_PROMPT = '0';
+    env.GIT_OPTIONAL_LOCKS = '0';
+    return env;
+}
+
+function gitRun(repoRoot: string, args: string[]): { status: number; stdout: string; stderr: string } {
+    const r = cp.spawnSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8', windowsHide: true, env: gitEnv(), maxBuffer: 256 * 1024 * 1024 });
+    if (r.error) throw new UsageError(`git ${args[0]} could not run: ${r.error.message}`);
+    return { status: r.status ?? -1, stdout: r.stdout ?? '', stderr: (r.stderr ?? '').trim() };
+}
+
+/** The full SHA of the --since commit; a usage error unless it is a commit that is an ancestor of HEAD (or HEAD). */
+export function resolveSince(repoRoot: string, arg: string): string {
+    const v = gitRun(repoRoot, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${arg}^{commit}`]);
+    const full = v.stdout.trim();
+    if (v.status !== 0 || !/^[0-9a-f]{40}$/.test(full)) throw new UsageError(`--since ${JSON.stringify(arg)} names no commit`);
+    const anc = gitRun(repoRoot, ['merge-base', '--is-ancestor', full, 'HEAD']);
+    if (anc.status === 1) throw new UsageError(`--since ${JSON.stringify(arg)} (${full}) is not an ancestor of HEAD`);
+    if (anc.status !== 0) throw new UsageError(`git merge-base --is-ancestor failed (exit ${anc.status}): ${anc.stderr}`);
+    return full;
+}
+
+/** The union of the Fixes: trailer IDs over several commit bodies (the same strict fixesOf), sorted. */
+export function namedSince(bodies: string[]): string[] {
+    return [...new Set(bodies.flatMap((b) => fixesOf(b)))].sort();
+}
+
+/** The --since named set: the union over every non-merge commit of <since>..HEAD (since: a resolved full SHA). */
+export function fixesSince(repoRoot: string, since: string): { named: string[]; commits: number } {
+    const list = gitRun(repoRoot, ['rev-list', '--no-merges', `${since}..HEAD`]);
+    if (list.status !== 0) throw new UsageError(`git rev-list ${since.slice(0, 7)}..HEAD failed (exit ${list.status}): ${list.stderr}`);
+    const shas = list.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const bodies = shas.map((sha) => {
+        const b = gitRun(repoRoot, ['log', '-1', '--format=%B', sha]);
+        if (b.status !== 0) throw new UsageError(`git log -1 ${sha.slice(0, 7)} failed (exit ${b.status}): ${b.stderr}`);
+        return b.stdout;
+    });
+    return { named: namedSince(bodies), commits: shas.length };
+}
+
 function readReport(file: string): any {
     try {
         return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -183,25 +241,45 @@ function runRealpath(repoRoot: string): { report: string; wrapperOk: boolean; wr
     return { report, wrapperOk, wrapperLines };
 }
 
-function gate(argv: string[]): number {
-    const usage = 'usage: check-knownbug-flips.ts --head | --report <vitest json> | --self-test';
+/** `repoRoot` and `log` are self-test seams (function parameters only); the CLI passes the defaults. */
+function gate(argv: string[], repoRoot: string = REPO_ROOT, log: (line: string) => void = (l) => console.log(l)): number {
+    const usage = 'usage: check-knownbug-flips.ts --head [--since <sha>] | --report <vitest json> [--since <sha>] | --self-test';
     if (argv.length === 1 && argv[0] === '--self-test') return selfTest();
+    let mode: 'head' | 'report' | null = null;
     let report: string | undefined;
+    let since: string | null = null;
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        if (a === '--head' && mode === null) mode = 'head';
+        else if (a === '--report' && mode === null && i + 1 < argv.length) {
+            mode = 'report';
+            report = argv[++i];
+        } else if (a === '--since' && since === null && i + 1 < argv.length && !argv[i + 1].startsWith('-')) since = argv[++i];
+        else throw new UsageError(`${usage} (got ${JSON.stringify(argv)})`);
+    }
+    if (mode === null) throw new UsageError(`${usage} (got ${JSON.stringify(argv)})`);
+    // D-61: a bad --since is refused before the suite runs.
+    const sinceSha = since === null ? null : resolveSince(repoRoot, since);
     let wrapperOk = true;
     let temp: string | undefined;
-    if (argv.length === 1 && argv[0] === '--head') {
-        const run = runRealpath(REPO_ROOT);
+    if (mode === 'head') {
+        const run = runRealpath(repoRoot);
         report = temp = run.report;
         wrapperOk = run.wrapperOk;
-        if (!wrapperOk) console.log('WRAPPER NOT CLEAN: the prod-untouched verdict is not "untouched" with "ledger: ok" (see the verify-prod-untouched lines above)');
-    } else if (argv.length === 2 && argv[0] === '--report') report = argv[1];
-    else throw new UsageError(`${usage} (got ${JSON.stringify(argv)})`);
+        if (!wrapperOk) log('WRAPPER NOT CLEAN: the prod-untouched verdict is not "untouched" with "ledger: ok" (see the verify-prod-untouched lines above)');
+    }
     try {
-        if (!fs.existsSync(report)) throw new UsageError(`the report ${report} was not written`);
-        const c = classifyReport(readReport(report), REPO_ROOT);
-        const named = fixesOf(headBody(REPO_ROOT));
+        if (!report || !fs.existsSync(report)) throw new UsageError(`the report ${report} was not written`);
+        const c = classifyReport(readReport(report), repoRoot);
+        let named: string[];
+        if (sinceSha === null) named = fixesOf(headBody(repoRoot));
+        else {
+            const s = fixesSince(repoRoot, sinceSha);
+            named = s.named;
+            log(`FIXES SINCE ${sinceSha} (${s.commits} non-merge commits in ${sinceSha.slice(0, 7)}..HEAD): ${named.length ? named.join(',') : '(none)'}`);
+        }
         const v = judgeFlips(c, named);
-        for (const l of v.lines) console.log(l);
+        for (const l of v.lines) log(l);
         return wrapperOk ? v.code : 1;
     } finally {
         if (temp) fs.rmSync(temp, { force: true });
@@ -241,6 +319,85 @@ function selfTest(): number {
         results.push(['an unnamed flip of an out-of-scope pin (AUD-BUY-037) fails', e.code === 1 && e.lines.some((l) => l.startsWith('UNNAMED FLIP AUD-BUY-037')), e.lines.join(' | ')]);
         const trailers = fixesOf('behavior(24-05): x\n\nFixes AUD-TX-009 in prose\nFixes: AUD-TX-001\nFixes: AUD-TX-003\nFixes: XAUD-TX-004\n');
         results.push(['Fixes: trailers are read from whole lines only, with the strict ID', JSON.stringify(trailers) === '["AUD-TX-001","AUD-TX-003"]', JSON.stringify(trailers)]);
+
+        // D-61 --since: a throwaway git repository (the real history is never read here).
+        const repo = path.join(tmp, 'repo');
+        const hooks = path.join(tmp, 'nohooks');
+        fs.mkdirSync(repo);
+        fs.mkdirSync(hooks);
+        const sh = (args: string[]) => {
+            const r = cp.spawnSync('git', ['-C', repo, '-c', `core.hooksPath=${hooks}`, '-c', 'commit.gpgsign=false', '-c', 'user.name=fixture', '-c', 'user.email=fixture@invalid', ...args], { encoding: 'utf8', windowsHide: true, env: gitEnv() });
+            if (r.status !== 0) throw new Error(`fixture git ${args.join(' ')} failed: ${r.stderr}`);
+            return r.stdout.trim();
+        };
+        const commitFx = (name: string, msg: string) => {
+            fs.writeFileSync(path.join(repo, name), `${msg}\n`);
+            sh(['add', '--', name]);
+            sh(['commit', '-q', '-m', msg]);
+            return sh(['rev-parse', 'HEAD']);
+        };
+        sh(['init', '-q', '-b', 'main']);
+        sh(['config', 'core.autocrlf', 'false']);
+        commitFx('a.txt', 'behavior(24-05): before the task base\n\nFixes: AUD-TX-030');
+        const base = commitFx('b.txt', 'docs(24-07): the task base');
+        commitFx('c.txt', 'behavior(24-07): first fix\n\nFixes: AUD-TX-001');
+        sh(['checkout', '-q', '-b', 'side']);
+        commitFx('s.txt', 'behavior(24-07): a fix on a merged side line\n\nFixes: AUD-TX-020');
+        sh(['checkout', '-q', 'main']);
+        commitFx('d.txt', 'behavior(24-07): second fix\n\nFixes: AUD-TX-003\nFixes: AUD-TX-008');
+        sh(['merge', '-q', '--no-ff', '-m', 'chore(24-07): merge the side line\n\nFixes: AUD-TX-029', 'side']);
+        commitFx('e.txt', 'behavior(24-07): last fix\n\nFixes AUD-TX-009 in prose\nFixes: AUD-EXIT-014\nFixes: XAUD-TX-004');
+        sh(['checkout', '-q', '-b', 'unmerged', base]);
+        const unmerged = commitFx('u.txt', 'behavior(24-07): never merged\n\nFixes: AUD-TX-011');
+        sh(['checkout', '-q', 'main']);
+        const union = fixesSince(repo, resolveSince(repo, base));
+        const wantUnion = '["AUD-EXIT-014","AUD-TX-001","AUD-TX-003","AUD-TX-008","AUD-TX-020"]';
+        results.push([
+            '--since: the named set is the union of the Fixes: trailers of every non-merge commit in <sha>..HEAD (several bodies; a merge body, prose, a non-strict ID and a commit before <sha> excluded)',
+            JSON.stringify(union.named) === wantUnion && union.commits === 4 && JSON.stringify(namedSince(['Fixes: AUD-TX-003\n', 'x\n\nFixes: AUD-TX-001\nFixes: AUD-TX-003\n', 'no trailer\n'])) === '["AUD-TX-001","AUD-TX-003"]',
+            `${JSON.stringify(union)}`,
+        ]);
+        // A report whose one flip (AUD-TX-001) only an earlier commit of the task names.
+        const reportPath = path.join(tmp, 'since-report.json');
+        fs.writeFileSync(reportPath, JSON.stringify({ testResults: [{ name: path.join(repo, 'test', 'realpath', 'triage', 'AUD-TX-001.test.ts'), status: 'failed', message: '', assertionResults: [t('flips', 'failed', kbFlip), t('control', 'passed')] }] }));
+        const runGate = (argv: string[]) => {
+            const lines: string[] = [];
+            try {
+                return { code: gate(argv, repo, (l) => lines.push(l)), lines };
+            } catch (e) {
+                return { code: e instanceof UsageError ? 2 : -1, lines: [...lines, e instanceof Error ? e.message : String(e)] };
+            }
+        };
+        const headOnly = runGate(['--report', reportPath]);
+        const wantHeadOnly = ['UNNAMED FLIP AUD-TX-001 in test/realpath/triage/AUD-TX-001.test.ts > fixture flips', 'FLIPS FAIL unnamed=1 failed=0 named=AUD-EXIT-014 flipped=AUD-TX-001'];
+        results.push([
+            '--report without --since is today\'s HEAD-only rule: named is the HEAD commit\'s Fixes: trailers, a flip named only by an earlier commit fails, and no extra line is printed',
+            headOnly.code === 1 && JSON.stringify(headOnly.lines) === JSON.stringify(wantHeadOnly) && JSON.stringify(fixesOf(sh(['log', '-1', '--format=%B', 'HEAD']))) === '["AUD-EXIT-014"]',
+            JSON.stringify(headOnly),
+        ]);
+        const withSince = runGate(['--report', reportPath, '--since', base.slice(0, 10)]);
+        results.push([
+            '--report with --since <task base> passes the same flip (FIXES SINCE line, then FLIPS OK named=<union>)',
+            withSince.code === 0 &&
+                withSince.lines.length === 2 &&
+                withSince.lines[0] === `FIXES SINCE ${base} (4 non-merge commits in ${base.slice(0, 7)}..HEAD): AUD-EXIT-014,AUD-TX-001,AUD-TX-003,AUD-TX-008,AUD-TX-020` &&
+                withSince.lines[1] === 'FLIPS OK named=AUD-EXIT-014,AUD-TX-001,AUD-TX-003,AUD-TX-008,AUD-TX-020 flipped=AUD-TX-001',
+            JSON.stringify(withSince),
+        ]);
+        const notAnc = runGate(['--report', reportPath, '--since', unmerged]);
+        const notAncHead = runGate(['--head', '--since', unmerged]);
+        results.push([
+            '--since naming a commit that is not an ancestor of HEAD exits 2, with --report and with --head (refused before any suite run)',
+            notAnc.code === 2 && notAnc.lines.some((l) => l.includes('is not an ancestor of HEAD')) && notAncHead.code === 2 && notAncHead.lines.length === 1 && notAncHead.lines[0].includes('is not an ancestor of HEAD'),
+            JSON.stringify([notAnc, notAncHead]),
+        ]);
+        const noCommit = runGate(['--report', reportPath, '--since', '0'.repeat(40)]);
+        const noValue = runGate(['--head', '--since']);
+        results.push([
+            '--since naming no commit, or with no value, exits 2',
+            noCommit.code === 2 && noCommit.lines.some((l) => l.includes('names no commit')) && noValue.code === 2 && noValue.lines.some((l) => l.startsWith('usage: ')),
+            JSON.stringify([noCommit, noValue]),
+        ]);
     } catch (err) {
         results.push(['self-test crashed', false, err instanceof Error ? err.stack ?? err.message : String(err)]);
     } finally {
