@@ -1,0 +1,114 @@
+{
+  "id": "AUD-ANTIRUG-025",
+  "kind": "finding",
+  "head": "89cb72dddf1ea450c67264190a2a4b00aa46baf2",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "89cb72dddf1ea450c67264190a2a4b00aa46baf2"
+  ],
+  "codeCommits": [],
+  "provedAt": "89cb72dddf1ea450c67264190a2a4b00aa46baf2",
+  "revertedPaths": [
+    "src/anti-rug/detector.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-ANTIRUG-025.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-ANTIRUG-025.test.ts": "f171d7f430a8c41ee57d5654119e0f9f466886432b636134592c3e6f48bf531f"
+  },
+  "tests": [
+    "resume-drops-ws-subscription: after restart and resume, the node holds no subscription for the pair and the restarted bot never sees an LP transfer on it"
+  ],
+  "claims": [
+    "resume-drops-ws-subscription"
+  ],
+  "assertions": [
+    {
+      "claim": "resume-drops-ws-subscription",
+      "file": "test/realpath/triage/AUD-ANTIRUG-025.test.ts",
+      "testTitle": "resume-drops-ws-subscription: after restart and resume, the node holds no subscription for the pair and the restarted bot never sees an LP transfer on it",
+      "correctSha256": "7d12eee4ea9a2ad378b623c1e128017942971b3f7434d75595185ff82400a51c",
+      "actualSha256": "88b07ee5ee2233422e9cc074229d18b753cf4bf311ec63f773fe1037887c57c2"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T140430-20232-ad31b1"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "resume-drops-ws-subscription"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T140433-7440-6dc6ff"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "resume-drops-ws-subscription"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T140438-15316-038819"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T140442-1808-2be118"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T14:04:18.192Z",
+  "finishedAt": "2026-11-16T14:04:44.534Z"
+}
