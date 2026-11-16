@@ -8,7 +8,7 @@
 import Database from 'better-sqlite3';
 import { logger } from './logger';
 
-export const CURRENT_SCHEMA_VERSION = 8;
+export const CURRENT_SCHEMA_VERSION = 9;
 
 export function migrateSchema(db: Database.Database): void {
     const version = db.pragma('user_version', { simple: true }) as number;
@@ -236,6 +236,42 @@ export function migrateSchema(db: Database.Database): void {
             db.exec(`INSERT OR IGNORE INTO db_meta (id, owner_wallet) VALUES (1, NULL)`);
         })();
         logger.info('Created db_meta table with an unclaimed owner_wallet (schema version 8)');
+    }
+
+    if (version < 9) {
+        // Phase 24 / Plan 24-09 Task 6 / D-23 / OD-64 / OD-58 / AUD-DB-003: one meaning of "open". A
+        // position the wallet still holds stays trades.status = 'pending', including after a failed
+        // exit; 'failed' is used only for a buy that never landed. Until this version a failed exit
+        // of a still-held position, and the resume's zero-balance branch, set its buy row 'failed',
+        // so every risk query (which counts 'pending' buys) dropped a held position.
+        //
+        // In one transaction:
+        //   1. trades.close_kind TEXT, nullable, NULL for every existing row: the resume's zero-balance
+        //      close (src/bot.ts resumeMultiChainMonitoring, src/utils/db.ts closeZeroBalancePosition)
+        //      writes one synthetic sell row with close_kind 'zero-balance' and zero proceeds.
+        //   2. Every landed buy row marked 'failed' moves back to 'pending'. Landed means its exit_state
+        //      row exists: the exit monitor seeds that row only from a landed buy's post-buy balance
+        //      (src/bot.ts armPositionMonitoring / startExitMonitor), and a genuine close and a
+        //      reorged-out buy delete it (teardownGenuineClose, stopMonitoringReorgedBuy). A buy row
+        //      stores no received amount (amount_out is NULL at every buy writer), so the exit_state
+        //      row is the stored evidence the buy landed. The migration cannot read balances: it
+        //      never hides a still-held position, and the next resume's balance check settles the
+        //      truth (a zero balance is then recorded closed, with an alert). A failed buy with no
+        //      exit_state row (one that never landed, or was reorged out) stays 'failed'.
+        // The column guard makes a re-run skip the ALTER; the UPDATE finds no row on a re-run. One-way
+        // (D-23): the Phase 22 newer-schema guard then refuses a version 8 build on this database.
+        db.transaction(() => {
+            const columns = db.prepare("PRAGMA table_info('trades')").all() as Array<{ name: string }>;
+            if (!columns.some((c) => c.name === 'close_kind')) {
+                db.exec(`ALTER TABLE trades ADD COLUMN close_kind TEXT CHECK(close_kind IS NULL OR close_kind IN ('zero-balance'))`);
+            }
+            db.exec(`
+                UPDATE trades SET status = 'pending'
+                WHERE action = 'buy' AND status = 'failed'
+                  AND EXISTS (SELECT 1 FROM exit_state e WHERE e.trade_id = trades.id)
+            `);
+        })();
+        logger.info('Added trades.close_kind and moved landed failed buy rows back to pending (schema version 9)');
     }
 
     db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);

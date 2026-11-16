@@ -375,6 +375,73 @@ const markExitFailedHeld = db.prepare(`
 
 const deleteExitState = db.prepare(`DELETE FROM exit_state WHERE trade_id = ?`);
 
+// Phase 24 plan 24-09 Task 6 (AUD-DB-003, OD-64, OD-58, D-23): the resume's zero-balance close. A
+// landed position the wallet no longer holds at resume (sold or drained outside the bot) is recorded
+// closed in one transaction, with or without an exit_state row: its buy row is set 'sold' by its own
+// id, one synthetic sell row is written for it (close_kind 'zero-balance', no transaction hash, zero
+// proceeds and zero gas; its amount_in the still-unsold token amount in token base units when the
+// exit_state row gives the original amount, else NULL), and an existing exit_state row is marked
+// 'closed_zero_balance'. Nothing is written to exit_state when it has no row (its entry price and
+// original amount are NOT NULL and unknown). Under D-21 the daily-loss rule charges this row the
+// position's remaining cost (the bot cannot see the proceeds of a sale made outside it).
+const insertZeroBalanceCloseRow = db.prepare(`
+    INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name, close_kind)
+    VALUES (@token, @chain, 'sell', NULL, NULL, @timestamp, @amountIn, '0', '0', NULL, 'sold', @poolType, @feeTier, @dexName, 'zero-balance')
+`);
+const sellSideAmountsAfterBuy = db.prepare(`
+    SELECT amount_in FROM trades
+    WHERE token = ? AND chain = ? AND action IN ('sell', 'partial_sell') AND id > ?
+`);
+const markExitStateClosedZeroBalance = db.prepare(`UPDATE exit_state SET exit_status = 'closed_zero_balance' WHERE trade_id = ?`);
+
+export interface ZeroBalanceCloseResult {
+    /** The synthetic sell row's id. */
+    sellRowId: number;
+    /** Its amount_in (token base units), or null when unknown. */
+    unsoldTokenUnits: string | null;
+    /** Whether an exit_state row existed (and is now 'closed_zero_balance'). */
+    hadExitState: boolean;
+}
+
+/**
+ * Record the landed buy row `tradeId` closed with zero balance (see above). Throws, writing nothing,
+ * when the row is not a buy row.
+ */
+export function closeZeroBalancePosition(tradeId: number, nowSec: number = Math.floor(Date.now() / 1000)): ZeroBalanceCloseResult {
+    return db.transaction((): ZeroBalanceCloseResult => {
+        const buy = getTradeById.get(tradeId) as
+            | { id: number; token: string; chain: string; action: string; pool_type: string | null; fee_tier: number | null; dex_name: string | null }
+            | undefined;
+        if (!buy || buy.action !== 'buy') throw new Error(`closeZeroBalancePosition: trade ${tradeId} is not a buy row`);
+        const state = getExitState.get(tradeId) as { original_token_amount: string } | undefined;
+        let unsold: string | null = null;
+        if (state && /^\d+$/.test(state.original_token_amount)) {
+            let left = BigInt(state.original_token_amount);
+            let known = true;
+            for (const r of sellSideAmountsAfterBuy.all(buy.token, buy.chain, buy.id) as Array<{ amount_in: string | null }>) {
+                if (r.amount_in === null || !/^\d+$/.test(r.amount_in)) {
+                    known = false;
+                    break;
+                }
+                left -= BigInt(r.amount_in);
+            }
+            if (known) unsold = (left > 0n ? left : 0n).toString();
+        }
+        updateTradeStatusById.run('sold', tradeId);
+        const ins = insertZeroBalanceCloseRow.run({
+            token: buy.token,
+            chain: buy.chain,
+            timestamp: nowSec,
+            amountIn: unsold,
+            poolType: buy.pool_type ?? 'v2',
+            feeTier: buy.fee_tier,
+            dexName: buy.dex_name,
+        });
+        if (state) markExitStateClosedZeroBalance.run(tradeId);
+        return { sellRowId: Number(ins.lastInsertRowid), unsoldTokenUnits: unsold, hadExitState: state !== undefined };
+    })();
+}
+
 const getTradeIdForPendingToken = db.prepare(
     `SELECT id FROM trades WHERE token = ? AND chain = ? AND status = 'pending' AND action = 'buy' ORDER BY timestamp DESC LIMIT 1`
 );

@@ -51,7 +51,7 @@ import { sanitizeReason } from "./utils/honeypot/sanitize";
 import { BLOCKLIST } from "./utils/blocklist";
 import { sendTelegramAlert } from "./utils/notifier";
 import { sendCtxAlert } from "./utils/notifier";
-import { db, insertTrade, isTokenSniped, updateTradeStatus, updateTradeStatusById, getTradeIdForPendingToken, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner } from "./utils/db";
+import { db, insertTrade, isTokenSniped, updateTradeStatus, updateTradeStatusById, getTradeIdForPendingToken, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition } from "./utils/db";
 import type { BroadcastHandle, FinalityHandler } from "./utils/mevStrategies/types";
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
@@ -2288,8 +2288,21 @@ export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Prom
         const tokenContract = new Contract(token, ERC20_ABI, ctx.wallet);
         const step = tokenContract.balanceOf(ctx.wallet.address).then(async (balance: bigint) => {
             if (balance === 0n) {
-                ctx.log.info({ token }, 'Zero balance for pending token, marking as failed');
-                updateTradeStatus.run('failed', token, chainName);
+                // Phase 24 plan 24-09 Task 6 (AUD-DB-003, OD-64, OD-58, D-23): a landed position the
+                // wallet no longer holds (sold or drained outside the bot) is recorded CLOSED, never
+                // 'failed' ('failed' means a buy that never landed): in one transaction its buy row is
+                // set 'sold' by id and one synthetic sell row (close_kind 'zero-balance', zero
+                // proceeds) is written, with or without an exit_state row (closeZeroBalancePosition).
+                // Intent (D-21): the bot cannot see the proceeds of a sale made outside it, so the
+                // close counts as a realized loss of the position's full cost basis on the day it is
+                // recorded, which can pause new buys for the rest of that day (the fail-closed
+                // direction: a drained position is a real loss); the alert says why.
+                const closed = closeZeroBalancePosition(trade.id);
+                ctx.log.warn(
+                    { token, tradeId: trade.id, sellRowId: closed.sellRowId, unsoldTokenUnits: closed.unsoldTokenUnits, hadExitState: closed.hadExitState, op: 'resume.closed-zero-balance' },
+                    'Zero balance at resume for a held position: recorded closed with zero proceeds (sold or drained outside the bot)',
+                );
+                await sendCtxAlert(ctx, `\`${token}\` on ${chainName} has zero balance at resume (sold or drained outside the bot); recorded closed with zero proceeds; it counts as a loss of its full cost toward today's daily-loss limit.`);
                 return;
             }
 

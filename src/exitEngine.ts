@@ -1666,10 +1666,11 @@ async function fullSellLocked(
         }
 
         // STILL HELD (balanceOf > dust, or unknown/sentinel). KEEP anti-rug + the
-        // poll timer + persist exit_failed_held (the crown-jewel invariant). Mark
-        // the trades row 'failed' for operator visibility — but do NOT delete
-        // exit_state and do NOT unsubscribe anti-rug.
-        updateTradeStatus.run('failed', tokenAddress.toLowerCase(), ctx.chain.name);
+        // poll timer + persist exit_failed_held (the crown-jewel invariant): do NOT
+        // delete exit_state and do NOT unsubscribe anti-rug. Phase 24 plan 24-09 Task 6
+        // (AUD-DB-003, OD-64, D-23): the trades row stays 'pending' (a position the wallet
+        // still holds is open, so every risk limit, the dashboard and resume see it); the
+        // exit failure is shown from exit_state (exit_status 'exit_failed_held').
         await keepMonitoringFailedHeld(ctx, dex, tokenAddress, feeTier, reason, tradeId, heldBalance);
         const failHeader = reason === 'anti-rug' ? '*[ANTI-RUG EXIT] sell failed:*' : `*${reason} sell failed:*`;
         await sendCtxAlert(ctx, `${failHeader} ${errMsg}`);

@@ -81,6 +81,15 @@ export interface R9Facts {
     missing_dex_name: number;
     missing_dex_name_held: number;
     exit_state_rows: number;
+    /** Buy rows with status 'failed' (schema 9, D-23). */
+    failed_buys: number;
+    /** Of those, the landed ones: an exit_state row exists (the rows the schema 9 step moves to 'pending'). */
+    landed_failed_buys: number;
+    /** The exposure the landed failed buys add once they count as open (the exposure SQL over them), in total and by chain. */
+    landed_failed_exposure_total: number;
+    landed_failed_exposure_by_chain: Record<string, number>;
+    /** Landed failed buys with no dex_name (they join missing_dex_name_held once 'pending'). */
+    landed_failed_missing_dex_name: number;
 }
 
 function tableNames(db: Database.Database): string[] {
@@ -103,8 +112,12 @@ export function R9_PRE_FACTS(db: Database.Database): R9Facts {
     const chains = (db.prepare("SELECT DISTINCT chain FROM trades ORDER BY chain").all() as { chain: string }[]).map((r) => r.chain);
     const exposure_by_chain: Record<string, number> = {};
     const realized_loss_by_chain: Record<string, number> = {};
+    const landed_failed_exposure_by_chain: Record<string, number> = {};
+    const exit = hasTable(db, 'exit_state');
+    const landedFailed = exit ? `b.action = 'buy' AND b.status = 'failed' AND EXISTS (SELECT 1 FROM exit_state e WHERE e.trade_id = b.id)` : '0';
     for (const c of chains) {
         exposure_by_chain[c] = n(`SELECT ${exposureSql} AS v FROM trades b WHERE b.status = 'pending' AND b.action = 'buy' AND b.chain = ?`, c);
+        landed_failed_exposure_by_chain[c] = n(`SELECT ${exposureSql} AS v FROM trades b WHERE ${landedFailed} AND b.chain = ?`, c);
         realized_loss_by_chain[c] = n(
             `SELECT COALESCE(SUM(CAST(COALESCE(s.amount_out, '0') AS REAL) - CAST(b.amount_in AS REAL) - CAST(COALESCE(b.gas_cost, '0') AS REAL) - CAST(COALESCE(s.gas_cost, '0') AS REAL)), 0) AS v
              FROM trades b INNER JOIN trades s ON b.token = s.token AND b.chain = s.chain AND s.action IN ('sell', 'partial_sell') AND s.timestamp >= b.timestamp
@@ -126,6 +139,11 @@ export function R9_PRE_FACTS(db: Database.Database): R9Facts {
         missing_dex_name: dex ? n(`SELECT COUNT(*) AS v FROM trades WHERE dex_name IS NULL OR TRIM(dex_name) = ''`) : n('SELECT COUNT(*) AS v FROM trades'),
         missing_dex_name_held: dex ? n(`SELECT COUNT(*) AS v FROM trades WHERE (dex_name IS NULL OR TRIM(dex_name) = '') AND status = 'pending'`) : n(`SELECT COUNT(*) AS v FROM trades WHERE status = 'pending'`),
         exit_state_rows: hasTable(db, 'exit_state') ? n('SELECT COUNT(*) AS v FROM exit_state') : 0,
+        failed_buys: n(`SELECT COUNT(*) AS v FROM trades WHERE action = 'buy' AND status = 'failed'`),
+        landed_failed_buys: n(`SELECT COUNT(*) AS v FROM trades b WHERE ${landedFailed}`),
+        landed_failed_exposure_total: n(`SELECT ${exposureSql} AS v FROM trades b WHERE ${landedFailed}`),
+        landed_failed_exposure_by_chain,
+        landed_failed_missing_dex_name: dex ? n(`SELECT COUNT(*) AS v FROM trades b WHERE ${landedFailed} AND (b.dex_name IS NULL OR TRIM(b.dex_name) = '')`) : n(`SELECT COUNT(*) AS v FROM trades b WHERE ${landedFailed}`),
     };
 }
 
@@ -162,14 +180,47 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         }
         return failures;
     },
+    // Schema 9 (Phase 24 plan 24-09 Task 6, D-23, OD-64, OD-58, AUD-DB-003): the status lifecycle.
+    // Always: trades has close_kind, and every row's close_kind is NULL (the step writes no row), and
+    // no landed buy row (one with an exit_state row) is still 'failed'. When version 9 is the last step
+    // this run applied, the risk facts are exactly the pre-migration ones with the landed failed buys
+    // counted open: open positions + the landed failed buys, exposure + their exposure (total and by
+    // chain), held rows with no dex_name + theirs, failed buys - them, and everything else equal (the
+    // realized-loss query reads no status). A run through later versions leaves those values to the
+    // later versions' entries, which state what they change.
+    9: (db, pre) => {
+        const failures: string[] = [];
+        if (!hasColumn(db, 'trades', 'close_kind')) return ['trades has no close_kind column after the version 9 step'];
+        const withKind = Number((db.prepare('SELECT COUNT(*) AS v FROM trades WHERE close_kind IS NOT NULL').get() as { v: number }).v);
+        if (withKind !== 0) failures.push(`${withKind} trades row(s) have a close_kind after the version 9 step, which writes none`);
+        const stillFailed = (db.prepare(`SELECT b.id FROM trades b WHERE b.action = 'buy' AND b.status = 'failed' AND EXISTS (SELECT 1 FROM exit_state e WHERE e.trade_id = b.id) ORDER BY b.id`).all() as { id: number }[]).map((r) => r.id);
+        if (stillFailed.length) failures.push(`landed buy row(s) ${stillFailed.join(', ')} are still 'failed' after the version 9 step`);
+        if (Number(db.pragma('user_version', { simple: true })) === 9) {
+            const post = R9_PRE_FACTS(db);
+            const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+            if (post.open_positions !== pre.open_positions + pre.landed_failed_buys) failures.push(`open positions ${post.open_positions}, expected ${pre.open_positions} + ${pre.landed_failed_buys} landed failed buys`);
+            if (!near(post.exposure_total, pre.exposure_total + pre.landed_failed_exposure_total)) failures.push(`exposure ${post.exposure_total}, expected ${pre.exposure_total} + ${pre.landed_failed_exposure_total}`);
+            for (const c of new Set([...Object.keys(pre.exposure_by_chain), ...Object.keys(post.exposure_by_chain)])) {
+                const want = (pre.exposure_by_chain[c] ?? 0) + (pre.landed_failed_exposure_by_chain[c] ?? 0);
+                if (!near(post.exposure_by_chain[c] ?? 0, want)) failures.push(`exposure on ${c} ${post.exposure_by_chain[c] ?? 0}, expected ${want}`);
+            }
+            if (JSON.stringify(post.realized_loss_by_chain) !== JSON.stringify(pre.realized_loss_by_chain)) failures.push('the realized loss changed across the version 9 step');
+            if (post.missing_dex_name_held !== pre.missing_dex_name_held + pre.landed_failed_missing_dex_name) failures.push(`held rows with no dex_name ${post.missing_dex_name_held}, expected ${pre.missing_dex_name_held} + ${pre.landed_failed_missing_dex_name}`);
+            if (post.failed_buys !== pre.failed_buys - pre.landed_failed_buys) failures.push(`failed buys ${post.failed_buys}, expected ${pre.failed_buys} - ${pre.landed_failed_buys}`);
+            for (const k of ['trades_rows', 'missing_dex_name', 'exit_state_rows'] as const) if (post[k] !== pre[k]) failures.push(`${k} ${post[k]} after the version 9 step, ${pre[k]} before`);
+            if (post.landed_failed_buys !== 0 || post.landed_failed_exposure_total !== 0) failures.push('landed failed buys remain after the version 9 step');
+        }
+        return failures;
+    },
 };
 
 /**
  * Versions whose step changes a risk fact on purpose (for example a lifecycle migration that counts
  * failed-held rows as open). For a range holding one, the generic "risk facts unchanged" assertion is
  * replaced by that version's R9_ASSERTIONS entry, which states the expected values. Empty at schema 7.
+ * Schema 9 (D-23): landed failed buys count as open (R9_ASSERTIONS[9] states the expected values).
  */
-export const R9_RISK_FACTS_CHANGED_BY: ReadonlySet<number> = new Set<number>();
+export const R9_RISK_FACTS_CHANGED_BY: ReadonlySet<number> = new Set<number>([9]);
 
 /** Rows and a content hash per table (rows in rowid order, JSON with BigInt and Buffers as text). */
 function tableFacts(db: Database.Database): TableFactsMap {
@@ -527,6 +578,42 @@ function selfTest(): number {
             }
             const r = runR9(b.folder, 8, { allowTempRoot: true, verifyBackup: ok }, quiet);
             rec('R9_ASSERTIONS[8] fails a version 8 step that leaves db_meta claimed (the entry runs)', r.result === 'fail' && r.versions_asserted.includes(8) && r.failures.some((x) => x.startsWith('R9_ASSERTIONS[8]: db_meta holds')), JSON.stringify(r.failures));
+        }
+        {
+            // Schema 9 (D-23): a version 8 copy holding a landed failed buy (with an exit_state row) and a
+            // never-landed failed buy (none). The step moves only the landed one to 'pending', so it counts
+            // open and its exposure is added; R9_ASSERTIONS[9] states those values and passes.
+            const seed9 = (folder: string) => {
+                const db = new Database(path.join(folder, 'data', 'bot.db'));
+                try {
+                    db.pragma('user_version = 8');
+                    const landed = db.prepare("INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp, dex_name) VALUES ('0xToken3', 'eth', 'buy', '0.03', '0xdd', 'failed', 3000, 'uniswap-v2')").run().lastInsertRowid;
+                    db.prepare("INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp, dex_name) VALUES ('0xToken4', 'eth', 'buy', '0.04', '0xee', 'failed', 3000, 'uniswap-v2')").run();
+                    db.prepare("INSERT INTO exit_state (trade_id, entry_price, high_water_mark, original_token_amount, urgency_start_ts, exit_failure_count, exit_status) VALUES (?, 1, 1, '1000', 3000000, 1, 'exit_failed_held')").run(landed);
+                } finally {
+                    db.close();
+                }
+            };
+            const b = fakeBackup(8);
+            seed9(b.folder);
+            const r = runR9(b.folder, 9, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            rec(
+                'R9_ASSERTIONS[9] passes a version 9 step that moves the landed failed buy to pending (open +1, exposure +0.03) and keeps the never-landed one failed',
+                r.result === 'pass' && r.versions_asserted.includes(9) && r.risk_facts.changed_on_purpose_by.includes(9) && r.risk_facts.equal === false,
+                JSON.stringify(r.failures),
+            );
+            // The entry is live: a step that leaves the landed row 'failed' fails it, naming the row.
+            const b2 = fakeBackup(8);
+            seed9(b2.folder);
+            const r2 = runR9(b2.folder, 9, {
+                allowTempRoot: true,
+                verifyBackup: ok,
+                migrate: (db) => {
+                    migrateSchema(db);
+                    db.exec("UPDATE trades SET status = 'failed' WHERE token = '0xToken3'");
+                },
+            }, quiet);
+            rec('R9_ASSERTIONS[9] fails a version 9 step that leaves a landed buy failed (the entry runs)', r2.result === 'fail' && r2.failures.some((x) => x.startsWith('R9_ASSERTIONS[9]: landed buy row(s)')) && r2.failures.some((x) => x.startsWith('R9_ASSERTIONS[9]: open positions')), JSON.stringify(r2.failures));
         }
         {
             const b = fakeBackup();

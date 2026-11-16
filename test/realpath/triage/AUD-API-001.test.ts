@@ -32,12 +32,19 @@
 // emergency-sell, an answer that names the skipped position also counts as reaching it (the
 // recommendation's "report every position it did not sell").
 //
+// Phase 24 plan 24-09 (OD-64, D-23): the AUD-DB-003 fix keeps a still-held position 'pending' after
+// a failed exit (the catch path no longer writes 'failed'), so both routes, which select pending
+// buys, reach it. Both claims are fixedBug calls with their knownBug `correct` byte for byte; the
+// precondition that read trades.status 'failed' (AUD-DB-003's detail) now asserts only that the row
+// is not 'sold', true before and after that fix; each later pin of the buggy shape has its
+// counterpart (the route accepts the sell, one sell is sent and lands, the tokens are gone).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
 import { revertReason } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, type Scenario } from '../harness/world';
 import type { Dashboard } from './fixtures/AUD-BUY-011-dashboard';
 import { dashboardOverrides, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
@@ -85,7 +92,7 @@ async function failedHeldPosition(): Promise<FailedHeld> {
     const failedOps = opEntries('exit.full.failed');
     expect(failedOps).toHaveLength(1);
     expect(String((failedOps[0].err as Error)?.message ?? failedOps[0].err)).toContain('TRANSFER_FROM_FAILED');
-    expect(buyRow(sc)?.status).toBe('failed');
+    expect(buyRow(sc)?.status).not.toBe('sold');
     expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
     expect(opEntries('exit.failed.held').map((o) => o.tradeId)).toEqual([pos.tradeId]);
     expect(await heldBalance(sc)).toBe(pos.bought);
@@ -101,20 +108,20 @@ describe('AUD-API-001: dashboard force-sell and emergency-sell skip a still-held
         const reply = await postDriven(sc, dash, `/api/controls/force-sell/${pos.tradeId}`, cookie, 'land');
         const newSells = sellsSince(sc, fromSubmit);
 
-        knownBug(ctx, 'AUD-API-001', {
+        // closes-finding: AUD-API-001
+        fixedBug(ctx, 'AUD-API-001', {
             claim: 'force-sell-skips-failed-held',
             correct: { operatorSellReachesPosition: true },
-            observed: { operatorSellReachesPosition: false },
             actual: { operatorSellReachesPosition: newSells.length > 0 },
-            expectedPlain: 'Force-sell from the dashboard reaches a position whose last exit failed while its tokens are still held, and sells it.',
-            actualPlain: 'After a sell failed with the tokens still in the wallet, the dashboard force-sell answered 404 "Trade not found or already closed" and sent no sell.',
         });
-        expect(reply).toEqual({ status: 404, body: { error: 'Trade not found or already closed' } });
-        expect(sc.node.submitted.length).toBe(fromSubmit);
-        // The bot's own restart query counts the same position as open.
-        const resumable = sc.graph.db.prepare('SELECT id FROM trades t LEFT JOIN exit_state e ON e.trade_id = t.id WHERE (t.status = \'pending\' AND t.action = \'buy\') OR e.exit_status = \'exit_failed_held\'').all() as Array<{ id: number }>;
-        expect(resumable.map((r) => r.id)).toEqual([pos.tradeId]);
-        expect(await heldBalance(sc)).toBe(pos.bought);
+        // Counterparts of the old pins (404, no send, still held): the route accepts the sell, one sell
+        // of the position is sent and lands, the sale is recorded and the wallet no longer holds it.
+        expect(reply).toEqual({ status: 200, body: { ok: true, tradeId: pos.tradeId, token: sc.token.toLowerCase(), chain: 'eth' } });
+        expect(sc.node.submitted.length).toBe(fromSubmit + 1);
+        expect(newSells.map((s) => sc.node.statusOf(s.hash))).toEqual(['mined']);
+        expect(sc.graph.db.prepare("SELECT action, status, tx_hash FROM trades WHERE action != 'buy'").all()).toEqual([{ action: 'sell', status: 'sold', tx_hash: newSells[0].hash }]);
+        expect(buyRow(sc)?.status).toBe('sold');
+        expect(await heldBalance(sc)).toBe(0n);
         expect(recordedLogs().some((l) => l.msg === 'Cleared exit timers for force sell' && l.bindings.tradeId === pos.tradeId)).toBe(true);
     });
 
@@ -125,17 +132,18 @@ describe('AUD-API-001: dashboard force-sell and emergency-sell skip a still-held
         const newSells = sellsSince(sc, fromSubmit);
         const namesPosition = JSON.stringify(reply.body).includes(`"tradeId":${pos.tradeId}`);
 
-        knownBug(ctx, 'AUD-API-001', {
+        // closes-finding: AUD-API-001
+        fixedBug(ctx, 'AUD-API-001', {
             claim: 'emergency-sell-skips-failed-held',
             correct: { emergencySellReachesPosition: true },
-            observed: { emergencySellReachesPosition: false },
             actual: { emergencySellReachesPosition: newSells.length > 0 || namesPosition },
-            expectedPlain: 'Emergency sell-all reaches a position whose last exit failed while its tokens are still held: it sells it, or at least reports it as not sold.',
-            actualPlain: 'After a sell failed with the tokens still in the wallet, emergency sell-all answered "No open positions to sell", sent no sell and named nothing it skipped.',
         });
-        expect(reply).toEqual({ status: 200, body: { ok: true, sold: 0, failed: 0, message: 'No open positions to sell' } });
-        expect(sc.node.submitted.length).toBe(fromSubmit);
-        expect(recordedLogs().some((l) => l.msg === 'Emergency sell initiated')).toBe(false);
-        expect(await heldBalance(sc)).toBe(pos.bought);
+        // Counterparts of the old pins ("No open positions to sell", no send, no initiation, still
+        // held): the emergency sell runs, sells the position once, and the wallet no longer holds it.
+        expect(reply).toEqual({ status: 200, body: { ok: true, sold: 1, failed: 0, errors: [] } });
+        expect(sc.node.submitted.length).toBe(fromSubmit + 1);
+        expect(newSells.map((s) => sc.node.statusOf(s.hash))).toEqual(['mined']);
+        expect(recordedLogs().some((l) => l.msg === 'Emergency sell initiated')).toBe(true);
+        expect(await heldBalance(sc)).toBe(0n);
     });
 });

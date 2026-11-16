@@ -92,7 +92,8 @@ describe('npm run db:init (D-08)', () => {
         const r = runInit(target);
         expect(r.status, r.out).toBe(1);
         expect(r.out).toContain(`Target database: ${target}`);
-        expect(r.out).toContain('already holds a database at schema version 8');
+        // Plan 24-09 Task 6 (AUD-DB-003, D-23): buildV7 migrates to the current version, now 9.
+        expect(r.out).toContain('already holds a database at schema version 9');
         expect(sha(target)).toBe(before);
     });
 

@@ -61,7 +61,7 @@
     }
   ],
   "sibling_sites_checked": "All five updateTradeStatus.run sites (git grep at the base SHA): bot.ts:1189 and :1514 (buy catch, AUD-BUY-002), bot.ts:1937 (restart: zero balance -> failed, correct), exitEngine.ts:668 (sold) and exitEngine.ts:1163 (still-held failed exit -> failed, this finding). All risk SQL in db.ts and riskManager.ts filters on status = 'pending'; none reads exit_state.exit_status. The restart-resume queries getResumeExitMonitorTrades / getResumeAntiRugTrades (db.ts:597-620) do include exit_failed_held.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -77,9 +77,10 @@
   "od_ref": "OD-58",
   "recommendation": "Count a position as open from its exit lifecycle (pending buy, or exit_state row present, including exit_failed_held) rather than from trades.status, in every risk query; keep the operator-visible 'failed' label separately. Card DB-01. Phase 24; nothing is changed in Phase 22.",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Real path (AUD-DB-003.test.ts): a real ETH V2 position whose real stop-loss exit fails (private attempts miss, the public fallback swap refused at gas estimation with TRANSFER_FROM_FAILED) is marked trades.status failed and exit_status exit_failed_held with every token still held; after a reload on the same temp database the real canSnipe allows the next snipe under MAX_OPEN_POSITIONS 1 (failed-held-not-counted-open) and under a 0.015 ETH exposure cap (failed-held-not-counted-in-exposure), while getResumeExitMonitorTrades still counts it open; the unrealized daily-loss half stays code-read (card DB-01)",
-    "test_id": "AUD-DB-003"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Plan 24-09 Task 6 (OD-64, OD-58, D-23): a still-held position stays pending after a failed exit; schema 9 moves landed failed buys (exit_state row present) back to pending and adds trades.close_kind; resume closes a zero-balance landed position as sold with one zero-balance sell row and an alert; open count, exposure and resume all see failed-held positions",
+    "test_id": "AUD-DB-003",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-DB-003.json"
   }
 }

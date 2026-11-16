@@ -47,6 +47,7 @@ const {
     startChainAntiRugListenerMock,
     verifyAllowlistAtStartupMock,
     updateTradeStatusRunMock,
+    closeZeroBalancePositionMock,
     getResumeExitMonitorAllMock,
     getResumeAntiRugAllMock,
     balanceOfMock,
@@ -56,6 +57,7 @@ const {
     startChainAntiRugListenerMock: vi.fn().mockResolvedValue(undefined),
     verifyAllowlistAtStartupMock: vi.fn().mockResolvedValue(undefined),
     updateTradeStatusRunMock: vi.fn(),
+    closeZeroBalancePositionMock: vi.fn().mockReturnValue({ sellRowId: 1, unsoldTokenUnits: null, hadExitState: true }),
     getResumeExitMonitorAllMock: vi.fn().mockReturnValue([]),
     getResumeAntiRugAllMock: vi.fn().mockReturnValue([]),
     balanceOfMock: vi.fn().mockResolvedValue(1_000n),
@@ -103,6 +105,8 @@ vi.mock('../../../src/utils/db', () => ({
     insertTrade: { run: vi.fn() },
     isTokenSniped: { get: vi.fn().mockReturnValue(undefined) },
     updateTradeStatus: { run: updateTradeStatusRunMock },
+    // Phase 24 plan 24-09 Task 6 (AUD-DB-003, D-23): the resume's zero-balance close.
+    closeZeroBalancePosition: (id: number) => closeZeroBalancePositionMock(id),
     getTradeIdForPendingToken: { get: vi.fn() },
     getResumeExitMonitorTrades: { all: getResumeExitMonitorAllMock },
     getResumeAntiRugTrades: { all: getResumeAntiRugAllMock },
@@ -226,6 +230,7 @@ beforeEach(() => {
     startChainAntiRugListenerMock.mockReset().mockResolvedValue(undefined);
     verifyAllowlistAtStartupMock.mockReset().mockResolvedValue(undefined);
     updateTradeStatusRunMock.mockReset();
+    closeZeroBalancePositionMock.mockClear();
     getResumeExitMonitorAllMock.mockReset().mockReturnValue([]);
     getResumeAntiRugAllMock.mockReset().mockReturnValue([]);
     balanceOfMock.mockReset().mockResolvedValue(1_000n);
@@ -311,10 +316,12 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         resumeMultiChainMonitoring([ctx as unknown as Parameters<typeof resumeMultiChainMonitoring>[0][number]]);
         await flush();
 
-        // OBSERVABLE: no resume; the balanceOf===0 guard left it closed (the
-        // existing mark-failed branch ran instead of resurrecting it).
+        // OBSERVABLE: no resume; the balanceOf===0 guard left it closed. Phase 24 plan 24-09 Task 6
+        // (AUD-DB-003, OD-64, D-23): the counterpart of the old mark-failed pin: the position is
+        // recorded closed by its own id (closeZeroBalancePosition), never marked 'failed'.
         expect(resumeExitMonitorMock).not.toHaveBeenCalled();
-        expect(updateTradeStatusRunMock).toHaveBeenCalledWith('failed', FAILED_HELD_TOKEN, 'eth');
+        expect(closeZeroBalancePositionMock).toHaveBeenCalledWith(88);
+        expect(updateTradeStatusRunMock).not.toHaveBeenCalled();
     });
 
     it('Test D (no regression — exit monitor): a normal status=pending buy with NO exit_state resumes exactly as before', async () => {

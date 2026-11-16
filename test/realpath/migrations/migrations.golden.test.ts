@@ -4,9 +4,9 @@
 //
 // Each test runs src/utils/dbSchema.ts migrateSchema itself (never a mirror of it) on an
 // in-memory database and compares the result with the recording of the current schema version,
-// fixtures/schema-v8.json (Phase 24 plan 24-06, D-08: schema-v7.json plus the db_meta owner table;
-// schema-v7.json stays as the version 7 record), which was generated from the real migration on an
-// empty database and committed. migrateSchema and
+// fixtures/schema-v9.json (Phase 24 plan 24-09 Task 6, D-23: schema-v8.json plus trades.close_kind;
+// schema-v8.json stays as the version 8 record, as schema-v7.json does for version 7), which was
+// generated from the real migration on an empty database and committed. migrateSchema and
 // CURRENT_SCHEMA_VERSION are imported from dbSchema.ts, not db.ts, because db.ts opens a
 // connection at import.
 //
@@ -36,7 +36,7 @@ import { describe, expect, it } from 'vitest';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
 import { applyV4Schema } from './fixtures/v4Schema';
 
-const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v8.json');
+const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v9.json');
 
 type Row = Record<string, unknown>;
 
@@ -296,6 +296,8 @@ describe('real migrations, golden schema (CHAR-05)', () => {
         expect(cols('chain_state')).toContain('antirug_dry_run_started');
         // Version 8 (D-08): the single-row owner record.
         expect(cols('db_meta')).toEqual(['id', 'owner_wallet']);
+        // Version 9 (D-23): the zero-balance close marker, the last trades column.
+        expect(cols('trades').slice(-1)).toEqual(['close_kind']);
     });
 
     it('AC-04: the real migrations take an empty version 0 database to the current version and match the recorded schema', () => {
@@ -344,9 +346,10 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             expect(describeSchema(db)).toEqual(loadRecording());
 
             const after = allRows(db);
-            // Seeded trades rows: present, with every value unchanged.
-            expect(after.trades).toEqual(V4_TRADES);
-            expect(after.trades).toEqual(before.trades);
+            // Seeded trades rows: present, with every value unchanged; the close_kind column added at
+            // version 9 holds NULL.
+            expect(after.trades).toEqual(V4_TRADES.map((r) => ({ ...r, close_kind: null })));
+            expect(after.trades).toEqual(before.trades.map((r) => ({ ...r, close_kind: null })));
             // The seeded exit_state row keeps its values; the columns added at version 7 hold
             // their defaults (exit_failure_count 0, exit_status NULL).
             expect(after.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 0, exit_status: null }]);
@@ -396,9 +399,41 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             expect(rows.pause_state).toEqual([{ id: 1, paused: 1, paused_at: 1700001300, paused_by: 'cli', reason: 'golden test' }]);
             expect(rows.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 2, exit_status: 'exit_failed_held' }]);
             expect(rows.chain_state).toEqual([{ chain: 'eth', last_seen_block: 18000100, last_updated_ts: 1700001200, antirug_dry_run_started: 1699000000 }]);
-            expect(rows.trades).toEqual(V4_TRADES);
+            expect(rows.trades).toEqual(V4_TRADES.map((r) => ({ ...r, close_kind: null })));
             expect(rows.lp_baseline).toHaveLength(1);
             expect(rows.db_meta).toEqual([{ id: 1, owner_wallet: '0x4444444444444444444444444444444444444444' }]);
+        } finally {
+            db.close();
+        }
+    });
+});
+
+describe('version 9 status lifecycle (Phase 24 plan 24-09 Task 6, D-23, AUD-DB-003)', () => {
+    // A version 4 database (the frozen fixture) holding, besides its seeded rows, a landed buy the old
+    // code marked 'failed' (its exit_state row still present) and a buy that never landed,
+    // marked 'failed' with no exit_state row. The real migrations take it to the current version.
+    it('moves a landed failed buy back to pending, keeps a never-landed failed buy failed, and leaves close_kind NULL', () => {
+        const db = seededV4();
+        try {
+            insertRow(db, 'trades', { ...V4_TRADES[0], id: 3, token: '0x5555555555555555555555555555555555555555', status: 'failed' });
+            insertRow(db, 'exit_state', { ...V4_EXIT_STATE, trade_id: 3 });
+            insertRow(db, 'trades', { ...V4_TRADES[0], id: 4, token: '0x6666666666666666666666666666666666666666', status: 'failed' });
+
+            migrateSchema(db);
+
+            expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
+            const rows = allRows(db);
+            expect(rows.trades.map((r) => [r.id, r.action, r.status, r.close_kind])).toEqual([
+                [1, 'buy', 'pending', null],
+                [2, 'sell', 'sold', null],
+                [3, 'buy', 'pending', null],
+                [4, 'buy', 'failed', null],
+            ]);
+            // Every other value of the two added rows is unchanged.
+            expect(rows.trades[2]).toEqual({ ...V4_TRADES[0], id: 3, token: '0x5555555555555555555555555555555555555555', status: 'pending', close_kind: null });
+            expect(rows.trades[3]).toEqual({ ...V4_TRADES[0], id: 4, token: '0x6666666666666666666666666666666666666666', status: 'failed', close_kind: null });
+            // The column refuses any close kind but the zero-balance close.
+            expect(() => db.prepare("UPDATE trades SET close_kind = 'other' WHERE id = 1").run()).toThrow(/CHECK constraint failed/);
         } finally {
             db.close();
         }
