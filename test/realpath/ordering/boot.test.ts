@@ -33,15 +33,13 @@
 // exit called on the first signal). What the real cleanup never reaches is closed by the harness
 // teardown (setup.ts afterEach, world.ts stopGraphParts); each is named where it happens.
 //
-// Resume order (operator decision 2A, "Pin today's order + log bug"): startMultiChainBot calls
-// resumeMultiChainMonitoring without awaiting it, and that function returns before its balanceOf
-// reads are answered, so the anti-rug resume starts before any exit timer is re-armed, although
-// the comment above the anti-rug resume says exit timers come first. Today's completion order
-// (exit timer armed before the allowlist is verified) holds only because the exit side needs one
-// round trip and the allowlist check four, and AUD-TX-028 makes later reads wait. This is
-// AUD-BUY-038 (registered by this plan). Invocation order and completion order are pinned
-// separately, with no held call (2B was declined): invocation from the plain logs list and the
-// node's callLog on the shared sequence counter, completion as the state when the boot returns.
+// Resume order (operator decision 2A at 23-24 pinned the old order; Phase 24 plan 24-06 fixed it):
+// startMultiChainBot awaits resumeMultiChainMonitoring, which settles only when every position's
+// balanceOf read and exit-monitor start have finished, so the anti-rug resume starts after every
+// exit timer is re-armed, as the comment above the anti-rug resume says (AUD-BUY-038, fixed; its
+// labelled claim is antirug-resume-before-exit-rearmed). Invocation order and completion order are
+// pinned with no held call: from the plain logs list and the node's callLog on the shared sequence
+// counter, and as the state when the boot returns.
 //
 // Known findings that decide what this file observes, each tagged where it does:
 //   AUD-ANTIRUG-024 a fresh database logs one false antirug.backfill.gap-detected error per chain.
@@ -62,6 +60,7 @@ import { id, parseEther } from 'ethers';
 import { encodeResult, FakeWebSocket } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { createScenario, createTempDbFile, restartGraph, stepUntil, stepUntilTrue, useFixedClock, stepFor, type Scenario } from '../harness/world';
+import { fixedBug } from '../harness/fixedBug';
 import { buyAndMine, listen, subscribedTo, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
@@ -458,8 +457,8 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
     );
 
     it(
-        'a boot that resumes an open position calls the exit-monitor resume first but starts the anti-rug resume before any exit timer is re-armed (AUD-BUY-038); when the boot returns both are armed',
-        async () => {
+        'a boot that resumes an open position finishes the exit-monitor resume (balance read, exit timer re-armed) before the anti-rug resume starts (AUD-BUY-038); when the boot returns both are armed',
+        async (ctx) => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_ENV, db: { file: createTempDbFile() } });
             deployContracts(sc);
             // An open position from the real snipe path (AC-01): the trades, exit_state and
@@ -494,21 +493,24 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 // Invocation order: the exit-monitor resume is called first, after the listeners.
                 expect(resumeCall.seq).toBeGreaterThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
                 expect(resumeCall.seq).toBeLessThan(firstAllowlistRead!.seq);
-                // SUSPECT(AUD-BUY-038): the anti-rug resume sends its first request before the exit
-                // monitor is re-armed (resumeMultiChainMonitoring returns before its balanceOf is
-                // answered and the boot does not wait). Today it is even sent before the balance read.
-                if (firstAllowlistRead!.seq > resumed) {
-                    throw new Error(
-                        'AUD-BUY-038 looks fixed: the anti-rug resume now starts after the exit monitor was re-armed. ' +
-                            'Update test/realpath/ordering/boot.test.ts to pin the new order (exit.monitor.resumed before the first allowlist read).',
-                    );
-                }
-                expect(firstAllowlistRead!.seq).toBeLessThan(balanceRead!.seq);
+                // closes-finding: AUD-BUY-038
+                // The boot awaits the exit-monitor resume to completion before the anti-rug resume
+                // starts (D-52): the exit monitor is re-armed before the first allowlist read reaches
+                // the node. With the fix reversed the anti-rug resume's first read is sent before the
+                // exit monitor's balanceOf, so this labelled assertion fails first.
+                fixedBug(ctx, 'AUD-BUY-038', {
+                    claim: 'antirug-resume-before-exit-rearmed',
+                    correct: { exitResumedBeforeFirstAllowlistRead: true },
+                    actual: { exitResumedBeforeFirstAllowlistRead: resumed < firstAllowlistRead!.seq },
+                });
+                // The new order on the shared sequence counter (was: the first allowlist read before
+                // the balance read, and the balance read before exit.monitor.resumed): the balance
+                // read, then exit.monitor.resumed, then the first allowlist read.
                 expect(balanceRead!.seq).toBeLessThan(resumed);
+                expect(resumed).toBeLessThan(firstAllowlistRead!.seq);
 
-                // Completion order. SUSPECT(AUD-BUY-038, AUD-TX-028): the exit timer is re-armed
-                // before the allowlist check finishes only because the exit side needs one round trip
-                // and the allowlist four, each waiting on the provider's network check.
+                // Completion order: the exit timer is re-armed before the allowlist check even
+                // starts, so before it finishes.
                 expect(resumed).toBeLessThan(verified);
                 const registered = seqOf(byOp('antirug.register'), 'antirug.register');
                 expect(registered).toBeGreaterThan(verified);

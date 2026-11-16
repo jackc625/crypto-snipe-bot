@@ -2020,8 +2020,18 @@ export async function startMultiChainBot(): Promise<void> {
         }
     }, midRunIntervalMs);
 
-    // 7. Resume monitoring for pending trades (chain-aware)
-    resumeMultiChainMonitoring(contexts);
+    // 7. Resume monitoring for pending trades (chain-aware). Phase 24 plan 24-06 (AUD-BUY-038,
+    // D-52): awaited to completion, so every resumed position's balance read and exit-monitor
+    // start have finished before the anti-rug resume begins. A failure of the resume as a whole
+    // (for example its database read) is escalated per chain, and the anti-rug resume still runs
+    // after it: a failed exit resume must not also leave anti-rug off.
+    try {
+        await resumeMultiChainMonitoring(contexts);
+    } catch (err) {
+        for (const ctx of contexts) {
+            escalate(ctx, 'exit.resume.failed', err, 'EXIT MONITOR RESUME FAILED', { chain: ctx.chain.name });
+        }
+    }
 
     // Phase 19 / Plan 19-05 — resume anti-rug monitoring for pending trades
     // after exit-engine resume. The lifecycle ordering is intentional:
@@ -2116,7 +2126,30 @@ export async function startMultiChainBot(): Promise<void> {
 // Resume monitoring for pending trades across all chains
 // ---------------------------------------------------------------------------
 
-export function resumeMultiChainMonitoring(contexts: ChainContext[]): void {
+/**
+ * Phase 24 plan 24-06 (D-01, D-ALERTS): escalate a failure of a boot step or of an un-awaited
+ * entry point. Logs `{ op, err, ...fields }` at error level with a dotted op and sends one operator
+ * alert naming the chain (sendCtxAlert prefixes it) and what stopped. The alert is not awaited
+ * (D-33: never await an alert before a money action); a failed send is logged.
+ */
+function escalate(ctx: ChainContext, op: string, err: unknown, what: string, fields: Record<string, unknown> = {}): void {
+    const reason = err instanceof Error ? err.message : String(err);
+    ctx.log.error({ ...fields, err, op }, what);
+    sendCtxAlert(ctx, `*${what}* -- ${reason} (log op ${op})`).catch((e: unknown) => {
+        ctx.log.warn({ err: e, op: `${op}.alert-failed` }, 'The alert for an escalated failure could not be sent');
+    });
+}
+
+/**
+ * Re-arm the exit monitor of every pending position after a restart.
+ *
+ * Phase 24 plan 24-06 (AUD-BUY-038, D-52): returns a promise that settles only when every
+ * position's resume step (its balance read, then its exit-monitor start or its zero-balance close)
+ * has finished, so startMultiChainBot can await it before the anti-rug resume. A position whose step
+ * fails is escalated with its token and chain named (op exit.resume.failed) and never stops the
+ * other positions' steps; the promise itself never rejects for a position's failure.
+ */
+export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Promise<void> {
     // Phase 21.2-11 / STOP-THE-LINE-04-D / S-1: the restart-resume set is the UNION
     // of (a) healthy open buys (status='pending' AND action='buy') and (b) every
     // position whose exit_state row is stamped 'exit_failed_held' — REGARDLESS of
@@ -2136,6 +2169,9 @@ export function resumeMultiChainMonitoring(contexts: ChainContext[]): void {
         id: number;
         is_failed_held: number;
     }[];
+
+    // One entry per position whose resume step started; awaited together below.
+    const steps: Array<{ ctx: ChainContext; token: string; tradeId: number; step: Promise<void> }> = [];
 
     for (const trade of pendingTrades) {
         const { token, chain: chainName } = trade;
@@ -2158,7 +2194,7 @@ export function resumeMultiChainMonitoring(contexts: ChainContext[]): void {
 
         ctx.log.info({ token, poolType: trade.pool_type, tradeId: trade.id }, 'Resuming exit monitor for pending token');
         const tokenContract = new Contract(token, ERC20_ABI, ctx.wallet);
-        tokenContract.balanceOf(ctx.wallet.address).then(async (balance: bigint) => {
+        const step = tokenContract.balanceOf(ctx.wallet.address).then(async (balance: bigint) => {
             if (balance === 0n) {
                 ctx.log.info({ token }, 'Zero balance for pending token, marking as failed');
                 updateTradeStatus.run('failed', token, chainName);
@@ -2181,10 +2217,20 @@ export function resumeMultiChainMonitoring(contexts: ChainContext[]): void {
                 }
                 await resumeExitMonitor(ctx, v2Dex, token, null, ctx.chain.snipeAmount, trade.id);
             }
-        }).catch((e: unknown) => {
-            ctx.log.error({ err: e, token }, 'Error checking balance for pending token');
         });
+        steps.push({ ctx, token, tradeId: trade.id, step });
     }
+
+    const outcomes = await Promise.allSettled(steps.map((s) => s.step));
+    outcomes.forEach((outcome, i) => {
+        if (outcome.status !== 'rejected') return;
+        const { ctx, token, tradeId } = steps[i];
+        escalate(ctx, 'exit.resume.failed', outcome.reason, `EXIT MONITOR NOT RESUMED for ${token} (trade ${tradeId}); the position is held with no exit monitor`, {
+            token,
+            chain: ctx.chain.name,
+            tradeId,
+        });
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -2211,7 +2257,8 @@ export function resumeMultiChainMonitoring(contexts: ChainContext[]): void {
  *
  * Called from startMultiChainBot once at boot, AFTER resumeMultiChainMonitoring
  * so the exit-engine timers are armed first before anti-rug events start
- * dispatching.
+ * dispatching (Phase 24 plan 24-06, AUD-BUY-038: startMultiChainBot awaits the
+ * exit-monitor resume to completion before it calls this).
  */
 export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise<void> {
     // Step 1 — per-chain allowlist verification per D-LIST-VERIFY. Serial

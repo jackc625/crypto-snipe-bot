@@ -228,7 +228,7 @@ export const WIRING_MUTANTS: WiringMutantRow[] = [
     {
         name: 'boot-resume-order',
         file: 'src/bot.ts',
-        edits: swapStatements('resumeMultiChainMonitoring(contexts);', 'await resumeAntiRugMonitoring(contexts);'),
+        edits: swapStatements('await resumeMultiChainMonitoring(contexts);', 'await resumeAntiRugMonitoring(contexts);'),
         expected: ['26'],
     },
     // The getResumeAntiRugTrades statement keeps positions that have no baseline row.
