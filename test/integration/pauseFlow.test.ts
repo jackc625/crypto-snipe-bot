@@ -203,6 +203,8 @@ vi.mock('../../src/utils/db', () => ({
     // positions in this pause-restart test → empty resume set.
     getResumeExitMonitorTrades: { all: vi.fn().mockReturnValue([]) },
     getResumeAntiRugTrades: { all: vi.fn().mockReturnValue([]) },
+    // Phase 24 plan 24-06 (D-08): the boot's database-owner step (startMultiChainBot) passes, claiming nothing.
+    claimOrCheckDbOwner: () => ({ owner: '0xwallet', claimed: false }),
 }));
 
 vi.mock('../../src/api/ws/broadcaster', () => ({
@@ -532,6 +534,8 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
                 // exported statements (no seeded positions → empty resume set).
                 getResumeExitMonitorTrades: { all: vi.fn().mockReturnValue([]) },
                 getResumeAntiRugTrades: { all: vi.fn().mockReturnValue([]) },
+                // Phase 24 plan 24-06 (D-08): the boot's database-owner step (startMultiChainBot) passes, claiming nothing.
+                claimOrCheckDbOwner: () => ({ owner: '0xwallet', claimed: false }),
             };
         });
         vi.doMock('../../src/anti-rug/detector', () => ({

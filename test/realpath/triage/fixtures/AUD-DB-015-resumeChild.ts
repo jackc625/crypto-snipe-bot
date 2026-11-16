@@ -28,6 +28,13 @@
 // A refusal anywhere (a fix that refuses a database owned by another wallet) prints
 // `RESUME_REFUSED <first line>` and exits 0 too: the parent judges the outcome from the database.
 // A setup problem prints CHILD_ERROR <reason> and exits non-zero.
+//
+// Phase 24 plan 24-06 (D-08, OD-59, AUD-DB-015's fix): before the resume, this child runs the boot
+// step startMultiChainBot runs before preflight and the resume, src/utils/db.ts
+// claimOrCheckDbOwner(<wallet B>) (it exists from 24-06's refactor commit, where every wallet
+// passes), and prints `OWNER_CHECK passed claimed=<bool>` when it passes; a refusal is a
+// RESUME_REFUSED line like any other. The resume is awaited: since 24-06 Task 1 it returns a
+// promise that settles once every position's resume step finished.
 // Output goes straight to fd 1: process.stdout on a Windows pipe is asynchronous and would not
 // flush before process.exit.
 
@@ -76,7 +83,9 @@ export async function resumeAsWallet(privateKey: string): Promise<void> {
     say(`WALLET ${ctx.wallet.address}`);
 
     try {
-        bot.resumeMultiChainMonitoring([ctx]);
+        const owner = db.claimOrCheckDbOwner(ctx.wallet.address);
+        say(`OWNER_CHECK passed claimed=${String(owner.claimed)}`);
+        await bot.resumeMultiChainMonitoring([ctx]);
         const tokens = (db.db.prepare("SELECT DISTINCT token FROM trades WHERE action = 'buy'").all() as Array<{ token: string }>).map((r) => r.token);
         // The same question on the same provider, after the resume's own reads.
         for (const t of tokens) await new Contract(t, ERC20, ctx.httpProvider).balanceOf(ctx.wallet.address);

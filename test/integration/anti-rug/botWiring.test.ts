@@ -194,6 +194,8 @@ vi.mock('../../../src/utils/db', () => ({
     // The buy paths look up the trade row they just inserted.
     getTradeIdForPendingToken: { get: () => ({ id: TRADE_ID }) },
     getResumeAntiRugTrades: { all: resumeAntiRugAllMock },
+    // Phase 24 plan 24-06 (D-08): the boot's database-owner step (startMultiChainBot) passes, claiming nothing.
+    claimOrCheckDbOwner: () => ({ owner: '0xwallet', claimed: false }),
     getResumeExitMonitorTrades: { all: resumeExitMonitorAllMock },
     closeDb: vi.fn(),
     getOpenPositionCount: { get: vi.fn() },
@@ -271,7 +273,9 @@ vi.mock('../../../src/utils/notifier', () => ({
 
 vi.mock('../../../src/utils/provider', () => ({
     getProvider: vi.fn(),
-    getWallet: vi.fn(),
+    // Phase 24 plan 24-06 (D-08): the boot reads the signing wallet's address for its database-owner
+    // step. A plain function: mockReset (vitest.config) would wipe a vi.fn return value.
+    getWallet: () => ({ address: '0xWallet' }),
     getWsProvider: vi.fn(),
     removeWsProvider: vi.fn(),
 }));

@@ -92,7 +92,7 @@ describe('npm run db:init (D-08)', () => {
         const r = runInit(target);
         expect(r.status, r.out).toBe(1);
         expect(r.out).toContain(`Target database: ${target}`);
-        expect(r.out).toContain('already holds a database at schema version 7');
+        expect(r.out).toContain('already holds a database at schema version 8');
         expect(sha(target)).toBe(before);
     });
 

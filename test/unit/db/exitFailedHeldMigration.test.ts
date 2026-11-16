@@ -258,10 +258,11 @@ describe('Phase 21.2 — Schema v6→v7 exit_failed_held + exit_failure_count mi
             expect(dbModule.getExitState).toBeDefined();
         });
 
-        it('production user_version pragma reports 7 after module load', async () => {
+        // Phase 24 plan 24-06 (D-08): the production migration now ends at schema 8 (db_meta).
+        it('production user_version pragma reports 8 after module load', async () => {
             const dbModule = await import('../../../src/utils/db');
             const version = dbModule.db.pragma('user_version', { simple: true }) as number;
-            expect(version).toBe(7);
+            expect(version).toBe(8);
         });
 
         it("production exit_state table has exit_failure_count + exit_status columns after module load", async () => {

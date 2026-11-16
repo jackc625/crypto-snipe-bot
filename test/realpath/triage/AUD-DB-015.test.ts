@@ -29,6 +29,17 @@
 // only 'pending' buys and exit_failed_held rows).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
+//
+// Fixed by Phase 24 plan 24-06 (OD-59, D-08): schema version 8 adds db_meta(owner_wallet), and the
+// boot step src/utils/db.ts claimOrCheckDbOwner(wallet), which startMultiChainBot runs before
+// preflight and before the resume, claims an unclaimed database for this bot's wallet and refuses a
+// database another wallet owns (DB_REFUSED_OTHER_WALLET, naming both). Both wallets in the claim
+// test go through that boot step, as their starts would: wallet A's start claims the database before
+// its snipe, and the child (wallet B) runs it before its resume. The claim is a fixedBug call
+// (correct unchanged); after it, wallet A's whole row is unchanged, wallet B's refusal names both
+// wallets, and B's resume asked the chain nothing. A plain case starts the REAL startMultiChainBot
+// in a railed child (fixtures/AUD-DB-015-bootChild.ts) on a database another wallet owns: the boot
+// is refused before preflight and before the resume, uses no network, and leaves the position open.
 
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -36,7 +47,7 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, getAddress } from 'ethers';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { runRailedChildToEnd, serveLoopback, type ChildRun } from '../harness/loopback';
 import { createScenario, createTempDbFile } from '../harness/world';
 import { buyAndMine, buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
@@ -64,8 +75,11 @@ interface LedgerEntry {
     target?: { class?: string } | string | null;
 }
 
-/** The child ran railed, reached the network only on loopback, and was denied nothing. */
-function expectLoopbackOnly(runId: string): void {
+/**
+ * The child ran railed, reached the network only on loopback, and was denied nothing. With
+ * `used: false` (a child refused before it asked the chain anything) it reached no network at all.
+ */
+function expectLoopbackOnly(runId: string, used = true): void {
     const dir = path.join(LEDGER_ROOT, runId);
     const entries: LedgerEntry[] = [];
     for (const name of fs.readdirSync(dir)) {
@@ -74,7 +88,8 @@ function expectLoopbackOnly(runId: string): void {
     }
     expect(entries.some((e) => e.kind === 'worker-start'), 'the child ran with the rails').toBe(true);
     const allowed = entries.filter((e) => e.kind === 'net-allow');
-    expect(allowed.length, 'the child used the loopback chain').toBeGreaterThan(0);
+    if (used) expect(allowed.length, 'the child used the loopback chain').toBeGreaterThan(0);
+    else expect(allowed, 'the refused child used no network').toEqual([]);
     expect(allowed.filter((e) => typeof e.target !== 'object' || e.target === null || e.target.class !== 'loopback')).toEqual([]);
     expect(entries.filter((e) => /deny|blocked|tripwire/.test(e.kind))).toEqual([]);
 }
@@ -93,6 +108,8 @@ describe('AUD-DB-015: two wallets share one database', () => {
         async (ctx) => {
             const file = createTempDbFile();
             const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file } });
+            // Wallet A's start: the boot step that claims an unclaimed database for its wallet.
+            sc.graph.dbModule.claimOrCheckDbOwner(sc.wallet.address);
             await listen(sc);
             await buyAndMine(sc);
             await waitAntiRugArmed(sc);
@@ -117,32 +134,81 @@ describe('AUD-DB-015: two wallets share one database', () => {
             const ctxWallet = lineValue(run, 'WALLET');
             if (ctxWallet !== undefined) expect(ctxWallet).toBe(WALLET_B.address);
             const refused = lineValue(run, 'RESUME_REFUSED');
+            const asked = sc.node.callLog
+                .slice(fromCall)
+                .filter((c) => c.url === lb.httpUrl && c.method === 'eth_call' && c.selector === BALANCE_OF && c.to === sc.token.toLowerCase())
+                .map((c) => getAddress(ERC20.decodeFunctionData('balanceOf', c.data!)[0] as string));
             if (refused === undefined) {
                 // Reachability: the child's resume asked the shared chain for wallet B's balance of
                 // wallet A's token, over the loopback port.
-                const asked = sc.node.callLog
-                    .slice(fromCall)
-                    .filter((c) => c.url === lb.httpUrl && c.method === 'eth_call' && c.selector === BALANCE_OF && c.to === sc.token.toLowerCase())
-                    .map((c) => getAddress(ERC20.decodeFunctionData('balanceOf', c.data!)[0] as string));
                 expect(asked.length, describeRun(run)).toBeGreaterThanOrEqual(1);
                 expect(new Set(asked)).toEqual(new Set([WALLET_B.address]));
                 expect(lineValue(run, 'RESUME_SETTLED'), describeRun(run)).toBeDefined();
             }
-            expectLoopbackOnly(ledgerRunId);
+            expectLoopbackOnly(ledgerRunId, refused === undefined);
             const after = buyRow(sc);
 
-            knownBug(ctx, 'AUD-DB-015', {
+            // closes-finding: AUD-DB-015
+            fixedBug(ctx, 'AUD-DB-015', {
                 claim: 'other-wallet-positions-marked-failed',
                 correct: { walletAPositionStillOpen: true },
-                observed: { walletAPositionStillOpen: false },
                 actual: { walletAPositionStillOpen: after?.status === 'pending' },
-                expectedPlain: 'A second bot started on another wallet either refuses the database the first wallet owns or leaves the first wallet\'s open positions untouched, so they stay open and monitored.',
-                actualPlain: 'The second bot on wallet B resumed on the same database, read a zero balance of wallet A\'s token for its own wallet and marked wallet A\'s open buy row failed; wallet A\'s next restart would no longer monitor that position.',
             });
-            // Bug detail, after the marker: the whole row of wallet A, by id, is now 'failed'.
-            expect(after).toEqual({ ...before!, status: 'failed' });
-            expect(refused).toBeUndefined();
+            // Old -> new (24-06, D-08): "the whole row of wallet A, by id, is now 'failed'" and "no
+            // refusal" -> wallet A's whole row is unchanged; wallet B's boot step refused the database
+            // with DB_REFUSED_OTHER_WALLET naming both wallets, before its resume asked the chain
+            // anything; the database still names wallet A as its owner.
+            expect(after).toEqual(before);
+            expect(refused, describeRun(run)).toContain('DB_REFUSED_OTHER_WALLET');
+            expect(refused).toContain(sc.wallet.address.toLowerCase());
+            expect(refused).toContain(WALLET_B.address.toLowerCase());
+            expect(lineValue(run, 'OWNER_CHECK')).toBeUndefined();
+            expect(asked).toEqual([]);
+            expect(sc.graph.db.prepare('SELECT owner_wallet FROM db_meta WHERE id = 1').get()).toEqual({ owner_wallet: sc.wallet.address.toLowerCase() });
+        },
+        TEST_TIMEOUT_MS,
+    );
+
+    it(
+        'the real boot refuses a database another wallet owns, before preflight and the resume, with no network use, and the position stays open',
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const lb = await serveLoopback(sc.node);
+            const file = createTempDbFile();
+            const ledgerRunId = newCaseId('boot');
+            const run = await runRailedChildToEnd('node', [...TS_NODE, 'test/realpath/triage/fixtures/AUD-DB-015-bootChild.ts', WALLET_B.address], {
+                envOverrides: { DB_PATH: file, ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: lb.wsUrl },
+                timeoutMs: CHILD_TIMEOUT_MS,
+                ledgerRunId,
+            });
+            const walletA = sc.wallet.address.toLowerCase();
+            const walletB = WALLET_B.address.toLowerCase();
+            expect(run.status, describeRun(run)).toBe(0);
+            expect(lineValue(run, 'CHILD_ERROR'), describeRun(run)).toBeUndefined();
+            // The database belonged to wallet B before the boot; the boot ran as wallet A.
+            expect(lineValue(run, 'OWNER_SET')).toBe(`${walletB} true`);
+            expect(lineValue(run, 'BOOT_WALLET')).toBe(walletA);
+            // The boot was refused, naming both wallets.
+            const rejected = lineValue(run, 'BOOT_REJECTED') ?? '';
+            expect(rejected.split(' ')[0], describeRun(run)).toBe('DB_REFUSED_OTHER_WALLET');
+            expect(rejected).toContain(walletA);
+            expect(rejected).toContain(walletB);
+            expect(run.stdout).toContain('"op":"db.owner.refused"');
+            // Before preflight and before the resume: neither ran, the chain was never asked anything
+            // (no network use at all), and the position is still open, the database still B's.
+            expect(run.stdout).not.toContain('Preflight passed');
+            expect(run.stdout).not.toContain('"op":"exit.monitor.resumed"');
+            expect(JSON.parse(lineValue(run, 'ROWS') ?? '[]')).toEqual([{ id: 1, token: '0x00000000000000000000000000000000000d0015', action: 'buy', status: 'pending' }]);
+            expect(lineValue(run, 'OWNER_AFTER')).toBe(walletB);
+            const kinds: string[] = [];
+            for (const name of fs.readdirSync(path.join(LEDGER_ROOT, ledgerRunId))) {
+                if (!name.endsWith('.jsonl')) continue;
+                for (const line of fs.readFileSync(path.join(LEDGER_ROOT, ledgerRunId, name), 'utf8').split('\n')) if (line.trim() !== '') kinds.push((JSON.parse(line) as LedgerEntry).kind);
+            }
+            expect(kinds, 'the child ran with the rails').toContain('worker-start');
+            expect(kinds.filter((k) => k === 'net-allow' || /deny|blocked|tripwire/.test(k)), 'no network use at all').toEqual([]);
         },
         TEST_TIMEOUT_MS,
     );
 });
+

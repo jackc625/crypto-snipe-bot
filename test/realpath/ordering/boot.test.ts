@@ -338,6 +338,9 @@ async function pinShutdown(sc: Scenario, run: BootRun, armedToken?: string): Pro
 const BOOT_PREFIX = [
     'Starting multi-chain bot',
     'Chain registry built',
+    // the database owner step (D-08, AUD-DB-015 fixed): each test's fresh database is claimed for
+    // the bot's wallet, before preflight and before any resume
+    'op:db.owner.claimed',
     // preflight (src/preflight.ts), with its own MEV check, then its summary
     'Flashbots health check passed',
     'Preflight summary for eth',

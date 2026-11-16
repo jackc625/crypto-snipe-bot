@@ -125,7 +125,7 @@ describe('realpath harness', () => {
         const { node, graph, ctx, dex, token, weth, wallet } = sc;
 
         // The real database came from the real migrations.
-        expect(graph.db.pragma('user_version', { simple: true })).toBe(7);
+        expect(graph.db.pragma('user_version', { simple: true })).toBe(8);
 
         await graph.bot.startDexListener(ctx, dex, sc.registry);
         await stepUntilTrue(

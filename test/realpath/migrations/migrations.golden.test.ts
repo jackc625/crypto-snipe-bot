@@ -3,8 +3,10 @@
 // Phase 23 plan 23-03 (CHAR-05, AC-04, AC-05, AC-06): golden tests over the REAL migrations.
 //
 // Each test runs src/utils/dbSchema.ts migrateSchema itself (never a mirror of it) on an
-// in-memory database and compares the result with fixtures/schema-v7.json, which was generated
-// once from the real migration on an empty database and committed. migrateSchema and
+// in-memory database and compares the result with the recording of the current schema version,
+// fixtures/schema-v8.json (Phase 24 plan 24-06, D-08: schema-v7.json plus the db_meta owner table;
+// schema-v7.json stays as the version 7 record), which was generated from the real migration on an
+// empty database and committed. migrateSchema and
 // CURRENT_SCHEMA_VERSION are imported from dbSchema.ts, not db.ts, because db.ts opens a
 // connection at import.
 //
@@ -34,7 +36,7 @@ import { describe, expect, it } from 'vitest';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
 import { applyV4Schema } from './fixtures/v4Schema';
 
-const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v7.json');
+const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v8.json');
 
 type Row = Record<string, unknown>;
 
@@ -253,7 +255,7 @@ function seededV4(): Database.Database {
     return db;
 }
 
-/** A version 0 database migrated to version 7, then given rows in every table it has. */
+/** A version 0 database migrated to the current version, then given rows in every table it has (db_meta claimed). */
 function populatedV7FromV0(): Database.Database {
     const db = new Database(':memory:');
     migrateSchema(db);
@@ -276,6 +278,8 @@ function populatedV7FromV0(): Database.Database {
     insertRow(db, 'chain_state', { chain: 'eth', last_seen_block: 18000100, last_updated_ts: 1700001200, antirug_dry_run_started: 1699000000 });
     // A paused bot: a second migration run must not reset the operator's kill switch.
     db.prepare("UPDATE pause_state SET paused = 1, paused_at = 1700001300, paused_by = 'cli', reason = 'golden test' WHERE id = 1").run();
+    // A claimed owner (D-08): a second migration run must not reset it.
+    db.prepare("UPDATE db_meta SET owner_wallet = '0x4444444444444444444444444444444444444444' WHERE id = 1").run();
     return db;
 }
 
@@ -283,16 +287,18 @@ describe('real migrations, golden schema (CHAR-05)', () => {
     it('the recording is the current schema version and holds every production table', () => {
         const rec = loadRecording();
         expect(rec.user_version).toBe(CURRENT_SCHEMA_VERSION);
-        expect(Object.keys(rec.tables)).toEqual(expect.arrayContaining(['trades', 'exit_state', 'lp_baseline', 'chain_state', 'pause_state']));
+        expect(Object.keys(rec.tables)).toEqual(expect.arrayContaining(['trades', 'exit_state', 'lp_baseline', 'chain_state', 'pause_state', 'db_meta']));
         // The failed-held and pause columns production has, which the old hand-written helper
         // did not (AUD-TESTI-001, RC-28).
         const cols = (t: string): unknown[] => rec.tables[t].columns.map((c) => c.name);
         expect(cols('exit_state')).toEqual(expect.arrayContaining(['exit_failure_count', 'exit_status']));
         expect(cols('pause_state')).toEqual(['id', 'paused', 'paused_at', 'paused_by', 'reason']);
         expect(cols('chain_state')).toContain('antirug_dry_run_started');
+        // Version 8 (D-08): the single-row owner record.
+        expect(cols('db_meta')).toEqual(['id', 'owner_wallet']);
     });
 
-    it('AC-04: the real migrations take an empty version 0 database to version 7 and match the recorded schema', () => {
+    it('AC-04: the real migrations take an empty version 0 database to the current version and match the recorded schema', () => {
         const db = new Database(':memory:');
         try {
             expect(userVersion(db)).toBe(0);
@@ -302,13 +308,14 @@ describe('real migrations, golden schema (CHAR-05)', () => {
 
             expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
             expect(describeSchema(db)).toEqual(loadRecording());
-            // The rows a fresh migration writes: the unpaused kill-switch row, and a
-            // sqlite_sequence row at 0 for trades. The second is SQLite's, not the bot's: the
-            // version 3 rebuild runs INSERT INTO trades_new SELECT * FROM trades into an
-            // AUTOINCREMENT table, which writes the sequence row even when no row is copied, and
-            // the RENAME carries it over to `trades` (measured at 5b2168f).
+            // The rows a fresh migration writes: the unpaused kill-switch row, the unclaimed owner
+            // row (version 8, D-08), and a sqlite_sequence row at 0 for trades. The last is
+            // SQLite's, not the bot's: the version 3 rebuild runs INSERT INTO trades_new SELECT *
+            // FROM trades into an AUTOINCREMENT table, which writes the sequence row even when no
+            // row is copied, and the RENAME carries it over to `trades` (measured at 5b2168f).
             expect(allRows(db)).toEqual({
                 chain_state: [],
+                db_meta: [{ id: 1, owner_wallet: null }],
                 exit_state: [],
                 lp_baseline: [],
                 pause_state: [{ id: 1, paused: 0, paused_at: null, paused_by: null, reason: null }],
@@ -320,10 +327,10 @@ describe('real migrations, golden schema (CHAR-05)', () => {
         }
     });
 
-    it('AC-05: a frozen version 4 database upgrades to version 7, matches the recorded schema, and keeps the rows seeded at version 4', () => {
+    it('AC-05: a frozen version 4 database upgrades to the current version, matches the recorded schema, and keeps the rows seeded at version 4', () => {
         const db = seededV4();
         try {
-            // The fixture really is a version 4 database: none of the version 5 to 7 objects exist.
+            // The fixture really is a version 4 database: none of the version 5 to 8 objects exist.
             expect(userVersion(db)).toBe(4);
             const tablesAt4 = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
             expect(tablesAt4).toEqual(['exit_state', 'sqlite_sequence', 'trades']);
@@ -347,6 +354,8 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             expect(after.lp_baseline).toEqual([]);
             expect(after.chain_state).toEqual([]);
             expect(after.pause_state).toEqual([{ id: 1, paused: 0, paused_at: null, paused_by: null, reason: null }]);
+            // Version 8 (D-08): one owner row, unclaimed (the first bot start claims it).
+            expect(after.db_meta).toEqual([{ id: 1, owner_wallet: null }]);
             expect(after.sqlite_sequence).toEqual(before.sqlite_sequence);
             expect(after.sqlite_sequence).toEqual([{ name: 'trades', seq: 2 }]);
         } finally {
@@ -355,8 +364,8 @@ describe('real migrations, golden schema (CHAR-05)', () => {
     });
 
     it.each([
-        ['an empty version 0 database migrated to version 7, with rows in every table', populatedV7FromV0],
-        ['the seeded version 4 database upgraded to version 7', (): Database.Database => {
+        ['an empty version 0 database migrated to the current version, with rows in every table', populatedV7FromV0],
+        ['the seeded version 4 database upgraded to the current version', (): Database.Database => {
             const db = seededV4();
             migrateSchema(db);
             return db;
@@ -389,6 +398,7 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             expect(rows.chain_state).toEqual([{ chain: 'eth', last_seen_block: 18000100, last_updated_ts: 1700001200, antirug_dry_run_started: 1699000000 }]);
             expect(rows.trades).toEqual(V4_TRADES);
             expect(rows.lp_baseline).toHaveLength(1);
+            expect(rows.db_meta).toEqual([{ id: 1, owner_wallet: '0x4444444444444444444444444444444444444444' }]);
         } finally {
             db.close();
         }

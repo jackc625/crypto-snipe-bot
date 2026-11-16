@@ -129,12 +129,40 @@ export function R9_PRE_FACTS(db: Database.Database): R9Facts {
     };
 }
 
+/** Rows and a content hash per table, as tableFacts reports them. */
+type TableFactsMap = Record<string, { rows: number; sha256: string }>;
+
 /**
  * Per schema version, the extra assertions R9 runs when a migration passes through that version:
- * (migrated copy, pre-facts) -> failures. Empty at schema 7 (no step yet); each later schema step adds
- * its entry in the commit that adds the step (24-FIX-PROTOCOL.md section 7).
+ * (migrated copy, pre-facts, the pre-migration table facts) -> failures. Each schema step adds its
+ * entry in the commit that adds the step (24-FIX-PROTOCOL.md section 7).
  */
-export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts) => string[]> = {};
+export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts, preTables: TableFactsMap) => string[]> = {
+    // Schema 8 (Phase 24 plan 24-06, D-08, OD-59, AUD-DB-015): the db_meta owner record. The step is
+    // additive: db_meta has exactly the columns id and owner_wallet and one unclaimed row (a migration
+    // never claims; the first bot start does), and, when version 8 is the last step this run applied,
+    // every table that existed before is unchanged row for row (content hash) and no other table
+    // appeared. A run through later versions leaves that last check to those versions' own entries,
+    // which state what they change; the generic row-count check still covers every table.
+    8: (db, _pre, preTables) => {
+        if (!hasTable(db, 'db_meta')) return ['the db_meta table does not exist after the version 8 step'];
+        const failures: string[] = [];
+        const cols = (db.prepare("SELECT name FROM pragma_table_info('db_meta') ORDER BY cid").all() as { name: string }[]).map((r) => r.name);
+        if (JSON.stringify(cols) !== JSON.stringify(['id', 'owner_wallet'])) failures.push(`db_meta has the columns ${JSON.stringify(cols)}, not ["id","owner_wallet"]`);
+        const rows = db.prepare('SELECT id, owner_wallet FROM db_meta ORDER BY rowid').all();
+        if (JSON.stringify(rows) !== JSON.stringify([{ id: 1, owner_wallet: null }])) failures.push(`db_meta holds ${JSON.stringify(rows)}, not one unclaimed owner row`);
+        if (Number(db.pragma('user_version', { simple: true })) === 8) {
+            const post = tableFacts(db);
+            for (const [t, a] of Object.entries(preTables)) {
+                if (t === 'db_meta') continue;
+                const b = post[t];
+                if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 8 step`);
+            }
+            for (const t of Object.keys(post)) if (t !== 'db_meta' && !(t in preTables)) failures.push(`table ${t} appeared across the version 8 step`);
+        }
+        return failures;
+    },
+};
 
 /**
  * Versions whose step changes a risk fact on purpose (for example a lifecycle migration that counts
@@ -144,8 +172,8 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts)
 export const R9_RISK_FACTS_CHANGED_BY: ReadonlySet<number> = new Set<number>();
 
 /** Rows and a content hash per table (rows in rowid order, JSON with BigInt and Buffers as text). */
-function tableFacts(db: Database.Database): Record<string, { rows: number; sha256: string }> {
-    const out: Record<string, { rows: number; sha256: string }> = {};
+function tableFacts(db: Database.Database): TableFactsMap {
+    const out: TableFactsMap = {};
     for (const t of tableNames(db)) {
         const rows = db.prepare(`SELECT * FROM "${t.replace(/"/g, '""')}" ORDER BY rowid`).all();
         const h = createHash('sha256');
@@ -320,7 +348,7 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
             const fn = R9_ASSERTIONS[x];
             if (!fn) continue;
             report.versions_asserted.push(x);
-            for (const f of fn(db, preFacts)) failures.push(`R9_ASSERTIONS[${x}]: ${f}`);
+            for (const f of fn(db, preFacts, preTables)) failures.push(`R9_ASSERTIONS[${x}]: ${f}`);
         }
         report.missing_dex_name = preFacts.missing_dex_name;
         report.missing_dex_name_held = preFacts.missing_dex_name_held;
@@ -477,7 +505,7 @@ function selfTest(): number {
             const b = fakeBackup(CURRENT_SCHEMA_VERSION - 1);
             const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
             rec(
-                'an older-version copy (user_version 6) runs a step, and the older build refuses the migrated copy with DB_REFUSED_NEWER_SCHEMA (AC-57)',
+                `an older-version copy (user_version ${CURRENT_SCHEMA_VERSION - 1}) runs a step, and the older build refuses the migrated copy with DB_REFUSED_NEWER_SCHEMA (AC-57)`,
                 r.result === 'pass' && r.pre_user_version === CURRENT_SCHEMA_VERSION - 1 && r.user_version === CURRENT_SCHEMA_VERSION && r.older_build_refused === true && r.older_build_refusal_code === 'DB_REFUSED_NEWER_SCHEMA' && r.work_folder_removed,
                 JSON.stringify(r),
             );
@@ -486,6 +514,19 @@ function selfTest(): number {
             const b = fakeBackup(CURRENT_SCHEMA_VERSION - 1);
             const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok, assertOpenable: () => undefined }, quiet);
             rec('a stand-in guard that does not refuse makes R9 fail naming AC-57', r.result === 'fail' && r.older_build_refused === false && r.failures.some((x) => x.includes('AC-57') && x.includes('did not refuse')), JSON.stringify(r.failures));
+        }
+        {
+            // Schema 8 (D-08): a version 7 copy whose db_meta already names an owner keeps it through
+            // the step (INSERT OR IGNORE), so R9_ASSERTIONS[8] must fail naming db_meta: the entry is live.
+            const b = fakeBackup(7);
+            const db = new Database(path.join(b.folder, 'data', 'bot.db'));
+            try {
+                db.prepare("UPDATE db_meta SET owner_wallet = '0x4444444444444444444444444444444444444444' WHERE id = 1").run();
+            } finally {
+                db.close();
+            }
+            const r = runR9(b.folder, 8, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            rec('R9_ASSERTIONS[8] fails a version 8 step that leaves db_meta claimed (the entry runs)', r.result === 'fail' && r.versions_asserted.includes(8) && r.failures.some((x) => x.startsWith('R9_ASSERTIONS[8]: db_meta holds')), JSON.stringify(r.failures));
         }
         {
             const b = fakeBackup();

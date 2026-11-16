@@ -8,7 +8,7 @@
 import Database from 'better-sqlite3';
 import { logger } from './logger';
 
-export const CURRENT_SCHEMA_VERSION = 7;
+export const CURRENT_SCHEMA_VERSION = 8;
 
 export function migrateSchema(db: Database.Database): void {
     const version = db.pragma('user_version', { simple: true }) as number;
@@ -211,6 +211,31 @@ export function migrateSchema(db: Database.Database): void {
             }
         })();
         logger.info('Added exit_failure_count + exit_status columns to exit_state (schema version 7)');
+    }
+
+    if (version < 8) {
+        // Phase 24 / Plan 24-06 / D-08 / OD-59 / AUD-DB-015: the database records the one wallet
+        // that owns it. db_meta is a single-row table (CHECK(id = 1)); owner_wallet starts NULL and
+        // the first bot start after this migration claims it for the configured wallet
+        // (src/utils/db.ts claimOrCheckDbOwner, called by startMultiChainBot before preflight and
+        // the resume); a bot started with any other wallet then refuses to start
+        // (DB_REFUSED_OTHER_WALLET), so a second wallet can never resume, mark or sell the first
+        // wallet's positions. COLLATE NOCASE: an address is compared case-insensitively.
+        //
+        // Additive only: no existing table, row or column changes (R9 proves it on a real copy).
+        // DDL in one transaction (the v6/v7 idiom); CREATE ... IF NOT EXISTS plus INSERT OR IGNORE
+        // make a re-run a no-op, and a re-run never resets a claimed owner. One-way (D-08): the
+        // Phase 22 newer-schema guard then refuses a version 7 build on this database.
+        db.transaction(() => {
+            db.exec(`
+                CREATE TABLE IF NOT EXISTS db_meta (
+                    id INTEGER PRIMARY KEY CHECK(id = 1),
+                    owner_wallet TEXT COLLATE NOCASE
+                );
+            `);
+            db.exec(`INSERT OR IGNORE INTO db_meta (id, owner_wallet) VALUES (1, NULL)`);
+        })();
+        logger.info('Created db_meta table with an unclaimed owner_wallet (schema version 8)');
     }
 
     db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);

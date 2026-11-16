@@ -579,13 +579,56 @@ export interface DbOwnerResult {
     claimed: boolean;
 }
 
+const WALLET_ADDRESS_RE = /^0x[0-9a-f]{40}$/;
+
+function ownerRefusal(code: string, message: string): Error & { code: string } {
+    const e = new Error(message) as Error & { code: string };
+    e.code = code;
+    return e;
+}
+
 /**
- * Phase 24 plan 24-06 (D-08, OD-59, AUD-DB-015): the boot step that ties the database to one wallet.
- * Today the database records no owner, so every wallet passes and nothing is written: this returns
- * the wallet itself with claimed false. (The owner record and the refusal land with AUD-DB-015's fix.)
+ * Phase 24 plan 24-06 (D-08, OD-59, AUD-DB-015): the boot step that ties the database to one wallet,
+ * run by startMultiChainBot before preflight and before any position is resumed. The database
+ * records its owner in db_meta (schema version 8). An unclaimed database (the first start after the
+ * migration) is claimed for this wallet; a database owned by this wallet passes; a database owned by
+ * another wallet throws DB_REFUSED_OTHER_WALLET naming both addresses, and nothing is written.
+ *
+ * The read and the claim run in one BEGIN IMMEDIATE transaction (busy_timeout 5000), and the claim
+ * writes only where owner_wallet is still NULL, so two processes starting at once on an unclaimed
+ * database can never both claim it: the second reads the first one's owner and is refused. A claim
+ * is checkpointed into the main file (forceWalCheckpoint), as the kill switch is, so it survives a
+ * power loss. Fail closed: a missing db_meta row, or a wallet that is not a 20-byte hex address,
+ * refuses too (DB_REFUSED_NO_OWNER_RECORD, DB_REFUSED_BAD_WALLET).
  */
 export function claimOrCheckDbOwner(walletAddress: string): DbOwnerResult {
-    return { owner: walletAddress.toLowerCase(), claimed: false };
+    const wallet = typeof walletAddress === 'string' ? walletAddress.toLowerCase() : '';
+    if (!WALLET_ADDRESS_RE.test(wallet)) {
+        throw ownerRefusal('DB_REFUSED_BAD_WALLET', `DB_REFUSED_BAD_WALLET: ${JSON.stringify(walletAddress)} is not a wallet address; the database owner cannot be checked`);
+    }
+    const result = db
+        .transaction((): DbOwnerResult => {
+            const row = db.prepare('SELECT owner_wallet FROM db_meta WHERE id = 1').get() as { owner_wallet: string | null } | undefined;
+            if (row === undefined) {
+                throw ownerRefusal('DB_REFUSED_NO_OWNER_RECORD', `DB_REFUSED_NO_OWNER_RECORD: database at ${DB_PATH} has no db_meta owner row; refusing to start rather than run without knowing which wallet owns it`);
+            }
+            if (row.owner_wallet === null) {
+                db.prepare('UPDATE db_meta SET owner_wallet = ? WHERE id = 1 AND owner_wallet IS NULL').run(wallet);
+                return { owner: wallet, claimed: true };
+            }
+            return { owner: row.owner_wallet.toLowerCase(), claimed: false };
+        })
+        .immediate();
+    if (result.owner !== wallet) {
+        throw ownerRefusal(
+            'DB_REFUSED_OTHER_WALLET',
+            `DB_REFUSED_OTHER_WALLET: database at ${DB_PATH} belongs to wallet ${result.owner}; this bot's wallet is ${wallet}. ` +
+                "Refusing to start, so this wallet can never resume, mark or sell the other wallet's positions. " +
+                'Give each wallet its own database (DB_PATH).',
+        );
+    }
+    if (result.claimed) forceWalCheckpoint();
+    return result;
 }
 
 export {

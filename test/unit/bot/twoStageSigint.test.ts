@@ -344,6 +344,8 @@ function installBootMocks(): void {
         forceWalCheckpoint: noop,
         getResumeExitMonitorTrades: { all: () => [] },
         getResumeAntiRugTrades: { all: () => [] },
+        // Phase 24 plan 24-06 (D-08): the boot's database-owner step (startMultiChainBot) passes, claiming nothing.
+        claimOrCheckDbOwner: () => ({ owner: '0xwallet', claimed: false }),
         closeDb: noop,
     }));
     vi.doMock('../../../src/anti-rug/detector', () => ({

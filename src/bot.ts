@@ -51,7 +51,7 @@ import { sanitizeReason } from "./utils/honeypot/sanitize";
 import { BLOCKLIST } from "./utils/blocklist";
 import { sendTelegramAlert } from "./utils/notifier";
 import { sendCtxAlert } from "./utils/notifier";
-import { db, insertTrade, isTokenSniped, updateTradeStatus, updateTradeStatusById, getTradeIdForPendingToken, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades } from "./utils/db";
+import { db, insertTrade, isTokenSniped, updateTradeStatus, updateTradeStatusById, getTradeIdForPendingToken, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner } from "./utils/db";
 import type { BroadcastHandle, FinalityHandler } from "./utils/mevStrategies/types";
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
@@ -1948,10 +1948,29 @@ export async function startMultiChainBot(): Promise<void> {
     // provider/wallet helpers the chain-context loop uses below) so preflight
     // can run BEFORE chain-context creation per OPS-LIVE-01.
     const preflightRegistry = new Map<string, unknown>();
+    const walletAddresses = new Set<string>();
     for (const [name, chain] of registry) {
         const httpProvider = getProvider(chain.name, chain.httpRpcUrl, chain.chainId);
         const wallet = getWallet(chain.name, chain.httpRpcUrl, chain.chainId);
         preflightRegistry.set(name, { ...chain, httpProvider, wallet });
+        walletAddresses.add(wallet.address.toLowerCase());
+    }
+
+    // Phase 24 plan 24-06 (D-08, OD-59, AUD-DB-015): one database belongs to one wallet. Before
+    // preflight and before any position is resumed, an unclaimed database (the first start after
+    // the schema 8 migration) is claimed for this bot's wallet, and a database another wallet owns
+    // refuses the start (DB_REFUSED_OTHER_WALLET), so a second wallet can never resume, mark or sell
+    // the owner's positions. Every chain signs with the same key, so there is exactly one wallet.
+    if (walletAddresses.size !== 1) {
+        throw new Error(`Boot refused: expected exactly one wallet across the chain registry, found ${walletAddresses.size}; the database owner cannot be checked`);
+    }
+    const [bootWallet] = [...walletAddresses];
+    try {
+        const owner = claimOrCheckDbOwner(bootWallet);
+        if (owner.claimed) mainLog.info({ op: 'db.owner.claimed', wallet: owner.owner }, 'Database ownership claimed for this wallet (first start on this database)');
+    } catch (err) {
+        mainLog.error({ op: 'db.owner.refused', wallet: bootWallet, err }, 'Boot refused: the database belongs to another wallet or its owner record cannot be read');
+        throw err;
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await preflight(preflightRegistry as any);

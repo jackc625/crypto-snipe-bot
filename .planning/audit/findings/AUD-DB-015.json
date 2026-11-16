@@ -49,7 +49,7 @@
     }
   ],
   "sibling_sites_checked": "Scope boundary: the same-wallet second process is AUD-TX-005 / RC-18, closed by the 22-13 process lock keyed by wallet address; that lock does not see a second bot on a different wallet, so this entry stays separate. How two bots end up on one file: a second process started from the same checkout with PRIVATE_KEY overridden in the shell (dotenv never overrides shell values) or any process with the same absolute DB_PATH. Dedup (isTokenSniped, db.ts:341-347) is shared, which blocks the second bot from buying a token the first one holds. Exit monitors at runtime are in memory per process; the damage lands on the owner's next restart.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -64,9 +64,10 @@
   "od_ref": "OD-59",
   "recommendation": "Either record the wallet address on every trade and scope every query by it, or lock the database file for one wallet (a second lock keyed by DB path), or refuse a database whose recorded owner differs. Card DB-02. Phase 24 or 29.",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Real path, two OS processes on one temp-file DB: a second bot on wallet B runs the real resumeMultiChainMonitoring, reads balanceOf(B)=0 for wallet A's token and marks A's open buy row failed (updateTradeStatus by token+chain); D-08 owner check applies (24-06)",
-    "test_id": "AUD-DB-015"
+    "note": "schema 8 db_meta records the owner wallet; the boot claims an unclaimed database and refuses one another wallet owns (DB_REFUSED_OTHER_WALLET) before preflight and the resume",
+    "test_id": "AUD-DB-015",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-DB-015.json"
   }
 }
