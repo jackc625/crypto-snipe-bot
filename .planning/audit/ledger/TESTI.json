@@ -1906,7 +1906,7 @@
   },
   {
     "path": "test/integration/dbGuards.test.ts",
-    "audited_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+    "audited_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
     "findings": "none",
     "quality_label": {
       "claims": "Real file databases: the version guard, refuse-to-create, write-boundary races, repo-root anchoring and the no-trace probe, through the production path.",
@@ -1941,12 +1941,18 @@
         "to_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
         "findings": "none",
         "note": "Reviewed by plan 24-06 (c0fb39e): the CURRENT+1 refusal case now names version 9 (title v8 -> v9, regex '9 ... up to 8'), because the schema moved to 8; same strictness. No other change."
+      },
+      {
+        "from_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+        "to_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+        "findings": "none",
+        "note": "Plan 24-09 Task 6 (AUD-DB-003, D-23): diff reviewed (git diff c0fb39e 4355e1b). CURRENT_SCHEMA_VERSION is 9, so the newer-schema case seeds v10 (title 'a v9 database' -> 'a v10 database (CURRENT+1)') and its refusal line reads 'schema version 10 ... up to 9'; same assertion, same refusal, version numbers moved by one. No finding."
       }
     ]
   },
   {
     "path": "test/integration/dbInit.test.ts",
-    "audited_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+    "audited_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
     "findings": "none",
     "quality_label": {
       "claims": "db:init creates the database atomically and refuses every unsafe target, with the exact-path confirmation.",
@@ -1969,6 +1975,12 @@
         "to_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
         "findings": "none",
         "note": "Reviewed by plan 24-06 (c0fb39e): the existing-database refusal text expects 'schema version 8' (was 7), because the schema moved to 8; same strictness. No other change."
+      },
+      {
+        "from_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+        "to_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+        "findings": "none",
+        "note": "Plan 24-09 Task 6 (AUD-DB-003, D-23): diff reviewed (git diff c0fb39e 4355e1b). buildV7 migrates to the current version, now 9, so the expected text reads 'already holds a database at schema version 9' (was 8); one comment line. No finding."
       }
     ]
   },
