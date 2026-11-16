@@ -1,0 +1,132 @@
+{
+  "id": "AUD-DB-002",
+  "kind": "finding",
+  "head": "1120ee35364f715409f748e576902e55164c89de",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "1120ee35364f715409f748e576902e55164c89de"
+  ],
+  "codeCommits": [],
+  "provedAt": "1120ee35364f715409f748e576902e55164c89de",
+  "revertedPaths": [
+    "scripts/check-real-db-migration.ts",
+    "src/api/helpers/positions.ts",
+    "src/api/routes/risk.ts",
+    "src/bot.ts",
+    "src/riskManager.ts",
+    "src/utils/amounts.ts",
+    "src/utils/db.ts",
+    "src/utils/dbSchema.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-002.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-002.test.ts": "aeb61f39e1291ed02d4350b46f044e8f09f7f4d9804b95b822bf137a4698f0e5"
+  },
+  "tests": [
+    "ordinary-loss-not-counted: after a real buy and a real stop-loss sell at a loss above the daily limit, the loss is not counted and canSnipe still allows the next snipe",
+    "partial-sell-makes-exposure-negative: after a real buy and a real 2x partial sell of a quarter, total exposure is hugely negative and canSnipe allows a snipe the exposure cap should refuse"
+  ],
+  "claims": [
+    "ordinary-loss-not-counted",
+    "partial-sell-makes-exposure-negative"
+  ],
+  "assertions": [
+    {
+      "claim": "ordinary-loss-not-counted",
+      "file": "test/realpath/triage/AUD-DB-002.test.ts",
+      "testTitle": "ordinary-loss-not-counted: after a real buy and a real stop-loss sell at a loss above the daily limit, the loss is not counted and canSnipe still allows the next snipe",
+      "correctSha256": "303e801f587a87cb3dc8fae3e8a3a8369f92e8a4092386104f783c08ad06ebfa",
+      "actualSha256": "1d519fe01b422997f5dac1e738fb63462bb6e6174fd58a5343a3c82916527c2e"
+    },
+    {
+      "claim": "partial-sell-makes-exposure-negative",
+      "file": "test/realpath/triage/AUD-DB-002.test.ts",
+      "testTitle": "partial-sell-makes-exposure-negative: after a real buy and a real 2x partial sell of a quarter, total exposure is hugely negative and canSnipe allows a snipe the exposure cap should refuse",
+      "correctSha256": "4a13c0b7d537ef16ece259fb405c9b48af97d9464eaa7ad8096b234c6e14742a",
+      "actualSha256": "f8034699e57faf584cd479c158bb673fd6acc77c1f560184167e1001bb82e90e"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T232232-4724-22ac75"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "ordinary-loss-not-counted",
+        "partial-sell-makes-exposure-negative"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T232237-16432-575ade"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "ordinary-loss-not-counted",
+        "partial-sell-makes-exposure-negative"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T232243-17124-32eed0"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T232248-23540-0d5982"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T23:22:15.410Z",
+  "finishedAt": "2026-11-16T23:22:51.547Z"
+}
