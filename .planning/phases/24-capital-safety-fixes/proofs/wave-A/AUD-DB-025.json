@@ -1,0 +1,135 @@
+{
+  "id": "AUD-DB-025",
+  "kind": "finding",
+  "head": "c3b48014e72626e1e770d67098de46999b939664",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "c3b48014e72626e1e770d67098de46999b939664"
+  ],
+  "provedAt": "c3b48014e72626e1e770d67098de46999b939664",
+  "revertedPaths": [
+    "src/utils/dbPath.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-025.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-025.test.ts": "3040105b13f86e948f02d5ef03fa30b23a9bbad5c0458bdf2e100faebdc66786"
+  },
+  "tests": [
+    "probe-copy-beside-database: while the probe holds its copy, the copy is beside the database, not in the OS temp folder",
+    "probe-copy-in-os-temp: after return, after throw, and after a force-kill during the probe followed by a restart, the OS temp folder holds no probe file",
+    "restart-sweeps-leftover-probe: after a force-kill during the probe, the next start removes the leftover and the OS temp folder holds nothing"
+  ],
+  "claims": [
+    "probe-copy-beside-database",
+    "probe-copy-in-os-temp",
+    "restart-sweeps-leftover-probe"
+  ],
+  "assertions": [
+    {
+      "claim": "probe-copy-beside-database",
+      "file": "test/realpath/triage/AUD-DB-025.test.ts",
+      "testTitle": "probe-copy-beside-database: while the probe holds its copy, the copy is beside the database, not in the OS temp folder",
+      "correctSha256": "c039dad25754c27cb57b7a1f2f7ac125db45a4c1bfadde31b07615a4173c8093",
+      "actualSha256": "73e23e6356c9058290f1d4233f405cd7b112400e028d66157363ae90d6a4c306"
+    },
+    {
+      "claim": "probe-copy-in-os-temp",
+      "file": "test/realpath/triage/AUD-DB-025.test.ts",
+      "testTitle": "probe-copy-in-os-temp: after return, after throw, and after a force-kill during the probe followed by a restart, the OS temp folder holds no probe file",
+      "correctSha256": "71abd0faad4c9170d3a6ddf35a4cc0d265a795220fffb0aba922a53ac6576707",
+      "actualSha256": "f867867a8fa4c40d9207b4216ce8b10e84ed0fd08e83b36d2567e7ee5d50a5d8"
+    },
+    {
+      "claim": "restart-sweeps-leftover-probe",
+      "file": "test/realpath/triage/AUD-DB-025.test.ts",
+      "testTitle": "restart-sweeps-leftover-probe: after a force-kill during the probe, the next start removes the leftover and the OS temp folder holds nothing",
+      "correctSha256": "d901764f0434298b157ccbb423ba768919ea159e0097b35535856df4c48adce4",
+      "actualSha256": "29174cab533d03956be5a84578337a13f47d28482ceb881065d5b4acde953b7e"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T050626-17016-b1456c"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "probe-copy-in-os-temp",
+        "probe-copy-beside-database",
+        "restart-sweeps-leftover-probe"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T050633-9444-9f9fcc"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "probe-copy-in-os-temp",
+        "probe-copy-beside-database",
+        "restart-sweeps-leftover-probe"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T050641-9120-a0dd63"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T050648-17484-945718"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T05:06:16.640Z",
+  "finishedAt": "2026-11-16T05:06:54.213Z"
+}

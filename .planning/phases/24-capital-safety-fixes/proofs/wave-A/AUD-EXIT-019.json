@@ -1,0 +1,113 @@
+{
+  "id": "AUD-EXIT-019",
+  "kind": "finding",
+  "head": "c60fab564a944a014ad18b5216bf440793c068e4",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "c60fab564a944a014ad18b5216bf440793c068e4"
+  ],
+  "provedAt": "c60fab564a944a014ad18b5216bf440793c068e4",
+  "revertedPaths": [
+    "src/bot.ts"
+  ],
+  "testFiles": [
+    "test/realpath/ordering/boot.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/ordering/boot.test.ts": "0abe718c4e52c0fd4688e00330838c9d24481a86bccf283dc1506d421fbe1e1c"
+  },
+  "tests": [
+    "a boot that resumes an open position installs the exit-worker watchdog before the first exit monitor is resumed (AUD-EXIT-019)"
+  ],
+  "claims": [
+    "watchdog-after-resume"
+  ],
+  "assertions": [
+    {
+      "claim": "watchdog-after-resume",
+      "file": "test/realpath/ordering/boot.test.ts",
+      "testTitle": "a boot that resumes an open position installs the exit-worker watchdog before the first exit monitor is resumed (AUD-EXIT-019)",
+      "correctSha256": "a444c591fbb6ab583682b326fede5e614a25201f769cc7ddaa7d88c005fcc407",
+      "actualSha256": "ff5f2bfc57d4c50a7a1730f1ec7c15624888bfd5c622e131fff1fcacb9862048"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T030657-11220-a8c547"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "watchdog-after-resume"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T030702-20780-d03968"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "watchdog-after-resume"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T030706-20656-cdd827"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T030710-18640-9ecc66"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T03:06:47.883Z",
+  "finishedAt": "2026-11-16T03:07:13.309Z"
+}

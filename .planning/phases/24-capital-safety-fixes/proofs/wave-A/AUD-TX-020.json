@@ -1,0 +1,113 @@
+{
+  "id": "AUD-TX-020",
+  "kind": "finding",
+  "head": "a004e3a81d435829118944e2782b84e9566fa1d2",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "35bc5dd70d38fe716d0748f9dfa460064f9bc6ac"
+  ],
+  "provedAt": "35bc5dd70d38fe716d0748f9dfa460064f9bc6ac",
+  "revertedPaths": [
+    "src/utils/mevStrategies/reconciliation.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-020.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-020.test.ts": "3d6cd4efffd4b27a126884052a3e28e30cc82d90dd00b9d7f251e30c182d0d92"
+  },
+  "tests": [
+    "native-confirm-ignores-receipt-status: a snipe bundle mined in its target block with receipt status 0 is treated as a landed buy"
+  ],
+  "claims": [
+    "native-confirm-ignores-receipt-status"
+  ],
+  "assertions": [
+    {
+      "claim": "native-confirm-ignores-receipt-status",
+      "file": "test/realpath/triage/AUD-TX-020.test.ts",
+      "testTitle": "native-confirm-ignores-receipt-status: a snipe bundle mined in its target block with receipt status 0 is treated as a landed buy",
+      "correctSha256": "eefe46dc4515e5069501477090cdda727d1f65e865c9f021fc2151c6d7a8df8e",
+      "actualSha256": "8bbc6508a686fd46ce824cd62728614825566f9bd585bd7a6b65ac658395acc8"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T224516-21832-dcd62e"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "native-confirm-ignores-receipt-status"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T224520-21848-5616b3"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "native-confirm-ignores-receipt-status"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T224525-16760-614ef0"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T224529-17260-a1d045"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-15T22:45:07.066Z",
+  "finishedAt": "2026-11-15T22:45:31.999Z"
+}

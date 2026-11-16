@@ -1,0 +1,124 @@
+{
+  "id": "AUD-BUY-005",
+  "kind": "finding",
+  "head": "c0369a943eff6313692ada0b479a459543dec23d",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "c0369a943eff6313692ada0b479a459543dec23d"
+  ],
+  "provedAt": "c0369a943eff6313692ada0b479a459543dec23d",
+  "revertedPaths": [
+    "src/bot.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-005.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-005.test.ts": "47df39b696744b6493deea262962fb2c241e24095ef0a2a338ce25f0db336928"
+  },
+  "tests": [
+    "v2-listener-unhandled-rejection-exits: a database read failing at the V2 handler's first statement rejects the un-awaited handler on the first pair and the process exits",
+    "v3-listener-unhandled-rejection-exits: a database read failing at the V3 handler's first statement rejects the un-awaited handler on the first pool and the process exits"
+  ],
+  "claims": [
+    "v2-listener-unhandled-rejection-exits",
+    "v3-listener-unhandled-rejection-exits"
+  ],
+  "assertions": [
+    {
+      "claim": "v2-listener-unhandled-rejection-exits",
+      "file": "test/realpath/triage/AUD-BUY-005.test.ts",
+      "testTitle": "v2-listener-unhandled-rejection-exits: a database read failing at the V2 handler's first statement rejects the un-awaited handler on the first pair and the process exits",
+      "correctSha256": "d7e99a28fad6620624b55e723178f25e8d4492ab49bf17c20d583a66172b2c1a",
+      "actualSha256": "1380a42488466d4f794d308ac824eb2e02581f6720ed081a41b4159227719f1a"
+    },
+    {
+      "claim": "v3-listener-unhandled-rejection-exits",
+      "file": "test/realpath/triage/AUD-BUY-005.test.ts",
+      "testTitle": "v3-listener-unhandled-rejection-exits: a database read failing at the V3 handler's first statement rejects the un-awaited handler on the first pool and the process exits",
+      "correctSha256": "d7e99a28fad6620624b55e723178f25e8d4492ab49bf17c20d583a66172b2c1a",
+      "actualSha256": "df47e5e31ce84f984cbcc79c1df39b1486396fdedfa47de147b7322e8b51408b"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T034914-15616-060944"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v3-listener-unhandled-rejection-exits",
+        "v2-listener-unhandled-rejection-exits"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T034920-14640-ee3124"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v3-listener-unhandled-rejection-exits",
+        "v2-listener-unhandled-rejection-exits"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T034928-15564-471848"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T034951-7292-421865"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T03:49:04.133Z",
+  "finishedAt": "2026-11-16T03:50:14.031Z"
+}

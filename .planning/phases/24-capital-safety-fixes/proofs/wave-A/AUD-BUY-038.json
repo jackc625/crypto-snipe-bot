@@ -1,0 +1,114 @@
+{
+  "id": "AUD-BUY-038",
+  "kind": "finding",
+  "head": "9997aee1dd343eb1e24fda03648b0839f15ae70b",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "9997aee1dd343eb1e24fda03648b0839f15ae70b"
+  ],
+  "provedAt": "9997aee1dd343eb1e24fda03648b0839f15ae70b",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/bot.ts"
+  ],
+  "testFiles": [
+    "test/realpath/ordering/boot.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/ordering/boot.test.ts": "b8191cb206645fabf6c2364b6aba95cdbe2c31233fe189aa94afa95b1a243066"
+  },
+  "tests": [
+    "a boot that resumes an open position finishes the exit-monitor resume (balance read, exit timer re-armed) before the anti-rug resume starts (AUD-BUY-038); when the boot returns both are armed"
+  ],
+  "claims": [
+    "antirug-resume-before-exit-rearmed"
+  ],
+  "assertions": [
+    {
+      "claim": "antirug-resume-before-exit-rearmed",
+      "file": "test/realpath/ordering/boot.test.ts",
+      "testTitle": "a boot that resumes an open position finishes the exit-monitor resume (balance read, exit timer re-armed) before the anti-rug resume starts (AUD-BUY-038); when the boot returns both are armed",
+      "correctSha256": "9dfbff0f8d449edf4ade16be9a108f3ae8a79dd7caf38457702024b5981e3577",
+      "actualSha256": "b50ce7ceb68770afdfea29d1263f167e1c0d8d5174334bfe0a79f9c1e67a7121"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T025951-15520-5aedef"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "antirug-resume-before-exit-rearmed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T025955-10832-897c3c"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "antirug-resume-before-exit-rearmed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T030000-7360-573705"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T030005-15460-27025d"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T02:59:39.435Z",
+  "finishedAt": "2026-11-16T03:00:09.244Z"
+}

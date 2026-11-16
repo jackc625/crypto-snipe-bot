@@ -1,0 +1,113 @@
+{
+  "id": "AUD-TX-009",
+  "kind": "finding",
+  "head": "4b7e6ad77c5750758044d2049c1462ddddc05ef2",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "4b7e6ad77c5750758044d2049c1462ddddc05ef2"
+  ],
+  "provedAt": "4b7e6ad77c5750758044d2049c1462ddddc05ef2",
+  "revertedPaths": [
+    "src/utils/mevStrategies/flashbots.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-009.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-009.test.ts": "2907bb3a3445fdec8c8c07971c668e5d59b2b9603b669684e66f43bcda23ddca"
+  },
+  "tests": [
+    "bundle-wait-null-block-exits: the target block answering null once during bundle.wait() ends the process"
+  ],
+  "claims": [
+    "bundle-wait-null-block-exits"
+  ],
+  "assertions": [
+    {
+      "claim": "bundle-wait-null-block-exits",
+      "file": "test/realpath/triage/AUD-TX-009.test.ts",
+      "testTitle": "bundle-wait-null-block-exits: the target block answering null once during bundle.wait() ends the process",
+      "correctSha256": "d7e99a28fad6620624b55e723178f25e8d4492ab49bf17c20d583a66172b2c1a",
+      "actualSha256": "df47e5e31ce84f984cbcc79c1df39b1486396fdedfa47de147b7322e8b51408b"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T000155-3360-be6028"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "bundle-wait-null-block-exits"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T000205-9128-d522e3"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "bundle-wait-null-block-exits"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T000214-12176-be145f"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T000223-19144-19bff1"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T00:01:46.299Z",
+  "finishedAt": "2026-11-16T00:02:31.560Z"
+}

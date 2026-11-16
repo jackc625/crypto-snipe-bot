@@ -1,0 +1,113 @@
+{
+  "id": "AUD-API-008",
+  "kind": "finding",
+  "head": "dc5b264e9839ad36e47fbd26b38457dd20069694",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "dc5b264e9839ad36e47fbd26b38457dd20069694"
+  ],
+  "provedAt": "dc5b264e9839ad36e47fbd26b38457dd20069694",
+  "revertedPaths": [
+    "src/api/ws/handler.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-API-008.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-API-008.test.ts": "95df2866246ac4937223dfe950750d92b273293846270dc556910a463f1426ee"
+  },
+  "tests": [
+    "malformed-host-upgrade-exits: GET /ws with Upgrade: websocket and Host \"a b\" ends the process"
+  ],
+  "claims": [
+    "malformed-host-upgrade-exits"
+  ],
+  "assertions": [
+    {
+      "claim": "malformed-host-upgrade-exits",
+      "file": "test/realpath/triage/AUD-API-008.test.ts",
+      "testTitle": "malformed-host-upgrade-exits: GET /ws with Upgrade: websocket and Host \"a b\" ends the process",
+      "correctSha256": "d7e99a28fad6620624b55e723178f25e8d4492ab49bf17c20d583a66172b2c1a",
+      "actualSha256": "df47e5e31ce84f984cbcc79c1df39b1486396fdedfa47de147b7322e8b51408b"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T035828-11452-8f227e"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "malformed-host-upgrade-exits"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T035832-5472-0bb828"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "malformed-host-upgrade-exits"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T035837-21740-e228c8"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T035846-17556-63f725"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T03:58:17.840Z",
+  "finishedAt": "2026-11-16T03:58:53.123Z"
+}

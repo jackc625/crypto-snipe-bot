@@ -1,0 +1,163 @@
+{
+  "id": "AUD-EXIT-014",
+  "kind": "finding",
+  "head": "5f5fedfa4d681c2a57f9545ef70669783d4aa1f3",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "86d0ab6e981431d6639fe7105eb3fde48e6e4b83"
+  ],
+  "provedAt": "86d0ab6e981431d6639fe7105eb3fde48e6e4b83",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/exitEngine.ts",
+    "src/utils/exitManager.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/nonceAuthority.ts",
+    "src/utils/txManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-014.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-014.test.ts": "8f31ebd3e26bff271a53cb46cea5e1977f29c410dbdedf29536ffb73cb39fa57"
+  },
+  "tests": [
+    "antirug-exit-refused-while-sell-lock-held: a rug detected while a routine stop-loss exit holds the sell lock gets an anti-rug exit that succeeds",
+    "partial-before-sign-yields-to-antirug: a partial sell queued for the wallet lock with nothing signed when anti-rug fires yields, and the dispatch sells the position",
+    "partial-inflight-remainder-sold-by-antirug: a partial sell already signed when anti-rug fires lands, and the dispatch sells the remainder with a full anti-rug sell",
+    "queued-routine-exit-promoted-ahead-of-buy: a routine exit queued in the routine lane behind a buy escalation is promoted, the buy yields at its current attempt and the anti-rug sell is signed before any further buy attempt",
+    "same-token-antirug-upgrades-routine-exit: the in-flight routine exit switches to anti-rug settings and the dispatch reports one success with no breaker slot or failure alert"
+  ],
+  "claims": [
+    "antirug-exit-refused-while-sell-lock-held",
+    "partial-before-sign-yields-to-antirug",
+    "partial-inflight-remainder-sold-by-antirug",
+    "queued-routine-exit-promoted-ahead-of-buy",
+    "same-token-antirug-upgrades-routine-exit"
+  ],
+  "assertions": [
+    {
+      "claim": "antirug-exit-refused-while-sell-lock-held",
+      "file": "test/realpath/triage/AUD-EXIT-014.test.ts",
+      "testTitle": "antirug-exit-refused-while-sell-lock-held: a rug detected while a routine stop-loss exit holds the sell lock gets an anti-rug exit that succeeds",
+      "correctSha256": "41b6acd95511b50be7d127b7537cfb4a7c0fdcf5dcb768937a8f19455bc7ad85",
+      "actualSha256": "31930a0aa304db06eee527ab6244a4000752e969aa37ad33668295a457215908"
+    },
+    {
+      "claim": "partial-before-sign-yields-to-antirug",
+      "file": "test/realpath/triage/AUD-EXIT-014.test.ts",
+      "testTitle": "partial-before-sign-yields-to-antirug: a partial sell queued for the wallet lock with nothing signed when anti-rug fires yields, and the dispatch sells the position",
+      "correctSha256": "38c8d6722d127378a25ca572c789921b90113c42027e9326e36da84cd1f68a11",
+      "actualSha256": "66123a8512c256cae5cd25b7a848a336a5dcd442a53f90f531cefd1af7c981f0"
+    },
+    {
+      "claim": "partial-inflight-remainder-sold-by-antirug",
+      "file": "test/realpath/triage/AUD-EXIT-014.test.ts",
+      "testTitle": "partial-inflight-remainder-sold-by-antirug: a partial sell already signed when anti-rug fires lands, and the dispatch sells the remainder with a full anti-rug sell",
+      "correctSha256": "11089b558cc07f0f645aaaeed84b1aa16719198fb57aa4ae8b5a2fb31b14cc01",
+      "actualSha256": "df44c21c3fc6568529403741e851287df789c513b3352bdca0b01cd0d6904a17"
+    },
+    {
+      "claim": "queued-routine-exit-promoted-ahead-of-buy",
+      "file": "test/realpath/triage/AUD-EXIT-014.test.ts",
+      "testTitle": "queued-routine-exit-promoted-ahead-of-buy: a routine exit queued in the routine lane behind a buy escalation is promoted, the buy yields at its current attempt and the anti-rug sell is signed before any further buy attempt",
+      "correctSha256": "762df8a18d336d4e15402b09d4417b837eaa29801700a10c84073d1c89b8d21a",
+      "actualSha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b"
+    },
+    {
+      "claim": "same-token-antirug-upgrades-routine-exit",
+      "file": "test/realpath/triage/AUD-EXIT-014.test.ts",
+      "testTitle": "same-token-antirug-upgrades-routine-exit: the in-flight routine exit switches to anti-rug settings and the dispatch reports one success with no breaker slot or failure alert",
+      "correctSha256": "fc4e8138875987915b7107563726ca973db529bec1edb432d46516cf43ab7af6",
+      "actualSha256": "064f72a001f4d3000b137302d67e018632576bb0f9785070362cfc9a5f6b318e"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T021904-19648-c0185a"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "antirug-exit-refused-while-sell-lock-held",
+        "same-token-antirug-upgrades-routine-exit",
+        "queued-routine-exit-promoted-ahead-of-buy",
+        "partial-inflight-remainder-sold-by-antirug",
+        "partial-before-sign-yields-to-antirug"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T021910-15076-b23e30"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "antirug-exit-refused-while-sell-lock-held",
+        "same-token-antirug-upgrades-routine-exit",
+        "queued-routine-exit-promoted-ahead-of-buy",
+        "partial-inflight-remainder-sold-by-antirug",
+        "partial-before-sign-yields-to-antirug"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T021917-9992-22222c"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T021923-6228-1c8970"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T02:18:54.395Z",
+  "finishedAt": "2026-11-16T02:19:27.453Z"
+}

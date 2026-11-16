@@ -1,0 +1,135 @@
+{
+  "id": "AUD-TX-026",
+  "kind": "finding",
+  "head": "3599c0b9074a0784fafb88ececb73ebcdf659cee",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "3599c0b9074a0784fafb88ececb73ebcdf659cee"
+  ],
+  "provedAt": "3599c0b9074a0784fafb88ececb73ebcdf659cee",
+  "revertedPaths": [
+    "src/utils/processLock.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-026.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-026.test.ts": "afbf2866cc7f2af83933913b08f702a72ad84e870f1d56ccd6773b7ca3d846bb"
+  },
+  "tests": [
+    "killed-holder-lock-reacquired: after the holder is force-killed, a process under another home and working directory acquires the same lock file (AC-26)",
+    "lock-dir-follows-user-env: no identity input (HOME/USERPROFILE, USERNAME, USER, LOGNAME, working directory) moves the default lock folder",
+    "second-process-not-refused: a second process for the same wallet under another home and working directory is refused while the first holds the lock"
+  ],
+  "claims": [
+    "killed-holder-lock-reacquired",
+    "lock-dir-follows-user-env",
+    "second-process-not-refused"
+  ],
+  "assertions": [
+    {
+      "claim": "killed-holder-lock-reacquired",
+      "file": "test/realpath/triage/AUD-TX-026.test.ts",
+      "testTitle": "killed-holder-lock-reacquired: after the holder is force-killed, a process under another home and working directory acquires the same lock file (AC-26)",
+      "correctSha256": "59a24806447cefbc6ad3f978693e5114f16e50532210b81b0e562689a191bb7a",
+      "actualSha256": "5cde962334c0eb4797f4a86f5fd6682455669ed3e72eb5a3b4a1adea798c53ea"
+    },
+    {
+      "claim": "lock-dir-follows-user-env",
+      "file": "test/realpath/triage/AUD-TX-026.test.ts",
+      "testTitle": "lock-dir-follows-user-env: no identity input (HOME/USERPROFILE, USERNAME, USER, LOGNAME, working directory) moves the default lock folder",
+      "correctSha256": "1cfad5566820aaec6b8bbc1a6016b0fd0945d2d51837de2a56bad4c88e4c0f70",
+      "actualSha256": "4b3ec70a813bd942f5cecc5c22a16d9b0bbad20bbbfbe2c3151ed2d833063e75"
+    },
+    {
+      "claim": "second-process-not-refused",
+      "file": "test/realpath/triage/AUD-TX-026.test.ts",
+      "testTitle": "second-process-not-refused: a second process for the same wallet under another home and working directory is refused while the first holds the lock",
+      "correctSha256": "8d6e2764ef115c5010c9c6096906956bed8865ef361715e9aad0d6be9a594faa",
+      "actualSha256": "2dbe85299b123f40f1102ce7edbe414e6543282c70d397424525460d8d46f6ec"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T045436-13180-5c5a5e"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "lock-dir-follows-user-env",
+        "second-process-not-refused",
+        "killed-holder-lock-reacquired"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T045443-20936-10d76e"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "lock-dir-follows-user-env",
+        "second-process-not-refused",
+        "killed-holder-lock-reacquired"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T045451-16992-52b5b3"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T045458-12588-d5a322"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T04:54:26.023Z",
+  "finishedAt": "2026-11-16T04:55:05.153Z"
+}
