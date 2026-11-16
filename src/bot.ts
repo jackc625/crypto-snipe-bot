@@ -1936,6 +1936,15 @@ export async function startMultiChainBot(): Promise<void> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await preflight(preflightRegistry as any);
 
+    // 1.5. Exit-worker watchdog (Finding B layer 1, D-WATCHDOG-ABORT) — bound each
+    // serial-worker submit by WATCHDOG_BUDGET_MS so no single hung submit parks
+    // the loop; on overrun it frees the worker + alerts + keeps the bot alive.
+    // Phase 24 plan 24-06 (AUD-EXIT-019, OD-38, D-33): installed here, before the
+    // first DEX listener (a new snipe arms an exit monitor) and before the exit-monitor
+    // resume, so no exit, resumed or new, can run before the watchdog bounds it. The
+    // budget is unchanged.
+    installExitWatchdog();
+
     // 2. For each enabled chain
     const contexts: ChainContext[] = [];
     for (const chain of getEnabledChains(registry)) {
@@ -2109,11 +2118,6 @@ export async function startMultiChainBot(): Promise<void> {
     } catch (err) {
         mainLog.error({ err }, 'Unexpected error starting Telegram listener');
     }
-
-    // 8a. Exit-worker watchdog (Finding B layer 1, D-WATCHDOG-ABORT) — bound each
-    // serial-worker submit by WATCHDOG_BUDGET_MS so no single hung submit parks
-    // the loop; on overrun it frees the worker + alerts + keeps the bot alive.
-    installExitWatchdog();
 
     // 8b. Shutdown handler (D-20: includes telegram disconnect; Finding B layer 2
     // two-stage SIGINT)

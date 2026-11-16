@@ -45,7 +45,8 @@
 //   AUD-ANTIRUG-024 a fresh database logs one false antirug.backfill.gap-detected error per chain.
 //   AUD-ANTIRUG-025 the resume drops the anti-rug subscription right after the boot returns (its
 //                   own detail is asserted only in triage/AUD-ANTIRUG-025.test.ts).
-//   AUD-EXIT-019    the exit-worker watchdog is installed after the resume.
+//   AUD-EXIT-019    (fixed) the exit-worker watchdog is installed right after preflight, before any
+//                   listener or resume; its labelled claim watchdog-after-resume is in the third test.
 //   AUD-TX-028      later reads of a chain's HTTP provider wait on its network check.
 //
 // Only the harness mocks are in use (harness/setup.ts). The one spy is vi.spyOn(process, 'exit'),
@@ -341,6 +342,8 @@ const BOOT_PREFIX = [
     'Flashbots health check passed',
     'Preflight summary for eth',
     'Preflight passed',
+    // the exit-worker watchdog, before the first listener and before any resume (AUD-EXIT-019 fixed)
+    'op:watchdog.installed',
     // the chain context: startMultiChainBot's per-chain MEV health check, run right after
     // createChainContext (which logs nothing itself)
     'Flashbots health check passed',
@@ -392,12 +395,12 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
             await withInProcessBoot(sc, async (run) => {
                 const boot = recordedLogs().slice(run.fromLog);
                 const seqOf = (pred: (l: LogLine) => boolean, what: string): number => firstLog(pred, run.fromLog, what).seq;
-                // Every boot line in order, debug excluded. Two lines are left out of the strict
-                // sequence because a known finding decides them and its fix would move them:
-                //   - antirug.backfill.gap-detected (error): SUSPECT(AUD-ANTIRUG-024), the fresh
-                //     database's false gap; checked below as the only error line.
-                //   - the watchdog line: SUSPECT(AUD-EXIT-019), pinned on its own below.
-                const ordered = boot.filter((l) => l.level !== 'debug' && !byOp('antirug.backfill.gap-detected')(l) && !byOp('watchdog.installed')(l)).map(label);
+                // Every boot line in order, debug excluded. One line is left out of the strict
+                // sequence because a known finding decides it and its fix would move it:
+                // antirug.backfill.gap-detected (error): SUSPECT(AUD-ANTIRUG-024), the fresh
+                // database's false gap; checked below as the only error line. The watchdog line is
+                // in the sequence (BOOT_PREFIX), right after preflight (AUD-EXIT-019 fixed).
+                const ordered = boot.filter((l) => l.level !== 'debug' && !byOp('antirug.backfill.gap-detected')(l)).map(label);
                 expect(ordered).toEqual([
                     ...BOOT_PREFIX,
                     // the anti-rug resume: allowlist check, then the per-chain lifecycle with no position
@@ -411,13 +414,13 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                     // the API server's listen callback, after startMultiChainBot's last line
                     'Dashboard API server started',
                 ]);
-                // SUSPECT(AUD-EXIT-019): the exit-worker watchdog is installed after the resume and
-                // the API server. A fix that installs it before the resume moves this line.
+                // The exit-worker watchdog is installed once, before the first DEX listener (was:
+                // after the API server and Telegram, SUSPECT(AUD-EXIT-019); its labelled claim is in
+                // the resume boot test below).
                 const watchdog = seqOf(byOp('watchdog.installed'), 'watchdog.installed');
-                expect(watchdog, 'AUD-EXIT-019: the watchdog is installed after the API server and Telegram (if it moved before the resume, AUD-EXIT-019 looks fixed: update this pin)').toBeGreaterThan(
-                    seqOf(byMsg('Telegram listener integrated into orchestrator'), 'the Telegram line'),
-                );
-                expect(watchdog).toBeLessThan(seqOf(byMsg('Multi-chain bot fully started'), 'the last boot line'));
+                expect(boot.filter(byOp('watchdog.installed'))).toHaveLength(1);
+                expect(watchdog).toBeGreaterThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
+                expect(watchdog).toBeLessThan(seqOf(byMsg('Listening for PairCreated events via WebSocket'), 'the first DEX listener'));
                 // The only error line of the boot: SUSPECT(AUD-ANTIRUG-024), at most one per chain.
                 expect(boot.filter((l) => l.level === 'error' || l.level === 'fatal').map(label).filter((x) => x !== 'op:antirug.backfill.gap-detected')).toEqual([]);
                 expect(boot.filter(byOp('antirug.backfill.gap-detected')).length).toBeLessThanOrEqual(1);
@@ -531,6 +534,46 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 await settleSubscriptionTraffic(sc, 'after the boot');
                 expect(sc.node.strays).toEqual([]);
 
+                await pinShutdown(sc, run, token);
+            });
+        },
+        BOOT_TEST_TIMEOUT_MS,
+    );
+
+    it(
+        'a boot that resumes an open position installs the exit-worker watchdog before the first exit monitor is resumed (AUD-EXIT-019)',
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_ENV, db: { file: createTempDbFile() } });
+            deployContracts(sc);
+            // An open position from the real snipe path, then a process death and the real boot on
+            // the same file, as in the resume boot test above.
+            await listen(sc);
+            await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
+            await restartGraph(sc);
+            const token = sc.token;
+
+            await withInProcessBoot(sc, async (run) => {
+                const seqOf = (pred: (l: LogLine) => boolean, what: string): number => firstLog(pred, run.fromLog, what).seq;
+                const watchdog = seqOf(byOp('watchdog.installed'), 'watchdog.installed');
+                const firstResumed = seqOf(byOp('exit.monitor.resumed'), 'exit.monitor.resumed');
+                // closes-finding: AUD-EXIT-019
+                // The watchdog bounds every exit submit; installed after the resume (the old order,
+                // after the API server and Telegram), a resumed position's first exit could run
+                // unbounded. With the fix reversed this labelled assertion fails first.
+                fixedBug(ctx, 'AUD-EXIT-019', {
+                    claim: 'watchdog-after-resume',
+                    correct: { watchdogBeforeFirstResume: true },
+                    actual: { watchdogBeforeFirstResume: watchdog < firstResumed },
+                });
+                // The new order: the watchdog before the exit-monitor resume is even called, and
+                // before the first DEX listener (a new snipe arms an exit monitor too).
+                expect(watchdog).toBeLessThan(seqOf(byMsg('Resuming exit monitor for pending token'), 'the exit-monitor resume'));
+                expect(watchdog).toBeLessThan(seqOf(byMsg('Listening for PairCreated events via WebSocket'), 'the first DEX listener'));
+                expect(sc.graph.exitManager.hasExitMonitorTimer('eth', token)).toBe(true);
+
+                await settleSubscriptionTraffic(sc, 'after the boot');
+                expect(sc.node.strays).toEqual([]);
                 await pinShutdown(sc, run, token);
             });
         },
