@@ -42,7 +42,7 @@
     }
   ],
   "sibling_sites_checked": "Every withNonceLock call at the base SHA (git grep): bot.ts:225 (maybeApproveForChain, no caller), :267 (submitBuyTx -> sendTxWithRetry), :558 (escalatePrivateBuy), :746 (public deliberate buy); exitEngine.ts:543, :552 (public fallback approve and swap), :788 (submitPrivateSell -> escalatePrivateSell), :871, :874, :1509, :1512 (ensureApproval), :1531 (partial sell -> sendTxWithRetry). For each op body I followed every call it makes (sendTxWithRetry, the three strategy sendTransaction paths, submitWithReconciliation, reconcileInclusion, escalatePrivateSell/Buy, ensureApproval, the router contract sends and the txBuilder closures): none takes withNonceLock again. Callers that hold no lock: the ExitWorker drain (exitEngine.ts:1370-1397), the anti-rug exitTrigger (exitTrigger.ts:265-269), the dashboard sells (no withNonceLock under src/api). So no re-entrant path exists at the base SHA; the defect is the missing guard. The never-settling-operation mechanism is a separate sub-finding (AUD-TX-002).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-10"
