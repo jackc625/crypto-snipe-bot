@@ -116,7 +116,7 @@
   },
   {
     "path": "src/utils/dbPath.ts",
-    "audited_sha": "53784789e2bd2b678afd124a20e2986c51eaee8b",
+    "audited_sha": "c3b48014e72626e1e770d67098de46999b939664",
     "findings": [
       "AUD-DB-023",
       "AUD-DB-024"
@@ -130,6 +130,12 @@
           "AUD-DB-024"
         ],
         "note": "Reviewed in full. resolveDbPath anchors to the repo root and gives a per-worker temp file under Vitest (E10). openGuardedDb probes, refuses, then opens with fileMustExist, re-reads dev+ino and user_version through the write handle. Windows path forms normalised. The temp-copy fallback was judged in judgment-reviews.json (question b): a direct read-only open of a live WAL file when the copy failed is acceptable because -wal and -shm exist, it adds no write beyond what SQLite's reader does to -shm, and the write open follows anyway with the identity and version re-checks. A :memory: DB_PATH outside Vitest fails closed at the statSync re-check rather than running on a volatile DB, which is the safe direction. Two defects fixed in 5378478 are registered: AUD-DB-023 (probe cleanup failure) and AUD-DB-024 (linked data folder)."
+      },
+      {
+        "from_sha": "53784789e2bd2b678afd124a20e2986c51eaee8b",
+        "to_sha": "c3b48014e72626e1e770d67098de46999b939664",
+        "findings": "none",
+        "note": "Plan 24-06 (c3b4801, D-51, OD-73), reviewed in full by its author: fixes AUD-DB-025. readSchemaFactsNoTouch now copies a WAL database into mkdtempSync(<database folder>/.csb-db-probe-<pid>-) instead of os.tmpdir(), after sweepLeftoverProbes removes .csb-db-probe-* directories beside the database whose owner pid is not running (process.kill(pid,0) ESRCH; EPERM alive) or whose mtime is over 10 minutes old; this process's own folders and live owners' folders are never swept; lstat directories only; removal errors are left for the next start. The live files are still only read; the fallback and finally cleanup are unchanged; resolveDbPath (E10 Vitest default under os.tmpdir()) is byte-identical. No secret, no new finding."
       }
     ]
   },
