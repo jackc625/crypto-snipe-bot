@@ -30,6 +30,17 @@
 // step 4). Against the Task 1 owner they cannot run at all (it has no register, pause, unregister or
 // deadline), which is not a RED proof.
 //
+// AC-42 (Task 5, the reconnect half; the dashboard Stop/Start half is 24-18's): after N = 5 forced
+// reconnects of the eth owner,
+//   (AC-42 a) with two held positions, each position's rug-log subscription is live on the current
+//             socket after every reconnect, exactly one provider is live, and the DEX and anti-rug
+//             subscription counts equal the Phase 23 ordering-test baseline (one per DEX, 3 on eth,
+//             plus the one anti-rug filter), with the owner's one newHeads subscription;
+//   (AC-42 b) with no held position, nothing is subscribed for positions and nothing leaks: the same
+//             DEX baseline, no anti-rug filter, one live provider, and every replaced provider
+//             destroyed with no listener left.
+// Their RED run is the named mutation "the owner's re-attach disabled" (24-07-SUMMARY.md).
+//
 // Every wait is bounded and runs on the harness clock. Only the harness mocks are in use
 // (harness/setup.ts); nothing here mocks anything.
 
@@ -39,7 +50,11 @@ import type { ChainWsOwner } from '../../src/utils/provider';
 import { FakeWebSocket } from './harness/chain';
 import { recordedAlerts, recordedLogs } from './harness/capture';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
-import { buyAndMine, listen, opEntries, opLogged } from './triage/fixtures/AUD-EXIT-002-position';
+import { buyAndMine, listen, opEntries, opLogged, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position';
+import { driveChain } from './triage/fixtures/AUD-API-001-dashboard-sell';
+import { bootListeners } from './triage/fixtures/AUD-API-002-restart';
+import { settleAntiRugArming } from './triage/fixtures/AUD-TX-002-lock';
+import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch';
 
 function ownerOf(sc: Scenario): ChainWsOwner {
     const owner = sc.ctx.wsOwner;
@@ -266,5 +281,84 @@ describe('the chain WebSocket owner: opening deadline (review L175@0b6e6a0)', ()
         await stepUntilTrue(() => owner.isUp() && !owner.reconnecting, { what: 'the owner reconnecting once handshakes complete', maxSteps: 20_000 });
         await settleSubscriptions(sc);
         expect(openSockets(sc)).toEqual([currentSocket(sc)]);
+    });
+});
+
+/** The current socket's log subscriptions, split into DEX factory ones and the rug-log filter. */
+function currentCounts(sc: Scenario, pairs: string[]): { dex: number; antiRug: number; newHeads: number; pairsCovered: boolean } {
+    const current = currentSocket(sc);
+    const onCurrent = sc.node.subscriptions.filter((s) => s.connection.socket === current);
+    const logs = onCurrent.filter((s) => s.kind === 'logs');
+    const isFactory = (s: (typeof logs)[number]): boolean => sc.ctx.chain.dexes.some((d) => JSON.stringify(s.filter).toLowerCase().includes(d.factoryAddress.toLowerCase()));
+    const rug = logs.filter((s) => !isFactory(s));
+    return {
+        dex: logs.filter(isFactory).length,
+        antiRug: rug.length,
+        newHeads: onCurrent.filter((s) => s.kind === 'newHeads').length,
+        pairsCovered: pairs.every((p) => rug.some((s) => JSON.stringify(s.filter).toLowerCase().includes(p.toLowerCase()))),
+    };
+}
+
+/** Five forced reconnects, each observed after a bounded 10 s window: the per-reconnect facts. */
+async function fiveReconnects(sc: Scenario, pairs: string[]): Promise<{ after: Array<ReturnType<typeof currentCounts> & { live: number }>; replaced: Array<unknown> }> {
+    const after: Array<ReturnType<typeof currentCounts> & { live: number }> = [];
+    const replaced: unknown[] = [];
+    for (let i = 0; i < 5; i++) {
+        replaced.push(sc.ctx.wsProvider);
+        sc.node.dropSocket();
+        await stepFor(10_000);
+        await settleSubscriptions(sc);
+        after.push({ ...currentCounts(sc, pairs), live: openSockets(sc).length });
+    }
+    return { after, replaced };
+}
+
+describe('AC-42 (reconnect half): five forced reconnects keep every held position armed and leak nothing', () => {
+    it('(AC-42 a) two held positions: after each of 5 reconnects both pairs are subscribed on the one live socket and the subscription counts equal the boot baseline', { timeout: 180_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        await bootListeners(sc);
+        await buyAndMine(sc);
+        await waitAntiRugArmed(sc);
+        // A second position: token B launches on sushiswap-v2 after the per-chain snipe cooldown.
+        const b = secondLaunch(sc as Scenario<'v2'>);
+        await stepFor(31_000);
+        await b.fire();
+        await driveChain(sc, { mode: 'land', until: () => opEntries('antirug.register').length === 2, what: "token B's buy registering with anti-rug" });
+        await settleAntiRugArming(sc, 2);
+        await settleSubscriptions(sc);
+        const pairs = [sc.pair, b.pair];
+        // The baseline before any reconnect: one subscription per DEX (the Phase 23 ordering-test
+        // baseline, 3 on eth), the one anti-rug filter covering both pairs, the owner's newHeads.
+        const baseline = currentCounts(sc, pairs);
+        expect(baseline).toEqual({ dex: sc.ctx.chain.dexes.length, antiRug: 1, newHeads: 1, pairsCovered: true });
+        expect(sc.ctx.chain.dexes).toHaveLength(3);
+
+        const { after, replaced } = await fiveReconnects(sc, pairs);
+        expect(after).toEqual(Array.from({ length: 5 }, () => ({ ...baseline, live: 1 })));
+        for (const p of replaced) expect((p as { destroyed: boolean }).destroyed).toBe(true);
+        expect(sc.node.subscriptions.filter((s) => s.connection.socket !== currentSocket(sc))).toEqual([]);
+        expect(opEntries('antirug.ws.reconnected')).toHaveLength(5);
+    });
+
+    it('(AC-42 b) no held position: after each of 5 reconnects nothing is subscribed for positions, one provider is live and every replaced provider was destroyed with no listener left', { timeout: 120_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        await bootListeners(sc);
+        await stepUntil(sc.graph.detector.startChainAntiRugListener(sc.ctx));
+        await settleSubscriptions(sc);
+        const baseline = currentCounts(sc, []);
+        expect(baseline).toEqual({ dex: sc.ctx.chain.dexes.length, antiRug: 0, newHeads: 1, pairsCovered: true });
+
+        const { after, replaced } = await fiveReconnects(sc, []);
+        expect(after).toEqual(Array.from({ length: 5 }, () => ({ ...baseline, live: 1 })));
+        for (const p of replaced) {
+            const provider = p as { destroyed: boolean; listenerCount(): Promise<number> };
+            expect(provider.destroyed).toBe(true);
+            expect(await provider.listenerCount()).toBe(0);
+        }
+        expect(sc.node.subscriptions.filter((s) => s.connection.socket !== currentSocket(sc))).toEqual([]);
+        expect(ownerOf(sc).subscribers().map((s) => [s.kind, s.state, s.attached])).toEqual([
+            ...sc.ctx.chain.dexes.map(() => ['dex', 'active', true]),
+            ['antirug', 'active', true],
+        ]);
     });
 });
