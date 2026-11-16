@@ -620,7 +620,9 @@ const SIGINT_MUTANTS: MutantRow[] = [
     }),
     sigintRow({
         name: 'grace-knob-ignored',
-        edits: [{ find: 'const graceRaw = process.env.SIGINT_GRACE_MS;', replace: 'const graceRaw = undefined;' }],
+        // Plan 24-09 Task 1 (AUD-DB-001): the read moved to the shared parser; the same mutation (the
+        // knob ignored, so the default 8000 ms applies) is now the parser read of an empty environment.
+        edits: [{ find: "return readEnvNumber('SIGINT_GRACE_MS');", replace: "return readEnvNumber('SIGINT_GRACE_MS', {});" }],
         expected: [SIGINT_LISTENERS],
         messageIncludes: 'exit calls at 1234 ms: expected [] to deeply equal [ [ 1 ] ]',
     }),

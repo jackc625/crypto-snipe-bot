@@ -25,18 +25,16 @@
     "abc": {
       "changes": {
         "risk": {
-          "value": {
-            "probes": {
-              "SNIPE_COOLDOWN_MS": {
-                "allowed": true,
-                "details": {
-                  "$absent": true
-                },
-                "reason": {
-                  "$absent": true
-                }
-              }
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "SNIPE_COOLDOWN_MS (set to abc) is not valid: expected integer from 0 to 86400000 (ms); leave it empty to use the default 30000",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "value": {
+            "$absent": true
           }
         }
       },

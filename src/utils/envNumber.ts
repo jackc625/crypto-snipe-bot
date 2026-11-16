@@ -40,6 +40,12 @@ export interface EnvNumberSpec {
     allowZero: boolean;
     /** The unit shown in the error, for example "ms" or "ETH". */
     unit: string;
+    /**
+     * Most digits allowed after the decimal point (plan 24-09 Task 1): native-currency amounts the
+     * bot passes to ethers parseEther as text carry 18, the most parseEther accepts, so a value that
+     * would throw inside a buy is refused at boot instead.
+     */
+    maxDecimals?: number;
     /** The one-line description, as .env.example carries it. */
     description: string;
 }
@@ -119,6 +125,155 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         unit: 'ms',
         description: 'longest an anti-rug signing op waits for the wallet nonce lock; at the bound it is dropped (never runs later) and alerted',
     },
+
+    // ---- Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): the risk and config keys. Each default is
+    // the value the code enforced before this plan (D-20: defaults unchanged); each range keeps every
+    // value that had a meaning and refuses what silently switched a limit off (one-line reason each).
+    //
+    // src/riskManager.ts canSnipe (risk gate). 0 stops every new buy (the documented halt, as
+    // preflight's own parse allowed); 1000 is far above any wallet this bot funds (the preflight
+    // floor multiplies the snipe amount by it).
+    MAX_OPEN_POSITIONS: {
+        default: 10,
+        min: 0,
+        max: 1000,
+        integer: true,
+        allowZero: true,
+        unit: 'positions',
+        description: 'most positions held open at once across all chains; 0 stops every new buy',
+    },
+    // A cap of 0 refuses every buy (a halt, not a disabled limit); 1000000 native units is above any
+    // balance the bot could hold. Negative values had no meaning and are refused.
+    MAX_TOTAL_EXPOSURE: {
+        default: 10,
+        min: 0,
+        max: 1000000,
+        integer: false,
+        allowZero: true,
+        unit: 'native units',
+        description: 'most native currency held in open positions at once; a buy that would pass it is refused',
+    },
+    // Percent of the chain's max capital; 0 is refused because the breaker would read "tripped"
+    // with no loss at all (a loss of 0 already reaches a limit of 0).
+    DAILY_LOSS_PCT: {
+        default: 10,
+        min: 0,
+        max: 100,
+        integer: false,
+        allowZero: false,
+        unit: 'percent',
+        description: 'daily-loss breaker: new buys on a chain stop once its 24 h realized loss reaches this percent of the chain max capital',
+    },
+    // 0 keeps today's meaning, no cooldown (the concurrency tests and the fork rehearsals rely on
+    // it); one day is the longest wait that is still a cooldown.
+    SNIPE_COOLDOWN_MS: {
+        default: 30000,
+        min: 0,
+        max: 86400000,
+        integer: true,
+        allowZero: true,
+        unit: 'ms',
+        description: 'least time between two buys on one chain; 0 means no cooldown',
+    },
+    // Optional (review L221@0b6e6a0): unset means no extra cap beyond the per-chain snipe amount, read
+    // with readOptionalEnvNumber, never an invented default. A cap of 0 would refuse every buy, which
+    // MAX_OPEN_POSITIONS=0 already expresses, so 0 is refused here as meaningless.
+    MAX_POSITION_SIZE: {
+        default: null,
+        unsetText: 'uses per-chain snipeAmount',
+        min: 0,
+        max: 1000,
+        integer: false,
+        allowZero: false,
+        unit: 'native units',
+        description: 'hard cap on native currency per buy; a buy above it is refused, never reduced',
+    },
+
+    // src/api/server.ts (dashboard). 0 keeps today's meaning (review L220@0b6e6a0): the OS picks a
+    // free port, which the real-boot fixtures use; the start log reports the port actually bound.
+    DASHBOARD_PORT: {
+        default: 8080,
+        min: 0,
+        max: 65535,
+        integer: true,
+        allowZero: true,
+        unit: 'port',
+        description: 'dashboard API port; 0 lets the OS pick a free port (the start log shows the port bound)',
+    },
+
+    // src/bot.ts mid-run wallet re-check. The minimum is the one the bot enforced (10 s); 2147483 s is
+    // the longest interval Node's timers honour (2147483647 ms), so only malformed text is newly refused.
+    MID_RUN_CHECK_INTERVAL_SEC: {
+        default: 300,
+        min: 10,
+        max: 2147483,
+        integer: false,
+        allowZero: false,
+        unit: 's',
+        description: 'periodic mid-run wallet re-check interval in seconds',
+    },
+    // src/preflight.ts stale-position scan. 0 always fell back to the default, so it is refused; one
+    // year is older than any position the scan could still be warning about.
+    STALE_WARN_SEC: {
+        default: 120,
+        min: 0,
+        max: 31536000,
+        integer: false,
+        allowZero: false,
+        unit: 's',
+        description: 'stale-position warn threshold in seconds',
+    },
+    STALE_ERROR_SEC: {
+        default: 600,
+        min: 0,
+        max: 31536000,
+        integer: false,
+        allowZero: false,
+        unit: 's',
+        description: 'stale-position error threshold in seconds',
+    },
+    // src/preflight.ts buy-time affordability gate: base-fee multipliers. The accepted range is kept
+    // (any positive value; multipliers below 1 are AUD-DB-020, owned by the Phase 27 env schema);
+    // 100x is far above any base-fee spike the gate prices.
+    EXIT_GATE_SELL_GAS_BUFFER: {
+        default: 2,
+        min: 0,
+        max: 100,
+        integer: false,
+        allowZero: false,
+        unit: 'x base fee',
+        description: 'multiplier on base fee when reserving worst-case public-exit gas for the buy-time affordability gate',
+    },
+    DELIBERATE_BUY_GAS_BUFFER: {
+        default: 2,
+        min: 0,
+        max: 100,
+        integer: false,
+        allowZero: false,
+        unit: 'x base fee',
+        description: 'multiplier on base fee when reserving worst-case deliberate-buy gas for the entry-affordability gate',
+    },
+    // src/bot.ts deliberate buy. Slippage is a percentage (any positive value up to 100 had a
+    // meaning); the default is the configured buy slippage CONFIG.slippagePercent, 5.
+    DELIBERATE_BUY_SLIPPAGE_PCT: {
+        default: 5,
+        min: 0,
+        max: 100,
+        integer: false,
+        allowZero: false,
+        unit: 'percent',
+        description: 'slippage (%) for the deliberate PUBLIC buy; reuses the configured buy slippage CONFIG.slippagePercent',
+    },
+    // At least one private attempt; 10 is far more than one deliberate buy's window can use.
+    DELIBERATE_BUY_PRIVATE_ATTEMPTS: {
+        default: 2,
+        min: 1,
+        max: 10,
+        integer: true,
+        allowZero: false,
+        unit: 'attempts',
+        description: 'private submission budget for the explicit deliberate buy before the public fallback',
+    },
 });
 
 /** Every per-chain numeric key, by suffix (empty until a fix registers one). */
@@ -135,6 +290,92 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
         unit: 'blocks',
         description: 'confirmation depth: a reported inclusion is re-checked once the head reaches inclusion + depth - 1; a reorged-out buy or sell is repaired and alerted',
     },
+
+    // ---- Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): the per-chain risk and config keys read by
+    // src/chainRegistry.ts. Per-chain defaults are the CHAIN_TEMPLATES values (unchanged); the
+    // registry keeps the operator's text for the native amounts it hands to parseEther.
+    //
+    // Native currency per buy. 0 is not a buy; 1000 native units is above any wallet this bot funds.
+    SNIPE_AMOUNT: {
+        default: 0.01,
+        defaults: { eth: 0.01, bsc: 0.05, base: 0.005, arb: 0.005 },
+        min: 0,
+        max: 1000,
+        integer: false,
+        allowZero: false,
+        maxDecimals: 18,
+        unit: 'native units',
+        description: 'native currency per buy on this chain',
+    },
+    // The chain's capital (deployment cap and daily-loss base). 0 would make the daily-loss breaker
+    // read "tripped" with no loss, so it is refused; 1000000 native units is above any balance.
+    MAX_CAPITAL: {
+        default: 1,
+        defaults: { eth: 1, bsc: 5, base: 0.5, arb: 0.5 },
+        min: 0,
+        max: 1000000,
+        integer: false,
+        allowZero: false,
+        maxDecimals: 18,
+        unit: 'native units',
+        description: 'max native currency deployed on this chain; also the base of the daily-loss limit',
+    },
+    // The V3 pool liquidity floor. 0 would let any pool pass the depth check, so it is refused.
+    MIN_LIQUIDITY: {
+        default: 0.5,
+        defaults: { eth: 0.5, bsc: 1, base: 0.1, arb: 0.1 },
+        min: 0,
+        max: 1000000,
+        integer: false,
+        allowZero: false,
+        maxDecimals: 18,
+        unit: 'native units',
+        description: 'minimum pool liquidity in native units for a V3 launch to be bought',
+    },
+    // The preflight wallet-floor gas buffer. 0 keeps its meaning (no extra buffer); a negative buffer
+    // had none and is refused; 1000 native units is above any balance this bot funds.
+    GAS_BUFFER: {
+        default: 0.005,
+        defaults: { eth: 0.005, bsc: 0.003, base: 0.0005, arb: 0.0005 },
+        min: 0,
+        max: 1000,
+        integer: false,
+        allowZero: true,
+        maxDecimals: 18,
+        unit: 'native units',
+        description: 'preflight wallet-floor gas buffer in native units',
+    },
+    // RPC head-age tolerance. Any positive finite value was accepted and is kept (a test boots with
+    // 1e9 s); Infinity and malformed text, which used to pass or fall back, are refused.
+    BLOCK_AGE_TOLERANCE_SEC: {
+        default: 300,
+        defaults: { eth: 300, bsc: 60, base: 30, arb: 30 },
+        min: 0,
+        max: 1000000000000,
+        integer: false,
+        allowZero: false,
+        unit: 's',
+        description: 'preflight block-age tolerance in seconds; an older RPC head fails preflight',
+    },
+    // Buy-gate tax thresholds in basis points: 0 refuses any taxed token (a meaning); 10000 is 100%.
+    MAX_BUY_TAX_BPS: {
+        default: 1000,
+        min: 0,
+        max: 10000,
+        integer: true,
+        allowZero: true,
+        unit: 'bps',
+        description: 'max buy tax in basis points the buy gate accepts',
+    },
+    MAX_SELL_TAX_BPS: {
+        default: 1000,
+        min: 0,
+        max: 10000,
+        integer: true,
+        allowZero: true,
+        unit: 'bps',
+        description: 'max sell tax in basis points the buy gate accepts',
+    },
 });
 
 /** Every non-numeric key a new rule reads (empty until 24-11 adds TELEGRAM_ALLOW_MODE). */
@@ -149,8 +390,11 @@ export class EnvNumberError extends Error {
     constructor(key: string, value: string, spec: EnvNumberSpec, defaultShown: number | null) {
         const kind = spec.integer ? 'integer' : 'number';
         const zero = !spec.allowZero && spec.min <= 0 && spec.max >= 0 ? ', not 0' : '';
+        const decimals = spec.maxDecimals !== undefined && !spec.integer ? `, at most ${spec.maxDecimals} decimals` : '';
         const def = defaultShown !== null ? String(defaultShown) : (spec.unsetText ?? 'none');
-        super(`${key}=${value} is not valid: expected ${kind} from ${spec.min} to ${spec.max}${zero} (${spec.unit}); leave it empty to use the default ${def}`);
+        // Plan 24-09 Task 1: the message never starts as a `.env`-style `KEY=` line, so a refusal can
+        // be recorded in the env snapshot without tripping its secret-line guard (AC-26).
+        super(`${key} (set to ${value}) is not valid: expected ${kind} from ${spec.min} to ${spec.max}${zero}${decimals} (${spec.unit}); leave it empty to use the default ${def}`);
         this.name = 'EnvNumberError';
         this.key = key;
         this.value = value;
@@ -165,6 +409,7 @@ function parseValue(key: string, raw: string, spec: EnvNumberSpec, defaultShown:
     const t = raw.trim();
     const fail = () => new EnvNumberError(key, raw, spec, defaultShown);
     if (!(spec.integer ? INTEGER_RE : DECIMAL_RE).test(t)) throw fail();
+    if (spec.maxDecimals !== undefined && (t.split('.')[1] ?? '').length > spec.maxDecimals) throw fail();
     const n = Number(t);
     if (!Number.isFinite(n)) throw fail();
     if (spec.integer && !Number.isSafeInteger(n)) throw fail();
@@ -201,6 +446,21 @@ export function readOptionalEnvNumber(key: string, env: NodeJS.ProcessEnv = proc
 
 /** Reads `<PREFIX>_<SUFFIX>` with the chain's default (spec.defaults[chain], else spec.default). */
 export function readChainEnvNumber(prefix: ChainPrefix, suffix: string, env: NodeJS.ProcessEnv = process.env, specs: Readonly<Record<string, ChainEnvNumberSpec>> = CHAIN_ENV_NUMBER_SPECS): number {
+    return readChainEnvSetting(prefix, suffix, env, specs).value;
+}
+
+/**
+ * Plan 24-09 Task 1: reads `<PREFIX>_<SUFFIX>` exactly as readChainEnvNumber does (same default,
+ * same strict parse, same refusal) and also returns the operator's text, trimmed, when the key is
+ * set (null when unset or empty). The chain registry hands native amounts to ethers parseEther as
+ * text, so it keeps the text the operator wrote (`1.0` stays `1.0`) once the parser accepted it.
+ */
+export function readChainEnvSetting(
+    prefix: ChainPrefix,
+    suffix: string,
+    env: NodeJS.ProcessEnv = process.env,
+    specs: Readonly<Record<string, ChainEnvNumberSpec>> = CHAIN_ENV_NUMBER_SPECS,
+): { value: number; text: string | null } {
     if (!(CHAIN_PREFIXES as readonly string[]).includes(prefix)) throw new Error(`envNumber: ${String(prefix)} is not a chain prefix (${CHAIN_PREFIXES.join(', ')})`);
     const spec = specFor(suffix, specs);
     const chainKey = prefix.toLowerCase() as 'eth' | 'bsc' | 'base' | 'arb';
@@ -208,6 +468,19 @@ export function readChainEnvNumber(prefix: ChainPrefix, suffix: string, env: Nod
     const key = `${prefix}_${suffix}`;
     if (def === null) throw new Error(`envNumber: ${key} has no numeric default for ${chainKey}`);
     const raw = env[key];
-    if (isUnset(raw)) return def;
-    return parseValue(key, raw, spec, def);
+    if (isUnset(raw)) return { value: def, text: null };
+    return { value: parseValue(key, raw, spec, def), text: raw.trim() };
+}
+
+/**
+ * Plan 24-09 Task 1 (AUD-DB-001, D-19, D-20): reads every key of ENV_NUMBER_SPECS once, so the boot
+ * refuses a malformed or out-of-range value of a key that is otherwise read only later (at a buy,
+ * an exit or a timer) instead of failing that operation. Throws the first EnvNumberError. The
+ * per-chain keys are read by buildChainRegistry for every chain at its own boot step.
+ */
+export function assertEnvNumbers(env: NodeJS.ProcessEnv = process.env, specs: Readonly<Record<string, EnvNumberSpec>> = ENV_NUMBER_SPECS): void {
+    for (const [key, spec] of Object.entries(specs)) {
+        if (spec.default === null) readOptionalEnvNumber(key, env, specs);
+        else readEnvNumber(key, env, specs);
+    }
 }

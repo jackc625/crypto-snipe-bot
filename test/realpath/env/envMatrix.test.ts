@@ -84,7 +84,7 @@ const VALID_VALUES: Readonly<Record<string, string>> = {
     ENABLED_CHAINS: 'eth,bsc,base,arb',
     // The process's own value under Vitest; never varied here (see the header).
     VITEST: 'true',
-    // Absent from test/.env.test; values differ from the template defaults so `unset` shows them.
+    // Values that differ from the template defaults (test/.env.test holds the defaults), so `unset` shows them.
     ETH_MIN_LIQUIDITY: '0.75',
     BSC_MIN_LIQUIDITY: '1.5',
     BASE_MIN_LIQUIDITY: '0.2',
@@ -134,6 +134,12 @@ interface Discovered {
     byPath: Map<string, ModuleLabel>;
     /** Every process.env.X / process.env['X'] literal name per label. */
     astNames: Record<ModuleLabel, Set<string>>;
+    /**
+     * Comparable absolute form of the shared numeric parser's file (the module exporting
+     * ENV_NUMBER_SPECS). Phase 24 plan 24-09 Task 1 (AUD-DB-001, D-19): the three modules read their
+     * numeric settings through it, so a read made inside it counts for the module that called it.
+     */
+    parserPath: string;
 }
 
 const comparable = (p: string): string => {
@@ -168,9 +174,11 @@ function discover(): Discovered {
     const byPath = new Map<string, ModuleLabel>();
     for (const label of Object.keys(files) as ModuleLabel[]) byPath.set(comparable(path.join(REPO_ROOT, files[label])), label);
     if (byPath.size !== 3) throw new Error(`the three settings modules are not three distinct files: ${JSON.stringify(files)}`);
+    const parser = moduleExporting(mods, 'ENV_NUMBER_SPECS');
     return {
         files,
         byPath,
+        parserPath: comparable(path.join(REPO_ROOT, parser.file)),
         astNames: { config: envNamesIn(found.config.sf), registry: envNamesIn(found.registry.sf), risk: envNamesIn(found.risk.sf) },
     };
 }
@@ -184,19 +192,28 @@ type Reads = Map<string, Set<ModuleLabel>>;
 
 const FRAME_FILE = /((?:[A-Za-z]:)?[^\s():]+\.(?:ts|mts|cts|js|mjs|cjs)):\d+:\d+\)?\s*$/;
 
-/** The label of the module whose code made the access (the first frame above `trap`), or null. */
-function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, ModuleLabel>): ModuleLabel | null {
+/**
+ * The label of the module whose code made the access (the first frame above `trap`), or null. A frame
+ * in the shared numeric parser is passed over (plan 24-09 Task 1): the read belongs to the first
+ * frame outside it, the module that asked the parser for the setting.
+ */
+function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, ModuleLabel>, parserPath: string): ModuleLabel | null {
     const holder: { stack?: string } = {};
     const limit = Error.stackTraceLimit;
-    Error.stackTraceLimit = 2;
+    Error.stackTraceLimit = 8;
     try {
         Error.captureStackTrace(holder, trap);
     } finally {
         Error.stackTraceLimit = limit;
     }
-    const first = (holder.stack ?? '').split('\n')[1] ?? '';
-    const m = first.match(FRAME_FILE);
-    return m ? (byPath.get(comparable(m[1])) ?? null) : null;
+    for (const frame of (holder.stack ?? '').split('\n').slice(1)) {
+        const m = frame.match(FRAME_FILE);
+        if (!m) return null;
+        const file = comparable(m[1]);
+        if (file === parserPath) continue;
+        return byPath.get(file) ?? null;
+    }
+    return null;
 }
 
 /**
@@ -205,12 +222,12 @@ function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, Modul
  * ERR_INVALID_OBJECT_DEFINE_PROPERTY, RESEARCH Flag 6), so the rails and every library see the same
  * values as before; only reads from the three modules are counted.
  */
-function installRecorder(byPath: Map<string, ModuleLabel>): { reads: Reads; restore(): void } {
+function installRecorder(byPath: Map<string, ModuleLabel>, parserPath: string): { reads: Reads; restore(): void } {
     const original = process.env;
     const reads: Reads = new Map();
     const note = (key: string | symbol, trap: (...args: never[]) => unknown): void => {
         if (typeof key !== 'string') return;
-        const label = readerOf(trap, byPath);
+        const label = readerOf(trap, byPath, parserPath);
         if (label === null) return;
         const set = reads.get(key) ?? new Set<ModuleLabel>();
         set.add(label);
@@ -381,7 +398,7 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => {
             throw new ExitCalled(code);
         }) as never);
-        recorder = installRecorder(found.byPath);
+        recorder = installRecorder(found.byPath, found.parserPath);
         const raised = new Map<unknown, ModuleLabel>();
         const config = await evaluateModule('config', raised, async () => {
             const m = await import('../../../src/config');
@@ -622,9 +639,11 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         // A value that parses to NaN is the distinct $nonFinite object (the serializer's form).
         const trailing = doc((await evaluateCase(b.list, { name: 'TRAILING_STOP_PCT', value: 'abc' }, b.found)).outcome) as CaseOutcome;
         expect((trailing.config as { value: { CONFIG: { trailingStopPct: unknown } } }).value.CONFIG.trailingStopPct).toEqual({ $nonFinite: 'NaN' });
-        // A risk limit that parses to NaN is a rule that does not fire.
+        // A malformed risk limit refuses the risk gate's load, naming the key and its range (plan
+        // 24-09 Task 1, AUD-DB-001, D-19; before it, abc parsed to NaN and the rule never fired).
         const exposure = doc((await evaluateCase(b.list, { name: 'MAX_TOTAL_EXPOSURE', value: 'abc' }, b.found)).outcome) as CaseOutcome;
-        expect((exposure.risk as { value: { probes: Record<string, unknown> } }).value.probes.MAX_TOTAL_EXPOSURE).toEqual({ allowed: true });
+        expect(exposure.risk.kind).toBe('threw');
+        expect(JSON.stringify((exposure.risk as { error: unknown }).error)).toContain('MAX_TOTAL_EXPOSURE (set to abc) is not valid: expected number from 0 to 1000000');
     });
 
     // Five children in sequence, each ts-node on the config module (about 2 s each). Measured

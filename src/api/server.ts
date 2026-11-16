@@ -25,6 +25,7 @@ import { handleUpgrade } from './ws/handler';
 import { broadcast, getClientCount } from './ws/broadcaster';
 import { buildPositionsWithLivePrices } from './helpers/positions';
 import { logger } from '../utils/logger';
+import { readEnvNumber } from '../utils/envNumber';
 
 const log = logger.child({ module: 'api' });
 
@@ -206,10 +207,14 @@ export function startApiServer(
 
     // --- Bind to host:port ---
     const host = process.env.DASHBOARD_HOST || '127.0.0.1';
-    const port = parseInt(process.env.DASHBOARD_PORT || '8080', 10);
+    // Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): the port through the one strict parser.
+    // 0 keeps its meaning (the OS picks a free port; review L220@0b6e6a0), so the start log reports
+    // the port actually bound, never the configured 0.
+    const port = readEnvNumber('DASHBOARD_PORT');
 
     server.listen(port, host, () => {
-        log.info({ host, port }, 'Dashboard API server started');
+        const bound = server.address();
+        log.info({ host, port: typeof bound === 'object' && bound !== null ? bound.port : port }, 'Dashboard API server started');
     });
 
     // --- Shutdown ---

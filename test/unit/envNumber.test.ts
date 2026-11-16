@@ -6,7 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import {
     EnvNumberError,
+    assertEnvNumbers,
     readChainEnvNumber,
+    readChainEnvSetting,
     readEnvNumber,
     readOptionalEnvNumber,
     type ChainEnvNumberSpec,
@@ -39,7 +41,7 @@ function refused(key: string, value: string, range: string): EnvNumberError {
     expect(e.code).toBe('ENV_NUMBER_INVALID');
     expect(e.key).toBe(key);
     expect(e.value).toBe(value);
-    expect(e.message).toContain(`${key}=${value} is not valid`);
+    expect(e.message).toContain(`${key} (set to ${value}) is not valid`);
     expect(e.message).toContain(range);
     return e;
 }
@@ -84,7 +86,7 @@ describe('readOptionalEnvNumber: an optional key with no numeric default (review
             caught = e;
         }
         expect(caught).toBeInstanceOf(EnvNumberError);
-        expect((caught as Error).message).toBe('OPT_KEY=abc is not valid: expected number from 0 to 100, not 0 (ETH); leave it empty to use the default no extra cap');
+        expect((caught as Error).message).toBe('OPT_KEY (set to abc) is not valid: expected number from 0 to 100, not 0 (ETH); leave it empty to use the default no extra cap');
     });
 });
 
@@ -105,7 +107,7 @@ describe('readChainEnvNumber: <PREFIX>_<SUFFIX> with per-chain defaults', () => 
         expect(readChainEnvNumber('BSC', 'WAIT_BLOCKS', {}, CHAIN_SPECS)).toBe(12);
         expect(readChainEnvNumber('ARB', 'WAIT_BLOCKS', { ARB_WAIT_BLOCKS: '' }, CHAIN_SPECS)).toBe(120);
         expect(readChainEnvNumber('ETH', 'WAIT_BLOCKS', { ETH_WAIT_BLOCKS: '7' }, CHAIN_SPECS)).toBe(7);
-        expect(() => readChainEnvNumber('ETH', 'WAIT_BLOCKS', { ETH_WAIT_BLOCKS: '7blocks' }, CHAIN_SPECS)).toThrow(/ETH_WAIT_BLOCKS=7blocks is not valid: expected integer from 1 to 1000 \(blocks\); leave it empty to use the default 3/);
+        expect(() => readChainEnvNumber('ETH', 'WAIT_BLOCKS', { ETH_WAIT_BLOCKS: '7blocks' }, CHAIN_SPECS)).toThrow(/ETH_WAIT_BLOCKS \(set to 7blocks\) is not valid: expected integer from 1 to 1000 \(blocks\); leave it empty to use the default 3/);
     });
 });
 
@@ -118,5 +120,39 @@ describe('the real spec table', () => {
         expect(readEnvNumber('SIGINT_GRACE_MS', { SIGINT_GRACE_MS: '1' })).toBe(1);
         expect(() => readEnvNumber('SIGINT_GRACE_MS', { SIGINT_GRACE_MS: '2147483648' })).toThrow(EnvNumberError);
         expect(() => readEnvNumber('SIGINT_GRACE_MS', { SIGINT_GRACE_MS: '0' })).toThrow(EnvNumberError);
+    });
+});
+
+// Phase 24 plan 24-09 Task 1 (AUD-DB-001, D-19, D-20): the text-keeping chain read, the decimals
+// limit for amounts the bot passes to parseEther, and the boot-wide read of every global key.
+describe('readChainEnvSetting, maxDecimals and assertEnvNumbers (plan 24-09 Task 1)', () => {
+    const AMOUNT: Record<string, ChainEnvNumberSpec> = {
+        AMOUNT: { default: 0.01, defaults: { eth: 0.01, bsc: 0.05, base: 0.005, arb: 0.005 }, min: 0, max: 1000, integer: false, allowZero: false, maxDecimals: 18, unit: 'native units', description: 'fixture amount key' },
+    };
+    it('returns the default with text null when unset or empty, and the trimmed text when set', () => {
+        expect(readChainEnvSetting('BSC', 'AMOUNT', {}, AMOUNT)).toEqual({ value: 0.05, text: null });
+        expect(readChainEnvSetting('BSC', 'AMOUNT', { BSC_AMOUNT: ' ' }, AMOUNT)).toEqual({ value: 0.05, text: null });
+        expect(readChainEnvSetting('ETH', 'AMOUNT', { ETH_AMOUNT: ' 1.0 ' }, AMOUNT)).toEqual({ value: 1, text: '1.0' });
+    });
+    it('18 decimals are accepted, 19 are refused (parseEther accepts at most 18)', () => {
+        expect(readChainEnvSetting('ETH', 'AMOUNT', { ETH_AMOUNT: '0.000000000000000001' }, AMOUNT).text).toBe('0.000000000000000001');
+        expect(() => readChainEnvSetting('ETH', 'AMOUNT', { ETH_AMOUNT: '0.0000000000000000001' }, AMOUNT)).toThrow(
+            'ETH_AMOUNT (set to 0.0000000000000000001) is not valid: expected number from 0 to 1000, not 0, at most 18 decimals (native units); leave it empty to use the default 0.01',
+        );
+    });
+    it('readChainEnvNumber returns the same value as readChainEnvSetting', () => {
+        expect(readChainEnvNumber('ARB', 'AMOUNT', { ARB_AMOUNT: '0.2' }, AMOUNT)).toBe(0.2);
+    });
+    it('assertEnvNumbers reads every key of the table: all valid passes, one malformed key throws naming it', () => {
+        expect(() => assertEnvNumbers({ INT_KEY: '7', OPT_KEY: '' }, SPECS)).not.toThrow();
+        expect(() => assertEnvNumbers({ POS_KEY: '0' }, SPECS)).toThrow(/^POS_KEY \(set to 0\) is not valid/);
+        expect(() => assertEnvNumbers({ OPT_KEY: 'ten' }, SPECS)).toThrow(/^OPT_KEY \(set to ten\) is not valid/);
+    });
+    it('the real table: every key reads its default on an empty environment', () => {
+        expect(() => assertEnvNumbers({})).not.toThrow();
+        expect(readEnvNumber('MAX_OPEN_POSITIONS', {})).toBe(10);
+        expect(readOptionalEnvNumber('MAX_POSITION_SIZE', {})).toBeNull();
+        expect(readEnvNumber('DASHBOARD_PORT', { DASHBOARD_PORT: '0' })).toBe(0);
+        expect(readChainEnvNumber('ETH', 'SNIPE_AMOUNT', {})).toBe(0.01);
     });
 });

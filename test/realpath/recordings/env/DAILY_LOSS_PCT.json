@@ -3,24 +3,16 @@
     "0": {
       "changes": {
         "risk": {
-          "value": {
-            "probes": {
-              "DAILY_LOSS_PCT": {
-                "details": "Daily loss on probe-daily-loss: 0.5000 exceeds 0% of 1.0"
-              },
-              "MAX_OPEN_POSITIONS": {
-                "details": "Daily loss on probe-open-positions-next: 0.0000 exceeds 0% of 1.0",
-                "reason": "daily_loss_limit"
-              },
-              "MAX_TOTAL_EXPOSURE": {
-                "details": "Daily loss on probe-exposure-next: 0.0000 exceeds 0% of 1.0",
-                "reason": "daily_loss_limit"
-              },
-              "SNIPE_COOLDOWN_MS": {
-                "details": "Daily loss on probe-cooldown: 0.0000 exceeds 0% of 1.0",
-                "reason": "daily_loss_limit"
-              }
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "DAILY_LOSS_PCT (set to 0) is not valid: expected number from 0 to 100, not 0 (percent); leave it empty to use the default 10",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "value": {
+            "$absent": true
           }
         }
       },
@@ -31,18 +23,16 @@
     "abc": {
       "changes": {
         "risk": {
-          "value": {
-            "probes": {
-              "DAILY_LOSS_PCT": {
-                "allowed": true,
-                "details": {
-                  "$absent": true
-                },
-                "reason": {
-                  "$absent": true
-                }
-              }
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "DAILY_LOSS_PCT (set to abc) is not valid: expected number from 0 to 100, not 0 (percent); leave it empty to use the default 10",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "value": {
+            "$absent": true
           }
         }
       },

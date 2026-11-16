@@ -225,57 +225,39 @@ describe('ChainConfig.honeypotChecker (plan 18-06)', () => {
         }
     });
 
-    it('Test 6: out-of-range tax threshold env triggers FATAL exit (process.exit(1))', async () => {
-        process.env.ETH_MAX_BUY_TAX_BPS = '12345'; // > 10000 — invalid bps
+    // Phase 24 plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): the tax thresholds are read through
+    // the one strict parser; a refused value throws EnvNumberError naming the key and its range (the
+    // start's escalation reports it), where the old check logged FATAL and called process.exit(1).
+    // Each old pin (process.exit called with 1) maps to: the build throws EnvNumberError naming the
+    // key and "expected integer from 0 to 10000", and process.exit is never called.
+    async function refusesTax(key: string, value: string): Promise<void> {
+        process.env[key] = value;
         vi.resetModules();
         const mod = await import('../../src/chainRegistry');
-        // Stub process.exit to capture the call instead of killing the test runner.
-        const exitSpy = vi
-            .spyOn(process, 'exit')
-            .mockImplementation(((_code?: number) => {
-                throw new Error('process.exit-called');
-            }) as never);
+        const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number) => {
+            throw new Error('process.exit-called');
+        }) as never);
         try {
-            // buildChainRegistry should call process.exit(1) via the stubbed spy,
-            // which throws. We catch and assert the spy was invoked with 1.
-            expect(() => mod.buildChainRegistry()).toThrow('process.exit-called');
-            expect(exitSpy).toHaveBeenCalledWith(1);
+            expect(() => mod.buildChainRegistry()).toThrow(`${key} (set to ${value}) is not valid: expected integer from 0 to 10000 (bps)`);
+            expect(exitSpy).not.toHaveBeenCalled();
         } finally {
             exitSpy.mockRestore();
         }
+    }
+
+    it('Test 6: out-of-range tax threshold env refuses the build (EnvNumberError, no process.exit)', async () => {
+        await refusesTax('ETH_MAX_BUY_TAX_BPS', '12345'); // > 10000 — invalid bps
     });
 
-    it('Test 7: negative tax threshold env triggers FATAL exit (process.exit(1))', async () => {
-        process.env.ETH_MAX_SELL_TAX_BPS = '-50';
-        vi.resetModules();
-        const mod = await import('../../src/chainRegistry');
-        const exitSpy = vi
-            .spyOn(process, 'exit')
-            .mockImplementation(((_code?: number) => {
-                throw new Error('process.exit-called');
-            }) as never);
-        try {
-            expect(() => mod.buildChainRegistry()).toThrow('process.exit-called');
-            expect(exitSpy).toHaveBeenCalledWith(1);
-        } finally {
-            exitSpy.mockRestore();
-        }
+    it('Test 7: negative tax threshold env refuses the build (EnvNumberError, no process.exit)', async () => {
+        await refusesTax('ETH_MAX_SELL_TAX_BPS', '-50');
     });
 
-    it('Test 8: NaN tax threshold env triggers FATAL exit (process.exit(1))', async () => {
-        process.env.ETH_MAX_BUY_TAX_BPS = 'not-a-number';
-        vi.resetModules();
-        const mod = await import('../../src/chainRegistry');
-        const exitSpy = vi
-            .spyOn(process, 'exit')
-            .mockImplementation(((_code?: number) => {
-                throw new Error('process.exit-called');
-            }) as never);
-        try {
-            expect(() => mod.buildChainRegistry()).toThrow('process.exit-called');
-            expect(exitSpy).toHaveBeenCalledWith(1);
-        } finally {
-            exitSpy.mockRestore();
-        }
+    it('Test 8: NaN tax threshold env refuses the build (EnvNumberError, no process.exit)', async () => {
+        await refusesTax('ETH_MAX_BUY_TAX_BPS', 'not-a-number');
+    });
+
+    it('Test 8b: a fractional or suffixed tax threshold is refused, never read as its integer prefix', async () => {
+        await refusesTax('ETH_MAX_BUY_TAX_BPS', '10.5');
     });
 });

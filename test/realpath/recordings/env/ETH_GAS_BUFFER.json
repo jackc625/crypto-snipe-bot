@@ -17,10 +17,17 @@
     "abc": {
       "changes": {
         "registry": {
-          "value": {
-            "eth": {
-              "gasBuffer": "abc"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_GAS_BUFFER (set to abc) is not valid: expected number from 0 to 1000, at most 18 decimals (native units); leave it empty to use the default 0.005",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },

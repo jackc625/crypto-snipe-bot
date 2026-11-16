@@ -57,6 +57,7 @@ import { getAntirugDryRunStarted, getStaleTradesQuery } from './utils/db';
 // rather than risk an unexitable one). applyGasMultiplier guarantees no float
 // drift and is the banned-v5-pattern-safe scaling helper.
 import { applyGasMultiplier } from './utils/mevStrategies/types';
+import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber } from './utils/envNumber';
 // Type-only import to avoid loading chainRegistry's runtime module body
 // (which transitively triggers `dotenv.config()` via src/utils/provider.ts ->
 // src/config.ts). The runtime import would re-inject .env values mid-test
@@ -142,7 +143,8 @@ const DASHBOARD_API_KEY_PLACEHOLDER = 'your-secret-dashboard-api-key-here';
 // .env.example:250 (default 2.0). The gate prices a NORMAL-priced public sell
 // (baseFee × this buffer), NOT a high private priority fee — that is the whole
 // point of Finding A: the always-available exit must always be affordable.
-const EXIT_GATE_SELL_GAS_BUFFER_DEFAULT = 2.0;
+// Plan 24-09 Task 1 (AUD-DB-001, D-20): one default per key, the parser's (src/utils/envNumber.ts).
+const EXIT_GATE_SELL_GAS_BUFFER_DEFAULT = ENV_NUMBER_SPECS.EXIT_GATE_SELL_GAS_BUFFER.default as number;
 
 // 21.3-02 / STOP-THE-LINE-05-C / D-BUY-AFFORDABILITY-EXTEND: the base-fee
 // multiplier on a DELIBERATE buy's worst-case PUBLIC-FALLBACK buy gas reserve.
@@ -150,7 +152,7 @@ const EXIT_GATE_SELL_GAS_BUFFER_DEFAULT = 2.0;
 // submission misses; the entry gate (deliberate mode only) reserves that gas so
 // the deliberate path never strands its own fallback. Registered required:false
 // in config.ts / .env.example (21.3-00); default mirrors the sell-gate buffer (2.0).
-const DELIBERATE_BUY_GAS_BUFFER_DEFAULT = 2.0;
+const DELIBERATE_BUY_GAS_BUFFER_DEFAULT = ENV_NUMBER_SPECS.DELIBERATE_BUY_GAS_BUFFER.default as number;
 
 // One-time ERC-20 approval gas the public exit may need (the private MEV strategy
 // already holds its approval, but the guaranteed PUBLIC fallback the gate prices
@@ -182,17 +184,20 @@ export async function checkWalletBalance(chain: PreflightChain): Promise<Preflig
     // partially-funded wallet, or pass preflight with a falsely-high floor that
     // then trips spurious mid-run undercut auto-pauses. Use explicit
     // undefined/empty check + strict integer validation instead.
-    const maxOpenRaw = process.env.MAX_OPEN_POSITIONS;
-    const maxOpen = maxOpenRaw === undefined || maxOpenRaw === ''
-        ? 10
-        : Number(maxOpenRaw);
-    if (!Number.isInteger(maxOpen) || maxOpen < 0) {
+    // Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-20): the same parser and default as the risk gate
+    // (src/riskManager.ts), so preflight and canSnipe never disagree on the limit. A refused value
+    // fails this check (fail-closed) with the parser's message naming the key and its range.
+    let maxOpen: number;
+    try {
+        maxOpen = readEnvNumber('MAX_OPEN_POSITIONS');
+    } catch (err) {
+        if (!(err instanceof EnvNumberError)) throw err;
         return {
             chain: chain.name,
             check: 'wallet-balance',
             passed: false,
-            reason: `MAX_OPEN_POSITIONS must be a non-negative integer; got "${maxOpenRaw}"`,
-            details: { maxOpenPositions: maxOpenRaw },
+            reason: err.message,
+            details: { maxOpenPositions: err.value },
         };
     }
     try {
@@ -284,24 +289,18 @@ export function computeWorstCasePublicExitGas(inputs: WorstCasePublicExitGasInpu
     return (sellGasLimit + approvalGasLimit) * bufferedBaseFee;
 }
 
-/** Parse EXIT_GATE_SELL_GAS_BUFFER from env — never NaN, never ≤0 (mirrors the
- *  reconciliation.ts parsePositiveNumber discipline, V5 input-validation domain). */
+/** EXIT_GATE_SELL_GAS_BUFFER through the one strict parser (plan 24-09 Task 1, AUD-DB-001, D-19,
+ *  D-20): unset or empty means the default 2; a malformed or non-positive value throws
+ *  EnvNumberError (the boot already refused it, src/bot.ts assertEnvNumbers), never a silent
+ *  fallback to the default. */
 function parseExitGateBuffer(): number {
-    const raw = process.env.EXIT_GATE_SELL_GAS_BUFFER;
-    if (raw === undefined || raw === '') return EXIT_GATE_SELL_GAS_BUFFER_DEFAULT;
-    const n = Number.parseFloat(raw);
-    return Number.isFinite(n) && n > 0 ? n : EXIT_GATE_SELL_GAS_BUFFER_DEFAULT;
+    return readEnvNumber('EXIT_GATE_SELL_GAS_BUFFER');
 }
 
-/** Parse DELIBERATE_BUY_GAS_BUFFER from env — never NaN, never ≤0 (same
- *  parsePositiveNumber discipline as parseExitGateBuffer). The base-fee
- *  multiplier on the DELIBERATE buy's worst-case public-fallback gas reserve
- *  (registered required:false in config.ts / .env.example in 21.3-00, default 2.0). */
+/** DELIBERATE_BUY_GAS_BUFFER through the one strict parser (plan 24-09 Task 1): the base-fee
+ *  multiplier on the DELIBERATE buy's worst-case public-fallback gas reserve (default 2). */
 function parseDeliberateBuyBuffer(): number {
-    const raw = process.env.DELIBERATE_BUY_GAS_BUFFER;
-    if (raw === undefined || raw === '') return DELIBERATE_BUY_GAS_BUFFER_DEFAULT;
-    const n = Number.parseFloat(raw);
-    return Number.isFinite(n) && n > 0 ? n : DELIBERATE_BUY_GAS_BUFFER_DEFAULT;
+    return readEnvNumber('DELIBERATE_BUY_GAS_BUFFER');
 }
 
 /**
@@ -836,8 +835,10 @@ export function validateCrossEnvRules(): PreflightResult[] {
  * ARE the observable per the test contract.
  */
 export async function checkStaleData(): Promise<PreflightResult[]> {
-    const warnSec = Number(process.env.STALE_WARN_SEC) || 120;
-    const errorSec = Number(process.env.STALE_ERROR_SEC) || 600;
+    // Plan 24-09 Task 1 (AUD-DB-001, D-19): through the one strict parser; unset or empty means
+    // the defaults 120 / 600 s, a malformed value refuses (the boot read it first).
+    const warnSec = readEnvNumber('STALE_WARN_SEC');
+    const errorSec = readEnvNumber('STALE_ERROR_SEC');
     const nowSec = Math.floor(Date.now() / 1000);
 
     // WR-06: use the cached prepared statement from db.ts (module-load) instead

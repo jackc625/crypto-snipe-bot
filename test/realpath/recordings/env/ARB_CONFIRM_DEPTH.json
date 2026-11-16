@@ -1,0 +1,65 @@
+{
+  "cases": {
+    "0": {
+      "changes": {
+        "registry": {
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ARB_CONFIRM_DEPTH (set to 0) is not valid: expected integer from 1 to 64 (blocks); leave it empty to use the default 3",
+              "name": "EnvNumberError"
+            }
+          },
+          "kind": "threw",
+          "value": {
+            "$absent": true
+          }
+        }
+      },
+      "env": {
+        "ARB_CONFIRM_DEPTH": "0"
+      }
+    },
+    "abc": {
+      "changes": {
+        "registry": {
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ARB_CONFIRM_DEPTH (set to abc) is not valid: expected integer from 1 to 64 (blocks); leave it empty to use the default 3",
+              "name": "EnvNumberError"
+            }
+          },
+          "kind": "threw",
+          "value": {
+            "$absent": true
+          }
+        }
+      },
+      "env": {
+        "ARB_CONFIRM_DEPTH": "abc"
+      }
+    },
+    "empty": {
+      "changes": {},
+      "env": {
+        "ARB_CONFIRM_DEPTH": ""
+      }
+    },
+    "unset": {
+      "changes": {},
+      "env": {
+        "ARB_CONFIRM_DEPTH": {
+          "$unset": true
+        }
+      }
+    },
+    "valid": {
+      "changes": {},
+      "env": {
+        "ARB_CONFIRM_DEPTH": "3"
+      }
+    }
+  },
+  "variable": "ARB_CONFIRM_DEPTH"
+}

@@ -111,6 +111,7 @@ import { snapshotLpBaseline } from './anti-rug/lpBaseline';
 import { registerAntiRugPosition, startChainAntiRugListener } from './anti-rug/detector';
 import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
 import { canSnipe, recordSnipe } from "./riskManager";
+import { assertEnvNumbers, readEnvNumber } from './utils/envNumber';
 import { startApiServer } from './api/server';
 import { startTelegramListener, TelegramListenerHandle } from './telegramListener';
 
@@ -463,22 +464,6 @@ async function enforceEntryExitAffordability(ctx: ChainContext, targetToken: str
 }
 
 // ---------------------------------------------------------------------------
-// Never-NaN env parse helpers (mirror the reconciliation.ts / exitEngine.ts
-// idiom). Local to the buy seam; deliberate-buy private budget + public slippage.
-// ---------------------------------------------------------------------------
-function parsePositiveIntDefault(raw: string | undefined, fallback: number): number {
-    if (raw === undefined || raw === '') return fallback;
-    const n = Number.parseInt(raw, 10);
-    return Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
-function parsePositiveNumberDefault(raw: string | undefined, fallback: number): number {
-    if (raw === undefined || raw === '') return fallback;
-    const n = Number.parseFloat(raw);
-    return Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
-// ---------------------------------------------------------------------------
 // Snipe fail-clean structured alert — STOP-THE-LINE-05-D / D-SNIPE-FAIL-CLEAN +
 // D-ALERTS (Phase 21.3 / Plan 21.3-03).
 //
@@ -639,6 +624,12 @@ export async function executeDeliberateBuy(
     amountInWei: bigint,
     dex: DexConfigV2,
 ): Promise<string | null> {
+    // Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): both deliberate-buy settings through the one
+    // strict parser, read before anything is quoted or signed, so a malformed value refuses the buy
+    // (it is never swallowed by the private quote's catch below and never falls back silently).
+    const deliberateSlippagePct = readEnvNumber('DELIBERATE_BUY_SLIPPAGE_PCT');
+    const deliberateAttempts = readEnvNumber('DELIBERATE_BUY_PRIVATE_ATTEMPTS');
+
     // (0) Mode-aware affordability gate (D-BUY-AFFORDABILITY-EXTEND): a deliberate
     // buy MUST be able to afford its OWN public-fallback buy gas. Refuse → return.
     // 21.3-06 / CR-01: thread the REAL amountInWei (the operator's deliberate spend,
@@ -677,9 +668,8 @@ export async function executeDeliberateBuy(
     // (the single-source slippage helper) so the private and public legs agree.
     let privMinOut: bigint = 0n;
     try {
-        const slippagePct = parsePositiveNumberDefault(process.env.DELIBERATE_BUY_SLIPPAGE_PCT, CONFIG.slippagePercent || 5);
         const amounts: bigint[] = await router.getAmountsOut(amountInWei, path);
-        privMinOut = computePublicMinOut(amounts[1], slippagePct);
+        privMinOut = computePublicMinOut(amounts[1], deliberateSlippagePct);
     } catch {
         // IN-03 (21.3-06): on a private-quote failure privMinOut stays 0n (accept any
         // output). This is acceptable ONLY because the PRIVATE leg routes through
@@ -705,7 +695,7 @@ export async function executeDeliberateBuy(
     // DELIBERATE_BUY_PRIVATE_ATTEMPTS (default 2 → 2 private submissions). The
     // strategy's submit is nonce-safe; the WHOLE private leg runs under withNonceLock
     // so it serializes with every other same-wallet submit (D-NONCE-AUTHORITY-ALL).
-    const attempts = parsePositiveIntDefault(process.env.DELIBERATE_BUY_PRIVATE_ATTEMPTS, 2);
+    const attempts = deliberateAttempts;
     // AUD-TX-031 (OD-54, D-04): the private leg's inclusion is provisional; the shared re-check at
     // <PREFIX>_CONFIRM_DEPTH calls this repair (the snipe's buyFinalityWatch: pending and armed while
     // the bundle could still land, then failed by row id with its monitoring stopped). Bound to the
@@ -887,7 +877,7 @@ export async function executeDeliberateBuy(
     // (3) PUBLIC-MEMPOOL FEE-ON-TRANSFER-SAFE BUY (the manual escape; nonce-locked).
     // ETH value sent — NO approve (a buy spends ETH). Fresh quote → slippage minOut
     // via the single-source helper + the 21.3-00 FoT BUY ABI fragment.
-    const slippagePct = parsePositiveNumberDefault(process.env.DELIBERATE_BUY_SLIPPAGE_PCT, CONFIG.slippagePercent || 5);
+    const slippagePct = deliberateSlippagePct;
     // WR-03 (21.3-06): GUARD the public quote. getAmountsOut can revert (e.g. the pair
     // was removed mid-flight) or return a short/empty array; an unguarded amountsOut[1]
     // then crashes uncaught inside computePublicMinOut (bigint TypeError) AFTER the
@@ -1953,6 +1943,11 @@ export async function startMultiChainBot(): Promise<void> {
     // every queued acquire; reading them once here refuses boot on a malformed value (it names the
     // key, the value and the allowed range) instead of failing the first contended signing op.
     assertNonceLockBounds();
+    // Phase 24 plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): every numeric setting of the shared
+    // parser's table is read once here, so a malformed or out-of-range value of a key that is
+    // otherwise read only at a buy, an exit or a timer refuses the boot, naming the key (the
+    // registry above already read every per-chain key; the risk gate read its limits at load).
+    assertEnvNumbers();
 
     // Phase 20 / OPS-LIVE-01: preflight before any chain context creation.
     // Performs per-chain wallet/RPC/MEV/checker checks + cross-env validation.
@@ -2066,15 +2061,11 @@ export async function startMultiChainBot(): Promise<void> {
     // misbehaved: 'abc' → NaN → setInterval(cb, NaN) → fires every event-loop tick,
     // hammering RPC + DB; '0' → '0'||'300' = '300' (incidental safe behavior but
     // not designed). Use ?? and reject anything non-finite or < 10s.
-    const midRunRaw = process.env.MID_RUN_CHECK_INTERVAL_SEC ?? '300';
-    const midRunSec = Number(midRunRaw);
-    if (!Number.isFinite(midRunSec) || midRunSec < 10) {
-        mainLog.fatal(
-            { key: 'MID_RUN_CHECK_INTERVAL_SEC', value: midRunRaw },
-            'MID_RUN_CHECK_INTERVAL_SEC must be a finite number >= 10 seconds',
-        );
-        process.exit(1);
-    }
+    // Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): through the one strict parser, with the
+    // minimum the bot enforced (10 s) and Node's longest timer (2147483 s) as the range; the boot
+    // already read it (assertEnvNumbers), so a bad value never reaches this step, and an empty one
+    // now means the default 300 instead of refusing.
+    const midRunSec = readEnvNumber('MID_RUN_CHECK_INTERVAL_SEC');
     const midRunIntervalMs = midRunSec * 1000;
     // AUD-BUY-005 (D-01): as for the MEV health check, each chain's step is contained; a check that
     // throws (a failed read, a database error) is escalated and retried at the next interval.
@@ -2835,14 +2826,14 @@ export function beginControlledShutdown(reason: string, pending: Promise<unknown
     return bootShutdown.machine.beginControlledShutdown(reason, pending);
 }
 
-/** SIGINT_GRACE_MS (21.2-02 env knob), read when the boot creates its shutdown object. */
+/**
+ * SIGINT_GRACE_MS (21.2-02 env knob), read when the boot creates its shutdown object: the two-stage
+ * SIGINT grace before the single armed force-exit timer fires. Plan 24-09 Task 1 (AUD-DB-001, OD-25,
+ * D-19, D-20): through the one strict parser with the range the bot enforced (1..2147483647 ms,
+ * default 8000); a malformed value (`8s`, `abc`) refuses the boot instead of falling back.
+ */
 function readSigintGraceMs(): number {
-    // SIGINT_GRACE_MS (21.2-02 env knob): two-stage SIGINT grace before the
-    // single armed force-exit timer fires. Default 8000ms (RESEARCH A4). Parsed
-    // defensively (never NaN/negative) so a bad env value falls back, not zeros.
-    const graceRaw = process.env.SIGINT_GRACE_MS;
-    const graceParsed = graceRaw === undefined || graceRaw === '' ? NaN : Number.parseInt(graceRaw, 10);
-    return Number.isFinite(graceParsed) && graceParsed > 0 ? graceParsed : 8000;
+    return readEnvNumber('SIGINT_GRACE_MS');
 }
 
 function skippedStage(stage: string): void {

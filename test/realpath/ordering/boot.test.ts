@@ -232,8 +232,9 @@ async function withInProcessBoot(sc: Scenario, body: (run: BootRun) => Promise<v
         const addr = server.address() as net.AddressInfo;
         expect(addr.address).toBe('127.0.0.1');
         expect(addr.port).toBeGreaterThan(0);
-        // The bot's own line reports the configured port, 0, not the bound one.
-        expect(firstLog(byMsg('Dashboard API server started'), fromLog, 'the listen callback').obj).toEqual({ host: '127.0.0.1', port: 0 });
+        // Plan 24-09 Task 1 (AUD-DB-001, review L220@0b6e6a0): the bot's own line reports the port
+        // actually bound, not the configured 0 (the old pin asserted port 0 here).
+        expect(firstLog(byMsg('Dashboard API server started'), fromLog, 'the listen callback').obj).toEqual({ host: '127.0.0.1', port: addr.port });
         expect(exitCalls, 'process.exit calls during the boot').toEqual([]);
 
         try {

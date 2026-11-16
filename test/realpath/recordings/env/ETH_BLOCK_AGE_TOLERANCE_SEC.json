@@ -3,22 +3,15 @@
     "0": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "key": "ETH_BLOCK_AGE_TOLERANCE_SEC",
-                "value": "0"
-              },
-              "level": "fatal",
-              "msg": "Block-age tolerance must be a positive number (seconds)"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_BLOCK_AGE_TOLERANCE_SEC (set to 0) is not valid: expected number from 0 to 1000000000000, not 0 (s); leave it empty to use the default 300",
+              "name": "EnvNumberError"
             }
-          ],
+          },
+          "kind": "threw",
+          "logs": [],
           "value": {
             "$absent": true
           }
@@ -31,22 +24,15 @@
     "abc": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "key": "ETH_BLOCK_AGE_TOLERANCE_SEC",
-                "value": "abc"
-              },
-              "level": "fatal",
-              "msg": "Block-age tolerance must be a positive number (seconds)"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_BLOCK_AGE_TOLERANCE_SEC (set to abc) is not valid: expected number from 0 to 1000000000000, not 0 (s); leave it empty to use the default 300",
+              "name": "EnvNumberError"
             }
-          ],
+          },
+          "kind": "threw",
+          "logs": [],
           "value": {
             "$absent": true
           }

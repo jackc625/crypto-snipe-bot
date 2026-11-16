@@ -5,7 +5,7 @@ import { ethers, JsonRpcProvider, WebSocketProvider, Wallet } from 'ethers';
 import type pino from 'pino';
 import { logger } from './utils/logger';
 import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from './utils/provider';
-import { readChainEnvNumber, type ChainPrefix } from './utils/envNumber';
+import { readChainEnvNumber, readChainEnvSetting, type ChainPrefix } from './utils/envNumber';
 import type { HoneypotCheckerConfig } from './utils/honeypot/types';
 import type { AllowlistEntry, AntiRugConfig } from './anti-rug/types';
 
@@ -651,6 +651,32 @@ function mergeAllowlist(
 // Valid chain names for validation
 const VALID_CHAIN_NAMES = Object.keys(CHAIN_TEMPLATES);
 
+/**
+ * Phase 24 plan 24-09 Task 1 (AUD-DB-001, D-20): the spec table's per-chain default must be the
+ * template's own default (one default per key). A mismatch is a programming error, never an
+ * operator value problem, so it throws a plain Error naming both.
+ */
+function assertTemplateDefault(prefix: ChainPrefix, suffix: string, specDefault: number, templateDefault: string | number): void {
+    if (Number(templateDefault) !== specDefault) {
+        throw new Error(`chainRegistry: ${prefix}_${suffix} template default ${String(templateDefault)} differs from the parser's default ${specDefault} (src/utils/envNumber.ts CHAIN_ENV_NUMBER_SPECS)`);
+    }
+}
+
+/** A native amount as text: the operator's accepted text, else the template's default text. */
+function chainText(prefix: ChainPrefix, suffix: string, templateDefault: string): string {
+    const r = readChainEnvSetting(prefix, suffix);
+    if (r.text !== null) return r.text;
+    assertTemplateDefault(prefix, suffix, r.value, templateDefault);
+    return templateDefault;
+}
+
+/** A per-chain number read through the parser, its default checked against the template's. */
+function chainDefaultChecked(prefix: ChainPrefix, suffix: string, templateDefault: number): number {
+    const r = readChainEnvSetting(prefix, suffix);
+    if (r.text === null) assertTemplateDefault(prefix, suffix, r.value, templateDefault);
+    return r.value;
+}
+
 // ---------------------------------------------------------------------------
 // Registry builder
 // ---------------------------------------------------------------------------
@@ -680,26 +706,25 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         // Read per-chain env vars
         const httpRpcUrl = process.env[template.httpRpcEnv] || '';
         const wsRpcUrl = process.env[template.wsRpcEnv] || null;
-        const snipeAmount = process.env[`${template.envPrefix}_SNIPE_AMOUNT`] || template.defaultSnipeAmount;
-        const maxCapital = process.env[`${template.envPrefix}_MAX_CAPITAL`] || template.defaultMaxCapital;
-        const minLiquidityThreshold = process.env[`${template.envPrefix}_MIN_LIQUIDITY`] || template.defaultMinLiquidityThreshold;
+        // Phase 24 plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): every per-chain risk and config
+        // number goes through the one strict parser (src/utils/envNumber.ts CHAIN_ENV_NUMBER_SPECS).
+        // Unset or empty means the template default (unchanged); a malformed or out-of-range value
+        // throws EnvNumberError naming the key, so the boot refuses (the start's escalation reports
+        // it) instead of running with an amount or a cap no comparison can enforce. The native
+        // amounts stay text (parseEther reads them): the operator's text once the parser accepted it,
+        // else the template's own default text.
+        const prefix = template.envPrefix as ChainPrefix;
+        const snipeAmount = chainText(prefix, 'SNIPE_AMOUNT', template.defaultSnipeAmount);
+        const maxCapital = chainText(prefix, 'MAX_CAPITAL', template.defaultMaxCapital);
+        const minLiquidityThreshold = chainText(prefix, 'MIN_LIQUIDITY', template.defaultMinLiquidityThreshold);
 
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER: env overlay for native-units gas
         // buffer (consumed by preflight + mid-run wallet floor formula).
-        const gasBuffer = process.env[`${template.envPrefix}_GAS_BUFFER`] || template.defaultGasBuffer;
+        const gasBuffer = chainText(prefix, 'GAS_BUFFER', template.defaultGasBuffer);
 
-        // Phase 20 / Plan 20-02 / OPS-LIVE-03: env overlay for RPC block-age
-        // tolerance. Fail-loud on NaN / <=0 mirroring the Phase 18 tax-threshold
-        // FATAL pattern at chainRegistry.ts:654-660 (T-20-W2-02 fail-closed).
-        const blockAgeRaw = process.env[`${template.envPrefix}_BLOCK_AGE_TOLERANCE_SEC`];
-        const blockAgeToleranceSec = blockAgeRaw ? Number(blockAgeRaw) : template.defaultBlockAgeToleranceSec;
-        if (Number.isNaN(blockAgeToleranceSec) || blockAgeToleranceSec <= 0) {
-            log.fatal(
-                { chain: chainName, key: `${template.envPrefix}_BLOCK_AGE_TOLERANCE_SEC`, value: blockAgeRaw },
-                'Block-age tolerance must be a positive number (seconds)'
-            );
-            process.exit(1);
-        }
+        // Phase 20 / Plan 20-02 / OPS-LIVE-03: env overlay for RPC block-age tolerance, positive and
+        // finite (plan 24-09: through the parser, which also refuses Infinity and `300s`).
+        const blockAgeToleranceSec = chainDefaultChecked(prefix, 'BLOCK_AGE_TOLERANCE_SEC', template.defaultBlockAgeToleranceSec);
 
         // Plan 18-06 HONEY-05: per-chain HoneypotChecker overlay.
         //   <PREFIX>_HONEYPOT_CHECKER_ADDRESS — operator OVERRIDE for the
@@ -709,29 +734,12 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         //   Falls back to template default; null when neither is set
         //     (dispatch layer returns verdict='unknown' per D-UNKNOWN-POLICY).
         //   <PREFIX>_MAX_BUY_TAX_BPS, <PREFIX>_MAX_SELL_TAX_BPS — fail-loud
-        //     validated in [0, 10000] bps. Default 1000 (10%) per
-        //     D-TAX-THRESHOLDS.
+        //     validated as whole bps in [0, 10000] (plan 24-09: through the parser,
+        //     so `10.5` or `500bps` is refused, never read as 10 or 500). Default
+        //     1000 (10%) per D-TAX-THRESHOLDS.
         const honeypotCheckerAddress = process.env[`${template.envPrefix}_HONEYPOT_CHECKER_ADDRESS`] || template.defaultHoneypotCheckerAddress;
-        const maxBuyTaxBpsRaw = process.env[`${template.envPrefix}_MAX_BUY_TAX_BPS`] || String(template.defaultMaxBuyTaxBps);
-        const maxSellTaxBpsRaw = process.env[`${template.envPrefix}_MAX_SELL_TAX_BPS`] || String(template.defaultMaxSellTaxBps);
-        const maxBuyTaxBps = parseInt(maxBuyTaxBpsRaw, 10);
-        const maxSellTaxBps = parseInt(maxSellTaxBpsRaw, 10);
-        // Fail-loud (T-18-21 mitigation): a malformed bps env value silently
-        // parsing as NaN would disable the threshold gate downstream.
-        if (Number.isNaN(maxBuyTaxBps) || maxBuyTaxBps < 0 || maxBuyTaxBps > 10000) {
-            log.fatal(
-                { chain: chainName, key: `${template.envPrefix}_MAX_BUY_TAX_BPS`, value: maxBuyTaxBpsRaw },
-                'Tax threshold env var must be a valid bps integer in [0, 10000]'
-            );
-            process.exit(1);
-        }
-        if (Number.isNaN(maxSellTaxBps) || maxSellTaxBps < 0 || maxSellTaxBps > 10000) {
-            log.fatal(
-                { chain: chainName, key: `${template.envPrefix}_MAX_SELL_TAX_BPS`, value: maxSellTaxBpsRaw },
-                'Tax threshold env var must be a valid bps integer in [0, 10000]'
-            );
-            process.exit(1);
-        }
+        const maxBuyTaxBps = chainDefaultChecked(prefix, 'MAX_BUY_TAX_BPS', template.defaultMaxBuyTaxBps);
+        const maxSellTaxBps = chainDefaultChecked(prefix, 'MAX_SELL_TAX_BPS', template.defaultMaxSellTaxBps);
 
         // -------------------------------------------------------------------
         // Plan 19-02: per-chain anti-rug env overlay + fail-loud validation
