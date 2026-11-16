@@ -1,0 +1,116 @@
+{
+  "id": "AUD-API-003",
+  "kind": "finding",
+  "head": "e65185d760113a7f37c7f170a77b79c59d71d301",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "e65185d760113a7f37c7f170a77b79c59d71d301"
+  ],
+  "codeCommits": [],
+  "provedAt": "e65185d760113a7f37c7f170a77b79c59d71d301",
+  "revertedPaths": [
+    "src/api/routes/chains.ts",
+    "src/api/routes/risk.ts",
+    "src/riskManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-API-003.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-API-003.test.ts": "fdbb8bb989dc572004f32daf4cad7d9a78b573c11e78c0be9f6deac96016d6e4"
+  },
+  "tests": [
+    "dashboard-reparses-limits: after the limits change in the running process, both routes report the new values while canSnipe enforces the boot values"
+  ],
+  "claims": [
+    "dashboard-reparses-limits"
+  ],
+  "assertions": [
+    {
+      "claim": "dashboard-reparses-limits",
+      "file": "test/realpath/triage/AUD-API-003.test.ts",
+      "testTitle": "dashboard-reparses-limits: after the limits change in the running process, both routes report the new values while canSnipe enforces the boot values",
+      "correctSha256": "a8cc23a456d77ab4bba3cf8ca6490119f58fa440c89c76b3db02e4bd3e6308eb",
+      "actualSha256": "baaf53622a51d975235f276287bdc1b64aa4640c77142cbca076877d9eac6815"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T161948-2852-2cdaf3"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "dashboard-reparses-limits"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T161951-20864-ed237a"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "dashboard-reparses-limits"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T161955-19892-5f40d3"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T161959-13012-e5776e"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T16:19:34.862Z",
+  "finishedAt": "2026-11-16T16:20:01.494Z"
+}
