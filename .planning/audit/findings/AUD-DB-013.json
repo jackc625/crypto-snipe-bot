@@ -68,5 +68,11 @@
     "capital"
   ],
   "od_ref": "OD-58",
-  "recommendation": "Define realized loss per position (proceeds minus cost of the part sold minus all gas), exposure as remaining cost basis, and keep totals per currency (or convert explicitly). Card DB-01. Phase 24."
+  "recommendation": "Define realized loss per position (proceeds minus cost of the part sold minus all gas), exposure as remaining cost basis, and keep totals per currency (or convert explicitly). Card DB-01. Phase 24.",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Plan 24-09 Task 9 RED (e70bdb8): eight real-path claims, one per test, reproduce: each sell-side row charged the full cost, proceeds-based exposure, buy gas missing, ETH and BNB summed, the zero-balance closes and the closed-position read charged per row, a repeat-token sell charged against every buy",
+    "test_id": "AUD-DB-013"
+  }
 }
