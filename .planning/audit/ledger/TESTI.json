@@ -2050,7 +2050,7 @@
   },
   {
     "path": "test/integration/fixtures/lockHolder.ts",
-    "audited_sha": "569f08c2afa47decd0131958fcc5384ed915ac30",
+    "audited_sha": "3599c0b9074a0784fafb88ececb73ebcdf659cee",
     "findings": "none",
     "fixture_provenance": "synthetic",
     "re_audit": [
@@ -2059,12 +2059,18 @@
         "to_sha": "569f08c2afa47decd0131958fcc5384ed915ac30",
         "findings": "none",
         "note": "Real lock holder process for processLock.test.ts, reviewed."
+      },
+      {
+        "from_sha": "569f08c2afa47decd0131958fcc5384ed915ac30",
+        "to_sha": "3599c0b9074a0784fafb88ececb73ebcdf659cee",
+        "findings": "none",
+        "note": "Reviewed by plan 24-06: one header comment line, the 'default' mode now names the machine-wide folder (D-07). No code change."
       }
     ]
   },
   {
     "path": "test/integration/processLock.test.ts",
-    "audited_sha": "a93fd988e1c86f065e71409c085ad834ecf3c380",
+    "audited_sha": "3599c0b9074a0784fafb88ececb73ebcdf659cee",
     "findings": "none",
     "quality_label": {
       "claims": "A second process is refused while the real lock is held; a killed holder releases it; GC does not release it; the simultaneous-start race gives one winner; a lock-file error fails closed.",
@@ -2093,6 +2099,12 @@
         "to_sha": "fd154bd6488583331c02c80da51cfb4f9fd84dec",
         "findings": "none",
         "note": "Reviewed by plan 23-31 (git diff 3ee5205 fd154bd -- test/integration/processLock.test.ts): the AC-23d test's last block, a regex over the text of four named files, moved into a new test that builds ts.createProgram over a directory walk of src/ and scripts/ (test/helpers/sourceGraph.ts) and checks that nothing the preflight, pause and resume commands reach through their imports exports acquireProcessLock or runMain. Every existing it() title, assertion and the AUD-TX-005 closes-finding marker are unchanged; 7 it() before, 8 after. RED proof: group cli-lock (5 in-memory mutants)."
+      },
+      {
+        "from_sha": "a93fd988e1c86f065e71409c085ad834ecf3c380",
+        "to_sha": "3599c0b9074a0784fafb88ececb73ebcdf659cee",
+        "findings": "none",
+        "note": "Reviewed by plan 24-06 (git diff fd154bd 3599c0b -- test/integration/processLock.test.ts): AC-23d moved to the machine-wide lock (D-07, AC-68 stricter): expectedDir is defaultLockDir(), a new assertion finds no lock file for the wallet anywhere under the child's home, the holder/before/after children use a per-run random address instead of the sentinel wallet, and afterAll deletes that lock file. Every other case, title and mock unchanged."
       }
     ]
   },
