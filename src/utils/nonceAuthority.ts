@@ -49,7 +49,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
+import { readEnvNumber } from './envNumber';
 import { logger } from './logger';
+import { sendTelegramAlert } from './notifier';
 
 registerSingleton('nonceAuthority', __filename, EPOCH);
 
@@ -58,7 +60,22 @@ const log = logger.child({ module: 'nonce-authority' });
 /** Which queue a waiter joins. Both lanes are served in arrival order. */
 export type NonceLockLane = 'priority' | 'routine';
 
-export type NonceLockErrorCode = 'NONCE_LOCK_REENTRANT' | 'NONCE_LOCK_WAIT_TIMEOUT' | 'NONCE_LOCK_PREEMPTED';
+export type NonceLockErrorCode = 'NONCE_LOCK_REENTRANT' | 'NONCE_LOCK_WAIT_TIMEOUT' | 'NONCE_LOCK_ABORTED' | 'NONCE_LOCK_PREEMPTED';
+
+/** The setting that bounds a wait in each lane (D-06; 24-FIX-PROTOCOL.md section 11). */
+const WAIT_BOUND_KEY: Readonly<Record<NonceLockLane, string>> = {
+    routine: 'NONCE_LOCK_WAIT_MS',
+    priority: 'NONCE_LOCK_PRIORITY_WAIT_MS',
+};
+
+/**
+ * Reads both lock-wait bounds once, so a malformed value refuses boot (startMultiChainBot) instead of
+ * failing the first contended signing op. Throws EnvNumberError naming the key, the value and the range.
+ */
+export function assertNonceLockBounds(): void {
+    readEnvNumber(WAIT_BOUND_KEY.routine);
+    readEnvNumber(WAIT_BOUND_KEY.priority);
+}
 
 /** A typed nonce-lock failure (same shape as ProcessLockError in processLock.ts). */
 export class NonceLockError extends Error {
@@ -91,6 +108,14 @@ export interface NonceLockOptions {
     lane?: NonceLockLane;
     /** Dotted name of the operation, used in logs and errors. Default 'unnamed'. */
     op?: string;
+    /**
+     * The caller's own give-up (D-06): already aborted, the call rejects at once with
+     * NONCE_LOCK_ABORTED; aborted while queued, the waiter is removed at once and rejects the same
+     * way; aborted after the lock was granted but before the op's first statement, the op never runs
+     * and the lock passes straight to the next waiter. Once the op has started, an abort does not
+     * release the lock early (the op's calls are bounded by D-04's per-call timeouts).
+     */
+    signal?: AbortSignal;
 }
 
 /** What a lock holder can ask about its own hold (see {@link currentNonceLockScope}). */
@@ -109,11 +134,22 @@ interface Holder {
     active: boolean;
 }
 
+/**
+ * A queued acquire. Exactly one of three things ends its wait, each in one synchronous step that
+ * first checks `state` is still 'queued' (grant boundary, review L130@0b6e6a0): a release grants it
+ * (the lock is handed over, its timer cleared and its abort listener detached together), its wait
+ * timer rejects it with NONCE_LOCK_WAIT_TIMEOUT, or its caller's signal rejects it with
+ * NONCE_LOCK_ABORTED (each of those two takes it out of the queue first). So a waiter is either
+ * granted and runs, or rejected and never runs; never both and never neither.
+ */
 interface Waiter {
     readonly lane: NonceLockLane;
     readonly op: string;
-    /** Make this waiter the holder and let its op start (called from a release). */
-    grant(holder: Holder): void;
+    state: 'queued' | 'granted' | 'rejected';
+    timer: ReturnType<typeof setTimeout> | null;
+    detachAbort: (() => void) | null;
+    resolve(holder: Holder): void;
+    reject(err: NonceLockError): void;
 }
 
 interface WalletLock {
@@ -136,20 +172,96 @@ function lockFor(key: string): WalletLock {
     return lock;
 }
 
-/** Take the lock now if it is free, else queue and resolve when it is handed over. */
-function acquire(key: string, lane: NonceLockLane, op: string): Promise<Holder> {
+/** Send an alert without ever letting its failure (or a synchronous throw) touch the lock. */
+function alertSafely(message: string): void {
+    try {
+        void sendTelegramAlert(message).catch((err: unknown) => {
+            log.warn({ op: 'nonce.lock.alert-failed', err }, 'Nonce-lock alert failed');
+        });
+    } catch (err) {
+        log.warn({ op: 'nonce.lock.alert-failed', err }, 'Nonce-lock alert failed');
+    }
+}
+
+function abortReason(signal: AbortSignal): string {
+    const r: unknown = signal.reason;
+    if (r instanceof Error) return r.message;
+    return r === undefined ? 'aborted' : String(r);
+}
+
+/** The NONCE_LOCK_ABORTED error, logged once with the stage the abort reached. */
+function abortedError(key: string, heldBy: string | null, requestedBy: string, stage: 'before-queue' | 'queued' | 'granted', signal: AbortSignal): NonceLockError {
+    const reason = abortReason(signal);
+    const message = `withNonceLock aborted: ${requestedBy} gave up on wallet ${key} (${stage === 'granted' ? 'after the lock was granted, before its op started' : stage === 'queued' ? 'while queued' : 'before queueing'}; held by ${heldBy ?? 'nobody'}): ${reason}; it did not run and will not run later`;
+    log.warn({ op: 'nonce.lock.wait-aborted', wallet: key, heldBy, requestedBy, stage, reason }, message);
+    return new NonceLockError('NONCE_LOCK_ABORTED', message, { wallet: key, heldBy, requestedBy });
+}
+
+/** Take the waiter out of the queue that holds it (one synchronous step). */
+function unqueue(lock: WalletLock, w: Waiter): void {
+    const i = lock.queue.indexOf(w);
+    if (i >= 0) lock.queue.splice(i, 1);
+}
+
+/**
+ * Take the lock now if it is free, else queue and resolve when it is handed over. A queued waiter
+ * gets an unref'd timer at its lane's bound (NONCE_LOCK_WAIT_MS or NONCE_LOCK_PRIORITY_WAIT_MS, read
+ * at acquire time) and, when the caller passed a signal, an abort listener; either one removes it
+ * from the queue and rejects it (D-06), so a waiter whose wait ended never runs later.
+ */
+function acquire(key: string, lane: NonceLockLane, op: string, signal: AbortSignal | undefined): Promise<Holder> {
     const lock = lockFor(key);
+    if (signal?.aborted) return Promise.reject(abortedError(key, lock.holder?.op ?? null, op, 'before-queue', signal));
     if (lock.holder === null && lock.queue.length === 0) {
         const holder: Holder = { key, lane, op, active: true };
         lock.holder = holder;
         return Promise.resolve(holder);
     }
-    return new Promise<Holder>((resolve) => {
-        lock.queue.push({ lane, op, grant: resolve });
+    const boundKey = WAIT_BOUND_KEY[lane];
+    const boundMs = readEnvNumber(boundKey);
+    return new Promise<Holder>((resolve, reject) => {
+        const w: Waiter = { lane, op, state: 'queued', timer: null, detachAbort: null, resolve, reject };
+        // The rejection paths: each acts only on a still-queued waiter and finishes in one step.
+        const end = (err: NonceLockError): void => {
+            unqueue(lock, w);
+            w.state = 'rejected';
+            if (w.timer !== null) clearTimeout(w.timer);
+            w.timer = null;
+            w.detachAbort?.();
+            w.detachAbort = null;
+            w.reject(err);
+        };
+        const timer = setTimeout(() => {
+            if (w.state !== 'queued') return;
+            const heldBy = lock.holder?.op ?? null;
+            const message = `withNonceLock wait timeout: ${op} waited ${boundMs} ms for wallet ${key}, held by ${heldBy ?? 'nobody'}; it did not run and will not run later`;
+            log.error({ op: 'nonce.lock.wait-timeout', wallet: key, heldBy, requestedBy: op, lane, boundMs, boundKey }, message);
+            alertSafely(
+                `*[NONCE LOCK] Wait timeout:* ${op} waited ${boundMs} ms for wallet \`${key}\`, held by ${heldBy ?? 'nobody'}; ` +
+                    `it was dropped and will not run. Remediation: a hold this long means the holder is stuck; check RPC/relay ` +
+                    `health and the holder's logs (op ${heldBy ?? 'unknown'}). The bound is ${boundKey}.`,
+            );
+            end(new NonceLockError('NONCE_LOCK_WAIT_TIMEOUT', message, { wallet: key, heldBy, requestedBy: op }));
+        }, boundMs);
+        if (typeof timer.unref === 'function') timer.unref();
+        w.timer = timer;
+        if (signal) {
+            const onAbort = (): void => {
+                if (w.state !== 'queued') return;
+                end(abortedError(key, lock.holder?.op ?? null, op, 'queued', signal));
+            };
+            signal.addEventListener('abort', onAbort, { once: true });
+            w.detachAbort = () => signal.removeEventListener('abort', onAbort);
+        }
+        lock.queue.push(w);
     });
 }
 
-/** Release the holder's lock and hand it to the next waiter in one synchronous step. */
+/**
+ * Release the holder's lock and hand it to the next waiter in one synchronous step: the waiter is
+ * marked granted, its timer cleared and its abort listener detached before it is resolved, so a
+ * timer or abort due on the same tick finds it no longer queued and does nothing.
+ */
 function release(key: string, holder: Holder): void {
     const lock = locks.get(key);
     if (!lock || lock.holder !== holder) return;
@@ -159,9 +271,14 @@ function release(key: string, holder: Holder): void {
         locks.delete(key);
         return;
     }
+    next.state = 'granted';
+    if (next.timer !== null) clearTimeout(next.timer);
+    next.timer = null;
+    next.detachAbort?.();
+    next.detachAbort = null;
     const nextHolder: Holder = { key, lane: next.lane, op: next.op, active: true };
     lock.holder = nextHolder;
-    next.grant(nextHolder);
+    next.resolve(nextHolder);
 }
 
 /**
@@ -176,10 +293,15 @@ function release(key: string, holder: Holder): void {
  *
  * @param walletAddress the signing wallet's address (any case — keyed lowercase)
  * @param op the signing operation to run under the per-wallet lock
- * @param opts the lane to wait in and the op's dotted name
+ * @param opts the lane to wait in, the op's dotted name and the caller's abort signal
  * @returns the op's resolution; rejects with the op's error
  * @throws NonceLockError `NONCE_LOCK_REENTRANT` when the caller already holds
- *         this wallet's lock (a nested acquire), without waiting
+ *         this wallet's lock (a nested acquire), without waiting;
+ *         `NONCE_LOCK_WAIT_TIMEOUT` when the wait reached its lane's bound
+ *         (NONCE_LOCK_WAIT_MS or NONCE_LOCK_PRIORITY_WAIT_MS; logged
+ *         nonce.lock.wait-timeout and alerted); `NONCE_LOCK_ABORTED` when the
+ *         caller's signal aborted before the op started (logged
+ *         nonce.lock.wait-aborted). In both of the last two the op never runs.
  */
 export async function withNonceLock<T>(walletAddress: string, op: () => Promise<T>, opts: NonceLockOptions = {}): Promise<T> {
     const key = walletAddress.toLowerCase();
@@ -201,7 +323,14 @@ export async function withNonceLock<T>(walletAddress: string, op: () => Promise<
             { wallet: key, heldBy: mine.op, requestedBy: opName },
         );
     }
-    const holder = await acquire(key, lane, opName);
+    const holder = await acquire(key, lane, opName, opts.signal);
+    // Grant boundary (D-06): a caller that gave up after the lock was granted but before its op
+    // started never runs its op; the lock passes straight to the next waiter.
+    if (opts.signal?.aborted) {
+        holder.active = false;
+        release(key, holder);
+        throw abortedError(key, locks.get(key)?.holder?.op ?? null, opName, 'granted', opts.signal);
+    }
     const store = new Map(held.getStore() ?? []);
     store.set(key, holder);
     try {

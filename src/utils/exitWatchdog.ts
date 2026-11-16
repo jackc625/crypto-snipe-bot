@@ -44,20 +44,28 @@ export interface ExitWatchdogOptions {
  */
 export function makeExitWatchdog(opts: ExitWatchdogOptions): ExitWatchdog {
     const { budgetMs } = opts;
-    return async (item: ExitWorkItem, op: () => Promise<boolean>): Promise<boolean> => {
+    return async (item: ExitWorkItem, op: (signal: AbortSignal) => Promise<boolean>): Promise<boolean> => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         // A unique sentinel so a budget-overrun is distinguishable from a normal
         // false/true result WITHOUT throwing across the race. We RESOLVE the race
         // to the sentinel rather than rejecting it: a thrown timeout would surface
         // as a worker submit-failed log and muddy the survive-and-continue path.
         const WATCHDOG_ABORTED = Symbol('watchdog-aborted');
+        // Phase 24 plan 24-05 (AUD-TX-003, OD-17, D-06): the submit gets this signal and passes it
+        // to every wallet nonce-lock acquire it makes. The budget timer aborts it at the instant it
+        // fires, so an exit this watchdog abandons is removed from the lock queue at once and never
+        // signs later (an AbortSignal cannot stop a hung ethers call, but it does stop a queued wait).
+        const abort = new AbortController();
         const budget = new Promise<typeof WATCHDOG_ABORTED>((resolve) => {
-            timer = setTimeout(() => resolve(WATCHDOG_ABORTED), budgetMs);
+            timer = setTimeout(() => {
+                abort.abort(new Error(`exit watchdog: ${item.reason} submit for ${item.tokenAddress} exceeded ${budgetMs}ms`));
+                resolve(WATCHDOG_ABORTED);
+            }, budgetMs);
             // Never let the race timer keep the process alive (T-21.2-TIMER-LEAK).
             if (timer.unref) timer.unref();
         });
         try {
-            const result = await Promise.race([op(), budget]);
+            const result = await Promise.race([op(abort.signal), budget]);
             if (result === WATCHDOG_ABORTED) {
                 // Budget overrun: the submit is still running on the (un-killable)
                 // socket, but we FREE the drain loop. Position stays held+monitored.

@@ -9,7 +9,7 @@ import { logger } from './utils/logger';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry';
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
 import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue } from './utils/exitManager';
-import { withNonceLock } from './utils/nonceAuthority';
+import { withNonceLock, type NonceLockOptions } from './utils/nonceAuthority';
 import { insertTrade, updateTradeStatus, upsertExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById } from './utils/db';
 import type { FinalityHandler, FinalityOutcome, InclusionInfo } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
@@ -515,6 +515,7 @@ async function executePublicFallbackSell(
     tokenAddress: string,
     heldBalance: bigint,
     reason: FullSellReason,
+    lockOpts: NonceLockOptions = {},
 ): Promise<string> {
     const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.wallet);
     const path = [tokenAddress, ctx.chain.wethAddress];
@@ -546,7 +547,7 @@ async function executePublicFallbackSell(
         await withNonceLock(ctx.wallet.address, async () => {
             const approveTx = await token.approve(dex.routerAddress, heldBalance);
             await approveTx.wait();
-        });
+        }, lockOpts);
     }
 
     // The swap (nonce-locked). Fee-on-transfer-safe variant + a generous deadline
@@ -562,7 +563,7 @@ async function executePublicFallbackSell(
             'Public-mempool fallback sell mined',
         );
         return stx.hash as string;
-    });
+    }, lockOpts);
     return txHash;
 }
 
@@ -945,8 +946,9 @@ export function submitPrivateSell(
     attempts: number,
     gasMultiplier?: number,
     onFinality?: FinalityHandler,
+    lockOpts: NonceLockOptions = {},
 ): Promise<PrivateSellResult> {
-    return withNonceLock(ctx.wallet.address, () => escalatePrivateSell(txBuilder, ctx, attempts, gasMultiplier, onFinality));
+    return withNonceLock(ctx.wallet.address, () => escalatePrivateSell(txBuilder, ctx, attempts, gasMultiplier, onFinality), lockOpts);
 }
 
 /**
@@ -975,7 +977,14 @@ export async function executeFullSell(
     reason: 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'anti-rug',
     tradeId: number,
     reasonDetail: string,
+    opts: { signal?: AbortSignal } = {},
 ): Promise<boolean> {
+    // Phase 24 plan 24-05 (AUD-TX-003, OD-17, D-06): the caller's give-up signal (the anti-rug
+    // dispatch's watchdog, src/anti-rug/exitTrigger.ts; the exit worker's watchdog,
+    // src/utils/exitWatchdog.ts) goes to every wallet nonce-lock acquire of this exit: the approval
+    // wraps, the private sell and the public fallback. A caller that gave up has its queued acquire
+    // removed at once, so this exit never signs after it.
+    const lockOpts: NonceLockOptions = { signal: opts.signal };
     // Finding D bounded-routine-retry gate (D-FAILED-EXIT-KEEP-MONITORING). If a
     // position's routine retries are PAUSED (N consecutive failures), skip a
     // ROUTINE (trailing-stop / stop-loss / urgency) submit entirely — do NOT
@@ -1111,10 +1120,10 @@ export async function executeFullSell(
         // — EVERY signing site, including approvals).
         let txBuilder: () => Promise<TransactionRequest>;
         if (dex.dexType === 'v3' && feeTier != null) {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address));
+            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address), lockOpts);
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, feeTier, gasLimit);
         } else if (dex.dexType === 'v2') {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.routerAddress, balance, ctx.wallet.address));
+            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.routerAddress, balance, ctx.wallet.address), lockOpts);
             txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, gasLimit);
         } else {
             ctx.log.error({ token: tokenAddress, dexType: dex.dexType }, 'Unknown DEX type for sell');
@@ -1149,7 +1158,7 @@ export async function executeFullSell(
         // seam. Previously this called escalatePrivateSell directly — the ONE
         // signing site executeFullSell left outside withNonceLock after the CR-01
         // worker fix removed the outer lock (D-NONCE-AUTHORITY-ALL).
-        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality);
+        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, lockOpts);
 
         if (priv.landed && priv.txHash) {
             // The private bundle landed (possibly late-reconciled by 21.1). Done.
@@ -1263,7 +1272,7 @@ export async function executeFullSell(
                     // re-fetched held balance via the fee-on-transfer-safe router call,
                     // reason-aware slippage, every submit nonce-locked.
                     soldAmountIn = held;
-                    txHash = await executePublicFallbackSell(ctx, dex, token, tokenAddress, held, reason);
+                    txHash = await executePublicFallbackSell(ctx, dex, token, tokenAddress, held, reason, lockOpts);
                     sellDeadlineSec = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
                 } else {
                     // V3 has no fee-on-transfer-safe public router analog wired here;
@@ -1553,7 +1562,7 @@ function reasonRank(reason: ExitReason): number {
  * `_setSellExecutorForTesting` to observe serialization/priority/lock effects
  * without driving the full MEV submit path.
  */
-type SellExecutor = (item: ExitWorkItem) => Promise<boolean>;
+type SellExecutor = (item: ExitWorkItem, signal?: AbortSignal) => Promise<boolean>;
 
 /**
  * The watchdog wrapper the drain loop applies around each per-item submit
@@ -1566,12 +1575,15 @@ type SellExecutor = (item: ExitWorkItem) => Promise<boolean>;
  * worker is fully functional even before bot.ts installs the real watchdog and
  * so the worker's own unit tests are unaffected.
  */
-export type ExitWatchdog = (item: ExitWorkItem, op: () => Promise<boolean>) => Promise<boolean>;
+// Phase 24 plan 24-05 (AUD-TX-003, OD-17, D-06): the thunk takes the watchdog's give-up signal,
+// which the submit passes to every wallet nonce-lock acquire, so an exit the watchdog abandons is
+// removed from the lock queue and never signs later.
+export type ExitWatchdog = (item: ExitWorkItem, op: (signal: AbortSignal) => Promise<boolean>) => Promise<boolean>;
 
-const identityWatchdog: ExitWatchdog = (_item, op) => op();
+const identityWatchdog: ExitWatchdog = (_item, op) => op(new AbortController().signal);
 
-const realSellExecutor: SellExecutor = (i) =>
-    executeFullSell(i.ctx, i.dex, i.tokenAddress, i.feeTier, i.reason, i.tradeId, i.reasonDetail);
+const realSellExecutor: SellExecutor = (i, signal) =>
+    executeFullSell(i.ctx, i.dex, i.tokenAddress, i.feeTier, i.reason, i.tradeId, i.reasonDetail, { signal });
 
 class ExitWorker {
     /** Priority queue kept sorted ascending by rank; stable within a rank (FIFO). */
@@ -1688,7 +1700,7 @@ class ExitWorker {
                     // exit's own internal locks serialize it correctly. Identity
                     // watchdog until bot.ts installs the real one, so the worker is
                     // correct standalone.
-                    await this.watchdog(item, () => this.executor(item));
+                    await this.watchdog(item, (signal) => this.executor(item, signal));
                 } catch (e) {
                     item.ctx.log.error(
                         { err: e, token: item.tokenAddress, reason: item.reason, op: 'exit.worker.submit-failed' },

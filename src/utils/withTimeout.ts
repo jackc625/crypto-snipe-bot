@@ -31,16 +31,25 @@
  * @param op    Factory invoked once to start the operation (e.g. `() => provider.getBalance(addr)`).
  * @param ms    Wall-clock budget in milliseconds before the timeout fires.
  * @param label Human-readable tag for the call, surfaced in the timeout Error message.
+ * @param opts  `abort`: a controller the timeout aborts, synchronously and before the rejection,
+ *              when the budget fires (Phase 24 plan 24-05, AUD-TX-003, D-06): an operation that
+ *              passed its signal to withNonceLock is then removed from the lock queue at the same
+ *              instant the caller gives up, so it never signs later.
  */
 export async function withTimeout<T>(
     op: () => Promise<T>,
     ms: number,
     label: string,
+    opts: { abort?: AbortController } = {},
 ): Promise<T> {
     let timer: ReturnType<typeof setTimeout>;
     const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(
-            () => reject(new Error(`RPC timeout after ${ms}ms: ${label}`)),
+            () => {
+                const err = new Error(`RPC timeout after ${ms}ms: ${label}`);
+                opts.abort?.abort(err);
+                reject(err);
+            },
             ms,
         );
         // Never let the timeout timer keep the Node process alive (T-21.2-TIMER-LEAK).

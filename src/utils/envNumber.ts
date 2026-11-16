@@ -96,6 +96,29 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         unit: 'ms',
         description: 'wall-clock bound on every RPC and relay call; a timed-out call is reconciled from chain truth, it never releases the nonce lock early',
     },
+    // Plan 24-05 (AUD-TX-003, OD-17, D-06): read by src/utils/nonceAuthority.ts at every queued
+    // acquire (and once at boot, so a bad value refuses to start). Sized in 24-FIX-PROTOCOL.md
+    // section 11: the longest legitimate routine hold is about 384 s (4 buy attempts), so 450 s fails
+    // no waiter behind a legitimate hold; 1 s to 1 h keeps a value that is neither instant nor endless.
+    NONCE_LOCK_WAIT_MS: {
+        default: 450000,
+        min: 1000,
+        max: 3600000,
+        integer: true,
+        allowZero: false,
+        unit: 'ms',
+        description: 'longest a routine signing op waits for the wallet nonce lock; at the bound it is dropped (never runs later) and alerted',
+    },
+    // The anti-rug (priority) lane's bound: one anti-rug sell behind another (about 120 s) plus margin.
+    NONCE_LOCK_PRIORITY_WAIT_MS: {
+        default: 150000,
+        min: 1000,
+        max: 3600000,
+        integer: true,
+        allowZero: false,
+        unit: 'ms',
+        description: 'longest an anti-rug signing op waits for the wallet nonce lock; at the bound it is dropped (never runs later) and alerted',
+    },
 });
 
 /** Every per-chain numeric key, by suffix (empty until a fix registers one). */

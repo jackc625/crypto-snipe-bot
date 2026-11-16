@@ -260,12 +260,19 @@ export async function triggerAntiRugExit(
     // freeing the loop is the lever we need) and treat it as a FAILED exit:
     // returns false, the position stays held + monitored (21.2-07
     // D-FAILED-EXIT-KEEP-MONITORING) and retries on a later poll/anti-rug cycle.
+    // Phase 24 plan 24-05 (AUD-TX-003, OD-17, D-06): one AbortController per dispatched exit. The
+    // budget timer aborts it at the instant it fires, and the exit passes its signal to every wallet
+    // nonce-lock acquire it makes, so an exit abandoned by this watchdog is removed from the lock
+    // queue at once and never signs later (before this, the abandoned executeFullSell stayed queued
+    // and sold whenever the lock came free).
+    const abort = new AbortController();
     let success: boolean;
     try {
         success = await withTimeout(
-            () => executeFullSell(ctx, dex, tokenAddress, feeTier, 'anti-rug', tradeId, reasonDetail),
+            () => executeFullSell(ctx, dex, tokenAddress, feeTier, 'anti-rug', tradeId, reasonDetail, { signal: abort.signal }),
             antiRugBudgetMs(),
             `anti-rug executeFullSell ${tokenAddress}`,
+            { abort },
         );
     } catch (err) {
         // withTimeout rejects with a real Error on overrun (NEVER a bare string).

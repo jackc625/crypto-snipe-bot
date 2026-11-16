@@ -59,6 +59,12 @@ import { missBundlesUntil, pendingWindow, probeWalletLock, type LockProbe } from
 
 /** The stated window: 30 minutes of fake time, a block every 12 s (150 blocks). */
 const WINDOW_MS = 30 * 60_000;
+// Phase 24 plan 24-05 (AUD-TX-003 commit A, OD-17, D-06): a lock waiter is now dropped at its lane's
+// bound (NONCE_LOCK_WAIT_MS, 450 s by default), so the probe, the later operation for the wallet,
+// would stop waiting inside the 30-minute window. The three window tests set the routine bound to
+// the spec's maximum (60 minutes), above the window, so the probe still waits the whole window and
+// still shows whether the stuck wait keeps the wallet lock (each claim's meaning is unchanged).
+const PROBE_BOUND = { NONCE_LOCK_WAIT_MS: '3600000' };
 const WINDOW_TEXT = 'a 30-minute fake-time window (150 blocks)';
 
 function msgLogged(msg: string, from = 0): boolean {
@@ -127,7 +133,7 @@ function mineWithThreeConfirmations(sc: Scenario, hash: string): void {
 
 describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside the real withNonceLock (RC-10 never-settling wait)', () => {
     it(`passthrough-wait-holds-wallet-lock: a base V3 snipe whose transaction is never mined keeps the wallet lock, and a later operation for the wallet does not start within ${WINDOW_TEXT}`, async (ctx) => {
-        const sc = await createScenario({ chain: 'base', dexType: 'v3' });
+        const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: PROBE_BOUND });
         expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
         const buy = await baseSnipeSent(sc);
         sc.node.neverMine(buy.hash);
@@ -176,7 +182,7 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
     });
 
     it(`deliberate-public-wait-holds-wallet-lock: a deliberate buy whose public transaction is never mined keeps the wallet lock, and a later operation for the wallet does not start within ${WINDOW_TEXT}`, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: PROBE_BOUND });
         const { buy, publicSend, settled } = await deliberatePublicSent(sc);
         sc.node.neverMine(publicSend.hash);
         const stuckNonce = submittedNonce(sc, publicSend.hash);
@@ -218,7 +224,7 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
     });
 
     it(`approval-wait-holds-wallet-lock: an exit whose approval is never mined keeps the wallet lock, and a later operation for the wallet does not start within ${WINDOW_TEXT}`, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: PROBE_BOUND });
         const pos = await heldPosition(sc);
         const fromSubmit = sc.node.submitted.length;
         const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', pos.tradeId, 'triage AUD-EXIT-009');

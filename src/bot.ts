@@ -77,7 +77,7 @@ import { computePublicMinOut } from "./exitEngine";
 // sells, anti-rug, public fallback, approvals, partial sells — routes through
 // withNonceLock so a buy and a concurrent same-wallet sell/anti-rug can never
 // fetch getTransactionCount('latest') and sign against the SAME nonce.
-import { withNonceLock } from "./utils/nonceAuthority";
+import { assertNonceLockBounds, withNonceLock } from "./utils/nonceAuthority";
 import {
     clearAllTimers,
 } from "./utils/exitManager";
@@ -1859,6 +1859,10 @@ export async function startMultiChainBot(): Promise<void> {
 
     // 1. Build chain registry
     const registry = buildChainRegistry();
+    // Phase 24 plan 24-05 (AUD-TX-003, OD-17, D-06): the wallet nonce-lock wait bounds are read at
+    // every queued acquire; reading them once here refuses boot on a malformed value (it names the
+    // key, the value and the allowed range) instead of failing the first contended signing op.
+    assertNonceLockBounds();
 
     // Phase 20 / OPS-LIVE-01: preflight before any chain context creation.
     // Performs per-chain wallet/RPC/MEV/checker checks + cross-env validation.

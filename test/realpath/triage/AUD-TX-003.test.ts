@@ -53,19 +53,21 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { Interface, Transaction, getAddress } from 'ethers';
+import { Interface, Transaction, Wallet, getAddress } from 'ethers';
 import type { OpEntry, SubmitEntry } from '../harness/capture';
 import { recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { ERC20, buyRow, exitQuotes, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
-import { decodeSellRaw, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
+import { ERC20, exitQuotes, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
+import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
-import { missBundlesUntil } from './fixtures/AUD-TX-002-lock';
+import { graphWithNonceLock, missBundlesUntil } from './fixtures/AUD-TX-002-lock';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 
 const BUDGET_MS = 60_000;
+const ROUTINE_WAIT_MS = 450_000;
 const APPROVE = ERC20.getFunction('approve')!.selector;
 const B_SWAP = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
 
@@ -191,11 +193,55 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
         // The lock hold: from B's first submission to its fail-clean, past the 60 s deadline.
         expect(failClean.at - bFirstSubmit.at).toBeGreaterThan(90_000);
         expect(failClean.at - bFirstSubmit.at).toBeLessThan(120_000);
-        await stepUntilTrue(() => aStarts().length > 0, { what: "A's abandoned exit sending its approval", maxSteps: 20_000 });
-        expect(Math.min(...aStarts())).toBeGreaterThanOrEqual(failClean.at);
-        expect(Math.min(...aStarts()) - dispatch.at).toBeGreaterThan(BUDGET_MS + 30_000);
-        // It then sells the remains of A (one quick private attempt), long after the rug.
-        await driveChain(sc, { mode: 'land', until: () => buyRow(sc)!.status === 'sold', what: "A's abandoned exit selling" });
-        expect(sellsSubmitted(sc).length).toBeGreaterThanOrEqual(1);
+        // Phase 24 plan 24-05 (AUD-TX-003 commit A, OD-17, D-06): A's exit, abandoned by its 60 s
+        // budget, was removed from the lock queue at that same instant (its watchdog aborted its lock
+        // wait: nonce.lock.wait-aborted, stage queued) and never runs later, so nothing of A is sent
+        // after B lets go, within a bounded 30 s fake-time window. Before: it sent its approval after
+        // B's fail-clean and sold the remains of A long after the rug. A stays held and monitored
+        // (exit.failed.held; its exit_state row reads exit_failed_held, the record D-23 keeps; its
+        // trades.status is AUD-API-001's claim and is not asserted here); its re-armed poll keeps
+        // polling (exit.poll.cycle) and starts no routine exit within the window, because the pull
+        // removed both reserves in proportion (fixtures/AUD-EXIT-014-rug.ts), which leaves the price
+        // per token, and so the stop-loss, where it was.
+        const removed = opsAt(sc, 'nonce.lock.wait-aborted', fromEntry);
+        expect(removed.map((e) => [e.at - dispatch.at, e.fields.stage])).toEqual([[BUDGET_MS, 'queued']]);
+        await stepFor(30_000, 100);
+        expect(aStarts()).toEqual([]);
+        expect(opsAt(sc, 'exit.failed.held', fromEntry).length).toBeGreaterThanOrEqual(1);
+        expect((sc.graph.db.prepare('SELECT exit_status FROM exit_state WHERE trade_id = ?').get(pos.tradeId) as { exit_status?: string } | undefined)?.exit_status).toBe('exit_failed_held');
+        expect(opsAt(sc, 'exit.poll.cycle', fromEntry).filter((e) => e.at > failClean.at).length).toBeGreaterThan(0);
+        expect(sc.timeline.entries.slice(fromEntry).some((e) => e.kind === 'op' && e.op.startsWith('exit.trigger.'))).toBe(false);
+    });
+
+    it('timed-out-waiter-never-runs: a routine waiter behind a holder kept past NONCE_LOCK_WAIT_MS is dropped and never runs after the holder releases', async (ctx) => {
+        // Phase 24 plan 24-05 (OD-17, D-06; the finding's "left queued" part): the graph's own
+        // withNonceLock on the fake clock. A test op holds the wallet lock past the routine bound
+        // (test/.env.test NONCE_LOCK_WAIT_MS=450000), then releases; the waiter's outcome is read with
+        // Promise.allSettled after the release and a microtask flush, so the old lock (no bound: the
+        // waiter runs once the holder lets go) yields a value, never a hang.
+        await createScenario({ chain: 'eth', dexType: 'v2' });
+        const withNonceLock = await graphWithNonceLock();
+        const wallet = Wallet.createRandom().address;
+        let open!: () => void;
+        const gate = new Promise<void>((r) => (open = r));
+        const holder = withNonceLock(wallet, () => gate, { op: 'test.holder' });
+        let bodyRan = false;
+        const waiter = withNonceLock(wallet, async () => {
+            bodyRan = true;
+        }, { op: 'test.routine-waiter' });
+        // Settle handlers are attached before time is stepped, so the waiter's rejection (if any) is handled.
+        const outcomes = Promise.allSettled([holder, waiter]);
+        await stepFor(ROUTINE_WAIT_MS + 1_000, 1_000);
+        open();
+        const [, settled] = await outcomes;
+        await stepFor(100, 10);
+        const rejectedWith = settled.status === 'rejected' ? ((settled.reason as { code?: string } | undefined)?.code ?? 'rejected-without-code') : null;
+
+        // closes-finding: AUD-TX-003
+        fixedBug(ctx, 'AUD-TX-003', {
+            claim: 'timed-out-waiter-never-runs',
+            correct: { rejectedWith: 'NONCE_LOCK_WAIT_TIMEOUT', bodyRan: false },
+            actual: { rejectedWith, bodyRan },
+        });
     });
 });
