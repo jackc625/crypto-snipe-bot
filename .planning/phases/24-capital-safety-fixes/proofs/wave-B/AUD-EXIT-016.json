@@ -1,0 +1,127 @@
+{
+  "id": "AUD-EXIT-016",
+  "kind": "finding",
+  "head": "c024483edd56936b9ba74e890e218b4db52d1cc2",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "c024483edd56936b9ba74e890e218b4db52d1cc2"
+  ],
+  "codeCommits": [],
+  "provedAt": "c024483edd56936b9ba74e890e218b4db52d1cc2",
+  "revertedPaths": [
+    "src/config.ts",
+    "src/exitEngine.ts",
+    "src/utils/envNumber.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-016.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-016.test.ts": "7dc1a4e97d8a8dca019b3685935254ad784e8dc5b57f73afba78412c4083c73a"
+  },
+  "tests": [
+    "meaningless-zero-accepted: STOP_LOSS_PCT=0 refuses the load instead of a stop-loss that sells at entry",
+    "trailing-disabled-by-typo: TRAILING_STOP_PCT=abc refuses the load instead of turning the trailing stop off"
+  ],
+  "claims": [
+    "meaningless-zero-accepted",
+    "trailing-disabled-by-typo"
+  ],
+  "assertions": [
+    {
+      "claim": "meaningless-zero-accepted",
+      "file": "test/realpath/triage/AUD-EXIT-016.test.ts",
+      "testTitle": "meaningless-zero-accepted: STOP_LOSS_PCT=0 refuses the load instead of a stop-loss that sells at entry",
+      "correctSha256": "1470ccb76eb8e4f6989f9e9dd5a03bc3b925678411768d56f6f260a12d5e83c5",
+      "actualSha256": "6cb24b1558cc3a22f589c97be6e5d121ab483a56f72735d47df1a18e6b1a259a"
+    },
+    {
+      "claim": "trailing-disabled-by-typo",
+      "file": "test/realpath/triage/AUD-EXIT-016.test.ts",
+      "testTitle": "trailing-disabled-by-typo: TRAILING_STOP_PCT=abc refuses the load instead of turning the trailing stop off",
+      "correctSha256": "1470ccb76eb8e4f6989f9e9dd5a03bc3b925678411768d56f6f260a12d5e83c5",
+      "actualSha256": "6cb24b1558cc3a22f589c97be6e5d121ab483a56f72735d47df1a18e6b1a259a"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T212025-11408-2db2b7"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "trailing-disabled-by-typo",
+        "meaningless-zero-accepted"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T212028-16276-aee9d7"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "trailing-disabled-by-typo",
+        "meaningless-zero-accepted"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T212033-1192-2d6d9a"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T212037-17924-61065b"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T21:20:11.447Z",
+  "finishedAt": "2026-11-16T21:20:39.221Z"
+}
