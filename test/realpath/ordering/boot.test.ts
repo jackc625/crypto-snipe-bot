@@ -525,9 +525,8 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 expect(registered).toBeGreaterThan(verified);
                 expect(registered).toBeLessThan(seqOf(byMsg('API server started'), 'API server started'));
                 // The state when startMultiChainBot returns: the exit timer is armed and the
-                // anti-rug subscription covers the pair. SUSPECT(AUD-ANTIRUG-025): the resume drops
-                // that subscription right after the boot returns, which is why it is read here and
-                // nowhere later (its own detail is asserted only in its own file).
+                // anti-rug subscription covers the pair. (Since plan 24-07 fixed AUD-ANTIRUG-025 the
+                // subscription also survives the boot: pinned after the traffic settles below.)
                 expect(sc.graph.exitManager.hasExitMonitorTimer('eth', token)).toBe(true);
                 expect(subscribedTo(sc, sc.pair)).toBe(true);
                 expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase())).toBe(true);
@@ -539,6 +538,13 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 // races an in-flight eth_subscribe or eth_unsubscribe.
                 await settleSubscriptionTraffic(sc, 'after the boot');
                 expect(sc.node.strays).toEqual([]);
+                // The resume's subscription traffic for the pair (Phase 24 plan 24-07, AUD-ANTIRUG-025):
+                // exactly one eth_subscribe covering it and no eth_unsubscribe, and the node still
+                // holds the subscription once the traffic settled (was: dropped right after the boot).
+                const pairTraffic = sc.node.callLog.slice(run.fromCall).filter((c) => (c.method === 'eth_subscribe' || c.method === 'eth_unsubscribe') && JSON.stringify(c.params).toLowerCase().includes(sc.pair.toLowerCase()));
+                expect(pairTraffic.map((c) => c.method)).toEqual(['eth_subscribe']);
+                expect(sc.node.callLog.slice(run.fromCall).filter((c) => c.method === 'eth_unsubscribe')).toEqual([]);
+                expect(subscribedTo(sc, sc.pair)).toBe(true);
 
                 await pinShutdown(sc, run, token);
             });

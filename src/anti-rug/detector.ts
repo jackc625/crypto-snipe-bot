@@ -606,7 +606,7 @@ export async function startChainAntiRugListener(
     setAntiRugHealthSource(chainName, () => antiRugHealth(ctx));
     if (owner) {
         await ensureAntiRugWsSubscriber(ctx, owner, state);
-        const subscribed = await owner.serialize(() => {
+        const subscribed = await owner.serialize(async () => {
             const provider = owner.current;
             if (owner.reconnecting || !provider) {
                 log.info(
@@ -615,12 +615,12 @@ export async function startChainAntiRugListener(
                 );
                 return false;
             }
-            refreshRugLogSubscription(ctx, provider, state);
+            await refreshRugLogSubscription(ctx, provider, state);
             return true;
         });
         if (!subscribed) return;
     } else {
-        refreshRugLogSubscription(ctx, ctx.wsProvider, state);
+        await refreshRugLogSubscription(ctx, ctx.wsProvider, state);
     }
 
     // Plan 19-04c — populate health bookkeeping on (re-)subscription so the
@@ -742,8 +742,18 @@ function socketHandle(provider: WebSocketProvider): { on?: unknown } | undefined
  * empty address list means different things to different RPC providers); the next
  * registerAntiRugPosition subscribes. A prior dispatcher is dropped before the new one is
  * installed, so the chain holds one subscription (Pitfall #10).
+ *
+ * Phase 24 plan 24-07 (AUD-ANTIRUG-025, D-52, D-38): the refresh runs in the chain WebSocket owner's
+ * queue (startChainAntiRugListener's owner.serialize, or the owner's own re-attach), and
+ *   - a filter that is already live on the same provider (the same addresses and topics, its
+ *     listener still on the provider) is NOT re-armed: the boot resume registers each position
+ *     (step 3) and then arms the chain (step 4) with the same filter;
+ *   - otherwise the previous dispatcher's off() is AWAITED before the new on().
+ * Before, off() and on() of the same filter ran un-awaited: inside ethers, on() found the old
+ * subscriber (same tag) before off() had deleted it, attached to it and sent nothing, then off()
+ * stopped it, so every boot that resumed an open position dropped its rug-log subscription.
  */
-function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketProvider, state: ChainAntiRugState): void {
+async function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketProvider, state: ChainAntiRugState): Promise<void> {
     const chainName = ctx.chain.name;
     const addresses = getRegisteredPositions(chainName).map(
         (p) => p.pairOrPoolAddress,
@@ -773,12 +783,27 @@ function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketProvide
         topics: [topicUnion],
     };
 
+    // The same filter already live on this provider: nothing to change (AUD-ANTIRUG-025).
+    if (state.activeDispatcher && state.activeFilter && state.subscribedOn === provider && sameRugFilter(state.activeFilter, filter) && (await rugListenerLive(provider, state.activeFilter))) {
+        log.info(
+            { chain: chainName, addresses: addresses.length, op: 'antirug.listener.unchanged' },
+            'Anti-rug WS subscription already covers these positions; not re-armed',
+        );
+        return;
+    }
+
     // Drop the prior dispatcher before installing the fresh one. ethers v6
     // does not support filter-replace natively; calling .on(...) twice on
     // the same provider would install BOTH handlers and dispatch each
-    // event twice. Drop+recreate is the explicit pattern.
+    // event twice. Drop+recreate is the explicit pattern. The off() is
+    // awaited before the on() (AUD-ANTIRUG-025).
     if (state.activeDispatcher && state.activeFilter && state.subscribedOn === provider) {
-        provider.off(state.activeFilter, state.activeDispatcher);
+        const previousFilter = state.activeFilter;
+        const previousDispatcher = state.activeDispatcher;
+        state.activeDispatcher = null;
+        state.activeFilter = null;
+        state.subscribedOn = null;
+        await provider.off(previousFilter, previousDispatcher);
     }
 
     const dispatcher = (logEvent: Log): void => {
@@ -789,7 +814,7 @@ function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketProvide
         void dispatchEvent(ctx, logEvent);
     };
 
-    provider.on(filter, dispatcher);
+    await provider.on(filter, dispatcher);
     state.activeDispatcher = dispatcher;
     state.activeFilter = filter;
     state.subscribedOn = provider;
@@ -805,6 +830,19 @@ function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketProvide
     );
 }
 
+/** The same rug-log filter: the same address set and the same topic union. */
+function sameRugFilter(a: { address: string[]; topics: string[][] }, b: { address: string[]; topics: string[][] }): boolean {
+    const norm = (f: { address: string[]; topics: string[][] }): string => JSON.stringify({ address: [...f.address].map((x) => x.toLowerCase()).sort(), topics: f.topics });
+    return norm(a) === norm(b);
+}
+
+/** The filter's listener is still on the provider (a stub provider without listenerCount counts as live). */
+async function rugListenerLive(provider: WebSocketProvider, filter: { address: string[]; topics: string[][] }): Promise<boolean> {
+    const counter = (provider as unknown as { listenerCount?: (event: unknown) => Promise<number> }).listenerCount;
+    if (typeof counter !== 'function') return true;
+    return (await counter.call(provider, filter)) > 0;
+}
+
 /**
  * Register anti-rug with the chain's WebSocket owner once per owner (kind 'antirug'). Its attach
  * on a reconnect subscribes the current positions on the new provider (the previous subscription
@@ -816,12 +854,12 @@ async function ensureAntiRugWsSubscriber(ctx: ChainContext, owner: ChainWsOwner,
     const subscriber: WsSubscriber = {
         name: 'antirug',
         kind: 'antirug',
-        attach: (provider, { reconnect }) => {
+        attach: async (provider, { reconnect }) => {
             if (reconnect) {
                 state.activeDispatcher = null;
                 state.activeFilter = null;
                 state.subscribedOn = null;
-                refreshRugLogSubscription(ctx, provider, state);
+                await refreshRugLogSubscription(ctx, provider, state);
             }
             return () => {
                 if (state.subscribedOn !== provider || !state.activeDispatcher || !state.activeFilter) return;
