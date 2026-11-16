@@ -82,8 +82,9 @@ describe('AC-24 schema version guard', () => {
         expect(r.out).toContain(`OPENED ${p} v${CURRENT_SCHEMA_VERSION}`);
     });
 
-    // Plan 24-09 Task 6 (AUD-DB-003, D-23): CURRENT_SCHEMA_VERSION is 9, so the newer database is v10.
-    it('a v10 database (CURRENT+1) refuses and its bytes are unchanged', { timeout: CHILD_TIMEOUT }, () => {
+    // Plan 24-09 (D-23, D-21): each schema step moves CURRENT_SCHEMA_VERSION, so the newer database is
+    // CURRENT+1 and the refusal names both numbers, derived here rather than written per version.
+    it('a CURRENT+1 database refuses and its bytes are unchanged', { timeout: CHILD_TIMEOUT }, () => {
         const dir = tempDir();
         const p = path.join(dir, 'guard.db');
         buildVersion(p, CURRENT_SCHEMA_VERSION + 1);
@@ -92,7 +93,7 @@ describe('AC-24 schema version guard', () => {
         // Hash first: a refused newer DB must never be written, whatever the child printed.
         expect(sha(p)).toBe(before);
         expect(r.status, r.out).toBe(1);
-        expect(refusedLine(r.out)).toMatch(/^REFUSED DB_REFUSED_NEWER_SCHEMA .*schema version 10.*up to 9/);
+        expect(refusedLine(r.out)).toMatch(new RegExp(`^REFUSED DB_REFUSED_NEWER_SCHEMA .*schema version ${CURRENT_SCHEMA_VERSION + 1}.*up to ${CURRENT_SCHEMA_VERSION}`));
     });
 });
 

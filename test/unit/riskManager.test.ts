@@ -5,24 +5,24 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestDb } from '../helpers/testDb';
 import type Database from 'better-sqlite3';
+import { parseEther } from 'ethers';
 
 // ---- Mock dependencies ----
 
 let testDb: Database.Database;
 
-// Prepared statement mocks that canSnipe calls
+// The db readers canSnipe calls. Plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): exposure and the daily
+// loss are read in wei (BigInt over the rows, src/utils/db.ts), so these mocks answer in wei.
 const mockGetOpenPositionCount = { get: vi.fn() };
-const mockGetTotalExposure = { get: vi.fn() };
-const mockGetDailyRealizedLoss = { get: vi.fn() };
-const mockExposureByChain = { all: vi.fn() };
+const mockTotalExposureWei = vi.fn();
+const mockDailyRealizedLossWei = vi.fn();
+const mockExposureWeiByChain = vi.fn();
 
 vi.mock('../../src/utils/db', () => ({
-    db: {
-        prepare: vi.fn().mockReturnValue(mockExposureByChain),
-    },
     getOpenPositionCount: mockGetOpenPositionCount,
-    getTotalExposure: mockGetTotalExposure,
-    getDailyRealizedLoss: mockGetDailyRealizedLoss,
+    totalExposureWei: mockTotalExposureWei,
+    dailyRealizedLossWei: mockDailyRealizedLossWei,
+    exposureWeiByChain: mockExposureWeiByChain,
 }));
 
 vi.mock('../../src/utils/logger', () => ({
@@ -42,13 +42,15 @@ let recordSnipe: typeof import('../../src/riskManager')['recordSnipe'];
 beforeEach(async () => {
     // Reset mocks
     mockGetOpenPositionCount.get.mockReset();
-    mockGetTotalExposure.get.mockReset();
-    mockGetDailyRealizedLoss.get.mockReset();
+    mockTotalExposureWei.mockReset();
+    mockDailyRealizedLossWei.mockReset();
+    mockExposureWeiByChain.mockReset();
 
     // Default: all checks pass
     mockGetOpenPositionCount.get.mockReturnValue({ count: 0 });
-    mockGetTotalExposure.get.mockReturnValue({ total: 0 });
-    mockGetDailyRealizedLoss.get.mockReturnValue({ total_loss: 0 });
+    mockTotalExposureWei.mockReturnValue(0n);
+    mockDailyRealizedLossWei.mockReturnValue(0n);
+    mockExposureWeiByChain.mockReturnValue({});
 
     // Set env vars for risk config
     process.env.MAX_OPEN_POSITIONS = '5';
@@ -78,7 +80,7 @@ describe('canSnipe risk gate', () => {
     it('returns {allowed:false, reason:"daily_loss_limit"} when daily loss exceeded', () => {
         // maxCapital = 1.0, dailyLossPct = 10%, so threshold = -0.1
         // total_loss of -0.15 exceeds threshold
-        mockGetDailyRealizedLoss.get.mockReturnValue({ total_loss: -0.15 });
+        mockDailyRealizedLossWei.mockReturnValue(-parseEther('0.15'));
         const result = canSnipe('eth', '0.05', '1.0');
         expect(result.allowed).toBe(false);
         expect(result.reason).toBe('daily_loss_limit');
@@ -101,7 +103,7 @@ describe('canSnipe risk gate', () => {
 
     it('returns {allowed:false, reason:"exposure_cap"} when total exposure exceeded', () => {
         // Use a chain not affected by previous cooldown test
-        mockGetTotalExposure.get.mockReturnValue({ total: 9.96 });
+        mockTotalExposureWei.mockReturnValue(parseEther('9.96'));
         const result = canSnipe('bsc', '0.05', '1.0');
         expect(result.allowed).toBe(false);
         expect(result.reason).toBe('exposure_cap');
@@ -110,13 +112,10 @@ describe('canSnipe risk gate', () => {
 
 describe('getPortfolioExposure with partial sells (Phase 10)', () => {
     it('returns exposure reduced by partial sell proceeds', async () => {
-        // Mock exposureByChain to return already-reduced values
-        // (the SQL does the subtraction, mock returns the result)
-        mockExposureByChain.all.mockReturnValue([
-            { chain: 'eth', deployed: 0.07 },
-            { chain: 'bsc', deployed: 0.15 },
-        ]);
-        mockGetTotalExposure.get.mockReturnValue({ total: 0.22 });
+        // Mock the per-chain readers to return already-reduced values in wei
+        // (the db reader does the subtraction, the mock returns the result)
+        mockExposureWeiByChain.mockReturnValue({ eth: parseEther('0.07'), bsc: parseEther('0.15') });
+        mockTotalExposureWei.mockReturnValue(parseEther('0.22'));
 
         const { getPortfolioExposure } = await import('../../src/riskManager');
         const result = getPortfolioExposure();
@@ -159,8 +158,8 @@ describe('Phase 6 harm-prevention: RISK daily-loss gate blocks the snipe with st
 
         // Re-establish DB mock implementations (mockReset: true wipes them between tests).
         mockGetOpenPositionCount.get.mockReturnValue({ count: 0 });
-        mockGetTotalExposure.get.mockReturnValue({ total: 0 });
-        mockGetDailyRealizedLoss.get.mockReturnValue({ total_loss: 0 });
+        mockTotalExposureWei.mockReturnValue(0n);
+        mockDailyRealizedLossWei.mockReturnValue(0n);
 
         // Re-set env vars for risk config (Map of imported module needs fresh canSnipe binding).
         process.env.MAX_OPEN_POSITIONS = '5';
@@ -176,7 +175,7 @@ describe('Phase 6 harm-prevention: RISK daily-loss gate blocks the snipe with st
 
     it('returns {allowed: false, reason: "daily_loss_limit"} AND emits log.warn with structured payload when daily loss exceeded', () => {
         // Setup: daily realized loss exceeds 10% of maxCapital (threshold = -0.1)
-        mockGetDailyRealizedLoss.get.mockReturnValue({ total_loss: -0.15 });
+        mockDailyRealizedLossWei.mockReturnValue(-parseEther('0.15'));
 
         const result = canSnipeLocal('eth', '0.05', '1.0');
 

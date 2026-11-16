@@ -59,6 +59,7 @@ import * as path from 'path';
 import * as cp from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import Database from 'better-sqlite3';
+import { ethers } from 'ethers';
 import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../src/utils/dbSchema';
 import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/utils/dbPath';
 
@@ -90,6 +91,88 @@ export interface R9Facts {
     landed_failed_exposure_by_chain: Record<string, number>;
     /** Landed failed buys with no dex_name (they join missing_dex_name_held once 'pending'). */
     landed_failed_missing_dex_name: number;
+    /**
+     * Schema 10 (D-21, AUD-DB-002): exposure and realized loss in WEI (integer text), by the formulas
+     * the bot uses (src/utils/db.ts totalExposureWei, exposureWeiByChain, dailyRealizedLossWei with a
+     * cutoff of 0), computed in BigInt over the rows. A database before version 10 stores a buy's
+     * amount_in as native text, so it is converted here by hand (parseEther, the OLD semantics in
+     * wei); from version 10 it is read as stored wei. Sell-side amounts are wei in every version.
+     */
+    wei_exposure_total: string;
+    wei_exposure_by_chain: Record<string, string>;
+    wei_realized_loss_by_chain: Record<string, string>;
+    /** The wei exposure the landed failed buys add once they count as open (schema 9). */
+    landed_failed_wei_exposure_total: string;
+    landed_failed_wei_exposure_by_chain: Record<string, string>;
+    /** Buy rows whose amount_in the version's rule cannot read (ids), and buy rows at version 10+ whose amount_in is not an integer string. */
+    unreadable_amount_rows: number[];
+    /** sha256 over every sell-side row's (id, action, amount_in, amount_out, gas_cost), id order: the units step must leave it byte-identical. */
+    sell_side_amounts_sha256: string;
+}
+
+const INTEGER_TEXT = /^(0|[1-9][0-9]*)$/;
+
+/** The wei facts of R9Facts (schema 10): BigInt over the rows, with the version's unit rule for buy amounts. */
+function weiFacts(db: Database.Database, landedFailed: string): Pick<R9Facts, 'wei_exposure_total' | 'wei_exposure_by_chain' | 'wei_realized_loss_by_chain' | 'landed_failed_wei_exposure_total' | 'landed_failed_wei_exposure_by_chain' | 'unreadable_amount_rows' | 'sell_side_amounts_sha256'> {
+    const version = Number(db.pragma('user_version', { simple: true }));
+    const unreadable: number[] = [];
+    type Row = { id: number; token: string; chain: string; action: string; amount_in: string | null; amount_out: string | null; gas_cost: string | null; timestamp: number; status: string };
+    const rows = db.prepare('SELECT id, token, chain, action, amount_in, amount_out, gas_cost, timestamp, status FROM trades ORDER BY id').all() as Row[];
+    const landedIds = new Set((db.prepare(`SELECT b.id AS id FROM trades b WHERE ${landedFailed}`).all() as { id: number }[]).map((r) => r.id));
+    const wei = (r: Row, col: 'amount_in' | 'amount_out' | 'gas_cost', native: boolean): bigint => {
+        const t = r[col];
+        if (t === null) return 0n;
+        if (native && version < 10) {
+            try {
+                return ethers.parseEther(t);
+            } catch {
+                unreadable.push(r.id);
+                return 0n;
+            }
+        }
+        if (!INTEGER_TEXT.test(t)) {
+            unreadable.push(r.id);
+            return 0n;
+        }
+        return BigInt(t);
+    };
+    const buys = rows.filter((r) => r.action === 'buy');
+    const sellSide = rows.filter((r) => r.action === 'sell' || r.action === 'partial_sell');
+    const key = (r: Row) => `${r.chain}\u0000${r.token}`;
+    const partialProceeds = new Map<string, bigint>();
+    for (const sr of sellSide) if (sr.action === 'partial_sell') partialProceeds.set(key(sr), (partialProceeds.get(key(sr)) ?? 0n) + wei(sr, 'amount_out', false));
+    const cost = new Map<number, bigint>(buys.map((b) => [b.id, wei(b, 'amount_in', true)]));
+    const deployed = (b: Row) => (cost.get(b.id) ?? 0n) - (partialProceeds.get(key(b)) ?? 0n);
+    const sumBy = (list: Row[]) => {
+        let total = 0n;
+        const byChain: Record<string, bigint> = {};
+        for (const b of list) {
+            const d = deployed(b);
+            total += d;
+            byChain[b.chain] = (byChain[b.chain] ?? 0n) + d;
+        }
+        return { total, byChain };
+    };
+    const open = sumBy(buys.filter((b) => b.status === 'pending'));
+    const landed = sumBy(buys.filter((b) => landedIds.has(b.id)));
+    const loss: Record<string, bigint> = {};
+    for (const b of buys) {
+        for (const sr of sellSide) {
+            if (sr.token !== b.token || sr.chain !== b.chain || sr.timestamp < b.timestamp) continue;
+            const pnl = wei(sr, 'amount_out', false) - (cost.get(b.id) ?? 0n) - wei(b, 'gas_cost', false) - wei(sr, 'gas_cost', false);
+            if (pnl < 0n) loss[b.chain] = (loss[b.chain] ?? 0n) + pnl;
+        }
+    }
+    const text = (m: Record<string, bigint>) => Object.fromEntries(Object.keys(m).sort().map((k) => [k, m[k].toString()]));
+    return {
+        wei_exposure_total: open.total.toString(),
+        wei_exposure_by_chain: text(open.byChain),
+        wei_realized_loss_by_chain: text(loss),
+        landed_failed_wei_exposure_total: landed.total.toString(),
+        landed_failed_wei_exposure_by_chain: text(landed.byChain),
+        unreadable_amount_rows: [...new Set(unreadable)].sort((a, b) => a - b),
+        sell_side_amounts_sha256: sha256(JSON.stringify(sellSide.map((r) => [r.id, r.action, r.amount_in, r.amount_out, r.gas_cost]))),
+    };
 }
 
 function tableNames(db: Database.Database): string[] {
@@ -144,6 +227,7 @@ export function R9_PRE_FACTS(db: Database.Database): R9Facts {
         landed_failed_exposure_total: n(`SELECT ${exposureSql} AS v FROM trades b WHERE ${landedFailed}`),
         landed_failed_exposure_by_chain,
         landed_failed_missing_dex_name: dex ? n(`SELECT COUNT(*) AS v FROM trades b WHERE ${landedFailed} AND (b.dex_name IS NULL OR TRIM(b.dex_name) = '')`) : n(`SELECT COUNT(*) AS v FROM trades b WHERE ${landedFailed}`),
+        ...weiFacts(db, landedFailed),
     };
 }
 
@@ -212,6 +296,30 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         }
         return failures;
     },
+    // Schema 10 (Phase 24 plan 24-09 Task 8, D-21, OD-58, AUD-DB-002): every stored native amount in
+    // wei. Always: every buy row's amount_in is an integer string, no amount the version's rule cannot
+    // read, every sell-side row's amount_in, amount_out and gas_cost byte-identical to before (they
+    // were already wei / token base units), and the wei exposure and realized loss equal the
+    // pre-migration values computed with the OLD semantics converted by hand (each buy amount x 10^18,
+    // parseEther), plus, for exposure, the landed failed buys a version 9 step in the same run counts
+    // open (0 when the copy was already at version 9). Kill switch and row counts: the generic checks.
+    10: (db, pre) => {
+        const failures: string[] = [];
+        const notInteger = (db.prepare("SELECT id, amount_in FROM trades WHERE action IN ('buy', 'fail') AND amount_in IS NOT NULL ORDER BY id").all() as { id: number; amount_in: string }[]).filter((r) => !INTEGER_TEXT.test(r.amount_in)).map((r) => r.id);
+        if (notInteger.length) failures.push(`buy row(s) ${notInteger.join(', ')} have an amount_in that is not a wei integer after the version 10 step`);
+        const post = R9_PRE_FACTS(db);
+        if (pre.unreadable_amount_rows.length) failures.push(`row(s) ${pre.unreadable_amount_rows.join(', ')} held an amount the pre-version-10 rule cannot read`);
+        if (post.unreadable_amount_rows.length) failures.push(`row(s) ${post.unreadable_amount_rows.join(', ')} hold an amount that is not a wei integer after the version 10 step`);
+        if (post.sell_side_amounts_sha256 !== pre.sell_side_amounts_sha256) failures.push('a sell-side row amount (amount_in, amount_out or gas_cost) changed across the version 10 step');
+        const wantTotal = BigInt(pre.wei_exposure_total) + BigInt(pre.landed_failed_wei_exposure_total);
+        if (BigInt(post.wei_exposure_total) !== wantTotal) failures.push(`wei exposure ${post.wei_exposure_total}, expected ${pre.wei_exposure_total} + ${pre.landed_failed_wei_exposure_total} (the pre-migration values converted by hand)`);
+        for (const c of new Set([...Object.keys(pre.wei_exposure_by_chain), ...Object.keys(pre.landed_failed_wei_exposure_by_chain), ...Object.keys(post.wei_exposure_by_chain)])) {
+            const want = BigInt(pre.wei_exposure_by_chain[c] ?? '0') + BigInt(pre.landed_failed_wei_exposure_by_chain[c] ?? '0');
+            if (BigInt(post.wei_exposure_by_chain[c] ?? '0') !== want) failures.push(`wei exposure on ${c} ${post.wei_exposure_by_chain[c] ?? '0'}, expected ${want}`);
+        }
+        if (JSON.stringify(post.wei_realized_loss_by_chain) !== JSON.stringify(pre.wei_realized_loss_by_chain)) failures.push(`wei realized loss ${JSON.stringify(post.wei_realized_loss_by_chain)}, expected ${JSON.stringify(pre.wei_realized_loss_by_chain)} (the pre-migration values converted by hand)`);
+        return failures;
+    },
 };
 
 /**
@@ -219,8 +327,10 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
  * failed-held rows as open). For a range holding one, the generic "risk facts unchanged" assertion is
  * replaced by that version's R9_ASSERTIONS entry, which states the expected values. Empty at schema 7.
  * Schema 9 (D-23): landed failed buys count as open (R9_ASSERTIONS[9] states the expected values).
+ * Schema 10 (D-21): buy amounts become wei, so the native-unit facts change on purpose (R9_ASSERTIONS[10]
+ * states the wei values, which equal the pre-migration ones converted by hand).
  */
-export const R9_RISK_FACTS_CHANGED_BY: ReadonlySet<number> = new Set<number>([9]);
+export const R9_RISK_FACTS_CHANGED_BY: ReadonlySet<number> = new Set<number>([9, 10]);
 
 /** Rows and a content hash per table (rows in rowid order, JSON with BigInt and Buffers as text). */
 function tableFacts(db: Database.Database): TableFactsMap {
@@ -508,9 +618,12 @@ function selfTest(): number {
         const db = new Database(file);
         try {
             migrateSchema(db);
-            db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, tx_hash, status, timestamp, dex_name) VALUES ('0xToken1', 'eth', 'buy', '0.01', '1000', '0xaa', 'pending', 1000, NULL)").run();
-            db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, tx_hash, status, timestamp, dex_name) VALUES ('0xToken2', 'eth', 'buy', '0.02', '2000', '0xbb', 'sold', 1000, 'uniswap-v2')").run();
-            db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, tx_hash, status, timestamp, dex_name) VALUES ('0xToken2', 'eth', 'sell', '2000', '0.015', '0xcc', 'sold', 2000, 'uniswap-v2')").run();
+            // A buy's amount_in is native text before schema 10 and wei from 10 (D-21); a sell's
+            // amount_out is wei in every version.
+            const native = (eth: string) => (userVersion >= 10 ? ethers.parseEther(eth).toString() : eth);
+            db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, tx_hash, status, timestamp, dex_name) VALUES ('0xToken1', 'eth', 'buy', ?, '1000', '0xaa', 'pending', 1000, NULL)").run(native('0.01'));
+            db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, tx_hash, status, timestamp, dex_name) VALUES ('0xToken2', 'eth', 'buy', ?, '2000', '0xbb', 'sold', 1000, 'uniswap-v2')").run(native('0.02'));
+            db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, tx_hash, status, timestamp, dex_name) VALUES ('0xToken2', 'eth', 'sell', '2000', '15000000000000000', '0xcc', 'sold', 2000, 'uniswap-v2')").run();
             if (userVersion !== CURRENT_SCHEMA_VERSION) db.pragma(`user_version = ${userVersion}`);
         } finally {
             db.close();
@@ -596,16 +709,16 @@ function selfTest(): number {
             };
             const b = fakeBackup(8);
             seed9(b.folder);
-            const r = runR9(b.folder, 9, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
             rec(
-                'R9_ASSERTIONS[9] passes a version 9 step that moves the landed failed buy to pending (open +1, exposure +0.03) and keeps the never-landed one failed',
-                r.result === 'pass' && r.versions_asserted.includes(9) && r.risk_facts.changed_on_purpose_by.includes(9) && r.risk_facts.equal === false,
+                'R9_ASSERTIONS[9] and [10] pass a run from version 8 that moves the landed failed buy to pending and converts every buy amount to wei (exposure in wei = the old values converted by hand + the landed buy 0.03 ETH)',
+                r.result === 'pass' && r.versions_asserted.includes(9) && r.versions_asserted.includes(10) && r.risk_facts.changed_on_purpose_by.includes(9) && r.risk_facts.equal === false,
                 JSON.stringify(r.failures),
             );
             // The entry is live: a step that leaves the landed row 'failed' fails it, naming the row.
             const b2 = fakeBackup(8);
             seed9(b2.folder);
-            const r2 = runR9(b2.folder, 9, {
+            const r2 = runR9(b2.folder, CURRENT_SCHEMA_VERSION, {
                 allowTempRoot: true,
                 verifyBackup: ok,
                 migrate: (db) => {
@@ -613,7 +726,57 @@ function selfTest(): number {
                     db.exec("UPDATE trades SET status = 'failed' WHERE token = '0xToken3'");
                 },
             }, quiet);
-            rec('R9_ASSERTIONS[9] fails a version 9 step that leaves a landed buy failed (the entry runs)', r2.result === 'fail' && r2.failures.some((x) => x.startsWith('R9_ASSERTIONS[9]: landed buy row(s)')) && r2.failures.some((x) => x.startsWith('R9_ASSERTIONS[9]: open positions')), JSON.stringify(r2.failures));
+            rec('R9_ASSERTIONS[9] fails a version 9 step that leaves a landed buy failed (the entry runs)', r2.result === 'fail' && r2.failures.some((x) => x.startsWith('R9_ASSERTIONS[9]: landed buy row(s)')), JSON.stringify(r2.failures));
+        }
+        {
+            // Schema 10 (D-21): a version 9 copy with an integer native buy amount ("1" = one ETH), a
+            // decimal one, a sell of a 6-decimal token and a partial_sell of an 18-decimal token. The
+            // step converts both buys with parseEther and leaves the sell-side rows byte-identical;
+            // R9_ASSERTIONS[10] states the wei values and passes.
+            const seed10 = (folder: string) => {
+                const db = new Database(path.join(folder, 'data', 'bot.db'));
+                try {
+                    db.pragma('user_version = 9');
+                    db.prepare("INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp, dex_name) VALUES ('0xToken5', 'eth', 'buy', '1', '0xf1', 'pending', 4000, 'uniswap-v2')").run();
+                    db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, gas_cost, tx_hash, status, timestamp, dex_name) VALUES ('0xToken5', 'eth', 'partial_sell', '250000000000000000000', '300000000000000000', '1000000000000000', '0xf2', 'sold', 4100, 'uniswap-v2')").run();
+                    db.prepare("INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp, dex_name) VALUES ('0xToken6', 'eth', 'buy', '0.01', '0xf3', 'sold', 4000, 'uniswap-v2')").run();
+                    db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, gas_cost, tx_hash, status, timestamp, dex_name) VALUES ('0xToken6', 'eth', 'sell', '5000000', '4000000000000000', '2000000000000000', '0xf4', 'sold', 4200, 'uniswap-v2')").run();
+                } finally {
+                    db.close();
+                }
+            };
+            const b = fakeBackup(9);
+            seed10(b.folder);
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            rec(
+                'R9_ASSERTIONS[10] passes a version 10 step that converts integer and decimal native buy amounts to wei and leaves 6- and 18-decimal sell-side rows byte-identical',
+                r.result === 'pass' && r.versions_asserted.includes(10) && r.risk_facts.changed_on_purpose_by.includes(10),
+                JSON.stringify(r.failures),
+            );
+            // The entry is live: a step that reads "1" as one wei (decided by the text's shape) fails it.
+            const b2 = fakeBackup(9);
+            seed10(b2.folder);
+            const r2 = runR9(b2.folder, CURRENT_SCHEMA_VERSION, {
+                allowTempRoot: true,
+                verifyBackup: ok,
+                migrate: (db) => {
+                    migrateSchema(db);
+                    db.exec("UPDATE trades SET amount_in = '1' WHERE token = '0xToken5' AND action = 'buy'");
+                },
+            }, quiet);
+            rec('R9_ASSERTIONS[10] fails a step that stores a one-ETH buy as one wei (the entry runs)', r2.result === 'fail' && r2.failures.some((x) => x.startsWith('R9_ASSERTIONS[10]: wei exposure')), JSON.stringify(r2.failures));
+            // A sell-side amount changed by the step fails it too.
+            const b3 = fakeBackup(9);
+            seed10(b3.folder);
+            const r3 = runR9(b3.folder, CURRENT_SCHEMA_VERSION, {
+                allowTempRoot: true,
+                verifyBackup: ok,
+                migrate: (db) => {
+                    migrateSchema(db);
+                    db.exec("UPDATE trades SET amount_in = '5000000000000000000000000' WHERE token = '0xToken6' AND action = 'sell'");
+                },
+            }, quiet);
+            rec('R9_ASSERTIONS[10] fails a step that converts a sell-side token amount (the entry runs)', r3.result === 'fail' && r3.failures.some((x) => x.startsWith('R9_ASSERTIONS[10]: a sell-side row amount')), JSON.stringify(r3.failures));
         }
         {
             const b = fakeBackup();

@@ -2,7 +2,9 @@
 // Standalone risk gate module. All five risk controls checked in canSnipe().
 // DB-backed state for positions/exposure/loss; in-memory Map for cooldowns (ephemeral per D-09).
 
-import { db, getOpenPositionCount, getTotalExposure, getDailyRealizedLoss } from './utils/db';
+import { getOpenPositionCount, totalExposureWei, exposureWeiByChain, dailyRealizedLossWei } from './utils/db';
+import { ethers } from 'ethers';
+import { ethNumberToWei, weiToEth } from './utils/amounts';
 import { logger } from './utils/logger';
 import { readEnvNumber, readOptionalEnvNumber } from './utils/envNumber';
 
@@ -50,24 +52,10 @@ const lastSnipeTime = new Map<string, number>(); // chain name -> Date.now() tim
 
 const log = logger.child({ module: 'riskManager' });
 
-// --- Exposure by Chain (inline prepared statement, consistent with resumeMonitoring pattern from Phase 3) ---
-
-const exposureByChain = db.prepare(`
-    SELECT b.chain,
-           COALESCE(SUM(
-               CAST(b.amount_in AS REAL)
-               - COALESCE((
-                   SELECT SUM(CAST(COALESCE(ps.amount_out, '0') AS REAL))
-                   FROM trades ps
-                   WHERE ps.token = b.token
-                     AND ps.chain = b.chain
-                     AND ps.action = 'partial_sell'
-               ), 0)
-           ), 0) AS deployed
-    FROM trades b
-    WHERE b.status = 'pending' AND b.action = 'buy'
-    GROUP BY b.chain
-`);
+// --- Exposure by Chain ---
+// Phase 24 plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): the per-chain deployed capital is read in wei
+// by src/utils/db.ts exposureWeiByChain (BigInt over the rows, through src/utils/amounts.ts), with
+// today's formula (cost minus the token and chain's partial_sell proceeds).
 
 // --- Public API ---
 
@@ -80,6 +68,20 @@ const exposureByChain = db.prepare(`
  * @param maxCapitalNative - Per-chain max capital from ChainConfig (e.g. '1.0')
  */
 export function canSnipe(chainName: string, amountNative: string, maxCapitalNative: string): RiskCheckResult {
+    // Phase 24 plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): every comparison is wei with wei. A stored
+    // amount that cannot be read (a wrong-unit row) refuses the snipe and logs why: fail closed, never
+    // a limit read as 0 and never a crash of the listener.
+    try {
+        return canSnipeChecked(chainName, amountNative, maxCapitalNative);
+    } catch (err) {
+        const result: RiskCheckResult = { allowed: false, reason: 'risk_data_unreadable', details: `Risk data unreadable: ${err instanceof Error ? err.message : String(err)}` };
+        log.error({ chain: chainName, reason: result.reason, err }, 'Risk check failed');
+        return result;
+    }
+}
+
+function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNative: string): RiskCheckResult {
+    const amountWei = ethers.parseEther(amountNative);
     const amount = parseFloat(amountNative);
 
     // Check 1: Position size (RISK-01, D-01/D-02)
@@ -99,15 +101,16 @@ export function canSnipe(chainName: string, amountNative: string, maxCapitalNati
     // Query realized losses in rolling 24h window for this chain.
     // Only halts new snipes; existing positions keep monitoring (D-07).
     const oneDayAgo = Math.floor(Date.now() / 1000) - 86400;
-    const lossResult = getDailyRealizedLoss.get(chainName, oneDayAgo) as { total_loss: number };
-    const maxCapital = parseFloat(maxCapitalNative);
-    const lossThreshold = -(maxCapital * riskConfig.dailyLossPct / 100);
+    const lossWei = dailyRealizedLossWei(chainName, oneDayAgo);
+    // The threshold in wei: maxCapital x DAILY_LOSS_PCT / 100 (the percentage scaled by 1e6, so a
+    // fractional percentage is kept to six decimals).
+    const lossThresholdWei = -((ethers.parseEther(maxCapitalNative) * BigInt(Math.round(riskConfig.dailyLossPct * 1e6))) / 100_000_000n);
 
-    if (lossResult.total_loss <= lossThreshold) {
+    if (lossWei <= lossThresholdWei) {
         const result: RiskCheckResult = {
             allowed: false,
             reason: 'daily_loss_limit',
-            details: `Daily loss on ${chainName}: ${Math.abs(lossResult.total_loss).toFixed(4)} exceeds ${riskConfig.dailyLossPct}% of ${maxCapitalNative}`,
+            details: `Daily loss on ${chainName}: ${Math.abs(weiToEth(lossWei)).toFixed(4)} exceeds ${riskConfig.dailyLossPct}% of ${maxCapitalNative}`,
         };
         log.warn({ chain: chainName, reason: result.reason, details: result.details }, 'Risk check failed');
         return result;
@@ -143,12 +146,12 @@ export function canSnipe(chainName: string, amountNative: string, maxCapitalNati
 
     // Check 5: Total exposure (RISK-05, D-11/D-12)
     // Portfolio-level safety net above per-chain budgets.
-    const expResult = getTotalExposure.get() as { total: number };
-    if (expResult.total + amount > riskConfig.maxTotalExposure) {
+    const exposureWei = totalExposureWei();
+    if (exposureWei + amountWei > ethNumberToWei(riskConfig.maxTotalExposure)) {
         const result: RiskCheckResult = {
             allowed: false,
             reason: 'exposure_cap',
-            details: `Total exposure (${expResult.total.toFixed(4)} + ${amountNative}) would exceed cap (${riskConfig.maxTotalExposure})`,
+            details: `Total exposure (${weiToEth(exposureWei).toFixed(4)} + ${amountNative}) would exceed cap (${riskConfig.maxTotalExposure})`,
         };
         log.warn({ chain: chainName, reason: result.reason, details: result.details }, 'Risk check failed');
         return result;
@@ -192,16 +195,11 @@ export function recordSnipe(chainName: string): void {
  * Returns total deployed capital and per-chain breakdown from DB.
  */
 export function getPortfolioExposure(): { total: number; byChain: Record<string, number> } {
-    const totalResult = getTotalExposure.get() as { total: number };
-    const chainRows = exposureByChain.all() as Array<{ chain: string; deployed: number }>;
-
+    // ETH/BNB numbers for the API (the deployed capital is read in wei, src/utils/db.ts).
     const byChain: Record<string, number> = {};
-    for (const row of chainRows) {
-        byChain[row.chain] = row.deployed;
-    }
-
+    for (const [chain, wei] of Object.entries(exposureWeiByChain())) byChain[chain] = weiToEth(wei);
     return {
-        total: totalResult.total,
+        total: weiToEth(totalExposureWei()),
         byChain,
     };
 }

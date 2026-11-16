@@ -2,11 +2,11 @@
 // Shared helper to build position data with live on-chain prices via queryPrice().
 // Used by the positions API route and any other consumer needing enriched position data.
 
-import { ethers } from 'ethers';
 import type { ChainContext } from '../../chainRegistry';
 import { getPnL, getExitState, getTradeIdForPendingToken } from '../../utils/db';
 import { queryPrice, exitConfig } from '../../exitEngine';
 import type { ExitStateRow } from '../../exitEngine';
+import { weiToEth } from '../../utils/amounts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -135,9 +135,11 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
                 // Held amount: the exit-state original token amount; fall back to the
                 // (imperfect) buy-cost reference only when no exit_state row exists — rare,
                 // since post-21.3 every landed buy arms an exit monitor.
+                // Plan 24-09 Task 8 (AUD-DB-002): the buy cost is stored in wei (buy_cost_wei), the same
+                // value parseEther(buy_cost) gave before; the fallback itself is plan 24-09 Task 11's.
                 const quoteAmountWei = exitState
                     ? BigInt(exitState.originalTokenAmount)
-                    : (trade.buy_cost ? ethers.parseEther(trade.buy_cost) : null);
+                    : (trade.buy_cost_wei ? BigInt(trade.buy_cost_wei) : null);
                 if (quoteAmountWei !== null && quoteAmountWei > 0n) {
                     currentPrice = await queryPrice(ctx, dex, trade.token, trade.fee_tier, quoteAmountWei);
                 }
@@ -154,9 +156,12 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
 
         // 8. Compute unrealized P&L (D-05)
         // currentPrice from queryPrice is in wei (Number), divide by 1e18 for ETH
-        // Formula: unrealizedPnl = (currentPrice/1e18) + sell_revenue - buy_cost - sell_gas
+        // Formula: unrealizedPnl = (currentPrice/1e18) + sell_revenue - buy_cost - sell_gas, every term
+        // in ETH (plan 24-09 Task 8, AUD-DB-002: getPnL reads the stored wei through
+        // src/utils/amounts.ts; sell_revenue and sell_gas were wei numbers before, beside an ETH cost).
+        const buyCostEth = trade.buy_cost_wei ? weiToEth(BigInt(trade.buy_cost_wei)) : null;
         const unrealizedPnl = currentPrice !== null
-            ? (currentPrice / 1e18) + trade.sell_revenue - parseFloat(trade.buy_cost || '0') - trade.sell_gas
+            ? (currentPrice / 1e18) + trade.sell_revenue - (buyCostEth ?? 0) - trade.sell_gas
             : null;
 
         // 9. Return enriched position
@@ -167,7 +172,7 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
             // Phase 21.4: "Entry" is the ETH cost basis — a consistent ETH unit with the
             // liquidation-value currentPrice below. (Previously the engine's internal price
             // reference, which the dashboard mis-rendered as e.g. "4053 ETH" via formatEth.)
-            entryPrice: trade.buy_cost ? parseFloat(trade.buy_cost) : null,
+            entryPrice: buyCostEth,
             currentPrice: currentPrice !== null ? currentPrice / 1e18 : null,
             priceStale,
             unrealizedPnl,

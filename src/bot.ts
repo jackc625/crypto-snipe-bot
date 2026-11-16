@@ -978,7 +978,7 @@ function recordDeliberateBuy(
         txHash: txHash ?? 'mev_bundle',
         block: null,
         timestamp: Math.floor(Date.now() / 1000),
-        amountIn: ethers.formatEther(amountInWei),
+        amountIn: amountInWei.toString(), // Plan 24-09 Task 8 (AUD-DB-002, D-21): native cost in wei
         amountOut: null,
         gasCost: null,
         priceAtAction: null,
@@ -1340,7 +1340,8 @@ export async function handleNewPairForChain(
             txHash: realHash ?? 'mev_bundle',
             block: null,
             timestamp: Math.floor(Date.now() / 1000),
-            amountIn: ctx.chain.snipeAmount,
+            // Plan 24-09 Task 8 (AUD-DB-002, D-21): a buy row stores its native cost in wei.
+            amountIn: ethers.parseEther(ctx.chain.snipeAmount).toString(),
             amountOut: null,
             gasCost: null,
             priceAtAction: null,
@@ -1678,7 +1679,8 @@ export async function handleNewV3PoolForChain(
             txHash: realHash ?? 'mev_bundle',
             block: null,
             timestamp: Math.floor(Date.now() / 1000),
-            amountIn: ctx.chain.snipeAmount,
+            // Plan 24-09 Task 8 (AUD-DB-002, D-21): a buy row stores its native cost in wei.
+            amountIn: ethers.parseEther(ctx.chain.snipeAmount).toString(),
             amountOut: null,
             gasCost: null,
             priceAtAction: null,

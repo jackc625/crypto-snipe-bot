@@ -40,13 +40,18 @@
 // rows are asserted as details: the decimal buy amount and the wei sell amounts, and the exact
 // statement results.
 //
-// Sub-claim 4 (dashboard P&L shows mixed-unit numbers) is the API slice's display and stays
-// code-read here. Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
+// Phase 24 plan 24-09 Task 8 (OD-58, D-21): every stored native amount is wei (buy rows store
+// parseEther of the snipe amount; schema version 10 converts existing rows) and every reader reads it
+// through src/utils/amounts.ts in BigInt. Both claims are fixedBug calls with their knownBug `correct`
+// byte for byte; each later pin of the mixed-unit rows has its counterpart (the buy row in wei, the
+// exact wei loss and exposure, the gate refusing). The readers come from fixtures/AUD-DB-002-risk.ts,
+// which reads the wei functions on the fixed tree and the old statements on the tree before it.
+// Sub-claim 4 (dashboard P&L shows mixed-unit numbers) is covered by test/realpath/amountReaders.test.ts. Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { formatEther, parseEther } from 'ethers';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, v2AmountOut } from '../harness/world';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { canSnipeNow, realizedLoss24h, totalExposure, tradeRows } from './fixtures/AUD-DB-002-risk';
@@ -84,27 +89,26 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         const result = await canSnipeNow(sc);
         const loss = realizedLoss24h(sc);
 
-        knownBug(ctx, 'AUD-DB-002', {
+        // closes-finding: AUD-DB-002
+        fixedBug(ctx, 'AUD-DB-002', {
             claim: 'ordinary-loss-not-counted',
             correct: { lossCounted: true, breakerTrips: true },
-            observed: { lossCounted: false, breakerTrips: false },
             actual: { lossCounted: loss < 0, breakerTrips: result.reason === 'daily_loss_limit' },
-            expectedPlain: 'A sold position that lost more than the daily limit (here 0.02 ETH, 2 percent of 1 ETH) is counted as a realized loss, and the risk gate refuses the next snipe on that chain.',
-            actualPlain: 'A 0.05 ETH buy sold by the stop-loss for about 0.022 ETH was not counted at all: the daily realized loss stayed 0 and the risk gate allowed the next snipe, because the sell proceeds are stored in wei and the buy cost in decimal ETH.',
         });
 
-        // Details: the rows as the real insert sites wrote them, in two units.
+        // Counterparts of the old pins (decimal buy amount, a loss of exactly 0, the gate allowing):
+        // the buy row stores its cost in wei, the daily loss is exactly proceeds - cost - sell gas in
+        // wei, and the gate refuses with daily_loss_limit.
         const buy = tradeRows(sc).find((r) => r.action === 'buy')!;
-        expect(buy).toMatchObject({ id: pos.tradeId, amount_in: '0.05', amount_out: null, gas_cost: null, status: 'sold' });
+        expect(buy).toMatchObject({ id: pos.tradeId, amount_in: cost.toString(), amount_out: null, gas_cost: null, status: 'sold' });
+        expect(buy.amount_in).toBe('50000000000000000');
         expect(sellRow).toMatchObject({ action: 'sell', tx_hash: sell.hash, amount_in: pos.bought.toString(), amount_out: proceeds.toString(), status: 'sold' });
         expect(sellGas).toBeGreaterThan(0n);
-        // getDailyRealizedLoss computes wei proceeds minus decimal cost minus wei gas: positive, so the
-        // row is skipped by its "< 0" filter and the sum is exactly 0.
-        expect(Number(proceeds) - 0.05 - Number(sellGas)).toBeGreaterThan(0);
-        expect(loss).toBe(0);
-        expect(result).toEqual({ allowed: true });
+        const oneDayAgo = Math.floor(Date.now() / 1000) - 86400;
+        expect(sc.graph.dbModule.dailyRealizedLossWei(sc.ctx.chain.name, oneDayAgo)).toBe(proceeds - cost - sellGas);
+        expect(result).toEqual(expect.objectContaining({ allowed: false, reason: 'daily_loss_limit' }));
         expect(Number(formatEther(cost - proceeds))).toBeGreaterThan(0.02);
-        expect(recordedLogs().some((l) => l.msg === 'Risk check failed')).toBe(false);
+        expect(recordedLogs().some((l) => l.msg === 'Risk check failed')).toBe(true);
     });
 
     it('partial-sell-makes-exposure-negative: after a real buy and a real 2x partial sell of a quarter, total exposure is hugely negative and canSnipe allows a snipe the exposure cap should refuse', async (ctx) => {
@@ -138,21 +142,22 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         const exposure = totalExposure(sc);
         const result = await canSnipeNow(sc);
 
-        knownBug(ctx, 'AUD-DB-002', {
+        // closes-finding: AUD-DB-002
+        fixedBug(ctx, 'AUD-DB-002', {
             claim: 'partial-sell-makes-exposure-negative',
             correct: { exposurePositive: true, exposureCapRefuses: true },
-            observed: { exposurePositive: false, exposureCapRefuses: false },
             actual: { exposurePositive: exposure > 0, exposureCapRefuses: result.reason === 'exposure_cap' },
-            expectedPlain: 'After a take-profit partial sell the position is still open, so its remaining exposure stays positive and the exposure cap (here 0.012 ETH) refuses a snipe that would go over it.',
-            actualPlain: 'One partial sell of a quarter made total exposure about minus 5.6 quadrillion (wei proceeds subtracted from a 0.01 ETH cost), so the exposure cap can never refuse while that position is open, and the next snipe was allowed.',
         });
 
-        // Details: the decimal buy cost minus the wei partial proceeds.
+        // Counterparts of the old pins (decimal cost minus wei proceeds, hugely negative, the gate
+        // allowing): the buy row stores its cost in wei, the exposure is exactly cost - the partial's
+        // proceeds in wei (today's formula, plan 24-09 Task 9 makes it the unsold cost share), positive,
+        // and the gate refuses with exposure_cap.
         const partial = tradeRows(sc).find((r) => r.action === 'partial_sell')!;
         expect(partial).toMatchObject({ tx_hash: sell.hash, amount_in: quarter.toString(), amount_out: proceeds.toString(), status: 'sold' });
-        expect(tradeRows(sc).find((r) => r.action === 'buy')).toMatchObject({ id: pos.tradeId, amount_in: '0.01', status: 'pending' });
-        expect(exposure).toBe(0.01 - Number(proceeds));
-        expect(exposure).toBeLessThan(-1e15);
-        expect(result).toEqual({ allowed: true });
+        expect(tradeRows(sc).find((r) => r.action === 'buy')).toMatchObject({ id: pos.tradeId, amount_in: cost.toString(), status: 'pending' });
+        expect(sc.graph.dbModule.totalExposureWei()).toBe(cost - proceeds);
+        expect(exposure).toBeGreaterThan(0);
+        expect(result).toEqual(expect.objectContaining({ allowed: false, reason: 'exposure_cap' }));
     });
 });

@@ -13,17 +13,19 @@ vi.mock('../../../src/riskManager', () => ({
     getRiskLimits: vi.fn(() => ({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null })),
 }));
 
-// Mock db module
+// Mock db module. Plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): the readers answer in wei (BigInt over
+// the rows in src/utils/db.ts), and the route reports ETH numbers.
 vi.mock('../../../src/utils/db', () => ({
     getPnL: vi.fn(),
     getPnLChartData: vi.fn(),
     getOpenPositionCount: { get: vi.fn() },
-    getTotalExposure: { get: vi.fn() },
-    getDailyRealizedLoss: { get: vi.fn() },
+    totalExposureWei: vi.fn(),
+    dailyRealizedLossWei: vi.fn(),
 }));
 
 import { getPortfolioExposure, getRiskLimits } from '../../../src/riskManager';
-import { getPnL, getPnLChartData, getOpenPositionCount, getTotalExposure, getDailyRealizedLoss } from '../../../src/utils/db';
+import { parseEther } from 'ethers';
+import { getPnL, getPnLChartData, getOpenPositionCount, totalExposureWei, dailyRealizedLossWei } from '../../../src/utils/db';
 
 // Helper to create test app with risk routes
 function createTestApp() {
@@ -111,9 +113,9 @@ describe('GET /api/risk/pnl', () => {
 
     it('returns cumulative data points from per-event sell data (D-07)', async () => {
         (getPnLChartData as ReturnType<typeof vi.fn>).mockReturnValue([
-            { sell_time: 1700002000, token: '0xa', chain: 'eth', sell_action: 'partial_sell', sell_revenue: 0.03, sell_gas: 0.001, buy_cost: 0.05, buy_gas: 0.001, total_sells: 2 },
-            { sell_time: 1700003000, token: '0xa', chain: 'eth', sell_action: 'sell', sell_revenue: 0.04, sell_gas: 0.001, buy_cost: 0.05, buy_gas: 0.001, total_sells: 2 },
-            { sell_time: 1700005000, token: '0xb', chain: 'bsc', sell_action: 'sell', sell_revenue: 0.15, sell_gas: 0.001, buy_cost: 0.05, buy_gas: 0.001, total_sells: 1 },
+            { sell_time: 1700002000, token: '0xa', chain: 'eth', sell_action: 'partial_sell', sell_revenue_wei: parseEther('0.03'), sell_gas_wei: parseEther('0.001'), buy_cost_wei: parseEther('0.05'), buy_gas_wei: parseEther('0.001'), total_sells: 2 },
+            { sell_time: 1700003000, token: '0xa', chain: 'eth', sell_action: 'sell', sell_revenue_wei: parseEther('0.04'), sell_gas_wei: parseEther('0.001'), buy_cost_wei: parseEther('0.05'), buy_gas_wei: parseEther('0.001'), total_sells: 2 },
+            { sell_time: 1700005000, token: '0xb', chain: 'bsc', sell_action: 'sell', sell_revenue_wei: parseEther('0.15'), sell_gas_wei: parseEther('0.001'), buy_cost_wei: parseEther('0.05'), buy_gas_wei: parseEther('0.001'), total_sells: 1 },
         ]);
 
         const app = createTestApp();
@@ -130,7 +132,8 @@ describe('GET /api/risk/pnl', () => {
         // Third event: sell of 0xb (single sell, no proration)
         // P&L = 0.15 - 0.05 - 0.001 - 0.001 = 0.098
         expect(res.body.dataPoints[2].time).toBe(1700005000);
-        // Verify cumulative sum is calculated
+        // Verify cumulative sum is calculated: 0.0035, then + 0.0135, then + 0.098 (exact in wei)
+        expect(res.body.dataPoints.map((d: { value: number }) => d.value)).toEqual([0.0035, 0.017, 0.115]);
         expect(res.body.dataPoints[2].value).toBeGreaterThan(res.body.dataPoints[1].value);
     });
 
@@ -194,8 +197,8 @@ describe('GET /api/risk/limits', () => {
 
     it('returns position limit, exposure limit, and daily loss utilization', async () => {
         (getOpenPositionCount.get as ReturnType<typeof vi.fn>).mockReturnValue({ count: 3 });
-        (getTotalExposure.get as ReturnType<typeof vi.fn>).mockReturnValue({ total: 1.5 });
-        (getDailyRealizedLoss.get as ReturnType<typeof vi.fn>).mockReturnValue({ total_loss: -0.25 });
+        (totalExposureWei as ReturnType<typeof vi.fn>).mockReturnValue(parseEther('1.5'));
+        (dailyRealizedLossWei as ReturnType<typeof vi.fn>).mockReturnValue(-parseEther('0.25'));
 
         const app = createTestApp();
         const res = await request(app, '/limits');
@@ -219,8 +222,8 @@ describe('GET /api/risk/limits', () => {
         (getRiskLimits as ReturnType<typeof vi.fn>).mockReturnValueOnce({ maxOpenPositions: 3, maxTotalExposure: 7.5, dailyLossPct: 2, snipeCooldownMs: 30000, maxPositionSize: null });
 
         (getOpenPositionCount.get as ReturnType<typeof vi.fn>).mockReturnValue({ count: 0 });
-        (getTotalExposure.get as ReturnType<typeof vi.fn>).mockReturnValue({ total: 0 });
-        (getDailyRealizedLoss.get as ReturnType<typeof vi.fn>).mockReturnValue({ total_loss: 0 });
+        (totalExposureWei as ReturnType<typeof vi.fn>).mockReturnValue(0n);
+        (dailyRealizedLossWei as ReturnType<typeof vi.fn>).mockReturnValue(0n);
 
         const app = createTestApp();
         const res = await request(app, '/limits');

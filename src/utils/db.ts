@@ -8,6 +8,7 @@ import { logger } from './logger';
 import { findRepoRoot } from './repoRoot';
 import { assertNotProdDbUnderVitest, openGuardedDb, resolveDbPath } from './dbPath';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from './dbSchema';
+import { buyCostWei, buyRowGasWei, gasWei, sellProceedsWei, weiToEth, weiToEthText } from './amounts';
 
 // Anchored to the repository root, never the directory the process started in (SAFE-05).
 const vitest = !!process.env.VITEST;
@@ -175,52 +176,96 @@ export function makeIsTokenSnipedStmt(database: Database.Database): Database.Sta
 
 const isTokenSniped = makeIsTokenSnipedStmt(db);
 
-// --- P&L Query (DB-04: computed on query, not stored) ---
+// --- P&L and risk readers (DB-04: computed on query, not stored) ---
+//
+// Phase 24 plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): every stored native amount is a wei integer
+// string (schema version 10) and every reader reads it through src/utils/amounts.ts. These readers
+// load the rows and compute in BigInt (no SQL arithmetic over amount text, no SQLite SUM over wei),
+// keeping the formulas they had before (plan 24-09 Task 9 changes the formulas): a buy's sell-side
+// rows are the token and chain's sell and partial_sell rows at or after the buy's timestamp; the
+// exposure subtracts the token and chain's partial_sell proceeds; the daily loss sums each losing
+// (buy, sell-side row) pair. The API JSON keeps its ETH-number contract through weiToEth.
 
-const getPnLQuery = db.prepare(`
-    SELECT
-        b.id          AS buy_id,
-        b.token,
-        b.chain,
-        b.amount_in   AS buy_cost,
-        b.gas_cost    AS buy_gas,
-        COALESCE(SUM(CAST(COALESCE(s.amount_out, '0') AS REAL)), 0) AS sell_revenue,
-        COALESCE(SUM(CAST(COALESCE(s.gas_cost, '0') AS REAL)), 0)   AS sell_gas,
-        COALESCE(SUM(CAST(COALESCE(s.amount_out, '0') AS REAL)), 0)
-            - CAST(b.amount_in AS REAL)
-            - CAST(COALESCE(b.gas_cost, '0') AS REAL)
-            - COALESCE(SUM(CAST(COALESCE(s.gas_cost, '0') AS REAL)), 0)
-            AS realized_pnl,
-        b.timestamp   AS buy_time,
-        MAX(s.timestamp) AS sell_time,
-        COUNT(s.id)   AS sell_count,
-        b.pool_type,
-        b.fee_tier,
-        b.dex_name,
-        b.status      AS buy_status
-    FROM trades b
-    LEFT JOIN trades s ON b.token = s.token
-                       AND b.chain = s.chain
-                       AND s.action IN ('sell', 'partial_sell')
-                       AND s.timestamp >= b.timestamp
+interface BuyAmountRow {
+    id: number;
+    token: string;
+    chain: string;
+    action: string;
+    amount_in: string | null;
+    amount_out: string | null;
+    gas_cost: string | null;
+    timestamp: number;
+    pool_type: string;
+    fee_tier: number | null;
+    dex_name: string | null;
+    status: string;
+}
+
+interface SellAmountRow {
+    id: number;
+    token: string;
+    chain: string;
+    action: string;
+    amount_in: string | null;
+    amount_out: string | null;
+    gas_cost: string | null;
+    timestamp: number;
+    close_kind: string | null;
+}
+
+const BUY_COLUMNS = 'id, token, chain, action, amount_in, amount_out, gas_cost, timestamp, pool_type, fee_tier, dex_name, status';
+
+const pnlBuyRows = db.prepare(`
+    SELECT ${BUY_COLUMNS} FROM trades b
     WHERE b.action = 'buy'
       AND (? IS NULL OR b.token = ?)
       AND (? IS NULL OR b.chain = ?)
       AND (? IS NULL OR b.timestamp >= ?)
       AND (? IS NULL OR b.timestamp <= ?)
-    GROUP BY b.id
-    ORDER BY b.timestamp DESC
+    ORDER BY b.timestamp DESC, b.id ASC
 `);
+const allBuyRows = db.prepare(`SELECT ${BUY_COLUMNS} FROM trades WHERE action = 'buy' ORDER BY id`);
+const pendingBuyRows = db.prepare(`SELECT ${BUY_COLUMNS} FROM trades WHERE action = 'buy' AND status = 'pending' ORDER BY id`);
+const allSellSideRows = db.prepare(`
+    SELECT id, token, chain, action, amount_in, amount_out, gas_cost, timestamp, close_kind
+    FROM trades WHERE action IN ('sell', 'partial_sell') ORDER BY timestamp, id
+`);
+
+const posKey = (token: string, chain: string): string => `${chain}\u0000${token}`;
+
+/** Every sell-side row, grouped by token and chain, in timestamp then id order. */
+function sellSideByPosition(): Map<string, SellAmountRow[]> {
+    const out = new Map<string, SellAmountRow[]>();
+    for (const r of allSellSideRows.all() as SellAmountRow[]) {
+        const k = posKey(r.token, r.chain);
+        const list = out.get(k);
+        if (list) list.push(r);
+        else out.set(k, [r]);
+    }
+    return out;
+}
+
+/** The sell-side rows today's formulas attach to a buy: same token and chain, at or after the buy. */
+function sellsOfBuy(buy: BuyAmountRow, sells: Map<string, SellAmountRow[]>): SellAmountRow[] {
+    return (sells.get(posKey(buy.token, buy.chain)) ?? []).filter((s) => s.timestamp >= buy.timestamp);
+}
 
 export interface PnLResult {
     buy_id: number;
     token: string;
     chain: string;
+    /** The buy's cost as decimal ETH/BNB text (formatted from its stored wei), or null. */
     buy_cost: string | null;
+    /** The buy's cost in wei (integer text), or null. */
+    buy_cost_wei: string | null;
+    /** The buy row's own gas as decimal ETH/BNB text, or null when not recorded. */
     buy_gas: string | null;
-    sell_revenue: number;       // Aggregated SUM, always a number (0 when no sells)
-    sell_gas: number;           // Aggregated SUM, always a number
-    realized_pnl: number;      // Always a number (negative when no sells = -(buy_cost + buy_gas))
+    sell_revenue: number;       // ETH/BNB, the sum of its sell-side rows' proceeds (0 when none)
+    sell_revenue_wei: string;
+    sell_gas: number;           // ETH/BNB
+    sell_gas_wei: string;
+    realized_pnl: number;       // ETH/BNB: proceeds - cost - buy gas - sell gas (negative when no sells)
+    realized_pnl_wei: string;
     buy_time: number;
     sell_time: number | null;
     sell_count: number;         // D-02: count of sell + partial_sell events
@@ -240,94 +285,137 @@ export function getPnL(filters?: {
     const chain = filters?.chain ?? null;
     const from = filters?.fromTimestamp ?? null;
     const to = filters?.toTimestamp ?? null;
-    return getPnLQuery.all(token, token, chain, chain, from, from, to, to) as PnLResult[];
+    const buys = pnlBuyRows.all(token, token, chain, chain, from, from, to, to) as BuyAmountRow[];
+    const sells = sellSideByPosition();
+    return buys.map((b): PnLResult => {
+        const own = sellsOfBuy(b, sells);
+        const cost = b.amount_in === null ? null : buyCostWei(b);
+        const buyGas = buyRowGasWei(b);
+        let revenue = 0n;
+        let sellGas = 0n;
+        let sellTime: number | null = null;
+        for (const s of own) {
+            revenue += sellProceedsWei(s) ?? 0n;
+            sellGas += gasWei(s);
+            sellTime = sellTime === null || s.timestamp > sellTime ? s.timestamp : sellTime;
+        }
+        const pnl = revenue - (cost ?? 0n) - buyGas - sellGas;
+        return {
+            buy_id: b.id,
+            token: b.token,
+            chain: b.chain,
+            buy_cost: cost === null ? null : weiToEthText(cost),
+            buy_cost_wei: cost === null ? null : cost.toString(),
+            buy_gas: b.gas_cost === null ? null : weiToEthText(buyGas),
+            sell_revenue: weiToEth(revenue),
+            sell_revenue_wei: revenue.toString(),
+            sell_gas: weiToEth(sellGas),
+            sell_gas_wei: sellGas.toString(),
+            realized_pnl: weiToEth(pnl),
+            realized_pnl_wei: pnl.toString(),
+            buy_time: b.timestamp,
+            sell_time: sellTime,
+            sell_count: own.length,
+            pool_type: b.pool_type,
+            fee_tier: b.fee_tier,
+            dex_name: b.dex_name,
+            buy_status: b.status,
+        };
+    });
 }
 
-// --- Risk Management Prepared Statements ---
+// --- Risk Management readers ---
 
 // RISK-03: Count open positions across all chains (D-10)
 const getOpenPositionCount = db.prepare(
     `SELECT COUNT(*) AS count FROM trades WHERE status = 'pending' AND action = 'buy'`
 );
 
-// RISK-05: Total deployed capital across all chains (D-11) -- subtracts partial sell proceeds (Phase 10 D-04)
-const getTotalExposure = db.prepare(`
-    SELECT COALESCE(SUM(
-        CAST(b.amount_in AS REAL)
-        - COALESCE((
-            SELECT SUM(CAST(COALESCE(ps.amount_out, '0') AS REAL))
-            FROM trades ps
-            WHERE ps.token = b.token
-              AND ps.chain = b.chain
-              AND ps.action = 'partial_sell'
-        ), 0)
-    ), 0) AS total
-    FROM trades b
-    WHERE b.status = 'pending' AND b.action = 'buy'
-`);
+/** A pending buy's deployed capital in wei: its cost minus its token and chain's partial_sell proceeds (Phase 10 D-04). */
+function deployedWei(b: BuyAmountRow, sells: Map<string, SellAmountRow[]>): bigint {
+    let partialProceeds = 0n;
+    for (const s of sells.get(posKey(b.token, b.chain)) ?? []) {
+        if (s.action === 'partial_sell') partialProceeds += sellProceedsWei(s) ?? 0n;
+    }
+    return buyCostWei(b) - partialProceeds;
+}
 
-// RISK-02: Realized losses in rolling 24h window for a chain -- includes partial_sell events (Phase 10 D-05)
-const getDailyRealizedLoss = db.prepare(`
-    SELECT COALESCE(SUM(
-        CAST(COALESCE(s.amount_out, '0') AS REAL)
-        - CAST(b.amount_in AS REAL)
-        - CAST(COALESCE(b.gas_cost, '0') AS REAL)
-        - CAST(COALESCE(s.gas_cost, '0') AS REAL)
-    ), 0) AS total_loss
-    FROM trades b
-    INNER JOIN trades s ON b.token = s.token AND b.chain = s.chain AND s.action IN ('sell', 'partial_sell') AND s.timestamp >= b.timestamp
-    WHERE b.action = 'buy'
-      AND b.chain = ?
-      AND s.timestamp >= ?
-      AND (
-          CAST(COALESCE(s.amount_out, '0') AS REAL)
-          - CAST(b.amount_in AS REAL)
-          - CAST(COALESCE(b.gas_cost, '0') AS REAL)
-          - CAST(COALESCE(s.gas_cost, '0') AS REAL)
-      ) < 0
-`);
+/** RISK-05: total deployed capital across all chains (D-11), in wei. */
+export function totalExposureWei(): bigint {
+    const sells = sellSideByPosition();
+    let total = 0n;
+    for (const b of pendingBuyRows.all() as BuyAmountRow[]) total += deployedWei(b, sells);
+    return total;
+}
+
+/** Deployed capital per chain, in wei (chains with no pending buy are absent). */
+export function exposureWeiByChain(): Record<string, bigint> {
+    const sells = sellSideByPosition();
+    const out: Record<string, bigint> = {};
+    for (const b of pendingBuyRows.all() as BuyAmountRow[]) out[b.chain] = (out[b.chain] ?? 0n) + deployedWei(b, sells);
+    return out;
+}
+
+/**
+ * RISK-02: realized losses on a chain over sell-side rows at or after `sinceSec`, in wei (zero or
+ * negative): the sum over each (buy, sell-side row) pair of proceeds - cost - buy gas - sell gas
+ * where that is below zero (includes partial_sell events, Phase 10 D-05).
+ */
+export function dailyRealizedLossWei(chainName: string, sinceSec: number): bigint {
+    const sells = sellSideByPosition();
+    let total = 0n;
+    for (const b of allBuyRows.all() as BuyAmountRow[]) {
+        if (b.chain !== chainName) continue;
+        for (const s of sellsOfBuy(b, sells)) {
+            if (s.timestamp < sinceSec) continue;
+            const pnl = (sellProceedsWei(s) ?? 0n) - buyCostWei(b) - buyRowGasWei(b) - gasWei(s);
+            if (pnl < 0n) total += pnl;
+        }
+    }
+    return total;
+}
 
 // --- Per-Event P&L Chart Data (Phase 10 D-07) ---
-
-const getPnLChartDataQuery = db.prepare(`
-    SELECT
-        s.timestamp   AS sell_time,
-        s.token,
-        s.chain,
-        s.action      AS sell_action,
-        CAST(COALESCE(s.amount_out, '0') AS REAL) AS sell_revenue,
-        CAST(COALESCE(s.gas_cost, '0') AS REAL)   AS sell_gas,
-        CAST(b.amount_in AS REAL)                  AS buy_cost,
-        CAST(COALESCE(b.gas_cost, '0') AS REAL)   AS buy_gas,
-        (SELECT COUNT(*) FROM trades t
-         WHERE t.token = b.token AND t.chain = b.chain
-           AND t.action IN ('sell', 'partial_sell')
-           AND t.timestamp >= b.timestamp) AS total_sells
-    FROM trades s
-    INNER JOIN trades b ON s.token = b.token
-                        AND s.chain = b.chain
-                        AND b.action = 'buy'
-                        AND s.timestamp >= b.timestamp
-    WHERE s.action IN ('sell', 'partial_sell')
-      AND (? IS NULL OR s.timestamp >= ?)
-    ORDER BY s.timestamp ASC
-`);
 
 export interface PnLChartDataRow {
     sell_time: number;
     token: string;
     chain: string;
     sell_action: string;
-    sell_revenue: number;
-    sell_gas: number;
-    buy_cost: number;
-    buy_gas: number;
+    /** Wei amounts, read through src/utils/amounts.ts. */
+    sell_revenue_wei: bigint;
+    sell_gas_wei: bigint;
+    buy_cost_wei: bigint;
+    buy_gas_wei: bigint;
     total_sells: number;
 }
 
+/** One row per (sell-side row, buy) pair of the same token and chain with the sell at or after the buy, sells at or after `fromTimestamp`, in sell time order. */
 export function getPnLChartData(fromTimestamp?: number): PnLChartDataRow[] {
     const from = fromTimestamp ?? null;
-    return getPnLChartDataQuery.all(from, from) as PnLChartDataRow[];
+    const sells = sellSideByPosition();
+    const out: Array<PnLChartDataRow & { sellId: number; buyId: number }> = [];
+    for (const b of allBuyRows.all() as BuyAmountRow[]) {
+        const own = sellsOfBuy(b, sells);
+        for (const s of own) {
+            if (from !== null && s.timestamp < from) continue;
+            out.push({
+                sell_time: s.timestamp,
+                token: s.token,
+                chain: s.chain,
+                sell_action: s.action,
+                sell_revenue_wei: sellProceedsWei(s) ?? 0n,
+                sell_gas_wei: gasWei(s),
+                buy_cost_wei: buyCostWei(b),
+                buy_gas_wei: buyRowGasWei(b),
+                total_sells: own.length,
+                sellId: s.id,
+                buyId: b.id,
+            });
+        }
+    }
+    out.sort((x, y) => x.sell_time - y.sell_time || x.sellId - y.sellId || x.buyId - y.buyId);
+    return out.map(({ sellId: _s, buyId: _b, ...row }) => row);
 }
 
 // --- Exit State Prepared Statements (Phase 7) ---
@@ -721,8 +809,6 @@ export {
     deleteTradeById,
     isTokenSniped,
     getOpenPositionCount,
-    getTotalExposure,
-    getDailyRealizedLoss,
     upsertExitState,
     getExitState,
     // Phase 21.2 / Plan 21.2-03 / D-PERSIST-FAILED-HELD

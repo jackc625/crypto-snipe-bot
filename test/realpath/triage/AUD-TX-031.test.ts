@@ -119,10 +119,11 @@ async function moneyReaders(sc: Scenario): Promise<Record<string, unknown>> {
     const risk = await import('../../../src/riskManager');
     const exposure = risk.getPortfolioExposure();
     return {
-        totalExposure: (db.getTotalExposure.get() as { total: number }).total,
+        // Plan 24-09 Task 8 (AUD-DB-002, D-21): the risk readers read the stored wei (BigInt, as text here).
+        totalExposure: db.totalExposureWei().toString(),
         chainExposure: exposure.byChain[sc.chain] ?? 0,
         openPositions: (db.getOpenPositionCount.get() as { count: number }).count,
-        dailyLoss: (db.getDailyRealizedLoss.get(sc.chain, 0) as { total_loss: number }).total_loss,
+        dailyLoss: db.dailyRealizedLossWei(sc.chain, 0).toString(),
         pnl: db.getPnL({ chain: sc.chain }),
         pnlChartPoints: db.getPnLChartData(0).length,
     };

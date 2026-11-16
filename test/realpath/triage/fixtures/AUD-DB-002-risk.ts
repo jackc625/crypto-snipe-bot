@@ -14,7 +14,21 @@
 //   getTotalExposure, getOpenPositionCount), on the graph's own connection.
 // - tradeRows: every trades row, as the real insert sites wrote it.
 
+import { formatEther } from 'ethers';
 import type { Scenario } from '../../harness/world';
+
+// Phase 24 plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): src/utils/db.ts reads the stored amounts in
+// wei (dailyRealizedLossWei, totalExposureWei) instead of the SQL statements getDailyRealizedLoss and
+// getTotalExposure. These readers use the wei functions when the loaded module has them and the old
+// statements otherwise, so a test that reads them before its marker reaches that marker on the tree
+// before the fix too (the R2 proof's RED run reverts src/ only). On the fixed tree the values are in
+// ETH (the wei value through formatEther); before it they are the old statements' mixed-unit sums.
+interface WeiRiskReaders {
+    dailyRealizedLossWei?: (chain: string, sinceSec: number) => bigint;
+    totalExposureWei?: () => bigint;
+    getDailyRealizedLoss?: { get: (chain: string, since: number) => unknown };
+    getTotalExposure?: { get: () => unknown };
+}
 
 export type RiskModule = typeof import('../../../../src/riskManager');
 export type RiskCheckResult = ReturnType<RiskModule['canSnipe']>;
@@ -33,12 +47,16 @@ export async function canSnipeNow(sc: Scenario): Promise<RiskCheckResult> {
 /** getDailyRealizedLoss for the scenario chain over the same rolling 24 h canSnipe uses. */
 export function realizedLoss24h(sc: Scenario): number {
     const oneDayAgo = Math.floor(Date.now() / 1000) - 86400;
-    return (sc.graph.dbModule.getDailyRealizedLoss.get(sc.ctx.chain.name, oneDayAgo) as { total_loss: number }).total_loss;
+    const m = sc.graph.dbModule as unknown as WeiRiskReaders;
+    if (typeof m.dailyRealizedLossWei === 'function') return Number(formatEther(m.dailyRealizedLossWei(sc.ctx.chain.name, oneDayAgo)));
+    return (m.getDailyRealizedLoss!.get(sc.ctx.chain.name, oneDayAgo) as { total_loss: number }).total_loss;
 }
 
 /** getTotalExposure, as canSnipe's exposure-cap check reads it. */
 export function totalExposure(sc: Scenario): number {
-    return (sc.graph.dbModule.getTotalExposure.get() as { total: number }).total;
+    const m = sc.graph.dbModule as unknown as WeiRiskReaders;
+    if (typeof m.totalExposureWei === 'function') return Number(formatEther(m.totalExposureWei()));
+    return (m.getTotalExposure!.get() as { total: number }).total;
 }
 
 /** getOpenPositionCount, as canSnipe's open-position check reads it. */

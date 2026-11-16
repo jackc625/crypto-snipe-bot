@@ -6,9 +6,10 @@
 // byte-identity check against the audit base lives in the plan (22-09 Task 2) and 22-29
 // re-reviews it. Do not edit a moved line here without a schema-version decision.
 import Database from 'better-sqlite3';
+import { ethers } from 'ethers';
 import { logger } from './logger';
 
-export const CURRENT_SCHEMA_VERSION = 9;
+export const CURRENT_SCHEMA_VERSION = 10;
 
 export function migrateSchema(db: Database.Database): void {
     const version = db.pragma('user_version', { simple: true }) as number;
@@ -272,6 +273,39 @@ export function migrateSchema(db: Database.Database): void {
             `);
         })();
         logger.info('Added trades.close_kind and moved landed failed buy rows back to pending (schema version 9)');
+    }
+
+    if (version < 10) {
+        // Phase 24 / Plan 24-09 Task 8 / D-21 / OD-58 / AUD-DB-002: every stored NATIVE amount is a wei
+        // integer string. Until this version a buy row's amount_in held the configured native amount
+        // as text (ctx.chain.snipeAmount, "1" or "0.01"; the deliberate buy wrote formatEther of its
+        // wei), while a sell-side row's amount_out and gas_cost were already wei (the receipt
+        // decoder), so the daily-loss breaker and the exposure cap compared decimal ETH with wei.
+        //
+        // The rule is keyed on schema version, action and column, never on how the text looks: every
+        // 'buy' row existing now has its amount_in converted with parseEther (18 decimals; BNB also 18),
+        // integer or decimal text alike ("1" is one ETH, 1000000000000000000 wei, never one wei), and a
+        // 'fail' row with an amount_in the same way. Sell-side rows ('sell', 'partial_sell', and the
+        // zero-balance close) are untouched: their amount_in is a TOKEN quantity in token base units
+        // and their amount_out and gas_cost are already wei. A buy amount parseEther cannot read (or a
+        // negative one) aborts the whole migration in its transaction, naming the row id, so nothing
+        // is half-converted (fail closed; R9 shows it on a copy first). One-way (D-21): the Phase 22
+        // newer-schema guard then refuses a version 9 build on this database.
+        db.transaction(() => {
+            const rows = db.prepare(`SELECT id, action, amount_in FROM trades WHERE action IN ('buy', 'fail') AND amount_in IS NOT NULL ORDER BY id`).all() as Array<{ id: number; action: string; amount_in: string }>;
+            const update = db.prepare('UPDATE trades SET amount_in = ? WHERE id = ?');
+            for (const r of rows) {
+                let wei: bigint;
+                try {
+                    wei = ethers.parseEther(r.amount_in);
+                } catch {
+                    throw new Error(`schema version 10 refused: trades row ${r.id} (${r.action}) has amount_in ${JSON.stringify(r.amount_in)}, which is not a native amount parseEther can read; nothing was converted`);
+                }
+                if (wei < 0n) throw new Error(`schema version 10 refused: trades row ${r.id} (${r.action}) has a negative amount_in ${JSON.stringify(r.amount_in)}; nothing was converted`);
+                update.run(wei.toString(), r.id);
+            }
+        })();
+        logger.info('Converted buy amounts to wei (schema version 10)');
     }
 
     db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);

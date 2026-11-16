@@ -8,7 +8,8 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import type { ChainContext } from '../../chainRegistry';
 import { getPortfolioExposure, getRiskLimits } from '../../riskManager';
-import { getPnL, getPnLChartData, getOpenPositionCount, getTotalExposure, getDailyRealizedLoss } from '../../utils/db';
+import { getPnLChartData, getOpenPositionCount, totalExposureWei, dailyRealizedLossWei } from '../../utils/db';
+import { weiToEth } from '../../utils/amounts';
 
 // Inline async handler to avoid dependency on errorHandler middleware timing (parallel plan execution)
 function asyncHandler(fn: (req: Request, res: Response) => Promise<void>) {
@@ -57,14 +58,16 @@ export function riskRoutes(contexts: ChainContext[]): Router {
         // D-07: Use per-event chart data query (includes partial_sell events)
         const sellEvents = getPnLChartData(fromTimestamp);
 
-        // Build cumulative P&L data points with pro-rated buy cost (D-07)
+        // Build cumulative P&L data points with pro-rated buy cost (D-07). Plan 24-09 Task 8 (AUD-DB-002,
+        // OD-58, D-21): the amounts are wei, read through src/utils/amounts.ts, and each event's P&L is
+        // computed in BigInt and shown in ETH; the even split by sell count is today's formula (plan
+        // 24-09 Task 9 replaces it with the position's cost shares).
         let runningSum = 0;
         const dataPoints = sellEvents.map(e => {
             // Pro-rate buy cost equally across all sell events for this position
-            const proRatedBuyCost = e.buy_cost / e.total_sells;
-            const proRatedBuyGas = e.buy_gas / e.total_sells;
-            const eventPnl = e.sell_revenue - proRatedBuyCost - proRatedBuyGas - e.sell_gas;
-            runningSum += eventPnl;
+            const sellCount = BigInt(e.total_sells);
+            const eventPnlWei = e.sell_revenue_wei - e.buy_cost_wei / sellCount - e.buy_gas_wei / sellCount - e.sell_gas_wei;
+            runningSum += weiToEth(eventPnlWei);
             return {
                 time: e.sell_time,       // epoch seconds for Lightweight Charts
                 value: Math.round(runningSum * 1e8) / 1e8, // avoid floating point drift
@@ -84,7 +87,7 @@ export function riskRoutes(contexts: ChainContext[]): Router {
         const posResult = getOpenPositionCount.get() as { count: number };
 
         // Current total exposure
-        const expResult = getTotalExposure.get() as { total: number };
+        const exposureEth = weiToEth(totalExposureWei());
 
         // Daily realized loss: sum across all enabled chains
         const oneDayAgoMs = Date.now() - 86400000;
@@ -92,8 +95,7 @@ export function riskRoutes(contexts: ChainContext[]): Router {
         let totalDailyLoss = 0;
         for (const ctx of contexts) {
             if (ctx.chain.enabled) {
-                const lossResult = getDailyRealizedLoss.get(ctx.chain.name, oneDayAgoSec) as { total_loss: number };
-                totalDailyLoss += lossResult.total_loss;
+                totalDailyLoss += weiToEth(dailyRealizedLossWei(ctx.chain.name, oneDayAgoSec));
             }
         }
 
@@ -103,7 +105,7 @@ export function riskRoutes(contexts: ChainContext[]): Router {
                 max: maxOpenPositions,
             },
             exposureLimit: {
-                used: Math.round(expResult.total * 10000) / 10000,
+                used: Math.round(exposureEth * 10000) / 10000,
                 max: maxTotalExposure,
             },
             dailyLoss: {

@@ -4,8 +4,9 @@
 //
 // Each test runs src/utils/dbSchema.ts migrateSchema itself (never a mirror of it) on an
 // in-memory database and compares the result with the recording of the current schema version,
-// fixtures/schema-v9.json (Phase 24 plan 24-09 Task 6, D-23: schema-v8.json plus trades.close_kind;
-// schema-v8.json stays as the version 8 record, as schema-v7.json does for version 7), which was
+// fixtures/schema-v10.json (Phase 24 plan 24-09 Task 8, D-21: the version 10 step converts data
+// only, so it is schema-v9.json with user_version 10; schema-v9.json (Task 6, D-23: schema-v8.json
+// plus trades.close_kind) stays as the version 9 record, as schema-v8.json and schema-v7.json do), which was
 // generated from the real migration on an empty database and committed. migrateSchema and
 // CURRENT_SCHEMA_VERSION are imported from dbSchema.ts, not db.ts, because db.ts opens a
 // connection at import.
@@ -33,10 +34,11 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
+import { parseEther } from 'ethers';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
 import { applyV4Schema } from './fixtures/v4Schema';
 
-const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v9.json');
+const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v10.json');
 
 type Row = Record<string, unknown>;
 
@@ -230,6 +232,17 @@ const V4_TRADES: Row[] = [
     },
 ];
 
+/**
+ * A seeded row as the migrations leave it at the current version: close_kind NULL (version 9) and,
+ * for a buy, its native amount_in converted to wei with parseEther (version 10, D-21; keyed on the
+ * version, the action and the column, never on the text's shape). Sell-side rows are unchanged.
+ */
+function atCurrent(r: Row): Row {
+    const out: Row = { ...r, close_kind: null };
+    if (r.action === 'buy' && typeof r.amount_in === 'string') out.amount_in = parseEther(r.amount_in).toString();
+    return out;
+}
+
 const V4_EXIT_STATE: Row = {
     trade_id: 1,
     entry_price: 0.000000000405,
@@ -346,10 +359,13 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             expect(describeSchema(db)).toEqual(loadRecording());
 
             const after = allRows(db);
-            // Seeded trades rows: present, with every value unchanged; the close_kind column added at
-            // version 9 holds NULL.
-            expect(after.trades).toEqual(V4_TRADES.map((r) => ({ ...r, close_kind: null })));
-            expect(after.trades).toEqual(before.trades.map((r) => ({ ...r, close_kind: null })));
+            // Seeded trades rows: present, with every value unchanged except the buy's native
+            // amount_in, now wei (version 10: '0.05' -> '50000000000000000'); the close_kind column
+            // added at version 9 holds NULL; the sell row is byte-identical.
+            expect(after.trades).toEqual(V4_TRADES.map(atCurrent));
+            expect(after.trades).toEqual(before.trades.map(atCurrent));
+            expect(after.trades[0].amount_in).toBe('50000000000000000');
+            expect(after.trades[1]).toEqual({ ...V4_TRADES[1], close_kind: null });
             // The seeded exit_state row keeps its values; the columns added at version 7 hold
             // their defaults (exit_failure_count 0, exit_status NULL).
             expect(after.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 0, exit_status: null }]);
@@ -429,11 +445,90 @@ describe('version 9 status lifecycle (Phase 24 plan 24-09 Task 6, D-23, AUD-DB-0
                 [3, 'buy', 'pending', null],
                 [4, 'buy', 'failed', null],
             ]);
-            // Every other value of the two added rows is unchanged.
-            expect(rows.trades[2]).toEqual({ ...V4_TRADES[0], id: 3, token: '0x5555555555555555555555555555555555555555', status: 'pending', close_kind: null });
-            expect(rows.trades[3]).toEqual({ ...V4_TRADES[0], id: 4, token: '0x6666666666666666666666666666666666666666', status: 'failed', close_kind: null });
+            // Every other value of the two added rows is unchanged (their native amount_in is wei from
+            // version 10, as every buy row's is).
+            expect(rows.trades[2]).toEqual(atCurrent({ ...V4_TRADES[0], id: 3, token: '0x5555555555555555555555555555555555555555', status: 'pending' }));
+            expect(rows.trades[3]).toEqual(atCurrent({ ...V4_TRADES[0], id: 4, token: '0x6666666666666666666666666666666666666666', status: 'failed' }));
             // The column refuses any close kind but the zero-balance close.
             expect(() => db.prepare("UPDATE trades SET close_kind = 'other' WHERE id = 1").run()).toThrow(/CHECK constraint failed/);
+        } finally {
+            db.close();
+        }
+    });
+});
+
+describe('version 10 wei units (Phase 24 plan 24-09 Task 8, D-21, AUD-DB-002)', () => {
+    /** A database at version 9 (the current schema with user_version 9) holding the rows a version 9 build wrote. */
+    function v9WithRows(rows: Row[]): Database.Database {
+        const db = new Database(':memory:');
+        migrateSchema(db);
+        db.pragma('user_version = 9');
+        for (const r of rows) insertRow(db, 'trades', r);
+        return db;
+    }
+    const base = (id: number, action: string, amount_in: string | null, extra: Row = {}): Row => ({
+        id,
+        token: `0x${String(id).padStart(40, '7')}`,
+        chain: 'eth',
+        action,
+        tx_hash: `0x${String(id).padStart(64, 'c')}`,
+        block: 18000000 + id,
+        timestamp: 1700000000 + id,
+        amount_in,
+        amount_out: null,
+        gas_cost: null,
+        price_at_action: null,
+        status: action === 'buy' ? 'pending' : 'sold',
+        pool_type: 'v2',
+        fee_tier: null,
+        dex_name: 'uniswap-v2',
+        close_kind: null,
+        ...extra,
+    });
+
+    it('converts every buy amount_in with parseEther (integer and decimal text alike) and a fail row with an amount, and leaves 6- and 18-decimal sell-side rows byte-identical', () => {
+        const rows = [
+            base(1, 'buy', '1'), // one ETH, never one wei
+            base(2, 'buy', '0.01'),
+            base(3, 'sell', '5000000', { amount_out: '4000000000000000', gas_cost: '2000000000000000' }), // 6-decimal token: 5 tokens
+            base(4, 'partial_sell', '250000000000000000000', { amount_out: '300000000000000000', gas_cost: '1000000000000000' }), // 18-decimal token: 250 tokens
+            base(5, 'fail', '0.02'),
+            base(6, 'fail', null),
+            base(7, 'sell', null, { amount_out: '0', gas_cost: '0', close_kind: 'zero-balance' }), // a zero-balance close
+        ];
+        const db = v9WithRows(rows);
+        try {
+            migrateSchema(db);
+            expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
+            const after = allRows(db).trades;
+            expect(after.map((r) => [r.id, r.action, r.amount_in])).toEqual([
+                [1, 'buy', '1000000000000000000'],
+                [2, 'buy', '10000000000000000'],
+                [3, 'sell', '5000000'],
+                [4, 'partial_sell', '250000000000000000000'],
+                [5, 'fail', '20000000000000000'],
+                [6, 'fail', null],
+                [7, 'sell', null],
+            ]);
+            // Every sell-side row is byte-identical, and no other column of any row changed.
+            for (const i of [2, 3, 6]) expect(after[i]).toEqual(rows[i]);
+            for (const i of [0, 1, 4, 5]) expect({ ...after[i], amount_in: rows[i].amount_in }).toEqual(rows[i]);
+            // A second run changes nothing (the step ran once, at version 9).
+            const once = allRows(db);
+            migrateSchema(db);
+            expect(allRows(db)).toEqual(once);
+        } finally {
+            db.close();
+        }
+    });
+
+    it('refuses a buy amount parseEther cannot read ("1e-2"), naming the row, and converts nothing', () => {
+        const rows = [base(1, 'buy', '0.01'), base(2, 'buy', '1e-2')];
+        const db = v9WithRows(rows);
+        try {
+            expect(() => migrateSchema(db)).toThrow(/schema version 10 refused: trades row 2 \(buy\) has amount_in "1e-2"/);
+            expect(userVersion(db)).toBe(9);
+            expect(allRows(db).trades).toEqual(rows);
         } finally {
             db.close();
         }

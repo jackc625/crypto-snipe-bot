@@ -126,7 +126,7 @@ describe('realpath harness', () => {
 
         // The real database came from the real migrations.
         // Plan 24-09 Task 6 (AUD-DB-003, D-23): schema 9, the status lifecycle and trades.close_kind.
-        expect(graph.db.pragma('user_version', { simple: true })).toBe(9);
+        expect(graph.db.pragma('user_version', { simple: true })).toBe(10);
 
         await graph.bot.startDexListener(ctx, dex, sc.registry);
         await stepUntilTrue(

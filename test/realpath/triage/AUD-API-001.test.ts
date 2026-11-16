@@ -177,7 +177,7 @@ describe('AUD-API-001: the dashboard and the resume see a failed-held position a
             sc.graph.db
                 .prepare(
                     `INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name)
-                     VALUES (?, 'eth', 'buy', ?, NULL, ?, '0.01', NULL, NULL, NULL, 'sold', 'v2', NULL, ?)`,
+                     VALUES (?, 'eth', 'buy', ?, NULL, ?, '10000000000000000', NULL, NULL, NULL, 'sold', 'v2', NULL, ?)`,
                 )
                 .run(gone, `0x${'c3'.repeat(32)}`, nowSec - 600, sc.dex.name).lastInsertRowid,
         );

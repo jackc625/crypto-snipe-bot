@@ -88,7 +88,7 @@
     }
   ],
   "sibling_sites_checked": "Every insertTrade.run site at the base SHA (git grep -n -A16 \"insertTrade.run\"): bot.ts:773 (deliberate), :1127 (V2 snipe), :1451 (V3 snipe) write decimal native amount_in and null gas; exitEngine.ts:1073 (sell) and :1550 (partial sell) write wei amount_out and wei gas_cost. Every SQL that mixes them: db.ts getPnLQuery (:351-384), getTotalExposure (:425-438), getDailyRealizedLoss (:441-459), getPnLChartDataQuery (:463-485) and riskManager.ts exposureByChain (:48-63). Consumers: riskManager canSnipe (enforcement), api/routes/risk.ts:66 and :80-95, api/routes/trades.ts:85-180, api/routes/health.ts:66 and api/helpers/positions.ts:144-168 (display, API slice). No conversion (formatEther or / 1e18) of amount_out or gas_cost exists anywhere at the base SHA (git grep \"amount_out\\|sell_revenue\\|realized_pnl\").",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -147,9 +147,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Real path (AUD-DB-002.test.ts): the real V2 snipe writes the buy row with decimal amount_in, the real stop-loss executeFullSell and the real 2x executePartialSell write wei amount_out and gas through the real receipt decoder; after a 0.05 ETH buy sold for about 0.022 ETH (limit 0.02 ETH) getDailyRealizedLoss is 0 and the real canSnipe allows the next snipe (ordinary-loss-not-counted), and one partial sell of a quarter makes getTotalExposure about -5.6e15 so the 0.012 exposure cap allows a snipe it should refuse (partial-sell-makes-exposure-negative); sub-claim 4 (dashboard P&L display) stays code-read",
-    "test_id": "AUD-DB-002"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Plan 24-09 Task 8 (OD-58, D-21): every stored native amount is wei (buy rows store parseEther of the snipe amount; schema 10 converts existing buy rows by version, action and column) and every reader reads stored amounts through src/utils/amounts.ts in BigInt; the daily-loss breaker and the exposure cap compare wei with wei",
+    "test_id": "AUD-DB-002",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-DB-002.json"
   }
 }

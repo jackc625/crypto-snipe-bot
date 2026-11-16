@@ -57,7 +57,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as ts from 'typescript';
-import { getAddress } from 'ethers';
+import { getAddress, parseEther } from 'ethers';
 import { parse as parseDotenv } from 'dotenv';
 import { recordedLogs } from '../harness/capture';
 import { RECORDINGS_DIR, compareRecording, normalizeForRecording } from '../harness/serializer';
@@ -339,7 +339,12 @@ function riskProbes(risk: RiskModule, dbm: DbModule): Record<string, Probe> {
         n += 1;
         const t = token ?? testAddress(0x7000 + n).toLowerCase();
         dbm.insertTrade.run({
-            token: t, chain, action, txHash: null, block: null, timestamp: now, amountIn, amountOut, gasCost: null, priceAtAction: null,
+            // Plan 24-09 Task 8 (AUD-DB-002, D-21): rows store native amounts in wei, as the bot's writers do
+            // (a buy's amount_in, a sell's amount_out); the probe amounts below are given in ETH.
+            token: t, chain, action, txHash: null, block: null, timestamp: now,
+            amountIn: amountIn === null ? null : action === 'buy' ? parseEther(amountIn).toString() : amountIn,
+            amountOut: amountOut === null ? null : parseEther(amountOut).toString(),
+            gasCost: null, priceAtAction: null,
             status, poolType: 'v2', feeTier: null, dexName: 'uniswap-v2',
         });
         return t;

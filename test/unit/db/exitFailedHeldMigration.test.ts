@@ -260,10 +260,10 @@ describe('Phase 21.2 — Schema v6→v7 exit_failed_held + exit_failure_count mi
 
         // Phase 24 plan 24-06 (D-08): the production migration ended at schema 8 (db_meta); plan 24-09
         // Task 6 (AUD-DB-003, D-23) adds schema 9 (the status lifecycle and trades.close_kind).
-        it('production user_version pragma reports 9 after module load', async () => {
+        it('production user_version pragma reports 10 after module load', async () => {
             const dbModule = await import('../../../src/utils/db');
             const version = dbModule.db.pragma('user_version', { simple: true }) as number;
-            expect(version).toBe(9);
+            expect(version).toBe(10);
         });
 
         it("production exit_state table has exit_failure_count + exit_status columns after module load", async () => {

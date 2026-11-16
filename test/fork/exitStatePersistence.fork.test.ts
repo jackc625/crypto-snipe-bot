@@ -295,12 +295,12 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         }
 
         // A real `trades` row so exit_state.trade_id satisfies its FK -> trades(id).
-        // NOTE: amount_in is stored in NATIVE units (ETH), matching the real buy
-        // path (src/bot.ts:432 records ctx.chain.snipeAmount = '0.05', NOT wei).
-        // getTotalExposure / getDailyRealizedLoss CAST amount_in AS REAL and treat
-        // it as native ETH (db.ts:389), so a wei value here would corrupt the
-        // risk-gate exposure sum for the live-buy test that shares this isolated
-        // DB. status='sold' so this synthetic row counts as a CLOSED position
+        // NOTE: since plan 24-09 Task 8 (AUD-DB-002, D-21, schema version 10) a buy's
+        // amount_in is stored in WEI, matching the real buy path (src/bot.ts records
+        // parseEther(ctx.chain.snipeAmount)); the risk readers (src/utils/db.ts
+        // totalExposureWei / dailyRealizedLossWei) read it as wei and refuse decimal
+        // text, so the seed is the wei of 0.05 ETH for the live-buy test that shares
+        // this isolated DB. status='sold' so this synthetic row counts as a CLOSED position
         // (zero open-count, zero exposure) and never perturbs Test 2's risk gate.
         const token = '0x' + 'ab'.repeat(20); // deterministic non-pool token addr
         const info = dbMod.insertTrade.run({
@@ -310,7 +310,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
             txHash: '0x' + 'cd'.repeat(32),
             block: 1,
             timestamp: Math.floor(Date.now() / 1000),
-            amountIn: '0.05', // native ETH units (NOT wei) — see note above
+            amountIn: ethers.parseEther('0.05').toString(), // wei (D-21) — see note above
             amountOut: null,
             gasCost: '0',
             priceAtAction: null,
@@ -618,7 +618,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
             txHash: '0x' + 'ef'.repeat(32),
             block: fixture.settledForkBlock ?? 1,
             timestamp: Math.floor(Date.now() / 1000),
-            amountIn: '0.05',
+            amountIn: ethers.parseEther('0.05').toString(), // wei (plan 24-09 Task 8, D-21)
             amountOut: null,
             gasCost: '0',
             priceAtAction: null,
