@@ -677,8 +677,10 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // 'exit_failed_held' + bumps exit_failure_count; updateTradeStatus flips
         // trades.status pending->failed. We do NOT delete exit_state and do NOT
         // unsubscribe anti-rug (the keep-monitoring invariant).
+        // Phase 24 plan 24-09 (AUD-DB-003, AUD-API-001; OD-64, D-23): the catch path no longer
+        // writes trades.status 'failed' for a still-held position; the row stays 'pending' and
+        // exit_state carries the failure, so this reproduction writes exit_state only.
         dbMod.markExitFailedHeld.run(tradeId);
-        dbMod.updateTradeStatus.run('failed', token.toLowerCase(), 'eth');
 
         // The failed-held marker must be DURABLE on disk (separate read-only
         // connection) before the simulated process death — this is the ground
@@ -735,9 +737,10 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
             dbMod.getResumeAntiRugTrades.all() as Array<{ id: number; is_failed_held: number }>
         ).some((r) => r.id === tradeId && r.is_failed_held === 1);
         // FIXED-BEHAVIOR ASSERTION (S-1 closed): BOTH production reboot scans now
-        // re-enter the failed-held row (flagged is_failed_held=1) despite
-        // trades.status='failed'. This is the 21.2-10 D.1 placeholder flipped from
-        // `false` (documenting the gap) to `true` (proving the fix).
+        // re-enter the failed-held row (flagged is_failed_held=1). This is the 21.2-10
+        // D.1 placeholder flipped from `false` (documenting the gap) to `true` (proving
+        // the fix). Since plan 24-09 (D-23) the row is 'pending' and the scans select
+        // pending buys only (no union); is_failed_held still flags it from exit_state.
         expect(
             prodExitScanHit,
             'STOP-THE-LINE-04-D (S-1 fixed): production resumeMultiChainMonitoring scan MUST re-enter the exit_failed_held row',

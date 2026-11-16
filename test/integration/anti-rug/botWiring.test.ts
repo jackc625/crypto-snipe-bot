@@ -728,7 +728,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             const dbFile = realDb.getDbFilePath();
             try {
                 const now = Math.floor(Date.now() / 1000);
-                const insertBuy = (token: string, status: 'pending' | 'failed'): number =>
+                const insertBuy = (token: string, status: 'pending' | 'sold'): number =>
                     Number(realDb.insertTrade.run({
                         token,
                         chain: 'eth',
@@ -763,29 +763,39 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
                 };
 
                 // 1: an open buy with a baseline. 2: a pre-Phase-19 open buy with none.
-                // 3: a still-held failed exit (exit_failed_held) with a baseline.
+                // 3: a still-held failed exit (exit_failed_held) with a baseline; since plan 24-09
+                // (AUD-DB-003, AUD-API-001; OD-64, D-23) its buy row stays 'pending' (the catch path
+                // writes exit_state only; schema 9 moved the old 'failed' rows back). 4: a position
+                // sold after a failed exit whose exit_state row is still there (kept until the sell
+                // is final at the confirmation depth), with a baseline: not open, so never resumed.
                 const baselined = insertBuy('0x00000000000000000000000000000000000000b1', 'pending');
                 const unbaselined = insertBuy('0x00000000000000000000000000000000000000b2', 'pending');
-                const failedHeld = insertBuy('0x00000000000000000000000000000000000000b3', 'failed');
+                const failedHeld = insertBuy('0x00000000000000000000000000000000000000b3', 'pending');
+                const soldAfterFailure = insertBuy('0x00000000000000000000000000000000000000b4', 'sold');
                 baseline(baselined, '0x00000000000000000000000000000000000000c1');
                 baseline(failedHeld, '0x00000000000000000000000000000000000000c3');
-                realDb.upsertExitState.run({
-                    tradeId: failedHeld,
-                    entryPrice: 0.001,
-                    highWaterMark: 0.001,
-                    trailingActivated: 0,
-                    partialTiersCompleted: '[]',
-                    originalTokenAmount: '1000',
-                    urgencyStartTs: now,
-                    volatilitySamples: '[]',
-                });
-                realDb.markExitFailedHeld.run(failedHeld);
+                baseline(soldAfterFailure, '0x00000000000000000000000000000000000000c4');
+                for (const tradeId of [failedHeld, soldAfterFailure]) {
+                    realDb.upsertExitState.run({
+                        tradeId,
+                        entryPrice: 0.001,
+                        highWaterMark: 0.001,
+                        trailingActivated: 0,
+                        partialTiersCompleted: '[]',
+                        originalTokenAmount: '1000',
+                        urgencyStartTs: now,
+                        volatilitySamples: '[]',
+                    });
+                    realDb.markExitFailedHeld.run(tradeId);
+                }
 
                 const resumed = realDb.getResumeAntiRugTrades.all() as Array<{ id: number; pair_or_pool_address: string; is_failed_held: number }>;
                 expect(resumed.map((r) => r.id).sort((a, b) => a - b)).toEqual([baselined, failedHeld]);
                 expect(resumed.map((r) => r.id)).not.toContain(unbaselined);
+                expect(resumed.map((r) => r.id)).not.toContain(soldAfterFailure);
                 expect(resumed.find((r) => r.id === baselined)?.pair_or_pool_address).toBe('0x00000000000000000000000000000000000000c1');
-                // And it unions the exit_failed_held restart-resume set (S-1 fix).
+                // The still-held failed exit is in the open set and flagged (S-1 fix, now through D-23's
+                // single meaning of open: no union).
                 expect(resumed.find((r) => r.id === failedHeld)?.is_failed_held).toBe(1);
             } finally {
                 realDb.closeDb();

@@ -410,9 +410,12 @@ export interface ZeroBalanceCloseResult {
 export function closeZeroBalancePosition(tradeId: number, nowSec: number = Math.floor(Date.now() / 1000)): ZeroBalanceCloseResult {
     return db.transaction((): ZeroBalanceCloseResult => {
         const buy = getTradeById.get(tradeId) as
-            | { id: number; token: string; chain: string; action: string; pool_type: string | null; fee_tier: number | null; dex_name: string | null }
+            | { id: number; token: string; chain: string; action: string; status: string; pool_type: string | null; fee_tier: number | null; dex_name: string | null }
             | undefined;
         if (!buy || buy.action !== 'buy') throw new Error(`closeZeroBalancePosition: trade ${tradeId} is not a buy row`);
+        // Only an open position is closed: a buy row already 'sold' (or a 'failed' buy that never
+        // landed) is never given a second, zero-proceeds close (AUD-API-001, D-23).
+        if (buy.status !== 'pending') throw new Error(`closeZeroBalancePosition: trade ${tradeId} is '${buy.status}', not an open position`);
         const state = getExitState.get(tradeId) as { original_token_amount: string } | undefined;
         let unsold: string | null = null;
         if (state && /^\d+$/.test(state.original_token_amount)) {
@@ -487,6 +490,18 @@ const getStaleTradesQuery = db.prepare(
 // The literal MUST stay exactly 'exit_failed_held' (the markExitFailedHeld
 // contract at db.ts:537 + the 21.2-10 fork restart-resume test).
 //
+// Phase 24 plan 24-09 (AUD-API-001, AUD-DB-003; OD-64, D-23; ESC-PRE-04): the status
+// lifecycle replaces the union above. A position the wallet still holds stays
+// trades.status = 'pending' after a failed exit (the catch path writes exit_state only),
+// and schema version 9 moved every landed 'failed' buy row (one with an exit_state row)
+// back to 'pending', so 'pending' is the single meaning of open and both scans select
+// pending buys only, with no per-query union. The union is gone on purpose: it also
+// selected a buy row already 'sold' whose exit_state still read exit_failed_held (a
+// position sold after a failed exit, kept until the sell is final at the confirmation
+// depth), and a restart in that window would have resumed a sold position, read its
+// zero balance and recorded a second, zero-proceeds close for it. `is_failed_held`
+// stays the discriminator the resume loop logs on (op 'exit.failed-held.resumed').
+//
 // getResumeExitMonitorTrades — drives resumeMultiChainMonitoring (re-arm the poll
 // loop via resumeExitMonitor; the balanceOf guard stays the source of truth so a
 // genuinely-closed position is never resurrected).
@@ -495,11 +510,10 @@ const getResumeExitMonitorTrades = db.prepare(`
         COALESCE(e.exit_status = 'exit_failed_held', 0) AS is_failed_held
     FROM trades t
     LEFT JOIN exit_state e ON e.trade_id = t.id
-    WHERE (t.status = 'pending' AND t.action = 'buy')
-       OR e.exit_status = 'exit_failed_held'
+    WHERE t.status = 'pending' AND t.action = 'buy'
 `);
 
-// getResumeAntiRugTrades — drives resumeAntiRugMonitoring. SAME union, but INNER
+// getResumeAntiRugTrades — drives resumeAntiRugMonitoring. SAME pending-buy set, but INNER
 // JOIN lp_baseline (the anti-rug register precondition: registerAntiRugPosition
 // needs the baseline row). The INNER JOIN naturally excludes any position lacking
 // a baseline row — for an exit_failed_held position that is the pre-Phase-19 gap,
@@ -511,8 +525,7 @@ const getResumeAntiRugTrades = db.prepare(`
     FROM trades t
     INNER JOIN lp_baseline b ON b.trade_id = t.id
     LEFT JOIN exit_state e ON e.trade_id = t.id
-    WHERE (t.status = 'pending' AND t.action = 'buy')
-       OR e.exit_status = 'exit_failed_held'
+    WHERE t.status = 'pending' AND t.action = 'buy'
 `);
 
 // --- Anti-Rug Prepared Statements (Phase 19 / ANTIRUG-04 / ANTIRUG-16) ---

@@ -184,6 +184,10 @@ export interface Position {
   poolType: string;
   feeTier: number | null;
   sellRevenue: number;              // Aggregated sell revenue from partial sells
+  // Plan 24-09 (AUD-API-001, D-23): exit lifecycle from exit_state. 'exit_failed_held' = the
+  // last exit failed and the wallet still holds the tokens; the position is still OPEN.
+  exitStatus: string | null;
+  exitFailureCount: number;
   exitState: ExitStateInfo | null;
   // Phase 19 / Plan 19-06 — anti-rug per-position state
   antiRugState?: AntiRugMonitorState;

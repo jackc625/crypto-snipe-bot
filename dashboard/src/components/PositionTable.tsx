@@ -172,7 +172,18 @@ function PositionRow({
         <td className={`px-4 py-3 text-sm text-right font-mono ${pnlColor(pos.unrealizedPnl ?? pos.pnl)}`}>
           {formatPnL(pos.unrealizedPnl ?? pos.pnl)}
         </td>
-        <td className="px-4 py-3 text-sm">{exitMode}</td>
+        <td className="px-4 py-3 text-sm">
+          {exitMode}
+          {pos.exitStatus === 'exit_failed_held' && (
+            // Plan 24-09 (AUD-API-001, D-23): a held position whose exit failed is still OPEN.
+            <span
+              className="ml-2 inline-block rounded px-2 py-0.5 text-xs font-medium bg-warning/20 text-warning"
+              title="The last sell failed and the wallet still holds this token. The bot keeps monitoring it; Force Sell and Emergency Sell include it."
+            >
+              {`Exit failed — still held (${pos.exitFailureCount} ${pos.exitFailureCount === 1 ? 'attempt' : 'attempts'})`}
+            </span>
+          )}
+        </td>
         <td className="px-4 py-3">
           <AntiRugStateBadge
             state={pos.antiRugState ?? 'unmonitored'}

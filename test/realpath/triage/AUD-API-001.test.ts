@@ -42,10 +42,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { revertReason } from '../harness/chain';
+import { recordedAlerts, recordedLogs } from '../harness/capture';
+import { encodeResult, labelAddress, revertReason } from '../harness/chain';
 import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, type Scenario } from '../harness/world';
+import { createScenario, createTempDbFile, restartGraph, stepUntil, type Scenario } from '../harness/world';
 import type { Dashboard } from './fixtures/AUD-BUY-011-dashboard';
 import { dashboardOverrides, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { ERC20, buyRow, opEntries } from './fixtures/AUD-EXIT-002-position';
@@ -145,5 +145,67 @@ describe('AUD-API-001: dashboard force-sell and emergency-sell skip a still-held
         expect(newSells.map((s) => sc.node.statusOf(s.hash))).toEqual(['mined']);
         expect(recordedLogs().some((l) => l.msg === 'Emergency sell initiated')).toBe(true);
         expect(await heldBalance(sc)).toBe(0n);
+    });
+});
+
+// Plain correct-behavior cases of the AUD-API-001 labels and resume commit (plan 24-09 Task 7;
+// OD-64, D-23). They guard what that commit builds (their RED runs are in the plan SUMMARY).
+describe('AUD-API-001: the dashboard and the resume see a failed-held position as open, and only open positions', () => {
+    it('failed-held-listed-open: the positions and trades routes list a still-held position whose exit failed as open, with its exit status and failure count', async () => {
+        const { sc, dash, cookie, pos } = await failedHeldPosition();
+        const positions = await stepUntil(dash.request('GET', '/api/positions', { cookie }));
+        expect(positions.status).toBe(200);
+        const listed = (positions.body as { positions: Array<{ tradeId: number; exitStatus: string | null; exitFailureCount: number }> }).positions;
+        expect(listed.map((p) => ({ tradeId: p.tradeId, exitStatus: p.exitStatus, exitFailureCount: p.exitFailureCount }))).toEqual([
+            { tradeId: pos.tradeId, exitStatus: 'exit_failed_held', exitFailureCount: 1 },
+        ]);
+        const trades = await stepUntil(dash.request('GET', '/api/trades', { cookie }));
+        expect(trades.status).toBe(200);
+        const rows = (trades.body as { trades: Array<{ id: number; action: string }> }).trades;
+        expect(rows.map((t) => ({ id: t.id, action: t.action }))).toEqual([{ id: pos.tradeId, action: 'open' }]);
+    });
+
+    it('sold-position-not-reclosed-at-resume: a restart while a sold position after a failed exit still has its exit_state row does not resume it or record a second close', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
+        const gone = labelAddress('realpath.plan-24-09.sold-after-failed-exit').toLowerCase();
+        sc.node.setRead(gone, 'balanceOf(address)', encodeResult(['uint256'], [0n]));
+        // A position sold after a failed exit, restarted before the sell was final at the
+        // confirmation depth: its buy row reads 'sold', its sell row records the sale, and its
+        // exit_state row is still there, stamped exit_failed_held by the earlier failed exit.
+        const nowSec = Math.floor(Date.now() / 1000);
+        const buyId = Number(
+            sc.graph.db
+                .prepare(
+                    `INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name)
+                     VALUES (?, 'eth', 'buy', ?, NULL, ?, '0.01', NULL, NULL, NULL, 'sold', 'v2', NULL, ?)`,
+                )
+                .run(gone, `0x${'c3'.repeat(32)}`, nowSec - 600, sc.dex.name).lastInsertRowid,
+        );
+        sc.graph.db
+            .prepare(
+                `INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name)
+                 VALUES (?, 'eth', 'sell', ?, NULL, ?, '1000000', '9000000000000000', '100000000000000', NULL, 'sold', 'v2', NULL, ?)`,
+            )
+            .run(gone, `0x${'d4'.repeat(32)}`, nowSec - 60, sc.dex.name);
+        sc.graph.db
+            .prepare(
+                `INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, exit_failure_count, exit_status)
+                 VALUES (?, 1, 1, 0, '[]', '1000000', ?, '[]', 1, 'exit_failed_held')`,
+            )
+            .run(buyId, Date.now() - 600_000);
+        const tradesBefore = sc.graph.db.prepare('SELECT * FROM trades ORDER BY id').all();
+
+        await restartGraph(sc);
+        const fromAlert = recordedAlerts().length;
+        await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]));
+
+        // Not resumed, nothing re-closed: the trades rows are unchanged, no zero-balance close, no alert.
+        expect((sc.graph.dbModule.getResumeExitMonitorTrades.all() as Array<{ id: number }>).map((r) => r.id)).toEqual([]);
+        expect(sc.graph.db.prepare('SELECT * FROM trades ORDER BY id').all()).toEqual(tradesBefore);
+        expect(opEntries('resume.closed-zero-balance')).toEqual([]);
+        expect(recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('zero balance at resume'))).toEqual([]);
+        // The close itself refuses a position that is not open.
+        expect(() => sc.graph.dbModule.closeZeroBalancePosition(buyId)).toThrow(/not an open position/);
+        expect(sc.graph.db.prepare('SELECT * FROM trades ORDER BY id').all()).toEqual(tradesBefore);
     });
 });

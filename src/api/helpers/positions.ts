@@ -28,6 +28,14 @@ export interface LivePosition {
     feeTier: number | null;
     sellRevenue: number;
     dexName: string | null;
+    /**
+     * Plan 24-09 (AUD-API-001, D-23): the exit lifecycle from exit_state. A position whose last
+     * exit failed while the wallet still holds it stays open (trades.status 'pending') and reads
+     * 'exit_failed_held' here, with exitFailureCount its counted failed attempts; null when the
+     * position has no exit_state row or no recorded exit failure.
+     */
+    exitStatus: string | null;
+    exitFailureCount: number;
     exitState: {
         highWaterMark: number;
         trailingActivated: boolean;
@@ -74,10 +82,14 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
         const tradeId = tradeIdRow?.id ?? null;
 
         let exitState: LivePosition['exitState'] = null;
+        let exitStatus: string | null = null;
+        let exitFailureCount = 0;
 
         if (tradeId !== null) {
-            const row = getExitState.get(tradeId) as ExitStateRow | undefined;
+            const row = getExitState.get(tradeId) as (ExitStateRow & { exit_status?: string | null; exit_failure_count?: number }) | undefined;
             if (row) {
+                exitStatus = row.exit_status ?? null;
+                exitFailureCount = row.exit_failure_count ?? 0;
                 let partialTiersCompleted: number[] = [];
                 try { partialTiersCompleted = JSON.parse(row.partial_tiers_completed); } catch { /* empty */ }
 
@@ -167,6 +179,8 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
             feeTier: trade.fee_tier,
             sellRevenue: trade.sell_revenue,
             dexName: trade.dex_name ?? null,
+            exitStatus,
+            exitFailureCount,
             exitState,
         };
     }));
