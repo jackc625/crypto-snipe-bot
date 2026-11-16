@@ -24,6 +24,27 @@
 //
 // The child mocks nothing in src/: its hang mode adds a block after the real copy. Only the harness
 // setup runs in this process (no scenario, real timers).
+//
+// Fixed by Phase 24 plan 24-06 (OD-73, D-51): readSchemaFactsNoTouch copies into
+// fs.mkdtempSync(path.join(<the database's folder>, '.csb-db-probe-<pid>-')) and, before every probe,
+// sweeps the probe folders beside the database whose owning process is gone or that are older than
+// 10 minutes. probe-copy-in-os-temp is a fixedBug call (correct unchanged), and the fix commit adds:
+//   probe-copy-beside-database (claim)     at the hang marker: is a probe folder in the child's OS
+//                                          temp folder, and is one beside the database; correct
+//                                          { copyInOsTemp: false, copyBesideDatabase: true }
+//                                          (reversed: true / false).
+//   restart-sweeps-leftover-probe (claim)  after the kill and the restart run: probe entries in the
+//                                          OS temp folder and probe folders beside the database;
+//                                          correct 0 / 0 (reversed: the copy stays in the OS temp
+//                                          folder, 1, and nothing is beside the database).
+//   a live probe survives another process's sweep (plain, review L153@0b6e6a0)  a hang-mode child
+//                                          holds its probe folder; a second child probes the same
+//                                          database folder and the first child's folder is still
+//                                          there; once the first child is killed, a third probe
+//                                          removes it. RED under a named mutation of the sweep (the
+//                                          owner check dropped), recorded in 24-06-SUMMARY.md.
+// resolveDbPath's Vitest default database folder under os.tmpdir() (edge E10) is unchanged: it is
+// where test databases live, not a probe copy.
 
 import { describe, expect, it, onTestFailed } from 'vitest';
 import * as fs from 'node:fs';
@@ -31,7 +52,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { killProcessTree, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../../rails/spawnRailedChild';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { newCaseId } from './fixtures/crashRun';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'dbProbeChild.ts');
@@ -87,6 +108,11 @@ function walDb(label: string, corrupt = false): { dir: string; db: string } {
 /** Everything in a folder, recursively, as relative paths (a fresh OS temp folder starts empty). */
 function entries(dir: string): string[] {
     return (fs.readdirSync(dir, { recursive: true }) as string[]).map((e) => e.split(path.sep).join('/')).sort();
+}
+
+/** The probe folders beside a database (top level of its folder). */
+function probeFolders(dbDir: string): string[] {
+    return fs.readdirSync(dbDir).filter((n) => n.startsWith('.csb-db-probe-') || n.startsWith('csb-db-probe-')).sort();
 }
 
 interface Hung {
@@ -151,14 +177,85 @@ describe('AUD-DB-025: the startup database probe leaves a copy of the database i
             expect(lineAfter(restart.stdout, 'PROBE_OK')).toBe('7');
             expect(hung.copyDir).toBeTruthy();
             onTestFailed(() => console.error(`[AUD-DB-025] left: return ${JSON.stringify(afterReturn)} throw ${JSON.stringify(afterThrow)} kill+restart ${JSON.stringify(afterKillAndRestart)}`));
-            knownBug(ctx, 'AUD-DB-025', {
+            // closes-finding: AUD-DB-025
+            fixedBug(ctx, 'AUD-DB-025', {
                 claim: 'probe-copy-in-os-temp',
                 correct: { afterReturn: 0, afterThrow: 0, afterKillAndRestart: 0 },
-                observed: { afterReturn: 0, afterThrow: 0, afterKillAndRestart: 1 },
                 actual: { afterReturn: afterReturn.filter((e) => !e.includes('/')).length, afterThrow: afterThrow.filter((e) => !e.includes('/')).length, afterKillAndRestart: afterKillAndRestart.filter((e) => !e.includes('/')).length },
-                expectedPlain: 'No probe folder or file stays in the OS temp folder after a probe returns, throws, or is force-killed and the bot restarts.',
-                actualPlain: 'A probe force-killed after its copy leaves a folder holding a copy of the database in the OS temp folder, and the restart does not remove it.',
+            });
+            // Nothing is left beside either database either: the good probe and the throwing one
+            // removed their folders, and the restart's sweep removed the killed probe's.
+            expect(probeFolders(good.dir)).toEqual([]);
+            expect(probeFolders(corrupt.dir)).toEqual([]);
+        },
+    );
+
+    it(
+        'probe-copy-beside-database: while the probe holds its copy, the copy is beside the database, not in the OS temp folder',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const good = walDb('beside');
+            const tmp = tempDir('csb-db025-tmp-beside-');
+            const hung = await startHung(good.db, tmp, 'hang-beside');
+            const copyInOsTemp = entries(tmp).length > 0;
+            const copyBesideDatabase = probeFolders(good.dir).length > 0;
+            onTestFailed(() => console.error(`[AUD-DB-025] copy folder ${hung.copyDir}; OS temp ${JSON.stringify(entries(tmp))}; beside ${JSON.stringify(probeFolders(good.dir))}`));
+            // closes-finding: AUD-DB-025
+            fixedBug(ctx, 'AUD-DB-025', {
+                claim: 'probe-copy-beside-database',
+                correct: { copyInOsTemp: false, copyBesideDatabase: true },
+                actual: { copyInOsTemp, copyBesideDatabase },
+            });
+            // The copy the child reported is that folder, named for its owner's pid.
+            expect(path.dirname(hung.copyDir)).toBe(good.dir);
+            expect(path.basename(hung.copyDir)).toMatch(/^\.csb-db-probe-\d+-/);
+            await hung.kill();
+        },
+    );
+
+    it(
+        'restart-sweeps-leftover-probe: after a force-kill during the probe, the next start removes the leftover and the OS temp folder holds nothing',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const good = walDb('sweep');
+            const tmp = tempDir('csb-db025-tmp-sweep-');
+            const hung = await startHung(good.db, tmp, 'hang-sweep');
+            await hung.kill();
+            const leftBehind = [...entries(tmp), ...probeFolders(good.dir)];
+            const restart = runChild(['return', good.db, tmp], 'restart-sweep');
+            // The path check: the kill left the copy behind somewhere, and the restart probed.
+            expect(leftBehind.length, 'the killed probe left its copy').toBeGreaterThan(0);
+            expect(lineAfter(restart.stdout, 'PROBE_OK')).toBe('7');
+            // closes-finding: AUD-DB-025
+            fixedBug(ctx, 'AUD-DB-025', {
+                claim: 'restart-sweeps-leftover-probe',
+                correct: { probeFilesInOsTemp: 0, probeFoldersBesideDatabase: 0 },
+                actual: { probeFilesInOsTemp: entries(tmp).filter((e) => !e.includes('/')).length, probeFoldersBesideDatabase: probeFolders(good.dir).length },
             });
         },
     );
+
+    it(
+        "a live probe survives another process's sweep, and is removed once its owner is gone (review L153@0b6e6a0)",
+        { timeout: 120_000 },
+        async () => {
+            const good = walDb('live');
+            const tmp = tempDir('csb-db025-tmp-live-');
+            const first = await startHung(good.db, tmp, 'hang-live');
+            const held = path.basename(first.copyDir);
+            expect(probeFolders(good.dir)).toEqual([held]);
+            // A second process probes the same database folder while the first still holds its copy.
+            const second = runChild(['return', good.db, tmp], 'probe-while-live');
+            expect(lineAfter(second.stdout, 'PROBE_OK')).toBe('7');
+            expect(probeFolders(good.dir), "the first process's active probe folder survives the second's sweep").toEqual([held]);
+            expect(fs.existsSync(path.join(first.copyDir, 'probe.db')), 'and its copy is intact').toBe(true);
+            // Once its owner is gone, the next probe removes it.
+            await first.kill();
+            const third = runChild(['return', good.db, tmp], 'probe-after-owner-gone');
+            expect(lineAfter(third.stdout, 'PROBE_OK')).toBe('7');
+            expect(probeFolders(good.dir)).toEqual([]);
+            expect(entries(tmp)).toEqual([]);
+        },
+    );
 });
+

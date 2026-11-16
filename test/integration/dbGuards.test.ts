@@ -233,6 +233,9 @@ describe('the probe itself leaves no trace (no new files, no changed bytes)', ()
         const dir = tempDir();
         const p = path.join(dir, 'wal.db');
         buildWalWriter(p).close();
+        // Plan 24-06 (D-51, AUD-DB-025): the copy the failed cleanup leaves is beside the database,
+        // never in the OS temp folder, and this test removes what it forces to stay behind.
+        const tempProbesBefore = fs.readdirSync(os.tmpdir()).filter((n) => n.includes('csb-db-probe-')).sort();
         const rm = vi.spyOn(fsDefault, 'rmSync').mockImplementation(() => {
             throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
         });
@@ -242,6 +245,10 @@ describe('the probe itself leaves no trace (no new files, no changed bytes)', ()
         } finally {
             rm.mockRestore();
         }
+        const leftBeside = fs.readdirSync(dir).filter((n) => n.startsWith(`.csb-db-probe-${process.pid}-`));
+        expect(leftBeside, 'the failed cleanup left its probe folder beside the database').toHaveLength(1);
+        expect(fs.readdirSync(os.tmpdir()).filter((n) => n.includes('csb-db-probe-')).sort(), 'and nothing in the OS temp folder').toEqual(tempProbesBefore);
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     });
 
     it('WAL-mode copy with -wal and -shm (user_version read from the WAL)', () => {

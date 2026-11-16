@@ -160,8 +160,17 @@ function readSchemaFacts(p: string): SchemaFacts {
 /**
  * A read-only open of a WAL-mode file still creates or rewrites its -shm and -wal companions
  * beside it (measured, 22-09). The probe must not, so WAL files are probed through a private
- * copy of the main file and its -wal in a throwaway temp folder. SQLite rebuilds the -shm
+ * copy of the main file and its -wal in a throwaway probe folder. SQLite rebuilds the -shm
  * there; the real files are only read.
+ *
+ * Phase 24 plan 24-06 (D-51, OD-73, AUD-DB-025): the probe folder lives beside the database
+ * (`.csb-db-probe-<pid>-<random>` in the database's own folder, under the same access as the
+ * database), never in the OS temp folder, which other users and tools share. A probe that is
+ * force-killed after its copy leaves that folder behind, so every probe first sweeps leftovers
+ * beside the database: a probe folder whose owning process is no longer running, or that is older
+ * than PROBE_STALE_MS (a probe takes milliseconds; the age rule covers a reused pid and a folder
+ * whose name carries no pid). A folder whose owner is still running is never removed, so a
+ * concurrent preflight or bot never deletes another process's active probe (review L153@0b6e6a0).
  */
 function isWalMode(p: string): boolean {
     if (fs.existsSync(`${p}-wal`)) return true;
@@ -175,10 +184,56 @@ function isWalMode(p: string): boolean {
     return header[18] === 2 && header[19] === 2;
 }
 
+const PROBE_PREFIX = '.csb-db-probe-';
+const PROBE_OWNER_RE = /^\.csb-db-probe-(\d+)-/;
+const PROBE_STALE_MS = 10 * 60 * 1000;
+
+/** Whether a process with this pid is running (EPERM: it is, owned by another OS account). */
+function processAlive(pid: number): boolean {
+    if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (err) {
+        return (err as NodeJS.ErrnoException).code === 'EPERM';
+    }
+}
+
+/**
+ * Remove leftover probe folders beside the database (see isWalMode's comment for the rule). A
+ * leftover that cannot be removed now stays for the next start; it is beside the database, where
+ * the database itself already is, and it never blocks the probe.
+ */
+function sweepLeftoverProbes(dbDir: string): void {
+    let names: string[];
+    try {
+        names = fs.readdirSync(dbDir);
+    } catch {
+        return; // the probe's own folder creation below reports an unusable folder
+    }
+    const now = Date.now();
+    for (const name of names) {
+        if (!name.startsWith(PROBE_PREFIX)) continue;
+        const full = path.join(dbDir, name);
+        try {
+            const st = fs.lstatSync(full);
+            if (!st.isDirectory()) continue;
+            const owner = PROBE_OWNER_RE.exec(name);
+            const ownerGone = owner !== null && Number(owner[1]) !== process.pid && !processAlive(Number(owner[1]));
+            const stale = now - st.mtimeMs > PROBE_STALE_MS;
+            if (ownerGone || stale) fs.rmSync(full, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        } catch {
+            // Vanished meanwhile (another sweep removed it) or not removable now: next start.
+        }
+    }
+}
+
 function readSchemaFactsNoTouch(p: string): SchemaFacts {
     if (!isWalMode(p)) return readSchemaFacts(p); // rollback-journal mode: a read-only open creates nothing
 
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-db-probe-'));
+    const dbDir = path.dirname(path.resolve(p));
+    sweepLeftoverProbes(dbDir);
+    const dir = fs.mkdtempSync(path.join(dbDir, `${PROBE_PREFIX}${process.pid}-`));
     try {
         const copy = path.join(dir, 'probe.db');
         fs.copyFileSync(p, copy);
@@ -194,7 +249,8 @@ function readSchemaFactsNoTouch(p: string): SchemaFacts {
         try {
             fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
         } catch {
-            // A leftover temp copy says nothing about whether the database is safe to open.
+            // A leftover probe copy says nothing about whether the database is safe to open; it
+            // stays beside the database and the next probe's sweep removes it.
         }
     }
 }
