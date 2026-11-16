@@ -1636,7 +1636,7 @@
   },
   {
     "path": "test/.env.test",
-    "audited_sha": "3fea111abf8164b86aa9851d1cced556d706422d",
+    "audited_sha": "8eca3c83a5efac54bc6fa02f907dbfc861404762",
     "findings": "none",
     "fixture_provenance": "synthetic",
     "re_audit": [
@@ -1663,6 +1663,12 @@
         "to_sha": "3fea111abf8164b86aa9851d1cced556d706422d",
         "findings": "none",
         "note": "Plan 24-07 (3fea111, the WebSocket owner commit, OD-11, D-38), reviewed in full by its author: one comment line added directly above RPC_TIMEOUT_MS=15000 (Wall-clock bound on every RPC and relay call and every WebSocket opening handshake (ms).), mirroring the .env.example description; no key or value changed, sentinel values only."
+      },
+      {
+        "from_sha": "3fea111abf8164b86aa9851d1cced556d706422d",
+        "to_sha": "8eca3c83a5efac54bc6fa02f907dbfc861404762",
+        "findings": "none",
+        "note": "Plan 24-09 (8eca3c8, AUD-DB-001, OD-25, D-19, D-20), reviewed in full by its author: four lines added, ETH_MIN_LIQUIDITY=0.5, BSC_MIN_LIQUIDITY=1.0, BASE_MIN_LIQUIDITY=0.1 and ARB_MIN_LIQUIDITY=0.1, the template defaults of a key the chain registry already read and .env.example now documents (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
       }
     ]
   },
