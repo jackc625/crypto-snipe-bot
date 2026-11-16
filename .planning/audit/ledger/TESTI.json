@@ -1636,7 +1636,7 @@
   },
   {
     "path": "test/.env.test",
-    "audited_sha": "351967f5080a15c0af66a08c21f13aee850eeda5",
+    "audited_sha": "32973b04838e7a96971ba6211a4ba89270f7db3a",
     "findings": "none",
     "fixture_provenance": "synthetic",
     "re_audit": [
@@ -1651,6 +1651,12 @@
         "to_sha": "351967f5080a15c0af66a08c21f13aee850eeda5",
         "findings": "none",
         "note": "Plan 24-05 (351967f, AUD-TX-012, OD-54, D-04), reviewed in full by its author: four lines added, ETH_CONFIRM_DEPTH=3, BSC_CONFIRM_DEPTH=3, BASE_CONFIRM_DEPTH=3 and ARB_CONFIRM_DEPTH=3, the documented defaults of the new per-chain key, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "351967f5080a15c0af66a08c21f13aee850eeda5",
+        "to_sha": "32973b04838e7a96971ba6211a4ba89270f7db3a",
+        "findings": "none",
+        "note": "Plan 24-05 (32973b0, AUD-TX-003 commit A, OD-17, D-06), reviewed in full by its author: two lines added, NONCE_LOCK_WAIT_MS=450000 and NONCE_LOCK_PRIORITY_WAIT_MS=150000, the documented defaults of the two new wallet nonce-lock wait bounds, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
       }
     ]
   },
