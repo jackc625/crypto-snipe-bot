@@ -21,6 +21,18 @@
 //                          exit-monitor resume, before the API server, the Telegram listener and the
 //                          signal listeners exist. The parent mines one block once the read is
 //                          parked; when this child sees the head rise it delivers one rejection.
+// Phase 24 plan 24-07 (D-63, amends D-01): the same backstop for an uncaught exception, a throw out
+// of a real timer callback (the shape of AUD-ANTIRUG-026), in a real Node process: Vitest's own
+// uncaughtException handling and its fake timers make an in-process test meaningless here.
+//   uncaught-one           after the boot: one throw from a timer callback.
+//   uncaught-two           after the boot: a drain is registered (registerShutdownDrain, 300 ms) so the
+//                          cleanup waits, one timer callback throws, and a second throws 50 ms later,
+//                          so it is delivered while the first one's controlled shutdown waits in its
+//                          cleanup (the order is the timers' own: 50 ms expires before 300 ms).
+//   rejection-then-uncaught after the boot: the same drain, one unhandled rejection, then a timer
+//                          throw 50 ms later, delivered while the rejection's shutdown waits in its
+//                          cleanup (the one shared shutdown state).
+//   uncaught-during-resume as during-resume, but the child delivers one timer throw.
 //
 // Env (envOverrides from the test): DB_PATH (a temp file), ETH_RPC_URL and ETH_WS_URL (loopback),
 // ETH_BLOCK_AGE_TOLERANCE_SEC (the parent's chain stamps blocks from its fixed clock).
@@ -33,8 +45,14 @@
 //
 // What it prints (straight to fd 1: a Windows pipe would not flush process.stdout before exit):
 //   UNHANDLED_LISTENERS_BEFORE <n>   process 'unhandledRejection' listeners before the bot loads
+//   UNCAUGHT_LISTENERS_BEFORE <n>    process 'uncaughtException' listeners before the bot loads
 //   BOOTED / UNHANDLED_LISTENERS <n> the boot returned, and the listener count then
+//   UNCAUGHT_LISTENERS <n>           the uncaughtException listener count when the boot returned, not
+//                                    counting Node's own domainUncaughtExceptionClear (node:domain
+//                                    prepends it whenever a listener is added once a dependency has
+//                                    loaded the domain module; it only clears the domain stack)
 //   REJECTION_FIRED <label>          each rejection this child created (never caught)
+//   UNCAUGHT_FIRED <label>           each timer callback about to throw (never caught)
 //   SIGNAL_SEEN <head>               during-resume: the parent's block reached this child
 //   BROADCAST <json>                 every dashboard broadcast (the alert text goes there after the
 //                                    rails refuse the Telegram send), through a client object added
@@ -48,11 +66,13 @@
 import * as fs from 'fs';
 import { JsonRpcProvider, Network } from 'ethers';
 
-const MODES = ['one', 'two', 'signal-then-rejection', 'during-resume'] as const;
+const MODES = ['one', 'two', 'signal-then-rejection', 'during-resume', 'uncaught-one', 'uncaught-two', 'rejection-then-uncaught', 'uncaught-during-resume'] as const;
 type Mode = (typeof MODES)[number];
 /** The child must have exited through a shutdown well before this (real time). */
 const EXIT_BOUND_MS = 60_000;
 const DRAIN_MS = 300;
+/** The second fault of uncaught-two and rejection-then-uncaught, well inside DRAIN_MS. */
+const SECOND_FAULT_MS = 50;
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
@@ -73,6 +93,14 @@ function fireRejection(label: string): void {
     void Promise.reject(new Error(`global-rejection-probe ${label}`));
 }
 
+/** A throw out of a real timer callback, nothing catches it: delivered to the process 'uncaughtException' listeners. */
+function fireUncaught(label: string, delayMs = 0): void {
+    setTimeout(() => {
+        say(`UNCAUGHT_FIRED ${label}`);
+        throw new Error(`global-uncaught-probe ${label}`);
+    }, delayMs);
+}
+
 async function main(): Promise<void> {
     const mode = process.argv[2] as Mode;
     if (!MODES.includes(mode)) fail(2, `unknown mode ${JSON.stringify(process.argv[2])} (${MODES.join(', ')})`);
@@ -90,6 +118,7 @@ async function main(): Promise<void> {
     void bound;
 
     say(`UNHANDLED_LISTENERS_BEFORE ${process.listenerCount('unhandledRejection')}`);
+    say(`UNCAUGHT_LISTENERS_BEFORE ${process.listenerCount('uncaughtException')}`);
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a computed one).
     await import('../../../src/main');
     const bot = await import('../../../src/bot');
@@ -119,7 +148,7 @@ async function main(): Promise<void> {
         );
     });
 
-    if (mode === 'during-resume') {
+    if (mode === 'during-resume' || mode === 'uncaught-during-resume') {
         if (token === '') fail(2, 'during-resume needs the position token as its second argument');
         const head = new JsonRpcProvider(rpc, Network.from(1), { staticNetwork: true, cacheTimeout: -1 });
         const start = await head.getBlockNumber();
@@ -136,15 +165,27 @@ async function main(): Promise<void> {
             }
         }
         head.destroy();
-        fireRejection('during-resume');
+        if (mode === 'during-resume') fireRejection('during-resume');
+        else fireUncaught('during-resume');
         return;
     }
 
     await bot.startMultiChainBot();
     say('BOOTED');
     say(`UNHANDLED_LISTENERS ${process.listenerCount('unhandledRejection')}`);
+    say(`UNCAUGHT_LISTENERS ${process.listeners('uncaughtException').filter((f) => f.name !== 'domainUncaughtExceptionClear').length}`);
     if (mode === 'one') {
         fireRejection('first');
+    } else if (mode === 'uncaught-one') {
+        fireUncaught('first');
+    } else if (mode === 'uncaught-two') {
+        bot.registerShutdownDrain('global-uncaught-probe-drain', () => sleep(DRAIN_MS));
+        fireUncaught('first');
+        fireUncaught('second', SECOND_FAULT_MS);
+    } else if (mode === 'rejection-then-uncaught') {
+        bot.registerShutdownDrain('global-uncaught-probe-drain', () => sleep(DRAIN_MS));
+        fireRejection('first');
+        fireUncaught('second', SECOND_FAULT_MS);
     } else if (mode === 'two') {
         fireRejection('first');
         fireRejection('second');

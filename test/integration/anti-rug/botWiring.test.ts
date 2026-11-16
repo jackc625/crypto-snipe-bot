@@ -585,6 +585,8 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             const sigtermBefore = process.listeners('SIGTERM');
             // Phase 24 plan 24-06 (D-01): the boot also installs the bot's unhandledRejection handler.
             const rejectionBefore = process.listeners('unhandledRejection');
+            // Plan 24-07 (D-63): and its uncaughtException handler.
+            const uncaughtBefore = process.listeners('uncaughtException');
             vi.useFakeTimers();
             try {
                 await bot.startMultiChainBot();
@@ -594,8 +596,10 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
                 for (const l of process.listeners('SIGINT')) if (!sigintBefore.includes(l)) process.removeListener('SIGINT', l);
                 for (const l of process.listeners('SIGTERM')) if (!sigtermBefore.includes(l)) process.removeListener('SIGTERM', l);
                 for (const l of process.listeners('unhandledRejection')) if (!rejectionBefore.includes(l)) process.removeListener('unhandledRejection', l);
+                for (const l of process.listeners('uncaughtException')) if (!uncaughtBefore.includes(l)) process.removeListener('uncaughtException', l);
             }
             expect(process.listeners('unhandledRejection')).toEqual(rejectionBefore);
+            expect(process.listeners('uncaughtException')).toEqual(uncaughtBefore);
 
             expect(resumeExitMonitorAllMock).toHaveBeenCalled();
             expect(resumeAntiRugAllMock).toHaveBeenCalledTimes(1);

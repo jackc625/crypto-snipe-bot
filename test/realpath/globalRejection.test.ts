@@ -24,6 +24,19 @@
 // provider destroyed, no exit-monitor timer), stage order and counts from its log lines, the alert
 // text from the real dashboard broadcast (the rails refuse the Telegram send).
 //
+// Phase 24 plan 24-07 (D-63, amends D-01): the same for an uncaught exception, a throw out of a real
+// timer callback (the shape of AUD-ANTIRUG-026), on the same one-time shutdown state:
+//   - one throw after the boot: one error line op process.uncaught-exception (origin
+//     uncaughtException), one UNMONITORED alert naming eth and npm start, one controlled shutdown,
+//     every stage once, exit 1;
+//   - a second throw, or a throw after a rejection, during that shutdown's cleanup: logged only
+//     (op process.uncaught-exception.during-shutdown); one alert, one shutdown, no stage skipped;
+//   - a throw inside the boot's exit-monitor resume: as the rejection case (the same window).
+// It needs a real Node process (the railed child): in a Vitest worker, Vitest's own
+// uncaughtException handling and its fake timers decide what a timer throw does. The plan 24-07
+// SUMMARY records its RED: with the D-63 commit reversed, every uncaught case fails (the child dies
+// on Node's own crash: no process.uncaught-exception line, no alert, no shutdown stage).
+//
 // RED (plan 24-06 SUMMARY): against the code before the handler, each child dies on its first
 // rejection with Node's own unhandled-rejection crash (exit 1, no process.unhandled-rejection line,
 // no alert, no shutdown stage, the database still open at exit).
@@ -99,6 +112,7 @@ function marker(r: ChildRun, name: string): string | undefined {
 interface ChildLog {
     level?: number;
     op?: string;
+    origin?: string;
     msg?: string;
     stage?: string;
     exitCode?: number;
@@ -168,6 +182,45 @@ async function bootedChild(mode: string): Promise<ChildRun> {
     // The boot installed exactly one rejection listener (the bot's handler).
     expect(marker(run, 'UNHANDLED_LISTENERS'), describeRun(run)).toBe('1');
     expect(byMsg(run, 'Multi-chain bot fully started')).toHaveLength(1);
+    return run;
+}
+
+/**
+ * A child whose boot sits inside the exit-monitor resume when its fault fires (modes during-resume
+ * and uncaught-during-resume): an open position from the real snipe path on a temp file, then a
+ * process death and a fresh graph on the same file (this process keeps no monitor running); the
+ * child's resume balanceOf read is held, and one mined block is the child's signal.
+ */
+async function resumeHeldChild(mode: 'during-resume' | 'uncaught-during-resume'): Promise<ChildRun> {
+    const file = createTempDbFile();
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file } });
+    deployContracts(sc);
+    await listen(sc);
+    await buyAndMine(sc);
+    await waitAntiRugArmed(sc);
+    await restartGraph(sc);
+    const token = sc.token.toLowerCase();
+
+    // The child's resume balanceOf read is held, so its boot sits inside the exit-monitor resume.
+    let held: HoldHandle | undefined;
+    held = sc.node.hold('eth_call', { selector: BALANCE_OF, to: token, after: () => (held?.heldCount ?? 0) === 0 });
+    const lb = await serveLoopback(sc.node);
+    const runId = newCaseId(mode);
+    let ended = false;
+    const child = startChild(mode, lb, file, token, runId).finally(() => {
+        ended = true;
+    });
+    // Wait (real time) for the read to park, then mine one block: the child's signal.
+    for (let i = 0; i < 2_400 && held.parkedNow === 0 && !ended; i++) await realSleep(25);
+    const parkedWhileRunning = held.parkedNow === 1;
+    if (parkedWhileRunning) sc.node.mine({ include: [] });
+    const run = await child;
+    held.release();
+    expect(parkedWhileRunning, describeRun(run)).toBe(true);
+    expectLoopbackOnly(runId);
+    expect(marker(run, 'CHILD_ERROR'), describeRun(run)).toBeUndefined();
+    expect(marker(run, 'UNHANDLED_LISTENERS_BEFORE')).toBe('0');
+    expect(marker(run, 'SIGNAL_SEEN'), describeRun(run)).toBeDefined();
     return run;
 }
 
@@ -255,37 +308,7 @@ describe('the process-level unhandledRejection backstop (D-01, AC-19, AC-20)', (
     it(
         'a rejection inside the boot\'s exit-monitor resume (before the API server, Telegram and the signal listeners): one alert and one controlled shutdown; created stages run, the others are skipped, and the boot stops',
         async () => {
-            // An open position from the real snipe path on a temp file, then a process death and a
-            // fresh graph on the same file (this process keeps no monitor running).
-            const file = createTempDbFile();
-            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file } });
-            deployContracts(sc);
-            await listen(sc);
-            await buyAndMine(sc);
-            await waitAntiRugArmed(sc);
-            await restartGraph(sc);
-            const token = sc.token.toLowerCase();
-
-            // The child's resume balanceOf read is held, so its boot sits inside the exit-monitor resume.
-            let held: HoldHandle | undefined;
-            held = sc.node.hold('eth_call', { selector: BALANCE_OF, to: token, after: () => (held?.heldCount ?? 0) === 0 });
-            const lb = await serveLoopback(sc.node);
-            const runId = newCaseId('during-resume');
-            let ended = false;
-            const child = startChild('during-resume', lb, file, token, runId).finally(() => {
-                ended = true;
-            });
-            // Wait (real time) for the read to park, then mine one block: the child's signal.
-            for (let i = 0; i < 2_400 && held.parkedNow === 0 && !ended; i++) await realSleep(25);
-            const parkedWhileRunning = held.parkedNow === 1;
-            if (parkedWhileRunning) sc.node.mine({ include: [] });
-            const run = await child;
-            held.release();
-            expect(parkedWhileRunning, describeRun(run)).toBe(true);
-            expectLoopbackOnly(runId);
-            expect(marker(run, 'CHILD_ERROR'), describeRun(run)).toBeUndefined();
-            expect(marker(run, 'UNHANDLED_LISTENERS_BEFORE')).toBe('0');
-            expect(marker(run, 'SIGNAL_SEEN'), describeRun(run)).toBeDefined();
+            const run = await resumeHeldChild('during-resume');
             // The boot was inside the exit-monitor resume.
             expect(byMsg(run, 'Resuming exit monitor for pending token')).toHaveLength(1);
             expect(byOp(run, 'exit.monitor.resumed')).toEqual([]);
@@ -306,6 +329,113 @@ describe('the process-level unhandledRejection backstop (D-01, AC-19, AC-20)', (
             expect(exitState(run)).toEqual({ code: 1, dbOpen: false, wsDestroyed: true, exitTimer: false });
             expect(run.status).toBe(1);
             // The boot never went on to the API server or Telegram after the shutdown began.
+            expect(lines(run)).not.toContain('BOOTED');
+            expect(byMsg(run, 'API server started')).toEqual([]);
+            expect(byMsg(run, 'Dashboard API server started')).toEqual([]);
+            expect(logs(run).filter((l) => /^Telegram (listener|env vars missing)/.test(l.msg ?? ''))).toEqual([]);
+        },
+        TEST_TIMEOUT_MS,
+    );
+});
+
+describe('the process-level uncaughtException backstop (D-63, amends D-01; AC-19, AC-20)', () => {
+    /** The boot installed exactly one uncaughtException listener (the bot's), on top of none. */
+    const expectUncaughtListenerInstalled = (run: ChildRun): void => {
+        expect(marker(run, 'UNCAUGHT_LISTENERS_BEFORE'), describeRun(run)).toBe('0');
+        expect(marker(run, 'UNCAUGHT_LISTENERS'), describeRun(run)).toBe('1');
+    };
+    const seqOf = (run: ChildRun, op: string): number => logs(run).findIndex((l) => l.op === op);
+
+    it(
+        'one timer throw after the boot: one process.uncaught-exception line, one UNMONITORED alert naming eth and npm start, every shutdown stage once, exit 1',
+        async () => {
+            const run = await bootedChild('uncaught-one');
+            expectUncaughtListenerInstalled(run);
+            expect(lines(run).filter((l) => l.startsWith('UNCAUGHT_FIRED '))).toEqual(['UNCAUGHT_FIRED first']);
+            const thrown = byOp(run, 'process.uncaught-exception');
+            expect(thrown, describeRun(run)).toHaveLength(1);
+            expect(thrown[0].level).toBe(50);
+            expect(errMessage(thrown[0])).toBe('global-uncaught-probe first');
+            expect(thrown[0].origin).toBe('uncaughtException');
+            expect(byOp(run, 'process.uncaught-exception.during-shutdown')).toEqual([]);
+            expect(byOp(run, 'process.unhandled-rejection')).toEqual([]);
+            const alerts = unmonitoredAlerts(run);
+            expect(alerts, describeRun(run)).toHaveLength(1);
+            expect(alerts[0]).toContain('uncaught exception');
+            expect(alerts[0]).toContain('Positions on eth are now UNMONITORED');
+            expect(alerts[0]).toContain('npm start');
+            expect(byOp(run, 'shutdown.controlled.begun')).toHaveLength(1);
+            expect(byMsg(run, 'Graceful shutdown begun (two-stage SIGINT) — send the signal again to force-exit now')).toEqual([]);
+            expectEveryStageOnce(run, 1);
+        },
+        TEST_TIMEOUT_MS,
+    );
+
+    it(
+        'a second timer throw during the controlled shutdown starts no second shutdown and skips no stage: it is only logged (process.uncaught-exception.during-shutdown)',
+        async () => {
+            const run = await bootedChild('uncaught-two');
+            expectUncaughtListenerInstalled(run);
+            expect(lines(run).filter((l) => l.startsWith('UNCAUGHT_FIRED '))).toEqual(['UNCAUGHT_FIRED first', 'UNCAUGHT_FIRED second']);
+            const first = byOp(run, 'process.uncaught-exception');
+            expect(first, describeRun(run)).toHaveLength(1);
+            expect(errMessage(first[0])).toBe('global-uncaught-probe first');
+            const second = byOp(run, 'process.uncaught-exception.during-shutdown');
+            expect(second, describeRun(run)).toHaveLength(1);
+            expect(errMessage(second[0])).toBe('global-uncaught-probe second');
+            // The second arrived while the first shutdown was in its cleanup (after it started, before
+            // the database closed), and nothing else repeated.
+            expect(seqOf(run, 'process.uncaught-exception.during-shutdown')).toBeGreaterThan(seqOf(run, 'shutdown.cleanup'));
+            expect(seqOf(run, 'process.uncaught-exception.during-shutdown')).toBeLessThan(seqOf(run, 'shutdown.db'));
+            expect(unmonitoredAlerts(run)).toHaveLength(1);
+            expect(byOp(run, 'shutdown.controlled.begun')).toHaveLength(1);
+            expectEveryStageOnce(run, 1);
+        },
+        TEST_TIMEOUT_MS,
+    );
+
+    it(
+        'a timer throw during the controlled shutdown a rejection started is only logged: one shared shutdown state, one alert, every stage once',
+        async () => {
+            const run = await bootedChild('rejection-then-uncaught');
+            expectUncaughtListenerInstalled(run);
+            expect(byOp(run, 'process.unhandled-rejection'), describeRun(run)).toHaveLength(1);
+            const during = byOp(run, 'process.uncaught-exception.during-shutdown');
+            expect(during, describeRun(run)).toHaveLength(1);
+            expect(errMessage(during[0])).toBe('global-uncaught-probe second');
+            expect(byOp(run, 'process.uncaught-exception')).toEqual([]);
+            expect(seqOf(run, 'process.uncaught-exception.during-shutdown')).toBeGreaterThan(seqOf(run, 'shutdown.cleanup'));
+            expect(seqOf(run, 'process.uncaught-exception.during-shutdown')).toBeLessThan(seqOf(run, 'shutdown.db'));
+            const alerts = unmonitoredAlerts(run);
+            expect(alerts).toHaveLength(1);
+            expect(alerts[0]).toContain('unhandled error');
+            expect(byOp(run, 'shutdown.controlled.begun')).toHaveLength(1);
+            expectEveryStageOnce(run, 1);
+        },
+        TEST_TIMEOUT_MS,
+    );
+
+    it(
+        'a timer throw inside the exit-monitor resume of the boot: one alert and one controlled shutdown; created stages run, the others are skipped, and the boot stops',
+        async () => {
+            const run = await resumeHeldChild('uncaught-during-resume');
+            expect(marker(run, 'UNCAUGHT_LISTENERS_BEFORE')).toBe('0');
+            // The boot was inside the exit-monitor resume.
+            expect(byMsg(run, 'Resuming exit monitor for pending token')).toHaveLength(1);
+            expect(byOp(run, 'exit.monitor.resumed')).toEqual([]);
+            const thrown = byOp(run, 'process.uncaught-exception');
+            expect(thrown, describeRun(run)).toHaveLength(1);
+            expect(errMessage(thrown[0])).toBe('global-uncaught-probe during-resume');
+            const alerts = unmonitoredAlerts(run);
+            expect(alerts).toHaveLength(1);
+            expect(alerts[0]).toContain('Positions on eth are now UNMONITORED');
+            expect(alerts[0]).toContain('npm start');
+            expect(byOp(run, 'shutdown.controlled.begun')).toHaveLength(1);
+            for (const op of STAGE_OPS) expect(byOp(run, op), `${op}\n${describeRun(run)}`).toHaveLength(1);
+            expect(byOp(run, 'shutdown.stage.skipped-not-started').map((l) => l.stage)).toEqual(['API server', 'Telegram listener']);
+            expect(byOp(run, 'shutdown.api')).toEqual([]);
+            expect(exitState(run)).toEqual({ code: 1, dbOpen: false, wsDestroyed: true, exitTimer: false });
+            expect(run.status).toBe(1);
             expect(lines(run)).not.toContain('BOOTED');
             expect(byMsg(run, 'API server started')).toEqual([]);
             expect(byMsg(run, 'Dashboard API server started')).toEqual([]);

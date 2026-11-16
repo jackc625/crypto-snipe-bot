@@ -1917,7 +1917,8 @@ export async function startMultiChainBot(): Promise<void> {
     // Phase 24 plan 24-06 (D-01): the shutdown object and the unhandledRejection handler come first,
     // so a rejection at any later boot step (preflight, resume, arming) gets the alert and the
     // controlled shutdown; each step below registers what it creates, and the boot stops at the
-    // next step once a shutdown began.
+    // next step once a shutdown began. Plan 24-07 (D-63, amends D-01): the uncaughtException handler
+    // is installed with it, on the same one-time shutdown state, so it covers the same window.
     const shutdown = createBootShutdown();
     const mainLog = logger.child({ module: 'bot' });
     const stopped = (step: string): boolean => {
@@ -2879,8 +2880,8 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
  * positions on the enabled chains are now UNMONITORED; restart with npm start) and starts the
  * controlled shutdown, which waits for that alert before it closes the database. During a shutdown
  * (a signal's or a controlled one) a rejection is only logged
- * (op process.unhandled-rejection.during-shutdown). An uncaughtException is not handled here: Node
- * says it is not safe to resume after one, and each source is fixed where it is (AUD-ANTIRUG-002).
+ * (op process.unhandled-rejection.during-shutdown). An uncaughtException has its own listener,
+ * onUncaughtException, on the same shutdown state (D-63, which amends D-01).
  */
 function onUnhandledRejection(reason: unknown): void {
     if (isShuttingDown()) {
@@ -2897,13 +2898,49 @@ function onUnhandledRejection(reason: unknown): void {
     beginControlledShutdown('unhandled-rejection', [alert]);
 }
 
+/**
+ * Phase 24 plan 24-07 (D-63, amends D-01; OD-6): the same backstop for an uncaught exception, a
+ * throw out of a timer or event-handler callback (AUD-ANTIRUG-026 was one). Node says it is not safe
+ * to resume normal operation after one, so the bot never does: it logs (op process.uncaught-exception,
+ * with the origin Node reports), sends the same alert once (the positions on the enabled chains are
+ * now UNMONITORED; restart with npm start) and starts the same one-time controlled shutdown, which
+ * waits for that alert (bounded inside the grace window) before it closes the database and exits 1;
+ * the shutdown's own grace timer still force-exits if the cleanup cannot finish. It shares the one
+ * shutdown state with the signals and the rejection handler: during any shutdown an uncaught
+ * exception is only logged (op process.uncaught-exception.during-shutdown) and the running shutdown
+ * goes on. Installed at the same point as the rejection handler (the start of startMultiChainBot),
+ * so it covers the same window, the boot's resume included. If no shutdown can be started at all
+ * (no boot created the shutdown object, which the install order rules out), the process exits 1
+ * at once, as Node itself would, rather than run on. Each crash source is still fixed where it is
+ * (AC-19): this listener is the backstop, never the fix.
+ */
+function onUncaughtException(err: unknown, origin: string): void {
+    if (isShuttingDown()) {
+        log.error({ op: 'process.uncaught-exception.during-shutdown', err, origin }, 'Uncaught exception during the shutdown: logged only, the shutdown already running goes on');
+        return;
+    }
+    const chains = (bootShutdown?.resources.contexts ?? []).map((c) => c.chain.name);
+    const chainList = chains.length > 0 ? chains.join(', ') : 'every enabled chain';
+    const what = err instanceof Error ? err.message : String(err);
+    log.error({ op: 'process.uncaught-exception', err, origin, chains }, 'Uncaught exception: alerting and starting the controlled shutdown');
+    const alert = sendTelegramAlert(
+        `*BOT STOPPED* after an uncaught exception (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with npm start.`,
+    ).catch((e: unknown) => log.warn({ err: e, op: 'process.uncaught-exception.alert-failed' }, 'The shutdown alert could not be sent'));
+    if (!beginControlledShutdown('uncaught-exception', [alert])) {
+        log.fatal({ op: 'process.uncaught-exception.no-shutdown' }, 'Uncaught exception with no shutdown object: exiting now');
+        process.exit(1);
+    }
+}
+
 function installUnhandledRejectionHandler(): void {
     if (!process.listeners('unhandledRejection').includes(onUnhandledRejection)) process.on('unhandledRejection', onUnhandledRejection);
+    // D-63: the uncaught-exception backstop goes in with it, by the same identity check.
+    if (!process.listeners('uncaughtException').includes(onUncaughtException)) process.on('uncaughtException', onUncaughtException);
 }
 
 /**
- * Create this boot's shutdown object and install the rejection handler (the first step of
- * startMultiChainBot). Signals are not installed here: initMultiChainShutdownHandler installs them
+ * Create this boot's shutdown object and install the rejection and uncaught-exception handlers (the
+ * first step of startMultiChainBot). Signals are not installed here: initMultiChainShutdownHandler installs them
  * at the end of the boot, on this same object.
  */
 function createBootShutdown(): BootShutdown {

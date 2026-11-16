@@ -220,13 +220,16 @@ vi.mock('telegram/events', () => {
 // behind would turn a later test's stray rejection into a bot shutdown inside the worker. Each test
 // snapshots the listener list first; the teardown below removes every listener added since (an
 // identity diff, as the boot tests do for SIGINT and SIGTERM), before any scenario is torn down, and
-// fails unless the list equals the snapshot.
-let rejectionListenersBefore: Array<(...args: unknown[]) => void> = [];
+// fails unless the list equals the snapshot. Plan 24-07 (D-63): the boot installs the bot's
+// uncaughtException handler with it, so the same snapshot, removal and check cover that list too (a
+// handler left behind would turn a later test's stray throw into a bot shutdown inside the worker).
+const PROCESS_BACKSTOP_EVENTS = ['unhandledRejection', 'uncaughtException'] as const;
+const backstopListenersBefore = new Map<string, Array<(...args: unknown[]) => void>>();
 beforeEach(() => {
-    rejectionListenersBefore = process.listeners('unhandledRejection') as Array<(...args: unknown[]) => void>;
+    for (const ev of PROCESS_BACKSTOP_EVENTS) backstopListenersBefore.set(ev, process.listeners(ev) as Array<(...args: unknown[]) => void>);
 });
 
-// One awaited hook, in this order: remove the unhandledRejection listeners the test added, tear
+// One awaited hook, in this order: remove the unhandledRejection and uncaughtException listeners the test added, tear
 // every scenario down, then fail on any stray call
 // (AC-03: a caller's catch can swallow the error the fake returned, so the record decides),
 // then on any fault or hold that never fired, then on any DB capture violation (plan 23-02: the
@@ -234,12 +237,15 @@ beforeEach(() => {
 // state is cleared whatever happened.
 afterEach(async () => {
     const errors: unknown[] = [];
-    for (const l of process.listeners('unhandledRejection')) {
-        if (!rejectionListenersBefore.includes(l as (...args: unknown[]) => void)) process.removeListener('unhandledRejection', l);
-    }
-    const left = process.listeners('unhandledRejection');
-    if (left.length !== rejectionListenersBefore.length || left.some((l, i) => l !== rejectionListenersBefore[i])) {
-        errors.push(new Error(`realpath afterEach: the unhandledRejection listeners (${left.length}) differ from the test's start (${rejectionListenersBefore.length}) after removing the ones it added`));
+    for (const ev of PROCESS_BACKSTOP_EVENTS) {
+        const before = backstopListenersBefore.get(ev) ?? [];
+        for (const l of process.listeners(ev)) {
+            if (!before.includes(l as (...args: unknown[]) => void)) process.removeListener(ev, l as (...args: unknown[]) => void);
+        }
+        const left = process.listeners(ev);
+        if (left.length !== before.length || left.some((l, i) => l !== before[i])) {
+            errors.push(new Error(`realpath afterEach: the ${ev} listeners (${left.length}) differ from the test's start (${before.length}) after removing the ones it added`));
+        }
     }
     try {
         await disposeScenarios();

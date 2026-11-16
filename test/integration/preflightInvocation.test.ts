@@ -248,13 +248,19 @@ function rearmAllMocks() {
 // process-level unhandledRejection handler. A handler left in this worker would turn a later test's
 // stray rejection into a bot shutdown, so each test removes the listeners it added (an identity
 // diff against a snapshot taken first) and the list must equal the snapshot again.
+// Plan 24-07 (D-63): the boot installs the bot's uncaughtException handler with it; the same
+// snapshot, removal and check cover that list.
 let unhandledRejectionBefore: NodeJS.UnhandledRejectionListener[] = [];
+let uncaughtExceptionBefore: NodeJS.UncaughtExceptionListener[] = [];
 beforeEach(() => {
     unhandledRejectionBefore = process.listeners('unhandledRejection');
+    uncaughtExceptionBefore = process.listeners('uncaughtException');
 });
 afterEach(() => {
     for (const l of process.listeners('unhandledRejection')) if (!unhandledRejectionBefore.includes(l)) process.removeListener('unhandledRejection', l);
+    for (const l of process.listeners('uncaughtException')) if (!uncaughtExceptionBefore.includes(l)) process.removeListener('uncaughtException', l);
     expect(process.listeners('unhandledRejection')).toEqual(unhandledRejectionBefore);
+    expect(process.listeners('uncaughtException')).toEqual(uncaughtExceptionBefore);
 });
 
 describe('preflight() invocation', () => {

@@ -158,6 +158,8 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
         const sigtermBefore = process.listeners('SIGTERM');
         // Phase 24 plan 24-06 (D-01): the boot also installs the bot's unhandledRejection handler.
         const rejectionBefore = process.listeners('unhandledRejection');
+        // Plan 24-07 (D-63): and its uncaughtException handler.
+        const uncaughtBefore = process.listeners('uncaughtException');
         let addedSigint: NodeJS.SignalsListener[] = [];
         let addedSigterm: NodeJS.SignalsListener[] = [];
         try {
@@ -171,6 +173,7 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
             expect(addedSigint.length, 'new SIGINT listeners').toBe(1);
             expect(addedSigterm.length, 'new SIGTERM listeners').toBe(1);
             expect(process.listeners('unhandledRejection').filter((l) => !rejectionBefore.includes(l)).length, 'new unhandledRejection listeners').toBe(1);
+            expect(process.listeners('uncaughtException').filter((l) => !uncaughtBefore.includes(l)).length, 'new uncaughtException listeners').toBe(1);
             // The boot itself never exits (a failed boot step would call process.exit).
             expect(exitSpy).not.toHaveBeenCalled();
 
@@ -215,6 +218,7 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
             for (const l of new Set([...addedSigint, ...sigintNow])) process.removeListener('SIGINT', l);
             for (const l of new Set([...addedSigterm, ...sigtermNow])) process.removeListener('SIGTERM', l);
             for (const l of process.listeners('unhandledRejection').filter((x) => !rejectionBefore.includes(x))) process.removeListener('unhandledRejection', l);
+            for (const l of process.listeners('uncaughtException').filter((x) => !uncaughtBefore.includes(x))) process.removeListener('uncaughtException', l);
             // The boot's two intervals (MEV health, mid-run wallet check) are fake timers.
             vi.clearAllTimers();
             if (graceBefore === undefined) delete process.env.SIGINT_GRACE_MS;
@@ -225,6 +229,7 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
         expect(process.listeners('SIGINT')).toEqual(sigintBefore);
         expect(process.listeners('SIGTERM')).toEqual(sigtermBefore);
         expect(process.listeners('unhandledRejection')).toEqual(rejectionBefore);
+        expect(process.listeners('uncaughtException')).toEqual(uncaughtBefore);
     });
 });
 
