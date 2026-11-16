@@ -1,0 +1,164 @@
+{
+  "id": "AUD-DB-001",
+  "kind": "finding",
+  "head": "d86db26038b5c1a50fa0e4907ea470c8c4b954fb",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "8eca3c83a5efac54bc6fa02f907dbfc861404762"
+  ],
+  "codeCommits": [],
+  "provedAt": "8eca3c83a5efac54bc6fa02f907dbfc861404762",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/api/server.ts",
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/preflight.ts",
+    "src/riskManager.ts",
+    "src/utils/envNumber.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-001.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-001.test.ts": "bfe8873d2353411ce0fabb7991bd7df6b7a7317d6fad45d6ba832588392a8116"
+  },
+  "tests": [
+    "daily-loss-pct-unparsed: after a near-total loss, DAILY_LOSS_PCT 0.5 refuses the next snipe and DAILY_LOSS_PCT=abc allows it",
+    "max-open-positions-unparsed: with one open position, MAX_OPEN_POSITIONS 1 refuses the next snipe and MAX_OPEN_POSITIONS=abc allows it",
+    "max-position-size-unparsed: for the 0.01 ETH snipe amount, MAX_POSITION_SIZE 0.005 refuses the snipe and MAX_POSITION_SIZE=abc allows it",
+    "max-total-exposure-unparsed: with one open 0.01 ETH position, MAX_TOTAL_EXPOSURE 0.015 refuses the next 0.01 ETH snipe and MAX_TOTAL_EXPOSURE=abc allows it",
+    "snipe-cooldown-unparsed: right after a recorded snipe, SNIPE_COOLDOWN_MS 60000 refuses the next snipe and SNIPE_COOLDOWN_MS=abc allows it"
+  ],
+  "claims": [
+    "daily-loss-pct-unparsed",
+    "max-open-positions-unparsed",
+    "max-position-size-unparsed",
+    "max-total-exposure-unparsed",
+    "snipe-cooldown-unparsed"
+  ],
+  "assertions": [
+    {
+      "claim": "daily-loss-pct-unparsed",
+      "file": "test/realpath/triage/AUD-DB-001.test.ts",
+      "testTitle": "daily-loss-pct-unparsed: after a near-total loss, DAILY_LOSS_PCT 0.5 refuses the next snipe and DAILY_LOSS_PCT=abc allows it",
+      "correctSha256": "daa54ef896158f244f5cfb252d15bced841dbb39a206879b8e7b846a99a94a54",
+      "actualSha256": "36a0b330ef27d3502e22be74e837963da7d482c8dd9f7309f75c8e79a2d815ea"
+    },
+    {
+      "claim": "max-open-positions-unparsed",
+      "file": "test/realpath/triage/AUD-DB-001.test.ts",
+      "testTitle": "max-open-positions-unparsed: with one open position, MAX_OPEN_POSITIONS 1 refuses the next snipe and MAX_OPEN_POSITIONS=abc allows it",
+      "correctSha256": "daa54ef896158f244f5cfb252d15bced841dbb39a206879b8e7b846a99a94a54",
+      "actualSha256": "36a0b330ef27d3502e22be74e837963da7d482c8dd9f7309f75c8e79a2d815ea"
+    },
+    {
+      "claim": "max-position-size-unparsed",
+      "file": "test/realpath/triage/AUD-DB-001.test.ts",
+      "testTitle": "max-position-size-unparsed: for the 0.01 ETH snipe amount, MAX_POSITION_SIZE 0.005 refuses the snipe and MAX_POSITION_SIZE=abc allows it",
+      "correctSha256": "daa54ef896158f244f5cfb252d15bced841dbb39a206879b8e7b846a99a94a54",
+      "actualSha256": "36a0b330ef27d3502e22be74e837963da7d482c8dd9f7309f75c8e79a2d815ea"
+    },
+    {
+      "claim": "max-total-exposure-unparsed",
+      "file": "test/realpath/triage/AUD-DB-001.test.ts",
+      "testTitle": "max-total-exposure-unparsed: with one open 0.01 ETH position, MAX_TOTAL_EXPOSURE 0.015 refuses the next 0.01 ETH snipe and MAX_TOTAL_EXPOSURE=abc allows it",
+      "correctSha256": "daa54ef896158f244f5cfb252d15bced841dbb39a206879b8e7b846a99a94a54",
+      "actualSha256": "36a0b330ef27d3502e22be74e837963da7d482c8dd9f7309f75c8e79a2d815ea"
+    },
+    {
+      "claim": "snipe-cooldown-unparsed",
+      "file": "test/realpath/triage/AUD-DB-001.test.ts",
+      "testTitle": "snipe-cooldown-unparsed: right after a recorded snipe, SNIPE_COOLDOWN_MS 60000 refuses the next snipe and SNIPE_COOLDOWN_MS=abc allows it",
+      "correctSha256": "daa54ef896158f244f5cfb252d15bced841dbb39a206879b8e7b846a99a94a54",
+      "actualSha256": "36a0b330ef27d3502e22be74e837963da7d482c8dd9f7309f75c8e79a2d815ea"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T161120-15520-a858ce"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "max-open-positions-unparsed",
+        "max-total-exposure-unparsed",
+        "daily-loss-pct-unparsed",
+        "snipe-cooldown-unparsed",
+        "max-position-size-unparsed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T161124-5788-3ebcce"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "max-open-positions-unparsed",
+        "max-total-exposure-unparsed",
+        "daily-loss-pct-unparsed",
+        "snipe-cooldown-unparsed",
+        "max-position-size-unparsed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T161130-8108-4e3db9"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T161134-16376-56e6de"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T16:11:07.065Z",
+  "finishedAt": "2026-11-16T16:11:38.216Z"
+}
