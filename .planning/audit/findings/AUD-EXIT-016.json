@@ -75,5 +75,11 @@
   "sibling_sites_checked": "Every env-derived exit number (thresholds/EXIT.json TH-EXIT rows). Guarded: MEV_SELL_FALLBACK_ATTEMPTS and the two slippage knobs (never NaN, never negative, slippage clamped to 99% at :492), PARTIAL_SELL_TARGETS total < 100 and positive entries (throws at load). Unguarded: the trailing trio, the stop-loss range, the dust bps upper bound, the routine-failure floor. CONFIG.slippagePercent is hard-coded 5, so `|| 5` (:470) cannot hide a 0 today.",
   "status": "confirmed",
   "severity_rationale": "S2: misconfiguration-only (the defaults are sane), so bounded. The trailing NaN case is silent (no error at load) and leaves a 2x-plus position with only the 30-minute urgency exit; the dust case strips anti-rug from a still-held position after a failed exit.",
-  "recommendation": "Validate every exit setting at load with explicit ranges and fail loud (stop-loss 0-100 exclusive, trailing min <= base <= max, dust bps well below 10000, routine failures >= 1, tier multiples > 1). Card EXIT-12 (it changes what the bot accepts at boot). Phase 24 for the capital ones."
+  "recommendation": "Validate every exit setting at load with explicit ranges and fail loud (stop-loss 0-100 exclusive, trailing min <= base <= max, dust bps well below 10000, routine failures >= 1, tier multiples > 1). Card EXIT-12 (it changes what the bot accepts at boot). Phase 24 for the capital ones.",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real path (AUD-EXIT-016.test.ts, two claims): a whole-graph reload with TRAILING_STOP_PCT=abc loads with a NaN trailing percentage (the trailing stop never fires); STOP_LOSS_PCT=0 loads with a 0 % stop-loss",
+    "test_id": "AUD-EXIT-016"
+  }
 }
