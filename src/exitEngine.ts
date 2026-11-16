@@ -617,28 +617,89 @@ function routineMaxFailures(): number {
 
 /**
  * Dust threshold for a position, relative to its original token amount
- * (EXIT_DUST_THRESHOLD_BPS, default 1 bps = 0.01% per RESEARCH A6) PLUS a tiny
- * absolute floor so a fee-on-transfer remainder of a few wei never reads as
- * "still held". balanceOf <= this → genuine close; above → still held.
+ * (EXIT_DUST_THRESHOLD_BPS, default 1 bps = 0.01% per RESEARCH A6) PLUS a small
+ * floor scaled to the token's decimals, so a fee-on-transfer remainder of a few
+ * raw units never reads as "still held". balanceOf <= this → genuine close;
+ * above → still held.
  *
  * `originalTokenAmount` comes from the exit_state row (the authoritative buy
  * amount). When it is unavailable (0 / no row), the relative term is 0 and only
- * the absolute floor applies — fail-safe toward "still held" for any non-trivial
- * balance (we never tear down a held position on missing metadata).
+ * the floor applies — fail-safe toward "still held" for any non-trivial balance
+ * (we never tear down a held position on missing metadata).
+ *
+ * Phase 24 plan 24-09 Task 5 (AUD-EXIT-022, OD-46, D-22): the floor is one
+ * ten-thousandth of a whole token, at least 1 raw unit (10^decimals / 10000),
+ * where it was a fixed 1000 raw units whatever the decimals (0.001 tokens at 6
+ * decimals, a whole token and more below 3). `decimals` null means the token's
+ * decimals could not be read: then no balance above 0 is treated as dust (the
+ * threshold is 0), so a held position is never torn down on an unknown floor.
  */
-function computeDustThreshold(originalTokenAmount: bigint): bigint {
+function computeDustThreshold(originalTokenAmount: bigint, decimals: number | null): bigint {
+    if (decimals === null) return 0n;
     const bps = BigInt(readEnvNumber('EXIT_DUST_THRESHOLD_BPS'));
     const relative = (originalTokenAmount * bps) / 10_000n;
-    // Absolute floor: 1000 wei of the token's smallest unit. Negligible value on
-    // any real position; catches fee-on-transfer rounding crumbs.
-    const absoluteFloor = 1_000n;
-    return relative > absoluteFloor ? relative : absoluteFloor;
+    const scaled = 10n ** BigInt(decimals) / 10_000n;
+    const floor = scaled > 1n ? scaled : 1n;
+    return relative > floor ? relative : floor;
+}
+
+/**
+ * AUD-EXIT-022 (OD-46, D-22): each position's token decimals, read once and cached with the
+ * position (keyed by chain and trade id; cleared when the position's monitoring is torn down). A
+ * failed or invalid read is not cached, so the next dust check reads again.
+ */
+const positionDecimals = new Map<string, number>();
+/** Positions whose decimals read failure has been alerted (once per streak of failures). */
+const positionDecimalsAlerted = new Set<string>();
+
+function positionDecimalsKey(chainName: string, tradeId: number): string {
+    return `${chainName}:${tradeId}`;
+}
+
+function forgetPositionDecimals(chainName: string, tradeId: number): void {
+    const key = positionDecimalsKey(chainName, tradeId);
+    positionDecimals.delete(key);
+    positionDecimalsAlerted.delete(key);
+}
+
+/**
+ * The position's token decimals (cached), or null when decimals() cannot be read or answers a value
+ * that is not a whole number from 0 to 255. A failure is logged and alerted (the alert is not
+ * awaited: it never delays the exit's decision), and the caller treats no balance as dust.
+ */
+async function readPositionDecimals(ctx: ChainContext, tokenAddress: string, tradeId: number): Promise<number | null> {
+    const key = positionDecimalsKey(ctx.chain.name, tradeId);
+    const cached = positionDecimals.get(key);
+    if (cached !== undefined) return cached;
+    try {
+        const raw: unknown = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).decimals();
+        const decimals = Number(raw);
+        if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) throw new Error(`decimals() answered ${String(raw)}`);
+        positionDecimals.set(key, decimals);
+        positionDecimalsAlerted.delete(key);
+        return decimals;
+    } catch (err) {
+        ctx.log.error(
+            { err, token: tokenAddress, tradeId, op: 'exit.dust.decimals-unknown' },
+            'Could not read the token decimals for the dust check: no balance is treated as dust (fail safe toward still held)',
+        );
+        if (!positionDecimalsAlerted.has(key)) {
+            positionDecimalsAlerted.add(key);
+            void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (trade ${tradeId}): the token's decimals could not be read, so no remaining balance is treated as dust; the position stays monitored until its balance reads 0.`);
+        }
+        return null;
+    }
+}
+
+/** The dust threshold of a position (AUD-EXIT-022): its original amount from exit_state, its decimals. */
+async function dustThresholdFor(ctx: ChainContext, tokenAddress: string, tradeId: number, originalTokenAmount: bigint = readOriginalTokenAmount(tradeId)): Promise<bigint> {
+    return computeDustThreshold(originalTokenAmount, await readPositionDecimals(ctx, tokenAddress, tradeId));
 }
 
 /**
  * Read the position's original token amount from the persisted exit_state row.
  * Returns 0n if the row is absent (the dust threshold then falls back to its
- * absolute floor — see computeDustThreshold).
+ * decimals-scaled floor — see computeDustThreshold).
  */
 function readOriginalTokenAmount(tradeId: number): bigint {
     try {
@@ -686,6 +747,7 @@ function teardownGenuineClose(ctx: ChainContext, tokenAddress: string, tradeId: 
     // full-close (D-TERMINATION applied correctly: the position has CLOSED).
     unsubscribeAntiRug(ctx.chain.name, tradeId);
     routinePausedPositions.delete(pauseKey(ctx.chain.name, tokenAddress));
+    forgetPositionDecimals(ctx.chain.name, tradeId);
 }
 
 /**
@@ -698,6 +760,7 @@ export function stopMonitoringReorgedBuy(ctx: ChainContext, tokenAddress: string
     clearAllTimersForToken(ctx.chain.name, tokenAddress);
     deleteExitState.run(tradeId);
     unsubscribeAntiRug(ctx.chain.name, tradeId);
+    forgetPositionDecimals(ctx.chain.name, tradeId);
 }
 
 // ---------------------------------------------------------------------------
@@ -1090,7 +1153,7 @@ async function antiRugHandoff(
 ): Promise<boolean> {
     if (lockOpts.signal?.aborted) return false;
     const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
-    const dust = computeDustThreshold(readOriginalTokenAmount(tradeId));
+    const dust = await dustThresholdFor(ctx, tokenAddress, tradeId);
     if (held <= dust) {
         ctx.log.info({ token: tokenAddress, tradeId, held: held.toString(), op: 'exit.antirug.upgraded-closed' }, 'Upgraded anti-rug exit: the position is closed');
         return true;
@@ -1109,7 +1172,7 @@ async function rearmPollIfHeld(ctx: ChainContext, dex: DexConfig, tokenAddress: 
     if (hasExitMonitorTimer(ctx.chain.name, tokenAddress)) return;
     try {
         const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
-        if (held <= computeDustThreshold(readOriginalTokenAmount(tradeId))) return;
+        if (held <= (await dustThresholdFor(ctx, tokenAddress, tradeId))) return;
     } catch (err) {
         ctx.log.warn({ token: tokenAddress, tradeId, err, op: 'exit.antirug.rearm-balance-failed' }, 'Could not read the balance before re-arming; re-arming (fail safe)');
     }
@@ -1143,9 +1206,11 @@ async function fullSellLocked(
     // reorged out while the wallet still holds the position restores it as held. AUD-TX-031
     // (REORG-REVIEW-01): the reorged-out sell's own row is removed (every column logged and named in
     // the alert first) once the sell can no longer land, never kept as 'failed'. The exit_state row
-    // and dust threshold are read now, before any teardown can delete them.
+    // and the original token amount (the dust threshold's base) are read now, before any teardown can
+    // delete them; the threshold itself (AUD-EXIT-022) is computed when the finality outcome needs it.
     const savedExitState = getExitState.get(tradeId) as ExitStateRow | undefined;
-    const dustAtSell = computeDustThreshold(readOriginalTokenAmount(tradeId));
+    const originalAtSell = readOriginalTokenAmount(tradeId);
+    const dustAtSell = (): Promise<bigint> => dustThresholdFor(ctx, tokenAddress, tradeId, originalAtSell);
     let sellRowId: number | null = null;
     // An upper bound of the landed sell's signed swap deadline (set once the ladder knows its leg).
     let sellDeadlineSec: number | null = null;
@@ -1166,7 +1231,7 @@ async function fullSellLocked(
             if (!closePending) return;
             closePending = false;
             const heldAtDepth: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
-            if (heldAtDepth <= dustAtSell) {
+            if (heldAtDepth <= (await dustAtSell())) {
                 finishClose();
                 return;
             }
@@ -1180,7 +1245,7 @@ async function fullSellLocked(
             return;
         }
         const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
-        if (held <= dustAtSell) {
+        if (held <= (await dustAtSell())) {
             ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, held: held.toString(), op: 'exit.sell.reorged-closed' }, 'Sell reorged out, but the wallet no longer holds the position; nothing to restore');
             if (closePending) {
                 closePending = false;
@@ -1381,7 +1446,7 @@ async function fullSellLocked(
             // timer + persist exit_failed_held. The public fallback stays skipped either way.
             if (privateInclusionInconclusive) {
                 const heldNow: bigint = await token.balanceOf(ctx.wallet.address);
-                const dustNow = computeDustThreshold(readOriginalTokenAmount(tradeId));
+                const dustNow = await dustThresholdFor(ctx, tokenAddress, tradeId);
                 if (heldNow <= dustNow) {
                     // The nonce-consuming tx actually closed the position (our private
                     // sell landed after all) — tear down as a genuine close.
@@ -1498,7 +1563,7 @@ async function fullSellLocked(
         // dust → genuine close; > dust → still held (keep anti-rug + re-arm
         // timer + persist exit_failed_held).
         const postSellBalance: bigint = await token.balanceOf(ctx.wallet.address);
-        const dust = computeDustThreshold(readOriginalTokenAmount(tradeId));
+        const dust = await dustThresholdFor(ctx, tokenAddress, tradeId);
         if (postSellBalance <= dust) {
             if (txHash) {
                 // AUD-EXIT-020 (OD-42, D-36): the close of a sell of ours waits for the confirmation
@@ -1583,7 +1648,7 @@ async function fullSellLocked(
             heldBalance = -1n; // sentinel: unknown but assumed held (definitely > dust)
         }
 
-        const dust = computeDustThreshold(readOriginalTokenAmount(tradeId));
+        const dust = await dustThresholdFor(ctx, tokenAddress, tradeId);
         if (heldBalance >= 0n && heldBalance <= dust) {
             // GENUINE close confirmed by balanceOf (the submit threw, but the
             // position is actually closed — e.g. a late-landed sell + a throwing

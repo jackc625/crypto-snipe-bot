@@ -36,28 +36,36 @@
 // What is measured: whether the position is still tracked after the failed exit (the harm: a held
 // position loses its exit monitor and anti-rug). Only the harness mocks are in use
 // (harness/setup.ts); nothing here mocks anything.
+//
+// Fixed by plan 24-09 Task 5 (OD-46, D-22): the floor is one ten-thousandth of a whole token, at
+// least 1 raw unit, from the position's decimals (read once, cached with the position). The claim is
+// a fixedBug call with its knownBug `correct` byte for byte; each later pin of the buggy shape has its
+// counterpart. A plain case (decimals-unknown-not-dust) guards a mechanism the fix creates: a failed
+// decimals read treats no balance as dust and alerts (its RED under a named mutation is in the
+// 24-09 SUMMARY).
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
 import { encodeResult, revertReason } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { recordedAlerts } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
+import { driveChain, exitStatusOf } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, foreignTrade, installSellPath, landNextSell, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
 /** The public fallback's swap (src/exitEngine.ts executePublicFallbackSell). */
 const PUBLIC_FALLBACK_SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
 
-/** The position the buy receives: 50000 raw units, 0.05 tokens of a 6-decimal token. */
+/** The claim's position: 50000 raw units, 0.05 tokens of a 6-decimal token. */
 const POSITION = 50_000n;
 
 /**
- * The wallet's token balance: 0 until the bot's buy is mined, then POSITION less the amountIn of
+ * The wallet's token balance: 0 until the bot's buy is mined, then `position` less the amountIn of
  * every mined sell of the wallet through the sell router (re-served over installSellPath's read,
  * which counts the position from install time).
  */
-function serveBalance(sc: Scenario): void {
+function serveBalance(sc: Scenario, position: bigint): void {
     const wallet = sc.wallet.address.toLowerCase();
     const router = sellRouterOf(sc);
     const mined = (): typeof sc.node.submitted => sc.node.submitted.filter((s) => s.status === 'mined' && s.tx.from?.toLowerCase() === wallet);
@@ -65,60 +73,99 @@ function serveBalance(sc: Scenario): void {
         const who = String(args[0]).toLowerCase();
         if (who === sc.pair.toLowerCase()) return encodeResult(['uint256'], [sc.reserves.token]);
         if (who !== wallet) return encodeResult(['uint256'], [0n]);
-        const bought = mined().some((s) => s.tx.value > 0n && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.routerAddress)) ? POSITION : 0n;
+        const bought = mined().some((s) => s.tx.value > 0n && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.routerAddress)) ? position : 0n;
         const sold = mined().map((s) => decodeSellRaw(s.raw, router, sc.token)).reduce((a, d) => a + (d?.amountIn ?? 0n), 0n);
         return encodeResult(['uint256'], [bought > sold ? bought - sold : 0n]);
     });
 }
 
+/**
+ * See the file header: a 6-decimal position of `position` raw units, the 2x:99 tier sold and
+ * landed, then a full exit whose private attempts miss and whose public fallback is refused, driven
+ * until the catch path decided (still held, or closed). `beforeExit` runs right before the price
+ * dump that triggers the exit.
+ */
+async function failedExitAfterPartial(position: bigint, beforeExit?: (sc: Scenario) => void): Promise<{ sc: Scenario; tradeId: number }> {
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { PARTIAL_SELL_TARGETS: '2x:99', EXIT_ROUTINE_MAX_FAILURES: '1' } });
+    sc.node.setRead(sc.token, 'decimals()', encodeResult(['uint8'], [6]));
+    installSellPath(sc, { bought: position });
+    serveBalance(sc, position);
+
+    await listen(sc);
+    await buyAndMine(sc);
+    await waitAntiRugArmed(sc);
+    expect(opLogged('exit.monitor.started')).toBe(true);
+    const row = buyRow(sc)!;
+    expect(row.status).toBe('pending');
+    expect(exitStateRow(sc, row.id)?.original_token_amount).toBe(position.toString());
+
+    // The 2x tier sells 99 percent and lands: 1 percent of the position is left.
+    const fromPartial = sc.node.submitted.length;
+    await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
+    const { sell: partial } = await landNextSell(sc, { fromSubmit: fromPartial });
+    expect(partial.amountIn).toBe((position * 99n) / 100n);
+    await stepUntilTrue(() => opLogged('exit.partial.executed'), { what: 'the partial sell confirming', maxSteps: 20_000 });
+
+    // A full exit whose private attempts miss and whose public fallback is refused.
+    const revert = sc.node.failNext('eth_estimateGas', {
+        selector: PUBLIC_FALLBACK_SWAP,
+        to: sc.dex.routerAddress,
+        error: { code: 3, message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED', data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert },
+    });
+    beforeExit?.(sc);
+    await foreignTrade(sc, { sellTokens: (sc.reserves.token * 6n) / 10n });
+    await driveChain(sc, {
+        mode: 'miss',
+        until: () => opEntries('exit.failed.held').length + opEntries('exit.failed.but-closed').length >= 1,
+        what: 'the full exit failing after the partial sell',
+    });
+    expect(revert.fired).toBe(1);
+    expect(String((opEntries('exit.full.failed')[0]?.err as Error)?.message ?? '')).toContain('TRANSFER_FROM_FAILED');
+    return { sc, tradeId: row.id };
+}
+
 describe('AUD-EXIT-022: the dust floor is a fixed 1000 raw units whatever the decimals', () => {
     it('fixed-dust-floor-ignores-decimals: 500 raw units of a 6-decimal token left after a partial sell are torn down as dust when an exit fails', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { PARTIAL_SELL_TARGETS: '2x:99', EXIT_ROUTINE_MAX_FAILURES: '1' } });
-        sc.node.setRead(sc.token, 'decimals()', encodeResult(['uint8'], [6]));
-        installSellPath(sc, { bought: POSITION });
-        serveBalance(sc);
+        const { sc, tradeId } = await failedExitAfterPartial(POSITION);
 
-        await listen(sc);
-        await buyAndMine(sc);
-        await waitAntiRugArmed(sc);
-        expect(opLogged('exit.monitor.started')).toBe(true);
-        const row = buyRow(sc)!;
-        expect(row.status).toBe('pending');
-        expect(exitStateRow(sc, row.id)?.original_token_amount).toBe(POSITION.toString());
-
-        // The 2x tier sells 99 percent and lands: 500 raw units (0.0005 tokens) are left.
-        const fromPartial = sc.node.submitted.length;
-        await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
-        const { sell: partial } = await landNextSell(sc, { fromSubmit: fromPartial });
-        expect(partial.amountIn).toBe((POSITION * 99n) / 100n);
-        await stepUntilTrue(() => opLogged('exit.partial.executed'), { what: 'the partial sell confirming', maxSteps: 20_000 });
-
-        // A full exit whose private attempts miss and whose public fallback is refused.
-        const revert = sc.node.failNext('eth_estimateGas', {
-            selector: PUBLIC_FALLBACK_SWAP,
-            to: sc.dex.routerAddress,
-            error: { code: 3, message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED', data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert },
-        });
-        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 6n) / 10n });
-        await driveChain(sc, {
-            mode: 'miss',
-            until: () => opEntries('exit.failed.held').length + opEntries('exit.failed.but-closed').length >= 1,
-            what: 'the full exit failing after the partial sell',
-        });
-        expect(revert.fired).toBe(1);
-        expect(String((opEntries('exit.full.failed')[0]?.err as Error)?.message ?? '')).toContain('TRANSFER_FROM_FAILED');
-
-        const tracked = exitStateRow(sc, row.id) !== undefined && buyRow(sc)?.status !== 'sold';
-        knownBug(ctx, 'AUD-EXIT-022', {
+        const tracked = exitStateRow(sc, tradeId) !== undefined && buyRow(sc)?.status !== 'sold';
+        // closes-finding: AUD-EXIT-022
+        fixedBug(ctx, 'AUD-EXIT-022', {
             claim: 'fixed-dust-floor-ignores-decimals',
             correct: { positionStillTracked: true },
-            observed: { positionStillTracked: false },
             actual: { positionStillTracked: tracked },
-            expectedPlain: 'The 500 raw units (0.0005 tokens) of a 6-decimal token left after a partial sell are above a dust floor scaled to the token decimals (100 raw units), so when the next exit fails the position stays tracked and monitored.',
-            actualPlain: 'The failed exit re-read 500 raw units, which is under the fixed 1000-unit dust floor, so the position was torn down as closed (marked sold, exit_state deleted, anti-rug unregistered) while the wallet still holds them.',
         });
-        expect(opEntries('exit.failed.but-closed').map((o) => o.heldBalance)).toEqual(['500']);
-        expect(buyRow(sc)?.status).toBe('sold');
-        expect(exitStateRow(sc, row.id)).toBeUndefined();
+        // Counterparts of the old pins (torn down as closed with 500 held, marked sold, exit_state
+        // deleted): no close; the catch path kept the still-held position (exit_failed_held, one
+        // counted failure, the routine pause at EXIT_ROUTINE_MAX_FAILURES 1) with 500 raw units held.
+        // The buy row is not 'sold' (its exact status is AUD-DB-003's, plan 24-09 Task 6).
+        expect(opEntries('exit.failed.but-closed')).toEqual([]);
+        expect(opEntries('exit.failed.held').map((o) => o.tradeId)).toEqual([tradeId]);
+        expect(exitStatusOf(sc, tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
+        expect(buyRow(sc)?.status).not.toBe('sold');
+        expect(opEntries('exit.dust.decimals-unknown')).toEqual([]);
+    });
+
+    // Plain case (a mechanism the fix creates, so it cannot fail at the fix's parent for the right
+    // reason): 50 raw units are left (a 5000-unit position), which the 6-decimal floor of 100 raw
+    // units treats as dust. The token's decimals() read fails once, at the catch path's dust check,
+    // so no balance is treated as dust: the position stays tracked, and the failure is logged and
+    // alerted. Named mutation (24-09 SUMMARY): "a failed decimals read falls back to the 6-decimal
+    // floor" closes the position and fails this case.
+    it('decimals-unknown-not-dust: a failed decimals read treats no balance as dust and alerts', { timeout: 120_000 }, async () => {
+        const fromAlert = recordedAlerts().length;
+        let decimalsFault: ReturnType<Scenario['node']['failNext']> | undefined;
+        const { sc, tradeId } = await failedExitAfterPartial(5_000n, (s) => {
+            decimalsFault = s.node.failNext('eth_call', { selector: 'decimals()', to: s.token, error: { code: 3, message: 'execution reverted', data: '0x' } });
+        });
+        expect(decimalsFault?.fired).toBe(1);
+        expect(opEntries('exit.failed.but-closed')).toEqual([]);
+        expect(opEntries('exit.failed.held').map((o) => o.tradeId)).toEqual([tradeId]);
+        expect(exitStateRow(sc, tradeId)).toBeDefined();
+        expect(buyRow(sc)?.status).not.toBe('sold');
+        expect(opEntries('exit.dust.decimals-unknown').map((o) => o.tradeId)).toEqual([tradeId]);
+        const alerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message)).filter((m) => m.includes('decimals could not be read'));
+        expect(alerts).toHaveLength(1);
+        expect(alerts[0]).toContain(sc.token);
     });
 });

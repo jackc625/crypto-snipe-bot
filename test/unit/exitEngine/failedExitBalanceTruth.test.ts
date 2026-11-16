@@ -169,6 +169,10 @@ vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
     function MockContract(this: Record<string, unknown>) {
         this.balanceOf = () => Promise.resolve(nextBalance());
+        // Phase 24 plan 24-09 Task 5 (AUD-EXIT-022, OD-46, D-22): the dust check reads the token's
+        // decimals; a real 18-decimal token answers 18. Its floor (1e14 raw units) is below Test 6's
+        // relative threshold (1e17), so that boundary is unchanged.
+        this.decimals = () => Promise.resolve(18n);
         this.allowance = () => Promise.resolve(0n);
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
         this.getAmountsOut = () => Promise.resolve([0n, 0n]);

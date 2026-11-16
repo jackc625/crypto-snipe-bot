@@ -179,8 +179,12 @@ function setMockBalance(b: bigint) {
 }
 vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
-    function MockContract(this: { balanceOf: () => Promise<bigint>; allowance: () => Promise<bigint>; approve: () => Promise<{ wait: () => Promise<null> }>; interface: { encodeFunctionData: () => string } }) {
+    function MockContract(this: { balanceOf: () => Promise<bigint>; decimals: () => Promise<bigint>; allowance: () => Promise<bigint>; approve: () => Promise<{ wait: () => Promise<null> }>; interface: { encodeFunctionData: () => string } }) {
         this.balanceOf = () => Promise.resolve(mockBalance);
+        // Phase 24 plan 24-09 Task 5 (AUD-EXIT-022, OD-46, D-22): the dust check reads the token's
+        // decimals; a real 18-decimal token answers 18 (its floor, 1e14 raw units, is below every
+        // threshold this file relies on).
+        this.decimals = () => Promise.resolve(18n);
         this.allowance = () => Promise.resolve(0n);
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
         this.interface = {
