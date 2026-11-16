@@ -41,7 +41,7 @@ Escalation tiers (D-16): **immediate** for any S0, any finding tagged `rail` or 
 | ESC-ANTIRUG-02 | 2026-11-10 | immediate | AUD-ANTIRUG-024 | none | new-finding-s3 | true | operator responded |
 | ESC-ANTIRUG-03 | 2026-11-11 | immediate | AUD-ANTIRUG-018 | none | raise-to-s1 | true | operator responded |
 | ESC-ANTIRUG-04 | 2026-11-11 | area-batch | AUD-ANTIRUG-025 | none | none | true | acknowledged (see evidence) |
-| ESC-ANTIRUG-05 | 2026-11-16 | area-batch | AUD-ANTIRUG-026 | none | none | true | acknowledged (see evidence) |
+| ESC-ANTIRUG-05 | 2026-11-16 | area-batch | AUD-ANTIRUG-026 | none | own-fix-now-in-24-07 | true | operator responded |
 | ESC-API-01 | 2026-11-07 | area-batch | AUD-API-002, AUD-API-008 | none | none | true | operator responded |
 | ESC-BUY-01 | 2026-11-06 | immediate | AUD-BUY-001 | none | acknowledge-continue: the finding is acknowledged, its severity stays S0 (the operator did not re-rate it), no decimal phase is inserted, and Phase 22 continues | true | operator responded |
 | ESC-BUY-02 | 2026-11-06 | area-batch | 8 items (AUD-BUY-002 .. AUD-BUY-011) | none | none | true | operator responded |
@@ -119,9 +119,9 @@ Escalation tiers (D-16): **immediate** for any S0, any finding tagged `rail` or 
 - **Resolved items:** none
 - **Summary:** New S1 found by the 24-07 executor while designing the AUD-ANTIRUG-008 reconnect-alert claim: when a WebSocket reconnect's opening handshake has not completed 30 s after the anti-rug listener armed on it (an endpoint that accepts TCP but stalls the upgrade, or on Linux a blackholed endpoint), the anti-rug heartbeat (src/anti-rug/detector.ts setupHeartbeat) pings the still-connecting socket; the ws library throws synchronously from the heartbeat's timer, which in the bot process is an uncaught exception (the D-01 backstop handles only unhandledRejection), so the process exits and every position on every chain loses its exit monitor and anti-rug protection. Proven by test/realpath/triage/AUD-ANTIRUG-026.test.ts (one knownBug claim, heartbeat-pings-connecting-socket; a fix-shaped mutation that pings only an open socket reads looks fixed, restored byte for byte). Graded S1 STRAND by the executor under the standing instruction. Not fixed in flight (D-STOP-THE-LINE): the 24-07 executor stopped at a clean boundary for the operator's ruling on its owner.
 - **Presented at:** 2026-11-16: in the 24-07 executor's checkpoint return to the execute-phase orchestrator (D-STOP-THE-LINE notice), to be put to the operator before 24-07 Task 3 continues
-- **Operator response:** none recorded (null)
-- **Acknowledgement evidence:** No operator words exist for this item yet, and none are invented here. The operator's standing instruction of 2026-11-11 (STATE.md Decisions, verbatim: "All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading") covers the grade; D-STOP-THE-LINE (24-SPEC AC-08, 24-FIX-PROTOCOL.md section 5) requires the notice and the operator's ruling on who fixes it (a decimal phase 24.x unless the operator rules otherwise).
-- **Ruling:** none
+- **Operator response:** Q "New S1 AUD-ANTIRUG-026 (the anti-rug heartbeat pings a WebSocket that hasn't finished opening; the throw kills the bot and strands every open position). Who fixes it?": option "Own fix now in 24-07 (Recommended)": Registers it in Phase 24 (card OD-11, ruling D-38, wave A) and fixes it in its own commit before Task 3: the heartbeat never pings a socket that isn't open. It gets its own proof, and its failing test is already committed. The rest of the WebSocket owner work keeps that rule. Money: the crash is closed before any other reconnect work lands; trading behavior doesn't change.
+- **Acknowledgement evidence:** not required (operator_response holds the operator's own selection, kept exactly as relayed). Presented at presented_at through the 24-07 executor's D-STOP-THE-LINE checkpoint, put to the operator by the execute-phase orchestrator.
+- **Ruling:** own-fix-now-in-24-07
 - **Phase continued:** true
 
 ### ESC-API-01

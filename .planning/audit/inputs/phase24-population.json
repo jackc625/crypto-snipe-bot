@@ -465,6 +465,13 @@
       "card": "OD-54",
       "wave": "A",
       "severity": "S3"
+    },
+    {
+      "id": "AUD-ANTIRUG-026",
+      "ruling": "D-38",
+      "card": "OD-11",
+      "wave": "A",
+      "severity": "S1"
     }
   ],
   "removals": []
