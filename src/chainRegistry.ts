@@ -751,145 +751,24 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         // string (including 'TRUE', '1', undefined) yields false → dry-run.
         const antiRugLiveExecute = antiRugLiveExecuteRaw === 'true';
 
-        const antiRugLpRemovalPctRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_LP_REMOVAL_PCT`] ??
-            String(template.defaultAntiRugLpRemovalPct);
-        const antiRugLpRemovalPct = Number(antiRugLpRemovalPctRaw);
-        if (
-            Number.isNaN(antiRugLpRemovalPct) ||
-            antiRugLpRemovalPct < 0 ||
-            antiRugLpRemovalPct > 100
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_LP_REMOVAL_PCT`,
-                    value: antiRugLpRemovalPctRaw,
-                },
-                'Anti-rug LP-removal-pct must be a number in [0, 100]'
+        // Phase 24 plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19, D-22): every anti-rug number through
+        // the one strict parser (src/utils/envNumber.ts CHAIN_ENV_NUMBER_SPECS). Unset or empty means the
+        // template default (was: `??` kept '' and Number('') made it 0); `abc`, `1e3`, a fraction where
+        // a whole number is needed, and an out-of-range value (GAS_MULTIPLIER above 5, LP_REMOVAL_PCT 0,
+        // CONFIRM_BLOCKS 0) throw EnvNumberError naming the key, so the boot refuses (was: FATAL +
+        // process.exit for some values, silent acceptance for others). Live/dry-run is not touched.
+        const antiRugLpRemovalPct = chainDefaultChecked(prefix, 'ANTIRUG_LP_REMOVAL_PCT', template.defaultAntiRugLpRemovalPct);
+        const antiRugConfirmBlocks = chainDefaultChecked(prefix, 'ANTIRUG_CONFIRM_BLOCKS', template.defaultAntiRugConfirmBlocks);
+        const antiRugCBTriggers = chainDefaultChecked(prefix, 'ANTIRUG_CIRCUIT_BREAKER_TRIGGERS', template.defaultAntiRugCircuitBreakerTriggers);
+        const antiRugCBWindowHours = chainDefaultChecked(prefix, 'ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS', template.defaultAntiRugCircuitBreakerWindowHours);
+        const antiRugGasMultiplier = chainDefaultChecked(prefix, 'ANTIRUG_GAS_MULTIPLIER', template.defaultAntiRugGasMultiplier);
+        const antiRugBackfillCapBlocks = chainDefaultChecked(prefix, 'ANTIRUG_BACKFILL_CAP_BLOCKS', template.defaultAntiRugBackfillCapBlocks);
+        const antiRugMaxBackfillBlocks = chainDefaultChecked(prefix, 'ANTIRUG_MAX_BACKFILL_BLOCKS', template.defaultAntiRugMaxBackfillBlocks);
+        // The one cross-key rule the registry enforced, kept: the backfill ceiling is at least one chunk.
+        if (antiRugMaxBackfillBlocks < antiRugBackfillCapBlocks) {
+            throw new Error(
+                `${prefix}_ANTIRUG_MAX_BACKFILL_BLOCKS (${antiRugMaxBackfillBlocks}) must be at least ${prefix}_ANTIRUG_BACKFILL_CAP_BLOCKS (${antiRugBackfillCapBlocks}): the backfill ceiling must hold one getLogs chunk`,
             );
-            process.exit(1);
-        }
-
-        const antiRugConfirmBlocksRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_CONFIRM_BLOCKS`] ??
-            String(template.defaultAntiRugConfirmBlocks);
-        const antiRugConfirmBlocks = Number(antiRugConfirmBlocksRaw);
-        if (
-            Number.isNaN(antiRugConfirmBlocks) ||
-            !Number.isInteger(antiRugConfirmBlocks) ||
-            antiRugConfirmBlocks < 0
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_CONFIRM_BLOCKS`,
-                    value: antiRugConfirmBlocksRaw,
-                },
-                'Anti-rug confirm-blocks must be a non-negative integer'
-            );
-            process.exit(1);
-        }
-
-        const antiRugCBTriggersRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS`] ??
-            String(template.defaultAntiRugCircuitBreakerTriggers);
-        const antiRugCBTriggers = Number(antiRugCBTriggersRaw);
-        if (
-            Number.isNaN(antiRugCBTriggers) ||
-            !Number.isInteger(antiRugCBTriggers) ||
-            antiRugCBTriggers < 1
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS`,
-                    value: antiRugCBTriggersRaw,
-                },
-                'Anti-rug circuit-breaker triggers must be an integer >= 1'
-            );
-            process.exit(1);
-        }
-
-        const antiRugCBWindowHoursRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS`] ??
-            String(template.defaultAntiRugCircuitBreakerWindowHours);
-        const antiRugCBWindowHours = Number(antiRugCBWindowHoursRaw);
-        if (
-            Number.isNaN(antiRugCBWindowHours) ||
-            !Number.isInteger(antiRugCBWindowHours) ||
-            antiRugCBWindowHours < 1
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS`,
-                    value: antiRugCBWindowHoursRaw,
-                },
-                'Anti-rug circuit-breaker window-hours must be an integer >= 1'
-            );
-            process.exit(1);
-        }
-
-        const antiRugGasMultiplierRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_GAS_MULTIPLIER`] ??
-            String(template.defaultAntiRugGasMultiplier);
-        const antiRugGasMultiplier = Number(antiRugGasMultiplierRaw);
-        if (
-            Number.isNaN(antiRugGasMultiplier) ||
-            antiRugGasMultiplier < 1.0
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_GAS_MULTIPLIER`,
-                    value: antiRugGasMultiplierRaw,
-                },
-                'Anti-rug gas multiplier must be a number >= 1.0 (sub-1 is backward)'
-            );
-            process.exit(1);
-        }
-
-        const antiRugBackfillCapBlocksRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_BACKFILL_CAP_BLOCKS`] ??
-            String(template.defaultAntiRugBackfillCapBlocks);
-        const antiRugBackfillCapBlocks = Number(antiRugBackfillCapBlocksRaw);
-        if (
-            Number.isNaN(antiRugBackfillCapBlocks) ||
-            !Number.isInteger(antiRugBackfillCapBlocks) ||
-            antiRugBackfillCapBlocks < 1 ||
-            antiRugBackfillCapBlocks > 100_000
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_BACKFILL_CAP_BLOCKS`,
-                    value: antiRugBackfillCapBlocksRaw,
-                },
-                'Anti-rug backfill-cap-blocks must be an integer in [1, 100000]'
-            );
-            process.exit(1);
-        }
-
-        const antiRugMaxBackfillBlocksRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_MAX_BACKFILL_BLOCKS`] ??
-            String(template.defaultAntiRugMaxBackfillBlocks);
-        const antiRugMaxBackfillBlocks = Number(antiRugMaxBackfillBlocksRaw);
-        if (
-            Number.isNaN(antiRugMaxBackfillBlocks) ||
-            !Number.isInteger(antiRugMaxBackfillBlocks) ||
-            antiRugMaxBackfillBlocks < antiRugBackfillCapBlocks
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_MAX_BACKFILL_BLOCKS`,
-                    value: antiRugMaxBackfillBlocksRaw,
-                    backfillCapBlocks: antiRugBackfillCapBlocks,
-                },
-                'Anti-rug max-backfill-blocks must be an integer >= backfill-cap-blocks'
-            );
-            process.exit(1);
         }
 
         // Operator allowlist overlay: comma-separated checksummed addresses.

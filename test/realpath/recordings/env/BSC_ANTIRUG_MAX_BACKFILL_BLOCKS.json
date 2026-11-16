@@ -3,8 +3,14 @@
     "0": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "BSC_ANTIRUG_MAX_BACKFILL_BLOCKS (set to 0) is not valid: expected integer from 1 to 10000000 (blocks); leave it empty to use the default 7200",
+              "name": "EnvNumberError"
+            }
+          },
+          "kind": "threw",
           "logs": [
             {
               "bindings": {
@@ -18,19 +24,6 @@
               },
               "level": "warn",
               "msg": "Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)"
-            },
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "backfillCapBlocks": 500,
-                "chain": "bsc",
-                "key": "BSC_ANTIRUG_MAX_BACKFILL_BLOCKS",
-                "value": "0"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug max-backfill-blocks must be an integer >= backfill-cap-blocks"
             }
           ],
           "value": {
@@ -45,8 +38,14 @@
     "abc": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "BSC_ANTIRUG_MAX_BACKFILL_BLOCKS (set to abc) is not valid: expected integer from 1 to 10000000 (blocks); leave it empty to use the default 7200",
+              "name": "EnvNumberError"
+            }
+          },
+          "kind": "threw",
           "logs": [
             {
               "bindings": {
@@ -60,19 +59,6 @@
               },
               "level": "warn",
               "msg": "Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)"
-            },
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "backfillCapBlocks": 500,
-                "chain": "bsc",
-                "key": "BSC_ANTIRUG_MAX_BACKFILL_BLOCKS",
-                "value": "abc"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug max-backfill-blocks must be an integer >= backfill-cap-blocks"
             }
           ],
           "value": {
@@ -85,43 +71,7 @@
       }
     },
     "empty": {
-      "changes": {
-        "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "entryCount": 1,
-                "key": "ETH_ANTIRUG_ALLOWLIST_EXTRA",
-                "op": "antirug.allowlist.deprecated-unified-extra"
-              },
-              "level": "warn",
-              "msg": "Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)"
-            },
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "backfillCapBlocks": 500,
-                "chain": "bsc",
-                "key": "BSC_ANTIRUG_MAX_BACKFILL_BLOCKS",
-                "value": ""
-              },
-              "level": "fatal",
-              "msg": "Anti-rug max-backfill-blocks must be an integer >= backfill-cap-blocks"
-            }
-          ],
-          "value": {
-            "$absent": true
-          }
-        }
-      },
+      "changes": {},
       "env": {
         "BSC_ANTIRUG_MAX_BACKFILL_BLOCKS": ""
       }

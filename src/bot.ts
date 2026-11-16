@@ -2585,12 +2585,12 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
 /**
  * Install the exit-worker watchdog from the WATCHDOG_BUDGET_MS env knob (21.2-02;
  * default 60000ms, RESEARCH A3 — must exceed one 45s confirm-window + margin).
- * Parsed defensively so a bad env value falls back, not to zero.
+ * Phase 24 plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19, D-22): read through the one
+ * strict parser (the boot read it first, assertEnvNumbers), so `60s` refuses the boot
+ * instead of installing a 60 ms watchdog.
  */
 function installExitWatchdog(): void {
-    const raw = process.env.WATCHDOG_BUDGET_MS;
-    const parsed = raw === undefined || raw === '' ? NaN : Number.parseInt(raw, 10);
-    const WATCHDOG_BUDGET_MS = Number.isFinite(parsed) && parsed > 0 ? parsed : 60000;
+    const WATCHDOG_BUDGET_MS = readEnvNumber('WATCHDOG_BUDGET_MS');
     setExitWorkerWatchdog(makeExitWatchdog({ budgetMs: WATCHDOG_BUDGET_MS }));
     log.info({ op: 'watchdog.installed', budgetMs: WATCHDOG_BUDGET_MS }, 'Exit-worker watchdog armed');
 }

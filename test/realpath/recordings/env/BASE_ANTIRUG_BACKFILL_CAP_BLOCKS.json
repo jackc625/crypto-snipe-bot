@@ -3,8 +3,14 @@
     "0": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "BASE_ANTIRUG_BACKFILL_CAP_BLOCKS (set to 0) is not valid: expected integer from 1 to 100000 (blocks); leave it empty to use the default 500",
+              "name": "EnvNumberError"
+            }
+          },
+          "kind": "threw",
           "logs": [
             {
               "bindings": {
@@ -31,18 +37,6 @@
               },
               "level": "warn",
               "msg": "Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)"
-            },
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "base",
-                "key": "BASE_ANTIRUG_BACKFILL_CAP_BLOCKS",
-                "value": "0"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug backfill-cap-blocks must be an integer in [1, 100000]"
             }
           ],
           "value": {
@@ -57,8 +51,14 @@
     "abc": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "BASE_ANTIRUG_BACKFILL_CAP_BLOCKS (set to abc) is not valid: expected integer from 1 to 100000 (blocks); leave it empty to use the default 500",
+              "name": "EnvNumberError"
+            }
+          },
+          "kind": "threw",
           "logs": [
             {
               "bindings": {
@@ -85,18 +85,6 @@
               },
               "level": "warn",
               "msg": "Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)"
-            },
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "base",
-                "key": "BASE_ANTIRUG_BACKFILL_CAP_BLOCKS",
-                "value": "abc"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug backfill-cap-blocks must be an integer in [1, 100000]"
             }
           ],
           "value": {
@@ -109,55 +97,7 @@
       }
     },
     "empty": {
-      "changes": {
-        "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "entryCount": 1,
-                "key": "ETH_ANTIRUG_ALLOWLIST_EXTRA",
-                "op": "antirug.allowlist.deprecated-unified-extra"
-              },
-              "level": "warn",
-              "msg": "Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)"
-            },
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "bsc",
-                "entryCount": 1,
-                "key": "BSC_ANTIRUG_ALLOWLIST_EXTRA",
-                "op": "antirug.allowlist.deprecated-unified-extra"
-              },
-              "level": "warn",
-              "msg": "Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)"
-            },
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "base",
-                "key": "BASE_ANTIRUG_BACKFILL_CAP_BLOCKS",
-                "value": ""
-              },
-              "level": "fatal",
-              "msg": "Anti-rug backfill-cap-blocks must be an integer in [1, 100000]"
-            }
-          ],
-          "value": {
-            "$absent": true
-          }
-        }
-      },
+      "changes": {},
       "env": {
         "BASE_ANTIRUG_BACKFILL_CAP_BLOCKS": ""
       }

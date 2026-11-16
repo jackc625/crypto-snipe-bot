@@ -274,6 +274,20 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         unit: 'attempts',
         description: 'private submission budget for the explicit deliberate buy before the public fallback',
     },
+
+    // ---- Plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19, D-22). The exit-worker watchdog
+    // (src/bot.ts) and the anti-rug exit's own bound (src/anti-rug/exitTrigger.ts) share this budget.
+    // Any positive whole number of ms was accepted and still is (a unit suffix such as `60s`, which
+    // used to be read as 60, is refused); 2147483647 ms is the longest delay Node's timers honour.
+    WATCHDOG_BUDGET_MS: {
+        default: 60000,
+        min: 1,
+        max: 2147483647,
+        integer: true,
+        allowZero: false,
+        unit: 'ms',
+        description: 'watchdog wall-clock budget per exit submit (ms); must exceed one 45 s confirm window plus margin',
+    },
 });
 
 /** Every per-chain numeric key, by suffix (empty until a fix registers one). */
@@ -375,6 +389,87 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
         allowZero: true,
         unit: 'bps',
         description: 'max sell tax in basis points the buy gate accepts',
+    },
+
+    // ---- Plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19, D-22): the per-chain anti-rug numbers read by
+    // src/chainRegistry.ts. Defaults are the CHAIN_TEMPLATES values (unchanged).
+    //
+    // Signal 1's LP-removal threshold, a percentage. 0 is refused: it would trip on any LP decrease
+    // at all (an empty value used to become 0 this way).
+    ANTIRUG_LP_REMOVAL_PCT: {
+        default: 50,
+        min: 0,
+        max: 100,
+        integer: false,
+        allowZero: false,
+        unit: 'percent',
+        description: 'signal 1: percent of LP removed vs baseline that trips the threshold',
+    },
+    // Blocks to confirm before an exit fires: at least 1 (0 dispatched with no confirmation at all);
+    // 1000 blocks is longer than any rug response can wait on any chain here.
+    ANTIRUG_CONFIRM_BLOCKS: {
+        default: 1,
+        min: 1,
+        max: 1000,
+        integer: true,
+        allowZero: false,
+        unit: 'blocks',
+        description: 'confirm-after-N-blocks before an anti-rug exit fires',
+    },
+    // The breaker trips after N anti-rug exits in its window: at least 1 (the bound it enforced).
+    ANTIRUG_CIRCUIT_BREAKER_TRIGGERS: {
+        default: 3,
+        min: 1,
+        max: 1000,
+        integer: true,
+        allowZero: false,
+        unit: 'exits',
+        description: 'circuit breaker trips after N anti-rug exits within its window',
+    },
+    // Whole hours, at least 1 (the bound it enforced); one week is the longest window that still
+    // resets.
+    ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS: {
+        default: 1,
+        min: 1,
+        max: 168,
+        integer: true,
+        allowZero: false,
+        unit: 'hours',
+        description: 'circuit breaker rolling window in whole hours',
+    },
+    // A multiplier on the EIP-1559 fee fields of an anti-rug sell: at least 1 (below 1 is backward,
+    // the bound it enforced) and at most 5 (D-22's ceiling: five times the fee is the most an
+    // emergency sell should bid before the D-17 gas ceilings take over).
+    ANTIRUG_GAS_MULTIPLIER: {
+        default: 2,
+        min: 1,
+        max: 5,
+        integer: false,
+        allowZero: false,
+        unit: 'x fee',
+        description: 'multiplier on EIP-1559 fee fields when the exit reason is anti-rug',
+    },
+    // Blocks per eth_getLogs call: 1..100000, the range the registry enforced.
+    ANTIRUG_BACKFILL_CAP_BLOCKS: {
+        default: 500,
+        defaults: { eth: 10, bsc: 500, base: 500, arb: 500 },
+        min: 1,
+        max: 100000,
+        integer: true,
+        allowZero: false,
+        unit: 'blocks',
+        description: 'max blocks per getLogs call of the anti-rug backfill',
+    },
+    // The backfill ceiling; at least one chunk (checked by the registry against BACKFILL_CAP_BLOCKS),
+    // at most 10000000 blocks (far more history than any reconnect gap).
+    ANTIRUG_MAX_BACKFILL_BLOCKS: {
+        default: 7200,
+        min: 1,
+        max: 10000000,
+        integer: true,
+        allowZero: false,
+        unit: 'blocks',
+        description: 'hard ceiling of the anti-rug backfill; a longer gap fires the gap alert for manual review',
     },
 });
 

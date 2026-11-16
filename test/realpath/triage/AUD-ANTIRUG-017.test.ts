@@ -18,9 +18,13 @@
 //     (fixtures/AUD-ANTIRUG-017-boot.ts); correct: the boot refuses, naming the key; observed: the bot
 //     starts and its exit-worker watchdog is installed with a 60 ms budget.
 // Anti-rug live/dry-run state is not touched (every chain stays dry-run).
+//
+// Fixed by plan 24-09 Task 3 (OD-53, D-19, D-22): every anti-rug number and WATCHDOG_BUDGET_MS goes
+// through the one strict parser (src/utils/envNumber.ts); each claim is a fixedBug call with its
+// knownBug `correct` byte for byte, and each later pin of the buggy shape has its counterpart.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario } from '../harness/world';
 import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-restart';
 import { bootOnce } from './fixtures/AUD-ANTIRUG-017-boot';
@@ -40,28 +44,25 @@ describe('AUD-ANTIRUG-017: anti-rug numeric settings are parsed loosely', () => 
         const built = await buildWith({ ETH_ANTIRUG_LP_REMOVAL_PCT: '' }, (a) => a.lpRemovalPct);
         // Setup fact, true under the bug and every fix: an empty value never refuses the build.
         expect(built.refused).toBeNull();
-        knownBug(ctx, 'AUD-ANTIRUG-017', {
+        // closes-finding: AUD-ANTIRUG-017
+        fixedBug(ctx, 'AUD-ANTIRUG-017', {
             claim: 'empty-key-becomes-zero',
             correct: { lpRemovalPct: 50 },
-            observed: { lpRemovalPct: 0 },
             actual: { lpRemovalPct: built.value },
-            expectedPlain: 'An empty ETH_ANTIRUG_LP_REMOVAL_PCT means the key is unset, so the documented default 50 percent applies.',
-            actualPlain: 'An empty ETH_ANTIRUG_LP_REMOVAL_PCT was read as 0, so any LP decrease at all trips anti-rug signal 1.',
         });
     });
 
     it('gas-multiplier-unbounded: ETH_ANTIRUG_GAS_MULTIPLIER=1000 is refused', { timeout: 60_000 }, async (ctx) => {
         const built = await buildWith({ ETH_ANTIRUG_GAS_MULTIPLIER: '1000' }, (a) => a.gasMultiplier);
         const refusedNamingKey = built.refused !== null && /(^|[^A-Z0-9_])ETH_ANTIRUG_GAS_MULTIPLIER([^A-Z0-9_]|$)/.test(built.refused);
-        knownBug(ctx, 'AUD-ANTIRUG-017', {
+        // closes-finding: AUD-ANTIRUG-017
+        fixedBug(ctx, 'AUD-ANTIRUG-017', {
             claim: 'gas-multiplier-unbounded',
             correct: { refused: true },
-            observed: { refused: false },
             actual: { refused: refusedNamingKey },
-            expectedPlain: 'A gas multiplier of 1000 is outside the range the bot accepts, so the chain registry refuses it and the bot does not start.',
-            actualPlain: 'ETH_ANTIRUG_GAS_MULTIPLIER=1000 was accepted: an anti-rug sell would bid one thousand times the fee fields.',
         });
-        expect(built).toEqual({ refused: null, value: 1000 });
+        // Counterpart of the old pin (built with gasMultiplier 1000): refused with the parser's range.
+        expect(built).toEqual({ refused: expect.stringContaining('ETH_ANTIRUG_GAS_MULTIPLIER (set to 1000) is not valid: expected number from 1 to 5') as unknown as string, value: null });
     });
 
     it('duration-suffix-misread: WATCHDOG_BUDGET_MS=60s refuses the boot instead of a 60 ms watchdog', { timeout: 120_000 }, async (ctx) => {
@@ -70,16 +71,16 @@ describe('AUD-ANTIRUG-017: anti-rug numeric settings are parsed loosely', () => 
         process.env.WATCHDOG_BUDGET_MS = '60s';
         const boot = await bootOnce(sc);
         const refusedNamingKey = boot.refused !== null && /(^|[^A-Z0-9_])WATCHDOG_BUDGET_MS([^A-Z0-9_]|$)/.test(boot.refused);
-        knownBug(ctx, 'AUD-ANTIRUG-017', {
+        // closes-finding: AUD-ANTIRUG-017
+        fixedBug(ctx, 'AUD-ANTIRUG-017', {
             claim: 'duration-suffix-misread',
             correct: { bootRefused: true },
-            observed: { bootRefused: false },
             actual: { bootRefused: refusedNamingKey },
-            expectedPlain: 'WATCHDOG_BUDGET_MS=60s is not a number of milliseconds, so the boot refuses and names the key.',
-            actualPlain: 'WATCHDOG_BUDGET_MS=60s was read as 60: the bot started with a 60 ms exit watchdog, so every exit, and every live anti-rug exit, is reported failed at once.',
         });
-        expect(boot.refused).toBeNull();
-        expect(boot.watchdogBudgetMs).toBe(60);
+        // Counterparts of the old pins (the bot started, its watchdog at 60 ms): the boot refused with
+        // the parser's message before any watchdog was installed, and called no process.exit.
+        expect(boot.refused).toContain('WATCHDOG_BUDGET_MS (set to 60s) is not valid: expected integer from 1 to 2147483647');
+        expect(boot.watchdogBudgetMs).toBeNull();
         expect(boot.exitCalls).toEqual([]);
     });
 });

@@ -60,6 +60,7 @@ import { broadcast } from '../api/ws/broadcaster';
 import { logger } from '../utils/logger';
 import { isCircuitBreakerTripped, incrementCircuitBreaker } from './circuitBreaker';
 import { withTimeout } from '../utils/withTimeout';
+import { readEnvNumber } from '../utils/envNumber';
 
 const log = logger.child({ module: 'antiRug:exitTrigger' });
 
@@ -68,16 +69,15 @@ const log = logger.child({ module: 'antiRug:exitTrigger' });
  * executeFullSell call so a stalled bundle.wait()/RPC can never wedge the single
  * Node event loop (T-21.2-HANGSUBMIT, Finding B). Reads the same WATCHDOG_BUDGET_MS
  * knob the serial-worker watchdog uses (default 60000ms — must exceed one 45s
- * confirm-window + margin), parsed defensively so a bad value falls back, not to
- * zero. The anti-rug exit deliberately stays on the DIRECT path (immediacy: a rug
+ * confirm-window + margin). Phase 24 plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19,
+ * D-22): read through the one strict parser, so `60s` is refused (the boot already
+ * refused it, src/bot.ts assertEnvNumbers) instead of being read as 60 ms. The anti-rug exit deliberately stays on the DIRECT path (immediacy: a rug
  * is happening NOW; routing it behind possibly-queued routine exits would delay
  * the most time-critical exit), so the worker watchdog does not cover it — this
  * bound does.
  */
 function antiRugBudgetMs(): number {
-    const raw = process.env.WATCHDOG_BUDGET_MS;
-    const parsed = raw === undefined || raw === '' ? NaN : Number.parseInt(raw, 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 60000;
+    return readEnvNumber('WATCHDOG_BUDGET_MS');
 }
 
 // ---------------------------------------------------------------------------

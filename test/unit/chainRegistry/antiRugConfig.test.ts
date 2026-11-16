@@ -134,8 +134,13 @@ async function buildRegistry() {
     return mod.buildChainRegistry();
 }
 
-/** Standard FATAL-exit assertion helper. */
-async function expectFatalExit(envKey: string, envVal: string) {
+/**
+ * Phase 24 plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19, D-22): the anti-rug numbers go through the
+ * one strict parser, so a refused value throws EnvNumberError naming the key (the start's escalation
+ * reports it). The old helper asserted FATAL + process.exit(1); each case keeps its value and now
+ * asserts the build throws naming the key, with process.exit never called.
+ */
+async function expectRefused(envKey: string, envVal: string, message: string | RegExp = `${envKey} (set to ${envVal}) is not valid`) {
     process.env[envKey] = envVal;
     vi.resetModules();
     const mod = await import('../../../src/chainRegistry');
@@ -145,8 +150,8 @@ async function expectFatalExit(envKey: string, envVal: string) {
             throw new Error('process.exit-called');
         }) as never);
     try {
-        expect(() => mod.buildChainRegistry()).toThrow('process.exit-called');
-        expect(exitSpy).toHaveBeenCalledWith(1);
+        expect(() => mod.buildChainRegistry()).toThrow(message);
+        expect(exitSpy).not.toHaveBeenCalled();
     } finally {
         exitSpy.mockRestore();
     }
@@ -201,12 +206,12 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
         expect(registry.get('bsc')!.antiRug.lpRemovalPct).toBe(50);
     });
 
-    it('Test 6: ETH_ANTIRUG_LP_REMOVAL_PCT=150 (>100) → FATAL exit', async () => {
-        await expectFatalExit('ETH_ANTIRUG_LP_REMOVAL_PCT', '150');
+    it('Test 6: ETH_ANTIRUG_LP_REMOVAL_PCT=150 (>100) → refused, naming the key', async () => {
+        await expectRefused('ETH_ANTIRUG_LP_REMOVAL_PCT', '150');
     });
 
-    it('Test 7: ETH_ANTIRUG_LP_REMOVAL_PCT=abc (NaN) → FATAL exit', async () => {
-        await expectFatalExit('ETH_ANTIRUG_LP_REMOVAL_PCT', 'abc');
+    it('Test 7: ETH_ANTIRUG_LP_REMOVAL_PCT=abc (NaN) → refused, naming the key', async () => {
+        await expectRefused('ETH_ANTIRUG_LP_REMOVAL_PCT', 'abc');
     });
 
     it('Test 8: ETH_ANTIRUG_LIVE_EXECUTE=true → liveExecute=true; other values → false (strict match)', async () => {
@@ -235,34 +240,42 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
         expect(registry.get('eth')!.antiRug.liveExecute).toBe(false);
     });
 
-    it('Test 9: ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS=0 (<1) → FATAL exit', async () => {
-        await expectFatalExit('ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS', '0');
+    it('Test 9: ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS=0 (<1) → refused, naming the key', async () => {
+        await expectRefused('ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS', '0');
     });
 
-    it('Test 10: ETH_ANTIRUG_GAS_MULTIPLIER=0.5 (<1.0) → FATAL exit', async () => {
-        await expectFatalExit('ETH_ANTIRUG_GAS_MULTIPLIER', '0.5');
+    it('Test 10: ETH_ANTIRUG_GAS_MULTIPLIER=0.5 (<1.0) → refused, naming the key', async () => {
+        await expectRefused('ETH_ANTIRUG_GAS_MULTIPLIER', '0.5');
     });
 
-    it('Test 11: ETH_ANTIRUG_BACKFILL_CAP_BLOCKS > 100000 → FATAL exit', async () => {
-        await expectFatalExit('ETH_ANTIRUG_BACKFILL_CAP_BLOCKS', '100001');
+    it('Test 11: ETH_ANTIRUG_BACKFILL_CAP_BLOCKS > 100000 → refused, naming the key', async () => {
+        await expectRefused('ETH_ANTIRUG_BACKFILL_CAP_BLOCKS', '100001');
     });
 
-    it('Test 12: ETH_ANTIRUG_MAX_BACKFILL_BLOCKS < BACKFILL_CAP_BLOCKS → FATAL exit', async () => {
+    it('Test 12: ETH_ANTIRUG_MAX_BACKFILL_BLOCKS < BACKFILL_CAP_BLOCKS → refused, naming both keys', async () => {
         process.env.ETH_ANTIRUG_BACKFILL_CAP_BLOCKS = '100';
-        process.env.ETH_ANTIRUG_MAX_BACKFILL_BLOCKS = '50';
-        vi.resetModules();
-        const mod = await import('../../../src/chainRegistry');
-        const exitSpy = vi
-            .spyOn(process, 'exit')
-            .mockImplementation(((_code?: number) => {
-                throw new Error('process.exit-called');
-            }) as never);
-        try {
-            expect(() => mod.buildChainRegistry()).toThrow('process.exit-called');
-            expect(exitSpy).toHaveBeenCalledWith(1);
-        } finally {
-            exitSpy.mockRestore();
-        }
+        await expectRefused('ETH_ANTIRUG_MAX_BACKFILL_BLOCKS', '50', 'ETH_ANTIRUG_MAX_BACKFILL_BLOCKS (50) must be at least ETH_ANTIRUG_BACKFILL_CAP_BLOCKS (100)');
+    });
+
+    // Plan 24-09 Task 3 (AUD-ANTIRUG-017, D-19, D-22): empty means the default; the new bounds.
+    it('Test 12b: an empty anti-rug key means its documented default, never 0', async () => {
+        process.env.ETH_ANTIRUG_LP_REMOVAL_PCT = '';
+        process.env.ETH_ANTIRUG_CONFIRM_BLOCKS = '';
+        process.env.ETH_ANTIRUG_GAS_MULTIPLIER = ' ';
+        const eth = (await buildRegistry()).get('eth')!;
+        expect(eth.antiRug.lpRemovalPct).toBe(50);
+        expect(eth.antiRug.confirmBlocks).toBe(1);
+        expect(eth.antiRug.gasMultiplier).toBe(2);
+    });
+
+    it('Test 12c: GAS_MULTIPLIER above 5, LP_REMOVAL_PCT 0, CONFIRM_BLOCKS 0 and a fractional window are refused', async () => {
+        await expectRefused('ETH_ANTIRUG_GAS_MULTIPLIER', '1000');
+        delete process.env.ETH_ANTIRUG_GAS_MULTIPLIER;
+        await expectRefused('ETH_ANTIRUG_LP_REMOVAL_PCT', '0');
+        delete process.env.ETH_ANTIRUG_LP_REMOVAL_PCT;
+        await expectRefused('ETH_ANTIRUG_CONFIRM_BLOCKS', '0');
+        delete process.env.ETH_ANTIRUG_CONFIRM_BLOCKS;
+        await expectRefused('ETH_ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS', '1.5');
     });
 
     it('Test 13: ETH allowlistV2 includes UNCX UniLockerV2 ETH + TeamFinance ETH + PinkLock V2 ETH + 0xdEaD', async () => {

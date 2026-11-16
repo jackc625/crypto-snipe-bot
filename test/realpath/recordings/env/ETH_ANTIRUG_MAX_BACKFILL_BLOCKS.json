@@ -3,23 +3,15 @@
     "0": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "backfillCapBlocks": 10,
-                "chain": "eth",
-                "key": "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS",
-                "value": "0"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug max-backfill-blocks must be an integer >= backfill-cap-blocks"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS (set to 0) is not valid: expected integer from 1 to 10000000 (blocks); leave it empty to use the default 7200",
+              "name": "EnvNumberError"
             }
-          ],
+          },
+          "kind": "threw",
+          "logs": [],
           "value": {
             "$absent": true
           }
@@ -32,23 +24,15 @@
     "abc": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "backfillCapBlocks": 10,
-                "chain": "eth",
-                "key": "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS",
-                "value": "abc"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug max-backfill-blocks must be an integer >= backfill-cap-blocks"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS (set to abc) is not valid: expected integer from 1 to 10000000 (blocks); leave it empty to use the default 7200",
+              "name": "EnvNumberError"
             }
-          ],
+          },
+          "kind": "threw",
+          "logs": [],
           "value": {
             "$absent": true
           }
@@ -59,30 +43,7 @@
       }
     },
     "empty": {
-      "changes": {
-        "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "backfillCapBlocks": 10,
-                "chain": "eth",
-                "key": "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS",
-                "value": ""
-              },
-              "level": "fatal",
-              "msg": "Anti-rug max-backfill-blocks must be an integer >= backfill-cap-blocks"
-            }
-          ],
-          "value": {
-            "$absent": true
-          }
-        }
-      },
+      "changes": {},
       "env": {
         "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS": ""
       }

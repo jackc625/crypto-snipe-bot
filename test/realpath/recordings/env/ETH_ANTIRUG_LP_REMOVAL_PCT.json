@@ -3,12 +3,17 @@
     "0": {
       "changes": {
         "registry": {
-          "value": {
-            "eth": {
-              "antiRug": {
-                "lpRemovalPct": 0
-              }
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_ANTIRUG_LP_REMOVAL_PCT (set to 0) is not valid: expected number from 0 to 100, not 0 (percent); leave it empty to use the default 50",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },
@@ -19,22 +24,15 @@
     "abc": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "key": "ETH_ANTIRUG_LP_REMOVAL_PCT",
-                "value": "abc"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug LP-removal-pct must be a number in [0, 100]"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_ANTIRUG_LP_REMOVAL_PCT (set to abc) is not valid: expected number from 0 to 100, not 0 (percent); leave it empty to use the default 50",
+              "name": "EnvNumberError"
             }
-          ],
+          },
+          "kind": "threw",
+          "logs": [],
           "value": {
             "$absent": true
           }
@@ -45,17 +43,7 @@
       }
     },
     "empty": {
-      "changes": {
-        "registry": {
-          "value": {
-            "eth": {
-              "antiRug": {
-                "lpRemovalPct": 0
-              }
-            }
-          }
-        }
-      },
+      "changes": {},
       "env": {
         "ETH_ANTIRUG_LP_REMOVAL_PCT": ""
       }

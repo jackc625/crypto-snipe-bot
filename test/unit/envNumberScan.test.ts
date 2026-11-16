@@ -39,16 +39,6 @@ interface AllowEntry {
 }
 
 const ALLOW: readonly AllowEntry[] = [
-    // Task 3 (AUD-ANTIRUG-017): the anti-rug numbers and the watchdog budget.
-    { file: 'src/anti-rug/exitTrigger.ts', key: 'WATCHDOG_BUDGET_MS', reason: 'anti-rug exit watchdog budget; Task 3 reads it through the parser', pendingTask: 'Task 3' },
-    { file: 'src/bot.ts', key: 'WATCHDOG_BUDGET_MS', reason: 'exit-worker watchdog budget (the same key as the anti-rug watchdog); Task 3 reads both through the parser', pendingTask: 'Task 3' },
-    { file: 'src/chainRegistry.ts', key: 'ANTIRUG_LP_REMOVAL_PCT', reason: 'anti-rug threshold; Task 3 reads it through the parser', pendingTask: 'Task 3' },
-    { file: 'src/chainRegistry.ts', key: 'ANTIRUG_CONFIRM_BLOCKS', reason: 'anti-rug threshold; Task 3 reads it through the parser', pendingTask: 'Task 3' },
-    { file: 'src/chainRegistry.ts', key: 'ANTIRUG_CIRCUIT_BREAKER_TRIGGERS', reason: 'anti-rug circuit breaker; Task 3 reads it through the parser', pendingTask: 'Task 3' },
-    { file: 'src/chainRegistry.ts', key: 'ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS', reason: 'anti-rug circuit breaker; Task 3 reads it through the parser', pendingTask: 'Task 3' },
-    { file: 'src/chainRegistry.ts', key: 'ANTIRUG_GAS_MULTIPLIER', reason: 'anti-rug sell gas; Task 3 reads it through the parser', pendingTask: 'Task 3' },
-    { file: 'src/chainRegistry.ts', key: 'ANTIRUG_BACKFILL_CAP_BLOCKS', reason: 'anti-rug backfill chunk; Task 3 reads it through the parser', pendingTask: 'Task 3' },
-    { file: 'src/chainRegistry.ts', key: 'ANTIRUG_MAX_BACKFILL_BLOCKS', reason: 'anti-rug backfill ceiling; Task 3 reads it through the parser', pendingTask: 'Task 3' },
     // Task 4 (AUD-EXIT-016): the exit settings.
     { file: 'src/config.ts', key: 'STOP_LOSS_PCT', reason: 'exit setting; Task 4 reads it through the parser', pendingTask: 'Task 4' },
     { file: 'src/config.ts', key: 'TRAILING_STOP_PCT', reason: 'exit setting; Task 4 reads it through the parser', pendingTask: 'Task 4' },
