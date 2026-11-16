@@ -540,12 +540,28 @@ export interface RunResult {
 
 export type Runner = (req: RunRequest) => RunResult;
 
+/**
+ * The Vitest projects (vitest.config.ts) that hold these test files, sorted: test/unit/ is `unit`,
+ * test/integration/ is `integration`, anything else `realpath`. Plan 24-06: a containment commit
+ * may be pinned by an integration test (rule 12 accepts any test file), so the run selects the
+ * project of each file instead of always `realpath`; a realpath-only run is unchanged.
+ */
+export function projectsOf(files: string[]): string[] {
+    const out = new Set<string>();
+    for (const f of files) {
+        const rel = f.replace(/\\/g, '/');
+        out.add(rel.startsWith('test/unit/') ? 'unit' : rel.startsWith('test/integration/') ? 'integration' : 'realpath');
+    }
+    return [...out].sort();
+}
+
 /** Runs Vitest in `req.cwd` through the MAIN checkout's verify-prod-untouched (AC-74). */
 export function realRunner(mainRepo: string): Runner {
     return (req) => {
         const reportPath = path.join(os.tmpdir(), `csb-proof-report-${process.pid}-${randomBytes(6).toString('hex')}.json`);
-        const vitest = ['node', 'node_modules/vitest/vitest.mjs', 'run', '--project', 'realpath', ...req.files, ...(req.pattern ? ['--testNamePattern', req.pattern] : []), '--reporter=json', `--outputFile=${reportPath}`];
-        const args = [path.join(mainRepo, 'node_modules', 'ts-node', 'dist', 'bin.js'), path.join(mainRepo, 'scripts', 'verify-prod-untouched.ts'), '--require-ledger', '--expect-projects', 'realpath', '--', ...vitest];
+        const projects = projectsOf(req.files);
+        const vitest = ['node', 'node_modules/vitest/vitest.mjs', 'run', ...projects.flatMap((p) => ['--project', p]), ...req.files, ...(req.pattern ? ['--testNamePattern', req.pattern] : []), '--reporter=json', `--outputFile=${reportPath}`];
+        const args = [path.join(mainRepo, 'node_modules', 'ts-node', 'dist', 'bin.js'), path.join(mainRepo, 'scripts', 'verify-prod-untouched.ts'), '--require-ledger', '--expect-projects', projects.join(','), '--', ...vitest];
         const started = Date.now();
         const r = cp.spawnSync(process.execPath, args, { cwd: req.cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
         if (r.error) throw new UsageError(`the wrapped Vitest run could not start: ${r.error.message}`);
@@ -1036,6 +1052,20 @@ function cli(argv: string[]): number {
 function selfTest(): number {
     const results: [string, boolean, string][] = [];
     const rec = (label: string, ok: boolean, detail: string) => results.push([label, ok, detail]);
+    {
+        // Plan 24-06: the run selects each test file's own Vitest project.
+        const cases: Array<[string[], string[]]> = [
+            [['test/realpath/triage/AUD-X-001.test.ts'], ['realpath']],
+            [['test/realpath/globalRejection.test.ts', 'test/realpath/ordering/boot.test.ts'], ['realpath']],
+            [['test/integration/mainStartup.test.ts'], ['integration']],
+            [['test/unit/bot/x.test.ts'], ['unit']],
+            [['test\\integration\\a.test.ts', 'test/realpath/b.test.ts'], ['integration', 'realpath']],
+        ];
+        for (const [files, want] of cases) {
+            const got = projectsOf(files);
+            rec(`projectsOf ${JSON.stringify(files)} is ${JSON.stringify(want)}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+        }
+    }
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-revert-proof-selftest-'));
     const hooks = path.join(tmp, 'nohooks');
     fs.mkdirSync(hooks);
