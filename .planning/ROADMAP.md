@@ -335,7 +335,7 @@ Plans:
 **Conventions**: D-STOP-THE-LINE (CAP-17 is the closer; a new capital bug found mid-fix becomes a decimal phase, not a fix-in-flight); D-NONCE-AUTHORITY-ALL (the priority lane lives inside the lock, not around it; buys, sells, and approvals all go through `withNonceLock`); D-ROLLBACK (no flag restores old lock semantics or fail-open minOut; dead approve paths are deleted outright); D-EVIDENCE-BAR (closure is RED→GREEN real-path evidence; fork replay proves calldata and accounting, not inclusion; no live claim before Phase 32); D-FORK-REHEARSAL; D-ALERTS; D-ENV-EXAMPLE [USER-BINDING]; D-TEST-BOTH.
 **Operator decisions**: OD-6, OD-11, and OD-14 to OD-18 are batched in this phase's discussion, each decided before its wave. OD-25 is needed only if a risk default changes. A CAP-15 card is needed if approvals stay public. OD-9 and OD-10 may be batched here too, since Phase 25 needs them.
 **Research flag**: Yes (per-finding research; AsyncLocalStorage lock-held enforcement and priority-lane design; write-ahead intent row and boot reconciliation; single per-chain WS-owner design for H1/H2; OD-14 fork replay).
-**Plans**: 5/21 plans executed in 21 execution waves, grouped by subsystem and run one at a time in number order (risk is isolated per commit: one `behavior:` commit per finding, each proven at its own last fix commit per D-56; shared execution rules in `24-FIX-PROTOCOL.md`, which maps every population entry and ruling to its plan)
+**Plans**: 6/21 plans executed in 21 execution waves, grouped by subsystem and run one at a time in number order (risk is isolated per commit: one `behavior:` commit per finding, each proven at its own last fix commit per D-56; shared execution rules in `24-FIX-PROTOCOL.md`, which maps every population entry and ruling to its plan)
 
 Plans:
 **Phase Wave 0: rulings, tooling, triage, fork run** (execution waves 1-4)
@@ -346,7 +346,7 @@ Plans:
 
 **Phase Wave A: nonce authority, containment, process lock, WebSocket owner** (execution waves 5-8)
 - [x] 24-05-PLAN.md — Nonce lock and signing-path bounds: AUD-TX-001, -008, -011, -012, -029, -020, -009, -003 (bounded waits, priority lane), AUD-EXIT-014 (same-token upgrade with queued-exit promotion and a full-position result); the lock's lending primitive for the D-57/D-58 takeover
-- [ ] 24-06-PLAN.md — Boot, containment, process exclusion: AUD-BUY-038, AUD-EXIT-019, AUD-TX-028, AUD-BUY-005, AUD-API-008, global handler, AUD-TX-026, AUD-DB-025, AUD-DB-015 (if confirmed)
+- [x] 24-06-PLAN.md — Boot, containment, process exclusion: AUD-BUY-038, AUD-EXIT-019, AUD-TX-028, AUD-BUY-005, AUD-API-008, global handler, AUD-TX-026, AUD-DB-025, AUD-DB-015 (if confirmed)
 - [ ] 24-07-PLAN.md — WebSocket owner: AUD-ANTIRUG-002, -001, AUD-BUY-008, AUD-ANTIRUG-008, AUD-ANTIRUG-025; AC-42 reconnect cases
 - [ ] 24-08-PLAN.md — Wave A gate: independent R2 re-runs (validated before promotion, pinned proofs), full suite with committed `GATE-RESULT.json`, census ratchet
 
@@ -638,7 +638,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 |-------|----------------|--------|-----------|
 | 22. Safety Rails & Audit | 29/29 | Complete | 2026-11-09 |
 | 23. Test Safety Net (Harness, Triage, Characterization) | 33/33 | In Progress | - |
-| 24. Capital-Safety Fixes | 5/21 | In Progress | - |
+| 24. Capital-Safety Fixes | 6/21 | In Progress | - |
 | 25. Behavior-Neutral Cleanup & Dependencies | 0/TBD | Not started | - |
 | 26. Toolchain & ESM | 0/TBD | Not started | - |
 | 27. Domain Restructure & Runtime Seams | 0/TBD | Not started | - |

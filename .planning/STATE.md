@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-05-PLAN.md
-last_updated: "2026-11-16T02:36:13.469Z"
+stopped_at: Completed 24-06-PLAN.md
+last_updated: "2026-11-16T05:48:26.004Z"
 last_activity: 2026-11-15
 last_activity_desc: Phase 24 execution started
-state_head: a79c69b02468355aaf72671694ebc1941ab5e482
+state_head: 4cb463d70e64c5662c0f2c2668f42881a8c2bbec
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 67
+  completed_plans: 68
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 6 of 21
+Plan: 7 of 21
 Status: Ready to execute
 Last activity: 2026-11-15 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -55,7 +55,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 
 - **Phase 23 paused 2026-11-12 after plan 23-30 (23 of 31 plans done, waves 1 to 10 complete; wave 10 gate green, check.ts --stage triage PASS):** resume with `/gsd-resume-work`, then `/gsd-execute-phase 23` at wave 11 (23-19). The handoff is `.planning/phases/23-test-safety-net-harness-triage-characterization/.continue-here.md`; the orchestrator helpers are in that phase folder under `orchestrator/`. Run full-suite gates in the FOREGROUND (the machine runs low on memory and background shells get stopped). (The old "merge Phase 22 first" blocker is resolved: PR #2 merged into `main` as 657d27b, and this branch forked from `main`.)
 - **Phase 24 owns the real fork run (UFV-01..UFV-09; 24-SPEC R8, moved from Phase 25 by plan 24-01 under AC-55):** deferred at the Phase 22 UAT on 2026-11-09 and first owned by Phase 25 (its success criterion 6 named UFV-01..UFV-05); Phase 24 pulls it forward, so Phase 25 criterion 6 now names no UFV ID and every UFV entry's owner is Phase 24. Plan 24-04's operator run (2026-11-15) ran the fork-project halves of the isolation rails for real: UFV-01..05 passed, UFV-06..09 are answered at pinned blocks (24-FORK-RESULTS.json), and AUD-TESTQ-030..035 are closed fixed (before that run they were rehearsed only). Plan 23-16 added UFV-06..UFV-09 (the fork questions of AUD-ANTIRUG-003, AUD-BUY-015, AUD-BUY-033, AUD-EXIT-003; operator "5. fork questions: all go to Phase 25", changed in the Phase 24 SPEC interview, 24-SPEC.md R8 and its Interview Log). AUD-TESTQ-030..035 (UFV-01..05 and the Phase-22-changed fork files not yet run) are owned by Phase 24 and closed by 24-04 Task 11 from the operator's run.
-- **Phase 24 item (found by the 22 security audit after the seal):** the startup DB probe copies a WAL-mode database to the OS temp folder, and a crash or failed cleanup can leave that copy behind (trade data, no keys). Registered by plan 24-01 as AUD-DB-025 (S3, capital none; card OD-73, ruling D-51: the copy moves beside the database and leftovers are removed at every start); fixed by plan 24-06. See 22-SECURITY.md.
+- **Phase 24 item (found by the 22 security audit after the seal):** the startup DB probe copies a WAL-mode database to the OS temp folder, and a crash or failed cleanup can leave that copy behind (trade data, no keys). Registered by plan 24-01 as AUD-DB-025 (S3, capital none; card OD-73, ruling D-51: the copy moves beside the database and leftovers are removed at every start); **fixed by plan 24-06 in c3b4801** (proof provedAt c3b4801; a full railed run now leaves no probe copy in the OS temp folder; the 103 csb-db-probe-* folders earlier runs left there are not swept by the fix and can be removed by hand). See 22-SECURITY.md.
 - **ESC-PRE-04 (D-STOP-THE-LINE record, routed to Phase 24):** dashboard emergency-sell/force-sell skip still-held failed-exit positions (traced in 22-04/22-22; fix routed to Phase 24). Recorded at the 2026-11-06 replan; restored here after `state.begin-phase` overwrote Current Position.
 - **Pending decision for Phase 29 (HYG-03), card SCRIPTS-01 (ESC-SCRIPTS-01):** how signing scripts exclude the running bot. The operator answered "Acknowledge. Decide in phase 29" on 2026-11-07. The D-06 premise challenge (try-acquire-then-release leaves a check-then-act race) is open, not resolved, and the D-06 wording is unchanged. Phase 29 must rule on SCRIPTS-01 together with BUY-01 (Phase 24 outcome) before planning HYG-03. hold-lock is recommended.
 - **AUD-ANTIRUG-018 now S1 (23-01, ESC-ANTIRUG-03):** AUD-ANTIRUG-018 is now S1 (HTTP anti-rug poller: a restart does not clear an unchunked over-range poll, about 2 minutes of downtime on ETH triggers it, silent): Phase 24 capital fix (card OD-48), Wave 5 real-path test first. Exposure on the current setup answered at 23-16 (TRIAGE-REVIEW-01, operator "4. ANTIRUG-018: that command you sent me only output "eth ETH_WS_URL set""): eth only with ETH_WS_URL set, so from the code (detector.ts:590-603; no path sets ctx.wsProvider to null while a WS URL is set) the HTTP anti-rug poller never runs and AUD-ANTIRUG-018 is not reachable today; it becomes reachable as soon as a chain without a WS URL is enabled, so fix it (with AUD-BUY-036) before enabling one. Still S1; the WS-path outage findings AUD-ANTIRUG-005 and -002 do apply to this setup.
@@ -154,11 +154,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P03 | 96min | 13 tasks | 32 files |
 | Phase 24 P04 | 21h20m | 11 tasks | 59 files |
 | Phase 24 P05 | 7h 55m | 7 tasks | 115 files |
+| Phase 24 P06 | 2h57m (wall, two agents) | 10 tasks | 82 files |
 
 ## Session
 
-**Last session:** 2026-11-16T02:36:12.871Z
-**Stopped at:** Completed 24-05-PLAN.md
+**Last session:** 2026-11-16T05:48:25.394Z
+**Stopped at:** Completed 24-06-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -382,3 +383,6 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-05: wallet nonce lock rebuilt (src/utils/nonceAuthority.ts): AsyncLocalStorage holders, NONCE_LOCK_REENTRANT, bounded waits that remove the waiter (NONCE_LOCK_WAIT_MS 450000, NONCE_LOCK_PRIORITY_WAIT_MS 150000), AbortSignal give-up, atomic grant boundary, anti-rug priority lane via nonceLockOptsForExit, ticket promotion, real stepAside, and the D-57 lending primitive (lendToPriority, takeoverGrant, whenYieldRequested, priorityWaiterOps, isActive; finishTakerTurn); 12 findings fixed and proven at their own commits (AUD-TX-001, -003, -008, -009, -011, -012, -020, -029, -031, AUD-EXIT-014, -020); AUD-EXIT-020 contingency fired (wave A), AUD-ANTIRUG-004 contingency did not (24-19)
 - [Phase 24]: 24-05 step-aside nonce rule (D-03): a routine private sell steps aside only after its attempt was decided not landed (head past its last target block, no receipt, nonce not advanced); on resume the nonce is re-read with a raw eth_getTransactionCount (ethers' 250 ms cache returned the consumed nonce), the previous hash is reconciled once more, and with no receipt the sell continues at the re-read nonce; no step-aside after the last attempt. The plan's literal nonce-advanced branch would have ended every stepped-aside sell with a false landed-not-ours alarm and no public fallback
 - [Phase 24]: 24-05 operator rulings: FLIP-REVIEW-01 (AUD-TX-006 stays Phase 29; its test holds the stats call 10 s), REORG-REVIEW-01 (AUD-TX-031 registered S3 and fixed here; a reorged-out sell row is deleted by id after a full-row log line and alert, overriding the plan's never-deleted line; D-23 unchanged), BUNDLE-WAIT-REVIEW-01 (the Flashbots wait polls to the FIRST target block, today's timing; amends the plan's 'past the last target block' truth). AUD-TESTI-031 registered S4, Phase 29
+- [Phase 24]: 24-06: boot, containment, process exclusion, DB probe and DB owner fixed; 8 findings proven at their own commits (AUD-BUY-038, AUD-EXIT-019, AUD-TX-028, AUD-BUY-005, AUD-API-008, AUD-TX-026, AUD-DB-025, AUD-DB-015) and both D-01 containment commits pinned-proven (090b5bb, de3e87a). Boot order: registry, nonce bounds, DB owner step, preflight, watchdog, contexts and listeners, intervals, exit resume (awaited), anti-rug resume, API, Telegram, signals, with a stop check between steps; one shared shutdown state for signals and the unhandledRejection handler (installed by identity; every in-process boot restores the listener list); runMain observes the start (observeStart, escalateStartupFailure)
+- [Phase 24]: 24-06 D-07/D-51: the process lock is a constants-only machine-wide folder per platform (Windows C:\ProgramData\crypto-snipe-bot\locks, Linux /run/lock/crypto-snipe-bot, macOS /Users/Shared/crypto-snipe-bot/locks; folders it creates on POSIX get 1777) and a lock file another account owns refuses PROCESS_LOCK_MECHANISM ("belongs to another OS user"); the DB probe copies into .csb-db-probe-<pid>-* beside the database and sweeps only dead-owner or over-10-minute folders first. The 103 csb-db-probe-* folders earlier railed runs left in the OS temp folder are not swept by the fix and were not deleted
+- [Phase 24]: 24-06 D-08: schema version 8 (CURRENT_SCHEMA_VERSION 8) adds db_meta(owner_wallet); claimOrCheckDbOwner (src/utils/db.ts, BEGIN IMMEDIATE, claims only a NULL owner) runs in startMultiChainBot before preflight and any resume and refuses DB_REFUSED_OTHER_WALLET; R9 schema v8 pass on a baseline copy (r9/schema-v8.json), live DB still schema 7. R9_ASSERTIONS entries now receive (db, pre, preTables); the next schema step is 9 with its own golden schema-v9.json
