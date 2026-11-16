@@ -1,0 +1,118 @@
+{
+  "id": "AUD-BUY-008",
+  "kind": "finding",
+  "head": "64f577f0c5973b8094753eb69d99f83be14bd30a",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "3fea111abf8164b86aa9851d1cced556d706422d"
+  ],
+  "codeCommits": [],
+  "provedAt": "3fea111abf8164b86aa9851d1cced556d706422d",
+  "revertedPaths": [
+    "src/anti-rug/detector.ts",
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/config.ts",
+    "src/utils/provider.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-008.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-008.test.ts": "53bf57d5751cb51e405dcb4ebc25e141c42e7c0c0bfd3cd8c686fcda9d00dbe0"
+  },
+  "tests": [
+    "restart-stacks-reconnect-loop: after a dashboard Stop and Start on a connected socket, one socket close runs two reconnect loops for the DEX"
+  ],
+  "claims": [
+    "restart-stacks-reconnect-loop"
+  ],
+  "assertions": [
+    {
+      "claim": "restart-stacks-reconnect-loop",
+      "file": "test/realpath/triage/AUD-BUY-008.test.ts",
+      "testTitle": "restart-stacks-reconnect-loop: after a dashboard Stop and Start on a connected socket, one socket close runs two reconnect loops for the DEX",
+      "correctSha256": "30c0e56c67073c8f50ed80c19f23c56286ab28cd3be799cf4a8690fe91ebee24",
+      "actualSha256": "8c4ffdebfff960779fb014ff940b4fe1c9e4f7c14a0c7c400cf5721e2249d59c"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135500-200-44c41d"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "restart-stacks-reconnect-loop"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135503-16184-a23fc4"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "restart-stacks-reconnect-loop"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135508-5232-a20be5"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135511-16372-4d41d8"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T13:54:48.099Z",
+  "finishedAt": "2026-11-16T13:55:13.930Z"
+}
