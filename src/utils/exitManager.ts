@@ -1,6 +1,7 @@
 import { logger } from "./logger";
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
+import type { NonceLockTicket } from './nonceAuthority';
 
 const log = logger.child({ module: 'exitManager' });
 
@@ -14,26 +15,136 @@ const log = logger.child({ module: 'exitManager' });
 // cross-chain collisions. Legacy single-arg overloads preserved.
 
 registerSingleton('exitManager', __filename, EPOCH);
-const sellingTokens = new Map<string, boolean>();
 
-export function tryAcquireSellLock(tokenAddress: string): boolean;
-export function tryAcquireSellLock(chainName: string, tokenAddress: string): boolean;
-export function tryAcquireSellLock(chainOrToken: string, tokenAddress?: string): boolean {
-    const key = tokenAddress
+// ── Same-token anti-rug upgrade (Phase 24 plan 24-05, AUD-EXIT-014; OD-45, D-03; AC-40) ──────
+// The entry of a held sell lock carries the in-flight exit's nonce-lock ticket. An anti-rug exit
+// that finds the lock held by a routine exit of the same token no longer gives up: it requests an
+// upgrade (requestAntiRugUpgrade), which promotes the ticket (a queued wallet-lock waiter of that
+// exit moves to the priority lane at once; every later acquisition of it takes the priority lane;
+// a full exit holding the wallet lock switches to anti-rug settings at its next attempt boundary,
+// and a partial sell yields without signing), and waits for the POSITION's result: when the
+// in-flight exit releases the sell lock, the lock passes straight to the waiting anti-rug dispatch
+// (no poll tick or other exit can take it in between), whose handoff re-reads the balance and, when
+// the in-flight exit made no anti-rug-settings attempt and the position is still held, sells the
+// remainder with a full anti-rug sell.
+
+/** What the waiting anti-rug dispatch learns when the in-flight exit hands it the sell lock. */
+export interface SellLockHandoff {
+    /** True when the in-flight exit made an attempt with anti-rug settings after the upgrade. */
+    antiRugAttempted: boolean;
+}
+
+/** How a release ended (see {@link releaseSellLock}). */
+export type SellLockRelease = 'released' | 'handed-off' | 'upgrade-cancelled';
+
+interface UpgradeRequest {
+    handoff: (h: SellLockHandoff) => Promise<boolean>;
+    signal: AbortSignal | undefined;
+    promise: Promise<boolean>;
+    resolve(v: boolean): void;
+}
+
+interface SellLockEntry {
+    /** The in-flight exit run's nonce-lock ticket; null for an exit an upgrade cannot reach. */
+    ticket: NonceLockTicket | null;
+    antiRugAttempted: boolean;
+    upgrade: UpgradeRequest | null;
+}
+
+const sellingTokens = new Map<string, SellLockEntry>();
+
+function sellLockKey(chainOrToken: string, tokenAddress?: string): string {
+    return tokenAddress
         ? `${chainOrToken}:${tokenAddress.toLowerCase()}`
         : chainOrToken.toLowerCase();
-    if (sellingTokens.get(key)) return false;
-    sellingTokens.set(key, true);
+}
+
+export function tryAcquireSellLock(tokenAddress: string): boolean;
+export function tryAcquireSellLock(chainName: string, tokenAddress: string, opts?: { ticket?: NonceLockTicket }): boolean;
+export function tryAcquireSellLock(chainOrToken: string, tokenAddress?: string, opts: { ticket?: NonceLockTicket } = {}): boolean {
+    const key = sellLockKey(chainOrToken, tokenAddress);
+    if (sellingTokens.has(key)) return false;
+    sellingTokens.set(key, { ticket: opts.ticket ?? null, antiRugAttempted: false, upgrade: null });
     return true;
 }
 
-export function releaseSellLock(tokenAddress: string): void;
-export function releaseSellLock(chainName: string, tokenAddress: string): void;
-export function releaseSellLock(chainOrToken: string, tokenAddress?: string): void {
-    const key = tokenAddress
-        ? `${chainOrToken}:${tokenAddress.toLowerCase()}`
-        : chainOrToken.toLowerCase();
-    sellingTokens.delete(key);
+/**
+ * Release the per-token sell lock. When an anti-rug upgrade waits (requestAntiRugUpgrade) and its
+ * caller has not given up, the lock is not freed: it passes in this same synchronous step to the
+ * waiting dispatch, whose handoff runs next and frees the lock when it ends ('handed-off'). When the
+ * waiting dispatch gave up (its watchdog aborted), the lock is freed and 'upgrade-cancelled' tells
+ * the in-flight exit to re-arm the token's poll if the position is still held (the anti-rug
+ * dispatch cleared its timers). Otherwise 'released'.
+ */
+export function releaseSellLock(tokenAddress: string): SellLockRelease;
+export function releaseSellLock(chainName: string, tokenAddress: string): SellLockRelease;
+export function releaseSellLock(chainOrToken: string, tokenAddress?: string): SellLockRelease {
+    const key = sellLockKey(chainOrToken, tokenAddress);
+    const entry = sellingTokens.get(key);
+    const up = entry?.upgrade ?? null;
+    if (entry === undefined || up === null) {
+        sellingTokens.delete(key);
+        return 'released';
+    }
+    if (up.signal?.aborted) {
+        sellingTokens.delete(key);
+        up.resolve(false);
+        log.warn({ key, op: 'exit.antirug.upgrade-cancelled' }, 'The in-flight exit ended after the anti-rug dispatch gave up; the sell lock is freed and the in-flight exit keeps the position monitored');
+        return 'upgrade-cancelled';
+    }
+    const handoff: SellLockHandoff = { antiRugAttempted: entry.antiRugAttempted };
+    // The dispatch owns the lock now (no ticket: an upgrade cannot reach it, and a second anti-rug
+    // dispatch arriving now is refused as before).
+    sellingTokens.set(key, { ticket: null, antiRugAttempted: false, upgrade: null });
+    log.info({ key, antiRugAttempted: handoff.antiRugAttempted, op: 'exit.antirug.handoff' }, 'Sell lock handed straight to the waiting anti-rug dispatch');
+    void Promise.resolve()
+        .then(() => up.handoff(handoff))
+        .then(
+            (v) => up.resolve(v),
+            (err: unknown) => {
+                log.error({ key, err, op: 'exit.antirug.handoff-failed' }, 'The anti-rug handoff threw; the dispatch reports failure');
+                up.resolve(false);
+            },
+        )
+        .finally(() => {
+            releaseSellLock(chainOrToken, tokenAddress as string);
+        });
+    return 'handed-off';
+}
+
+/**
+ * An anti-rug exit found the sell lock held (AUD-EXIT-014, OD-45, D-03; AC-40). Returns null when
+ * no exit an upgrade can reach holds the lock (none, an anti-rug exit, or a handoff in progress):
+ * the caller runs its normal path. Otherwise it promotes the in-flight exit's ticket (a repeat
+ * request joins the pending one and changes nothing) and returns a promise of the POSITION's
+ * result, which `handoff` computes once the in-flight exit hands over the sell lock. The promise
+ * never rejects (a throwing handoff resolves false).
+ */
+export function requestAntiRugUpgrade(
+    chainName: string,
+    tokenAddress: string,
+    handoff: (h: SellLockHandoff) => Promise<boolean>,
+    signal?: AbortSignal,
+): Promise<boolean> | null {
+    const key = sellLockKey(chainName, tokenAddress);
+    const entry = sellingTokens.get(key);
+    if (entry === undefined || entry.ticket === null) return null;
+    if (entry.upgrade !== null) {
+        entry.ticket.promote();
+        return entry.upgrade.promise;
+    }
+    let resolve!: (v: boolean) => void;
+    const promise = new Promise<boolean>((r) => (resolve = r));
+    entry.upgrade = { handoff, signal, promise, resolve };
+    entry.ticket.promote();
+    log.info({ key, op: 'exit.antirug.upgrade-requested' }, 'Anti-rug exit upgrades the in-flight routine exit of the same token');
+    return promise;
+}
+
+/** The in-flight exit of {chain, token} made an attempt with anti-rug settings (see SellLockHandoff). */
+export function markAntiRugAttempt(chainName: string, tokenAddress: string): void {
+    const entry = sellingTokens.get(sellLockKey(chainName, tokenAddress));
+    if (entry) entry.antiRugAttempted = true;
 }
 
 // ── Per-position queued/in-flight lock (Phase 21.2 / Finding C) ──────────

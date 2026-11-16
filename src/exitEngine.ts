@@ -8,8 +8,8 @@ import { CONFIG } from './config';
 import { logger } from './utils/logger';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry';
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
-import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue } from './utils/exitManager';
-import { withNonceLock, type NonceLockOptions } from './utils/nonceAuthority';
+import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue, requestAntiRugUpgrade, markAntiRugAttempt, type SellLockHandoff, type SellLockRelease } from './utils/exitManager';
+import { withNonceLock, createNonceLockTicket, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
 import { insertTrade, updateTradeStatus, upsertExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById } from './utils/db';
 import type { FinalityHandler, FinalityOutcome, InclusionInfo } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
@@ -455,11 +455,17 @@ function parsePositiveNumberEnv(raw: string | undefined, fallback: number): numb
  * and the partial sell (a routine take-profit), waits in the routine lane. An exit's approval and its
  * swap keep their separate acquisitions (each taken and released in turn, never nested). 24-18 adds
  * operator-emergency to the priority branch.
+ *
+ * AUD-EXIT-014 (OD-45, D-03): `ticket` is the exit run's nonce-lock ticket, passed to every
+ * acquisition of that run. Read here, at acquire time: once an anti-rug exit of the same token
+ * upgraded the run (ticket.promote()), every later acquisition takes the priority lane with the
+ * anti-rug op, and a waiter of the run still queued was already moved there by the promotion.
  */
-export function nonceLockOptsForExit(reason: FullSellReason | 'partial-sell', step: 'approve' | 'sell'): NonceLockOptions {
-    return reason === 'anti-rug'
+export function nonceLockOptsForExit(reason: FullSellReason | 'partial-sell', step: 'approve' | 'sell', ticket?: NonceLockTicket): NonceLockOptions {
+    const base: NonceLockOptions = reason === 'anti-rug' || ticket?.promoted === true
         ? { lane: 'priority', op: step === 'approve' ? 'antirug.approve' : 'antirug.sell' }
         : { lane: 'routine', op: step === 'approve' ? 'exit.approve' : 'exit.sell' };
+    return ticket === undefined ? base : { ...base, ticket };
 }
 
 /**
@@ -562,7 +568,7 @@ async function executePublicFallbackSell(
         await withNonceLock(ctx.wallet.address, async () => {
             const approveTx = await token.approve(dex.routerAddress, heldBalance);
             await approveTx.wait();
-        }, { ...nonceLockOptsForExit(reason, 'approve'), ...lockOpts });
+        }, { ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket), ...lockOpts });
     }
 
     // The swap (nonce-locked). Fee-on-transfer-safe variant + a generous deadline
@@ -578,7 +584,7 @@ async function executePublicFallbackSell(
             'Public-mempool fallback sell mined',
         );
         return stx.hash as string;
-    }, { ...nonceLockOptsForExit(reason, 'sell'), ...lockOpts });
+    }, { ...nonceLockOptsForExit(reason, 'sell', lockOpts.ticket), ...lockOpts });
     return txHash;
 }
 
@@ -962,8 +968,36 @@ export function submitPrivateSell(
     gasMultiplier?: number,
     onFinality?: FinalityHandler,
     lockOpts: NonceLockOptions = {},
+    upgrade?: PrivateSellUpgrade,
 ): Promise<PrivateSellResult> {
-    return withNonceLock(ctx.wallet.address, () => escalatePrivateSell(txBuilder, ctx, attempts, gasMultiplier, onFinality), lockOpts);
+    return withNonceLock(ctx.wallet.address, async () => {
+        // AUD-EXIT-014 (OD-45, D-03): a routine exit upgraded by an anti-rug exit of the same token
+        // switches to the anti-rug attempt budget and gas multiplier: at once when the upgrade came
+        // before this body's first attempt, else at the attempt boundary where the escalation ends
+        // (EscalationUpgradedError, once that attempt can no longer land), under this same lock hold.
+        let antiRug = upgrade?.ticket.promoted === true;
+        for (;;) {
+            if (antiRug) upgrade?.onAntiRugAttempt();
+            const result = await escalatePrivateSell(
+                txBuilder, ctx,
+                antiRug && upgrade ? upgrade.antiRug().attempts : attempts,
+                antiRug && upgrade ? upgrade.antiRug().gasMultiplier : gasMultiplier,
+                onFinality,
+                upgrade && !antiRug ? () => upgrade.ticket.promoted : undefined,
+            );
+            if (!result.upgraded || antiRug) return result;
+            antiRug = true;
+        }
+    }, lockOpts);
+}
+
+/** A routine full exit's upgrade hook for {@link submitPrivateSell} (AUD-EXIT-014). */
+export interface PrivateSellUpgrade {
+    ticket: NonceLockTicket;
+    /** The anti-rug settings the exit switches to once upgraded (read only then). */
+    antiRug: () => { attempts: number; gasMultiplier?: number };
+    /** Called when an escalation with anti-rug settings starts. */
+    onAntiRugAttempt(): void;
 }
 
 /**
@@ -998,8 +1032,11 @@ export async function executeFullSell(
     // dispatch's watchdog, src/anti-rug/exitTrigger.ts; the exit worker's watchdog,
     // src/utils/exitWatchdog.ts) goes to every wallet nonce-lock acquire of this exit: the approval
     // wraps, the private sell and the public fallback. A caller that gave up has its queued acquire
-    // removed at once, so this exit never signs after it.
-    const lockOpts: NonceLockOptions = { signal: opts.signal };
+    // removed at once, so this exit never signs after it. AUD-EXIT-014 (OD-45, D-03): every
+    // acquisition of this exit run also carries the run's ticket, which an anti-rug exit of the same
+    // token promotes (requestAntiRugUpgrade).
+    const ticket = createNonceLockTicket();
+    const lockOpts: NonceLockOptions = { signal: opts.signal, ticket };
     // Finding D bounded-routine-retry gate (D-FAILED-EXIT-KEEP-MONITORING). If a
     // position's routine retries are PAUSED (N consecutive failures), skip a
     // ROUTINE (trailing-stop / stop-loss / urgency) submit entirely — do NOT
@@ -1014,10 +1051,103 @@ export async function executeFullSell(
         return false;
     }
 
-    if (!tryAcquireSellLock(ctx.chain.name, tokenAddress)) {
+    // An anti-rug exit's own run cannot be upgraded (no ticket on its sell-lock entry), so a second
+    // anti-rug dispatch of the token while it runs is refused as before (AUD-ANTIRUG-003's claim).
+    if (!tryAcquireSellLock(ctx.chain.name, tokenAddress, { ticket: reason === 'anti-rug' ? undefined : ticket })) {
+        // AUD-EXIT-014 (OD-45, D-03; AC-40): an anti-rug exit is no longer refused while a routine
+        // exit of the same token holds the sell lock. It upgrades that exit (anti-rug settings,
+        // priority lane, a partial sell yields) and reports the POSITION's result: the in-flight exit
+        // hands it the sell lock when it ends, and the handoff re-reads the balance and sells any
+        // remainder with a full anti-rug sell unless the in-flight exit already made an anti-rug
+        // attempt. It waits inside this dispatch's watchdog (opts.signal); a watchdog abort cancels
+        // the handoff, and the in-flight exit keeps the position monitored.
+        if (reason === 'anti-rug') {
+            const upgraded = requestAntiRugUpgrade(ctx.chain.name, tokenAddress, (h) => antiRugHandoff(ctx, dex, tokenAddress, feeTier, tradeId, reasonDetail, h, lockOpts), opts.signal);
+            if (upgraded !== null) {
+                ctx.log.info({ token: tokenAddress, reason, tradeId, op: 'exit.antirug.upgraded-inflight' }, 'Anti-rug exit upgraded the in-flight exit of the same token; waiting for the position\'s result');
+                return await upgraded;
+            }
+        }
         ctx.log.info({ token: tokenAddress, reason }, 'Another exit already handling token, skipping');
         return false;
     }
+    try {
+        return await fullSellLocked(ctx, dex, tokenAddress, feeTier, reason, tradeId, reasonDetail, lockOpts);
+    } finally {
+        const released: SellLockRelease = releaseSellLock(ctx.chain.name, tokenAddress);
+        if (released === 'upgrade-cancelled') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, tradeId);
+    }
+}
+
+/**
+ * AUD-EXIT-014: the waiting anti-rug dispatch's side of the handoff, run with the sell lock just
+ * passed to it. The position's result: at or below dust it is closed (true, no further sell); above
+ * it, when the in-flight exit made no anti-rug-settings attempt (a partial sell, signed or yielded,
+ * or a routine exit that ended before an attempt boundary), the remainder is sold by the normal
+ * anti-rug body of executeFullSell, whose failure path keeps the position failed-held, monitored and
+ * registered; when the in-flight exit already sold with anti-rug settings and the position is still
+ * held, false (that exit's own failed-held handling ran, under the anti-rug reason; the poll is
+ * re-armed here if it is not armed).
+ */
+async function antiRugHandoff(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    tradeId: number,
+    reasonDetail: string,
+    h: SellLockHandoff,
+    lockOpts: NonceLockOptions,
+): Promise<boolean> {
+    if (lockOpts.signal?.aborted) return false;
+    const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+    const dust = computeDustThreshold(readOriginalTokenAmount(tradeId));
+    if (held <= dust) {
+        ctx.log.info({ token: tokenAddress, tradeId, held: held.toString(), op: 'exit.antirug.upgraded-closed' }, 'Upgraded anti-rug exit: the position is closed');
+        return true;
+    }
+    if (h.antiRugAttempted) {
+        ctx.log.warn({ token: tokenAddress, tradeId, held: held.toString(), op: 'exit.antirug.upgraded-still-held' }, 'Upgraded anti-rug exit: the in-flight exit sold with anti-rug settings and the position is still held');
+        await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, tradeId);
+        return false;
+    }
+    ctx.log.info({ token: tokenAddress, tradeId, held: held.toString(), op: 'exit.antirug.upgraded-remainder' }, 'Upgraded anti-rug exit: selling the remainder with a full anti-rug sell');
+    return fullSellLocked(ctx, dex, tokenAddress, feeTier, 'anti-rug', tradeId, reasonDetail, { signal: lockOpts.signal, ticket: createNonceLockTicket() });
+}
+
+/** Re-arm the token's poll when the position is still held and no poll is armed (AUD-EXIT-014). */
+async function rearmPollIfHeld(ctx: ChainContext, dex: DexConfig, tokenAddress: string, feeTier: number | null, tradeId: number): Promise<void> {
+    if (hasExitMonitorTimer(ctx.chain.name, tokenAddress)) return;
+    try {
+        const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        if (held <= computeDustThreshold(readOriginalTokenAmount(tradeId))) return;
+    } catch (err) {
+        ctx.log.warn({ token: tokenAddress, tradeId, err, op: 'exit.antirug.rearm-balance-failed' }, 'Could not read the balance before re-arming; re-arming (fail safe)');
+    }
+    if (hasExitMonitorTimer(ctx.chain.name, tokenAddress)) return;
+    ctx.log.info({ token: tokenAddress, tradeId, op: 'exit.failed.held.rearm-timer' }, 'Re-arming the routine poll timer for a still-held position (the anti-rug dispatch cleared it and gave up)');
+    await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeId);
+}
+
+/** The body of {@link executeFullSell}, run with the token's sell lock held. */
+async function fullSellLocked(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    reason: FullSellReason,
+    tradeId: number,
+    reasonDetail: string,
+    lockOpts: NonceLockOptions,
+): Promise<boolean> {
+    const ticket = lockOpts.ticket;
+    // AUD-EXIT-014 (OD-45, D-03): an exit an anti-rug exit of the same token upgraded is an anti-rug
+    // exit from then on (attempt budget, gas multiplier, fallback slippage, failed-held handling).
+    const adoptUpgrade = (): void => {
+        if (reason === 'anti-rug' || ticket?.promoted !== true) return;
+        ctx.log.warn({ token: tokenAddress, tradeId, from: reason, op: 'exit.full.upgraded-to-antirug' }, 'Routine exit upgraded by an anti-rug exit of the same token: continuing with anti-rug settings');
+        reason = 'anti-rug';
+    };
 
     // AUD-TX-012 (OD-54, D-04): the private sell's inclusion is provisional. Its re-check at the
     // chain's confirmation depth calls this repair: a relanded sell updates its row's block; a sell
@@ -1102,6 +1232,7 @@ export async function executeFullSell(
     };
 
     try {
+        adoptUpgrade();
         const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
         const balance: bigint = await token.balanceOf(ctx.wallet.address);
 
@@ -1135,10 +1266,10 @@ export async function executeFullSell(
         // — EVERY signing site, including approvals).
         let txBuilder: () => Promise<TransactionRequest>;
         if (dex.dexType === 'v3' && feeTier != null) {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address), { ...nonceLockOptsForExit(reason, 'approve'), ...lockOpts });
+            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address), { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, feeTier, gasLimit);
         } else if (dex.dexType === 'v2') {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.routerAddress, balance, ctx.wallet.address), { ...nonceLockOptsForExit(reason, 'approve'), ...lockOpts });
+            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.routerAddress, balance, ctx.wallet.address), { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
             txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, gasLimit);
         } else {
             ctx.log.error({ token: tokenAddress, dexType: dex.dexType }, 'Unknown DEX type for sell');
@@ -1173,7 +1304,16 @@ export async function executeFullSell(
         // seam. Previously this called escalatePrivateSell directly — the ONE
         // signing site executeFullSell left outside withNonceLock after the CR-01
         // worker fix removed the outer lock (D-NONCE-AUTHORITY-ALL).
-        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell'), ...lockOpts });
+        if (reason === 'anti-rug') markAntiRugAttempt(ctx.chain.name, tokenAddress);
+        const upgrade: PrivateSellUpgrade | undefined = ticket && reason !== 'anti-rug'
+            ? {
+                ticket,
+                antiRug: () => ({ attempts: privateAttemptBudget('anti-rug'), gasMultiplier: ctx.chain.antiRug.gasMultiplier }),
+                onAntiRugAttempt: () => markAntiRugAttempt(ctx.chain.name, tokenAddress),
+            }
+            : undefined;
+        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade);
+        adoptUpgrade();
 
         if (priv.landed && priv.txHash) {
             // The private bundle landed (possibly late-reconciled by 21.1). Done.
@@ -1482,7 +1622,6 @@ export async function executeFullSell(
         return false;
     } finally {
         sellRowSettled();
-        releaseSellLock(ctx.chain.name, tokenAddress);
     }
 }
 
@@ -1800,10 +1939,21 @@ export async function executePartialSell(
     state: ExitStateData,
     currentMultiple: number,
 ): Promise<boolean> {
-    if (!tryAcquireSellLock(ctx.chain.name, tokenAddress)) {
+    // AUD-EXIT-014 (OD-45, D-03): the partial sell's nonce-lock ticket. An anti-rug exit of the same
+    // token promotes it (requestAntiRugUpgrade): each locked body reads the flag as its first
+    // statement and, when set, returns without signing; the partial then resolves false (nothing
+    // sold, no tier completed, no failure recorded) and the anti-rug dispatch, handed the sell lock,
+    // sells the position.
+    const ticket = createNonceLockTicket();
+    if (!tryAcquireSellLock(ctx.chain.name, tokenAddress, { ticket })) {
         ctx.log.info({ token: tokenAddress }, 'Sell lock held, skipping partial sell this cycle');
         return false;
     }
+    let yielded = false;
+    const yieldToAntiRug = (stage: string): false => {
+        ctx.log.info({ token: tokenAddress, tradeId: state.tradeId, stage, op: 'exit.partial.yielded-to-antirug' }, 'Partial sell yields to an anti-rug exit of the same token: nothing signed');
+        return false;
+    };
 
     // AUD-TX-031 (OD-54, D-04; REORG-REVIEW-01): the partial sell's inclusion is provisional. Its
     // re-check at the chain's confirmation depth calls this repair: a relanded sell updates its row's
@@ -1880,16 +2030,29 @@ export async function executePartialSell(
         // could contend for the nonce with a concurrent full-exit/buy.
         let txBuilder: () => Promise<TransactionRequest>;
         if (dex.dexType === 'v3' && feeTier != null) {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address), nonceLockOptsForExit('partial-sell', 'approve'));
+            await withNonceLock(ctx.wallet.address, async () => {
+                if (ticket.promoted) {
+                    yielded = true;
+                    return;
+                }
+                await ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address);
+            }, nonceLockOptsForExit('partial-sell', 'approve', ticket));
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, feeTier, gasLimit);
         } else if (dex.dexType === 'v2') {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address), nonceLockOptsForExit('partial-sell', 'approve'));
+            await withNonceLock(ctx.wallet.address, async () => {
+                if (ticket.promoted) {
+                    yielded = true;
+                    return;
+                }
+                await ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address);
+            }, nonceLockOptsForExit('partial-sell', 'approve', ticket));
             txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, gasLimit);
         } else {
             ctx.log.error({ token: tokenAddress }, 'Unknown DEX type for partial sell');
             return false;
         }
 
+        if (yielded || ticket.promoted) return yieldToAntiRug('approve');
         const tierLabels = tiers.map(t => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
         ctx.log.info({ token: tokenAddress, tiers: tierLabels, op: 'exit.partial.submitted' }, 'Submitting partial sell via MEV-protected path');
         await sendCtxAlert(ctx, `*Partial sell:* ${tierLabels} at ${currentMultiple.toFixed(2)}x`);
@@ -1902,7 +2065,14 @@ export async function executePartialSell(
         // partial sell simply retries on the next poll cycle (the clamp to the
         // re-fetched balance prevents selling more than is held). Verified by
         // antiRugReason.test.ts Test 7 (source) + Test 8 (runtime).
-        const txHash = await withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality }), nonceLockOptsForExit('partial-sell', 'sell'));
+        const txHash = await withNonceLock(ctx.wallet.address, async () => {
+            if (ticket.promoted) {
+                yielded = true;
+                return null;
+            }
+            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality });
+        }, nonceLockOptsForExit('partial-sell', 'sell', ticket));
+        if (yielded || txHash === null) return yieldToAntiRug('sell');
         partialDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
 
         ctx.log.info({ token: tokenAddress, tiers: tierLabels, txHash, op: 'exit.partial.executed' }, 'Partial sell TX confirmed');
@@ -1965,7 +2135,8 @@ export async function executePartialSell(
         return false;
     } finally {
         partialRowSettled();
-        releaseSellLock(ctx.chain.name, tokenAddress);
+        const released: SellLockRelease = releaseSellLock(ctx.chain.name, tokenAddress);
+        if (released === 'upgrade-cancelled') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, tradeId);
     }
 }
 

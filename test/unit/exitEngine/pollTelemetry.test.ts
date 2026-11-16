@@ -68,6 +68,9 @@ const registerExitMonitorMock = vi.fn();
 const tryEnqueuePositionMock = vi.fn().mockReturnValue(true);
 const releasePositionQueueMock = vi.fn();
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: vi.fn().mockReturnValue(true),
     releaseSellLock: vi.fn(),
     clearAllTimersForToken: vi.fn(),

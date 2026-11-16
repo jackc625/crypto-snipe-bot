@@ -145,6 +145,9 @@ vi.mock('../../../src/utils/notifier', () => ({ sendTelegramAlert: vi.fn(), send
 vi.mock('../../../src/utils/provider', () => ({ getProvider: vi.fn(), getWallet: vi.fn(), getWsProvider: vi.fn(), removeWsProvider: vi.fn() }));
 vi.mock('../../../src/utils/txManager', () => ({ sendTxWithRetry: vi.fn(), createMevStrategy: vi.fn(), escalatePrivateSell: vi.fn() }));
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     clearAllTimers: vi.fn(), clearAllTimersForToken: vi.fn(), tryAcquireSellLock: vi.fn(),
     releaseSellLock: vi.fn(), registerExitMonitor: vi.fn(), registerStopLoss: vi.fn(),
     registerTakeProfit: vi.fn(), registerTimedSell: vi.fn(),

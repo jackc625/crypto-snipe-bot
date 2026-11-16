@@ -98,9 +98,12 @@ function senderOf(s: Submitted): string {
  * transactions are mined in the next block; each bundle transaction gets one slot (12 s) from when
  * it was first seen, then a block is mined that holds it ('land': the newest transaction per
  * nonce that targets that block; one whose targets have passed misses, as at a real builder) or
- * not ('miss'). Throws if `until()` does not hold within `maxVirtualMs`.
+ * not ('miss'). Throws if `until()` does not hold within `maxVirtualMs`. `landIf` (optional, 'land'
+ * only; every bundle lands when it is omitted) picks which of the wallet's bundles a builder holds:
+ * one it refuses misses its slot as under 'miss' (plan 24-05: a sell that lands while a buy of the
+ * same wallet never does).
  */
-export async function driveChain(sc: Scenario, opts: { mode: BundleMode; until: () => boolean; what: string; maxVirtualMs?: number }): Promise<void> {
+export async function driveChain(sc: Scenario, opts: { mode: BundleMode; until: () => boolean; what: string; maxVirtualMs?: number; landIf?: (s: Submitted) => boolean }): Promise<void> {
     const { node } = sc;
     const wallet = sc.wallet.address.toLowerCase();
     const slotStart = new Map<string, number>();
@@ -123,7 +126,7 @@ export async function driveChain(sc: Scenario, opts: { mode: BundleMode; until: 
             // The newest transaction per nonce that targets the next block lands.
             const next = node.head + 1;
             const byNonce = new Map<number, Submitted>();
-            for (const s of bundled) if (s.targetBlocks.includes(next)) byNonce.set(s.tx.nonce, s);
+            for (const s of bundled) if (s.targetBlocks.includes(next) && (opts.landIf?.(s) ?? true)) byNonce.set(s.tx.nonce, s);
             node.mine({ include: [...byNonce.values()].sort((a, b) => a.tx.nonce - b.tx.nonce).map((s) => s.hash) });
         }
         for (const s of due) slotStart.set(s.hash, Date.now());

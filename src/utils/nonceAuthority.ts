@@ -118,21 +118,50 @@ export interface NonceLockOptions {
      * release the lock early (the op's calls are bounded by D-04's per-call timeouts).
      */
     signal?: AbortSignal;
+    /**
+     * The exit run this acquisition belongs to (AUD-EXIT-014, OD-45, D-03): while the waiter is
+     * queued, {@link NonceLockTicket.promote} moves it to the priority queue in one synchronous step.
+     */
+    ticket?: NonceLockTicket;
+}
+
+/**
+ * One exit run's handle on its wallet nonce-lock acquisitions (AUD-EXIT-014, OD-45, D-03). An
+ * anti-rug exit of the same token upgrades the run by calling promote(): a waiter of the run still
+ * queued in the routine lane moves to the tail of the priority queue at once (its op renamed to the
+ * anti-rug op of its step, its wait timer re-armed at NONCE_LOCK_PRIORITY_WAIT_MS from the
+ * promotion, one `nonce.lock.promoted` log record), and every later acquisition of the run takes the
+ * priority lane (`nonceLockOptsForExit` reads `promoted`). A run holding the lock reads `promoted`
+ * at its next attempt boundary.
+ */
+export interface NonceLockTicket {
+    /** True once promote() was called. */
+    readonly promoted: boolean;
+    /** Upgrade the run to the priority lane. A repeat call changes nothing. */
+    promote(): void;
 }
 
 /** What a lock holder can ask about its own hold (see {@link currentNonceLockScope}). */
 export interface NonceLockScope {
+    /** The lane this holder was granted from. */
+    readonly lane: NonceLockLane;
     /** True while another op waits for this wallet and wants this holder to make room. */
     yieldRequested(): boolean;
-    /** Hand the lock to the waiting op and take it back after it. */
+    /**
+     * A routine holder between attempts (D-03): when a priority waiter is queued, hand it the lock,
+     * wait at the head of the routine queue (bounded by NONCE_LOCK_WAIT_MS), and resume holding the
+     * lock. Resolves at once with nothing done when no priority waiter is queued or the holder is not
+     * routine. Rejects NONCE_LOCK_WAIT_TIMEOUT when the wait back reached its bound; the holder then
+     * no longer holds the lock and must not sign.
+     */
     stepAside(): Promise<void>;
 }
 
 interface Holder {
     readonly key: string;
-    readonly lane: NonceLockLane;
-    readonly op: string;
-    /** True from the grant until the op settles. */
+    lane: NonceLockLane;
+    op: string;
+    /** True from the grant until the op settles (false while it has stepped aside). */
     active: boolean;
 }
 
@@ -145,13 +174,57 @@ interface Holder {
  * granted and runs, or rejected and never runs; never both and never neither.
  */
 interface Waiter {
-    readonly lane: NonceLockLane;
-    readonly op: string;
+    /** The queue it waits in; a ticket promotion moves it from 'routine' to 'priority'. */
+    lane: NonceLockLane;
+    op: string;
     state: 'queued' | 'granted' | 'rejected';
     timer: ReturnType<typeof setTimeout> | null;
     detachAbort: (() => void) | null;
+    /** Arms (or re-arms) the wait timer at the bound of the waiter's current lane, from now. */
+    armTimer: () => void;
+    /** A holder stepping aside waits as this waiter and is granted back as the same holder. */
+    resume: Holder | null;
     resolve(holder: Holder): void;
     reject(err: NonceLockError): void;
+}
+
+interface TicketState extends NonceLockTicket {
+    promoted: boolean;
+    /** The run's waiter while it is queued, else null. */
+    waiter: { key: string; w: Waiter } | null;
+}
+
+/** The anti-rug op of a routine exit step (the values nonceLockOptsForExit('anti-rug', step) returns). */
+function promotedOp(op: string): string {
+    if (op === 'exit.sell') return 'antirug.sell';
+    if (op === 'exit.approve') return 'antirug.approve';
+    return op.startsWith('antirug.') ? op : `antirug.${op}`;
+}
+
+/** A new exit-run ticket (see {@link NonceLockTicket}). */
+export function createNonceLockTicket(): NonceLockTicket {
+    const t: TicketState = {
+        promoted: false,
+        waiter: null,
+        promote: () => {
+            if (t.promoted) return;
+            t.promoted = true;
+            const q = t.waiter;
+            if (q === null || q.w.state !== 'queued' || q.w.lane === 'priority') return;
+            const lock = locks.get(q.key);
+            if (!lock) return;
+            // One synchronous step: out of the routine queue, onto the priority tail, renamed, re-timed.
+            const w = q.w;
+            unqueue(lock, w);
+            const fromOp = w.op;
+            w.lane = 'priority';
+            w.op = promotedOp(fromOp);
+            lock.priority.push(w);
+            w.armTimer();
+            log.info({ op: 'nonce.lock.promoted', wallet: q.key, lane: 'priority', fromOp, toOp: w.op }, `Nonce-lock waiter ${fromOp} promoted to the priority lane as ${w.op} (anti-rug upgrade)`);
+        },
+    };
+    return t;
 }
 
 interface WalletLock {
@@ -215,7 +288,7 @@ function unqueue(lock: WalletLock, w: Waiter): void {
  * at acquire time) and, when the caller passed a signal, an abort listener; either one removes it
  * from the queue and rejects it (D-06), so a waiter whose wait ended never runs later.
  */
-function acquire(key: string, lane: NonceLockLane, op: string, signal: AbortSignal | undefined): Promise<Holder> {
+function acquire(key: string, lane: NonceLockLane, op: string, signal: AbortSignal | undefined, ticket?: NonceLockTicket): Promise<Holder> {
     const lock = lockFor(key);
     if (signal?.aborted) return Promise.reject(abortedError(key, lock.holder?.op ?? null, op, 'before-queue', signal));
     if (lock.holder === null && lock.priority.length === 0 && lock.routine.length === 0) {
@@ -223,44 +296,81 @@ function acquire(key: string, lane: NonceLockLane, op: string, signal: AbortSign
         lock.holder = holder;
         return Promise.resolve(holder);
     }
-    const boundKey = WAIT_BOUND_KEY[lane];
-    const boundMs = readEnvNumber(boundKey);
     return new Promise<Holder>((resolve, reject) => {
-        const w: Waiter = { lane, op, state: 'queued', timer: null, detachAbort: null, resolve, reject };
-        // The rejection paths: each acts only on a still-queued waiter and finishes in one step.
-        const end = (err: NonceLockError): void => {
-            unqueue(lock, w);
-            w.state = 'rejected';
-            if (w.timer !== null) clearTimeout(w.timer);
-            w.timer = null;
-            w.detachAbort?.();
-            w.detachAbort = null;
-            w.reject(err);
-        };
+        enqueue(lock, key, lane, op, signal, (ticket as TicketState | undefined) ?? null, null, resolve, reject, 'tail');
+    });
+}
+
+/**
+ * Queue a waiter (one synchronous step). Its wait timer and its abort listener remove it from
+ * whichever queue holds it at the moment they fire (after a promotion, the priority queue) and
+ * reject it, each only while it is still queued.
+ */
+function enqueue(
+    lock: WalletLock,
+    key: string,
+    lane: NonceLockLane,
+    op: string,
+    signal: AbortSignal | undefined,
+    ticket: TicketState | null,
+    resume: Holder | null,
+    resolve: (h: Holder) => void,
+    reject: (e: NonceLockError) => void,
+    at: 'tail' | 'head',
+): void {
+    const w: Waiter = { lane, op, state: 'queued', timer: null, detachAbort: null, armTimer: () => {}, resume, resolve, reject };
+    // The rejection paths: each acts only on a still-queued waiter, takes it out of whichever queue
+    // holds it (unqueue) and finishes in one step.
+    const end = (err: NonceLockError): void => {
+        w.state = 'rejected';
+        if (w.timer !== null) clearTimeout(w.timer);
+        w.timer = null;
+        w.detachAbort?.();
+        w.detachAbort = null;
+        if (ticket && ticket.waiter?.w === w) ticket.waiter = null;
+        w.reject(err);
+    };
+    w.armTimer = () => {
+        if (w.timer !== null) clearTimeout(w.timer);
+        const boundKey = WAIT_BOUND_KEY[w.lane];
+        const boundMs = readEnvNumber(boundKey);
         const timer = setTimeout(() => {
             if (w.state !== 'queued') return;
             const heldBy = lock.holder?.op ?? null;
-            const message = `withNonceLock wait timeout: ${op} waited ${boundMs} ms for wallet ${key}, held by ${heldBy ?? 'nobody'}; it did not run and will not run later`;
-            log.error({ op: 'nonce.lock.wait-timeout', wallet: key, heldBy, requestedBy: op, lane, boundMs, boundKey }, message);
+            const message = `withNonceLock wait timeout: ${w.op} waited ${boundMs} ms for wallet ${key}, held by ${heldBy ?? 'nobody'}; it did not run and will not run later`;
+            log.error({ op: 'nonce.lock.wait-timeout', wallet: key, heldBy, requestedBy: w.op, lane: w.lane, boundMs, boundKey }, message);
             alertSafely(
-                `*[NONCE LOCK] Wait timeout:* ${op} waited ${boundMs} ms for wallet \`${key}\`, held by ${heldBy ?? 'nobody'}; ` +
+                `*[NONCE LOCK] Wait timeout:* ${w.op} waited ${boundMs} ms for wallet \`${key}\`, held by ${heldBy ?? 'nobody'}; ` +
                     `it was dropped and will not run. Remediation: a hold this long means the holder is stuck; check RPC/relay ` +
                     `health and the holder's logs (op ${heldBy ?? 'unknown'}). The bound is ${boundKey}.`,
             );
-            end(new NonceLockError('NONCE_LOCK_WAIT_TIMEOUT', message, { wallet: key, heldBy, requestedBy: op }));
+            unqueue(lock, w);
+            end(new NonceLockError('NONCE_LOCK_WAIT_TIMEOUT', message, { wallet: key, heldBy, requestedBy: w.op }));
         }, boundMs);
         if (typeof timer.unref === 'function') timer.unref();
         w.timer = timer;
-        if (signal) {
-            const onAbort = (): void => {
-                if (w.state !== 'queued') return;
-                end(abortedError(key, lock.holder?.op ?? null, op, 'queued', signal));
-            };
-            signal.addEventListener('abort', onAbort, { once: true });
-            w.detachAbort = () => signal.removeEventListener('abort', onAbort);
-        }
-        (lane === 'priority' ? lock.priority : lock.routine).push(w);
-    });
+    };
+    w.armTimer();
+    if (signal) {
+        const onAbort = (): void => {
+            if (w.state !== 'queued') return;
+            unqueue(lock, w);
+            end(abortedError(key, lock.holder?.op ?? null, w.op, 'queued', signal));
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        w.detachAbort = () => signal.removeEventListener('abort', onAbort);
+    }
+    const q = lane === 'priority' ? lock.priority : lock.routine;
+    if (at === 'head') q.unshift(w);
+    else q.push(w);
+    if (ticket) ticket.waiter = { key, w };
+    // A ticket promoted before this acquisition queued (case (b)) already chose the priority lane
+    // through nonceLockOptsForExit; promoting a queued routine waiter of a promoted ticket here keeps
+    // the rule that a promoted run never waits in the routine lane.
+    if (ticket?.promoted && lane === 'routine') {
+        ticket.promoted = false;
+        ticket.promote();
+    }
 }
 
 /**
@@ -282,9 +392,32 @@ function release(key: string, holder: Holder): void {
     next.timer = null;
     next.detachAbort?.();
     next.detachAbort = null;
-    const nextHolder: Holder = { key, lane: next.lane, op: next.op, active: true };
+    let nextHolder: Holder;
+    if (next.resume !== null) {
+        // A holder that stepped aside is granted back as itself (its async chain's store holds it).
+        nextHolder = next.resume;
+        nextHolder.active = true;
+    } else {
+        nextHolder = { key, lane: next.lane, op: next.op, active: true };
+    }
     lock.holder = nextHolder;
     next.resolve(nextHolder);
+}
+
+/** stepAside for `holder` (see {@link NonceLockScope.stepAside}). */
+async function stepAsideFor(key: string, holder: Holder): Promise<void> {
+    const lock = locks.get(key);
+    if (!lock || lock.holder !== holder || !holder.active || holder.lane !== 'routine' || lock.priority.length === 0) return;
+    const head = lock.priority[0];
+    log.info({ op: 'nonce.lock.step-aside', wallet: key, holder: holder.op, to: head.op }, `Nonce-lock holder ${holder.op} steps aside for ${head.op} between attempts`);
+    // One synchronous step: inactive, re-queued at the head of the routine queue, lock handed over.
+    const back = new Promise<Holder>((resolve, reject) => {
+        holder.active = false;
+        enqueue(lock, key, 'routine', holder.op, undefined, null, holder, resolve, reject, 'head');
+        release(key, holder);
+    });
+    await back;
+    log.info({ op: 'nonce.lock.step-aside.resumed', wallet: key, holder: holder.op }, `Nonce-lock holder ${holder.op} holds the lock again after stepping aside`);
 }
 
 /**
@@ -311,8 +444,10 @@ function release(key: string, holder: Holder): void {
  */
 export async function withNonceLock<T>(walletAddress: string, op: () => Promise<T>, opts: NonceLockOptions = {}): Promise<T> {
     const key = walletAddress.toLowerCase();
-    const lane = opts.lane ?? 'routine';
-    const opName = opts.op ?? 'unnamed';
+    // A promoted ticket (AUD-EXIT-014) always waits in the priority lane under the anti-rug op name.
+    const promoted = opts.ticket?.promoted === true;
+    const lane = promoted ? 'priority' : (opts.lane ?? 'routine');
+    const opName = promoted ? promotedOp(opts.op ?? 'unnamed') : (opts.op ?? 'unnamed');
     // Re-entrancy check (OD-17, D-02, AC-21). It runs synchronously, before the
     // first await: an op that already holds this wallet's lock and asks for it
     // again, anywhere down its awaited call chain, would wait on itself forever
@@ -329,7 +464,7 @@ export async function withNonceLock<T>(walletAddress: string, op: () => Promise<
             { wallet: key, heldBy: mine.op, requestedBy: opName },
         );
     }
-    const holder = await acquire(key, lane, opName, opts.signal);
+    const holder = await acquire(key, lane, opName, opts.signal, opts.ticket);
     // Grant boundary (D-06): a caller that gave up after the lock was granted but before its op
     // started never runs its op; the lock passes straight to the next waiter.
     if (opts.signal?.aborted) {
@@ -356,20 +491,21 @@ export async function withNonceLock<T>(walletAddress: string, op: () => Promise<
  * yieldRequested() reads true while a priority-lane waiter (an anti-rug exit) is queued behind
  * this holder (D-02): a buy escalation reads it at each attempt boundary and gives up once its
  * attempt can no longer land (src/utils/mevStrategies/reconciliation.ts). It reads the live queue
- * on every call, and false once the hold has ended. stepAside() is a no-op until plan 24-05 Task 7
- * (routine sell escalations, D-03).
+ * on every call, and false once the hold has ended. stepAside() hands the lock to the queued
+ * priority waiter and takes it back after it (a routine sell escalation between attempts, D-03).
  */
 export function currentNonceLockScope(walletAddress: string): NonceLockScope | null {
     const key = walletAddress.toLowerCase();
     const holder = held.getStore()?.get(key);
     if (!holder || !holder.active) return null;
     return {
+        lane: holder.lane,
         yieldRequested: () => {
             if (!holder.active) return false;
             const lock = locks.get(key);
             return lock !== undefined && lock.holder === holder && lock.priority.length > 0;
         },
-        stepAside: async () => {},
+        stepAside: () => stepAsideFor(key, holder),
     };
 }
 

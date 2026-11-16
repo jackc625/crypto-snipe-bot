@@ -23,6 +23,18 @@
 //     aborts after the release granted it the lock but before its op's first statement never runs,
 //     rejects NONCE_LOCK_ABORTED (stage granted), and the lock passes straight to the next waiter.
 //
+//   - Promotion (AUD-EXIT-014, OD-45, D-03; plan check round 3), each with a ticket-holding routine
+//     waiter (op exit.sell) queued behind a test-op holder: (p1) the re-armed timer after a promotion
+//     rejects at the priority bound from the promotion and the waiter never runs; (p2) an abort after
+//     a promotion removes the waiter at once; (p3) a repeat promote() changes nothing (place, op,
+//     timer); (p4) a promotion racing the routine timer or the grant on the same tick, both orders,
+//     ends in exactly one state; (p5) arrival order against anti-rug waiters queued before and after
+//     the promotion.
+//   - Step-aside (AUD-EXIT-014, D-03): a routine stop-loss private sell whose attempt can no longer
+//     land steps aside for a priority-lane op that consumes the wallet nonce, then resumes at the
+//     re-read nonce: the resumed attempt lands as the one sell, or misses and the public fallback
+//     still sells (no lost-race alarm, no inconclusive no-double-sell guard).
+//
 // AUD-TX-028 limit (plan notes): nothing here holds a read on a chain's HTTP provider. The holders
 // are test ops whose bodies await a promise the test controls, so no RPC call is stalled.
 //
@@ -34,9 +46,9 @@ import type { OpEntry, SubmitEntry } from './harness/capture';
 import { recordedAlerts, recordedLogs } from './harness/capture';
 import { encodeResult } from './harness/chain';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from './harness/world';
-import { driveChain, heldPosition } from './triage/fixtures/AUD-API-001-dashboard-sell';
-import { ERC20, buyRow, exitQuotes, opLogged, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
-import { decodeSellRaw, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path';
+import { driveChain, heldPosition, sellsSince } from './triage/fixtures/AUD-API-001-dashboard-sell';
+import { ERC20, buyRow, exitQuotes, opEntries, opLogged, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
+import { decodeSellRaw, foreignTrade, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path';
 import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
 import { graphWithNonceLock, missBundlesUntil } from './triage/fixtures/AUD-TX-002-lock';
 import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch';
@@ -432,5 +444,282 @@ describe('nonce lock: the priority lane (D-02, AC-24)', () => {
         await Promise.allSettled([holder.promise, routine.promise, antiRugA.promise, antiRugB.promise]);
         await stepFor(10, 1);
         expect(order).toEqual(['antirug-sell-A', 'antirug-sell-B', 'routine-sell']);
+    });
+});
+
+describe('nonce lock: a ticket promotion moves a queued routine waiter to the priority lane (AUD-EXIT-014, D-03)', () => {
+    async function lockApi() {
+        const m = await import('../../src/utils/nonceAuthority');
+        return { withNonceLock: m.withNonceLock, createNonceLockTicket: m.createNonceLockTicket };
+    }
+
+    it('(p1) timer after promotion: the promoted waiter rejects at NONCE_LOCK_PRIORITY_WAIT_MS from the promotion, never runs, and the next waiter is granted', async () => {
+        await createScenario({ chain: 'eth', dexType: 'v2' });
+        const { withNonceLock, createNonceLockTicket } = await lockApi();
+        const wallet = Wallet.createRandom().address;
+        const logFrom = recordedLogs().length;
+        const h = controlledBody();
+        const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+        const ticket = createNonceLockTicket();
+        let ran = false;
+        const waiter = track(withNonceLock(wallet, async () => void (ran = true), { lane: 'routine', op: 'exit.sell', ticket }));
+        await stepFor(10_000, 1_000);
+        const promotedAt = Date.now();
+        ticket.promote();
+        expect(logsOf('nonce.lock.promoted', logFrom).map((l) => [l.obj?.lane, l.obj?.fromOp, l.obj?.toOp])).toEqual([['priority', 'exit.sell', 'antirug.sell']]);
+        await stepFor(PRIORITY_BOUND_MS + 1_000, 500);
+        expect(errorCode(waiter.error())).toBe('NONCE_LOCK_WAIT_TIMEOUT');
+        expect(waiter.settledAt()! - promotedAt).toBe(PRIORITY_BOUND_MS);
+        expect(logsOf('nonce.lock.wait-timeout', logFrom).map((l) => [l.obj?.lane, l.obj?.boundKey, l.obj?.requestedBy])).toEqual([['priority', 'NONCE_LOCK_PRIORITY_WAIT_MS', 'antirug.sell']]);
+        let nextRan = false;
+        const next = track(withNonceLock(wallet, async () => void (nextRan = true), { op: 'test.next' }));
+        h.release();
+        await Promise.allSettled([holder.promise, waiter.promise]);
+        await stepFor(1_000, 100);
+        expect(ran).toBe(false);
+        expect(next.outcome()).toBe('fulfilled');
+        expect(nextRan).toBe(true);
+    });
+
+    it('(p2) abort after promotion: the promoted waiter rejects NONCE_LOCK_ABORTED at once and never runs after the release', async () => {
+        await createScenario({ chain: 'eth', dexType: 'v2' });
+        const { withNonceLock, createNonceLockTicket } = await lockApi();
+        const wallet = Wallet.createRandom().address;
+        const h = controlledBody();
+        const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+        const ticket = createNonceLockTicket();
+        const abort = new AbortController();
+        let ran = false;
+        const waiter = track(withNonceLock(wallet, async () => void (ran = true), { lane: 'routine', op: 'exit.sell', ticket, signal: abort.signal }));
+        await stepFor(1_000, 100);
+        ticket.promote();
+        const abortedAt = Date.now();
+        abort.abort(new Error('watchdog'));
+        await stepFor(10, 1);
+        expect(errorCode(waiter.error())).toBe('NONCE_LOCK_ABORTED');
+        expect(waiter.settledAt()).toBe(abortedAt);
+        let nextRan = false;
+        const next = track(withNonceLock(wallet, async () => void (nextRan = true), { op: 'test.next' }));
+        h.release();
+        await Promise.allSettled([holder.promise, waiter.promise]);
+        await stepFor(1_000, 100);
+        expect(ran).toBe(false);
+        expect(next.outcome()).toBe('fulfilled');
+        expect(nextRan).toBe(true);
+    });
+
+    for (const run of ['released', 'held'] as const) {
+        it(`(p3) repeat promotion (${run}): a second promote() keeps the waiter's place ahead of a later anti-rug waiter, its op renamed once and its timer from the first promotion`, async () => {
+            await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { withNonceLock, createNonceLockTicket } = await lockApi();
+            const wallet = Wallet.createRandom().address;
+            const logFrom = recordedLogs().length;
+            const order: string[] = [];
+            const h = controlledBody();
+            const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+            const ticket = createNonceLockTicket();
+            const promoted = track(withNonceLock(wallet, async () => void order.push('promoted'), { lane: 'routine', op: 'exit.sell', ticket }));
+            await stepFor(1_000, 100);
+            const firstPromotionAt = Date.now();
+            ticket.promote();
+            await stepFor(1_000, 100);
+            const b = track(withNonceLock(wallet, async () => void order.push('antirug-B'), { lane: 'priority', op: 'antirug.sell' }));
+            await stepFor(1_000, 100);
+            ticket.promote();
+            expect(logsOf('nonce.lock.promoted', logFrom)).toHaveLength(1);
+            if (run === 'released') {
+                h.release();
+                await Promise.allSettled([holder.promise, promoted.promise, b.promise]);
+                await stepFor(10, 1);
+                expect(order).toEqual(['promoted', 'antirug-B']);
+                return;
+            }
+            // To just past the FIRST promotion's priority bound, before B's own bound (queued 1 s later).
+            await stepFor(PRIORITY_BOUND_MS - 2_000 + 100, 100);
+            expect(errorCode(promoted.error())).toBe('NONCE_LOCK_WAIT_TIMEOUT');
+            expect(promoted.settledAt()! - firstPromotionAt).toBe(PRIORITY_BOUND_MS);
+            h.release();
+            await Promise.allSettled([holder.promise, promoted.promise, b.promise]);
+            await stepFor(10, 1);
+            expect(order).toEqual(['antirug-B']);
+        });
+    }
+
+    for (const race of ['timer-first', 'promote-first', 'grant-first', 'promote-then-grant'] as const) {
+        it(`(p4) ${race}: a promotion and the ${race.includes('grant') ? 'grant' : 'routine timer'} on the same tick end in exactly one state`, async () => {
+            await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { withNonceLock, createNonceLockTicket } = await lockApi();
+            const wallet = Wallet.createRandom().address;
+            const logFrom = recordedLogs().length;
+            const h = controlledBody();
+            const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+            const ticket = createNonceLockTicket();
+            // Equal-time timers fire in creation order: a callback created before the waiter queues
+            // runs before the waiter's own timer, one created after it runs after it.
+            const at = race.includes('grant') ? 5_000 : ROUTINE_BOUND_MS;
+            if (race === 'promote-first' || race === 'promote-then-grant') setTimeout(() => ticket.promote(), at);
+            if (race === 'grant-first') setTimeout(() => h.release(), at);
+            // A granted waiter keeps the lock until the test opens its gate, so a promotion that fires
+            // while it runs finds it holding the lock (not already gone).
+            let runs = 0;
+            const wGate = controlledBody();
+            const waiter = track(withNonceLock(wallet, async () => {
+                runs++;
+                await wGate.body();
+            }, { lane: 'routine', op: 'exit.sell', ticket }));
+            if (race === 'timer-first') setTimeout(() => ticket.promote(), at);
+            if (race === 'grant-first') setTimeout(() => ticket.promote(), at);
+            if (race === 'promote-then-grant') setTimeout(() => h.release(), at);
+            await stepFor(at + 1_000, 500);
+            const promotions = logsOf('nonce.lock.promoted', logFrom).length;
+            if (race === 'timer-first') {
+                expect(errorCode(waiter.error())).toBe('NONCE_LOCK_WAIT_TIMEOUT');
+                expect(promotions).toBe(0);
+            } else if (race === 'promote-first') {
+                expect(waiter.outcome()).toBe('pending');
+                expect(promotions).toBe(1);
+            } else if (race === 'grant-first') {
+                expect(runs).toBe(1);
+                expect(promotions).toBe(0);
+            } else {
+                expect(runs).toBe(1);
+                expect(promotions).toBe(1);
+            }
+            wGate.release();
+            h.release();
+            await Promise.allSettled([holder.promise, waiter.promise]);
+            await stepFor(1_000, 100);
+            // Never both: a rejected waiter never ran; a granted one ran once. And the lock is free.
+            expect(runs).toBe(waiter.outcome() === 'fulfilled' ? 1 : 0);
+            let laterRan = false;
+            const later = track(withNonceLock(wallet, async () => void (laterRan = true), { op: 'test.later' }));
+            await stepFor(10, 1);
+            expect(later.outcome()).toBe('fulfilled');
+            expect(laterRan).toBe(true);
+        });
+    }
+
+    it('(p5) arrival order: an anti-rug waiter queued before the promotion runs before the promoted waiter, one queued after it runs after it', async () => {
+        await createScenario({ chain: 'eth', dexType: 'v2' });
+        const { withNonceLock, createNonceLockTicket } = await lockApi();
+        const wallet = Wallet.createRandom().address;
+        const order: string[] = [];
+        const h = controlledBody();
+        const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+        const ticket = createNonceLockTicket();
+        const p = track(withNonceLock(wallet, async () => void order.push('promoted'), { lane: 'routine', op: 'exit.sell', ticket }));
+        const a = track(withNonceLock(wallet, async () => void order.push('antirug-A'), { lane: 'priority', op: 'antirug.sell' }));
+        await stepFor(1_000, 100);
+        ticket.promote();
+        const b = track(withNonceLock(wallet, async () => void order.push('antirug-B'), { lane: 'priority', op: 'antirug.sell' }));
+        h.release();
+        await Promise.allSettled([holder.promise, p.promise, a.promise, b.promise]);
+        await stepFor(10, 1);
+        expect(order).toEqual(['antirug-A', 'promoted', 'antirug-B']);
+    });
+});
+
+/**
+ * A routine stop-loss exit of the held position whose first private attempt misses holds the wallet
+ * lock; a priority-lane test op (op antirug.sell, as an anti-rug sell of another token takes) then
+ * queues. Its body signs one public self-transfer and waits for it to be mined, so it consumes the
+ * wallet nonce the routine sell's first attempt was signed on. The router allowance is preset to the
+ * maximum, so the exit needs no approval. The routine sell steps aside once its first attempt can no
+ * longer land (head past its last target block) and resumes after the priority op.
+ */
+async function routineSellStepsAside(): Promise<{
+    sc: Scenario;
+    fromSubmit: number;
+    fromLog: number;
+    firstSell: { hash: string; nonce: number };
+    priority: { nonce: number | null; ranAt: number | null; settled: Promise<unknown> };
+}> {
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+    const { node } = sc;
+    await heldPosition(sc);
+    node.setRead(sc.token, 'allowance(address,address)', () => encodeResult(['uint256'], [MaxUint256]));
+    const withNonceLock = await graphWithNonceLock();
+    const fromSubmit = node.submitted.length;
+    const fromLog = recordedLogs().length;
+    await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+    await driveChain(sc, { mode: 'miss', until: () => sellsSince(sc, fromSubmit).length >= 1, what: "the routine exit's first private sell attempt" });
+    const first = sellsSince(sc, fromSubmit)[0];
+    expect(first.route).toBe('bundle');
+    expect(opEntries('exit.full.submitted', fromLog).map((o) => o.reason)).toEqual(['stop-loss']);
+    const priority = { nonce: null as number | null, ranAt: null as number | null, settled: Promise.resolve() as Promise<unknown> };
+    priority.settled = withNonceLock(
+        sc.wallet.address,
+        async () => {
+            priority.ranAt = Date.now();
+            const tx = await sc.ctx.wallet.sendTransaction({ to: sc.wallet.address, value: 0n });
+            priority.nonce = tx.nonce;
+            await tx.wait();
+        },
+        { lane: 'priority', op: 'antirug.sell' },
+    );
+    // Missed slots until the routine sell has stepped aside and resumed after the priority op (whose
+    // public transaction the drive mines).
+    await driveChain(sc, {
+        mode: 'miss',
+        until: () => opLogged('mev.escalation.resumed', fromLog) && priority.nonce !== null,
+        what: 'the routine sell stepping aside and resuming after the priority op',
+        maxVirtualMs: 120_000,
+    });
+    return { sc, fromSubmit, fromLog, firstSell: { hash: first.hash, nonce: first.tx.nonce }, priority };
+}
+
+/** Drive the chain until `until`, then mine empty blocks 12 s apart until the position is closed (the close waits for the confirmation depth). */
+async function driveThenClose(sc: Scenario, mode: 'land' | 'miss', until: () => boolean, what: string): Promise<void> {
+    await driveChain(sc, { mode, until, what, maxVirtualMs: 300_000 });
+    for (let i = 0; i < 10 && buyRow(sc)!.status !== 'sold'; i++) {
+        sc.node.mine({ include: [] });
+        await stepFor(12_000, 100);
+    }
+    expect(buyRow(sc)!.status).toBe('sold');
+}
+
+describe('nonce lock: a routine private sell steps aside for a priority op between attempts (AUD-EXIT-014, D-03)', () => {
+    // Own time limit: a held position, a stop-loss, one missed attempt, the priority op and the
+    // resumed sell, about 1.5 minutes of fake time.
+    it('step-aside then the resumed attempt lands: one sell at the re-read nonce, the first attempt never lands, no false alarm', { timeout: 30_000 }, async () => {
+        const r = await routineSellStepsAside();
+        const { sc } = r;
+        await driveThenClose(sc, 'land', () => opLogged('exit.full.private-landed', r.fromLog), 'the resumed routine sell landing');
+        await r.priority.settled;
+        expect(opEntries('mev.escalation.step-aside', r.fromLog)).toHaveLength(1);
+        expect(opEntries('mev.escalation.resumed', r.fromLog)).toHaveLength(1);
+        // The priority op signed on the first attempt's nonce, the resumed attempt on the next one.
+        expect(r.priority.nonce).toBe(r.firstSell.nonce);
+        const sells = sellsSince(sc, r.fromSubmit);
+        const distinct = [...new Map(sells.map((s) => [s.hash, s])).values()];
+        expect(distinct.map((s) => s.tx.nonce)).toEqual([r.firstSell.nonce, r.firstSell.nonce + 1]);
+        // Exactly one sell landed, the resumed one; the first attempt never did.
+        const mined = distinct.filter((s) => s.block !== null);
+        expect(mined.map((s) => s.tx.nonce)).toEqual([r.firstSell.nonce + 1]);
+        expect(sc.node.submitted.find((s) => s.hash === r.firstSell.hash)!.block).toBeNull();
+        // No lost-race alarm, no inconclusive guard, no public fallback.
+        expect(opEntries('mev.reconcile.landed-not-ours', r.fromLog)).toEqual([]);
+        expect(opEntries('exit.fallback.failsafe.inconclusive', r.fromLog)).toEqual([]);
+        expect(opEntries('exit.fallback.public.submit', r.fromLog)).toEqual([]);
+        expect(opEntries('exit.full.private-landed', r.fromLog).map((o) => o.reason)).toEqual(['stop-loss']);
+    });
+
+    it('step-aside then the resumed attempt misses: the public fallback still sells the position', { timeout: 30_000 }, async () => {
+        const r = await routineSellStepsAside();
+        const { sc } = r;
+        await driveThenClose(sc, 'miss', () => sellsSince(sc, r.fromSubmit).some((s) => s.route === 'public' && s.block !== null), 'the public fallback selling the position');
+        await r.priority.settled;
+        expect(opEntries('mev.escalation.step-aside', r.fromLog)).toHaveLength(1);
+        expect(r.priority.nonce).toBe(r.firstSell.nonce);
+        const sells = sellsSince(sc, r.fromSubmit);
+        const privateNonces = [...new Set(sells.filter((s) => s.route === 'bundle').map((s) => s.tx.nonce))];
+        expect(privateNonces).toEqual([r.firstSell.nonce, r.firstSell.nonce + 1]);
+        const publicSells = sells.filter((s) => s.route === 'public');
+        expect(publicSells).toHaveLength(1);
+        expect(publicSells[0].tx.nonce).toBe(r.firstSell.nonce + 1);
+        expect(publicSells[0].block).not.toBeNull();
+        expect(opEntries('exit.fallback.public.submit', r.fromLog).map((o) => o.reason)).toEqual(['stop-loss']);
+        expect(opEntries('exit.fallback.failsafe.inconclusive', r.fromLog)).toEqual([]);
+        expect(opEntries('mev.reconcile.landed-not-ours', r.fromLog)).toEqual([]);
     });
 });

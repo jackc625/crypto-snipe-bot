@@ -291,6 +291,9 @@ vi.mock('../../../src/preflight', () => ({
 }));
 
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     clearAllTimers: vi.fn(),
     clearAllTimersForToken: vi.fn(),
     tryAcquireSellLock: vi.fn(),

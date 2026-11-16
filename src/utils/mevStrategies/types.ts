@@ -30,9 +30,28 @@ export interface BroadcastHandle {
    * AUD-TX-003 (OD-17, D-02): 'buy' for a buy escalation (src/bot.ts submitBuyTx, the deliberate
    * private leg in src/utils/txManager.ts escalatePrivateBuy). Such an escalation gives up with
    * NONCE_LOCK_PREEMPTED, once its current attempt can no longer land, when an anti-rug exit waits
-   * in the wallet lock's priority lane. Unset for every other op.
+   * in the wallet lock's priority lane. AUD-EXIT-014 (OD-45, D-03): 'sell' for a private sell
+   * escalation (src/utils/txManager.ts escalatePrivateSell). A routine one steps aside between
+   * attempts, once its current attempt can no longer land, when a priority waiter is queued, and
+   * resumes with a re-read nonce. Unset for every other op.
    */
-  leg?: 'buy';
+  leg?: 'buy' | 'sell';
+  /**
+   * AUD-EXIT-014 (OD-45, D-03): set by a routine full exit whose token an anti-rug exit may upgrade.
+   * True once it did: the escalation ends at its current attempt, once that attempt can no longer
+   * land, with an {@link EscalationUpgradedError}, so the exit continues with anti-rug settings
+   * under the same lock hold. A landed attempt is reported as landed.
+   */
+  upgradeRequested?: () => boolean;
+}
+
+/** The escalation ended at an attempt boundary because an anti-rug exit upgraded it (AUD-EXIT-014). */
+export class EscalationUpgradedError extends Error {
+  readonly code = 'ESCALATION_UPGRADED';
+  constructor(message: string) {
+    super(message);
+    this.name = 'EscalationUpgradedError';
+  }
 }
 
 /** How a reported inclusion ended once the chain reached the confirmation depth (AUD-TX-012). */

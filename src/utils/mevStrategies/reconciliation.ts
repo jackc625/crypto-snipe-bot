@@ -35,7 +35,7 @@
 // contract.method.staticCall(...), native bigint, and top-level ethers exports.
 import type { JsonRpcProvider, Wallet, TransactionReceipt } from 'ethers';
 import { isError, parseUnits } from 'ethers';
-import { applyGasMultiplier } from './types';
+import { EscalationUpgradedError, applyGasMultiplier } from './types';
 import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo } from './types';
 import { logger } from '../logger';
 import { NonceLockError, currentNonceLockScope } from '../nonceAuthority';
@@ -685,9 +685,113 @@ export async function submitWithReconciliation(
     throw new NonceLockError('NONCE_LOCK_PREEMPTED', msg, { wallet: wallet.address.toLowerCase(), heldBy: 'buy escalation', requestedBy: 'priority lane (anti-rug exit)' });
   };
 
+  // AUD-EXIT-014 (OD-45, D-03): a private SELL escalation acts at an attempt boundary, once its
+  // current attempt can no longer land (Flashbots: head past its last target block, then no receipt
+  // and nonce not advanced, decided through reconcileInclusion), in one of two ways. Upgraded by an
+  // anti-rug exit of the same token (broadcast.upgradeRequested), it ends with
+  // EscalationUpgradedError so the exit continues with anti-rug settings under the same lock hold. A
+  // routine one with a priority waiter queued behind it steps aside (the waiter runs), then resumes
+  // with its remaining budget and a re-read nonce (D-03). A public-route attempt has no "can no longer
+  // land" wait, so it never acts mid-flight (Pitfall 12: it settles first). A landed attempt is
+  // reported as landed.
+  //
+  // The nonce after a step-aside (D-03 "then the routine sell continues with a re-read nonce"): the
+  // previous attempt was decided not landed BEFORE the hand-over (head past its last target block,
+  // no receipt, nonce not advanced), so it can never land, and the priority op is expected to
+  // consume that nonce. On resuming, the previous hash is reconciled once more without resubmitting
+  // (a receipt found now, against every expectation, is reported for what it is: landed or reverted);
+  // with no receipt the advanced nonce is the priority op's, and the escalation goes on at the
+  // re-read nonce. Taking that advanced nonce as a lost race (the plain nonce-advanced branch) would
+  // end the sell with a false "landed-not-ours" alarm and skip its public fallback every time.
+  // After its LAST attempt (no further attempt follows) a routine sell does not step aside: its
+  // escalation ends at once and releases the lock, and the decided attempt is cleared from the
+  // caller's handle, so the no-double-sell guard does not read the nonce the priority op is about to
+  // consume as a sale of ours (that would skip the public fallback).
+  const sellScope = broadcast?.leg === 'sell' ? currentNonceLockScope(wallet.address) : null;
+  const upgradeRequested = broadcast?.leg === 'sell' ? (broadcast.upgradeRequested ?? null) : null;
+  const sellWantsBoundary = (): boolean =>
+    (upgradeRequested?.() ?? false) || (sellScope !== null && sellScope.lane === 'routine' && sellScope.yieldRequested());
+  /**
+   * null: nothing to do (or the attempt could still land); 'stepped-aside'; 'decided-not-landed'
+   * (no further attempt follows, see above); else the attempt's outcome, or a throw.
+   */
+  const sellBoundary = async (
+    hash: string,
+    submittedNonce: number,
+    waitUntilCannotLand: (() => Promise<'passed' | 'bound'>) | null | undefined,
+    attempt: number,
+    more: boolean
+  ): Promise<ReconcileOutcome | 'stepped-aside' | 'decided-not-landed' | null> => {
+    if (broadcast?.leg !== 'sell' || !waitUntilCannotLand || !sellWantsBoundary()) return null;
+    const end = await waitUntilCannotLand();
+    if (end !== 'passed') {
+      logSink.warn(
+        { op: 'mev.escalation.boundary-deferred', attempt, signedTxHash: hash, submittedNonce },
+        'This sell attempt could still land (its last target block did not pass within the bound) — not upgrading or stepping aside yet'
+      );
+      return null;
+    }
+    const last = await reconcileInclusion(hash, submittedNonce, wallet, provider, 0, cfg.pollMs);
+    if (last.outcome !== 'not-landed') return last;
+    if (upgradeRequested?.()) {
+      const msg = `MEV sell escalation upgraded after attempt ${attempt}: an anti-rug exit of the same token took it over, and this attempt can no longer land; the exit continues with anti-rug settings.`;
+      logSink.warn({ op: 'mev.escalation.upgraded', attempt, signedTxHash: hash, submittedNonce }, msg);
+      throw new EscalationUpgradedError(msg);
+    }
+    if (sellScope === null || sellScope.lane !== 'routine' || !sellScope.yieldRequested()) return null;
+    if (!more) {
+      logSink.info(
+        { op: 'mev.escalation.decided-not-landed', attempt, signedTxHash: hash, submittedNonce },
+        'A priority (anti-rug) op waits for the wallet and this last sell attempt can no longer land — ending the escalation now instead of stepping aside'
+      );
+      if (broadcast && broadcast.signedTxHash === hash) {
+        broadcast.signedTxHash = undefined;
+        broadcast.submittedNonce = undefined;
+      }
+      return 'decided-not-landed';
+    }
+    logSink.info(
+      { op: 'mev.escalation.step-aside', attempt, signedTxHash: hash, submittedNonce },
+      'A priority (anti-rug) op waits for the wallet and this sell attempt can no longer land — stepping aside, then resuming with a re-read nonce'
+    );
+    await sellScope.stepAside();
+    return 'stepped-aside';
+  };
+  /**
+   * The wallet's 'latest' nonce read past ethers' 250 ms identical-request cache: right after a
+   * step-aside, the priority op's own reads of the same nonce (its escalation, its tx.wait()) can be
+   * answered from that cache, so a cached read would give back the nonce the priority op just
+   * consumed. A raw JSON-RPC send is not cached (it is bounded by RPC_TIMEOUT_MS like every call).
+   */
+  const freshNonce = async (): Promise<number> => {
+    const raw = provider as unknown as { send?: (method: string, params: unknown[]) => Promise<unknown> };
+    if (typeof raw.send !== 'function') return provider.getTransactionCount(wallet.address, 'latest');
+    return Number(BigInt(String(await raw.send('eth_getTransactionCount', [wallet.address, 'latest']))));
+  };
+  /**
+   * After a step-aside: re-read the nonce (uncached) and, when it advanced past the previous
+   * attempt's, reconcile that attempt's hash once more without resubmitting. Returns its outcome
+   * when a receipt is found (landed or reverted), else the re-read nonce the next attempt signs at.
+   */
+  const resumeAfterStepAside = async (hash: string, submittedNonce: number, attempt: number): Promise<{ decided: ReconcileOutcome } | { nonce: number }> => {
+    const latest = await freshNonce();
+    if (latest > submittedNonce) {
+      const again = await reconcileInclusion(hash, submittedNonce, wallet, provider, 0, cfg.pollMs);
+      if (again.outcome === 'included' || again.outcome === 'reverted') return { decided: again };
+    }
+    logSink.info(
+      { op: 'mev.escalation.resumed', attempt, signedTxHash: hash, submittedNonce, nonce: latest },
+      'Resumed after stepping aside: the previous attempt has no receipt — continuing at the re-read nonce'
+    );
+    return { nonce: latest };
+  };
+  /** Set after a step-aside: the nonce the next attempt signs at (read uncached), used once. */
+  let resumeNonce: number | null = null;
+
   for (let attempt = 0; attempt <= cfg.maxRetries; attempt++) {
     // (1) Re-fetch 'latest' as THIS attempt's nonce (D-NONCE-SAFE-RETRY).
-    const nonce = await provider.getTransactionCount(wallet.address, 'latest');
+    let nonce = resumeNonce ?? (await provider.getTransactionCount(wallet.address, 'latest'));
+    resumeNonce = null;
 
     // If the nonce advanced past what we last submitted, something landed →
     // STOP and reconcile the previous signed hash. NEVER submit a new tx here
@@ -717,6 +821,24 @@ export async function submitWithReconciliation(
       if (decided !== null) {
         const landed = await resolveOutcome(decided, prevSignedTxHash, logSink, alert, { attempt: attempt - 1, ceilingHit: false });
         watchInclusion(landed, prevSubmittedNonce, decided.receipt, prevLastTargetBlock);
+        return landed;
+      }
+      const atBoundary = await sellBoundary(prevSignedTxHash, prevSubmittedNonce, prevWaitUntilCannotLand, attempt - 1, true);
+      if (atBoundary === 'stepped-aside') {
+        // The previous attempt was decided not landed before the lock was handed over; reconcile it
+        // once more, then (no receipt) this attempt signs at the re-read nonce.
+        const again = await resumeAfterStepAside(prevSignedTxHash, prevSubmittedNonce, attempt - 1);
+        if ('decided' in again) {
+          const landed = await resolveOutcome(again.decided, prevSignedTxHash, logSink, alert, { attempt: attempt - 1, ceilingHit: false });
+          watchInclusion(landed, prevSubmittedNonce, again.decided.receipt, prevLastTargetBlock);
+          return landed;
+        }
+        prevSubmittedNonce = null;
+        prevSignedTxHash = null;
+        nonce = again.nonce;
+      } else if (atBoundary !== null && atBoundary !== 'decided-not-landed') {
+        const landed = await resolveOutcome(atBoundary, prevSignedTxHash, logSink, alert, { attempt: attempt - 1, ceilingHit: false });
+        watchInclusion(landed, prevSubmittedNonce, atBoundary.receipt, prevLastTargetBlock);
         return landed;
       }
     }
@@ -847,18 +969,43 @@ export async function submitWithReconciliation(
       provider,
       cfg.confirmWindowMs,
       cfg.pollMs,
-      buyScope !== null && result.waitUntilCannotLand
+      (buyScope !== null || broadcast?.leg === 'sell') && result.waitUntilCannotLand
         ? {
             stopWhen: () => {
-              yieldStop.hit = buyScope.yieldRequested();
+              yieldStop.hit = buyScope !== null ? buyScope.yieldRequested() : sellWantsBoundary();
               return yieldStop.hit;
             },
           }
         : {}
     );
+    let steppedAside = false;
     if (yieldStop.hit && outcome.outcome === 'not-landed') {
-      const decided = await preemptIfCannotLand(result.signedTxHash, result.submittedNonce, result.waitUntilCannotLand, attempt);
-      outcome = decided ?? (await reconcileInclusion(result.signedTxHash, result.submittedNonce, wallet, provider, cfg.confirmWindowMs, cfg.pollMs));
+      if (buyScope !== null) {
+        const decided = await preemptIfCannotLand(result.signedTxHash, result.submittedNonce, result.waitUntilCannotLand, attempt);
+        outcome = decided ?? (await reconcileInclusion(result.signedTxHash, result.submittedNonce, wallet, provider, cfg.confirmWindowMs, cfg.pollMs));
+      } else {
+        const atBoundary = await sellBoundary(result.signedTxHash, result.submittedNonce, result.waitUntilCannotLand, attempt, !ceilingHit && attempt < cfg.maxRetries);
+        if (atBoundary === 'stepped-aside') {
+          const again = await resumeAfterStepAside(result.signedTxHash, result.submittedNonce, attempt);
+          if ('decided' in again) {
+            outcome = again.decided;
+          } else {
+            steppedAside = true;
+            resumeNonce = again.nonce;
+            outcome = { outcome: 'not-landed' };
+          }
+        } else if (atBoundary === 'decided-not-landed') {
+          outcome = { outcome: 'not-landed' };
+        } else {
+          outcome = atBoundary ?? (await reconcileInclusion(result.signedTxHash, result.submittedNonce, wallet, provider, cfg.confirmWindowMs, cfg.pollMs));
+        }
+      }
+    }
+    if (steppedAside) {
+      // Decided not landed before the hand-over and re-checked after it (see the boundary above): the
+      // next attempt signs at a re-read nonce, never treating the waiter's consumed nonce as ours.
+      prevSubmittedNonce = null;
+      prevSignedTxHash = null;
     }
 
     if (outcome.outcome === 'included') {

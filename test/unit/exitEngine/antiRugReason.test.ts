@@ -112,6 +112,9 @@ const releaseSellLockMock = vi.fn();
 const hasExitMonitorTimerMock = vi.fn();
 const registerExitMonitorMock = vi.fn();
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: tryAcquireSellLockMock,
     releaseSellLock: releaseSellLockMock,
     clearAllTimersForToken: clearAllTimersForTokenMock,
@@ -126,6 +129,8 @@ vi.mock('../../../src/utils/exitManager', () => ({
 // reconciliation are mocked so any code path that touches them stays in-process.
 const withNonceLockMock = vi.fn(async (_addr: string, op: () => Promise<unknown>) => op());
 vi.mock('../../../src/utils/nonceAuthority', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
+    createNonceLockTicket: () => ({ promoted: false, promote: () => {} }),
     withNonceLock: withNonceLockMock,
 }));
 vi.mock('../../../src/utils/mevStrategies/reconciliation', () => ({
@@ -419,8 +424,10 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             expect(escalatePrivateSellMock).toHaveBeenCalledTimes(1);
             const call = escalatePrivateSellMock.mock.calls[0];
             // Phase 24 plan 24-05 (AUD-TX-012, D-04): a fifth argument, the sell's reorg repair
-            // (onFinality), follows the multiplier.
-            expect(call).toHaveLength(5);
+            // (onFinality), follows the multiplier. AUD-EXIT-014 (OD-45, D-03): a sixth, the upgrade
+            // hook, which an anti-rug exit never gets (it cannot be upgraded).
+            expect(call).toHaveLength(6);
+            expect(call[5]).toBeUndefined();
             expect(typeof call[0]).toBe('function');
             expect(call[1]).toBe(ctx);
             expect(typeof call[2]).toBe('number');

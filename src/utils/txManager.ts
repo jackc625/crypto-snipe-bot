@@ -10,6 +10,7 @@
 // re-introduction hazard and removed entirely.
 import type { TransactionRequest, JsonRpcProvider, Wallet } from "ethers";
 import type { MevStrategy, BroadcastHandle, FinalityHandler } from './mevStrategies/types';
+import { EscalationUpgradedError } from './mevStrategies/types';
 import { sendCtxAlert } from './notifier';
 import { NonceLockError } from './nonceAuthority';
 import { FlashbotsMevStrategy } from './mevStrategies/flashbots';
@@ -154,6 +155,12 @@ export interface PrivateSellResult {
     lastSignedHash?: string;
     /** ACTUALLY-SUBMITTED nonce of the last attempt (for the no-double-sell guard). */
     lastNonce?: number;
+    /**
+     * AUD-EXIT-014: true when the escalation ended at an attempt boundary because an anti-rug exit of
+     * the same token upgraded it (that attempt could no longer land); the caller continues the exit
+     * with anti-rug settings under the same lock hold.
+     */
+    upgraded?: boolean;
 }
 
 /**
@@ -189,13 +196,17 @@ export async function escalatePrivateSell(
     attempts: number,
     gasMultiplier?: number,
     onFinality?: FinalityHandler,
+    upgradeRequested?: () => boolean,
 ): Promise<PrivateSellResult> {
     // The side-channel the strategy populates with the ACTUALLY-BROADCAST signed-
     // tx hash + submitted nonce of its LAST attempt — even when it throws (genuine
     // not-landed / ceiling-hit). This is the stable, ON-CHAIN handle the
     // no-double-sell guard probes (CR-02). NO local pre-sign. It also carries the
     // caller's reorg repair (AUD-TX-012).
-    const broadcast: BroadcastHandle = { onFinality };
+    // AUD-EXIT-014 (OD-45, D-03): leg 'sell' lets a routine sell escalation step aside between
+    // attempts for a queued priority waiter, and upgradeRequested ends it at an attempt boundary
+    // once an anti-rug exit of the same token took it over.
+    const broadcast: BroadcastHandle = { onFinality, leg: 'sell', upgradeRequested };
 
     // WR-05: budget (submissions) → maxRetries. A budget of 0 maps to -1, which
     // the WR-04-fixed sendTxWithRetry honors verbatim (NOT promoted to 3): the
@@ -223,6 +234,9 @@ export async function escalatePrivateSell(
             { err: e instanceof Error ? e.message : String(e), op: 'exit.private.not-landed' },
             'Private escalation did not land within the budget — proceeding to the no-double-sell guard + public fallback',
         );
+        if (e instanceof EscalationUpgradedError) {
+            return { landed: false, upgraded: true, lastSignedHash: broadcast.signedTxHash, lastNonce: broadcast.submittedNonce };
+        }
         return { landed: false, lastSignedHash: broadcast.signedTxHash, lastNonce: broadcast.submittedNonce };
     }
 }

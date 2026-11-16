@@ -269,7 +269,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-anti-rug',
-            tag: 'SUSPECT(AUD-ANTIRUG-003,AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-014)',
+            tag: 'SUSPECT(AUD-ANTIRUG-003,AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004)',
             chain: 'eth',
             dexType: 'v2',
             // Live execution, one confirm block, and a breaker threshold the rug cannot reach,

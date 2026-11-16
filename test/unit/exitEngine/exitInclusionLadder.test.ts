@@ -80,6 +80,9 @@ const clearAllTimersForTokenMock = vi.fn();
 const tryAcquireSellLockMock = vi.fn();
 const releaseSellLockMock = vi.fn();
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: tryAcquireSellLockMock,
     releaseSellLock: releaseSellLockMock,
     clearAllTimersForToken: clearAllTimersForTokenMock,
@@ -138,6 +141,8 @@ vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
 // withNonceLock(ctx.wallet.address, ...).
 const withNonceLockCalls: string[] = [];
 vi.mock('../../../src/utils/nonceAuthority', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
+    createNonceLockTicket: () => ({ promoted: false, promote: () => {} }),
     withNonceLock: vi.fn(async (addr: string, op: () => Promise<unknown>) => {
         withNonceLockCalls.push(addr);
         return op();

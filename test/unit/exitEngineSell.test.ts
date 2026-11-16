@@ -56,6 +56,9 @@ vi.mock('../../src/config', () => ({
 
 const tryAcquireSellLockMock = vi.fn().mockReturnValue(true);
 vi.mock('../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: tryAcquireSellLockMock,
     releaseSellLock: vi.fn(),
     registerExitMonitor: vi.fn(),
@@ -94,6 +97,8 @@ vi.mock('../../src/utils/mevStrategies/reconciliation', async () => {
 
 // withNonceLock: passthrough wrapper (runs the op) for the nonce-locked submits.
 vi.mock('../../src/utils/nonceAuthority', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
+    createNonceLockTicket: () => ({ promoted: false, promote: () => {} }),
     withNonceLock: vi.fn(async (_addr: string, op: () => Promise<unknown>) => op()),
 }));
 
