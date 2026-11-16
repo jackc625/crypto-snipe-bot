@@ -47,7 +47,7 @@
 //                   own detail is asserted only in triage/AUD-ANTIRUG-025.test.ts).
 //   AUD-EXIT-019    (fixed) the exit-worker watchdog is installed right after preflight, before any
 //                   listener or resume; its labelled claim watchdog-after-resume is in the third test.
-//   AUD-TX-028      later reads of a chain's HTTP provider wait on its network check.
+//   AUD-TX-028      (fixed) the HTTP provider has a static network, so no read waits on a network check.
 //
 // Only the harness mocks are in use (harness/setup.ts). The one spy is vi.spyOn(process, 'exit'),
 // which the AC-02 mock gate permits; it records the code and returns. The API server binds

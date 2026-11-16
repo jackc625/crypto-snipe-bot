@@ -637,10 +637,12 @@ describe('compare and write (AC-25), order (AC-23)', () => {
         expect(order).toEqual([...order].sort((a, b) => a - b));
         expect(new Set(order).size).toBe(order.length);
         // Same fake-clock time, kept in the order it happened (not sorted by kind): the buy's
-        // inclusion op, its stats relay body and the stats op share one time (op, relay, op: a
-        // recorder that sorted by kind would put the relay last), then the row. Since plan 24-05
-        // (AUD-TX-020, OD-54, D-04) the bot reads the signed hash's receipt after the native
-        // confirmation, one fake-clock tick, so the row comes at a later time, still next in order.
+        // inclusion op, its stats relay body, the stats op and the row share one time (op, relay,
+        // op, db: a recorder that sorted by kind would put the relay or the row elsewhere). Since
+        // plan 24-05 (AUD-TX-020, OD-54, D-04) the bot reads the signed hash's receipt after the
+        // native confirmation; that read cost one fake-clock tick only through the provider's
+        // per-call network check (eth_chainId), so since AUD-TX-028's fix (plan 24-06, static
+        // network) the row shares the inclusion's time (was: the row one tick later).
         const included = order[2];
         expect(lines.slice(included, included + 4).map((e) => `${e.kind}:${e.kind === 'db' ? `${e.table}.${e.op}` : e.kind === 'relay' ? e.method : e.op}`)).toEqual([
             'op:flashbots.bundle.included',
@@ -648,7 +650,6 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             'op:flashbots.bundle.stats',
             'db:trades.insert',
         ]);
-        expect(new Set(lines.slice(included, included + 3).map((e) => e.at)).size).toBe(1);
-        expect(lines[included + 3].at).toBeGreaterThan(lines[included].at);
+        expect(new Set(lines.slice(included, included + 4).map((e) => e.at)).size).toBe(1);
     });
 });

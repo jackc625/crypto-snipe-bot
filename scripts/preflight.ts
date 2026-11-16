@@ -40,8 +40,8 @@ function buildPreflightRegistry(): PreflightRegistry {
     const preflightRegistry: PreflightRegistry = new Map();
     for (const [name, chain] of registry) {
         if (!chain.enabled) continue;
-        const httpProvider = getProvider(chain.name, chain.httpRpcUrl);
-        const wallet = getWallet(chain.name, chain.httpRpcUrl);
+        const httpProvider = getProvider(chain.name, chain.httpRpcUrl, chain.chainId);
+        const wallet = getWallet(chain.name, chain.httpRpcUrl, chain.chainId);
         // PreflightChain = ChainConfig & { httpProvider; wallet }
         preflightRegistry.set(name, { ...chain, httpProvider, wallet } as any);
     }

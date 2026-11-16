@@ -14,43 +14,76 @@
 // The two bounds live in src/utils/boundedRequest.ts (no config import, so the MEV strategies can use
 // them for their relay requests without loading src/config.ts).
 // Without either bound ethers waits up to its 300 s default inside the wallet lock.
-import { ethers, FetchRequest, JsonRpcProvider, WebSocketProvider, Wallet, type Networkish } from 'ethers';
+//
+// Every HTTP provider has a static network (Phase 24 plan 24-06, AUD-TX-028, D-52): it is built
+// with the chain ID of its chain registry entry and `staticNetwork: true`, so ethers never
+// re-checks the network with an eth_chainId request. Without it, every call of a chain's provider
+// waited on one shared eth_chainId sent in the JSON-RPC batch of the call that started it, so one
+// stalled call stalled every later call of that chain (exit polls, anti-rug reads, sell reads).
+// The RPC's real chain ID is still checked at preflight and boot (src/preflight.ts
+// checkRpcChainId asks the RPC with eth_chainId; getNetwork() now returns the configured network).
+import { ethers, FetchRequest, JsonRpcProvider, Network, WebSocketProvider, Wallet } from 'ethers';
 import { CONFIG } from '../config';
 import { boundedGetUrl } from './boundedRequest';
 import { readEnvNumber } from './envNumber';
 
 const httpProviders = new Map<string, JsonRpcProvider>();
+/** The chain ID each cached HTTP provider was built with, by the same key. */
+const httpChainIds = new Map<string, number>();
 const wsProviders = new Map<string, WebSocketProvider>();
 
 /**
- * Build an HTTP JSON-RPC provider whose every request is bounded by RPC_TIMEOUT_MS (see the file
- * header). `network` is passed to JsonRpcProvider unchanged (today the callers pass none, so the
- * provider detects it; plan 24-06 adds the static network here for AUD-TX-028).
+ * Chain IDs of the keys of the legacy single-chain `rpc` table in src/config.ts, which
+ * CONFIG.network is validated against at load. A legacy no-argument getProvider() call (pair
+ * discovery, the old token-safety helpers) has no chain registry entry, so its chain ID comes from
+ * here; a key missing from this map throws naming it.
  */
-export function buildHttpProvider(url: string, network?: Networkish): JsonRpcProvider {
+const LEGACY_NETWORK_CHAIN_IDS: Readonly<Record<string, number>> = { mainnet: 1, sepolia: 11155111, bsc: 56 };
+
+/**
+ * Build an HTTP JSON-RPC provider for chain `chainId` whose every request is bounded by
+ * RPC_TIMEOUT_MS (see the file header), with a static network: ethers trusts `chainId` and never
+ * sends an eth_chainId of its own (AUD-TX-028).
+ */
+export function buildHttpProvider(url: string, chainId: number): JsonRpcProvider {
     const timeoutMs = readEnvNumber('RPC_TIMEOUT_MS');
     const req = new FetchRequest(url);
     req.timeout = timeoutMs;
     req.getUrlFunc = boundedGetUrl(timeoutMs);
-    return new JsonRpcProvider(req, network);
+    return new JsonRpcProvider(req, Network.from(chainId), { staticNetwork: true });
 }
 
 /**
  * Get or create a cached HTTP JsonRpcProvider for the given network.
  * When called with an explicit rpcUrl (multi-chain path), uses that URL directly.
  * When called without rpcUrl (legacy path), falls back to CONFIG.rpc lookup.
+ * `chainId` is the chain registry entry's chain ID; without it (the legacy no-argument callers) the
+ * chain ID of a legacy network key is used, and any other key throws, so no provider is ever built
+ * without a static network. A cached provider is returned only for the chain ID it was built with.
  */
-export function getProvider(network?: string, rpcUrl?: string): JsonRpcProvider {
+export function getProvider(network?: string, rpcUrl?: string, chainId?: number): JsonRpcProvider {
     const key = network || CONFIG.network;
     let provider = httpProviders.get(key);
-    if (!provider) {
-        const url = rpcUrl || CONFIG.rpc[key as keyof typeof CONFIG.rpc];
-        if (!url) {
-            throw new Error(`No RPC URL configured for network: ${key}`);
+    if (provider) {
+        const builtWith = httpChainIds.get(key);
+        if (chainId !== undefined && chainId !== builtWith) {
+            throw new Error(`getProvider(${key}): chain ID ${chainId} differs from the chain ID ${String(builtWith)} its cached provider was built with`);
         }
-        provider = buildHttpProvider(url);
-        httpProviders.set(key, provider);
+        return provider;
     }
+    const url = rpcUrl || CONFIG.rpc[key as keyof typeof CONFIG.rpc];
+    if (!url) {
+        throw new Error(`No RPC URL configured for network: ${key}`);
+    }
+    const id = chainId ?? (Object.prototype.hasOwnProperty.call(LEGACY_NETWORK_CHAIN_IDS, key) ? LEGACY_NETWORK_CHAIN_IDS[key] : undefined);
+    if (id === undefined) {
+        throw new Error(
+            `No chain ID for network "${key}": pass its chain registry entry's chainId (a call without one knows only the legacy networks ${Object.keys(LEGACY_NETWORK_CHAIN_IDS).join(', ')})`,
+        );
+    }
+    provider = buildHttpProvider(url, id);
+    httpProviders.set(key, provider);
+    httpChainIds.set(key, id);
     return provider;
 }
 
@@ -81,8 +114,8 @@ export function removeWsProvider(network: string): void {
 
 /**
  * Get a Wallet connected to the HTTP provider for the given network.
- * When called with rpcUrl (multi-chain path), passes it through to getProvider.
+ * When called with rpcUrl (multi-chain path), passes it through to getProvider, with the chain ID.
  */
-export function getWallet(network?: string, rpcUrl?: string): Wallet {
-    return new ethers.Wallet(CONFIG.walletPrivateKey, getProvider(network, rpcUrl));
+export function getWallet(network?: string, rpcUrl?: string, chainId?: number): Wallet {
+    return new ethers.Wallet(CONFIG.walletPrivateKey, getProvider(network, rpcUrl, chainId));
 }

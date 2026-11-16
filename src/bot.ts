@@ -1929,8 +1929,8 @@ export async function startMultiChainBot(): Promise<void> {
     // can run BEFORE chain-context creation per OPS-LIVE-01.
     const preflightRegistry = new Map<string, unknown>();
     for (const [name, chain] of registry) {
-        const httpProvider = getProvider(chain.name, chain.httpRpcUrl);
-        const wallet = getWallet(chain.name, chain.httpRpcUrl);
+        const httpProvider = getProvider(chain.name, chain.httpRpcUrl, chain.chainId);
+        const wallet = getWallet(chain.name, chain.httpRpcUrl, chain.chainId);
         preflightRegistry.set(name, { ...chain, httpProvider, wallet });
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

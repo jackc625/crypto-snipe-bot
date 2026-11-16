@@ -188,7 +188,12 @@ function antiRugRegistrations(): number {
 
 describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row leaves the records wrong', () => {
     it('reorged-partial-sell-repaired: a reorged-out take-profit partial sell keeps its sold row and its completed target for good', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:25', ETH_CONFIRM_DEPTH: '2' } });
+        // Four target blocks (plan 24-06): since AUD-TX-028's fix (static network) the partial is
+        // signed a few fake-clock ticks earlier, while ethers' 250 ms identical-request cache still
+        // answers the head from before the approve's block, so its first target is that sealed block
+        // and it lands in its second. Four targets keep two of them after the landing block, which the
+        // depth-2 re-check below needs (the bundle can still land when the head reaches block + 1).
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:25', ETH_CONFIRM_DEPTH: '2', MEV_BUY_TARGET_BLOCKS: '4' } });
         const { node } = sc;
         const pos = await heldPosition(sc);
         const { partial, block } = await landPartialSell(sc);

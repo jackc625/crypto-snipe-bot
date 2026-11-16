@@ -484,8 +484,10 @@ export async function checkEntryExitAffordability(
 
 export async function checkRpcChainId(chain: PreflightChain): Promise<PreflightResult> {
     try {
-        const network = await chain.httpProvider.getNetwork();
-        const got = Number(network.chainId);
+        // Phase 24 plan 24-06 (AUD-TX-028): the bot's HTTP providers have a static network, so
+        // getNetwork() returns the configured chain without asking the RPC. Ask the RPC itself,
+        // so a wrong-chain RPC URL still fails here by name.
+        const got = Number(BigInt(await chain.httpProvider.send('eth_chainId', [])));
         const passed = got === chain.chainId;
         return {
             chain: chain.name,

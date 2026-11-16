@@ -1076,7 +1076,7 @@ export function getEnabledChains(registry: Map<string, ChainConfig>): ChainConfi
  * Provides HTTP/WS providers, wallet, and a chain-scoped pino logger.
  */
 export function createChainContext(chain: ChainConfig): ChainContext {
-    const httpProvider = getProvider(chain.name, chain.httpRpcUrl);
+    const httpProvider = getProvider(chain.name, chain.httpRpcUrl, chain.chainId);
     const wsProvider = getWsProvider(chain.name, chain.wsRpcUrl, chain.chainId);
     const wallet = new ethers.Wallet(process.env.PRIVATE_KEY!, httpProvider);
     const chainLog = logger.child({ chain: chain.name });
