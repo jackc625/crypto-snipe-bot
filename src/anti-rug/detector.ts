@@ -108,6 +108,13 @@ const log = logger.child({ module: 'antiRug:detector' });
 const HEARTBEAT_INTERVAL_MS = 30_000;
 
 /**
+ * The WebSocket readyState of an open socket (the WHATWG value ws uses: CONNECTING 0, OPEN 1,
+ * CLOSING 2, CLOSED 3). Phase 24 plan 24-07 (AUD-ANTIRUG-026, OD-11, D-38, D-62): the heartbeat
+ * pings only a socket in this state.
+ */
+const WS_READY_STATE_OPEN = 1;
+
+/**
  * Reconnect exponential-backoff ceiling — matches src/bot.ts:660-752
  * precedent (1s → 2s → 4s → ... → capped at 60s).
  */
@@ -737,6 +744,8 @@ export async function startChainAntiRugListener(
  */
 interface WsLike {
     isAlive?: boolean;
+    /** ws readyState (0 CONNECTING, 1 OPEN, 2 CLOSING, 3 CLOSED); ping() throws while CONNECTING. */
+    readonly readyState: number;
     on(event: 'close' | 'pong', handler: () => void): void;
     ping(): void;
     terminate(): void;
@@ -782,31 +791,61 @@ function setupHeartbeat(ctx: ChainContext): void {
         clearInterval(state.heartbeatInterval);
     }
 
+    // Phase 24 plan 24-07 (AUD-ANTIRUG-026, OD-11, D-38, D-62): this callback runs from a timer, so
+    // a throw out of it is an uncaughtException that ends the process. The ws library's ping()
+    // throws while the socket is CONNECTING (a reconnect whose opening handshake has not completed),
+    // so the tick pings, and judges liveness, only an OPEN socket; and its body is caught, so no
+    // other throw can leave the timer either.
     state.heartbeatInterval = setInterval(() => {
-        if (rawWs.isAlive === false) {
-            log.warn(
+        try {
+            if (rawWs.isAlive === false) {
+                log.warn(
+                    {
+                        chain: chainName,
+                        op: 'antirug.heartbeat.dead',
+                    },
+                    'WS heartbeat dead — terminating',
+                );
+                rawWs.terminate(); // triggers 'close' → handleWsClose
+                return;
+            }
+            // Re-broadcast the connected state on every healthy tick so dashboards
+            // that connected AFTER the initial startChainAntiRugListener broadcast
+            // still receive a chain_ws_health_change within HEARTBEAT_INTERVAL_MS.
+            // The API server has no state-snapshot replay on new client connect,
+            // so without this the indicator would stay empty until the next
+            // register / reconnect event.
+            broadcast('chain_ws_health_change', {
+                chain: chainName,
+                state: 'connected',
+                lastPongTs: state.lastPongTs,
+            });
+            if (rawWs.readyState !== WS_READY_STATE_OPEN) {
+                // Not open yet (CONNECTING) or already going away (CLOSING/CLOSED, whose 'close'
+                // clears this interval): no ping, and isAlive stays as it is, so a socket that has
+                // not opened is never pinged nor terminated as dead here.
+                log.debug(
+                    {
+                        chain: chainName,
+                        readyState: rawWs.readyState,
+                        op: 'antirug.heartbeat.not-open',
+                    },
+                    'WS heartbeat skipped: the socket is not open',
+                );
+                return;
+            }
+            rawWs.isAlive = false;
+            rawWs.ping();
+        } catch (err) {
+            log.error(
                 {
                     chain: chainName,
-                    op: 'antirug.heartbeat.dead',
+                    err: err instanceof Error ? err.message : String(err),
+                    op: 'antirug.heartbeat.tick-failed',
                 },
-                'WS heartbeat dead — terminating',
+                'WS heartbeat tick failed (caught; the timer keeps running)',
             );
-            rawWs.terminate(); // triggers 'close' → handleWsClose
-            return;
         }
-        // Re-broadcast the connected state on every healthy tick so dashboards
-        // that connected AFTER the initial startChainAntiRugListener broadcast
-        // still receive a chain_ws_health_change within HEARTBEAT_INTERVAL_MS.
-        // The API server has no state-snapshot replay on new client connect,
-        // so without this the indicator would stay empty until the next
-        // register / reconnect event.
-        broadcast('chain_ws_health_change', {
-            chain: chainName,
-            state: 'connected',
-            lastPongTs: state.lastPongTs,
-        });
-        rawWs.isAlive = false;
-        rawWs.ping();
     }, HEARTBEAT_INTERVAL_MS);
 
     rawWs.on('close', () => {

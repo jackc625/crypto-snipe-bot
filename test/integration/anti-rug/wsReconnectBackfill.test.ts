@@ -78,6 +78,9 @@ interface MockWsInstance {
     destroyed: boolean;
     websocket: {
         isAlive: boolean;
+        // ws readyState: the heartbeat pings only an OPEN socket (1) since Phase 24 plan 24-07
+        // (AUD-ANTIRUG-026); the mock is an opened socket, as a real one is after its handshake.
+        readyState: number;
         pingCount: number;
         terminateCount: number;
         // Event handlers registered via `.on(event, handler)`. We use Arrays
@@ -126,6 +129,7 @@ class MockWebSocketProvider {
         // path can read/write it.
         this.websocket = {
             isAlive: true,
+            readyState: 1,
             pingCount: 0,
             terminateCount: 0,
             closeHandlers,
