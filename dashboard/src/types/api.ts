@@ -76,7 +76,13 @@ export interface AntiRugEvent {
  */
 export interface ChainWsHealthChange {
   chain: string;
-  state: 'connected' | 'reconnecting' | 'disconnected';
+  /**
+   * The chain's anti-rug protection state (Phase 24 plan 24-07, D-44): 'connected' only with a
+   * live rug-log subscription for the held positions (or a completed HTTP fallback poll);
+   * 'armed-no-positions' with none to watch; 'unprotected' when connected without that
+   * subscription; 'starting' before the first arm or poll.
+   */
+  state: 'connected' | 'reconnecting' | 'disconnected' | 'armed-no-positions' | 'unprotected' | 'starting';
   lastPongTs?: number;
   disconnectedDurationSec?: number;
 }

@@ -72,7 +72,9 @@ export function chainRoutes(
                     }
                 }
 
-                const wsConnected = ctx.wsProvider !== null;
+                // Phase 24 plan 24-07 (D-44): whether the chain's WebSocket is open (the owner's
+                // socket), not whether a provider object exists.
+                const wsConnected = ctx.wsOwner ? ctx.wsOwner.isUp() : ctx.wsProvider !== null;
 
                 return {
                     name,

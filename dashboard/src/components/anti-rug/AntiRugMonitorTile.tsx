@@ -26,7 +26,22 @@ interface AntiRugMonitorTileProps {
   wsHealth?: ChainWsHealthChange;
 }
 
+/**
+ * Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): the bot broadcasts the truthful anti-rug
+ * state. The tile shows three states: connected (protected: a live rug-log subscription for the
+ * held positions, or a completed HTTP fallback poll), armed with no positions, and not connected
+ * (reconnecting or starting in yellow; disconnected, or connected without a live subscription for
+ * the held positions, in red).
+ */
+function antiRugView(state: ChainWsHealthChange['state']): { kind: 'armed' } | { kind: 'indicator'; state: 'connected' | 'reconnecting' | 'disconnected' } {
+  if (state === 'armed-no-positions') return { kind: 'armed' };
+  if (state === 'connected') return { kind: 'indicator', state: 'connected' };
+  if (state === 'reconnecting' || state === 'starting') return { kind: 'indicator', state: 'reconnecting' };
+  return { kind: 'indicator', state: 'disconnected' };
+}
+
 export function AntiRugMonitorTile({ chain, events, onEventClick, wsHealth }: AntiRugMonitorTileProps) {
+  const view = wsHealth ? antiRugView(wsHealth.state) : null;
   // Per-chain stats — events from today on this chain only.
   const startOfTodayMs = (() => {
     const d = new Date();
@@ -45,10 +60,18 @@ export function AntiRugMonitorTile({ chain, events, onEventClick, wsHealth }: An
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-xl font-bold leading-[1.2]">Anti-Rug Monitor</h3>
         <div className="flex items-center gap-2">
-          {wsHealth && (
+          {wsHealth && view?.kind === 'armed' && (
+            <span
+              className="text-xs text-text-muted"
+              title={`Anti-rug is armed on ${chain.toUpperCase()} and has no open position to watch.`}
+            >
+              Armed, no positions
+            </span>
+          )}
+          {wsHealth && view?.kind === 'indicator' && (
             <WsHealthIndicator
               chain={chain}
-              state={wsHealth.state}
+              state={view.state}
               lastPongTs={wsHealth.lastPongTs}
               disconnectedDurationSec={wsHealth.disconnectedDurationSec}
             />

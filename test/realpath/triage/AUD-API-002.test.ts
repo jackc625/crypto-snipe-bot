@@ -141,10 +141,14 @@ describe('AUD-API-002: dashboard Stop removes the anti-rug subscription and Star
             knownBug(ctx, 'AUD-API-002', {
                 claim: 'stop-disarms-antirug',
                 correct: { antiRugSubscriptionsForPair: 1, rugEvaluated: true, healthShown: 'connected' },
-                observed: { antiRugSubscriptionsForPair: 0, rugEvaluated: false, healthShown: 'connected' },
+                // healthShown observed 'unprotected' since plan 24-07's D-44 commit (AUD-ANTIRUG-008,
+                // OD-52): the health broadcast now tells the truth, so after Stop the dashboard is
+                // shown that the held position has no live rug-log subscription (was: 'connected').
+                // The bug itself, Stop removing the subscription, is unchanged (24-18 fixes it).
+                observed: { antiRugSubscriptionsForPair: 0, rugEvaluated: false, healthShown: 'unprotected' },
                 actual: { antiRugSubscriptionsForPair: out.antiRugSubscriptionsForPair, rugEvaluated: out.rugEvaluated, healthShown: out.healthShown },
                 expectedPlain: 'Stopping a chain in the dashboard stops new buys only; anti-rug keeps watching the open positions, so a liquidity pull on one of them is still evaluated.',
-                actualPlain: 'After Stop the node held no anti-rug subscription for the pair, a 95 percent liquidity pull was never evaluated, and the dashboard kept being told the chain was connected.',
+                actualPlain: 'After Stop the node held no anti-rug subscription for the pair and a 95 percent liquidity pull was never evaluated; the dashboard is now told the chain is unprotected.',
             });
             // Bug details, after the marker. The Stop route itself unsubscribed every subscription,
             // the anti-rug filter included (an eth_unsubscribe per subscription, none after it).
@@ -182,10 +186,11 @@ describe('AUD-API-002: dashboard Stop removes the anti-rug subscription and Star
             knownBug(ctx, 'AUD-API-002', {
                 claim: 'start-does-not-rearm-antirug',
                 correct: { antiRugSubscriptionsForPair: 1, rugEvaluated: true, healthShown: 'connected' },
-                observed: { antiRugSubscriptionsForPair: 0, rugEvaluated: false, healthShown: 'connected' },
+                // healthShown observed 'unprotected' since plan 24-07's D-44 commit (see the claim above).
+                observed: { antiRugSubscriptionsForPair: 0, rugEvaluated: false, healthShown: 'unprotected' },
                 actual: { antiRugSubscriptionsForPair: out.antiRugSubscriptionsForPair, rugEvaluated: out.rugEvaluated, healthShown: out.healthShown },
                 expectedPlain: 'After the operator stops and starts a chain in the dashboard, anti-rug watches the open positions again, so a liquidity pull on one of them is evaluated.',
-                actualPlain: 'After Stop and Start the factory listeners came back but the anti-rug subscription did not: a 95 percent liquidity pull was never evaluated, while the dashboard was told the chain was connected.',
+                actualPlain: 'After Stop and Start the factory listeners came back but the anti-rug subscription did not: a 95 percent liquidity pull was never evaluated; the dashboard is now told the chain is unprotected.',
             });
             // Bug details, after the marker: Start re-ran the DEX listeners only; nothing re-armed anti-rug.
             expect(recordedLogs().slice(fromLogStart).filter((l) => l.msg === 'DEX listener restarted')).toHaveLength(sc.ctx.chain.dexes.length);

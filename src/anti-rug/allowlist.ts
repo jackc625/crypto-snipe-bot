@@ -162,3 +162,24 @@ export async function verifyAllowlistAtStartup(
         'Anti-rug allowlist verified at startup',
     );
 }
+
+/**
+ * Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): the background re-check after a boot-time
+ * allowlist check failed on the RPC. The same code check as verifyAllowlistAtStartup (the dead
+ * address is skipped), but it RETURNS the entries with no code instead of exiting the process: the
+ * bot is running with open positions by then, so the caller drops them from the allowlist and
+ * alerts. An RPC failure throws (the caller retries with its backoff).
+ */
+export async function findAllowlistEntriesWithoutCode(
+    ctx: ChainContext,
+    allowlistV2: AllowlistEntry[],
+    allowlistV3: AllowlistEntry[],
+): Promise<AllowlistEntry[]> {
+    const noCode: AllowlistEntry[] = [];
+    for (const entry of [...allowlistV2, ...allowlistV3]) {
+        if (entry.address.toLowerCase() === DEAD_ADDRESS) continue;
+        const code = await ctx.httpProvider.getCode(entry.address);
+        if (code === '0x') noCode.push(entry);
+    }
+    return noCode;
+}

@@ -109,7 +109,7 @@ import {
 // startChainAntiRugListener arms the WS lifecycle.
 import { snapshotLpBaseline } from './anti-rug/lpBaseline';
 import { registerAntiRugPosition, startChainAntiRugListener } from './anti-rug/detector';
-import { verifyAllowlistAtStartup } from './anti-rug/allowlist';
+import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
 import { canSnipe, recordSnipe } from "./riskManager";
 import { startApiServer } from './api/server';
 import { startTelegramListener, TelegramListenerHandle } from './telegramListener';
@@ -585,7 +585,21 @@ async function armPositionMonitoring(
             },
             'Anti-rug baseline snapshot failed; position UNMONITORED',
         );
+        // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): a skipped registration alerts.
+        alertAntiRugNotArmed(ctx, tokenAddress, tradeId, err);
     }
+}
+
+/**
+ * Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): a position left without anti-rug (its LP
+ * baseline could not be taken, or its registration failed) alerts the operator once, naming the
+ * token and the chain (was: an error log line only). Not awaited (D-33).
+ */
+function alertAntiRugNotArmed(ctx: ChainContext, tokenAddress: string, tradeId: number, err: unknown): void {
+    const reason = err instanceof Error ? err.message : String(err);
+    void Promise.resolve()
+        .then(() => sendCtxAlert(ctx, `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${tokenAddress.toLowerCase()} (trade ${tradeId}) has NO anti-rug protection: its LP baseline snapshot or registration failed (${reason}). The exit monitor still runs; check the position.`))
+        .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
 }
 
 // ---------------------------------------------------------------------------
@@ -1718,6 +1732,8 @@ export async function handleNewV3PoolForChain(
                     },
                     'Anti-rug V3 baseline snapshot failed; position UNMONITORED',
                 );
+                // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): a skipped registration alerts.
+                alertAntiRugNotArmed(ctx, targetToken, tradeRow.id, err);
             }
         } else {
             ctx.log.error({ token: targetToken }, 'Could not find V3 trade ID for exit monitor');
@@ -2345,24 +2361,70 @@ export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Prom
  * dispatching (Phase 24 plan 24-06, AUD-BUY-038: startMultiChainBot awaits the
  * exit-monitor resume to completion before it calls this).
  */
+/** D-44: the background allowlist re-check after a boot-time RPC failure: 30 s, doubling to 10 min. */
+const ALLOWLIST_RECHECK_FIRST_MS = 30_000;
+const ALLOWLIST_RECHECK_MAX_MS = 600_000;
+const allowlistRechecks = new Map<string, NodeJS.Timeout>();
+
+/** Re-run the allowlist code check for `ctx`'s chain in `delayMs` (one pending re-check per chain). */
+function scheduleAllowlistRecheck(ctx: ChainContext, delayMs: number): void {
+    const chain = ctx.chain.name;
+    const pending = allowlistRechecks.get(chain);
+    if (pending) clearTimeout(pending);
+    const timer = setTimeout(() => {
+        allowlistRechecks.delete(chain);
+        void recheckAllowlist(ctx, delayMs);
+    }, delayMs);
+    timer.unref?.();
+    allowlistRechecks.set(chain, timer);
+}
+
+async function recheckAllowlist(ctx: ChainContext, lastDelayMs: number): Promise<void> {
+    const chain = ctx.chain.name;
+    let noCode: Awaited<ReturnType<typeof findAllowlistEntriesWithoutCode>>;
+    try {
+        noCode = await findAllowlistEntriesWithoutCode(ctx, ctx.chain.antiRug.allowlistV2, ctx.chain.antiRug.allowlistV3);
+    } catch (err) {
+        const nextMs = Math.min(lastDelayMs * 2, ALLOWLIST_RECHECK_MAX_MS);
+        ctx.log.warn({ err, chain, nextMs, op: 'antirug.allowlist-recheck-failed' }, 'Background allowlist re-check failed on the RPC; retrying');
+        scheduleAllowlistRecheck(ctx, nextMs);
+        return;
+    }
+    if (noCode.length === 0) {
+        ctx.log.info({ chain, op: 'antirug.allowlist-recheck-passed' }, 'Background allowlist re-check passed');
+        void Promise.resolve()
+            .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ALLOWLIST CHECK PASSED]* ${chain} — the background allowlist check completed; every entry has code.`))
+            .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+        return;
+    }
+    // An entry with no code must never suppress an exit: drop it from the in-memory allowlist.
+    for (const list of [ctx.chain.antiRug.allowlistV2, ctx.chain.antiRug.allowlistV3]) {
+        for (let i = list.length - 1; i >= 0; i--) {
+            if (noCode.some((e) => e.address.toLowerCase() === list[i].address.toLowerCase())) list.splice(i, 1);
+        }
+    }
+    const addresses = noCode.map((e) => e.address).join(', ');
+    ctx.log.fatal({ chain, addresses, op: 'antirug.allowlist-recheck-no-code' }, 'Background allowlist re-check found entries with no code; they were removed from the anti-rug allowlist');
+    void Promise.resolve()
+        .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ALLOWLIST ENTRY WITHOUT CODE]* ${chain} — ${addresses} has no contract code; it was removed from the anti-rug allowlist (an LP transfer to it is now treated as unsafe). Fix the entry before the next start, which refuses it.`))
+        .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+}
+
 export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise<void> {
     // Step 1 — per-chain allowlist verification per D-LIST-VERIFY. Serial
     // (one chain at a time) keeps the startup log readable + the fail-loud
-    // process.exit semantics intact. If verifyAllowlistAtStartup throws
-    // (RPC unavailable etc.), that chain continues unmonitored.
+    // process.exit semantics intact: an entry with no code still refuses the
+    // start (src/anti-rug/allowlist.ts).
     //
-    // CR-04: track which chains successfully verified so Steps 3 + 4 can
-    // skip the unverified ones. Previously, a chain that failed verify
-    // would still re-register positions AND arm the WS listener — the
-    // detector would then dispatch against an UNVERIFIED allowlist
-    // (potentially EOA-laden, since that's exactly what verify checks
-    // for via getCode). The log claimed "chain runs without anti-rug
-    // monitoring" but in fact monitoring was active with an unverified
-    // allowlist. A flaky boot-time RPC could leave the allowlist as a
-    // leak vector (any LP transfer to an EOA-typo'd address would be
-    // allowlisted → no exit). Now, failing verify hard-skips Steps 3 + 4
-    // for that chain — the chain truly runs without anti-rug monitoring,
-    // consistent with the documented operator-visible behavior.
+    // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44 monitor-all-alert): when the check cannot
+    // complete because of an RPC failure, the chain is NOT skipped. Every resumed and new position
+    // on it is monitored with the merged allowlist, the operator is alerted once, and the check is
+    // retried in the background (30 s, doubling to 10 min) until it completes; a later pass is
+    // alerted too, and an entry the retry finds without code is dropped from the in-memory
+    // allowlist (so it can never suppress an exit) and alerted. (Was, CR-04: a failed check skipped
+    // Steps 3 and 4 for the chain with a log line only — no alert, no retry — so the resumed
+    // positions ran without anti-rug while a later buy on the same chain still armed it, and the
+    // comment claimed the chain "truly runs without anti-rug monitoring".)
     const verifiedChains = new Set<string>();
     for (const ctx of contexts) {
         try {
@@ -2371,7 +2433,6 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
                 ctx.chain.antiRug.allowlistV2,
                 ctx.chain.antiRug.allowlistV3,
             );
-            verifiedChains.add(ctx.chain.name);
         } catch (err) {
             ctx.log.error(
                 {
@@ -2379,13 +2440,15 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
                     chain: ctx.chain.name,
                     op: 'antirug.allowlist-verify-rpc-failed',
                 },
-                'Allowlist verify RPC failed; chain runs without anti-rug monitoring',
+                'Allowlist verify RPC failed; the chain is monitored with the merged allowlist and the check is retried in the background',
             );
-            // Continue to the next chain — the chain itself stays up but
-            // anti-rug is silently disabled on that chain. Surfaces via the
-            // dashboard's per-chain WS health indicator (Plan 19-06).
-            continue;
+            const reason = err instanceof Error ? err.message : String(err);
+            void Promise.resolve()
+                .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ALLOWLIST CHECK FAILED]* ${ctx.chain.name} — the startup allowlist check could not reach the RPC (${reason}). Anti-rug monitors every position on this chain with the merged allowlist; the check is retried in the background.`))
+                .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+            scheduleAllowlistRecheck(ctx, ALLOWLIST_RECHECK_FIRST_MS);
         }
+        verifiedChains.add(ctx.chain.name);
     }
 
     // Step 2 — scan trades INNER JOIN lp_baseline for the restart-resume set.

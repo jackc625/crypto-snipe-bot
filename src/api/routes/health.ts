@@ -9,6 +9,7 @@ import { Router } from 'express';
 import type { ChainContext } from '../../chainRegistry';
 import { getOpenPositionCount, getPnL } from '../../utils/db';
 import { getPortfolioExposure } from '../../riskManager';
+import { readAntiRugHealth } from '../../anti-rug/health';
 import { asyncHandler } from '../middleware/errorHandler';
 
 const startTime = Date.now();
@@ -37,12 +38,19 @@ export function healthRoutes(
                     } catch {
                         connected = false;
                     }
+                    // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): `antiRug` is the chain's
+                    // anti-rug protection state ('connected' only with a live rug-log subscription
+                    // for every held position, or a completed HTTP fallback poll; 'armed-no-positions',
+                    // 'reconnecting', 'disconnected', 'unprotected', 'starting' otherwise), and
+                    // `wsConnected` is whether the chain's WebSocket is open (was: whether a provider
+                    // object existed, which said "connected" with no live socket).
                     return {
                         name: ctx.chain.name,
                         displayName: ctx.chain.displayName,
                         connected,
                         latestBlock,
-                        wsConnected: ctx.wsProvider !== null,
+                        wsConnected: ctx.wsOwner ? ctx.wsOwner.isUp() : ctx.wsProvider !== null,
+                        antiRug: await readAntiRugHealth(ctx.chain.name),
                     };
                 }),
             );
@@ -50,7 +58,7 @@ export function healthRoutes(
             const chains = chainResults.map((r) =>
                 r.status === 'fulfilled'
                     ? r.value
-                    : { name: 'unknown', displayName: '?', connected: false, latestBlock: null, wsConnected: false },
+                    : { name: 'unknown', displayName: '?', connected: false, latestBlock: null, wsConnected: false, antiRug: 'starting' },
             );
 
             const anyDisconnected = chains.some((c) => !c.connected);

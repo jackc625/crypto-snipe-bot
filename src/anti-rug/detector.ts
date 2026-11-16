@@ -94,6 +94,7 @@ import { triggerAntiRugExit } from './exitTrigger';
 import { sendCtxAlert } from '../utils/notifier';
 import { broadcast } from '../api/ws/broadcaster';
 import type { ChainWsOwner, WsLifecycleEvent, WsSubscriber } from '../utils/provider';
+import { setAntiRugHealthSource, type AntiRugHealthState } from './health';
 import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../utils/db';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
@@ -186,6 +187,12 @@ interface ChainAntiRugState {
     disconnectTimer: NodeJS.Timeout | null;
     /** The "[WS RECONNECT FAILED]" alert fired in the current disconnect window. */
     alertedForReconnectFailures: boolean;
+    /** The WebSocket lifecycle has been armed (startChainAntiRugListener finished on a WebSocket). */
+    wsArmed: boolean;
+    /** The chain runs the HTTP polling fallback (no WebSocket URL). */
+    httpPolling: boolean;
+    /** The HTTP fallback has completed at least one poll (D-44: only then is it "connected"). */
+    httpPollCompleted: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -393,6 +400,12 @@ export async function registerAntiRugPosition(
             },
             'Anti-rug register skipped — lp_baseline row missing (snapshot may have failed)',
         );
+        // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): a skipped registration alerts,
+        // naming the token and the chain (was: a log line only, so the operator never knew).
+        alertQuietly(
+            ctx,
+            `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${tokenAddress.toLowerCase()} (trade ${tradeId}) has NO anti-rug protection: its LP baseline is missing. The exit monitor still runs; check the position.`,
+        );
         return;
     }
 
@@ -590,6 +603,7 @@ export async function startChainAntiRugListener(
     // subscribes nothing, because the owner subscribes the current positions on the new connection.
     // A hand-built context with no owner (unit-test stubs) subscribes on its provider directly.
     const owner = ctx.wsOwner ?? null;
+    setAntiRugHealthSource(chainName, () => antiRugHealth(ctx));
     if (owner) {
         await ensureAntiRugWsSubscriber(ctx, owner, state);
         const subscribed = await owner.serialize(() => {
@@ -613,15 +627,15 @@ export async function startChainAntiRugListener(
     // dashboard's per-chain WS-status indicator (D-VIS-WS-HEALTH) reflects the
     // live state. lastPongTs seeded with the current wall-clock so the >60s
     // alert tier has a meaningful "we WERE alive at moment X" anchor.
+    // Phase 24 plan 24-07 (AUD-ANTIRUG-008, D-44): the broadcast now carries the truthful anti-rug
+    // state (antiRugHealth): 'connected' only with a live rug-log subscription for the positions,
+    // 'armed-no-positions' with none (was: 'connected' whatever the subscription).
     state.healthState = 'connected';
+    state.wsArmed = true;
     state.lastPongTs = Date.now();
     state.reconnectAttempts = 0;
 
-    broadcast('chain_ws_health_change', {
-        chain: chainName,
-        state: 'connected',
-        lastPongTs: state.lastPongTs,
-    });
+    await broadcastAntiRugHealth(ctx, state);
 
     // backfillSinceLastSeen reads chain_state.last_seen_block and replays the missed-block window
     // through evaluateRugSignals — backfilled triggers log 'antirug.backfill.too-late' but NEVER
@@ -655,10 +669,60 @@ function ensureChainState(chainName: string): ChainAntiRugState {
             wsOwner: null,
             disconnectTimer: null,
             alertedForReconnectFailures: false,
+            wsArmed: false,
+            httpPolling: false,
+            httpPollCompleted: false,
         };
         chainState.set(chainName, state);
     }
     return state;
+}
+
+/**
+ * The chain's anti-rug protection state (D-44, AUD-ANTIRUG-008; src/anti-rug/health.ts names the
+ * states). 'connected' only when the chain WebSocket owner is up and its current provider holds the
+ * rug-log listener whose filter covers every registered position, or when the HTTP fallback has
+ * completed a poll.
+ */
+export async function antiRugHealth(ctx: ChainContext): Promise<AntiRugHealthState> {
+    const chainName = ctx.chain.name;
+    const state = chainState.get(chainName);
+    if (!state) return 'starting';
+    const provider = ctx.wsProvider;
+    if (!provider) {
+        if (!state.httpPolling) return 'starting';
+        return state.httpPollCompleted ? (getRegisteredPositions(chainName).length === 0 ? 'armed-no-positions' : 'connected') : 'starting';
+    }
+    if (state.healthState === 'reconnecting') return 'reconnecting';
+    if (state.healthState === 'disconnected') return state.wsArmed ? 'disconnected' : 'starting';
+    if (!state.wsArmed) return 'starting';
+    const owner = ctx.wsOwner ?? null;
+    if (owner && (owner.reconnecting || !owner.isUp())) return owner.reconnecting ? 'reconnecting' : 'starting';
+    const addresses = getRegisteredPositions(chainName).map((p) => p.pairOrPoolAddress);
+    if (addresses.length === 0) return 'armed-no-positions';
+    if (!state.activeDispatcher || !state.activeFilter || state.subscribedOn !== provider) return 'unprotected';
+    const covered = new Set(state.activeFilter.address.map((a) => a.toLowerCase()));
+    if (!addresses.every((a) => covered.has(a.toLowerCase()))) return 'unprotected';
+    // The listener is still on the provider (the dashboard Stop route's removeAllListeners() removes it).
+    const counter = (provider as unknown as { listenerCount?: (event: unknown) => Promise<number> }).listenerCount;
+    if (typeof counter === 'function' && (await counter.call(provider, state.activeFilter)) === 0) return 'unprotected';
+    return 'connected';
+}
+
+/** Broadcast the chain's truthful anti-rug state (chain_ws_health_change). */
+async function broadcastAntiRugHealth(ctx: ChainContext, state: ChainAntiRugState): Promise<void> {
+    let health: AntiRugHealthState;
+    try {
+        health = await antiRugHealth(ctx);
+    } catch {
+        health = 'unprotected';
+    }
+    broadcast('chain_ws_health_change', {
+        chain: ctx.chain.name,
+        state: health,
+        lastPongTs: state.lastPongTs,
+        ...(ctx.wsProvider ? {} : { mode: 'http-polling' }),
+    });
 }
 
 /** The ws socket ethers holds for `provider`, if it exposes one (a destroyed provider throws on `.websocket`). */
@@ -889,11 +953,8 @@ function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, event: 
             );
             state.healthState = 'connected';
             state.lastPongTs = Date.now();
-            broadcast('chain_ws_health_change', {
-                chain: chainName,
-                state: 'connected',
-                lastPongTs: state.lastPongTs,
-            });
+            // D-44: the truthful state ('connected' only with the positions' subscription live).
+            void broadcastAntiRugHealth(ctx, state);
             void backfillSinceLastSeen(ctx).catch((err: unknown) => {
                 log.error(
                     { chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.backfill.failed' },
@@ -904,17 +965,14 @@ function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, event: 
         }
         case 'heartbeat': {
             if (event.lastPongAt !== undefined) state.lastPongTs = event.lastPongAt;
-            // Re-broadcast the connected state on every healthy tick so dashboards
-            // that connected AFTER the initial startChainAntiRugListener broadcast
-            // still receive a chain_ws_health_change within HEARTBEAT_INTERVAL_MS.
-            // The API server has no state-snapshot replay on new client connect,
-            // so without this the indicator would stay empty until the next
-            // register / reconnect event.
-            broadcast('chain_ws_health_change', {
-                chain: chainName,
-                state: 'connected',
-                lastPongTs: state.lastPongTs,
-            });
+            // Re-broadcast the state on every healthy tick so dashboards that connected AFTER the
+            // initial startChainAntiRugListener broadcast still receive a chain_ws_health_change
+            // within the heartbeat interval. The API server has no state-snapshot replay on new
+            // client connect, so without this the indicator would stay empty until the next
+            // register / reconnect event. D-44 (AUD-ANTIRUG-008): the state is checked, not assumed:
+            // 'connected' only while the positions' rug-log subscription is live (was: 'connected'
+            // on every healthy tick, with or without a subscription).
+            void broadcastAntiRugHealth(ctx, state);
             return;
         }
     }
@@ -1178,14 +1236,12 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
         );
     }
 
-    state.healthState = 'connected'; // HTTP polling counts as connected for D-VIS-WS-HEALTH
+    // Phase 24 plan 24-07 (AUD-ANTIRUG-008, D-44): the fallback is "connected" only once a poll has
+    // completed (was: 'connected' broadcast here, before any poll ran).
+    state.httpPolling = true;
     state.lastSeenBlock = lastBlock;
-    broadcast('chain_ws_health_change', {
-        chain: chainName,
-        state: 'connected',
-        mode: 'http-polling',
-        lastPongTs: Date.now(),
-    });
+    setAntiRugHealthSource(chainName, () => antiRugHealth(ctx));
+    await broadcastAntiRugHealth(ctx, state);
 
     log.info(
         {
@@ -1200,6 +1256,13 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
     setInterval(async () => {
         try {
             const currentBlock = await ctx.httpProvider.getBlockNumber();
+            if (!state.httpPollCompleted) {
+                // The first completed poll (the head read; a range with no new block has nothing to scan).
+                state.httpPollCompleted = true;
+                state.healthState = 'connected';
+                state.lastPongTs = Date.now();
+                await broadcastAntiRugHealth(ctx, state);
+            }
             if (currentBlock <= lastBlock) return;
 
             const addresses = getRegisteredPositions(chainName).map(

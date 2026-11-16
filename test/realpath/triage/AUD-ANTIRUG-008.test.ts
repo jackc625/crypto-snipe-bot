@@ -25,6 +25,14 @@
 //                                       without anti-rug with a log line only (src/bot.ts
 //                                       armPositionMonitoring's catch, op antirug.baseline-snapshot-
 //                                       failed; registerAntiRugPosition's no-baseline return).
+// The last three are FIXED by plan 24-07's D-44 commit (OD-52, D-44), the commit right after the
+// WebSocket owner commit: the health broadcast and GET /health's `antiRug` field say 'connected'
+// only with a live rug-log subscription for the held positions or a completed HTTP fallback poll
+// ('armed-no-positions' with none; the HTTP fallback 'starting' before its first poll); an
+// allowlist check that fails on the RPC monitors the chain with the merged list, alerts once and
+// re-checks in the background (30 s, doubling to 10 min); a skipped registration alerts naming the
+// token and the chain. Every claim is now a fixedBug whose correct value is byte-for-byte the RED
+// test's (d0b53e1).
 //
 // Measures chosen so another finding's fix cannot move them (each claim flips only through
 // AUD-ANTIRUG-008's own fixes):
@@ -44,7 +52,6 @@ import { id } from 'ethers';
 import { FakeWebSocket, harnessState } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { knownBug } from '../harness/knownBug';
 import { createScenario, createTempDbFile, disposeScenarios, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard';
 import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
@@ -75,14 +82,20 @@ function healthStates(chain: string, from = 0): string[] {
         .map((b) => String((b.data as { state?: unknown }).state));
 }
 
-/** What the real health route says about `chain`'s anti-rug protection (see the header). */
-async function healthSaysConnected(sc: Scenario): Promise<boolean> {
+/** The real health route's row for `chain` (see the header). */
+async function healthRow(sc: Scenario): Promise<Record<string, unknown>> {
     const { startApiServer } = await import('../../../src/api/server');
     const dash = await startDashboard(startApiServer as never, [sc.ctx]);
     const reply = await dash.request('GET', '/health');
     const chains = (reply.body as { chains?: Array<Record<string, unknown>> }).chains ?? [];
     const row = chains.find((c) => c.name === sc.chain);
     if (!row) throw new Error(`health route has no row for ${sc.chain}: ${JSON.stringify(reply.body)}`);
+    return row;
+}
+
+/** What the real health route says about `chain`'s anti-rug protection (see the header). */
+async function healthSaysConnected(sc: Scenario): Promise<boolean> {
+    const row = await healthRow(sc);
     return 'antiRug' in row ? row.antiRug === 'connected' : row.wsConnected === true;
 }
 
@@ -182,14 +195,18 @@ describe('AUD-ANTIRUG-008: anti-rug health signals do not track protection', () 
         expect(http.node.callLog.filter((c) => c.method === 'eth_getLogs')).toEqual([]);
         const httpBeforeFirstPoll = { broadcastSaysConnected: lastHealthState('eth', fromHttp) === 'connected', healthSaysConnected: await healthSaysConnected(http) };
 
-        knownBug(ctx, 'AUD-ANTIRUG-008', {
+        // closes-finding: AUD-ANTIRUG-008
+        fixedBug(ctx, 'AUD-ANTIRUG-008', {
             claim: 'connected-without-subscription',
             correct: { zeroPositions: { broadcastSaysConnected: false, healthSaysConnected: false }, httpBeforeFirstPoll: { broadcastSaysConnected: false, healthSaysConnected: false } },
-            observed: { zeroPositions: { broadcastSaysConnected: true, healthSaysConnected: true }, httpBeforeFirstPoll: { broadcastSaysConnected: true, healthSaysConnected: false } },
             actual: { zeroPositions, httpBeforeFirstPoll },
-            expectedPlain: '"Connected" means protected: with no held position the chain shows armed with no positions, and the HTTP fallback shows connected only after its first poll completed; the health route agrees.',
-            actualPlain: 'With zero positions (no rug-log subscription) the dashboard broadcast and the health route say connected, and the HTTP fallback broadcasts connected before it has polled once.',
         });
+        // The states shown instead (D-44): the HTTP fallback reads 'starting' until its first poll
+        // completes, then 'armed-no-positions' (it holds no position).
+        expect((await healthRow(http)).antiRug).toBe('starting');
+        await stepFor(2_500, 100);
+        expect(http.node.callLog.some((c) => c.method === 'eth_blockNumber')).toBe(true);
+        expect((await healthRow(http)).antiRug).toBe('armed-no-positions');
     });
 
     it('allowlist-rpc-failure-inconsistent: when the boot allowlist check fails on an RPC error, the resumed position is left unregistered with no alert and no retry', { timeout: 120_000 }, async (ctx) => {
@@ -217,18 +234,19 @@ describe('AUD-ANTIRUG-008: anti-rug health signals do not track protection', () 
         const retried = sc.node.callLog.slice(fromCall).filter((c) => c.method === 'eth_getCode' && lockers.has(String((c.params as unknown[])[0]).toLowerCase())).length > firstCheckCalls;
         const alerted = alertsSince(fromAlert).some((t) => /allowlist/i.test(t) && t.includes('eth'));
 
-        knownBug(ctx, 'AUD-ANTIRUG-008', {
+        // closes-finding: AUD-ANTIRUG-008
+        fixedBug(ctx, 'AUD-ANTIRUG-008', {
             claim: 'allowlist-rpc-failure-inconsistent',
             correct: { resumedPositionRegistered: true, operatorAlerted: true, checkRetried: true },
-            observed: { resumedPositionRegistered: false, operatorAlerted: false, checkRetried: false },
             actual: {
                 resumedPositionRegistered: sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === trade.id),
                 operatorAlerted: alerted,
                 checkRetried: retried,
             },
-            expectedPlain: 'An RPC failure during the boot allowlist check leaves every resumed and new position on the chain monitored with the merged allowlist, alerts the operator once, and retries the check in the background.',
-            actualPlain: 'The resume only logs the failure and skips the chain: the resumed position gets no anti-rug registration, the operator is not alerted, the check is never retried, and yet a later buy on the same chain would still arm anti-rug.',
         });
+        // One failure alert, and the background re-check passed (its own alert) once the RPC answered.
+        expect(alertsSince(fromAlert).filter((t) => t.includes('[ANTI-RUG ALLOWLIST CHECK FAILED]') && t.includes('eth'))).toHaveLength(1);
+        expect(alertsSince(fromAlert).filter((t) => t.includes('[ANTI-RUG ALLOWLIST CHECK PASSED]') && t.includes('eth'))).toHaveLength(1);
 
         await settleSubscriptions(sc);
     });
@@ -253,13 +271,12 @@ describe('AUD-ANTIRUG-008: anti-rug health signals do not track protection', () 
         const token = sc.token.toLowerCase();
         const named = alertsSince(fromAlert).filter((t) => /anti-?rug/i.test(t) && t.toLowerCase().includes(token) && t.includes('eth'));
 
-        knownBug(ctx, 'AUD-ANTIRUG-008', {
+        // closes-finding: AUD-ANTIRUG-008
+        fixedBug(ctx, 'AUD-ANTIRUG-008', {
             claim: 'skipped-registration-only-logged',
             correct: { alertsNamingTokenAndChain: 1 },
-            observed: { alertsNamingTokenAndChain: 0 },
             actual: { alertsNamingTokenAndChain: named.length },
-            expectedPlain: 'When a position cannot be registered for anti-rug (its LP baseline is missing), the operator gets one alert naming the token and the chain.',
-            actualPlain: 'The registration is skipped with an error log line only; the position runs without anti-rug and the operator is never told.',
         });
+        expect(named[0]).toContain('[ANTI-RUG NOT ARMED]');
     });
 });
