@@ -97,7 +97,7 @@
     }
   ],
   "sibling_sites_checked": "Every async call site in bot.ts was read: listener callbacks (:1542, :1583), poll dispatches (:1644, :1669), the un-awaited poll starter (:1531), the entry point (:2360), the four setInterval callbacks (:1636, :1660, :1740, :1774; the two poll loops have try/catch around their bodies, the two health/balance loops do not), the two close handlers, resumeMultiChainMonitoring (.then/.catch present, :1934-1959, contained) and the shutdown disconnect (.catch present, :2323). telegramListener.ts:121 contains with .catch (correct). The exit engine poll loop has its own try/catch (exitEngine.ts:1906-1942, EXIT slice).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [
     "RC-05"
@@ -122,9 +122,10 @@
   "found_date": "2026-11-06",
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced as a real process death (plan 23-12) at two concrete triggers, each in a railed child (fixtures/unhandledRejectionCrash.ts) that loads src/main and src/bot and builds the context with the real buildChainRegistry and createChainContext (the bot's real WebSocketProvider on a loopback socket); the fixture never calls a handler. V3 (claim v3-listener-unhandled-rejection-exits): the real startDexListener on the registry's first V3 dex; the chain pushes a real-encoded PoolCreated to the listener's own subscription and eth_getLogs answers one real-encoded Mint in that block, so the real waitForLiquidity passes; with ETH_MIN_LIQUIDITY=abc (carried unvalidated by chainRegistry.ts) checkMinLiquidity's parseEther throws before its try, the listener's un-awaited handleNewV3PoolForChain rejects, and the process exits with code 1 and stderr 'TypeError: invalid FixedNumber string value'. V2 (claim v2-listener-unhandled-rejection-exits; added in the Phase 23 code-review fix run, WR-21, moved to proven by operator ruling 2026-11-12, PN-002): the real V2 WebSocket listener armed; the bot's own closeDb() before the push makes the un-awaited handleNewPairForChain fail at its first statement (isTokenSniped.get, before its try), and the process exits with code 1 and 'TypeError: The database connection is not open'. Healthy controls survive (V3: minimum 0.5, the QuoterV2 call reverts, both pools skipped below the minimum; V2: database open, both tokens already recorded, both pairs skipped as already sniped); contained (process handlers first) survives with the listener still dispatching, on both. Not separately exercised here, so a pass after a fix at these two sites does not cover them: the V2 and V3 HTTP poll dispatches, the un-awaited startHttpPollingListener, the un-awaited startMultiChainBot entry, the MEV-health and wallet-balance setInterval callbacks, and the two async close handlers. Phase 24 reading: a .catch at one listener's call (per-handler containment, card OD-6) flips only that listener's claim; a process-level unhandledRejection handler installed when src/main or src/bot loads flips both; a handler installed only inside runMain or startMultiChainBot is out of reach, so the proof stays failing rather than reporting a false fix. A fix that only validates ETH_MIN_LIQUIDITY at load removes the V3 trigger but not the un-awaited call: that claim then fails as the failure changed and needs another trigger on the same call.",
-    "test_id": "AUD-BUY-005"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "every un-awaited async entry point in src/bot.ts goes through contain() (escalate: dotted-op error log and one alert); the timer callbacks contain each chain's step; both listener claims pass with no unhandledRejection listener at the trigger (AC-19)",
+    "test_id": "AUD-BUY-005",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-BUY-005.json"
   }
 }

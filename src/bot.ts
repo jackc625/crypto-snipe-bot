@@ -1751,7 +1751,8 @@ export async function startDexListener(
     const wsProvider = ctx.wsProvider;
     if (!wsProvider) {
         ctx.log.warn({ dex: dex.name }, 'No WebSocket URL configured, using HTTP polling fallback');
-        startHttpPollingListener(ctx, dex);
+        // AUD-BUY-005 (D-01): un-awaited; its first getBlockNumber can reject.
+        contain(startHttpPollingListener(ctx, dex), ctx, 'dex.http-poller.start-failed', `HTTP POLLER NOT STARTED for ${dex.name}: no new pairs are seen on this DEX`, { dex: dex.name });
         return;
     }
 
@@ -1762,7 +1763,8 @@ export async function startDexListener(
         const v3Listener = (token0: string, token1: string, fee: bigint, _tickSpacing: bigint, pool: string, event: any) => {
             const feeTier = Number(fee);
             const blockNumber = event?.log?.blockNumber ?? 0;
-            handleNewV3PoolForChain(ctx, dex, token0, token1, feeTier, pool, blockNumber);
+            // AUD-BUY-005 (D-01): the handler is un-awaited; contain its rejection here.
+            contain(handleNewV3PoolForChain(ctx, dex, token0, token1, feeTier, pool, blockNumber), ctx, 'dex.v3.pool-handler-failed', `V3 POOL HANDLER FAILED for pool ${pool} on ${dex.name}: the pool was skipped, listening continues`, { dex: dex.name, pool, token0, token1, feeTier });
         };
 
         v3Factory.on('PoolCreated', v3Listener);
@@ -1772,6 +1774,9 @@ export async function startDexListener(
         let reconnectDelay = 1000;
         const maxDelay = 60000;
 
+        // AUD-BUY-005 (D-01): the async close handler is registered as a raw socket listener, which
+        // drops its promise; every registration goes through this containing wrapper.
+        const onWsCloseV3 = (): void => contain(handleWsCloseV3(), ctx, 'dex.ws.reconnect-failed', `WEBSOCKET RECONNECT FAILED for ${dex.name}: no new V3 pools are seen until a restart`, { dex: dex.name });
         async function handleWsCloseV3(): Promise<void> {
             ctx.log.warn({ dex: dex.name, delay: reconnectDelay }, 'WebSocket disconnected (V3), reconnecting');
             await sendCtxAlert(ctx, `WebSocket disconnected for ${dex.name}, reconnecting...`);
@@ -1788,7 +1793,7 @@ export async function startDexListener(
                     reconnectDelay = 1000;
                     ctx.log.info({ dex: dex.name }, 'WebSocket reconnected, re-subscribed to V3 PoolCreated');
                     await sendCtxAlert(ctx, `WebSocket reconnected for ${dex.name}`);
-                    (newWsProvider.websocket as any).on('close', handleWsCloseV3);
+                    (newWsProvider.websocket as any).on('close', onWsCloseV3);
                     break;
                 } catch (err) {
                     ctx.log.error({ err, dex: dex.name, delay: reconnectDelay }, 'V3 reconnect failed, will retry');
@@ -1796,14 +1801,15 @@ export async function startDexListener(
             }
         }
 
-        (wsProvider.websocket as any).on('close', handleWsCloseV3);
+        (wsProvider.websocket as any).on('close', onWsCloseV3);
         return;
     }
 
     // V2: existing PairCreated logic
     const dexFactory = new Contract(dex.factoryAddress, FACTORY_ABI, wsProvider);
     const listener = (token0: string, token1: string, pair: string) => {
-        handleNewPairForChain(ctx, dex as DexConfigV2, token0, token1, pair);
+        // AUD-BUY-005 (D-01): the handler is un-awaited; contain its rejection here.
+        contain(handleNewPairForChain(ctx, dex as DexConfigV2, token0, token1, pair), ctx, 'dex.v2.pair-handler-failed', `V2 PAIR HANDLER FAILED for pair ${pair} on ${dex.name}: the pair was skipped, listening continues`, { dex: dex.name, pair, token0, token1 });
     };
 
     dexFactory.on('PairCreated', listener);
@@ -1813,6 +1819,8 @@ export async function startDexListener(
     let reconnectDelay = 1000;
     const maxDelay = 60000;
 
+    // AUD-BUY-005 (D-01): as for V3, every registration of the async close handler is contained.
+    const onWsClose = (): void => contain(handleWsClose(), ctx, 'dex.ws.reconnect-failed', `WEBSOCKET RECONNECT FAILED for ${dex.name}: no new pairs are seen until a restart`, { dex: dex.name });
     async function handleWsClose(): Promise<void> {
         ctx.log.warn({ dex: dex.name, delay: reconnectDelay }, 'WebSocket disconnected, reconnecting');
         await sendCtxAlert(ctx, `WebSocket disconnected for ${dex.name}, reconnecting...`);
@@ -1830,7 +1838,7 @@ export async function startDexListener(
                 reconnectDelay = 1000;
                 ctx.log.info({ dex: dex.name }, 'WebSocket reconnected, re-subscribed to PairCreated');
                 await sendCtxAlert(ctx, `WebSocket reconnected for ${dex.name}`);
-                (newWsProvider.websocket as any).on('close', handleWsClose);
+                (newWsProvider.websocket as any).on('close', onWsClose);
                 break;
             } catch (err) {
                 ctx.log.error({ err, dex: dex.name, delay: reconnectDelay }, 'Reconnect failed, will retry');
@@ -1838,7 +1846,7 @@ export async function startDexListener(
         }
     }
 
-    (wsProvider.websocket as any).on('close', handleWsClose);
+    (wsProvider.websocket as any).on('close', onWsClose);
 }
 
 // ---------------------------------------------------------------------------
@@ -1864,7 +1872,8 @@ async function startHttpPollingListener(ctx: ChainContext, dex: DexConfig): Prom
             const events = await dexFactory.queryFilter('PairCreated', lastBlock + 1, currentBlock);
             for (const event of events) {
                 if (event instanceof EventLog && event.args) {
-                    handleNewPairForChain(ctx, dex as DexConfigV2, event.args[0], event.args[1], event.args[2]);
+                    // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pair.
+                    contain(handleNewPairForChain(ctx, dex as DexConfigV2, event.args[0], event.args[1], event.args[2]), ctx, 'dex.v2.pair-handler-failed', `V2 PAIR HANDLER FAILED for pair ${String(event.args[2])} on ${dex.name}: the pair was skipped, polling continues`, { dex: dex.name, pair: String(event.args[2]) });
                 }
             }
             lastBlock = currentBlock;
@@ -1889,7 +1898,8 @@ async function startHttpPollingV3Listener(ctx: ChainContext, dex: DexConfigV3): 
             for (const event of events) {
                 if (event instanceof EventLog && event.args) {
                     const feeTier = Number(event.args[2]); // fee is the 3rd arg
-                    handleNewV3PoolForChain(ctx, dex, event.args[0], event.args[1], feeTier, event.args[4], event.blockNumber);
+                    // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pool.
+                    contain(handleNewV3PoolForChain(ctx, dex, event.args[0], event.args[1], feeTier, event.args[4], event.blockNumber), ctx, 'dex.v3.pool-handler-failed', `V3 POOL HANDLER FAILED for pool ${String(event.args[4])} on ${dex.name}: the pool was skipped, polling continues`, { dex: dex.name, pool: String(event.args[4]), feeTier });
                 }
             }
             lastBlock = currentBlock;
@@ -1973,13 +1983,19 @@ export async function startMultiChainBot(): Promise<void> {
     }
 
     // 5. Periodic MEV health check every 5 minutes (per D-07)
+    // AUD-BUY-005 (D-01): a timer callback's rejection is dropped by setInterval; each chain's
+    // step is contained, so one chain's failure neither ends the bot nor skips the other chains.
     setInterval(async () => {
         for (const ctx of contexts) {
-            const strategy = createMevStrategy(ctx.chain);
-            const healthy = await strategy.healthCheck();
-            if (!healthy) {
-                ctx.log.warn('MEV service unreachable during periodic check');
-                await sendCtxAlert(ctx, 'MEV service unreachable -- snipes will be rejected');
+            try {
+                const strategy = createMevStrategy(ctx.chain);
+                const healthy = await strategy.healthCheck();
+                if (!healthy) {
+                    ctx.log.warn('MEV service unreachable during periodic check');
+                    await sendCtxAlert(ctx, 'MEV service unreachable -- snipes will be rejected');
+                }
+            } catch (err) {
+                escalate(ctx, 'mev.health-check.failed', err, 'PERIODIC MEV HEALTH CHECK FAILED: retried at the next check');
             }
         }
     }, 5 * 60 * 1000);
@@ -2007,24 +2023,30 @@ export async function startMultiChainBot(): Promise<void> {
         process.exit(1);
     }
     const midRunIntervalMs = midRunSec * 1000;
+    // AUD-BUY-005 (D-01): as for the MEV health check, each chain's step is contained; a check that
+    // throws (a failed read, a database error) is escalated and retried at the next interval.
     setInterval(async () => {
         for (const ctx of contexts) {
-            const pchain = { ...ctx.chain, httpProvider: ctx.httpProvider, wallet: ctx.wallet };
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const result = await checkWalletBalance(pchain as any);
-            if (!result.passed) {
-                // T-20-04 idempotence: skip duplicate alerts when already paused
-                const currentPause = getPauseState.get() as { paused: number };
-                if (currentPause.paused !== 1) {
-                    setPauseState.run(Math.floor(Date.now() / 1000), 'preflight', result.reason ?? 'wallet undercut');
-                    // CR-04: force WAL fsync so the auto-pause survives SIGKILL + restart.
-                    // Mid-run undercut is the most safety-critical pause path; if this write
-                    // is lost the bot restarts believing it can still buy with insufficient gas.
-                    forceWalCheckpoint();
-                    broadcast('pause_state_change', { paused: true, pausedBy: 'preflight', reason: result.reason });
-                    ctx.log.fatal({ ...result }, 'Mid-run wallet balance check failed; bot paused');
-                    await sendCtxAlert(ctx, `*BOT PAUSED* (wallet undercut) -- ${result.reason}`);
+            try {
+                const pchain = { ...ctx.chain, httpProvider: ctx.httpProvider, wallet: ctx.wallet };
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const result = await checkWalletBalance(pchain as any);
+                if (!result.passed) {
+                    // T-20-04 idempotence: skip duplicate alerts when already paused
+                    const currentPause = getPauseState.get() as { paused: number };
+                    if (currentPause.paused !== 1) {
+                        setPauseState.run(Math.floor(Date.now() / 1000), 'preflight', result.reason ?? 'wallet undercut');
+                        // CR-04: force WAL fsync so the auto-pause survives SIGKILL + restart.
+                        // Mid-run undercut is the most safety-critical pause path; if this write
+                        // is lost the bot restarts believing it can still buy with insufficient gas.
+                        forceWalCheckpoint();
+                        broadcast('pause_state_change', { paused: true, pausedBy: 'preflight', reason: result.reason });
+                        ctx.log.fatal({ ...result }, 'Mid-run wallet balance check failed; bot paused');
+                        await sendCtxAlert(ctx, `*BOT PAUSED* (wallet undercut) -- ${result.reason}`);
+                    }
                 }
+            } catch (err) {
+                escalate(ctx, 'wallet.mid-run-check.failed', err, 'MID-RUN WALLET BALANCE CHECK FAILED: retried at the next interval');
             }
         }
     }, midRunIntervalMs);
@@ -2141,6 +2163,25 @@ function escalate(ctx: ChainContext, op: string, err: unknown, what: string, fie
     ctx.log.error({ ...fields, err, op }, what);
     sendCtxAlert(ctx, `*${what}* -- ${reason} (log op ${op})`).catch((e: unknown) => {
         ctx.log.warn({ err: e, op: `${op}.alert-failed` }, 'The alert for an escalated failure could not be sent');
+    });
+}
+
+/**
+ * Phase 24 plan 24-06 (AUD-BUY-005, OD-6, D-01): contain an un-awaited promise at its own call site.
+ * A rejection is escalated (escalate: error log with the dotted op, one alert) and never reaches the
+ * process: one failed handler, poller, reconnect loop or timer callback no longer ends the bot and
+ * every exit monitor and anti-rug subscription with it. Every un-awaited async entry point in this
+ * file goes through here (WS and HTTP listener dispatches, the HTTP poller start, the WebSocket
+ * close handlers); the timer callbacks that loop over chains contain each chain's step instead.
+ */
+function contain(p: Promise<unknown>, ctx: ChainContext, op: string, what: string, fields: Record<string, unknown> = {}): void {
+    p.catch((err: unknown) => {
+        try {
+            escalate(ctx, op, err, what, fields);
+        } catch (e) {
+            // The logger itself failed: say so where it cannot fail again, and keep the process up.
+            process.stderr.write(`[${op}] ${what}: ${err instanceof Error ? err.message : String(err)} (escalation failed: ${e instanceof Error ? e.message : String(e)})\n`);
+        }
     });
 }
 
