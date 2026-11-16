@@ -17,6 +17,13 @@ vi.mock('../../../src/exitEngine', () => ({
     },
 }));
 
+// Phase 24 plan 24-09 (AUD-API-003, OD-25, D-20): the chains route now asks the risk manager for the
+// limits canSnipe enforces (getRiskLimits); mocked like exitEngine above, to avoid importing the
+// database at load (the risk manager prepares its statements at import).
+vi.mock('../../../src/riskManager', () => ({
+    getRiskLimits: () => ({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null }),
+}));
+
 // Mock logger to avoid pino side effects
 vi.mock('../../../src/utils/logger', () => ({
     logger: {
