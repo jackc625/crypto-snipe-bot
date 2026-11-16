@@ -141,12 +141,57 @@ export interface NonceLockTicket {
     promote(): void;
 }
 
+/**
+ * A settling nonce a lock holder lends to a queued priority waiter (D-57, D-58; 24-12 builds the
+ * takeover on it). The payload is opaque here: 24-12 defines it. The taker settles the grant once
+ * it has signed on the nonce ('taken', with its hash) or found it consumed ('lost-race'); the first
+ * settle wins.
+ */
+export interface NonceTakeoverGrant {
+    readonly wallet: string;
+    readonly nonce: number;
+    readonly payload: unknown;
+    settle(result: NonceTakeoverResult): void;
+}
+
+/** How a lent nonce ended, as the lender learns it when it holds the lock again. */
+export type NonceTakeoverResult = { status: 'taken'; hash: string } | { status: 'lost-race' } | { status: 'unused' };
+
 /** What a lock holder can ask about its own hold (see {@link currentNonceLockScope}). */
 export interface NonceLockScope {
     /** The lane this holder was granted from. */
     readonly lane: NonceLockLane;
     /** True while another op waits for this wallet and wants this holder to make room. */
     yieldRequested(): boolean;
+    /**
+     * D-57 / D-58: resolves as soon as a priority waiter whose op `eligible` accepts (any priority
+     * waiter when it is omitted) is queued behind this holder, at once if one already is; a waiter
+     * moved into the priority queue by a ticket promotion counts from the promotion. Never rejects;
+     * its listener is dropped when the holder releases (the promise then stays pending).
+     */
+    whenYieldRequested(eligible?: (op: string) => boolean): Promise<void>;
+    /** D-57: the op of each queued priority waiter, in queue order. */
+    priorityWaiterOps(): readonly string[];
+    /** D-57: false while this holder has lent its lock (lendToPriority), true otherwise while it holds it. */
+    isActive(): boolean;
+    /**
+     * D-57: lend the lock, with a takeover grant for `grant.nonce`, to the FIRST queued priority
+     * waiter whose op `eligible` accepts, in one synchronous step: the holder is marked lent
+     * (inactive), that waiter is taken out of the priority queue (ineligible priority waiters keep
+     * their places) and granted the lock with the grant attached. Throws a programming error, and
+     * changes nothing, when the caller is not the active holder or no eligible priority waiter is
+     * queued. Every way the taker's turn ends (its op returns, throws, or its signal aborts after the
+     * grant before the op starts) follows one rule: a grant settled 'taken' or 'lost-race' releases
+     * the lock as usual (priority queue first, in arrival order) with the lender waiting at the head
+     * of the routine queue; an unsettled grant passes straight to the next eligible priority waiter,
+     * or, when there is none, the lock returns straight to the lender ahead of every other waiter, so
+     * no routine or ineligible waiter runs while the lent nonce is unsettled. Resolves when the lender
+     * holds the lock again, with the taker's result or { status: 'unused' }. The lender waits with no
+     * wait timer and its caller's signal does not cancel it.
+     */
+    lendToPriority(grant: { nonce: number; payload: unknown }, eligible: (op: string) => boolean): Promise<NonceTakeoverResult>;
+    /** D-57: inside a priority op that was handed a takeover grant, that grant; else null. */
+    takeoverGrant(): NonceTakeoverGrant | null;
     /**
      * A routine holder between attempts (D-03): when a priority waiter is queued, hand it the lock,
      * wait at the head of the routine queue (bounded by NONCE_LOCK_WAIT_MS), and resume holding the
@@ -161,8 +206,26 @@ interface Holder {
     readonly key: string;
     lane: NonceLockLane;
     op: string;
-    /** True from the grant until the op settles (false while it has stepped aside). */
+    /** True from the grant until the op settles (false while it has stepped aside or lent the lock). */
     active: boolean;
+    /** D-57: the takeover grant this holder was handed (a taker), else null. */
+    grant: GrantState | null;
+}
+
+/** A lent nonce (D-57): the grant, its first settle, the taker test and the lender's wake-up. */
+interface GrantState {
+    readonly view: NonceTakeoverGrant;
+    result: NonceTakeoverResult | null;
+    readonly eligible: (op: string) => boolean;
+    readonly lender: Holder;
+    readonly resolveLender: (r: NonceTakeoverResult) => void;
+}
+
+/** A whenYieldRequested listener of a holder. */
+interface YieldListener {
+    holder: Holder;
+    eligible: ((op: string) => boolean) | undefined;
+    resolve: () => void;
 }
 
 /**
@@ -222,6 +285,7 @@ export function createNonceLockTicket(): NonceLockTicket {
             lock.priority.push(w);
             w.armTimer();
             log.info({ op: 'nonce.lock.promoted', wallet: q.key, lane: 'priority', fromOp, toOp: w.op }, `Nonce-lock waiter ${fromOp} promoted to the priority lane as ${w.op} (anti-rug upgrade)`);
+            notifyYieldListeners(lock);
         },
     };
     return t;
@@ -233,6 +297,8 @@ interface WalletLock {
     priority: Waiter[];
     /** Routine-lane waiters in arrival order. */
     routine: Waiter[];
+    /** whenYieldRequested listeners of the current holder. */
+    yieldListeners: YieldListener[];
 }
 
 // One lock per wallet address (lowercased).
@@ -243,7 +309,7 @@ const held = new AsyncLocalStorage<ReadonlyMap<string, Holder>>();
 function lockFor(key: string): WalletLock {
     let lock = locks.get(key);
     if (!lock) {
-        lock = { holder: null, priority: [], routine: [] };
+        lock = { holder: null, priority: [], routine: [], yieldListeners: [] };
         locks.set(key, lock);
     }
     return lock;
@@ -274,6 +340,22 @@ function abortedError(key: string, heldBy: string | null, requestedBy: string, s
     return new NonceLockError('NONCE_LOCK_ABORTED', message, { wallet: key, heldBy, requestedBy });
 }
 
+/** Resolve every listener of the current holder whose test a queued priority waiter now passes. */
+function notifyYieldListeners(lock: WalletLock): void {
+    if (lock.yieldListeners.length === 0) return;
+    const keep: YieldListener[] = [];
+    for (const l of lock.yieldListeners) {
+        if (lock.holder === l.holder && lock.priority.some((w) => l.eligible === undefined || l.eligible(w.op))) l.resolve();
+        else keep.push(l);
+    }
+    lock.yieldListeners = keep;
+}
+
+/** Drop the listeners of a holder that no longer holds the lock (their promises stay pending). */
+function dropYieldListeners(lock: WalletLock, holder: Holder): void {
+    if (lock.yieldListeners.length > 0) lock.yieldListeners = lock.yieldListeners.filter((l) => l.holder !== holder);
+}
+
 /** Take the waiter out of whichever queue holds it (one synchronous step). */
 function unqueue(lock: WalletLock, w: Waiter): void {
     for (const q of [lock.priority, lock.routine]) {
@@ -292,7 +374,7 @@ function acquire(key: string, lane: NonceLockLane, op: string, signal: AbortSign
     const lock = lockFor(key);
     if (signal?.aborted) return Promise.reject(abortedError(key, lock.holder?.op ?? null, op, 'before-queue', signal));
     if (lock.holder === null && lock.priority.length === 0 && lock.routine.length === 0) {
-        const holder: Holder = { key, lane, op, active: true };
+        const holder: Holder = { key, lane, op, active: true, grant: null };
         lock.holder = holder;
         return Promise.resolve(holder);
     }
@@ -317,6 +399,7 @@ function enqueue(
     resolve: (h: Holder) => void,
     reject: (e: NonceLockError) => void,
     at: 'tail' | 'head',
+    timed = true,
 ): void {
     const w: Waiter = { lane, op, state: 'queued', timer: null, detachAbort: null, armTimer: () => {}, resume, resolve, reject };
     // The rejection paths: each acts only on a still-queued waiter, takes it out of whichever queue
@@ -350,6 +433,9 @@ function enqueue(
         if (typeof timer.unref === 'function') timer.unref();
         w.timer = timer;
     };
+    // A lender waiting to hold its lock again has no wait timer (D-57: it is a started holder, not a
+    // new waiter; its bound is its nonce settling).
+    if (!timed) w.armTimer = () => {};
     w.armTimer();
     if (signal) {
         const onAbort = (): void => {
@@ -364,6 +450,7 @@ function enqueue(
     if (at === 'head') q.unshift(w);
     else q.push(w);
     if (ticket) ticket.waiter = { key, w };
+    if (lane === 'priority') notifyYieldListeners(lock);
     // A ticket promoted before this acquisition queued (case (b)) already chose the priority lane
     // through nonceLockOptsForExit; promoting a queued routine waiter of a promoted ticket here keeps
     // the rule that a promoted run never waits in the routine lane.
@@ -381,12 +468,22 @@ function enqueue(
 function release(key: string, holder: Holder): void {
     const lock = locks.get(key);
     if (!lock || lock.holder !== holder) return;
+    dropYieldListeners(lock, holder);
     const next = lock.priority.shift() ?? lock.routine.shift();
     if (!next) {
         lock.holder = null;
         locks.delete(key);
         return;
     }
+    grantTo(lock, key, next, null);
+}
+
+/**
+ * Hand the lock to `next` (already out of its queue) in one synchronous step: marked granted, its
+ * timer cleared and its abort listener detached before it is resolved, with `grant` attached for a
+ * takeover taker (D-57).
+ */
+function grantTo(lock: WalletLock, key: string, next: Waiter, grant: GrantState | null): void {
     next.state = 'granted';
     if (next.timer !== null) clearTimeout(next.timer);
     next.timer = null;
@@ -398,10 +495,72 @@ function release(key: string, holder: Holder): void {
         nextHolder = next.resume;
         nextHolder.active = true;
     } else {
-        nextHolder = { key, lane: next.lane, op: next.op, active: true };
+        nextHolder = { key, lane: next.lane, op: next.op, active: true, grant };
     }
     lock.holder = nextHolder;
     next.resolve(nextHolder);
+}
+
+/**
+ * The one end of a takeover taker's turn (D-57), whichever way it ended: its op returned, threw, or
+ * its signal aborted after the grant before the op started. A grant settled 'taken' or 'lost-race'
+ * releases as usual, the lender waiting (no timer) at the head of the routine queue; an unsettled
+ * grant passes straight to the next eligible priority waiter, or the lock returns straight to the
+ * lender, so no routine or ineligible waiter runs while the lent nonce is unsettled.
+ */
+function finishTakerTurn(key: string, taker: Holder): void {
+    const lock = locks.get(key);
+    const g = taker.grant;
+    if (!lock || lock.holder !== taker || g === null) return;
+    taker.active = false;
+    dropYieldListeners(lock, taker);
+    const settled = g.result !== null && g.result.status !== 'unused';
+    if (settled) {
+        const result = g.result as NonceTakeoverResult;
+        enqueue(lock, key, 'routine', g.lender.op, undefined, null, g.lender, () => g.resolveLender(result), () => {}, 'head', false);
+        release(key, taker);
+        return;
+    }
+    const i = lock.priority.findIndex((w) => g.eligible(w.op));
+    if (i >= 0) {
+        const [w] = lock.priority.splice(i, 1);
+        grantTo(lock, key, w, g);
+        return;
+    }
+    lock.holder = g.lender;
+    g.lender.active = true;
+    g.resolveLender({ status: 'unused' });
+}
+
+/** lendToPriority for `holder` (see {@link NonceLockScope.lendToPriority}). */
+function lendToPriorityFor(key: string, holder: Holder, grant: { nonce: number; payload: unknown }, eligible: (op: string) => boolean): Promise<NonceTakeoverResult> {
+    const lock = locks.get(key);
+    if (!lock || lock.holder !== holder || !holder.active) throw new Error(`lendToPriority: wallet ${key}: the caller (${holder.op}) is not the active holder of the lock`);
+    const i = lock.priority.findIndex((w) => eligible(w.op));
+    if (i < 0) throw new Error(`lendToPriority: wallet ${key}: no eligible priority waiter is queued (priority ops: ${lock.priority.map((w) => w.op).join(', ') || 'none'})`);
+    return new Promise<NonceTakeoverResult>((resolve) => {
+        // One synchronous step: the holder lent (inactive), the first eligible waiter out of the
+        // priority queue and granted with the grant attached.
+        holder.active = false;
+        dropYieldListeners(lock, holder);
+        const g: GrantState = {
+            view: {
+                wallet: key,
+                nonce: grant.nonce,
+                payload: grant.payload,
+                settle: (result: NonceTakeoverResult) => {
+                    if (g.result === null) g.result = result;
+                },
+            },
+            result: null,
+            eligible,
+            lender: holder,
+            resolveLender: resolve,
+        };
+        const [w] = lock.priority.splice(i, 1);
+        log.info({ op: 'nonce.lock.lent', wallet: key, lender: holder.op, taker: w.op, nonce: grant.nonce }, `Nonce-lock holder ${holder.op} lends its lock (nonce ${grant.nonce}) to ${w.op}`);
+        grantTo(lock, key, w, g);
+    });
 }
 
 /** stepAside for `holder` (see {@link NonceLockScope.stepAside}). */
@@ -466,10 +625,15 @@ export async function withNonceLock<T>(walletAddress: string, op: () => Promise<
     }
     const holder = await acquire(key, lane, opName, opts.signal, opts.ticket);
     // Grant boundary (D-06): a caller that gave up after the lock was granted but before its op
-    // started never runs its op; the lock passes straight to the next waiter.
+    // started never runs its op; the lock passes straight to the next waiter (a takeover taker's
+    // turn ends through finishTakerTurn instead, so its grant is not lost, D-57).
     if (opts.signal?.aborted) {
-        holder.active = false;
-        release(key, holder);
+        if (holder.grant !== null) {
+            finishTakerTurn(key, holder);
+        } else {
+            holder.active = false;
+            release(key, holder);
+        }
         throw abortedError(key, locks.get(key)?.holder?.op ?? null, opName, 'granted', opts.signal);
     }
     const store = new Map(held.getStore() ?? []);
@@ -479,8 +643,12 @@ export async function withNonceLock<T>(walletAddress: string, op: () => Promise<
     } finally {
         // A continuation created inside op that runs after this point must not
         // count as holding the lock.
-        holder.active = false;
-        release(key, holder);
+        if (holder.grant !== null) {
+            finishTakerTurn(key, holder);
+        } else {
+            holder.active = false;
+            release(key, holder);
+        }
     }
 }
 
@@ -506,6 +674,20 @@ export function currentNonceLockScope(walletAddress: string): NonceLockScope | n
             return lock !== undefined && lock.holder === holder && lock.priority.length > 0;
         },
         stepAside: () => stepAsideFor(key, holder),
+        whenYieldRequested: (eligible?: (op: string) => boolean) =>
+            new Promise<void>((resolve) => {
+                const lock = locks.get(key);
+                if (!lock || lock.holder !== holder) return;
+                lock.yieldListeners.push({ holder, eligible, resolve });
+                notifyYieldListeners(lock);
+            }),
+        priorityWaiterOps: () => {
+            const lock = locks.get(key);
+            return lock === undefined || lock.holder !== holder ? [] : lock.priority.map((w) => w.op);
+        },
+        isActive: () => holder.active,
+        lendToPriority: (grant: { nonce: number; payload: unknown }, eligible: (op: string) => boolean) => lendToPriorityFor(key, holder, grant, eligible),
+        takeoverGrant: () => holder.grant?.view ?? null,
     };
 }
 

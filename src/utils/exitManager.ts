@@ -138,7 +138,34 @@ export function requestAntiRugUpgrade(
     entry.upgrade = { handoff, signal, promise, resolve };
     entry.ticket.promote();
     log.info({ key, op: 'exit.antirug.upgrade-requested' }, 'Anti-rug exit upgrades the in-flight routine exit of the same token');
+    const waiting = upgradeWaiters.get(key);
+    if (waiting) {
+        upgradeWaiters.delete(key);
+        for (const wake of waiting) wake();
+    }
     return promise;
+}
+
+// ── Upgrade-flag readers (D-57, D-58; 24-12's settle helper reads both) ──────────────────────
+const upgradeWaiters = new Map<string, Array<() => void>>();
+
+/** True while the in-flight exit holding {chain, token}'s sell lock has been upgraded by an anti-rug exit. */
+export function antiRugUpgradeRequested(chainName: string, tokenAddress: string): boolean {
+    return sellingTokens.get(sellLockKey(chainName, tokenAddress))?.upgrade != null;
+}
+
+/**
+ * Resolves when an anti-rug exit upgrades the in-flight exit of {chain, token} (the flag
+ * {@link antiRugUpgradeRequested} reads), at once if it already has. Never rejects.
+ */
+export function whenAntiRugUpgradeRequested(chainName: string, tokenAddress: string): Promise<void> {
+    const key = sellLockKey(chainName, tokenAddress);
+    if (antiRugUpgradeRequested(chainName, tokenAddress)) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+        const list = upgradeWaiters.get(key) ?? [];
+        list.push(resolve);
+        upgradeWaiters.set(key, list);
+    });
 }
 
 /** The in-flight exit of {chain, token} made an attempt with anti-rug settings (see SellLockHandoff). */
@@ -200,6 +227,7 @@ export function releasePositionQueue(chainName: string, tokenAddress: string): v
 export function _resetSellLocksForTesting(): void {
     sellingTokens.clear();
     queuedPositions.clear();
+    upgradeWaiters.clear();
 }
 
 // ── Timer registry ───────────────────────────────────────────────────
