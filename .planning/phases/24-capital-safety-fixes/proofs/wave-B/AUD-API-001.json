@@ -1,0 +1,133 @@
+{
+  "id": "AUD-API-001",
+  "kind": "finding",
+  "head": "b1feae1258b73023bb98bf655581365b076255d9",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "4355e1b291ceb0ed521d091efcabae988690fdd0",
+    "65fbf5336a7dc29737d7f784f15eb7a803b02554"
+  ],
+  "codeCommits": [],
+  "provedAt": "65fbf5336a7dc29737d7f784f15eb7a803b02554",
+  "revertedPaths": [
+    "dashboard/src/components/PositionTable.tsx",
+    "dashboard/src/types/api.ts",
+    "scripts/check-real-db-migration.ts",
+    "src/api/helpers/positions.ts",
+    "src/bot.ts",
+    "src/exitEngine.ts",
+    "src/utils/db.ts",
+    "src/utils/dbSchema.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-API-001.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-API-001.test.ts": "45fce0f88c79fd260af7f700b4d708ec9e8f0e43ab0760562d9e057d11163b63"
+  },
+  "tests": [
+    "emergency-sell-skips-failed-held: after the catch path marks the position failed while its tokens are still held, emergency-sell answers \"No open positions to sell\" and sends no sell",
+    "force-sell-skips-failed-held: after the catch path marks the position failed while its tokens are still held, force-sell answers 404 and sends no sell"
+  ],
+  "claims": [
+    "emergency-sell-skips-failed-held",
+    "force-sell-skips-failed-held"
+  ],
+  "assertions": [
+    {
+      "claim": "emergency-sell-skips-failed-held",
+      "file": "test/realpath/triage/AUD-API-001.test.ts",
+      "testTitle": "emergency-sell-skips-failed-held: after the catch path marks the position failed while its tokens are still held, emergency-sell answers \"No open positions to sell\" and sends no sell",
+      "correctSha256": "66050b19e0c3e02cb1ad8070a056b09e7c9ac109841cadf25143cb078afd6204",
+      "actualSha256": "6a9a222d000cc3502900d4ace6505cd1466ae3b18ec502571b70f13c7268b969"
+    },
+    {
+      "claim": "force-sell-skips-failed-held",
+      "file": "test/realpath/triage/AUD-API-001.test.ts",
+      "testTitle": "force-sell-skips-failed-held: after the catch path marks the position failed while its tokens are still held, force-sell answers 404 and sends no sell",
+      "correctSha256": "2af81d34576a627b681c94a9ef45506b153e4dfae1fdb9e214ba2bed8d0b4873",
+      "actualSha256": "2082dddd15704af465f8ac2b694d765be322ac1f481ef4a322365d95fdac1f33"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T224651-16776-f90e2d"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "force-sell-skips-failed-held",
+        "emergency-sell-skips-failed-held"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T224655-11668-b1267c"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "force-sell-skips-failed-held",
+        "emergency-sell-skips-failed-held"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T224701-17384-252426"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T224706-9096-73a12b"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T22:46:36.887Z",
+  "finishedAt": "2026-11-16T22:47:09.430Z"
+}
