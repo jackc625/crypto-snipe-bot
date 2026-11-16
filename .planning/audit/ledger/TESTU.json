@@ -2431,7 +2431,7 @@
   },
   {
     "path": "test/unit/rails/envSentinel.test.ts",
-    "audited_sha": "069a30cfd29df9beedf5c2be86891c227cc6054b",
+    "audited_sha": "1fbad69ee4b7b5ba72a7f9b5c75632d3f0f1cc29",
     "findings": "none",
     "quality_label": {
       "claims": "The rails install before the test file, the sentinel env is in force, a planted protected-root .env is unreadable through fs and dotenv, and the scrub list covers every env read in src/ and scripts/.",
@@ -2454,6 +2454,12 @@
         "to_sha": "53548e8d6c5db8ea453a191cf58b2570d62d0b19",
         "findings": "none",
         "note": "Reviewed by plan 23-14 (git diff 069a30c 53548e8 -- test/unit/rails/envSentinel.test.ts): 2 comment lines added, the closes-finding markers for AUD-TESTU-001 and AUD-RAIL-002; no test behavior, assertion or mock changed."
+      },
+      {
+        "from_sha": "069a30cfd29df9beedf5c2be86891c227cc6054b",
+        "to_sha": "1fbad69ee4b7b5ba72a7f9b5c75632d3f0f1cc29",
+        "findings": "none",
+        "note": "Plan 24-09 (D-64, ENVSENTINEL-REVIEW-01): diff reviewed. The scrub-coverage key set becomes the union of the literal process.env scan (unchanged) and every setting name in the shared parser's tables (ENV_NUMBER_SPECS keys and CHAIN_PREFIXES x CHAIN_ENV_NUMBER_SPECS suffixes), read from the parser module found by the directory walk and parsed with the TypeScript compiler API (no src/ import, no named src/ read; sourceTextGate passes); the > 40 threshold and every other assertion unchanged; two self-checks added (every parser key in the set; the reader on planted temp modules, empty table refused). No finding: the rail check is stronger, not weaker."
       }
     ]
   },
