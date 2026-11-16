@@ -16,7 +16,60 @@ import { acquireProcessLock, defaultLockDir } from './utils/processLock';
 export interface RunMainOptions {
     env: NodeJS.ProcessEnv;
     lockDir: string;
-    startBot: () => void;
+    /**
+     * Starts the bot. Called synchronously, right after the lock is taken, before runMain returns.
+     * It may return the start's promise (startMultiChainBot does); runMain observes it.
+     */
+    startBot: () => unknown;
+    /**
+     * Phase 24 plan 24-06 (D-01): how a failed start is escalated, a synchronous throw or an
+     * asynchronous rejection of startBot alike. Default escalateStartupFailure. A test seam through a
+     * function parameter only (no env, flag or config reaches it).
+     */
+    onStartupFailure?: (err: unknown) => void;
+}
+
+/** Where escalateStartupFailure writes and how it exits (a test seam; the defaults are the process's). */
+export interface StartupFailureIo {
+    stderr: { write: (text: string) => unknown };
+    exit: (code: number) => void;
+}
+
+/**
+ * Phase 24 plan 24-06 (D-01, OD-6): a start that failed after the lock was taken. Writes
+ * "The bot could not start: <stack or message>" to stderr (the logger may not be loaded) and exits 1,
+ * so a failed start is never a silent unhandled rejection.
+ */
+export function escalateStartupFailure(err: unknown, io: StartupFailureIo = { stderr: process.stderr, exit: (code) => process.exit(code) }): void {
+    const detail = err instanceof Error && err.stack ? err.stack : err instanceof Error ? err.message : String(err);
+    io.stderr.write(`The bot could not start: ${detail}\n`);
+    io.exit(1);
+}
+
+/**
+ * Phase 24 plan 24-06 (D-01): run `start` now (synchronously) and observe how it ends. A
+ * synchronous throw becomes a rejection; the value it returns becomes a promise; the failure handler
+ * is attached before this returns, so the start can never end as an unhandled rejection. The
+ * returned promise resolves once the start finished or its failure was handled.
+ */
+export function observeStart(start: () => unknown, onFailure: (err: unknown) => void): Promise<void> {
+    let result: Promise<unknown>;
+    try {
+        result = Promise.resolve(start());
+    } catch (err) {
+        result = Promise.reject(err);
+    }
+    return result.then(
+        () => undefined,
+        (err: unknown) => {
+            try {
+                onFailure(err);
+            } catch (e) {
+                // The failure handler itself failed: report both where nothing else can fail.
+                process.stderr.write(`The bot could not start: ${err instanceof Error ? err.message : String(err)} (and its escalation failed: ${e instanceof Error ? e.message : String(e)})\n`);
+            }
+        },
+    );
 }
 
 function noWalletError(): Error & { code: string } {
@@ -62,13 +115,21 @@ function walletAddress(env: NodeJS.ProcessEnv): string {
     }
 }
 
-/** Takes the lock for this wallet, then starts the bot. Any lock error propagates (NAC-07). */
-export function runMain(opts: RunMainOptions): { lockFile: string; address: string } {
+/**
+ * Takes the lock for this wallet, then starts the bot. Any lock error propagates (NAC-07).
+ *
+ * Phase 24 plan 24-06 (D-01, review L152@0b6e6a0): runMain owns the asynchronous start. startBot is
+ * still called synchronously on the line after the lock (the lock-before-start order), through
+ * observeStart, which attaches the startup-failure escalation (opts.onStartupFailure, default
+ * escalateStartupFailure) before runMain returns; the observed promise is returned as `started`, so
+ * no caller of runMain can discard a failed start.
+ */
+export function runMain(opts: RunMainOptions): { lockFile: string; address: string; started: Promise<void> } {
     if (opts.env.VITEST) throw vitestSetError();
     const address = walletAddress(opts.env);
     const { lockFile } = acquireProcessLock(opts.lockDir, address);
-    opts.startBot();
-    return { lockFile, address };
+    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);
+    return { lockFile, address, started };
 }
 
 function refusalText(err: unknown): string {
@@ -88,10 +149,10 @@ if (require.main === module) {
             env: readStartEnv(),
             lockDir: defaultLockDir(),
             startBot: () => {
-                // Loaded here, after the lock, so nothing stateful runs before it. Not awaited and
-                // no catch added: startMultiChainBot behaves exactly as before (OD-6, Phase 24).
+                // Loaded here, after the lock, so nothing stateful runs before it. Its promise is
+                // returned to runMain, which escalates a failed start (Phase 24 plan 24-06, D-01).
                 const bot = require('./bot') as { startMultiChainBot: () => unknown };
-                bot.startMultiChainBot();
+                return bot.startMultiChainBot();
             },
         });
     } catch (err) {

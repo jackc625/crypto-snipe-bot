@@ -388,9 +388,11 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         name: 'main-starts-before-lock',
         only: '\\(1\\) starts the bot',
         file: 'src/main.ts',
+        // Plan 24-06 (D-01): runMain starts the bot through observeStart on the line after the lock;
+        // the mutation is unchanged, the start moved before the lock acquisition.
         edits: [{
-            find: '    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    opts.startBot();',
-            replace: '    opts.startBot();\n    const { lockFile } = acquireProcessLock(opts.lockDir, address);',
+            find: '    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);',
+            replace: '    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);\n    const { lockFile } = acquireProcessLock(opts.lockDir, address);',
         }],
         reach: 'vite',
         expected: [ENTRY_TEST_1],
