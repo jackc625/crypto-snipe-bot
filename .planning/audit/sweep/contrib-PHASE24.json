@@ -80,6 +80,14 @@
         "AUD-TESTI-032"
       ],
       "search": "24-07 continuation executor 3: read of FakeNode #subscribe and detachConnection in test/realpath/harness/chain.ts (2118-2130, 1656-1660) and git grep -n 'subscriptions' over chain.ts and \"hold('eth_subscribe'\" over test/realpath, at d7e304d, with the wsOwner.test.ts case (4) run that printed four subscriptions on CLOSED sockets"
+    },
+    {
+      "class": "C07",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-033"
+      ],
+      "search": "24-08 Wave A gate executor during the lending-mutation sweep: read of every case of the D-57 lending describe of test/realpath/nonceLock.test.ts (731-1043) and its settle() helper (737-740) at 8515b73, and of the promotion cases and AUD-EXIT-014.test.ts drivers, with the case (ii) run at 5f5fedf whose plain-release mutation timed out after 17.6 s instead of failing an assertion"
     }
   ]
 }
