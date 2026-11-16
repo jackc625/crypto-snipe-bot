@@ -1,0 +1,58 @@
+{
+  "id": "AUD-TESTI-032",
+  "title": "the realpath FakeNode records an eth_subscribe that a hold() parked and released after its WebSocket connection closed as a live subscription of the closed connection, so sc.node.subscriptions can hold subscriptions no message can ever reach the bot over",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C18"
+  ],
+  "files": [
+    "test/realpath/harness/chain.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "test/realpath/harness/chain.ts:2118-2130@d7e304df58d8cbfaadbaedd16ca67674e47fbd6a",
+      "note": "#subscribe pushes { id, kind, filter, connection } onto this.subscriptions for any connection it is given, without checking that the connection is still attached"
+    },
+    {
+      "type": "code",
+      "ref": "test/realpath/harness/chain.ts:1656-1660@d7e304df58d8cbfaadbaedd16ca67674e47fbd6a",
+      "note": "detachConnection removes a connection's subscriptions only once, when its socket closes; a parked eth_subscribe answered after that (FakeNode.hold release) runs #subscribe later and re-adds a subscription for the closed connection"
+    },
+    {
+      "type": "command",
+      "ref": "export PATH=/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH; node node_modules/vitest/vitest.mjs run --project realpath test/realpath/wsOwner.test.ts (plan 24-07, 2026-11-16, Node 22.16.0), case (4) with a temporary print of sc.node.subscriptions",
+      "note": "after hold('eth_subscribe'), a socket drop, the owner's destroy while the new connection's newHeads and three DEX subscriptions were parked, and release: 4 subscriptions remained in sc.node.subscriptions, each on a socket whose readyState was 3 (CLOSED); the case now counts only subscriptions on sockets that are not closed"
+    }
+  ],
+  "sibling_sites_checked": "Every FakeNode path that adds to subscriptions (#subscribe only) and every path that removes from it (detachConnection on a socket close, eth_unsubscribe by id and connection): git grep -n 'subscriptions' test/realpath/harness/chain.ts at d7e304d. Only a parked-then-released eth_subscribe can be answered after its connection closed; an unparked one is answered on the microtask after its request, before any close the test can trigger. Tests that count sc.node.subscriptions after a hold on eth_subscribe spanning a socket close: only test/realpath/wsOwner.test.ts case (4) (git grep -n \"hold('eth_subscribe'\" test/realpath).",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4 (hygiene), capital none, graded by the 24-07 continuation executor under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. A harness measurement artifact in one narrow shape (a hold on eth_subscribe that spans the connection's close): the extra subscriptions sit on a closed connection, which can deliver nothing to the bot, and their direction is false-failure (a test counting them sees more subscriptions than exist), never a false pass of a missing subscription. No src/ path and no rail is involved. Not S3: one test meets the shape and handles it explicitly.",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "test-quality",
+    "found-by-realpath-harness",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29 (S4, on no Phase 24 card): in FakeNode #subscribe, refuse (or answer without recording) a subscription for a connection that has already been detached, with a self-test in harness.test.ts; then wsOwner.test.ts case (4) can assert sc.node.subscriptions is empty again.",
+  "reported_by": [
+    "claude (24-07 continuation executor 3)"
+  ],
+  "found_date": "2026-11-16",
+  "audited_sha": "d7e304df58d8cbfaadbaedd16ca67674e47fbd6a",
+  "affected_cases": [
+    "test/realpath/wsOwner.test.ts \"(4) destroy (shutdown) while the new connection's attaches are held leaves no live provider and no subscription after release\" (counts only subscriptions on sockets that are not closed)"
+  ],
+  "owner_phase": "29",
+  "found_phase": "24"
+}

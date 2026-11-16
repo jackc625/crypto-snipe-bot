@@ -72,6 +72,14 @@
         "AUD-ANTIRUG-026"
       ],
       "search": "24-07 executor while designing the AUD-ANTIRUG-008 reconnect-alert claim: read of every raw-socket ping or send in src (git grep -n -e \".ping(\" -e \"websocket.send\" -- src), of detector.ts setupHeartbeat, handleWsClose and startChainAntiRugListener, and of the D-01 process handlers in src/bot.ts, at 12f2569"
+    },
+    {
+      "class": "C18",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-032"
+      ],
+      "search": "24-07 continuation executor 3: read of FakeNode #subscribe and detachConnection in test/realpath/harness/chain.ts (2118-2130, 1656-1660) and git grep -n 'subscriptions' over chain.ts and \"hold('eth_subscribe'\" over test/realpath, at d7e304d, with the wsOwner.test.ts case (4) run that printed four subscriptions on CLOSED sockets"
     }
   ]
 }
