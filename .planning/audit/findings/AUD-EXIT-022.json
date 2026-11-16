@@ -54,5 +54,11 @@
   "recommendation": "Scale the absolute floor by token decimals, or use only the relative threshold. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-EXIT-05"
-  ]
+  ],
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real path (AUD-EXIT-022.test.ts): a 6-decimal snipe left with 500 raw units after a 2x:99 partial sell is torn down as dust (sold, exit_state deleted) when the next exit fails, under the fixed 1000-unit floor",
+    "test_id": "AUD-EXIT-022"
+  }
 }
