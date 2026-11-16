@@ -1,0 +1,151 @@
+{
+  "id": "AUD-ANTIRUG-001",
+  "kind": "finding",
+  "head": "150873fbabe14bf728682ec53533d2b8a1d33e16",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "3fea111abf8164b86aa9851d1cced556d706422d"
+  ],
+  "codeCommits": [],
+  "provedAt": "3fea111abf8164b86aa9851d1cced556d706422d",
+  "revertedPaths": [
+    "src/anti-rug/detector.ts",
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/config.ts",
+    "src/utils/provider.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-ANTIRUG-001.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-ANTIRUG-001.test.ts": "6c265256b6baf9fa1e4036a74995521dcc02fca78142295fe00222608c0e9b2d"
+  },
+  "tests": [
+    "five-reconnects-one-live-provider: five socket drops in a row, each observed for a bounded 10 s window, leave one live provider each time with the DEX and rug-log subscriptions re-sent on it and no subscription on a replaced socket",
+    "reconnect-leaves-subscription-off-ctx-provider: after one socket drop the rug-log subscription exists once but on the anti-rug loop socket, while ctx.wsProvider ends on a DEX loop provider",
+    "replaced-providers-left-alive: after one socket drop, the providers ctx.wsProvider no longer points at are not destroyed and their sockets stay open",
+    "second-registration-duplicates-dispatch: after one drop, the next buy on the chain adds a second rug-log subscription for the earlier position, so one LP transfer on its pair is evaluated twice"
+  ],
+  "claims": [
+    "five-reconnects-one-live-provider",
+    "reconnect-leaves-subscription-off-ctx-provider",
+    "replaced-providers-left-alive",
+    "second-registration-duplicates-dispatch"
+  ],
+  "assertions": [
+    {
+      "claim": "five-reconnects-one-live-provider",
+      "file": "test/realpath/triage/AUD-ANTIRUG-001.test.ts",
+      "testTitle": "five-reconnects-one-live-provider: five socket drops in a row, each observed for a bounded 10 s window, leave one live provider each time with the DEX and rug-log subscriptions re-sent on it and no subscription on a replaced socket",
+      "correctSha256": "df9dcad240017cba9fd27b3d70c0b01c62e89281e47c6d49a9403554f297d21a",
+      "actualSha256": "ac667025f13da1d5c1a927d1751be1760ad575c8947f80a4872f9505021bd7df"
+    },
+    {
+      "claim": "reconnect-leaves-subscription-off-ctx-provider",
+      "file": "test/realpath/triage/AUD-ANTIRUG-001.test.ts",
+      "testTitle": "reconnect-leaves-subscription-off-ctx-provider: after one socket drop the rug-log subscription exists once but on the anti-rug loop socket, while ctx.wsProvider ends on a DEX loop provider",
+      "correctSha256": "045e03cbdb48d7a71d52ac21d24da68919a2b3c57fedbaa7e30799044e3e4ce1",
+      "actualSha256": "c587cb6a61645ecae176960badbeb57f26a9a3143206bb002fec6bba36b673c0"
+    },
+    {
+      "claim": "replaced-providers-left-alive",
+      "file": "test/realpath/triage/AUD-ANTIRUG-001.test.ts",
+      "testTitle": "replaced-providers-left-alive: after one socket drop, the providers ctx.wsProvider no longer points at are not destroyed and their sockets stay open",
+      "correctSha256": "296f631065bb3aaa9b8d30f8400b98ad584153fb10e545f00b3023c49ce52352",
+      "actualSha256": "1a69b8a93cdb35c9dae8408498f06fb2acc5d3c4be884a29fa904b816cb50baf"
+    },
+    {
+      "claim": "second-registration-duplicates-dispatch",
+      "file": "test/realpath/triage/AUD-ANTIRUG-001.test.ts",
+      "testTitle": "second-registration-duplicates-dispatch: after one drop, the next buy on the chain adds a second rug-log subscription for the earlier position, so one LP transfer on its pair is evaluated twice",
+      "correctSha256": "7cb8de884fa41cddf89a02a9a79645912476f466667cc57713720f4306cade8b",
+      "actualSha256": "596989e20baebd05e03e7cf071812ccc7d02d943e1f9013d3c38529544d9b8e3"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135406-21416-13b993"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "reconnect-leaves-subscription-off-ctx-provider",
+        "second-registration-duplicates-dispatch",
+        "replaced-providers-left-alive",
+        "five-reconnects-one-live-provider"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135410-17372-04ed0d"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "reconnect-leaves-subscription-off-ctx-provider",
+        "second-registration-duplicates-dispatch",
+        "replaced-providers-left-alive",
+        "five-reconnects-one-live-provider"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135415-19400-a5bd61"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135419-3772-023ee2"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T13:53:54.173Z",
+  "finishedAt": "2026-11-16T13:54:22.932Z"
+}
