@@ -43,6 +43,10 @@
 // BOT_WS_STATE <readyState> is printed for every run that is still alive. Survival window:
 // WINDOW_MS of real time after the trigger (D-02: real ws on loopback, real time, never part of
 // the recording).
+// PROCESS_HANDLERS unhandledRejection=<n> uncaughtException=<n> is printed at the trigger (Phase 24
+// plan 24-07, AC-19): in fault mode both counts are 0, so a run that survives did so because the
+// bot handled the refused connect at its source, not because a process-level handler caught it
+// (the D-01 global handler is installed only by startMultiChainBot, which never runs here).
 
 import { installContainment, finishAlive, mark, parseMode, runFixture, setupError, sleep, startLoopbackChain, startTicker, until, type Mode } from './loopbackChain';
 
@@ -51,6 +55,11 @@ type Site = (typeof SITES)[number];
 
 const REOPEN_AFTER_MS = 4_000;
 const WINDOW_MS = 12_000;
+
+/** The process-level handlers in place at the trigger (AC-19: none in fault mode). */
+function markProcessHandlers(): void {
+    mark(`PROCESS_HANDLERS unhandledRejection=${process.listenerCount('unhandledRejection')} uncaughtException=${process.listenerCount('uncaughtException')}`);
+}
 
 function parseSite(raw: string | undefined): Site {
     if ((SITES as readonly string[]).includes(raw ?? '')) return raw as Site;
@@ -86,6 +95,7 @@ async function main(): Promise<void> {
         markAt = chain.wsMark();
         ticker.current = startTicker();
         mark('BOOT_CONNECT_ATTEMPTED');
+        markProcessHandlers();
         getWsProvider(cfg.name, cfg.wsRpcUrl, cfg.chainId);
         // createChainContext calls the same getWsProvider and gets the provider just built.
         ctx = reg.createChainContext(cfg);
@@ -104,6 +114,7 @@ async function main(): Promise<void> {
         mark(`ARMED ${site}`);
         markAt = chain.wsMark();
         ticker.current = startTicker();
+        markProcessHandlers();
         await chain.dropSockets({ closePort: mode !== 'healthy' });
         mark(`TRIGGER ${mode === 'healthy' ? 'sockets-dropped-port-open' : 'sockets-dropped-port-closed'}`);
     }

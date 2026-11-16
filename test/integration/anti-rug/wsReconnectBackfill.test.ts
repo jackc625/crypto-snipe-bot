@@ -101,6 +101,64 @@ let mockWsInstances: MockWsInstance[];
 let constructorFailuresRemaining: number;
 let constructorFailureError: Error;
 
+// The mock provider class, shared by the ethers mock (WebSocketProvider) and the provider mock
+// (buildWsProvider, the WebSocket owner's creator the reconnect path builds through since Phase 24
+// plan 24-07): each construction is tracked, and the next constructorFailuresRemaining ones throw.
+class MockWebSocketProvider {
+    url: string;
+    chainId: number | undefined;
+    onCalls: Array<[unknown, (logEvent: unknown) => void]> = [];
+    offCalls: Array<[unknown, (logEvent: unknown) => void]> = [];
+    destroyed = false;
+    websocket: MockWsInstance['websocket'];
+
+    constructor(url: string, chainId?: number) {
+        if (constructorFailuresRemaining > 0) {
+            constructorFailuresRemaining -= 1;
+            throw constructorFailureError;
+        }
+        this.url = url;
+        this.chainId = chainId;
+        const closeHandlers: Array<() => void> = [];
+        const pongHandlers: Array<() => void> = [];
+        // The detector code does `(rawWs as any).isAlive = true` —
+        // we expose isAlive on websocket itself so the same `as any`
+        // path can read/write it.
+        this.websocket = {
+            isAlive: true,
+            pingCount: 0,
+            terminateCount: 0,
+            closeHandlers,
+            pongHandlers,
+            on(event: string, handler: () => void) {
+                if (event === 'close') closeHandlers.push(handler);
+                else if (event === 'pong') pongHandlers.push(handler);
+            },
+            ping() {
+                this.pingCount += 1;
+            },
+            terminate() {
+                this.terminateCount += 1;
+                // Fire 'close' handlers — production code wires the
+                // reconnect loop on close.
+                for (const h of closeHandlers) {
+                    h();
+                }
+            },
+        };
+        mockWsInstances.push(this as unknown as MockWsInstance);
+    }
+    on(filter: unknown, handler: (logEvent: unknown) => void) {
+        this.onCalls.push([filter, handler]);
+    }
+    off(filter: unknown, handler: (logEvent: unknown) => void) {
+        this.offCalls.push([filter, handler]);
+    }
+    destroy() {
+        this.destroyed = true;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Per-test setup
 // ---------------------------------------------------------------------------
@@ -155,6 +213,7 @@ beforeEach(() => {
 
     vi.doMock('../../../src/utils/provider', () => ({
         removeWsProvider: removeWsProviderMock,
+        buildWsProvider: (_network: string, url: string, chainId?: number) => new MockWebSocketProvider(url, chainId),
         // unused-but-imported by detector.ts in case the module shape grows
         getProvider: vi.fn(),
         getWsProvider: vi.fn(),
@@ -199,61 +258,6 @@ beforeEach(() => {
     // Mock ethers — class-based WebSocketProvider; bare-bones Contract.
     vi.doMock('ethers', async () => {
         const actual = await vi.importActual<typeof import('ethers')>('ethers');
-
-        class MockWebSocketProvider {
-            url: string;
-            chainId: number | undefined;
-            onCalls: Array<[unknown, (logEvent: unknown) => void]> = [];
-            offCalls: Array<[unknown, (logEvent: unknown) => void]> = [];
-            destroyed = false;
-            websocket: MockWsInstance['websocket'];
-
-            constructor(url: string, chainId?: number) {
-                if (constructorFailuresRemaining > 0) {
-                    constructorFailuresRemaining -= 1;
-                    throw constructorFailureError;
-                }
-                this.url = url;
-                this.chainId = chainId;
-                const closeHandlers: Array<() => void> = [];
-                const pongHandlers: Array<() => void> = [];
-                // The detector code does `(rawWs as any).isAlive = true` —
-                // we expose isAlive on websocket itself so the same `as any`
-                // path can read/write it.
-                this.websocket = {
-                    isAlive: true,
-                    pingCount: 0,
-                    terminateCount: 0,
-                    closeHandlers,
-                    pongHandlers,
-                    on(event: string, handler: () => void) {
-                        if (event === 'close') closeHandlers.push(handler);
-                        else if (event === 'pong') pongHandlers.push(handler);
-                    },
-                    ping() {
-                        this.pingCount += 1;
-                    },
-                    terminate() {
-                        this.terminateCount += 1;
-                        // Fire 'close' handlers — production code wires the
-                        // reconnect loop on close.
-                        for (const h of closeHandlers) {
-                            h();
-                        }
-                    },
-                };
-                mockWsInstances.push(this as unknown as MockWsInstance);
-            }
-            on(filter: unknown, handler: (logEvent: unknown) => void) {
-                this.onCalls.push([filter, handler]);
-            }
-            off(filter: unknown, handler: (logEvent: unknown) => void) {
-                this.offCalls.push([filter, handler]);
-            }
-            destroy() {
-                this.destroyed = true;
-            }
-        }
 
         return {
             ...actual,

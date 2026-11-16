@@ -61,7 +61,7 @@ import { preflight, checkWalletBalance, checkEntryExitAffordability } from "./pr
 // dashboard banner (Plan 20-05/06) reacts within one WS round-trip.
 import { broadcast } from "./api/ws/broadcaster";
 import { logger } from "./utils/logger";
-import { getProvider, getWallet, getWsProvider, removeWsProvider } from "./utils/provider";
+import { buildWsProvider, getProvider, getWallet, getWsProvider, removeWsProvider } from "./utils/provider";
 import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from "./utils/abis";
 import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from "./utils/txManager";
 import type { TransactionRequest } from "ethers";
@@ -1786,7 +1786,7 @@ export async function startDexListener(
                 await new Promise(r => setTimeout(r, reconnectDelay));
                 reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
                 try {
-                    const newWsProvider = new WebSocketProvider(ctx.chain.wsRpcUrl!, ctx.chain.chainId);
+                    const newWsProvider = buildWsProvider(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
                     ctx.wsProvider = newWsProvider;
                     const newV3Factory = new Contract(dex.factoryAddress, V3_FACTORY_ABI, newWsProvider);
                     newV3Factory.on('PoolCreated', v3Listener);
@@ -1831,7 +1831,7 @@ export async function startDexListener(
             reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
 
             try {
-                const newWsProvider = new WebSocketProvider(ctx.chain.wsRpcUrl!, ctx.chain.chainId);
+                const newWsProvider = buildWsProvider(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
                 ctx.wsProvider = newWsProvider;
                 const newFactory = new Contract(dex.factoryAddress, FACTORY_ABI, newWsProvider);
                 newFactory.on('PairCreated', listener);

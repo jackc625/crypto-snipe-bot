@@ -52,15 +52,27 @@
 // Each fault test checks its real-path marker first (a crash before the bot's code is reached
 // fails here as a real failure, AC-09), then its knownBug. Only the harness mocks are in use; the
 // child mocks nothing.
+//
+// Phase 24 plan 24-07 (OD-11, D-38, D-01, AC-19): fixed at the source. Every WebSocket provider in
+// src/ is built by the chain's WebSocket owner (src/utils/provider.ts ChainWsOwner.build), which
+// attaches an 'error' listener to each socket before it can emit anything. A refused connect is
+// logged (op ws.error) and the 'close' that follows reaches the existing reconnect paths, which keep
+// retrying through the owner's creator until the port is back; the owner retries its own first
+// connection when nothing else listens for its close (the boot site). Each fault claim is now a
+// fixedBug call with the same `correct` (the process survives and is connected again). Each fault
+// run also shows that no process-level handler existed at the trigger (PROCESS_HANDLERS 0 and 0;
+// the D-01 global handler is installed only by startMultiChainBot, which never runs here), so the
+// fix is at the source and not a backstop. The contained control's pins are replaced by their
+// counterparts: with process handlers installed first, the refusal reaches neither handler and the
+// anti-rug socket comes back.
 
 import { describe, expect, it, onTestFailed } from 'vitest';
 import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { knownBug } from '../harness/knownBug';
-import { CHILD_TIMEOUT_MS, CORRECT, TEST_TIMEOUT_MS, actualOf, classify, describeRun, exitedWith, expectRailedLoopbackOnly, hasMarker, markerLine, newCaseId } from './fixtures/crashRun';
+import { fixedBug } from '../harness/fixedBug';
+import { CHILD_TIMEOUT_MS, CORRECT, TEST_TIMEOUT_MS, actualOf, classify, describeRun, expectRailedLoopbackOnly, hasMarker, markerLine, newCaseId } from './fixtures/crashRun';
 
 const FIXTURE = 'test/realpath/triage/fixtures/wsReconnectRefused.ts';
 const SIGNAL = 'Error: connect ECONNREFUSED';
-const OBSERVED = exitedWith(SIGNAL);
 
 type Site = 'detector' | 'dex-v3' | 'dex-v2' | 'boot';
 type Mode = 'fault' | 'healthy' | 'contained';
@@ -88,58 +100,57 @@ function expectReached(r: CliResult, site: Site): void {
     expect(r.stdout, `the ${site} site's real-path marker`).toContain(PATH_MARKER[site]);
 }
 
-const EXPECTED_PLAIN = 'A refused WebSocket connect is handled: the bot stays up and keeps retrying until the endpoint is back.';
+/** AC-19: no process-level handler existed at the trigger, so a survival is the source's own doing. */
+function expectNoProcessHandlers(r: CliResult): void {
+    expect(markerLine(r, 'PROCESS_HANDLERS'), 'the process-level handlers at the trigger').toBe('PROCESS_HANDLERS unhandledRejection=0 uncaughtException=0');
+}
 
 describe('AUD-ANTIRUG-002: a refused WebSocket connect ends the whole process', () => {
     it('detector-refused-reconnect-exits: the anti-rug reconnect after a socket drop meets a refused port and the process exits', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
         const r = runSite('detector', 'fault');
         expectReached(r, 'detector');
-        knownBug(ctx, 'AUD-ANTIRUG-002', {
+        expectNoProcessHandlers(r);
+        // closes-finding: AUD-ANTIRUG-002
+        fixedBug(ctx, 'AUD-ANTIRUG-002', {
             claim: 'detector-refused-reconnect-exits',
             correct: CORRECT,
-            observed: OBSERVED,
             actual: actualOf(r, SIGNAL),
-            expectedPlain: EXPECTED_PLAIN,
-            actualPlain: 'The anti-rug reconnect meets a refused port and the whole bot process exits with code 1 (Error: connect ECONNREFUSED).',
         });
     });
 
     it('dex-v3-refused-reconnect-exits: the V3 DEX listener reconnect after a socket drop meets a refused port and the process exits', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
         const r = runSite('dex-v3', 'fault');
         expectReached(r, 'dex-v3');
-        knownBug(ctx, 'AUD-ANTIRUG-002', {
+        expectNoProcessHandlers(r);
+        // closes-finding: AUD-ANTIRUG-002
+        fixedBug(ctx, 'AUD-ANTIRUG-002', {
             claim: 'dex-v3-refused-reconnect-exits',
             correct: CORRECT,
-            observed: OBSERVED,
             actual: actualOf(r, SIGNAL),
-            expectedPlain: EXPECTED_PLAIN,
-            actualPlain: 'The V3 pool listener reconnect meets a refused port and the whole bot process exits with code 1 (Error: connect ECONNREFUSED).',
         });
     });
 
     it('dex-v2-refused-reconnect-exits: the V2 DEX listener reconnect after a socket drop meets a refused port and the process exits', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
         const r = runSite('dex-v2', 'fault');
         expectReached(r, 'dex-v2');
-        knownBug(ctx, 'AUD-ANTIRUG-002', {
+        expectNoProcessHandlers(r);
+        // closes-finding: AUD-ANTIRUG-002
+        fixedBug(ctx, 'AUD-ANTIRUG-002', {
             claim: 'dex-v2-refused-reconnect-exits',
             correct: CORRECT,
-            observed: OBSERVED,
             actual: actualOf(r, SIGNAL),
-            expectedPlain: EXPECTED_PLAIN,
-            actualPlain: 'The V2 pair listener reconnect meets a refused port and the whole bot process exits with code 1 (Error: connect ECONNREFUSED).',
         });
     });
 
     it('boot-refused-connect-exits: the boot WebSocket connect (getWsProvider) meets a refused port and the process exits', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
         const r = runSite('boot', 'fault');
         expectReached(r, 'boot');
-        knownBug(ctx, 'AUD-ANTIRUG-002', {
+        expectNoProcessHandlers(r);
+        // closes-finding: AUD-ANTIRUG-002
+        fixedBug(ctx, 'AUD-ANTIRUG-002', {
             claim: 'boot-refused-connect-exits',
             correct: CORRECT,
-            observed: OBSERVED,
             actual: actualOf(r, SIGNAL),
-            expectedPlain: EXPECTED_PLAIN,
-            actualPlain: 'The boot WebSocket connect meets a refused port and the whole bot process exits with code 1 (Error: connect ECONNREFUSED).',
         });
     });
 
@@ -160,21 +171,18 @@ describe('AUD-ANTIRUG-002: a refused WebSocket connect ends the whole process', 
         );
     });
 
-    it('contained (detector): with process handlers the same refusal does not end the process, but the anti-rug socket never comes back', { timeout: TEST_TIMEOUT_MS }, () => {
+    it('contained (detector): with process handlers installed first, the same refusal reaches neither handler and the anti-rug socket comes back', { timeout: TEST_TIMEOUT_MS }, () => {
         const r = runSite('detector', 'contained');
         expectReached(r, 'detector');
-        // A fix at the site handles the refusal itself, so no process handler is reached and the bot
-        // reconnects: say so plainly (the D-08 signal for this control) rather than fail on a detail.
-        if (!hasMarker(r, 'CONTAINED') && classify(r) === 'survived') {
-            throw new Error('AUD-ANTIRUG-002 now behaves correctly in the contained case too (no process handler reached, the bot reconnected): it looks fixed; update this control with the fault claims');
-        }
-        // The same fault happened and reached the handler.
-        expect(markerLine(r, 'CONTAINED uncaughtException') ?? '').toContain(SIGNAL);
-        // The process lives (heartbeat answered) but the operation under test never finished: the
-        // port was reopened 4 s after the trigger and no connection came back in the 12 s window.
-        expect(classify(r)).toBe('survived-work-pending');
+        // Old -> new (Phase 24 plan 24-07, AUD-ANTIRUG-002 fixed at the source):
+        //   the refusal reached the uncaughtException handler -> it reaches no process handler;
+        expect(hasMarker(r, 'CONTAINED')).toBe(false);
+        //   survived-work-pending -> survived: the port reopened 4 s after the trigger and the bot is
+        //   connected again inside the 12 s window;
+        expect(classify(r)).toBe('survived');
         expect(hasMarker(r, 'WS_REOPENED')).toBe(true);
-        // Why: the failed socket never emitted 'close' (still CLOSING), so no close handler ran again.
-        expect(markerLine(r, 'BOT_WS_STATE')).toBe('BOT_WS_STATE 2');
+        //   the bot's socket stuck CLOSING (readyState 2) -> the socket the bot holds is OPEN (1).
+        expect(markerLine(r, 'BOT_WS_STATE')).toBe('BOT_WS_STATE 1');
+        expect(r.stderr).not.toContain(SIGNAL);
     });
 });

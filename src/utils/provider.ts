@@ -22,15 +22,231 @@
 // stalled call stalled every later call of that chain (exit polls, anti-rug reads, sell reads).
 // The RPC's real chain ID is still checked at preflight and boot (src/preflight.ts
 // checkRpcChainId asks the RPC with eth_chainId; getNetwork() now returns the configured network).
-import { ethers, FetchRequest, JsonRpcProvider, Network, WebSocketProvider, Wallet } from 'ethers';
+//
+// Every WebSocket provider is built by one creator, ChainWsOwner.build (Phase 24 plan 24-07,
+// AUD-ANTIRUG-002, OD-11, D-38, D-01): ethers' WebSocketProvider is given a function that makes the
+// socket and attaches an 'error' listener to it before the socket can emit anything. Without that
+// listener a refused connect, an unexpected upgrade answer (429, 5xx) or a bad frame makes the ws
+// library emit 'error' with no listener, which Node throws as an uncaught exception: the whole
+// process exits and every position on every chain loses its exit monitor and anti-rug protection.
+// A connection counts as up only once its socket has emitted 'open' (ethers' constructor never
+// throws on an unreachable endpoint, so construction proves nothing).
+import { createRequire } from 'node:module';
+import { ethers, FetchRequest, JsonRpcProvider, Network, WebSocketProvider, Wallet, type WebSocketLike } from 'ethers';
+import type WsWebSocket from 'ws';
 import { CONFIG } from '../config';
 import { boundedGetUrl } from './boundedRequest';
 import { readEnvNumber } from './envNumber';
+import { logger } from './logger';
 
 const httpProviders = new Map<string, JsonRpcProvider>();
 /** The chain ID each cached HTTP provider was built with, by the same key. */
 const httpChainIds = new Map<string, number>();
-const wsProviders = new Map<string, WebSocketProvider>();
+/** One WebSocket owner per chain key (getWsProvider's cache is the owner's current provider). */
+const wsOwners = new Map<string, ChainWsOwner>();
+const wsLog = logger.child({ module: 'wsOwner' });
+
+type WsModule = { WebSocket: new (url: string) => WsWebSocket };
+let wsModuleCache: WsModule | null = null;
+
+/**
+ * The ws module ethers itself loads (resolved from ethers' own folder, so the bot's sockets run on
+ * the same ws release ethers does, as before this change). Its `WebSocket` export is read at each
+ * build, never captured, so whatever class the module exports at that moment is the one used.
+ */
+function wsModule(): WsModule {
+    if (wsModuleCache === null) {
+        const fromHere = createRequire(__filename);
+        wsModuleCache = createRequire(fromHere.resolve('ethers'))('ws') as WsModule;
+    }
+    return wsModuleCache;
+}
+
+/** Reconnect backoff (copied from the reconnect loops it replaces): 1 s doubling to 60 s. */
+export const WS_RECONNECT_BASE_MS = 1_000;
+export const WS_RECONNECT_MAX_MS = 60_000;
+
+/**
+ * The delay before reconnect attempt `attempt` (1, 2, ...): 1 s doubling to 60 s, with jitter that
+ * only shortens it (to between 80% and 100% of the step), so no attempt is ever later than the old
+ * loops' schedule and chains that dropped together do not retry in lockstep.
+ */
+export function wsReconnectDelayMs(attempt: number, random: () => number = Math.random): number {
+    const step = Math.min(WS_RECONNECT_BASE_MS * 2 ** Math.max(0, attempt - 1), WS_RECONNECT_MAX_MS);
+    return Math.round(step * (0.8 + 0.2 * random()));
+}
+
+function errText(err: unknown): string {
+    return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * The single per-chain WebSocket owner (D-38, OD-11). It alone builds WebSocket providers for its
+ * chain (build, the one creator: an 'error' listener on every socket before its first event) and
+ * holds the chain's current provider (getWsProvider returns it).
+ *
+ * This first step (AUD-ANTIRUG-002) starts no reconnect for a drop: a drop of a provider in use is
+ * still handled by the existing reconnect paths (src/bot.ts startDexListener, src/anti-rug/detector.ts
+ * handleWsClose), which react to the 'close' that now follows a socket error and build their next
+ * provider through build(). The one case no existing path handles is the owner's own first
+ * connection failing before it ever opened while nothing else listens for its close (a boot connect
+ * refused before any listener is armed); the owner retries that one itself, with the same backoff,
+ * so exactly one path acts on any failed socket.
+ */
+export class ChainWsOwner {
+    readonly network: string;
+    readonly url: string;
+    readonly chainId: number | undefined;
+    #current: WebSocketProvider | null = null;
+    #currentSocket: WsWebSocket | null = null;
+    #up = false;
+    #destroyed = false;
+    #retryTimer: NodeJS.Timeout | null = null;
+
+    constructor(network: string, url: string, chainId?: number) {
+        this.network = network;
+        this.url = url;
+        this.chainId = chainId;
+    }
+
+    /** The chain's current provider (null before the first create and after destroy). */
+    get current(): WebSocketProvider | null {
+        return this.#current;
+    }
+
+    /** True only while the current provider's socket has emitted 'open' and not closed or failed since. */
+    isUp(): boolean {
+        return this.#up;
+    }
+
+    /**
+     * The one creator of every WebSocket provider in src/: the socket is made inside the function
+     * ethers calls, and its 'error' listener is attached before the socket can emit anything, so a
+     * failed connect (refused, an unexpected upgrade answer) or a failed close() of a still-connecting
+     * socket is logged here instead of crashing the process; the 'close' that follows reaches the
+     * socket's close listeners as for any other drop.
+     */
+    build(): WebSocketProvider {
+        return new ethers.WebSocketProvider(() => {
+            const ws = new (wsModule().WebSocket)(this.url);
+            ws.on('error', (err: unknown) => this.#onSocketError(ws, err));
+            ws.on('open', () => {
+                if (ws === this.#currentSocket) this.#up = true;
+            });
+            ws.on('close', () => {
+                if (ws === this.#currentSocket) this.#up = false;
+            });
+            return ws as unknown as WebSocketLike;
+        }, this.chainId);
+    }
+
+    /** Build a provider and make it the chain's current one. */
+    create(): WebSocketProvider {
+        const provider = this.build();
+        this.#current = provider;
+        this.#currentSocket = socketOf(provider);
+        this.#up = false;
+        if (this.#currentSocket) this.#watchFirstConnection(provider, this.#currentSocket, 1);
+        return provider;
+    }
+
+    /** Destroy the current provider (its errors are caught and logged) and forget it. */
+    async destroy(): Promise<void> {
+        this.#destroyed = true;
+        await this.#dropCurrent();
+    }
+
+    /** Forget the current provider without marking the owner destroyed (removeWsProvider). */
+    async release(): Promise<void> {
+        await this.#dropCurrent();
+    }
+
+    async #dropCurrent(): Promise<void> {
+        if (this.#retryTimer) {
+            clearTimeout(this.#retryTimer);
+            this.#retryTimer = null;
+        }
+        const provider = this.#current;
+        this.#current = null;
+        this.#currentSocket = null;
+        this.#up = false;
+        if (provider) await destroyQuietly(provider, this.network);
+    }
+
+    #onSocketError(ws: WsWebSocket, err: unknown): void {
+        if (ws === this.#currentSocket) this.#up = false;
+        wsLog.warn({ chain: this.network, err: errText(err), readyState: ws.readyState, op: 'ws.error' }, 'WebSocket error (handled): the connection is down');
+    }
+
+    /**
+     * The owner's first connection: if its socket closes before it ever opened and nothing but the
+     * owner listens for that close, retry with the reconnect backoff until a connection opens.
+     */
+    #watchFirstConnection(provider: WebSocketProvider, ws: WsWebSocket, attempt: number): void {
+        let opened = false;
+        ws.on('open', () => {
+            opened = true;
+        });
+        ws.on('close', () => {
+            if (opened || this.#destroyed || provider !== this.#current) return;
+            // Our own close listeners on this socket: the up-state one (build) and this one.
+            if (ws.listenerCount('close') > 2) return;
+            const delayMs = wsReconnectDelayMs(attempt);
+            wsLog.warn({ chain: this.network, attempt, delayMs, op: 'ws.connect.retry' }, 'WebSocket connection failed before it opened; retrying');
+            this.#retryTimer = setTimeout(() => {
+                this.#retryTimer = null;
+                void this.#retryFirstConnection(provider, attempt + 1);
+            }, delayMs);
+        });
+    }
+
+    async #retryFirstConnection(failed: WebSocketProvider, attempt: number): Promise<void> {
+        if (this.#destroyed || failed !== this.#current) return;
+        await destroyQuietly(failed, this.network);
+        if (this.#destroyed || failed !== this.#current) return;
+        const next = this.build();
+        this.#current = next;
+        this.#currentSocket = socketOf(next);
+        this.#up = false;
+        if (this.#currentSocket) this.#watchFirstConnection(next, this.#currentSocket, attempt);
+    }
+}
+
+/** The provider's socket, or null when it has none that emits events (a destroyed provider). */
+function socketOf(provider: WebSocketProvider): WsWebSocket | null {
+    try {
+        const ws = provider.websocket as unknown as WsWebSocket | undefined;
+        return ws && typeof ws.on === 'function' && typeof ws.listenerCount === 'function' ? ws : null;
+    } catch {
+        return null;
+    }
+}
+
+async function destroyQuietly(provider: WebSocketProvider, network: string): Promise<void> {
+    try {
+        await provider.destroy();
+    } catch (err) {
+        wsLog.warn({ chain: network, err: errText(err), op: 'ws.destroy.failed' }, 'Destroying a WebSocket provider failed (ignored)');
+    }
+}
+
+/** The chain's WebSocket owner, created on first use. */
+export function getWsOwner(network: string, wsUrl: string, chainId?: number): ChainWsOwner {
+    let owner = wsOwners.get(network);
+    if (!owner || owner.url !== wsUrl) {
+        owner = new ChainWsOwner(network, wsUrl, chainId);
+        wsOwners.set(network, owner);
+    }
+    return owner;
+}
+
+/**
+ * A new WebSocket provider for the chain, built by the chain owner's creator (the existing
+ * reconnect paths call this for their next provider; it does not become the owner's current one).
+ */
+export function buildWsProvider(network: string, wsUrl: string, chainId?: number): WebSocketProvider {
+    return getWsOwner(network, wsUrl, chainId).build();
+}
 
 /**
  * Chain IDs of the keys of the legacy single-chain `rpc` table in src/config.ts, which
@@ -93,23 +309,17 @@ export function getProvider(network?: string, rpcUrl?: string, chainId?: number)
  */
 export function getWsProvider(network: string, wsUrl: string | null, chainId?: number): WebSocketProvider | null {
     if (!wsUrl) return null;
-    let provider = wsProviders.get(network);
-    if (!provider) {
-        provider = new ethers.WebSocketProvider(wsUrl, chainId);
-        wsProviders.set(network, provider);
-    }
-    return provider;
+    const owner = getWsOwner(network, wsUrl, chainId);
+    return owner.current ?? owner.create();
 }
 
 /**
- * Destroy and remove a cached WebSocket provider (for cleanup/reconnect).
+ * Destroy and remove a cached WebSocket provider (for cleanup/reconnect): the chain owner forgets
+ * its current provider, so the next getWsProvider builds a new one.
  */
 export function removeWsProvider(network: string): void {
-    const provider = wsProviders.get(network);
-    if (provider) {
-        provider.destroy();
-        wsProviders.delete(network);
-    }
+    const owner = wsOwners.get(network);
+    if (owner) void owner.release();
 }
 
 /**

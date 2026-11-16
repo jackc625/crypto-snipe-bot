@@ -93,7 +93,7 @@ import { triggerAntiRugExit } from './exitTrigger';
 // + HTTP polling fallback + tiered D-VIS-WS-HEALTH alerts).
 import { sendCtxAlert } from '../utils/notifier';
 import { broadcast } from '../api/ws/broadcaster';
-import { removeWsProvider } from '../utils/provider';
+import { buildWsProvider, removeWsProvider } from '../utils/provider';
 import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../utils/db';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
@@ -921,7 +921,8 @@ async function handleWsClose(ctx: ChainContext): Promise<void> {
             // a fresh one. removeWsProvider's destroy() releases the underlying
             // ws socket.
             removeWsProvider(chainName);
-            const newWsProvider = new WebSocketProvider(
+            const newWsProvider = buildWsProvider(
+                chainName,
                 ctx.chain.wsRpcUrl!,
                 ctx.chain.chainId,
             );
