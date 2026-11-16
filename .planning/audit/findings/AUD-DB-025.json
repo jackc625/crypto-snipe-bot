@@ -35,7 +35,7 @@
     }
   ],
   "sibling_sites_checked": "Every os.tmpdir() use in src (git grep -n tmpdir -- src): src/utils/dbPath.ts:34 makes a per-worker temp database only under Vitest (resolveDbPath with an unset DB_PATH and VITEST set), never for the live database; :181 is this probe. Every probeExistingDb caller (git grep -n probeExistingDb -- src scripts): openGuardedDb (src/utils/dbPath.ts:252, reached from src/utils/db.ts:30 at import) and scripts/db-init.ts:111 and :136, which use the same probe and so the same temp copy. The rollback-journal branch (readSchemaFacts on the file itself, read-only) makes no copy.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

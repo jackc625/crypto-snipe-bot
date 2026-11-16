@@ -88,7 +88,7 @@
     }
   ],
   "sibling_sites_checked": "All long holders of the wallet lock: submitBuyTx (bot.ts:267, snipe, 4 attempts), the deliberate private leg (bot.ts:558, DELIBERATE_BUY_PRIVATE_ATTEMPTS default 2), routine private sells (exitEngine.ts:788, MEV_SELL_FALLBACK_ATTEMPTS default 2) and partial sells (:1531, default 4 attempts), plus every wait() holder in AUD-TX-002. The sell-behind-sell case (a routine exit of token A delaying the anti-rug exit of token B) is already AUD-EXIT-014; this entry is the buy-escalation case RC-11 names and the lock policy itself. That a refused or timed-out anti-rug escape is not retried by the detector is AUD-ANTIRUG-004.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-11"

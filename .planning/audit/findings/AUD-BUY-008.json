@@ -58,7 +58,7 @@
     }
   ],
   "sibling_sites_checked": "V2 and V3 reconnect loops both checked (identical shape). provider.ts getWsProvider/removeWsProvider read. onRestart (:1808-1852) and the dashboard stop/start routes (chains.ts:121-190) read for listener stacking. No PairCreated/PoolCreated backfill exists anywhere in bot.ts (searched queryFilter: only the HTTP pollers use it). No ping/heartbeat in the DEX listener path. The anti-rug detector has its own reconnect (detector.ts ~918-926, ANTIRUG slice, RC-13); not edited here.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-20"

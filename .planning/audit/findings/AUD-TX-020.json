@@ -49,7 +49,7 @@
     }
   ],
   "sibling_sites_checked": "Other inclusion decisions (reconciliation.ts:373-378, :405-407; passthrough.ts) do read a receipt.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S3 candidate: relay rules should make a status-0 inclusion impossible, so a receipt check is defence in depth.",
   "recommendation": "Read the receipt status before reporting a native confirmation as success; decide in card TX-01. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [

@@ -41,7 +41,7 @@
     }
   ],
   "sibling_sites_checked": "The only wait() in the slice is passthrough.ts:140 (flashbots uses the library bundle.wait, bloXroute never waits). The status-0 case is handled correctly: the catch defers to reconcile, which reads receipt status 0 as reverted (reconciliation.ts:376-378). The exit-path sites (exitEngine.ts:422, :545, :556) are AUD-EXIT-010; the deliberate public buy (bot.ts:750) is part of AUD-BUY-025. A repricing can only come from outside the process (operator wallet \"speed up\", a second process AUD-TX-005, or an out-of-process script).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,

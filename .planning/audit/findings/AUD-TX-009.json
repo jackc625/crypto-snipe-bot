@@ -41,7 +41,7 @@
     }
   ],
   "sibling_sites_checked": "The library's waitForTxInclusion (:428-470) has the same async-listener shape but is unused (no sendPrivateTransaction caller). Passthrough and bloXroute do not use the library wait. ethers TransactionResponse.wait() catches errors inside its own listeners (provider.js:1196-1206). Every other async listener or un-awaited call in src is the RC-05 policy entry AUD-BUY-005; this entry is the concrete trigger inside the TX slice.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

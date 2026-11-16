@@ -54,7 +54,7 @@
     }
   ],
   "sibling_sites_checked": "Every Host/URL parse in src/api: server.ts:111-117 and :125-131 (inside try, correct), handler.ts:43 (this finding, no try); every synchronous code in the 'upgrade' path: parseCookies (:18-29, cannot throw on a string), validateSession (map lookup), wss.handleUpgrade (ws answers a bad handshake with 400 itself). Express routes are not affected (express 5 catches handler errors). A browser cannot send a malformed Host (it builds Host from the URL), so this needs a raw client: any local process at the default bind, any host that can reach the port in remote mode. A second, authenticated crash path on the same socket layer (an invalid frame on an open WebSocket) is AUD-API-009.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

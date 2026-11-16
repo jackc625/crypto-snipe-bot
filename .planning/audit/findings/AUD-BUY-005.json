@@ -97,7 +97,7 @@
     }
   ],
   "sibling_sites_checked": "Every async call site in bot.ts was read: listener callbacks (:1542, :1583), poll dispatches (:1644, :1669), the un-awaited poll starter (:1531), the entry point (:2360), the four setInterval callbacks (:1636, :1660, :1740, :1774; the two poll loops have try/catch around their bodies, the two health/balance loops do not), the two close handlers, resumeMultiChainMonitoring (.then/.catch present, :1934-1959, contained) and the shutdown disconnect (.catch present, :2323). telegramListener.ts:121 contains with .catch (correct). The exit engine poll loop has its own try/catch (exitEngine.ts:1906-1942, EXIT slice).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-05"

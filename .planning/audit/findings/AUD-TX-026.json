@@ -19,7 +19,7 @@
   ],
   "capital_impact": "none",
   "origin": "rails-discovery",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S3, equal to the estimate: the exclusion needs a second bot started under another OS user or a changed HOME, which is a deliberate unusual act; the header documents it.",
   "area": "src",
   "slice": "TX",

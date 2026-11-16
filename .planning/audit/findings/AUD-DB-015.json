@@ -49,7 +49,7 @@
     }
   ],
   "sibling_sites_checked": "Scope boundary: the same-wallet second process is AUD-TX-005 / RC-18, closed by the 22-13 process lock keyed by wallet address; that lock does not see a second bot on a different wallet, so this entry stays separate. How two bots end up on one file: a second process started from the same checkout with PRIVATE_KEY overridden in the shell (dotenv never overrides shell values) or any process with the same absolute DB_PATH. Dedup (isTokenSniped, db.ts:341-347) is shared, which blocks the second bot from buying a token the first one holds. Exit monitors at runtime are in memory per process; the damage lands on the owner's next restart.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

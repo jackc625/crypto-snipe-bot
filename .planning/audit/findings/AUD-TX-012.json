@@ -41,7 +41,7 @@
     }
   ],
   "sibling_sites_checked": "Every inclusion decision in the slice (reconciliation.ts:373-378, :405-407, :569-573; flashbots.ts:319; passthrough.ts:141). Consumers outside the slice: exit teardown on one balance read (AUD-EXIT-020), factory events at chain head (AUD-BUY-019).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,

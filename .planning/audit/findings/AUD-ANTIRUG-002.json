@@ -84,7 +84,7 @@
     }
   ],
   "sibling_sites_checked": "Every WebSocketProvider construction at the base: detector.ts:921, bot.ts:1561, bot.ts:1603, provider.ts:37 (git grep). None attaches an error listener. Once a connection is established, a socket-level error (ECONNRESET) is handled inside ws by socketOnError (websocket.js:1328-1338), which destroys the socket without emitting error on the WebSocket, so a plain drop only closes; a protocol error on a live socket (receiverOnError) does emit error and crashes the same way. AUD-BUY-005 (no unhandledRejection handler) is the promise-rejection sibling; this is a synchronous EventEmitter throw, a separate mechanism with the same effect.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S1. Effect: the process exits, so every open position on every chain loses its exit monitor and anti-rug protection until the operator restarts the bot (there is no supervisor). Condition: the endpoint is unreachable or refuses the upgrade (outage, 429, 5xx, DNS) at the moment of a reconnect attempt, 1 s after any socket drop; plausible, because drops often come from the same provider trouble. Not S0: a drop followed by a successful reconnect does not crash.",
   "recommendation": "Attach an error listener to every WebSocket before it can fail (part of the single WebSocket owner, card OD-11); treat a failed connect as a failed attempt that stays in the backoff loop, so the tiered alerts become reachable; decide the process-level uncaught-exception policy together with AUD-BUY-005. Phase 24, proven in Phase 23 with a refused-connect test against a real socket (not a mocked provider).",
   "triage": {

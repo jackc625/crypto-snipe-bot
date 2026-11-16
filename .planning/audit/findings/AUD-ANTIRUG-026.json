@@ -46,7 +46,7 @@
     }
   ],
   "sibling_sites_checked": "Every ping/send on a raw socket in src at 12f2569f6ed84e3c71cac43cfc8f7457b650a0c4 (git grep -n -e \"\\.ping(\" -e \"websocket.send\" -- src): only detector.ts setupHeartbeat pings; ethers' own _write (provider-websocket.js) sends only after its onopen started the provider. The boot socket reaches the same heartbeat when startChainAntiRugListener runs before it opened (resumeAntiRugMonitoring step 4 right after createChainContext). The DEX reconnect loops (src/bot.ts startDexListener) start no heartbeat. Related but separate mechanisms: AUD-ANTIRUG-002 (a socket 'error' event with no listener, fixed in 24-07 001958b) and AUD-ANTIRUG-016 (every re-arm stacks another close and pong handler).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

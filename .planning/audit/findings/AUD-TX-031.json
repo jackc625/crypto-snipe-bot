@@ -65,7 +65,7 @@
     }
   ],
   "sibling_sites_checked": "Every caller of submitWithReconciliation and of a public wait() that reports a landed transaction and then writes durable state (git grep -n \"sendTxWithRetry\\|escalatePrivate\\|\\.wait()\" src): the snipe buy handlers (src/bot.ts V2 and V3, repaired by AUD-TX-012's buyFinalityWatch), the full sell's private leg and public fallback (src/exitEngine.ts executeFullSell, repaired by onSellFinality at 351967f and cf83cbb), approvals (src/exitEngine.ts ensureApproval: an approval writes no record, and a sell cannot stay on chain without its lower-nonce approval, so a reorged-out approval means its sell is reorged out too and the sell's handler restores the position; every sell re-checks the allowance on chain before signing), the partial sell (this finding) and the deliberate buy's two legs (this finding). The money readers were listed by reading every SELECT over trades in src/utils/db.ts and src/riskManager.ts; none filters sell-side rows by status. No table references a sell row's id (exit_state and lp_baseline are keyed by the buy row; src/api/routes/controls.ts reads buy rows only).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

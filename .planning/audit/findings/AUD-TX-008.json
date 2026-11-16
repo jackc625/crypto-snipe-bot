@@ -60,7 +60,7 @@
     }
   ],
   "sibling_sites_checked": "Every network await in the slice: provider.ts (no options), flashbots.ts (FlashbotsBundleProvider.create, getNetwork, getFeeData, getBalance, signBundle, simulate, sendBundle, rawSendBundle x N, bundle.wait, getBundleStatsV2), passthrough.ts (getNetwork, getFeeData, getBalance, call, sendTransaction, wait), bloxroute.ts (getFeeData, getBalance, call, axios with timeout 10000 at :165 and 5000 at :57, the only bounded calls), reconciliation.ts (getTransactionCount, getTransactionReceipt), receiptDecoder.ts (getTransactionReceipt x2). The only use of withTimeout under src is exitTrigger.ts:265 (whole anti-rug exit, frees the caller only). Callers outside the slice use the same providers (EXIT AUD-EXIT-005 notes the quote has no timeout).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

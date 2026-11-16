@@ -49,7 +49,7 @@
     }
   ],
   "sibling_sites_checked": "Every teardown decision (:841-846, :984-992, :1099-1105, :1143-1157) reads balanceOf once at the node head. No confirmation depth or later re-check exists in the slice.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S3: reorgs deep enough to drop a mined sell are rare on the four chains; if one happens the position is held with no monitor or anti-rug.",
   "recommendation": "Re-check the balance after a few blocks before the irreversible teardown, or keep a cheap watcher until finality. Card EXIT-08. Phase 29.",
   "triage": {

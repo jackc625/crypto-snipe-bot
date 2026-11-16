@@ -107,7 +107,7 @@
     }
   ],
   "sibling_sites_checked": "Every writer of ctx.wsProvider at the base (detector.ts:925, bot.ts:1562, :1604, :1816), every provider constructor (detector.ts:921, bot.ts:1561, :1603, provider.ts:37), every remover (chains.ts:141 removeAllListeners; bot.ts:2333-2336 shutdown removeAllListeners plus destroy) and every removeWsProvider caller (detector.ts:920, bot.ts:1555, :1596, :1814). Subscribers that live on ctx.wsProvider: the anti-rug log filter (detector.ts:655), the V3 and V2 factory listeners (bot.ts:1545, :1586 and the reconnect copies :1564, :1606) and the V3 Mint wait (bot.ts:163-172). The DEX-listener consequences (double buys, no PairCreated backfill, leaked providers, stop not stopping buys) are AUD-BUY-008 and AUD-BUY-011 and are not repeated here; this entry is the anti-rug consumer of the same shared handle. The process exit on a failed reconnect attempt is AUD-ANTIRUG-002. Card OD-11 (single WebSocket owner) is owned by the API slice (22-22).",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S1, as the research suggested. The vanish case (sub-claim 1) needs only an operator stop and start from the dashboard and leaves every open position on that chain without rug protection while the health badge keeps saying connected. The duplicate and orphan cases need a socket drop, which is routine. Not S0: each case needs an operator stop or a socket drop, and the routine exit monitor still runs.",
   "sub_claims": [
     {
