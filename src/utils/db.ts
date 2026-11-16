@@ -573,6 +573,21 @@ export function forceWalCheckpoint(): void {
     db.pragma('wal_checkpoint(FULL)');
 }
 
+/** What claimOrCheckDbOwner found: the database's owner wallet (lowercase) and whether this call claimed it. */
+export interface DbOwnerResult {
+    owner: string;
+    claimed: boolean;
+}
+
+/**
+ * Phase 24 plan 24-06 (D-08, OD-59, AUD-DB-015): the boot step that ties the database to one wallet.
+ * Today the database records no owner, so every wallet passes and nothing is written: this returns
+ * the wallet itself with claimed false. (The owner record and the refusal land with AUD-DB-015's fix.)
+ */
+export function claimOrCheckDbOwner(walletAddress: string): DbOwnerResult {
+    return { owner: walletAddress.toLowerCase(), claimed: false };
+}
+
 export {
     db,
     insertTrade,
