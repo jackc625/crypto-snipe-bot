@@ -1335,6 +1335,32 @@ describe('FakeWebSocket matches ws 8.17.1 when the socket is not OPEN (Phase 23 
         FakeWebSocket.instances.length = 0;
     });
 
+    it('refuseSocketOpens refuses new sockets as ws does on ECONNREFUSED (CLOSING, then error ECONNREFUSED and close 1006, never open) until turned off; open sockets are untouched', async () => {
+        const { node } = bareNode();
+        const open = new FakeWebSocket(BARE_WS);
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        expect(open.readyState).toBe(FakeWebSocket.OPEN);
+        node.refuseSocketOpens(true);
+        const refused = new FakeWebSocket(BARE_WS);
+        const events: string[] = [];
+        refused.on('open', () => events.push('open'));
+        refused.on('error', (e: Error & { code?: string }) => events.push(`error ${e.code} ${e.message}`));
+        refused.on('close', (code: number) => events.push(`close ${code}`));
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        expect(refused.readyState).toBe(FakeWebSocket.CLOSING);
+        expect(events).toEqual([]);
+        await nextTick();
+        expect(events).toEqual(['error ECONNREFUSED connect ECONNREFUSED realpath-bare.invalid:80', 'close 1006']);
+        expect([refused.readyState, open.readyState]).toEqual([FakeWebSocket.CLOSED, FakeWebSocket.OPEN]);
+        expect(() => node.refuseSocketOpens('yes' as unknown as boolean)).toThrow('refuseSocketOpens: on must be a boolean');
+        node.refuseSocketOpens(false);
+        const later = new FakeWebSocket(BARE_WS);
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        expect([later.readyState, refused.readyState]).toEqual([FakeWebSocket.OPEN, FakeWebSocket.CLOSED]);
+        expect(node.socketsOpened).toBe(2);
+        FakeWebSocket.instances.length = 0;
+    });
+
     it('a real ethers WebSocketProvider whose socket the node dropped hangs on its next request, as on ws, instead of rejecting at once', async () => {
         const { node } = bareNode();
         const ws = bareWs();

@@ -376,6 +376,9 @@ const CLOSED = 3;
  *     (ws abortHandshake). With no 'error' listener and no onerror, that 'error' throws, as an
  *     EventEmitter does in ws: the uncaught exception behind AUD-ANTIRUG-002.
  *   - FakeNode.hangSocketOpens(true) keeps new sockets CONNECTING (a stalled handshake).
+ *   - FakeNode.refuseSocketOpens(true) refuses new sockets as ws does on ECONNREFUSED (plan 24-07):
+ *     CLOSING at once, then 'error' (code ECONNREFUSED) and 'close' 1006 on the next tick; never
+ *     'open'.
  * Timing: the handshake, a reply to send(), every push the node makes (subscription messages
  * from mine() or emitLogs()) and a server close (dropSocket()) arrive on the microtask queue,
  * never inside the call that caused them, as on ws, where they come from socket I/O. Until a
@@ -430,6 +433,11 @@ export class FakeWebSocket extends EventEmitter {
             else st.orphanStrays.push(stray);
             // A refused connection: the socket never opens and closes abnormally.
             this.#closeNow(1006, '');
+            return;
+        }
+        // A refused connection (FakeNode.refuseSocketOpens): ws's ECONNREFUSED path.
+        if (!this.#openHeld && node.refusesSocketOpen()) {
+            this.#refuseConnect();
             return;
         }
         // A stalled handshake (FakeNode.hangSocketOpens): stays CONNECTING until released.
@@ -494,6 +502,29 @@ export class FakeWebSocket extends EventEmitter {
             if (this.#state === OPEN) this.emit('pong', Buffer.alloc(0));
         });
         if (cb) process.nextTick(cb);
+    }
+
+    /**
+     * ws on a refused TCP connect (its request's 'error', emitErrorAndClose): CLOSING, then 'error'
+     * with the socket error (ECONNREFUSED) and 'close' 1006. The fake delivers them on the next tick,
+     * after the connect attempt, as socket I/O arrives.
+     */
+    #refuseConnect(): void {
+        this.#state = CLOSING;
+        let address = '127.0.0.1';
+        let port = 0;
+        try {
+            const u = new URL(this.url);
+            address = u.hostname;
+            port = Number(u.port || (u.protocol === 'wss:' ? 443 : 80));
+        } catch {
+            /* keep the defaults */
+        }
+        const err = Object.assign(new Error(`connect ECONNREFUSED ${address}:${port}`), { errno: -4078, code: 'ECONNREFUSED', syscall: 'connect', address, port });
+        process.nextTick(() => {
+            this.#emitError(err);
+            this.#closeNow(1006, '');
+        });
     }
 
     /** ws abortHandshake: CLOSING now, then 'error' and 'close' 1006 on the next tick. */
@@ -849,6 +880,8 @@ export class FakeNode {
     #enforceReverts = true;
     /** hangSocketOpens: new sockets wait in CONNECTING while true (WR-03). */
     #hangOpens = false;
+    /** refuseSocketOpens: new sockets are refused (ECONNREFUSED) while true (plan 24-07). */
+    #refuseOpens = false;
     readonly #heldOpens: FakeWebSocket[] = [];
     /** Waiters of waitForSubscriptions, resolved from the subscribe path (plan 23-27). */
     readonly #subscriptionWaiters: Array<{ n: number; resolve: () => void }> = [];
@@ -1580,6 +1613,23 @@ export class FakeNode {
         this.#hangOpens = on;
         if (on) return;
         for (const ws of this.#heldOpens.splice(0)) queueMicrotask(() => ws.completeHeldOpen());
+    }
+
+    /**
+     * A refused WebSocket connect (plan 24-07, for AUD-ANTIRUG-008's reconnect-alert claim): while
+     * on, a new socket to this node is refused as ws refuses one on ECONNREFUSED (CLOSING, then
+     * 'error' with code ECONNREFUSED and 'close' 1006 on the next tick; it never opens). Open sockets
+     * are not touched (dropSocket closes those). Turning it off lets the next socket open; a refused
+     * socket stays closed. Checked before hangSocketOpens, so a refusal wins.
+     */
+    refuseSocketOpens(on: boolean): void {
+        if (typeof on !== 'boolean') throw new Error('refuseSocketOpens: on must be a boolean');
+        this.#refuseOpens = on;
+    }
+
+    /** FakeWebSocket asks before it opens: true while refuseSocketOpens is on. */
+    refusesSocketOpen(): boolean {
+        return this.#refuseOpens;
     }
 
     /** FakeWebSocket asks before it opens: true (and kept) while hangSocketOpens is on. */
