@@ -308,3 +308,7 @@ None.
 ---
 *Phase: 24-capital-safety-fixes*
 *Completed: 2026-11-16*
+
+## Self-Check: PASSED
+
+Every key file created exists on disk; all 21 plan commits (001958b .. ea7a564) are ancestors of HEAD; acceptance checks re-run at the end: one WebSocketProvider construction in src/ (provider.ts), no ctx.wsProvider writer, `get wsProvider()` in createChainContext, no knownBug of AUD-ANTIRUG-008 / -001 / AUD-BUY-008 / -025 left, boot.test.ts names AUD-ANTIRUG-025 in no SUSPECT comment, wsOwner.test.ts holds the five lifecycle/deadline cases and the two AC-42 cases.

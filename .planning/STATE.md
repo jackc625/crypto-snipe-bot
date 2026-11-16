@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-06-PLAN.md
-last_updated: "2026-11-16T05:48:26.004Z"
+stopped_at: Completed 24-07-PLAN.md
+last_updated: "2026-11-16T14:35:46.363Z"
 last_activity: 2026-11-15
 last_activity_desc: Phase 24 execution started
-state_head: 4cb463d70e64c5662c0f2c2668f42881a8c2bbec
+state_head: 4824191c6639a7286972f5e2996607b6bba17de0
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 68
+  completed_plans: 69
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 7 of 21
+Plan: 8 of 21
 Status: Ready to execute
 Last activity: 2026-11-15 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -60,7 +60,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - **Pending decision for Phase 29 (HYG-03), card SCRIPTS-01 (ESC-SCRIPTS-01):** how signing scripts exclude the running bot. The operator answered "Acknowledge. Decide in phase 29" on 2026-11-07. The D-06 premise challenge (try-acquire-then-release leaves a check-then-act race) is open, not resolved, and the D-06 wording is unchanged. Phase 29 must rule on SCRIPTS-01 together with BUY-01 (Phase 24 outcome) before planning HYG-03. hold-lock is recommended.
 - **AUD-ANTIRUG-018 now S1 (23-01, ESC-ANTIRUG-03):** AUD-ANTIRUG-018 is now S1 (HTTP anti-rug poller: a restart does not clear an unchunked over-range poll, about 2 minutes of downtime on ETH triggers it, silent): Phase 24 capital fix (card OD-48), Wave 5 real-path test first. Exposure on the current setup answered at 23-16 (TRIAGE-REVIEW-01, operator "4. ANTIRUG-018: that command you sent me only output "eth ETH_WS_URL set""): eth only with ETH_WS_URL set, so from the code (detector.ts:590-603; no path sets ctx.wsProvider to null while a WS URL is set) the HTTP anti-rug poller never runs and AUD-ANTIRUG-018 is not reachable today; it becomes reachable as soon as a chain without a WS URL is enabled, so fix it (with AUD-BUY-036) before enabling one. Still S1; the WS-path outage findings AUD-ANTIRUG-005 and -002 do apply to this setup.
 - **23-22 premise (found by 23-28, AUD-BUY-016):** 23-22 Task 1 `public-v2-buy` (chain base) cannot record a buy under today's code: on base and Arbitrum the V2 lock check asks GoPlus about the pair address, reads "not locked" and skips every V2 launch. 23-22's executor must take this to the operator before recording; `public-v3-buy` is unaffected. **Resolved 2026-11-12 by plan 23-22** under the operator ruling "Record today's skip" (asked by the orchestrator before dispatch): `public-v2-buy.jsonl` records today's skip (header and `{"submitted":[]}`, SUSPECT(AUD-BUY-016)) and its test throws "AUD-BUY-016 looks fixed" when the bot buys; Phase 24's fix re-records it through a behavior: commit citing AUD-BUY-016 (see the 23-22 Decisions line).
-- **AUD-ANTIRUG-025 (new S1, found by 23-06):** every boot that resumes an open position drops the anti-rug WebSocket subscription, so the ESC-BUY-01 interim rule for AUD-BUY-001 ("restart the main bot right after a deliberate buy") restores the exit monitor only, not anti-rug. Acknowledged and ruled at 23-16 (TRIAGE-REVIEW-01, operator "3. ANTIRUG-025: option 1"): the interim rule is now "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" (decision TRIAGE-REVIEW-01-D1; card OD-26 and ESC-BUY-01 still show the old rule, the review record supersedes them). Phase 24 should fix it with or before AUD-BUY-001. Bot is OFF, so no exposure today.
+- **AUD-ANTIRUG-025 (new S1, found by 23-06):** every boot that resumes an open position drops the anti-rug WebSocket subscription, so the ESC-BUY-01 interim rule for AUD-BUY-001 ("restart the main bot right after a deliberate buy") restores the exit monitor only, not anti-rug. Acknowledged and ruled at 23-16 (TRIAGE-REVIEW-01, operator "3. ANTIRUG-025: option 1"): the interim rule is now "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" (decision TRIAGE-REVIEW-01-D1; card OD-26 and ESC-BUY-01 still show the old rule, the review record supersedes them). Phase 24 should fix it with or before AUD-BUY-001. Bot is OFF, so no exposure today. **Fixed by plan 24-07 in 89cb72d** (proof provedAt 89cb72d: the anti-rug re-arm runs in the chain WebSocket owner's queue, a live filter is not re-armed and off() is awaited before on(), so a resume boot keeps the subscription). The Operating Notes rule "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" stays until AUD-BUY-001 (24-13) is fixed.
 - **23-25 limit raised for an operator ruling (commit taxonomy check):** the check protects recording files, not which file a scenario compares against. A commit that edits a scenario test to compare against a NEW recording name and adds that file passes as a brand-new add, and the old recording stays unchanged and unread (recordingsGuard.test.ts does not fail on an unread recording). Closing it needs a rule about tests (run-level "every recording was compared" record, or a static name check), a design choice outside D-12 and 23-25's files. Recorded in the phase deferred-items.md (status open); candidate owners a Phase 23 follow-up or Phase 28. **Resolved 2026-11-12 by plan 23-33** under the operator ruling "Fix now, small plan (Recommended)" (the label was the orchestrator's): compareRecording records each comparison per run and `npm run check:recordings-compared` fails naming any tracked recording a full run did not compare (CI step "Recordings compared gate (AUDIT-06)" right after `npm run test:realpath`, and the wave gate after its full suite); the deferred-items.md entry is closed (see the 23-33 Decisions lines).
 
 ## Operating Notes (carry to next session)
@@ -155,11 +155,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P04 | 21h20m | 11 tasks | 59 files |
 | Phase 24 P05 | 7h 55m | 7 tasks | 115 files |
 | Phase 24 P06 | 2h57m (wall, two agents) | 10 tasks | 82 files |
+| Phase 24 P07 | 7h52m (wall, three agents) | 5 tasks | 59 files |
 
 ## Session
 
-**Last session:** 2026-11-16T05:48:25.394Z
-**Stopped at:** Completed 24-06-PLAN.md
+**Last session:** 2026-11-16T14:35:45.823Z
+**Stopped at:** Completed 24-07-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -386,3 +387,6 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-06: boot, containment, process exclusion, DB probe and DB owner fixed; 8 findings proven at their own commits (AUD-BUY-038, AUD-EXIT-019, AUD-TX-028, AUD-BUY-005, AUD-API-008, AUD-TX-026, AUD-DB-025, AUD-DB-015) and both D-01 containment commits pinned-proven (090b5bb, de3e87a). Boot order: registry, nonce bounds, DB owner step, preflight, watchdog, contexts and listeners, intervals, exit resume (awaited), anti-rug resume, API, Telegram, signals, with a stop check between steps; one shared shutdown state for signals and the unhandledRejection handler (installed by identity; every in-process boot restores the listener list); runMain observes the start (observeStart, escalateStartupFailure)
 - [Phase 24]: 24-06 D-07/D-51: the process lock is a constants-only machine-wide folder per platform (Windows C:\ProgramData\crypto-snipe-bot\locks, Linux /run/lock/crypto-snipe-bot, macOS /Users/Shared/crypto-snipe-bot/locks; folders it creates on POSIX get 1777) and a lock file another account owns refuses PROCESS_LOCK_MECHANISM ("belongs to another OS user"); the DB probe copies into .csb-db-probe-<pid>-* beside the database and sweeps only dead-owner or over-10-minute folders first. The 103 csb-db-probe-* folders earlier railed runs left in the OS temp folder are not swept by the fix and were not deleted
 - [Phase 24]: 24-06 D-08: schema version 8 (CURRENT_SCHEMA_VERSION 8) adds db_meta(owner_wallet); claimOrCheckDbOwner (src/utils/db.ts, BEGIN IMMEDIATE, claims only a NULL owner) runs in startMultiChainBot before preflight and any resume and refuses DB_REFUSED_OTHER_WALLET; R9 schema v8 pass on a baseline copy (r9/schema-v8.json), live DB still schema 7. R9_ASSERTIONS entries now receive (db, pre, preTables); the next schema step is 9 with its own golden schema-v9.json
+- [Phase 24]: 24-07: WebSocket owner (D-38) and its findings fixed and proven at their own commits: AUD-ANTIRUG-002 (001958b), AUD-ANTIRUG-026 (00f8dbb, new S1, operator D-62), AUD-ANTIRUG-001 and AUD-BUY-008 (3fea111), AUD-ANTIRUG-008 (3fea111 + 150873f, adjacent), AUD-ANTIRUG-025 (89cb72d); D-63 uncaught-exception backstop pinned (cf29817). One ChainWsOwner per chain (src/utils/provider.ts) alone builds (error listener first), reconnects (1 s doubling to 60 s, jitter, opening deadline RPC_TIMEOUT_MS), health-checks (raw newHeads via SocketProvider._register; stale = no block for max(3 x block time, 30 s) AND HTTP head past the last live block; 30 s heartbeat pinging only an OPEN socket) and destroys the provider; ctx.wsProvider is a getter for owner.current; DEX listeners (dex:<name>, replaced in place on re-register) and anti-rug are subscribers in one serialized queue with generation-tagged attaches; shutdown destroys the owner. 24-18's Stop/Start use owner.pause('dex')/resume('dex').
+- [Phase 24]: 24-07 D-44: anti-rug health is truthful (src/anti-rug/health.ts; GET /health antiRug; chain_ws_health_change; tile): 'connected' only with the positions' live rug-log listener on the owner's current provider or a completed HTTP fallback poll, else armed-no-positions / reconnecting / disconnected / unprotected / starting. An allowlist check that fails on the RPC keeps the chain monitored with the merged list, alerts once and re-checks every 30 s doubling to 10 min (a no-code entry found later is dropped from the in-memory allowlist and alerted; a start still refuses it). A skipped anti-rug registration alerts [ANTI-RUG NOT ARMED] naming token and chain. The DEX reconnect backfill (getLogsChunked) refuses a window longer than maxBackfillBlocks with an alert. AUD-API-002's recorded healthShown is now 'unprotected'.
+- [Phase 24]: 24-07 operator rulings: D-62 (OD-11) AUD-ANTIRUG-026 own fix in 24-07, joins the population (wave A, OD-11, D-38); D-63 (OD-6, amends D-01) the process-level net covers uncaughtException too (same once-only shutdown, UNMONITORED alert with npm start, same window). Recorded in 24-CONTEXT.md Rulings mid-phase, ESC-ANTIRUG-05 and reviews/HEARTBEAT-REVIEW-01.json. AUD-TESTI-032 registered S4 owner Phase 29 (FakeNode records a parked eth_subscribe released after its socket closed). Wave A stage report after 24-07: check.ts phase24 --through-wave A PASS fail=0 pending=86.
