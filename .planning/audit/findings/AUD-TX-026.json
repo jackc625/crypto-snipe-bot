@@ -39,5 +39,11 @@
     }
   ],
   "sibling_sites_checked": "Lock file path comes only from defaultLockDir and the wallet address. Nothing else relocates the lock (no env var or flag, by design).",
-  "recommendation": "Phase 24 decides on a machine-wide lock location. Documented in src/utils/processLock.ts."
+  "recommendation": "Phase 24 decides on a machine-wide lock location. Documented in src/utils/processLock.ts.",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "railed children: another HOME/USERPROFILE moves the default lock folder, and a second process for the same wallet under another home acquires instead of being refused",
+    "test_id": "AUD-TX-026"
+  }
 }
