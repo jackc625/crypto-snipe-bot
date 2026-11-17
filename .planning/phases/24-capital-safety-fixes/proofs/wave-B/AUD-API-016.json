@@ -1,0 +1,128 @@
+{
+  "id": "AUD-API-016",
+  "kind": "finding",
+  "head": "b5949b438c0f20ecf363424d23a687eed78cf1b4",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "b5949b438c0f20ecf363424d23a687eed78cf1b4"
+  ],
+  "codeCommits": [],
+  "provedAt": "b5949b438c0f20ecf363424d23a687eed78cf1b4",
+  "revertedPaths": [
+    "dashboard/src/components/PositionTable.tsx",
+    "dashboard/src/types/api.ts",
+    "src/api/helpers/positions.ts",
+    "src/utils/db.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-API-016.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-API-016.test.ts": "fa1ad2a586814f84fc85c5419a259e3ee989e75a031d04c5e341c824eaf25839"
+  },
+  "tests": [
+    "partial-sold-quotes-full-amount: after a partial sell of a quarter, the position value quotes the whole bought amount",
+    "quote-fail-shows-hwm: when the live quote fails, the position value shown is the high-water mark"
+  ],
+  "claims": [
+    "partial-sold-quotes-full-amount",
+    "quote-fail-shows-hwm"
+  ],
+  "assertions": [
+    {
+      "claim": "partial-sold-quotes-full-amount",
+      "file": "test/realpath/triage/AUD-API-016.test.ts",
+      "testTitle": "partial-sold-quotes-full-amount: after a partial sell of a quarter, the position value quotes the whole bought amount",
+      "correctSha256": "5d6d41b4404492f00a712ac69680e06522fd04b1a5512ab204b95be527e7f5ee",
+      "actualSha256": "344cfa10ac4834d14d73d098f4ce5766dcfade1179013a9a5520269942028ff8"
+    },
+    {
+      "claim": "quote-fail-shows-hwm",
+      "file": "test/realpath/triage/AUD-API-016.test.ts",
+      "testTitle": "quote-fail-shows-hwm: when the live quote fails, the position value shown is the high-water mark",
+      "correctSha256": "95f51ef9b6a6e750c805a6fcdbd185be858455e93d6b9745a628c9ad81c6ba38",
+      "actualSha256": "aa86e1bfb82cc7065aaf17d0bf1b834de84f345de7ce65b139f1d1faaac37998"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T005454-11516-d7bdc6"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "quote-fail-shows-hwm",
+        "partial-sold-quotes-full-amount"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T005458-21848-1cb8f6"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "quote-fail-shows-hwm",
+        "partial-sold-quotes-full-amount"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T005503-15448-0cc7e9"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T005507-23320-34f95f"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T00:54:38.438Z",
+  "finishedAt": "2026-11-17T00:55:10.489Z"
+}
