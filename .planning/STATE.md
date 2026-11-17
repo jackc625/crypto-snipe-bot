@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-08-PLAN.md
-last_updated: "2026-11-16T15:29:10.647Z"
+stopped_at: Completed 24-09-PLAN.md
+last_updated: "2026-11-17T01:35:27.024Z"
 last_activity: 2026-11-15
 last_activity_desc: Phase 24 execution started
-state_head: fca5204257c26052e2a237271bde7d095deab053
+state_head: e6d3f79301c898123d4178148cf75247ef47e192
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 70
+  completed_plans: 71
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 9 of 21
+Plan: 10 of 21
 Status: Ready to execute
 Last activity: 2026-11-15 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -56,7 +56,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - **Phase 23 paused 2026-11-12 after plan 23-30 (23 of 31 plans done, waves 1 to 10 complete; wave 10 gate green, check.ts --stage triage PASS):** resume with `/gsd-resume-work`, then `/gsd-execute-phase 23` at wave 11 (23-19). The handoff is `.planning/phases/23-test-safety-net-harness-triage-characterization/.continue-here.md`; the orchestrator helpers are in that phase folder under `orchestrator/`. Run full-suite gates in the FOREGROUND (the machine runs low on memory and background shells get stopped). (The old "merge Phase 22 first" blocker is resolved: PR #2 merged into `main` as 657d27b, and this branch forked from `main`.)
 - **Phase 24 owns the real fork run (UFV-01..UFV-09; 24-SPEC R8, moved from Phase 25 by plan 24-01 under AC-55):** deferred at the Phase 22 UAT on 2026-11-09 and first owned by Phase 25 (its success criterion 6 named UFV-01..UFV-05); Phase 24 pulls it forward, so Phase 25 criterion 6 now names no UFV ID and every UFV entry's owner is Phase 24. Plan 24-04's operator run (2026-11-15) ran the fork-project halves of the isolation rails for real: UFV-01..05 passed, UFV-06..09 are answered at pinned blocks (24-FORK-RESULTS.json), and AUD-TESTQ-030..035 are closed fixed (before that run they were rehearsed only). Plan 23-16 added UFV-06..UFV-09 (the fork questions of AUD-ANTIRUG-003, AUD-BUY-015, AUD-BUY-033, AUD-EXIT-003; operator "5. fork questions: all go to Phase 25", changed in the Phase 24 SPEC interview, 24-SPEC.md R8 and its Interview Log). AUD-TESTQ-030..035 (UFV-01..05 and the Phase-22-changed fork files not yet run) are owned by Phase 24 and closed by 24-04 Task 11 from the operator's run.
 - **Phase 24 item (found by the 22 security audit after the seal):** the startup DB probe copies a WAL-mode database to the OS temp folder, and a crash or failed cleanup can leave that copy behind (trade data, no keys). Registered by plan 24-01 as AUD-DB-025 (S3, capital none; card OD-73, ruling D-51: the copy moves beside the database and leftovers are removed at every start); **fixed by plan 24-06 in c3b4801** (proof provedAt c3b4801; a full railed run now leaves no probe copy in the OS temp folder; the 103 csb-db-probe-* folders earlier runs left there are not swept by the fix and can be removed by hand). See 22-SECURITY.md.
-- **ESC-PRE-04 (D-STOP-THE-LINE record, routed to Phase 24):** dashboard emergency-sell/force-sell skip still-held failed-exit positions (traced in 22-04/22-22; fix routed to Phase 24). Recorded at the 2026-11-06 replan; restored here after `state.begin-phase` overwrote Current Position.
+- **ESC-PRE-04 (D-STOP-THE-LINE record, routed to Phase 24):** dashboard emergency-sell/force-sell skip still-held failed-exit positions (traced in 22-04/22-22; fix routed to Phase 24). Recorded at the 2026-11-06 replan; restored here after `state.begin-phase` overwrote Current Position. **Fixed by plan 24-09** (D-23: AUD-DB-003 4355e1b and AUD-API-001 4355e1b + 65fbf53, proofs b1feae1 and 7ab569e): a held position stays `pending` after a failed exit, so Emergency Sell, Force Sell, the risk limits, the position list and resume all see it with no per-query union; promotion to verified is the Wave B gate's (24-15).
 - **Pending decision for Phase 29 (HYG-03), card SCRIPTS-01 (ESC-SCRIPTS-01):** how signing scripts exclude the running bot. The operator answered "Acknowledge. Decide in phase 29" on 2026-11-07. The D-06 premise challenge (try-acquire-then-release leaves a check-then-act race) is open, not resolved, and the D-06 wording is unchanged. Phase 29 must rule on SCRIPTS-01 together with BUY-01 (Phase 24 outcome) before planning HYG-03. hold-lock is recommended.
 - **AUD-ANTIRUG-018 now S1 (23-01, ESC-ANTIRUG-03):** AUD-ANTIRUG-018 is now S1 (HTTP anti-rug poller: a restart does not clear an unchunked over-range poll, about 2 minutes of downtime on ETH triggers it, silent): Phase 24 capital fix (card OD-48), Wave 5 real-path test first. Exposure on the current setup answered at 23-16 (TRIAGE-REVIEW-01, operator "4. ANTIRUG-018: that command you sent me only output "eth ETH_WS_URL set""): eth only with ETH_WS_URL set, so from the code (detector.ts:590-603; no path sets ctx.wsProvider to null while a WS URL is set) the HTTP anti-rug poller never runs and AUD-ANTIRUG-018 is not reachable today; it becomes reachable as soon as a chain without a WS URL is enabled, so fix it (with AUD-BUY-036) before enabling one. Still S1; the WS-path outage findings AUD-ANTIRUG-005 and -002 do apply to this setup.
 - **23-22 premise (found by 23-28, AUD-BUY-016):** 23-22 Task 1 `public-v2-buy` (chain base) cannot record a buy under today's code: on base and Arbitrum the V2 lock check asks GoPlus about the pair address, reads "not locked" and skips every V2 launch. 23-22's executor must take this to the operator before recording; `public-v3-buy` is unaffected. **Resolved 2026-11-12 by plan 23-22** under the operator ruling "Record today's skip" (asked by the orchestrator before dispatch): `public-v2-buy.jsonl` records today's skip (header and `{"submitted":[]}`, SUSPECT(AUD-BUY-016)) and its test throws "AUD-BUY-016 looks fixed" when the bot buys; Phase 24's fix re-records it through a behavior: commit citing AUD-BUY-016 (see the 23-22 Decisions line).
@@ -157,11 +157,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P06 | 2h57m (wall, two agents) | 10 tasks | 82 files |
 | Phase 24 P07 | 7h52m (wall, three agents) | 5 tasks | 59 files |
 | Phase 24 P08 | 43min | 3 tasks | 30 files |
+| Phase 24 P09 | 9h56m (wall, four agents) | 12 tasks | 76 files |
 
 ## Session
 
-**Last session:** 2026-11-16T15:29:10.097Z
-**Stopped at:** Completed 24-08-PLAN.md
+**Last session:** 2026-11-17T01:35:26.403Z
+**Stopped at:** Completed 24-09-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -392,3 +393,4 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-07 D-44: anti-rug health is truthful (src/anti-rug/health.ts; GET /health antiRug; chain_ws_health_change; tile): 'connected' only with the positions' live rug-log listener on the owner's current provider or a completed HTTP fallback poll, else armed-no-positions / reconnecting / disconnected / unprotected / starting. An allowlist check that fails on the RPC keeps the chain monitored with the merged list, alerts once and re-checks every 30 s doubling to 10 min (a no-code entry found later is dropped from the in-memory allowlist and alerted; a start still refuses it). A skipped anti-rug registration alerts [ANTI-RUG NOT ARMED] naming token and chain. The DEX reconnect backfill (getLogsChunked) refuses a window longer than maxBackfillBlocks with an alert. AUD-API-002's recorded healthShown is now 'unprotected'.
 - [Phase 24]: 24-07 operator rulings: D-62 (OD-11) AUD-ANTIRUG-026 own fix in 24-07, joins the population (wave A, OD-11, D-38); D-63 (OD-6, amends D-01) the process-level net covers uncaughtException too (same once-only shutdown, UNMONITORED alert with npm start, same window). Recorded in 24-CONTEXT.md Rulings mid-phase, ESC-ANTIRUG-05 and reviews/HEARTBEAT-REVIEW-01.json. AUD-TESTI-032 registered S4 owner Phase 29 (FakeNode records a parked eth_subscribe released after its socket closed). Wave A stage report after 24-07: check.ts phase24 --through-wave A PASS fail=0 pending=86.
 - [Phase 24]: 24-08: Wave A gate closed by a fresh agent (none of 24-05..07): under D-61 every Wave A author record re-judged PROOF VALID (25 entries incl. AUD-EXIT-020, AUD-TX-031, AUD-ANTIRUG-026; pinned 090b5bb, de3e87a, cf29817), none re-run, all 25 promoted verified; 21 author-only named-mutation guards (lending (i)-(xi) at 5f5fedf, (p1)-(p5) and 5 AUD-EXIT-014 upgrade guards at 86d0ab6) re-run RED in scratch worktrees; no converted assertion edited after its proof; wave-gate.sh A at e8cc1a7 GATE_FAIL=0, 253 files 1874/1874, run vpu-20261116T151605-7256-627ba1, nonLoopbackAllowed 0, telegramAllowed 0, GATE-RESULT.json committed; census 24 = floor 24 (no ratchet); AUD-TESTI-033 registered S4 owner Phase 29 (five lending cases await the lender unbounded). Orchestrator through-wave value is now A.
+- [Phase 24]: 24-09: risk limits and settings fixed and proven at their own commits (12 findings, proofs/wave-B, all PROOF VALID): AUD-DB-001 (8eca3c8), AUD-API-003 (e65185d), AUD-ANTIRUG-017 (54535c9), AUD-EXIT-016 (c024483), AUD-EXIT-022 (b80f065), AUD-DB-003 (4355e1b), AUD-API-001 (4355e1b + 65fbf53, adjacent), AUD-DB-002 (1120ee3), AUD-DB-013 (d72b2dc + e0b56c6 + 4ff0e96), AUD-DB-014 (20b11a3), AUD-API-016 (b5949b4), AUD-API-017 (468bdbe). Every numeric risk/config/dashboard/exit/anti-rug key goes through src/utils/envNumber.ts (boot refuses a bad value naming the key; empty = default; one envNumberScan ALLOW entry left, MEV_BUY_TARGET_BLOCKS). Schemas 9 (status lifecycle, close_kind), 10 (wei units) and 11 (buy_gas_wei, position_token_units, buy_trade_id, backfilled), each with its R9 report (r9/schema-v9..v11.json PASS on the baseline copy). One share function positionCostShares (src/riskManager.ts) drives daily loss (losing rows only, cost basis), exposure (unsold cost; the cap per currency, a chain of unknown currency counts against every cap), the P&L series; canSnipe Check 6 max-capital; getRiskLimits(chains) per-chain dailyLoss {lossWei, thresholdWei, pct}; positions show valueWei/valueReason with no fallback. Operator rulings D-64 (rail test counts the parser's settings) and D-65 (AUD-EXIT-017's resume claim stricter, still 24-17's). AUD-TESTI-034 registered S3 owner Phase 29 (restartGraph rewinds the fake clock). End gate wave-gate.sh A at 2af85f3 GATE_FAIL=0, 263 files 1936/1936, run vpu-20261117T012451-20716-8038f8, nonLoopbackAllowed 0, telegramAllowed 0; check.ts phase24 --through-wave A fail=0 pending=74.
