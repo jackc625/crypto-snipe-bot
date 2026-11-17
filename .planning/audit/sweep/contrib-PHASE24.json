@@ -104,6 +104,22 @@
         "AUD-ANTIRUG-027"
       ],
       "search": "24-10 executor during Task 3 (AC-33 KP4): read of getResumeAntiRugTrades (src/utils/db.ts 852-859) and resumeAntiRugMonitoring steps 2-3 (src/bot.ts 2920-2975) at 04ac4ab6e813dfe43325ae0c788b28e8db9a1efb, git grep -n lp_baseline src for every other reader, and the KP4 run of test/realpath/buyIntentKillPoints.test.ts (a railed child killed after its trades row and before its LP baseline; after the restart no anti-rug registration and no alert)"
+    },
+    {
+      "class": "C08",
+      "area": "src",
+      "ids": [
+        "AUD-BUY-041"
+      ],
+      "search": "24-11 continuation executor: read of src/bot.ts startDexListener, dexWsSubscriber (attach and the reconnect backfill), rescanFactoryLogs and both HTTP pollers at 53572d6 (git grep -n 'rescanFactoryLogs\\|factory.on(eventName' -- src/bot.ts), and of the register for an existing entry (AUD-BUY-019, AUD-BUY-008, AUD-ANTIRUG-001)"
+    },
+    {
+      "class": "C10",
+      "area": "src",
+      "ids": [
+        "AUD-BUY-041"
+      ],
+      "search": "24-11 continuation executor: read of src/bot.ts startDexListener, dexWsSubscriber (attach and the reconnect backfill), rescanFactoryLogs and both HTTP pollers at 53572d6 (git grep -n 'rescanFactoryLogs\\|factory.on(eventName' -- src/bot.ts), and of the register for an existing entry (AUD-BUY-019, AUD-BUY-008, AUD-ANTIRUG-001)"
     }
   ]
 }
