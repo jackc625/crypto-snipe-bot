@@ -12,11 +12,17 @@
 // MAX_OPEN_POSITIONS=0 stops an evaluated pair at the risk gate, right after "New pair detected", so
 // nothing is bought. Measured: how many times the pair was evaluated ("New pair detected" for it).
 //
+// Fixed by plan 24-11 Task 8 (OD-33, D-16): each HTTP poll acts on its head range and also re-reads
+// the last <PREFIX>_FACTORY_RESCAN_BLOCKS blocks (ETH 3) with the shared chunked getLogs helper,
+// de-duplicated by pair against the poller's bounded set of evaluated pairs. The claim is a fixedBug
+// call (correct unchanged); test/realpath/factoryRescan.test.ts shows a pair delivered by both the
+// head and the rescan is evaluated once.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 
 function evaluations(pair: string): number {
@@ -42,14 +48,14 @@ describe('AUD-BUY-019: factory events are processed at the head only; a log the 
         // The log is still within the last 3 blocks (eth_getLogs over them returns it).
         expect(sc.node.head - launch.block).toBeLessThanOrEqual(3);
 
-        knownBug(ctx, 'AUD-BUY-019', {
+        // closes-finding: AUD-BUY-019
+        fixedBug(ctx, 'AUD-BUY-019', {
             claim: 'factory-log-only-in-rescan-range-missed',
             correct: { evaluations: 1 },
-            observed: { evaluations: 0 },
             actual: { evaluations: evaluations(sc.pair) },
-            expectedPlain: 'Each factory poll also re-reads the last few blocks, so a launch the head read missed is evaluated, exactly once.',
-            actualPlain: 'The poller reads only the blocks after its last head; the launch\'s PairCreated, one block behind it, was never read and the pair was never evaluated.',
         });
+        // The evaluation came from the rescan (no head read ever returned the log).
+        expect(recordedLogs().filter((l) => l.obj?.op === 'dex.rescan.found').map((l) => String(l.obj?.pair).toLowerCase())).toEqual([sc.pair.toLowerCase()]);
         expect(sc.node.submitted).toHaveLength(0);
     });
 });

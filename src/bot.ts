@@ -2310,6 +2310,52 @@ function dexWsSubscriber(ctx: ChainContext, dex: DexConfig): WsSubscriber {
 // HTTP polling fallback for chains without WebSocket
 // ---------------------------------------------------------------------------
 
+/** The bound of a poller's set of evaluated pairs or pools (D-16: de-duplicated by pair, bounded). */
+const FACTORY_EVALUATED_CAP = 10_000;
+
+/** A bounded set of lowercase keys; adding past the cap drops the key added longest ago. */
+function boundedKeySet(cap: number): { has(key: string): boolean; add(key: string): void } {
+    const keys = new Set<string>();
+    return {
+        has: (key) => keys.has(key),
+        add: (key) => {
+            keys.delete(key);
+            keys.add(key);
+            while (keys.size > cap) keys.delete(keys.values().next().value as string);
+        },
+    };
+}
+
+/**
+ * Plan 24-11 Task 8 (AUD-BUY-019, OD-33, D-16): the factory logs of the rescan range behind the head,
+ * [head - <PREFIX>_FACTORY_RESCAN_BLOCKS, lastBlock], read with the shared chunked eth_getLogs helper
+ * (C11, chunk = the chain's anti-rug backfill cap). Factory events are still acted on at the head
+ * (the poll's own lastBlock+1..head read); this re-reads the blocks already behind it, so a log the
+ * head read never returned (a replaced block, a skipped poll, a start one block late) is still seen.
+ */
+async function rescanFactoryLogs(
+    ctx: ChainContext,
+    factoryAddress: string,
+    abi: readonly string[],
+    eventName: 'PairCreated' | 'PoolCreated',
+    currentBlock: number,
+    lastBlock: number,
+): Promise<Array<{ args: ReadonlyArray<unknown>; blockNumber: number }>> {
+    const rescan = ctx.chain.factoryRescanBlocks;
+    if (!Number.isSafeInteger(rescan) || rescan <= 0) return [];
+    const from = Math.max(0, currentBlock - rescan);
+    if (lastBlock < from) return [];
+    const iface = new ethers.Interface(abi as string[]);
+    const topic = iface.getEvent(eventName)!.topicHash;
+    const logs = await getLogsChunked(ctx.httpProvider, { address: factoryAddress, topics: [topic] }, from, lastBlock, ctx.chain.antiRug.backfillCapBlocks);
+    const out: Array<{ args: ReadonlyArray<unknown>; blockNumber: number }> = [];
+    for (const log of logs) {
+        const parsed = iface.parseLog(log);
+        if (parsed) out.push({ args: parsed.args, blockNumber: log.blockNumber });
+    }
+    return out;
+}
+
 async function startHttpPollingListener(ctx: ChainContext, dex: DexConfig): Promise<void> {
     if (isDexV3(dex)) {
         return startHttpPollingV3Listener(ctx, dex);
@@ -2324,6 +2370,9 @@ async function startHttpPollingListener(ctx: ChainContext, dex: DexConfig): Prom
     // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13, TH-BUY-10): a tick is skipped while the previous one
     // still runs (lastBlock advances only after its loop, so an overlapping tick read the same range and
     // dispatched the same PairCreated again), and a pair is dispatched once per tick.
+    // Plan 24-11 Task 8 (AUD-BUY-019, OD-33, D-16): each tick acts on the head range and also rescans
+    // the last <PREFIX>_FACTORY_RESCAN_BLOCKS blocks; a pair is evaluated once ever (bounded set).
+    const evaluated = boundedKeySet(FACTORY_EVALUATED_CAP);
     let polling = false;
     setInterval(async () => {
         if (polling) {
@@ -2336,15 +2385,18 @@ async function startHttpPollingListener(ctx: ChainContext, dex: DexConfig): Prom
             if (currentBlock <= lastBlock) return;
 
             const events = await dexFactory.queryFilter('PairCreated', lastBlock + 1, currentBlock);
-            const seen = new Set<string>();
-            for (const event of events) {
-                if (event instanceof EventLog && event.args) {
-                    const pairKey = String(event.args[2]).toLowerCase();
-                    if (seen.has(pairKey)) continue;
-                    seen.add(pairKey);
-                    // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pair.
-                    contain(handleNewPairForChain(ctx, dex as DexConfigV2, event.args[0], event.args[1], event.args[2]), ctx, 'dex.v2.pair-handler-failed', `V2 PAIR HANDLER FAILED for pair ${String(event.args[2])} on ${dex.name}: the pair was skipped, polling continues`, { dex: dex.name, pair: String(event.args[2]) });
-                }
+            const rescanned = await rescanFactoryLogs(ctx, dex.factoryAddress, FACTORY_ABI, 'PairCreated', currentBlock, lastBlock);
+            const found: Array<{ args: ReadonlyArray<unknown>; from: 'head' | 'rescan' }> = [];
+            for (const event of events) if (event instanceof EventLog && event.args) found.push({ args: event.args, from: 'head' });
+            for (const parsed of rescanned) found.push({ args: parsed.args, from: 'rescan' });
+            for (const { args, from } of found) {
+                const pair = String(args[2]);
+                const pairKey = pair.toLowerCase();
+                if (evaluated.has(pairKey)) continue;
+                evaluated.add(pairKey);
+                if (from === 'rescan') ctx.log.info({ op: 'dex.rescan.found', dex: dex.name, pair }, 'Factory rescan found a pair the head read missed');
+                // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pair.
+                contain(handleNewPairForChain(ctx, dex as DexConfigV2, String(args[0]), String(args[1]), pair), ctx, 'dex.v2.pair-handler-failed', `V2 PAIR HANDLER FAILED for pair ${pair} on ${dex.name}: the pair was skipped, polling continues`, { dex: dex.name, pair });
             }
             lastBlock = currentBlock;
         } catch (err) {
@@ -2362,7 +2414,9 @@ async function startHttpPollingV3Listener(ctx: ChainContext, dex: DexConfigV3): 
     ctx.log.info({ dex: dex.name, factory: dex.factoryAddress, startBlock: lastBlock }, 'Listening for V3 PoolCreated events via HTTP polling');
 
     // Plan 24-10 Task 6 (AUD-BUY-004, D-13, TH-BUY-10): as the V2 poller, one tick at a time and each
-    // pool once per tick.
+    // pool once per tick. Plan 24-11 Task 8 (AUD-BUY-019, D-16): the head range plus the rescan range,
+    // each pool evaluated once ever (bounded set).
+    const evaluated = boundedKeySet(FACTORY_EVALUATED_CAP);
     let polling = false;
     setInterval(async () => {
         if (polling) {
@@ -2375,16 +2429,19 @@ async function startHttpPollingV3Listener(ctx: ChainContext, dex: DexConfigV3): 
             if (currentBlock <= lastBlock) return;
 
             const events = await v3Factory.queryFilter('PoolCreated', lastBlock + 1, currentBlock);
-            const seen = new Set<string>();
-            for (const event of events) {
-                if (event instanceof EventLog && event.args) {
-                    const poolKey = String(event.args[4]).toLowerCase();
-                    if (seen.has(poolKey)) continue;
-                    seen.add(poolKey);
-                    const feeTier = Number(event.args[2]); // fee is the 3rd arg
-                    // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pool.
-                    contain(handleNewV3PoolForChain(ctx, dex, event.args[0], event.args[1], feeTier, event.args[4], event.blockNumber), ctx, 'dex.v3.pool-handler-failed', `V3 POOL HANDLER FAILED for pool ${String(event.args[4])} on ${dex.name}: the pool was skipped, polling continues`, { dex: dex.name, pool: String(event.args[4]), feeTier });
-                }
+            const rescanned = await rescanFactoryLogs(ctx, dex.factoryAddress, V3_FACTORY_ABI, 'PoolCreated', currentBlock, lastBlock);
+            const found: Array<{ args: ReadonlyArray<unknown>; blockNumber: number; from: 'head' | 'rescan' }> = [];
+            for (const event of events) if (event instanceof EventLog && event.args) found.push({ args: event.args, blockNumber: event.blockNumber, from: 'head' });
+            for (const parsed of rescanned) found.push({ args: parsed.args, blockNumber: parsed.blockNumber, from: 'rescan' });
+            for (const { args, blockNumber, from } of found) {
+                const pool = String(args[4]);
+                const poolKey = pool.toLowerCase();
+                if (evaluated.has(poolKey)) continue;
+                evaluated.add(poolKey);
+                const feeTier = Number(args[2]); // fee is the 3rd arg
+                if (from === 'rescan') ctx.log.info({ op: 'dex.rescan.found', dex: dex.name, pool, feeTier }, 'Factory rescan found a pool the head read missed');
+                // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pool.
+                contain(handleNewV3PoolForChain(ctx, dex, String(args[0]), String(args[1]), feeTier, pool, blockNumber), ctx, 'dex.v3.pool-handler-failed', `V3 POOL HANDLER FAILED for pool ${pool} on ${dex.name}: the pool was skipped, polling continues`, { dex: dex.name, pool, feeTier });
             }
             lastBlock = currentBlock;
         } catch (err) {

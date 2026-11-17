@@ -105,6 +105,9 @@ export interface ChainConfig {
     // Phase 24 plan 24-05 (AUD-TX-012, OD-54, D-04): <PREFIX>_CONFIRM_DEPTH (default 3) and the
     // template block time; a reported inclusion is re-checked at this depth (src/utils/txManager.ts).
     confirmDepth: number;
+    // Plan 24-11 Task 8 (AUD-BUY-019, OD-33, D-16): <PREFIX>_FACTORY_RESCAN_BLOCKS, the blocks behind
+    // the head each factory HTTP poll re-reads (ETH 3, BSC 12, Base 18, Arbitrum 144; 0 = off).
+    factoryRescanBlocks: number;
     blockTimeMs: number;
     maxCapital: string;
     explorerUrl: string;
@@ -938,6 +941,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
             gasBuffer,
             blockAgeToleranceSec,
             confirmDepth: readChainEnvNumber(template.envPrefix as ChainPrefix, 'CONFIRM_DEPTH'),
+            factoryRescanBlocks: readChainEnvNumber(template.envPrefix as ChainPrefix, 'FACTORY_RESCAN_BLOCKS'),
             blockTimeMs: template.blockTimeMs,
             maxCapital,
             explorerUrl: template.explorerUrl,

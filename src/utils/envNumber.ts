@@ -390,6 +390,20 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
         unit: 'blocks',
         description: 'confirmation depth: a reported inclusion is re-checked once the head reaches inclusion + depth - 1; a reorged-out buy or sell is repaired and alerted',
     },
+    // Plan 24-11 Task 8 (AUD-BUY-019, OD-33, D-16): every factory HTTP poll also re-reads the last
+    // <PREFIX>_FACTORY_RESCAN_BLOCKS blocks behind the head, de-duplicated by pair, so a launch the
+    // head read missed is evaluated once. Sized to about 36 s at the template block time (ETH 12 s,
+    // BSC 3 s, Base 2 s, Arbitrum 0.25 s); 0 turns the rescan off; at most 200 blocks.
+    FACTORY_RESCAN_BLOCKS: {
+        default: 3,
+        defaults: { eth: 3, bsc: 12, base: 18, arb: 144 },
+        min: 0,
+        max: 200,
+        integer: true,
+        allowZero: true,
+        unit: 'blocks',
+        description: 'blocks each factory poll also re-reads behind the head, so a launch the head read missed is evaluated once',
+    },
 
     // ---- Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): the per-chain risk and config keys read by
     // src/chainRegistry.ts. Per-chain defaults are the CHAIN_TEMPLATES values (unchanged); the

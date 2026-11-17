@@ -15,6 +15,7 @@
     "ARB_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
     "ARB_BLOCK_AGE_TOLERANCE_SEC": "30",
     "ARB_CONFIRM_DEPTH": "3",
+    "ARB_FACTORY_RESCAN_BLOCKS": "144",
     "ARB_GAS_BUFFER": "0.0005",
     "ARB_HONEYPOT_CHECKER_ADDRESS": "0x00000000000000000000000000000000000000A1",
     "ARB_MAX_BUY_TAX_BPS": "1000",
@@ -37,6 +38,7 @@
     "BASE_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
     "BASE_BLOCK_AGE_TOLERANCE_SEC": "30",
     "BASE_CONFIRM_DEPTH": "3",
+    "BASE_FACTORY_RESCAN_BLOCKS": "18",
     "BASE_GAS_BUFFER": "0.0005",
     "BASE_HONEYPOT_CHECKER_ADDRESS": "0x00000000000000000000000000000000000000BA",
     "BASE_MAX_BUY_TAX_BPS": "1000",
@@ -60,6 +62,7 @@
     "BSC_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
     "BSC_BLOCK_AGE_TOLERANCE_SEC": "60",
     "BSC_CONFIRM_DEPTH": "3",
+    "BSC_FACTORY_RESCAN_BLOCKS": "12",
     "BSC_GAS_BUFFER": "0.003",
     "BSC_HONEYPOT_CHECKER_ADDRESS": "0x00000000000000000000000000000000000000B1",
     "BSC_MAX_BUY_TAX_BPS": "1000",
@@ -85,6 +88,7 @@
     "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
     "ETH_BLOCK_AGE_TOLERANCE_SEC": "300",
     "ETH_CONFIRM_DEPTH": "3",
+    "ETH_FACTORY_RESCAN_BLOCKS": "3",
     "ETH_GAS_BUFFER": "0.005",
     "ETH_HONEYPOT_CHECKER_ADDRESS": "0x00000000000000000000000000000000000000e1",
     "ETH_MAX_BUY_TAX_BPS": "1000",
@@ -293,6 +297,7 @@
           "displayName": "[ARB]",
           "enabled": true,
           "explorerUrl": "https://arbiscan.io",
+          "factoryRescanBlocks": 144,
           "gas": {
             "maxGasLimit": "1000000",
             "multiplier": 1.1,
@@ -399,6 +404,7 @@
           "displayName": "[BASE]",
           "enabled": true,
           "explorerUrl": "https://basescan.org",
+          "factoryRescanBlocks": 18,
           "gas": {
             "maxGasLimit": "500000",
             "multiplier": 1.1,
@@ -517,6 +523,7 @@
           "displayName": "[BSC]",
           "enabled": true,
           "explorerUrl": "https://bscscan.com",
+          "factoryRescanBlocks": 12,
           "gas": {
             "maxGasLimit": "500000",
             "multiplier": 1.1,
@@ -641,6 +648,7 @@
           "displayName": "[ETH]",
           "enabled": true,
           "explorerUrl": "https://etherscan.io",
+          "factoryRescanBlocks": 3,
           "gas": {
             "maxGasLimit": "300000",
             "multiplier": 1.2,
