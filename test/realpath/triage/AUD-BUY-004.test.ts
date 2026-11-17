@@ -1,4 +1,8 @@
 // test/realpath/triage/AUD-BUY-004.test.ts
+// Fixed in plan 24-10 Task 6 (OD-28, D-13): each buy handler claims chain:token before its first
+// await and re-checks the token inside the nonce lock (src/bot.ts claimBuy, refuseIfTokenHeld); the
+// claim is converted below, and test/realpath/buyClaim.test.ts holds the AC-29 cases.
+//
 // Phase 23 plan 23-09 Task 3 (AUDIT-02, AC-12): AUD-BUY-004, the double-buy race. src/bot.ts
 // handleNewPairForChain reads isTokenSniped (SELECT 1 FROM trades WHERE token AND chain) once, as
 // its first statement, and the token's trades row is written only after submitBuyTx returned, many
@@ -38,7 +42,7 @@ import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, getAddress } from 'ethers';
 import type { Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { listen } from './fixtures/AUD-EXIT-002-position';
@@ -105,36 +109,28 @@ describe('AUD-BUY-004: the already-sniped check is read once, long before the ro
         await settleAntiRugArming(sc, msgCount('MEV bundle submitted'));
         const landed = buysOf(sc, dex.routerAddress, token).filter((b) => node.statusOf(b.sub.hash) === 'mined');
 
-        knownBug(ctx, 'AUD-BUY-004', {
+        // closes-finding: AUD-BUY-004
+        fixedBug(ctx, 'AUD-BUY-004', {
             claim: 'double-buy-same-token',
             correct: { buysLanded: 1 },
-            observed: { buysLanded: 2 },
             actual: { buysLanded: landed.length },
-            expectedPlain: 'Two signals for the same new token buy it once: the second handler sees the first one\'s claim and skips.',
-            actualPlain: 'A second handler for the same new pair passed the already-sniped check while the first buy was still inside the wallet lock, waited for the lock, then bought the same token again: two buys landed, twice the snipe amount spent.',
         });
 
-        // The forced order: the second handler checked while the first had written no row.
-        expect(passedCheck).toBe(2);
+        // Counterparts (old -> new): the second handler passed the check (passedCheck 2) -> it was
+        // refused at its entry by the first one's claim (one "New pair detected", one buy.skip.claimed),
+        // still while the first had written no row and its simulation was held once; two swaps at
+        // consecutive nonces -> one swap of the token; two pending trades rows -> one, with its hash.
+        expect(passedCheck).toBe(1);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.skip.claimed')).toHaveLength(1);
         expect(rowsWhenSecondChecked).toBe(0);
         expect(sim.heldCount).toBe(1);
-        // The two transactions, decoded with real ethers: the same swap of the same token, consecutive nonces.
         const buys = buysOf(sc, dex.routerAddress, token);
-        expect(buys).toHaveLength(2);
-        expect(buys.map((b) => b.sub.route)).toEqual(['bundle', 'bundle']);
-        expect(buys[1].nonce).toBe(buys[0].nonce + 1);
-        for (const b of buys) {
-            expect(b.path).toEqual([getAddress(sc.weth), getAddress(token)]);
-            expect(b.to).toBe(getAddress(sc.wallet.address));
-            expect(b.value).toBe(buys[0].value);
-        }
-        // Two trades rows for the one token, each with its own landed hash.
+        expect(buys).toHaveLength(1);
+        expect(buys.map((b) => b.sub.route)).toEqual(['bundle']);
+        expect(buys[0].path).toEqual([getAddress(sc.weth), getAddress(token)]);
+        expect(buys[0].to).toBe(getAddress(sc.wallet.address));
         const rows = tokenRows(sc, token);
-        expect(rows).toHaveLength(2);
-        expect(rows.map((r) => [r.action, r.status])).toEqual([
-            ['buy', 'pending'],
-            ['buy', 'pending'],
-        ]);
+        expect(rows.map((r) => [r.action, r.status])).toEqual([['buy', 'pending']]);
         expect(rows.map((r) => r.tx_hash)).toEqual(buys.map((b) => b.sub.hash));
         await expect(second).resolves.toBeUndefined();
     });

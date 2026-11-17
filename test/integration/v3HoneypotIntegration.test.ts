@@ -175,6 +175,8 @@ vi.doMock('../../src/utils/db', () => {
         // Plan 24-10 (AUD-DB-004, D-12): the buy writes its write-ahead intent row and links its trades row
         // to it in one transaction (insertTradeAndLinkIntent); the link calls the same insertTrade spy.
         insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+        // Plan 24-10 Task 6 (AUD-BUY-004, D-13): the in-lock re-check reads the unresolved intents (none here).
+        selectUnresolvedIntents: { all: () => [] },
         appendIntentHash: { run: () => undefined },
         resolveBuyIntent: { run: () => undefined },
         getBuyIntent: { get: () => undefined },

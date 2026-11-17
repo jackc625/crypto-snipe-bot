@@ -89,7 +89,7 @@
     }
   ],
   "sibling_sites_checked": "Both handler entry checks (bot.ts:881, :1211) and both inserts (:1127, :1451) checked. Concurrency sources found: V2 PairCreated and V3 PoolCreated for one token; the same token on two V2 DEXes of a chain; Telegram alpha routing (telegramListener.ts:120-124 -> alphaDrop.ts:36/:47) concurrent with factory events; overlapping HTTP-poll cycles (:1636-1651, :1660-1676); duplicate listeners after dashboard stop/start or a WS drop (AUD-BUY-008, AUD-BUY-011). The deliberate path has a separate structural guard (nonce + balance delta, :617-662) and is not affected by this race within one process. The risk-gate race across DIFFERENT tokens is a separate mechanism, AUD-BUY-010.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [
     "RC-04"
@@ -116,9 +116,10 @@
   "found_date": "2026-11-06",
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path with the order forced (plan 23-09, AC-12): a real ETH V2 launch reaches the real listener, whose handler passes the already-sniped check and every gate and starts its buy inside the wallet lock, where its Flashbots simulation (eth_callBundle on the relay, not a provider read, so AUD-TX-028 cannot stall the second handler) is held; with no row written yet the same PairCreated is handed to the real handleNewPairForChain (the alpha-drop shape), which passes the check too; released, both bundles land: two swapExactETHForTokens of the same token at consecutive nonces, decoded with real ethers, and two pending trades rows (claim double-buy-same-token). An in-process claim set before the first await reads looks fixed.",
-    "test_id": "AUD-BUY-004"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Fixed in 24-10 Task 6 (D-13): each buy handler claims chain:token (lowercase) before its first await and re-checks the token's trades row and unresolved buy intents inside the nonce lock; each HTTP poller skips a tick while one runs and dispatches a pair once per tick",
+    "test_id": "AUD-BUY-004",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-004.json"
   }
 }

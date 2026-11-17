@@ -286,6 +286,11 @@ export async function submitBuyTx(
         // kill or stop leaves a durable record that boot reconciliation checks against the chain.
         // created_block is the head now: the lower bound of the reconciliation's nonce-identity scan.
         const createdBlock = await ctx.httpProvider.getBlockNumber();
+        // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13): re-checked inside the lock, in the same
+        // synchronous step as the intent insert: a token this chain already holds (its trades row), or
+        // one with an unresolved buy intent (a buy whose outcome is still open, from this process or
+        // an earlier one), is not bought again.
+        refuseIfTokenHeld(ctx, intent.token);
         const id = Number(
             insertBuyIntent.run({
                 chain: ctx.chain.name,
@@ -381,6 +386,61 @@ function reportInFlightBuysLeft(): void {
         { op: 'shutdown.drain.in-flight-buys-left', intents: [...inFlightBuys] },
         'Buys still in flight at the shutdown deadline: left to the boot reconciliation of the next start (their intent rows hold every signed hash)',
     );
+}
+
+// ---------------------------------------------------------------------------
+// One submission per chain:token (plan 24-10 Task 6, AUD-BUY-004, OD-28, D-13, AC-29)
+//
+// Each buy handler claims `<chain>:<token lowercase>` synchronously, before its first await, and
+// releases the claim when it returns (a checksummed and a lowercase address are the same token; the
+// same token on two chains is two claims). While a claim is held, a second detection of the token on
+// that chain (the WebSocket listener and the HTTP poller, a V2 pair and a V3 pool, a Telegram alpha
+// drop and a factory event) is skipped with op buy.skip.claimed. Inside the nonce lock, right before
+// the intent row, the handler re-checks the token's trades row and any unresolved buy intent of the
+// same chain and token (refuseIfTokenHeld): after a recorded buy the row holds the token, and after a
+// buy whose outcome is still open its intent row does, so the in-memory claim is never kept past its
+// handler (a claim leaked by a crash path would block the token until a restart).
+// ---------------------------------------------------------------------------
+
+const buyClaims = new Set<string>();
+
+function buyClaimKey(chain: string, token: string): string {
+    return `${chain}:${token.toLowerCase()}`;
+}
+
+/** Claim chain:token for this handler; null (logged) when another handler holds it. Synchronous. */
+function claimBuy(ctx: ChainContext, token: string, source: string): string | null {
+    const key = buyClaimKey(ctx.chain.name, token);
+    if (buyClaims.has(key)) {
+        ctx.log.info({ op: 'buy.skip.claimed', token, chain: ctx.chain.name, source }, 'Token already claimed by a buy in progress on this chain, skipping this detection');
+        return null;
+    }
+    buyClaims.add(key);
+    return key;
+}
+
+function releaseBuyClaim(key: string): void {
+    buyClaims.delete(key);
+}
+
+/** A buy refused inside the nonce lock because the chain already holds the token (D-13). Not a failure. */
+class BuySkipError extends Error {
+    constructor(
+        readonly op: 'buy.skip.sniped' | 'buy.skip.intent-unresolved',
+        message: string,
+        readonly intentId: number | null = null,
+    ) {
+        super(message);
+        this.name = 'BuySkipError';
+    }
+}
+
+/** Inside the nonce lock: throw BuySkipError when the chain holds the token (a trades row or an unresolved intent). */
+function refuseIfTokenHeld(ctx: ChainContext, token: string): void {
+    const t = token.toLowerCase();
+    if (isTokenSniped.get(t, ctx.chain.name)) throw new BuySkipError('buy.skip.sniped', `the token ${t} already has a trades row on ${ctx.chain.name}`);
+    const open = selectUnresolvedIntents.all().find((r) => r.chain === ctx.chain.name && r.token.toLowerCase() === t);
+    if (open) throw new BuySkipError('buy.skip.intent-unresolved', `the token ${t} has an unresolved buy intent (${open.id}, ${open.state}) on ${ctx.chain.name}`, open.id);
 }
 
 /** True for the error a buy escalation gives up with when it yields to an anti-rug exit (D-02). */
@@ -1275,6 +1335,25 @@ export async function handleNewPairForChain(
     token1: string,
     pairAddress: string
 ): Promise<void> {
+    // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13): claim chain:token before the first await; the
+    // claim is released when the handler returns (see claimBuy).
+    const claimed = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? token1 : token0;
+    const claim = claimBuy(ctx, claimed, 'v2:' + dex.name);
+    if (claim === null) return;
+    try {
+        await snipeNewPair(ctx, dex, token0, token1, pairAddress);
+    } finally {
+        releaseBuyClaim(claim);
+    }
+}
+
+async function snipeNewPair(
+    ctx: ChainContext,
+    dex: DexConfigV2,
+    token0: string,
+    token1: string,
+    pairAddress: string
+): Promise<void> {
 
     const targetToken = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase()
         ? token1 : token0;
@@ -1616,6 +1695,27 @@ export async function handleNewPairForChain(
 // ---------------------------------------------------------------------------
 
 export async function handleNewV3PoolForChain(
+    ctx: ChainContext,
+    dex: DexConfigV3,
+    token0: string,
+    token1: string,
+    feeTier: number,
+    poolAddress: string,
+    blockNumber: number
+): Promise<void> {
+    // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13): the same chain:token claim as the V2 handler, so a
+    // V2 pair and a V3 pool of one token are one buy.
+    const claimed = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? token1 : token0;
+    const claim = claimBuy(ctx, claimed, 'v3:' + dex.name);
+    if (claim === null) return;
+    try {
+        await snipeNewV3Pool(ctx, dex, token0, token1, feeTier, poolAddress, blockNumber);
+    } finally {
+        releaseBuyClaim(claim);
+    }
+}
+
+async function snipeNewV3Pool(
     ctx: ChainContext,
     dex: DexConfigV3,
     token0: string,
@@ -2065,14 +2165,27 @@ async function startHttpPollingListener(ctx: ChainContext, dex: DexConfig): Prom
 
     ctx.log.info({ dex: dex.name, factory: dex.factoryAddress, startBlock: lastBlock }, 'Listening for PairCreated events via HTTP polling');
 
+    // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13, TH-BUY-10): a tick is skipped while the previous one
+    // still runs (lastBlock advances only after its loop, so an overlapping tick read the same range and
+    // dispatched the same PairCreated again), and a pair is dispatched once per tick.
+    let polling = false;
     setInterval(async () => {
+        if (polling) {
+            ctx.log.debug({ op: 'dex.poll.skip-in-flight', dex: dex.name }, 'HTTP poll tick skipped: the previous tick is still running');
+            return;
+        }
+        polling = true;
         try {
             const currentBlock = await ctx.httpProvider.getBlockNumber();
             if (currentBlock <= lastBlock) return;
 
             const events = await dexFactory.queryFilter('PairCreated', lastBlock + 1, currentBlock);
+            const seen = new Set<string>();
             for (const event of events) {
                 if (event instanceof EventLog && event.args) {
+                    const pairKey = String(event.args[2]).toLowerCase();
+                    if (seen.has(pairKey)) continue;
+                    seen.add(pairKey);
                     // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pair.
                     contain(handleNewPairForChain(ctx, dex as DexConfigV2, event.args[0], event.args[1], event.args[2]), ctx, 'dex.v2.pair-handler-failed', `V2 PAIR HANDLER FAILED for pair ${String(event.args[2])} on ${dex.name}: the pair was skipped, polling continues`, { dex: dex.name, pair: String(event.args[2]) });
                 }
@@ -2080,6 +2193,8 @@ async function startHttpPollingListener(ctx: ChainContext, dex: DexConfig): Prom
             lastBlock = currentBlock;
         } catch (err) {
             ctx.log.error({ err, dex: dex.name }, 'HTTP polling error');
+        } finally {
+            polling = false;
         }
     }, 2000); // poll every 2 seconds
 }
@@ -2090,14 +2205,26 @@ async function startHttpPollingV3Listener(ctx: ChainContext, dex: DexConfigV3): 
 
     ctx.log.info({ dex: dex.name, factory: dex.factoryAddress, startBlock: lastBlock }, 'Listening for V3 PoolCreated events via HTTP polling');
 
+    // Plan 24-10 Task 6 (AUD-BUY-004, D-13, TH-BUY-10): as the V2 poller, one tick at a time and each
+    // pool once per tick.
+    let polling = false;
     setInterval(async () => {
+        if (polling) {
+            ctx.log.debug({ op: 'dex.poll.skip-in-flight', dex: dex.name }, 'V3 HTTP poll tick skipped: the previous tick is still running');
+            return;
+        }
+        polling = true;
         try {
             const currentBlock = await ctx.httpProvider.getBlockNumber();
             if (currentBlock <= lastBlock) return;
 
             const events = await v3Factory.queryFilter('PoolCreated', lastBlock + 1, currentBlock);
+            const seen = new Set<string>();
             for (const event of events) {
                 if (event instanceof EventLog && event.args) {
+                    const poolKey = String(event.args[4]).toLowerCase();
+                    if (seen.has(poolKey)) continue;
+                    seen.add(poolKey);
                     const feeTier = Number(event.args[2]); // fee is the 3rd arg
                     // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pool.
                     contain(handleNewV3PoolForChain(ctx, dex, event.args[0], event.args[1], feeTier, event.args[4], event.blockNumber), ctx, 'dex.v3.pool-handler-failed', `V3 POOL HANDLER FAILED for pool ${String(event.args[4])} on ${dex.name}: the pool was skipped, polling continues`, { dex: dex.name, pool: String(event.args[4]), feeTier });
@@ -2106,6 +2233,8 @@ async function startHttpPollingV3Listener(ctx: ChainContext, dex: DexConfigV3): 
             lastBlock = currentBlock;
         } catch (err) {
             ctx.log.error({ err, dex: dex.name }, 'V3 HTTP polling error');
+        } finally {
+            polling = false;
         }
     }, 2000);
 }
@@ -3124,6 +3253,13 @@ async function settleSnipeAfterError(ctx: ChainContext, o: SnipeErrorContext): P
         emitSnipeFailClean(ctx, o.token, o.poolType, o.feeTier, o.err);
         await sendCtxAlert(ctx, failText);
     };
+    // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13): refused inside the nonce lock because the chain
+    // already holds the token (its trades row, or an unresolved intent): a skip, nothing was written or
+    // signed, not a failure.
+    if (o.err instanceof BuySkipError) {
+        ctx.log.info({ op: o.err.op, token: o.token, chain: ctx.chain.name, intentId: o.err.intentId, reason: o.err.message }, 'Buy skipped inside the wallet lock: the token is already held on this chain');
+        return;
+    }
     try {
         const row = o.intent?.id != null ? getBuyIntent.get(o.intent.id) : undefined;
         // Nothing was signed (no intent, or one resolved refused-before-sign): zero spend, truthfully.
