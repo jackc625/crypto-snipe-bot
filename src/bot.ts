@@ -116,6 +116,7 @@ import { registerAntiRugPosition, startChainAntiRugListener, rebindAntiRugPositi
 import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
 import { canSnipe, recordSnipe, reserveRiskBudget, releaseRiskBudget, type RiskReservation } from "./riskManager";
 import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './utils/envNumber';
+import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut';
 import { startApiServer } from './api/server';
 import { startTelegramListener, TelegramListenerHandle } from './telegramListener';
 
@@ -551,6 +552,20 @@ interface BuyFinalityWatch {
 
 function sleepMs(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Plan 24-11 Task 4 (AUD-BUY-003, OD-15, D-09): a snipe whose quote failed, quoted 0, or gives no
+ * floor (FloorRefused) is skipped at once with an alert (op buy.skip.no-floor); never retried, never
+ * sent with amountOutMin 0.
+ */
+async function skipBuyNoFloor(ctx: ChainContext, token: string, route: 'v2' | 'v3', err: unknown): Promise<void> {
+    const reason = err instanceof FloorRefused ? err.code : 'quote-failed';
+    ctx.log.warn(
+        { op: 'buy.skip.no-floor', token, route, reason, err: err instanceof Error ? err.message : String(err) },
+        'Buy skipped: no real minimum output (the quote failed, quoted 0, or the floor rounds to 0); no retry',
+    );
+    await sendCtxAlert(ctx, `*Buy skipped: no price floor* (${route}, ${reason}) \`${token}\` -- nothing was sent`);
 }
 
 function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadlineSec: number, baselineBalance: bigint = 0n): BuyFinalityWatch {
@@ -1584,14 +1599,17 @@ async function snipeNewPair(
 
     const dexRouter = new Contract(dex.routerAddress, ROUTER_ABI, ctx.wallet);
 
-    let minOut: bigint = 0n;
+    // Plan 24-11 Task 4 (AUD-BUY-003, OD-15, D-09): fail closed. A quote that fails or is 0, or a
+    // slippage setting that leaves no floor, skips the buy at once with an alert; there is no retry and
+    // no default of 0 (was: minOut 0n on any failure, an unbounded swap). The floor is integer basis
+    // points through the one helper (floorFromQuote: rounded down, never above the quote, never 0).
+    let minOut: bigint;
     try {
-        const slippage = CONFIG.slippagePercent || 5;
         const amountsOut = await dexRouter.getAmountsOut(amountIn, path);
-        const expectedOut = amountsOut[1];
-        minOut = expectedOut - (expectedOut * BigInt(slippage) / 100n);
-    } catch {
-        ctx.log.warn({ token: targetToken }, 'Failed to calculate slippage-adjusted minOut, defaulting to 0');
+        minOut = floorFromQuote(amountsOut[1], pctToBps(CONFIG.slippagePercent));
+    } catch (err) {
+        await skipBuyNoFloor(ctx, targetToken, 'v2', err);
+        return;
     }
 
     // Phase 20 / OPS-LIVE-08 D-KILLSWITCH-CP2 — post-bundle-build, pre-submit.
@@ -1951,8 +1969,9 @@ async function snipeNewV3Pool(
 
     const amountIn = ethers.parseEther(ctx.chain.snipeAmount);
 
-    // Calculate minOut via QuoterV2 with slippage (V3-03)
-    let minOut: bigint = 0n;
+    // Calculate minOut via QuoterV2 with slippage (V3-03). Plan 24-11 Task 4 (AUD-BUY-003, OD-15,
+    // D-09): fail closed exactly as the V2 path; no default of 0.
+    let minOut: bigint;
     try {
         const quoter = new Contract(dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
         const quoteParams = {
@@ -1963,10 +1982,10 @@ async function snipeNewV3Pool(
             sqrtPriceLimitX96: 0n,
         };
         const [expectedOut] = await quoter.quoteExactInputSingle.staticCall(quoteParams);
-        const slippage = CONFIG.slippagePercent || 5;
-        minOut = expectedOut - (expectedOut * BigInt(slippage) / 100n);
-    } catch {
-        ctx.log.warn({ token: targetToken }, 'Failed to get V3 quote for slippage calc, defaulting minOut to 0');
+        minOut = floorFromQuote(expectedOut, pctToBps(CONFIG.slippagePercent));
+    } catch (err) {
+        await skipBuyNoFloor(ctx, targetToken, 'v3', err);
+        return;
     }
 
     // AUD-TX-012: the reorg repair of this buy (its validity window ends at the swap deadline set

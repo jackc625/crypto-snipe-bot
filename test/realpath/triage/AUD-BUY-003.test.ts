@@ -46,7 +46,8 @@
 import { describe, it, expect } from 'vitest';
 import { Interface, Transaction, getAddress, parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
+import { recordedAlerts, recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world';
 
@@ -139,20 +140,21 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         });
         // The router's own answer for the snipe at the reserves of the moment (nothing moved them).
         const v2Quote = v2AmountOut(parseEther(sc.ctx.chain.snipeAmount), sc.reserves.weth, sc.reserves.token);
-        knownBug(ctx, 'AUD-BUY-003', {
+        // closes-finding: AUD-BUY-003
+        fixedBug(ctx, 'AUD-BUY-003', {
             claim: 'v2-quote-failure-sends-zero-amount-out-min',
             correct: { swapSentBelowQuoteFloor: false },
-            observed: { swapSentBelowQuoteFloor: true },
             actual: { swapSentBelowQuoteFloor: decoded.some((d) => d.amountOutMin < quoteFloor(v2Quote)) },
-            expectedPlain: 'When the V2 price quote fails, the snipe is skipped or sent with a minimum output of at least the pool\'s current quote less the configured slippage.',
-            actualPlain: 'When the V2 price quote failed, the bot still sent the swap with a minimum output of 0, so it accepts any price.',
         });
-        // The decoded swap: amountOutMin 0, the whole snipe amount as value.
-        expect(decoded).toHaveLength(1);
-        expect(decoded[0].amountOutMin).toBe(0n);
-        expect(decoded[0].value).toBe(parseEther(sc.ctx.chain.snipeAmount));
-        expect(msgLogged('Failed to calculate slippage-adjusted minOut, defaulting to 0')).toBe(true);
-        await mineAndArm(sc, decoded[0].hash, launch.block + 1);
+        // Counterparts (old -> new, plan 24-11 Task 4, D-09): "one decoded swap with amountOutMin 0 and
+        // the whole snipe amount as value, 'defaulting to 0' logged, mined and armed" -> no swap at all,
+        // one buy.skip.no-floor line (route v2, reason quote-failed), the skip alert, no trades row.
+        expect(decoded).toHaveLength(0);
+        expect(node.submitted).toHaveLength(0);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.skip.no-floor').map((l) => ({ route: l.obj?.route, reason: l.obj?.reason, token: l.obj?.token }))).toEqual([{ route: 'v2', reason: 'quote-failed', token: sc.token }]);
+        expect(recordedAlerts().some((a) => String(a.message).includes('*Buy skipped: no price floor* (v2, quote-failed)'))).toBe(true);
+        expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
+        expect(launch.block).toBe(node.head);
     });
 
     it('v3-quote-failure-sends-zero-amount-out-minimum: a failed quoteExactInputSingle leaves minOut 0 and the V3 multicall still carries amountOutMinimum 0', async (ctx) => {
@@ -191,19 +193,22 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         });
         // The quoter's own answer for the snipe at the pool's reserves of the moment (nothing moved them).
         const v3Quote = v3AmountOut(parseEther(sc.ctx.chain.snipeAmount), sc.reserves.weth, sc.reserves.token, sc.feeTier!);
-        knownBug(ctx, 'AUD-BUY-003', {
+        // closes-finding: AUD-BUY-003
+        fixedBug(ctx, 'AUD-BUY-003', {
             claim: 'v3-quote-failure-sends-zero-amount-out-minimum',
             correct: { swapSentBelowQuoteFloor: false },
-            observed: { swapSentBelowQuoteFloor: true },
             actual: { swapSentBelowQuoteFloor: decoded.some((d) => d.amountOutMin < quoteFloor(v3Quote)) },
-            expectedPlain: 'When the V3 price quote fails, the snipe is skipped or sent with a minimum output of at least the pool\'s current quote less the configured slippage.',
-            actualPlain: 'When the V3 price quote failed, the bot still sent the swap with a minimum output of 0, so it accepts any price.',
         });
-        expect(decoded).toHaveLength(1);
-        expect(decoded[0].amountOutMin).toBe(0n);
-        expect(decoded[0].amountIn).toBe(parseEther(sc.ctx.chain.snipeAmount));
-        expect(msgLogged('Failed to get V3 quote for slippage calc, defaulting minOut to 0')).toBe(true);
-        await mineAndArm(sc, decoded[0].hash, launch.block + 1);
+        // Counterparts (old -> new, plan 24-11 Task 4, D-09): "one decoded multicall with
+        // amountOutMinimum 0 and the snipe amount, 'defaulting minOut to 0' logged, mined and armed" ->
+        // no multicall at all, one buy.skip.no-floor line (route v3, reason quote-failed), the skip
+        // alert, no trades row.
+        expect(decoded).toHaveLength(0);
+        expect(node.submitted).toHaveLength(0);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.skip.no-floor').map((l) => ({ route: l.obj?.route, reason: l.obj?.reason, token: l.obj?.token }))).toEqual([{ route: 'v3', reason: 'quote-failed', token: sc.token }]);
+        expect(recordedAlerts().some((a) => String(a.message).includes('*Buy skipped: no price floor* (v3, quote-failed)'))).toBe(true);
+        expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
+        expect(launch.block).toBe(node.head);
     });
 
     it('deliberate-private-leg-minout-zero: a deliberate buy whose private-leg quote fails is sent as a private bundle with amountOutMin 0', async (ctx) => {
