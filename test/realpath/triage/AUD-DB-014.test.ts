@@ -15,12 +15,17 @@
 // cooldown (SNIPE_COOLDOWN_MS 0), 0.02 + 0.01 ETH far below MAX_TOTAL_EXPOSURE's default 10.
 //   - max-capital-not-enforced: correct: the third buy is refused by the chain's capital cap
 //     (0.02 deployed + 0.01 > 0.02); observed: allowed.
+// Fixed by plan 24-09 Task 10 (OD-58, D-21): canSnipe refuses a buy when the chain's deployed cost (the
+// unsold cost share of its open positions) plus the buy exceeds <PREFIX>_MAX_CAPITAL, reason
+// max-capital; the max capital stays the daily-loss base. The claim is a fixedBug call with its
+// knownBug `correct` byte for byte; the pin after it has its counterpart.
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
 import { labelAddress } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario } from '../harness/world';
 import { openPosition } from './fixtures/AUD-DB-001-limits';
 import { canSnipeNow, tradeRows } from './fixtures/AUD-DB-002-risk';
@@ -55,14 +60,15 @@ describe('AUD-DB-014: the per-chain max capital is never enforced as a deploymen
         expect((await riskWeiReaders(sc)).exposureWeiByChain().eth).toBe(parseEther('0.02'));
         const result = await canSnipeNow(sc);
 
-        knownBug(ctx, 'AUD-DB-014', {
+        // closes-finding: AUD-DB-014
+        fixedBug(ctx, 'AUD-DB-014', {
             claim: 'max-capital-not-enforced',
             correct: { thirdBuyRefused: true },
-            observed: { thirdBuyRefused: false },
             actual: { thirdBuyRefused: result.allowed === false },
-            expectedPlain: 'With 0.02 ETH already deployed on eth and ETH_MAX_CAPITAL 0.02 (documented as the maximum ETH deployment), the next 0.01 ETH buy is refused by the capital cap.',
-            actualPlain: 'canSnipe uses the max capital only to scale the daily-loss threshold, so it allows the third buy and the chain ends with 0.03 ETH deployed against a 0.02 cap.',
         });
-        expect(result).toEqual({ allowed: true });
+        // Counterpart of the old pin (allowed): refused by the per-chain capital cap, reason max-capital,
+        // logged like the other gates.
+        expect(result).toEqual(expect.objectContaining({ allowed: false, reason: 'max-capital' }));
+        expect(recordedLogs().some((l) => l.msg === 'Risk check failed' && l.obj?.reason === 'max-capital')).toBe(true);
     });
 });

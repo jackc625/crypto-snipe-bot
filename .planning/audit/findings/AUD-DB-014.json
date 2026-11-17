@@ -50,7 +50,7 @@
     }
   ],
   "sibling_sites_checked": "Every maxCapital read listed in evidence; preflight wallet floor uses snipeAmount x MAX_OPEN_POSITIONS + gasBuffer, not maxCapital (preflight.ts:200-202).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -65,9 +65,10 @@
   "od_ref": "OD-58",
   "recommendation": "Either enforce deployed-per-chain <= maxCapital in canSnipe or rename the setting to what it does (daily-loss base). Card DB-01. Phase 24.",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Plan 24-09 Task 10 RED: with 0.02 ETH deployed on eth and ETH_MAX_CAPITAL 0.02 the real canSnipe allows a third 0.01 ETH buy",
-    "test_id": "AUD-DB-014"
+    "note": "Plan 24-09 Task 10 (D-21): canSnipe refuses (reason max-capital) when the chain's deployed cost plus the buy exceeds <PREFIX>_MAX_CAPITAL; still the daily-loss base",
+    "test_id": "AUD-DB-014",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-DB-014.json"
   }
 }

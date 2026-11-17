@@ -1,5 +1,5 @@
 // src/riskManager.ts
-// Standalone risk gate module. All five risk controls checked in canSnipe().
+// Standalone risk gate module. All six risk controls checked in canSnipe() (the sixth, the per-chain capital cap, plan 24-09 Task 10).
 // DB-backed state for positions/exposure/loss; in-memory Map for cooldowns (ephemeral per D-09).
 
 import { getOpenPositionCount, positionsForRisk, type RiskBuyRow, type RiskSellRow } from './utils/db';
@@ -15,7 +15,7 @@ import { readEnvNumber, readOptionalEnvNumber } from './utils/envNumber';
 
 export interface RiskCheckResult {
     allowed: boolean;
-    reason?: string;    // 'position_size' | 'daily_loss_limit' | 'max_positions' | 'cooldown' | 'exposure_cap'
+    reason?: string;    // 'position_size' | 'daily_loss_limit' | 'max_positions' | 'cooldown' | 'exposure_cap' | 'max-capital' | 'risk_data_unreadable'
     details?: string;   // Human-readable for Telegram alert
 }
 
@@ -218,7 +218,7 @@ export function pnlEvents(fromSec?: number): PnLEvent[] {
 // --- Public API ---
 
 /**
- * Gate function: checks all 5 risk rules in sequence. First failure returns.
+ * Gate function: checks all 6 risk rules in sequence. First failure returns.
  * Called BEFORE expensive safety API calls (anti-pattern guidance: fast-fail).
  *
  * @param chainName - Chain identifier (e.g. 'eth', 'bsc')
@@ -312,6 +312,22 @@ function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNati
             allowed: false,
             reason: 'exposure_cap',
             details: `Total exposure (${weiToEth(exposureWei).toFixed(4)} + ${amountNative}) would exceed cap (${riskConfig.maxTotalExposure})`,
+        };
+        log.warn({ chain: chainName, reason: result.reason, details: result.details }, 'Risk check failed');
+        return result;
+    }
+
+    // Check 6: Per-chain capital cap (plan 24-09 Task 10, AUD-DB-014, OD-58, D-21)
+    // <PREFIX>_MAX_CAPITAL is the most capital this chain may have deployed, as .env.example documents
+    // it ("max native currency deployed on this chain"): the cost still held in the chain's open
+    // positions (the unsold cost share, positionCostShares) plus this buy must not exceed it, in wei.
+    // It stays the daily-loss base (Check 2).
+    const chainDeployedWei = exposureWeiByChain()[chainName] ?? 0n;
+    if (chainDeployedWei + amountWei > ethers.parseEther(maxCapitalNative)) {
+        const result: RiskCheckResult = {
+            allowed: false,
+            reason: 'max-capital',
+            details: `Deployed on ${chainName} (${weiToEth(chainDeployedWei).toFixed(4)} + ${amountNative}) would exceed its max capital (${maxCapitalNative})`,
         };
         log.warn({ chain: chainName, reason: result.reason, details: result.details }, 'Risk check failed');
         return result;
