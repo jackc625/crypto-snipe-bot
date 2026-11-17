@@ -1520,6 +1520,34 @@ describe('SwapRouter02 fake: refundETH() inside multicall (plan 24-11, additive 
     });
 });
 
+describe('QuoterV2 fake: quoteExactOutputSingle (plan 24-11, additive capability for AUD-BUY-015)', () => {
+    const QUOTER = new Interface([
+        'function quoteExactOutputSingle(tuple(address tokenIn, address tokenOut, uint256 amount, uint24 fee, uint160 sqrtPriceLimitX96) params) returns (uint256 amountIn, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)',
+        'function quoteExactInputSingle(tuple(address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96) params) returns (uint256 amountOut, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)',
+    ]);
+
+    it('answers the input an exact output needs (the exact-input quote of that input delivers at least the output), and reverts when the pool cannot deliver it or the fee tier has no pool', async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        await sc.fireNewPool();
+        const q = (fn: 'quoteExactOutputSingle' | 'quoteExactInputSingle', p: Record<string, unknown>) =>
+            rpc(sc, 'eth_call', [{ to: sc.dex.quoterAddress, data: QUOTER.encodeFunctionData(fn, [p]) }, 'latest']);
+        const want = parseEther('0.5');
+        const exactOut = await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: want, fee: sc.feeTier!, sqrtPriceLimitX96: 0n });
+        expect(exactOut.error).toBeUndefined();
+        const [amountIn] = QUOTER.decodeFunctionResult('quoteExactOutputSingle', exactOut.result as string) as unknown as [bigint];
+        expect(amountIn).toBeGreaterThan(0n);
+        const back = await q('quoteExactInputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amountIn, fee: sc.feeTier!, sqrtPriceLimitX96: 0n });
+        const [delivered] = QUOTER.decodeFunctionResult('quoteExactInputSingle', back.result as string) as unknown as [bigint];
+        expect(delivered >= want).toBe(true);
+        // A little less in (one part per million plus 2 wei) delivers less than the output (the rounding is tight).
+        const short = await q('quoteExactInputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amountIn: amountIn - (amountIn / 1_000_000n + 2n), fee: sc.feeTier!, sqrtPriceLimitX96: 0n });
+        expect((QUOTER.decodeFunctionResult('quoteExactInputSingle', short.result as string) as unknown as [bigint])[0] < want).toBe(true);
+        // The pool holds sc.reserves.weth: asking for all of it (or more), or at another fee tier, reverts.
+        expect((await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: sc.reserves.weth, fee: sc.feeTier!, sqrtPriceLimitX96: 0n })).error).toBeDefined();
+        expect((await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: want, fee: 500, sqrtPriceLimitX96: 0n })).error).toBeDefined();
+    });
+});
+
 describe("scenario balanceOf: frozen at each buy's mining, less mined sells (Phase 23 review WR-02)", () => {
     it('a later price move does not re-price tokens already bought, and a mined sell through the router subtracts its amountIn', async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;

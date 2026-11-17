@@ -981,6 +981,21 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
                 if (out === undefined) return REVERT_EMPTY;
                 return encodeResult(['uint256', 'uint160', 'uint32', 'uint256'], [out, sqrtPriceX96, 1, 80_000n]);
             });
+            // QuoterV2 quoteExactOutputSingle (plan 24-11, additive capability for AUD-BUY-015): the
+            // input needed for an exact output on the same constant-product model, rounded up as the
+            // pool rounds; it reverts with no data when the pool cannot deliver the whole output, as
+            // QuoterV2 does with no price limit (its callback requires amountReceived == amount).
+            node.setRead(dex.quoterAddress, 'quoteExactOutputSingle((address,address,uint256,uint24,uint160))', ({ args }) => {
+                // Positional: (tokenIn, tokenOut, amount, fee, sqrtPriceLimitX96).
+                const [tokenIn, tokenOut, amountOut, qFee] = args[0] as unknown as [string, string, bigint, bigint, bigint];
+                if (Number(qFee) !== fee) return REVERT_EMPTY;
+                const rin = reserveOf(String(tokenIn));
+                const rout = reserveOf(String(tokenOut));
+                if (rin === undefined || rout === undefined || amountOut <= 0n || amountOut >= rout) return REVERT_EMPTY;
+                const beforeFee = (rin * amountOut + (rout - amountOut) - 1n) / (rout - amountOut);
+                const amountIn = (beforeFee * 1_000_000n + BigInt(1_000_000 - fee) - 1n) / BigInt(1_000_000 - fee);
+                return encodeResult(['uint256', 'uint160', 'uint32', 'uint256'], [amountIn, sqrtPriceX96, 1, 80_000n]);
+            });
             // SwapRouter02: multicall(deadline, [exactInputSingle]) as the bot builds its buy.
             const exactIn = (data: string, value: bigint): { out?: bigint; revert?: ReturnType<typeof revertReason> } => {
                 const call = UNISWAP_V3_SWAP_ROUTER_02.parseTransaction({ data, value });
