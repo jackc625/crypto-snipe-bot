@@ -857,6 +857,8 @@ export class FakeNode {
     readonly #code = new Map<string, string>();
     /** setStorage: `<address>|<slot as bigint text>` to a 32-byte word (eth_getStorageAt). */
     readonly #storage = new Map<string, string>();
+    /** hideReceipt: lowercase hash to the receipt reads still answered null, and those already answered. */
+    readonly #hiddenReceipts = new Map<string, { remaining: number; hidden: number }>();
     readonly #reads = new Map<string, { fragment: FunctionFragment; result: ReadResult | ReadHandler }>();
     readonly #relayOverrides = new Map<string, RelayHandler>();
     readonly #blocks = new Map<number, BlockRecord>();
@@ -1117,6 +1119,31 @@ export class FakeNode {
     neverMine(hash: string): void {
         if (!this.#txs.has(hash)) throw new Error(`neverMine: ${hash} was never accepted by this node`);
         this.#neverMine.add(hash);
+    }
+
+    /**
+     * Answer the next `reads` eth_getTransactionReceipt calls for `hash` with a valid null, whether
+     * or not the transaction is mined (plan 24-10, additive): a node whose receipt index lags the
+     * blocks it already serves, so the wallet's nonce and balances show a mined transaction whose
+     * receipt is not visible yet (review L242@0b6e6a0: receipts can lag nonce visibility). Every
+     * other method, eth_getTransactionCount, eth_getBlockByNumber and the token balances included,
+     * answers from the chain as before; after the `reads` null answers the receipt is served
+     * normally. Calling it again for the same hash replaces the count. `hidden` counts the null
+     * answers given so far; `remaining` the ones still to give.
+     */
+    hideReceipt(hash: string, reads: number): { readonly hidden: number; readonly remaining: number } {
+        if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new Error(`hideReceipt: not a transaction hash: ${String(hash)}`);
+        if (!Number.isInteger(reads) || reads < 1) throw new Error(`hideReceipt: reads must be a whole number of at least 1, got ${String(reads)}`);
+        const state = { remaining: reads, hidden: 0 };
+        this.#hiddenReceipts.set(hash.toLowerCase(), state);
+        return {
+            get hidden(): number {
+                return state.hidden;
+            },
+            get remaining(): number {
+                return state.remaining;
+            },
+        };
     }
 
     /**
@@ -1870,8 +1897,16 @@ export class FakeNode {
                 }
                 return { result: r.hash };
             }
-            case 'eth_getTransactionReceipt':
+            case 'eth_getTransactionReceipt': {
+                // hideReceipt (plan 24-10): a lagging receipt index answers null for its count.
+                const hidden = this.#hiddenReceipts.get(String(p[0]).toLowerCase());
+                if (hidden && hidden.remaining > 0) {
+                    hidden.remaining -= 1;
+                    hidden.hidden += 1;
+                    return { result: null };
+                }
                 return { result: this.#formatReceipt(String(p[0])) };
+            }
             case 'eth_getTransactionByHash':
                 return { result: this.#formatTxByHash(String(p[0])) };
             case 'eth_call':
