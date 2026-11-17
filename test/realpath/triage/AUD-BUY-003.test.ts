@@ -48,7 +48,6 @@ import { Interface, Transaction, getAddress, parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { knownBug } from '../harness/knownBug';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world';
 
 const V2_ROUTER = new Interface([
@@ -237,30 +236,23 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
             const call = V2_ROUTER.parseTransaction({ data: s.tx.data ?? '0x', value: s.tx.value ?? 0n });
             return call !== null && (call.args[0] as bigint) === 0n;
         });
-        knownBug(ctx, 'AUD-BUY-003', {
+        // closes-finding: AUD-BUY-003
+        fixedBug(ctx, 'AUD-BUY-003', {
             claim: 'deliberate-private-leg-minout-zero',
             correct: { sentWithZeroFloor: false, anythingBroadcast: false },
-            observed: { sentWithZeroFloor: true, anythingBroadcast: true },
             actual: { sentWithZeroFloor: zeroFloor.length > 0, anythingBroadcast: node.submitted.length > 0 },
-            expectedPlain: 'When the deliberate buy cannot quote its private leg, it refuses with a clear message and sends nothing.',
-            actualPlain: 'When the private-leg quote failed, the deliberate buy still sent its private bundle with a minimum output of 0, accepting any price.',
         });
-        // The bug's shape: one private bundle swapExactETHForTokens(0, [WETH, token], wallet, ...).
-        expect(node.submitted).toHaveLength(1);
-        expect(node.submitted[0].route).toBe('bundle');
-        const tx = Transaction.from(node.submitted[0].raw);
-        const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
-        expect([call.name, call.args[0], getAddress(tx.from!)]).toEqual(['swapExactETHForTokens', 0n, getAddress(wallet.address)]);
-        expect(opLogged('buy.deliberate.quote-failed')).toBe(true);
-        // Let the private bundle land and the position be armed, so nothing is cancelled at teardown.
-        await stepFor(12_000);
-        node.mine({ include: [node.submitted[0].hash] });
-        await stepUntilTrue(() => settled, { what: 'the deliberate buy settling', maxSteps: 30_000 });
-        expect(buyError).toBeUndefined();
-        await stepUntilTrue(
-            () => opLogged('exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())),
-            { what: 'the deliberate position being armed' },
-        );
+        // Counterparts (old -> new, plan 24-11 Task 4, D-27): "one private bundle
+        // swapExactETHForTokens(0, ...) from the wallet, the quote-failed line, mined, settled and armed"
+        // -> the buy rejected with DeliberateBuyRefused "quote failed: <reason>; no buy was sent", the
+        // buy.deliberate.quote-failed line with its reason, nothing sent, no trades row.
+        await stepUntilTrue(() => settled, { what: 'the deliberate buy settling' });
+        expect(node.submitted).toHaveLength(0);
+        expect((buyError as Error | undefined)?.name).toBe('DeliberateBuyRefused');
+        expect((buyError as Error).message).toMatch(/^quote failed: .+; no buy was sent$/);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.deliberate.quote-failed').map((l) => l.obj?.token)).toEqual([sc.token]);
+        expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
+        expect(getAddress(wallet.address)).toBe(getAddress(sc.wallet.address));
     });
 
     it('deliberate-public-leg-zero-quote: a deliberate buy whose private leg does not land and whose public quote is [amountIn, 0] sends the public swap with amountOutMin 0', async (ctx) => {
@@ -306,24 +298,21 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
             const call = V2_ROUTER.parseTransaction({ data: s.tx.data ?? '0x', value: s.tx.value ?? 0n });
             return call !== null && (call.args[0] as bigint) === 0n;
         });
-        knownBug(ctx, 'AUD-BUY-003', {
+        // closes-finding: AUD-BUY-003
+        fixedBug(ctx, 'AUD-BUY-003', {
             claim: 'deliberate-public-leg-zero-quote',
             correct: { publicSentWithZeroFloor: false, publicBroadcast: false },
-            observed: { publicSentWithZeroFloor: true, publicBroadcast: true },
             actual: { publicSentWithZeroFloor: zeroFloor.length > 0, publicBroadcast: publicSends().length > 0 },
-            expectedPlain: 'When the public quote of a deliberate buy is 0, no floor can be computed: the public buy is refused with an alert and nothing is broadcast.',
-            actualPlain: 'The public getAmountsOut answered 0, computePublicMinOut turned it into a minimum output of 0, and the public swap was broadcast accepting any price.',
         });
-        // The bug's shape: the public FoT-safe swap with amountOutMin 0; let it land and settle.
-        expect(publicSends()).toHaveLength(1);
-        const call = V2_ROUTER.parseTransaction({ data: publicSends()[0].tx.data!, value: publicSends()[0].tx.value })!;
-        expect([call.name, call.args[0]]).toEqual(['swapExactETHForTokensSupportingFeeOnTransferTokens', 0n]);
-        node.mine({ include: [publicSends()[0].hash] });
+        // Counterparts (old -> new, plan 24-11 Task 4, D-09): "the public FoT-safe swap with
+        // amountOutMin 0, mined, the buy settled on its hash and armed" -> the buy settled null with no
+        // public send, one buy.fallback.floor-refused line (reason quote-zero), the "public buy NOT
+        // broadcast: quote 0 gives no floor" alert, no trades row.
         await stepUntilTrue(() => settled, { what: 'the deliberate buy settling', maxSteps: 30_000 });
-        expect(buyResult).toBe(publicSends()[0].hash);
-        await stepUntilTrue(
-            () => opLogged('exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())),
-            { what: 'the deliberate position being armed' },
-        );
+        expect(buyResult).toBeNull();
+        expect(publicSends()).toHaveLength(0);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.fallback.floor-refused').map((l) => ({ reason: l.obj?.reason, expectedOut: l.obj?.expectedOut }))).toEqual([{ reason: 'quote-zero', expectedOut: '0' }]);
+        expect(recordedAlerts().some((a) => String(a.message).includes('public buy NOT broadcast: quote 0 gives no floor'))).toBe(true);
+        expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
     });
 });

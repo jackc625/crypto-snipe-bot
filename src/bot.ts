@@ -70,10 +70,9 @@ import type { TransactionRequest } from "ethers";
 // Phase 21.3 / Plan 21.3-03 (STOP-THE-LINE-05-B/C): the deliberate buy's
 // no-double-buy guard reconciles the REAL broadcast hash via reconcileInclusion +
 // buildReconcileConfig('buy') (the independent higher buy ceiling + confirm window
-// from plan 01). The public leg's fee-on-transfer-safe minOut reuses the
-// single-source computePublicMinOut from the exit ladder (no new slippage math).
+// from plan 01). Plan 24-11 Task 4 (AUD-BUY-003, D-09): both deliberate legs take their floor from
+// the one helper floorFromQuote (src/utils/minOut.ts), not from the exit ladder's computePublicMinOut.
 import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck } from "./utils/mevStrategies/reconciliation";
-import { computePublicMinOut } from "./exitEngine";
 // Phase 21.2 Plan 21.2-13 / WR-01 (D-NONCE-AUTHORITY-ALL): the buy entry path
 // joins the bot-wide per-wallet nonce authority. Every signing submit — buys,
 // sells, anti-rug, public fallback, approvals, partial sells — routes through
@@ -469,6 +468,17 @@ interface BuyAttempt {
 }
 
 /** A buy refused inside the nonce lock because the chain already holds the token (D-13). Not a failure. */
+/**
+ * Plan 24-11 Task 4 (AUD-BUY-003, OD-15, D-27): the deliberate buy refused before sending anything,
+ * because its private-leg quote gives no floor. The message ends "no buy was sent".
+ */
+export class DeliberateBuyRefused extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'DeliberateBuyRefused';
+    }
+}
+
 class BuySkipError extends Error {
     constructor(
         readonly op: 'buy.skip.sniped' | 'buy.skip.intent-unresolved' | 'buy.skip.risk',
@@ -961,23 +971,22 @@ export async function executeDeliberateBuy(
     }
 
     // (1) Build the PRIVATE buy tx (swapExactETHForTokens — the standard private
-    // snipe buy shape). Quote → slippage-adjusted minOut. Reuse computePublicMinOut
-    // (the single-source slippage helper) so the private and public legs agree.
-    let privMinOut: bigint = 0n;
+    // snipe buy shape). Quote → slippage-adjusted minOut through the one floor helper
+    // (floorFromQuote, integer basis points), so the private and public legs agree.
+    // Plan 24-11 Task 4 (AUD-BUY-003, OD-15, D-27, D-09): a private-quote failure, a quote of 0
+    // or a floor that rounds to 0 REFUSES the buy (DeliberateBuyRefused, nothing is sent). Was
+    // (IN-03): the private leg went out with minOut 0, accepting any output.
+    let privMinOut: bigint;
     try {
         const amounts: bigint[] = await router.getAmountsOut(amountInWei, path);
-        privMinOut = computePublicMinOut(amounts[1], deliberateSlippagePct);
-    } catch {
-        // IN-03 (21.3-06): on a private-quote failure privMinOut stays 0n (accept any
-        // output). This is acceptable ONLY because the PRIVATE leg routes through
-        // Flashbots/private builders (un-sandwichable) — it disables slippage
-        // protection against a bad pool state but NOT against a front-run, which the
-        // private routing already precludes. The PUBLIC leg below NEVER does this: it
-        // recomputes its own minOut and fails CLOSED on a quote failure (WR-03).
-        ctx.log.warn(
-            { token: targetToken, op: 'buy.deliberate.quote-failed' },
-            'Deliberate buy: failed to quote PRIVATE minOut, defaulting to 0 — applies ONLY to the private (un-sandwichable) leg; the public leg recomputes its own minOut and fails closed on a quote failure',
+        privMinOut = floorFromQuote(amounts[1], pctToBps(deliberateSlippagePct));
+    } catch (err) {
+        const reason = err instanceof FloorRefused ? err.code : sanitizeReason(err instanceof Error ? err.message : String(err));
+        ctx.log.error(
+            { token: targetToken, op: 'buy.deliberate.quote-failed', reason },
+            'Deliberate buy REFUSED: the private-leg quote gives no floor (failed, 0, or rounds to 0); nothing was sent',
         );
+        throw new DeliberateBuyRefused(`quote failed: ${reason}; no buy was sent`);
     }
     const privDeadline = Math.floor(Date.now() / 1000) + 60;
     const privBuyTxBuilder = () => ctx.wallet.populateTransaction({
@@ -1201,7 +1210,24 @@ export async function executeDeliberateBuy(
         );
         return null;
     }
-    const minOut = computePublicMinOut(expectedOut, slippagePct);
+    // Plan 24-11 Task 4 (AUD-BUY-003, OD-15, D-09): the public floor through the one helper; a quote
+    // of 0 (or any FloorRefused) refuses the public buy (was: computePublicMinOut(0, pct) = 0 sent as
+    // an unbounded swap). The exit paths keep computePublicMinOut until 24-16.
+    let minOut: bigint;
+    try {
+        minOut = floorFromQuote(expectedOut, pctToBps(slippagePct));
+    } catch (err) {
+        const code = err instanceof FloorRefused ? err.code : 'quote-zero';
+        ctx.log.error(
+            { token: targetToken, amountIn: amountInWei.toString(), expectedOut: String(expectedOut), slippagePct, reason: code, op: 'buy.fallback.floor-refused' },
+            'Deliberate public buy ABORTED: the public quote gives no floor — failing closed, NOT broadcasting',
+        );
+        await sendCtxAlert(
+            ctx,
+            `*[DELIBERATE BUY → PUBLIC ABORTED]* public buy NOT broadcast: quote ${String(expectedOut)} gives no floor (${code}) for \`${targetToken}\`.`,
+        );
+        return null;
+    }
     const deadline = Math.floor(Date.now() / 1000) + 600;
 
     ctx.log.info(
