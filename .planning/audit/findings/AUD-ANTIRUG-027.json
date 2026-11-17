@@ -62,5 +62,11 @@
   "audited_sha": "04ac4ab6e813dfe43325ae0c788b28e8db9a1efb",
   "affected_cases": [],
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Claims kill-window-position-unregistered and restart-no-baseline-skipped-silently (plan 24-10 Task 5, D-66)",
+    "test_id": "AUD-ANTIRUG-027"
+  }
 }
