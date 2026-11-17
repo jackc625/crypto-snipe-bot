@@ -76,5 +76,11 @@
     "codex"
   ],
   "found_date": "2026-11-06",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "24-11 RED: the anti-bot selector scan still runs and the alert reads Blacklist Function: No for a token holding a listed selector (antibot-scan-never-fires); the empty blocklist is still imported and passes every token silently (blocklist-always-empty)",
+    "test_id": "AUD-BUY-013"
+  }
 }

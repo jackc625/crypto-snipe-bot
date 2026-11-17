@@ -51,5 +51,11 @@
   "recommendation": "If the adapters are ever used, treat a missing verdict as unknown and block. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-BUY-25"
-  ]
+  ],
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "24-11 RED: goplusHoneypotCheck and honeypotIsCheck still exist and read a verdict-less answer as not a honeypot (partial-honeypot-response-read-as-safe)",
+    "test_id": "AUD-BUY-032"
+  }
 }
