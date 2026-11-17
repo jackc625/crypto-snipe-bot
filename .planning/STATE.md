@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-10-PLAN.md
-last_updated: "2026-11-17T07:53:15.139Z"
+stopped_at: Completed 24-11-PLAN.md
+last_updated: "2026-11-17T12:05:48.751Z"
 last_activity: 2026-11-15
 last_activity_desc: Phase 24 execution started
-state_head: 4fc382554fb22e312e731456443f4f214d2ee38e
+state_head: 3a8958fd30e61cdc25a04649bcea6bb980e1b4fd
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 72
+  completed_plans: 73
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 11 of 21
+Plan: 12 of 21
 Status: Ready to execute
 Last activity: 2026-11-15 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -59,13 +59,14 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - **ESC-PRE-04 (D-STOP-THE-LINE record, routed to Phase 24):** dashboard emergency-sell/force-sell skip still-held failed-exit positions (traced in 22-04/22-22; fix routed to Phase 24). Recorded at the 2026-11-06 replan; restored here after `state.begin-phase` overwrote Current Position. **Fixed by plan 24-09** (D-23: AUD-DB-003 4355e1b and AUD-API-001 4355e1b + 65fbf53, proofs b1feae1 and 7ab569e): a held position stays `pending` after a failed exit, so Emergency Sell, Force Sell, the risk limits, the position list and resume all see it with no per-query union; promotion to verified is the Wave B gate's (24-15).
 - **Pending decision for Phase 29 (HYG-03), card SCRIPTS-01 (ESC-SCRIPTS-01):** how signing scripts exclude the running bot. The operator answered "Acknowledge. Decide in phase 29" on 2026-11-07. The D-06 premise challenge (try-acquire-then-release leaves a check-then-act race) is open, not resolved, and the D-06 wording is unchanged. Phase 29 must rule on SCRIPTS-01 together with BUY-01 (Phase 24 outcome) before planning HYG-03. hold-lock is recommended.
 - **AUD-ANTIRUG-018 now S1 (23-01, ESC-ANTIRUG-03):** AUD-ANTIRUG-018 is now S1 (HTTP anti-rug poller: a restart does not clear an unchunked over-range poll, about 2 minutes of downtime on ETH triggers it, silent): Phase 24 capital fix (card OD-48), Wave 5 real-path test first. Exposure on the current setup answered at 23-16 (TRIAGE-REVIEW-01, operator "4. ANTIRUG-018: that command you sent me only output "eth ETH_WS_URL set""): eth only with ETH_WS_URL set, so from the code (detector.ts:590-603; no path sets ctx.wsProvider to null while a WS URL is set) the HTTP anti-rug poller never runs and AUD-ANTIRUG-018 is not reachable today; it becomes reachable as soon as a chain without a WS URL is enabled, so fix it (with AUD-BUY-036) before enabling one. Still S1; the WS-path outage findings AUD-ANTIRUG-005 and -002 do apply to this setup.
-- **23-22 premise (found by 23-28, AUD-BUY-016):** 23-22 Task 1 `public-v2-buy` (chain base) cannot record a buy under today's code: on base and Arbitrum the V2 lock check asks GoPlus about the pair address, reads "not locked" and skips every V2 launch. 23-22's executor must take this to the operator before recording; `public-v3-buy` is unaffected. **Resolved 2026-11-12 by plan 23-22** under the operator ruling "Record today's skip" (asked by the orchestrator before dispatch): `public-v2-buy.jsonl` records today's skip (header and `{"submitted":[]}`, SUSPECT(AUD-BUY-016)) and its test throws "AUD-BUY-016 looks fixed" when the bot buys; Phase 24's fix re-records it through a behavior: commit citing AUD-BUY-016 (see the 23-22 Decisions line).
+- **23-22 premise (found by 23-28, AUD-BUY-016):** 23-22 Task 1 `public-v2-buy` (chain base) cannot record a buy under today's code: on base and Arbitrum the V2 lock check asks GoPlus about the pair address, reads "not locked" and skips every V2 launch. 23-22's executor must take this to the operator before recording; `public-v3-buy` is unaffected. **Resolved 2026-11-12 by plan 23-22** under the operator ruling "Record today's skip" (asked by the orchestrator before dispatch): `public-v2-buy.jsonl` records today's skip (header and `{"submitted":[]}`, SUSPECT(AUD-BUY-016)) and its test throws "AUD-BUY-016 looks fixed" when the bot buys; Phase 24's fix re-records it through a behavior: commit citing AUD-BUY-016 (see the 23-22 Decisions line). **Fixed by plan 24-11 in aecd83b** (proof provedAt aecd83b): GoPlus is asked about the token and reads lp_holders for the pair, so base and Arbitrum V2 launches pass the lock check; `public-v2-buy.jsonl` now records the base V2 buy on route public and its SUSPECT(AUD-BUY-016) tag is gone.
 - **AUD-ANTIRUG-025 (new S1, found by 23-06):** every boot that resumes an open position drops the anti-rug WebSocket subscription, so the ESC-BUY-01 interim rule for AUD-BUY-001 ("restart the main bot right after a deliberate buy") restores the exit monitor only, not anti-rug. Acknowledged and ruled at 23-16 (TRIAGE-REVIEW-01, operator "3. ANTIRUG-025: option 1"): the interim rule is now "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" (decision TRIAGE-REVIEW-01-D1; card OD-26 and ESC-BUY-01 still show the old rule, the review record supersedes them). Phase 24 should fix it with or before AUD-BUY-001. Bot is OFF, so no exposure today. **Fixed by plan 24-07 in 89cb72d** (proof provedAt 89cb72d: the anti-rug re-arm runs in the chain WebSocket owner's queue, a live filter is not re-armed and off() is awaited before on(), so a resume boot keeps the subscription). The Operating Notes rule "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" stays until AUD-BUY-001 (24-13) is fixed.
 - **23-25 limit raised for an operator ruling (commit taxonomy check):** the check protects recording files, not which file a scenario compares against. A commit that edits a scenario test to compare against a NEW recording name and adds that file passes as a brand-new add, and the old recording stays unchanged and unread (recordingsGuard.test.ts does not fail on an unread recording). Closing it needs a rule about tests (run-level "every recording was compared" record, or a static name check), a design choice outside D-12 and 23-25's files. Recorded in the phase deferred-items.md (status open); candidate owners a Phase 23 follow-up or Phase 28. **Resolved 2026-11-12 by plan 23-33** under the operator ruling "Fix now, small plan (Recommended)" (the label was the orchestrator's): compareRecording records each comparison per run and `npm run check:recordings-compared` fails naming any tracked recording a full run did not compare (CI step "Recordings compared gate (AUDIT-06)" right after `npm run test:realpath`, and the wave gate after its full suite); the deferred-items.md entry is closed (see the 23-33 Decisions lines).
 
 ## Operating Notes (carry to next session)
 
 - **Bot is OFF for all of v7.0** — no live trading until the milestone's fork rehearsal + live roundtrip re-entry gate passes.
+- **The real `.env` must gain `TELEGRAM_ALLOW_MODE` before the bot's next start** (plan 24-11, AUD-BUY-006, ruling D-10): `src/config.ts` requires the three Telegram listener keys, so the listener is always configured on a real start, and boot refuses without the mode. No default. `sender` = the sender list must contain the sender; `channel` = the channel list must contain the chat; `both` = both lists must match; `either` = one list matches; a list the mode uses that is empty allows no one. Documented in `.env.example`; the R10 preflight (24-14 / 24-21) names it if missing.
 - **No deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025** (operator ruling at 23-16, TRIAGE-REVIEW-01 decision D1, "3. ANTIRUG-025: option 1"). This replaces the ESC-BUY-01 rule "start the main bot right after any manual buy", which card OD-26 (BUY-01) still shows. No `scripts/deliberate-buy.ts` run or other manual buy until both fixes land.
 - **Phase 23 triage gate is green** (23-16): `check.ts --stage triage` RESULT PASS, all 61 population entries settled, every confirmed S0/S1 acknowledged; Phase 24 can start from it once the remaining Phase 23 plans close.
 - **Phase 22 Node runtime (CONTEXT D-21):** run on Node 22.16.0 by absolute path (`C:\Users\jackc\AppData\Local\nvm\v22.16.0\node.exe`, ABI 127); the global Node 24 cannot load better-sqlite3. No `npm rebuild`.
@@ -159,11 +160,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P08 | 43min | 3 tasks | 30 files |
 | Phase 24 P09 | 9h56m (wall, four agents) | 12 tasks | 76 files |
 | Phase 24 P10 | 6h07m (wall, four agents) | 8 tasks | 123 files |
+| Phase 24 P11 | 4h02m (wall, two agents) | 13 tasks | 113 files |
 
 ## Session
 
-**Last session:** 2026-11-17T07:53:14.583Z
-**Stopped at:** Completed 24-10-PLAN.md
+**Last session:** 2026-11-17T12:05:48.172Z
+**Stopped at:** Completed 24-11-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -401,3 +403,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-10 D-13: a buy handler claims chain:token (lowercase) and reserves its risk budget before its first await; inside the nonce lock it re-checks the token's row, unresolved intents and the caps, and hands the reservation to the intent row in the same synchronous step; canSnipe counts reservations and unresolved intents (claimed, signed, held-receipt-pending with no trade_id) beside the trades rows; a buy in flight holds the chain's cooldown; the claim is always released when the handler returns (rows hold the token after); HTTP pollers skip an overlapping tick and dispatch a pair once per tick
 - [Phase 24]: 24-10 AUD-BUY-002: any throw after a buy is signed goes to one chain-truth outcome routine; a landed buy whose trades row cannot be written is armed under its intent identity (PositionRef through every exit link, in-memory exit state and LP baseline) and rebound atomically once the row is written; a position closed before its row gets sold records live or at boot (selectClosedBeforeRowIntents)
 - [Phase 24]: 24-10 AUD-EXIT-018: exit monitors are kept per position (registerExitMonitor with the position key); whole-balance exits still clear every monitor of the token. Open for a later plan: per-trade sell amounts when two trades of one token are open; a railed-child KP-closed-before-row (in-process today)
+- [Phase 24]: 24-11: buy intake, floors and safety gates fixed and proven at their own commits (14 findings, proofs/wave-B, all PROOF VALID): AUD-BUY-006 (c8661f0), AUD-BUY-021 (df94c02), AUD-BUY-017 (4be45c8), AUD-BUY-003 (07431e8 + a9a4ccb, adjacent), AUD-BUY-033 (65dfd34), AUD-BUY-015 (eadd8ce), AUD-BUY-027 (276e315), AUD-BUY-019 (13cafb3), AUD-BUY-016 (aecd83b), AUD-BUY-028 (0214732), AUD-BUY-007 (15e04e6, census floor 22, zero unlocked src/ sites), AUD-BUY-013 (f6bb53b), AUD-BUY-032 (0e59693), AUD-BUY-014 (978361f); end gate wave-gate.sh A at ab6c6d3 GATE_FAIL=0, 278 files, 2049/2049, run vpu-20261117T115333-5940-fba56d, nonLoopbackAllowed 0, telegramAllowed 0
+- [Phase 24]: 24-11 D-10: TELEGRAM_ALLOW_MODE (sender | channel | both | either) has no default and is required when the Telegram listener is configured (telegramListenerConfigured in the dependency-free src/utils/envNumber.ts: TELEGRAM_API_ID, _HASH, _SESSION all non-empty); an empty list the mode uses denies; boot refuses naming the key; src/config.ts requires the three listener keys, so every real start needs the mode
+- [Phase 24]: 24-11 D-14/D-15: the V2 lock gate asks the chain's lock provider plus GoPlus (its token-security provider), reads LP totalSupply and each locker's and burn address's balanceOf on chain, and passes only at LP_LOCK_MIN_PCT (default 80) through computeLockedShare (active per-lock amounts, max across providers per locker, custody cap, burns once, unreported fields count 0); Mudra names no locker so a Mudra lock counts 0 (BSC counts through GoPlus); the Unicrypt locker is the registry V2 allowlist UNCX entry (not fork-verified); GoPlus is asked about the token and read only when its dex list names the pair
+- [Phase 24]: 24-11 D-14: V3 depth = QuoterV2 exact-output for <PREFIX>_MIN_LIQUIDITY WETH then an exact-input re-check delivering at least that (UFV-07 agrees; revert-on-partial from the quoter's source, not fork-measured); V3 snipes send multicall with refundETH (UFV-08); every buy floor from src/utils/minOut.ts floorFromQuote (integer bps, never 0); the anti-bot scan, blocklist and unused honeypot adapters are deleted and alerts say not checked; the mutability scan reads EIP-1967 implementations and matches PUSH4 operands only
+- [Phase 24]: 24-11: registered AUD-BUY-041 (S3, owner Phase 29, no card): on a WebSocket chain a factory log the open subscription never delivers is never evaluated (the AUD-BUY-019 rescan runs only in the HTTP pollers); the factory rescan cap is 200 blocks (Arbitrum 144), not the plan's 50
