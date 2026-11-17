@@ -8,6 +8,8 @@ import { Contract } from 'ethers';
 import { retry } from '../retry';
 import { logger } from '../logger';
 import { PAIR_ABI } from '../abis';
+import { rpcTimeoutMs } from '../boundedRequest';
+import { withTimeout } from '../withTimeout';
 import type { ChainContext } from '../../chainRegistry';
 
 const log = logger.child({ module: 'safety-unicrypt' });
@@ -15,8 +17,17 @@ const UNICRYPT_API = 'https://api.unicrypt.network/api/v2/locker/pair/';
 
 export async function unicryptLockCheck(ctx: ChainContext, pairAddress: string): Promise<boolean> {
     try {
+        // Phase 24 plan 24-11 (AUD-BUY-016, OD-30, D-14): each attempt is bounded by RPC_TIMEOUT_MS,
+        // axios' own timeout plus a wall-clock bound (axios' Node timeout is a socket idle timeout,
+        // the bloXroute relay call's pattern), so a lock answer that never arrives cannot stall the
+        // V2 safety bank; a timed-out check falls back to the on-chain burn check below.
+        const timeoutMs = rpcTimeoutMs();
         const { data } = await retry(() =>
-            axios.get(`${UNICRYPT_API}${pairAddress}?chainId=${ctx.chain.chainId}`)
+            withTimeout(
+                () => axios.get(`${UNICRYPT_API}${pairAddress}?chainId=${ctx.chain.chainId}`, { timeout: timeoutMs }),
+                timeoutMs,
+                'unicrypt lock check',
+            )
         );
         const locks = data.locks;
 

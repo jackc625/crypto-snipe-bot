@@ -1582,7 +1582,9 @@ async function snipeNewPair(
     // KEPT — it is a clean read-only .staticCall (audited 21.1-03, no real tx).
     const [isBlacklisted, locked, sufficientLiquidity, validMetadata, canSwap, hasLimits, mutableResult] = await Promise.all([
         isBlacklistedTokenForChain(ctx, targetToken),
-        isLiquidityLockedForChain(ctx, pairAddress),
+        // Plan 24-11 (AUD-BUY-016, OD-30, D-14): the token goes with the pair, because GoPlus answers
+        // lock data for the token (base, Arbitrum, BSC's Mudra fallback).
+        isLiquidityLockedForChain(ctx, targetToken, pairAddress),
         isLiquiditySufficientForChain(ctx, pairAddress),
         checkTokenMetadataForChain(ctx, targetToken),
         simulateSwapForChain(ctx, dex.routerAddress, targetToken),

@@ -19,6 +19,7 @@ import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
 import { FakeNode, FakeWebSocket, encodeResult, harnessState, installSeams, labelAddress } from './harness/chain';
 import { decodeReceipt } from '../../src/utils/receiptDecoder';
 import { recordedAlerts } from './harness/capture';
+import { fixedBug } from './harness/fixedBug';
 import {
     assertAllFaultsFired,
     assertNoStrays,
@@ -1003,67 +1004,78 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
         });
     }
 
-    // AUD-BUY-016 (S3, card BUY-05). On base and Arbitrum the V2 lock check asks GoPlus
-    // token_security about the PAIR address as if it were a token and reads its lp_holders
-    // (src/utils/safetyProviders/goplus.ts:57-60). GoPlus returns lp_holders only for a token
-    // traded on a DEX ("When is_in_dex: 0, there will be no return", docs.gopluslabs.io response
-    // details), so the pair reads "not locked" and every V2 launch on these chains is skipped.
-    // Operator ruling at the 23-28 checkpoint ("Test today's skip"): this records today's
-    // behavior with a GoPlus fake that answers only what GoPlus documents (AC-48). It FAILS ON
-    // PURPOSE when Phase 24 fixes the query (the buy then goes out on the public route); rewrite
-    // it then as the base/arb V2 buy on route public.
-    for (const [chain, chainId] of [['base', 8453], ['arb', 42161]] as const) {
-        it(`AUD-BUY-016 today: a ${chain} V2 launch is skipped before route public, because GoPlus is asked about the pair and reads "not locked" while every other safety check passes`, async () => {
+    // AUD-BUY-016 (S3, card OD-30, ruling D-14; fixed by plan 24-11 Task 9). Until the fix, on base
+    // and Arbitrum the V2 lock check asked GoPlus token_security about the PAIR address as if it
+    // were a token and read its lp_holders. GoPlus returns lp_holders only for a token traded on a
+    // DEX ("When is_in_dex: 0, there will be no return", docs.gopluslabs.io response details), so
+    // the pair read "not locked" and every V2 launch on these chains was skipped (operator ruling
+    // at the 23-28 checkpoint, "Test today's skip": these tests recorded that skip and threw
+    // "AUD-BUY-016 looks fixed" once the bot bought). Now GoPlus is asked about the token and its
+    // lp_holders are read for the pair being bought (src/utils/safetyProviders/goplus.ts), so the
+    // launch passes the lock check and the bot buys on the chain's public route. The GoPlus fake
+    // answers only what GoPlus documents (AC-48): for the token, lp_holders with the locker and the
+    // token's dex list naming this pair; for the pair, is_in_dex "0" and no lp_holders.
+    // The labelled assertion (the bank's decision and what GoPlus was asked) runs before any
+    // assertion of the buy, so a reversed fix fails on the label first.
+    for (const [chain, chainId] of [['base', 8453n], ['arb', 42161n]] as const) {
+        it(`route public: a ${chain} V2 buy passes the GoPlus lock check asked about the token, goes through eth_sendRawTransaction, the scenario checker ran, and tx.wait(3) needs three blocks`, async (testCtx) => {
             const sc = await createScenario({ chain, dexType: 'v2' });
-            const { node, ctx, dex, token, pair } = sc;
+            const { node, ctx, dex, token, pair, weth, wallet } = sc;
             expect(ctx.chain.mevStrategy).toBe('passthrough');
             expect(ctx.chain.safetyApis.liquidityLock).toBe('goplus');
             expect(process.env[`${chain.toUpperCase()}_HONEYPOT_CHECKER_ADDRESS`]).toBe(sc.checker);
             await listen(sc);
-            await sc.fireNewPair();
+            const launch = await sc.fireNewPair();
 
             type SkipLine = { checks: Record<string, unknown> };
             const skip = (): SkipLine | undefined => harnessState().logs.find((l) => l.msg === 'Safety checks failed, skipping')?.obj as SkipLine | undefined;
             const buying = (): boolean => harnessState().logs.some((l) => l.msg === 'All safety checks passed, buying');
             await stepUntilTrue(() => skip() !== undefined || buying(), { what: `the ${chain} V2 safety bank deciding`, maxSteps: 20_000 });
-            // The fix signal (D-08): once the lock query is fixed the bank passes and the bot buys.
-            if (buying()) {
-                throw new Error(
-                    `AUD-BUY-016 looks fixed: the ${chain} V2 launch passed the lock check and the bot is buying. ` +
-                        `Take this test off AUD-BUY-016 and rewrite it as the ${chain} V2 buy on route public.`,
-                );
-            }
+            const asked = harnessState()
+                .httpLog.filter((h) => h.method === 'get' && h.url === `https://api.gopluslabs.io/api/v1/token_security/${chainId}`)
+                .map((h) => String((h.params as { contract_addresses?: unknown } | undefined)?.contract_addresses).toLowerCase())
+                .map((a) => (a === token.toLowerCase() ? 'token' : a === pair.toLowerCase() ? 'pair' : a));
+            // closes-finding: AUD-BUY-016
+            fixedBug(testCtx, 'AUD-BUY-016', {
+                claim: 'goplus-asked-about-pair',
+                correct: { decision: 'buying', goplusAskedAbout: ['token'] },
+                actual: { decision: buying() ? 'buying' : 'skipped', goplusAskedAbout: asked },
+            });
 
+            await stepUntilTrue(() => node.submitted.length === 1, { what: `the bot sending its ${chain} V2 buy publicly` });
+            const buy = node.submitted[0];
+            expect(buy.route).toBe('public');
+            expect(node.statusOf(buy.hash)).toBe('accepted');
             // The safety path ran: the on-chain honeypot roundtrip was served for this token and router.
             const checks = checkerReads(sc, 'checkV2');
             expect(checks.length).toBeGreaterThan(0);
             expect(checks.every((r) => getAddress(r.args.token as string) === getAddress(token) && getAddress(r.args.router as string) === getAddress(dex.routerAddress))).toBe(true);
-
-            // GoPlus was asked about the pair, never the token: the query AUD-BUY-016 names.
-            const asked = harnessState()
-                .httpLog.filter((h) => h.method === 'get' && h.url === `https://api.gopluslabs.io/api/v1/token_security/${chainId}`)
-                .map((h) => String((h.params as { contract_addresses?: unknown } | undefined)?.contract_addresses).toLowerCase());
-            expect(asked).toEqual([pair.toLowerCase()]);
-
-            // The lock is the only failed check.
-            const result = skip()!.checks;
-            expect(result).toMatchObject({ isHoneypot: false, isBlacklisted: false, locked: false, sufficientLiquidity: true, validMetadata: true, canSwap: true, hasLimits: false, mutable: false });
-            // The real alert, with its exact text, sent through sendCtxAlert for this chain.
-            expect(recordedAlerts().some((a) => a.via === 'ctx' && a.chain === chain && typeof a.message === 'string' && a.message.includes('Locked: `No`'))).toBe(true);
-
-            // No buy: two more slots pass and nothing is sent on any route, no trades row is written.
-            await stepFor(24_000);
-            expect(harnessState().logs.some((l) => l.msg === 'All safety checks passed, buying')).toBe(false);
-            expect(node.submitted).toHaveLength(0);
-            expect(node.callLog.some((c) => c.method === 'eth_sendRawTransaction')).toBe(false);
+            // The real alert reads the lock as found.
+            expect(recordedAlerts().some((a) => a.via === 'ctx' && a.chain === chain && typeof a.message === 'string' && a.message.includes('Locked: `Yes`'))).toBe(true);
+            // Accepted is not mined: no trades row until the receipt has three confirmations.
+            expect(node.mine()).toBe(launch.block + 1);
+            expect(node.isMined(buy.hash)).toBe(true);
+            await stepFor(8_000);
             expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
+            node.mine();
+            node.mine();
+            const row = await armed(sc);
+            const tx = Transaction.from(buy.raw);
+            expect(tx.chainId).toBe(chainId);
+            expect(tx.type).toBe(2);
+            expect(getAddress(tx.to!)).toBe(getAddress(dex.routerAddress));
+            expect(tx.value).toBe(parseEther(ctx.chain.snipeAmount));
+            const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
+            expect(call?.name).toBe('swapExactETHForTokens');
+            expect((call!.args[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(weth), getAddress(token)]);
+            expect(getAddress(call!.args[2] as string)).toBe(getAddress(wallet.address));
+            expect(row).toMatchObject({ status: 'pending', action: 'buy', chain, tx_hash: buy.hash, pool_type: 'v2' });
 
-            // The same GoPlus fake does report the lock when asked about the token: the real
-            // goplusLiquidityLockCheck reads the token's answer as locked and the pair's as not, so
-            // the skip comes from the query, not from a fake that refuses every lock.
+            // The same GoPlus fake reads the token's answer as locked for this pair, and the pair
+            // asked about as a token as not locked: the lock data comes from the token query.
             const goplus = await import('../../src/utils/safetyProviders/goplus');
-            expect(await stepUntil(goplus.goplusLiquidityLockCheck(ctx, token))).toBe(true);
-            expect(await stepUntil(goplus.goplusLiquidityLockCheck(ctx, pair))).toBe(false);
+            expect(await stepUntil(goplus.goplusLiquidityLockCheck(ctx, token, pair))).toBe(true);
+            expect(await stepUntil(goplus.goplusLiquidityLockCheck(ctx, pair, pair))).toBe(false);
         });
     }
 });

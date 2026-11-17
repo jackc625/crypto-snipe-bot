@@ -15,6 +15,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ChainContext } from '../../../src/chainRegistry';
 
 const MOCK_PAIR = '0xabcdef1234567890abcdef1234567890abcdef12';
+// Plan 24-11 (AUD-BUY-016): the dispatch takes the token with the pair (GoPlus answers lock data for a token).
+const MOCK_TOKEN = '0x1234567890abcdef1234567890abcdef12345678';
 
 // ---- Mock axios so unicrypt API call paths are intercepted ----
 const mockAxiosGet = vi.fn();
@@ -119,7 +121,7 @@ describe('isLiquidityLockedForChain regression — never returns safe on edge ca
         balanceOfMock.mockRejectedValueOnce(new Error('eth_call failed'));
         const ctx = makeMockCtx();
 
-        const result = await tokenSafetyModule.isLiquidityLockedForChain(ctx, MOCK_PAIR);
+        const result = await tokenSafetyModule.isLiquidityLockedForChain(ctx, MOCK_TOKEN, MOCK_PAIR);
 
         // Unsafe-equivalent: false (= unlocked = block the buy).
         // Must NOT vacuously return true ("locked" without evidence).
@@ -134,7 +136,7 @@ describe('isLiquidityLockedForChain regression — never returns safe on edge ca
         totalSupplyMock.mockResolvedValueOnce(1_000_000n);
         const ctx = makeMockCtx();
 
-        const result = await tokenSafetyModule.isLiquidityLockedForChain(ctx, MOCK_PAIR);
+        const result = await tokenSafetyModule.isLiquidityLockedForChain(ctx, MOCK_TOKEN, MOCK_PAIR);
 
         expect(result).toBe(false);
     });
@@ -147,7 +149,7 @@ describe('isLiquidityLockedForChain regression — never returns safe on edge ca
         balanceOfMock.mockRejectedValueOnce(new Error('eth_call failed'));
         const ctx = makeMockCtx();
 
-        await tokenSafetyModule.isLiquidityLockedForChain(ctx, MOCK_PAIR);
+        await tokenSafetyModule.isLiquidityLockedForChain(ctx, MOCK_TOKEN, MOCK_PAIR);
 
         // Observable effect: the structured warn log on the fallback path.
         expect(loggerWarnMock).toHaveBeenCalledWith(

@@ -11,6 +11,8 @@ import { honeypotIsCheck } from './safetyProviders/honeypotIs';
 import { goplusHoneypotCheck, goplusLiquidityLockCheck } from './safetyProviders/goplus';
 import { unicryptLockCheck } from './safetyProviders/unicrypt';
 import { mudraLockCheck } from './safetyProviders/mudra';
+import { rpcTimeoutMs } from './boundedRequest';
+import { withTimeout } from './withTimeout';
 
 const log = logger.child({ module: 'tokenSafety' });
 
@@ -62,8 +64,15 @@ export async function isBlacklistedToken(tokenAddress: string): Promise<boolean>
 
 export async function isLiquidityLocked(pairAddress: string): Promise<boolean> {
     try {
+        // Phase 24 plan 24-11 (AUD-BUY-016, OD-30, D-14): bounded by RPC_TIMEOUT_MS like the
+        // chain-aware Unicrypt check (src/utils/safetyProviders/unicrypt.ts).
+        const timeoutMs = rpcTimeoutMs();
         const { data } = await retry(() =>
-            axios.get(`${UNICRYPT_API}${pairAddress}?chainId=11155111`)
+            withTimeout(
+                () => axios.get(`${UNICRYPT_API}${pairAddress}?chainId=11155111`, { timeout: timeoutMs }),
+                timeoutMs,
+                'legacy unicrypt lock check',
+            )
         );
         const locks = data.locks;
 
@@ -316,12 +325,16 @@ export async function checkHoneypotForChain(ctx: ChainContext, tokenAddress: str
 /**
  * Chain-aware liquidity lock check. Dispatches to Unicrypt, Mudra,
  * or GoPlus based on ctx.chain.safetyApis.liquidityLock.
+ *
+ * Phase 24 plan 24-11 (AUD-BUY-016, OD-30, D-14): the token is passed with the pair, because GoPlus
+ * (base, Arbitrum, and BSC's Mudra fallback) answers lock data for a token, not for an LP pair.
+ * Unicrypt and Mudra are asked about the pair, as their APIs are keyed.
  */
-export async function isLiquidityLockedForChain(ctx: ChainContext, pairAddress: string): Promise<boolean> {
+export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress: string, pairAddress: string): Promise<boolean> {
     const provider = ctx.chain.safetyApis.liquidityLock;
     if (provider === 'unicrypt') return unicryptLockCheck(ctx, pairAddress);
-    if (provider === 'mudra') return mudraLockCheck(ctx, pairAddress);
-    if (provider === 'goplus') return goplusLiquidityLockCheck(ctx, pairAddress);
+    if (provider === 'mudra') return mudraLockCheck(ctx, tokenAddress, pairAddress);
+    if (provider === 'goplus') return goplusLiquidityLockCheck(ctx, tokenAddress, pairAddress);
     throw new Error(`Unknown liquidity lock provider: ${provider}`);
 }
 
