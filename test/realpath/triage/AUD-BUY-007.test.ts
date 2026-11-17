@@ -32,13 +32,24 @@
 // entry feeds the census exception list in plan 23-17 (its one src exception, tokenSafety
 // simulateSell contract.approve).
 //
+// Fixed by plan 24-11 Task 11 (D-52, card-less "one obvious fix"; CAP-16, AC-34, AC-12): simulateSell
+// is deleted from src/utils/tokenSafety.ts with its src/bot.ts import, and the dead bot.ts
+// maybeApproveForChain (its own unlocked-by-construction approve, census row "dead") with it. The
+// claim is a fixedBug call (correct unchanged): with the function gone nothing can sign through it.
+// The second claim, dead-signing-functions-still-defined, is the deletion itself, checked through
+// the TypeScript AST of every src/ module (test/helpers/sourceGraph.ts) and the graph module's own
+// exports, never a source-text grep: no declaration, export or import of either function remains.
+// The R2 proof restores the deleted code (AC-12) and both claims fail on their labels there.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript';
 import { Interface, getAddress } from 'ethers';
+import { loadRepoModules } from '../../helpers/sourceGraph';
 import { revertReason, type Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, stepUntilTrue } from '../harness/world';
 import { incomingHolder, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
@@ -143,31 +154,48 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
         }
         const signed = fromWallet(fromSubmit).map(decodeSigned);
 
-        knownBug(ctx, 'AUD-BUY-007', {
+        // closes-finding: AUD-BUY-007
+        fixedBug(ctx, 'AUD-BUY-007', {
             claim: 'simulate-sell-signs-approve-outside-nonce-lock',
             correct: { signed: [] as SignedTx[], signedWhileNonceLockHeld: 0 },
-            observed: {
-                signed: [{ route: 'public' as const, to: getAddress(sc.token), call: 'approve', spender: router, amount: HELD }],
-                signedWhileNonceLockHeld: 1,
-            },
             actual: { signed, signedWhileNonceLockHeld },
-            expectedPlain: 'A function named simulateSell only simulates: it signs and sends no transaction.',
-            actualPlain: 'simulateSell sends a real, signed approval of the whole token balance to the router, without waiting for the wallet nonce lock that every other send waits for.',
         });
 
-        // Detail: the simulation settled inside the window (it never waited for the lock), the
-        // approve took the wallet's next nonce and is still pending, the router's eth_call reverted
-        // on the missing allowance, and simulateSell logged that and returned false.
-        expect(settled).toBe(true);
-        expect(returned).toBe(false);
-        const approve = fromWallet(fromSubmit)[0];
-        expect(approve.tx.nonce).toBe(sc.node.minedCount(sc.wallet.address));
-        expect(approve.status).toBe('accepted');
-        expect(sc.node.callLog.slice(fromCall).filter((c) => c.method === 'eth_call' && c.to === router.toLowerCase() && c.selector === SWAP.selector)).toHaveLength(1);
-        const warns = recordedLogs()
-            .slice(fromLog)
-            .filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal');
-        expect(warns.map((l) => `${l.level} ${String(l.bindings.module ?? '')} ${String(l.obj?.check ?? '')} ${l.msg ?? ''}`)).toEqual(['warn tokenSafety sellSimulation Sell simulation failed']);
-        expect(String((warns[0].obj?.err as Error | undefined)?.message ?? '')).toContain('TRANSFER_FROM_FAILED');
+        // Counterparts of the old detail pins (the call settled inside the window, the approve took
+        // the next nonce and stayed pending, the router eth_call reverted, the warning and false):
+        // the graph's tokenSafety module has no simulateSell, nothing was sent, no router swap was
+        // simulated and no "Sell simulation failed" warning was logged.
+        expect(simulateSell).toBeUndefined();
+        expect(sc.node.submitted.length).toBe(fromSubmit);
+        expect(sc.node.callLog.slice(fromCall).filter((c) => c.method === 'eth_call' && c.to === router.toLowerCase() && c.selector === SWAP.selector)).toHaveLength(0);
+        expect(recordedLogs().slice(fromLog).filter((l) => l.msg === 'Sell simulation failed')).toHaveLength(0);
+    });
+
+    it('dead-signing-functions-still-defined: no src module declares, exports or imports simulateSell or maybeApproveForChain', async (ctx) => {
+        const NAMES = new Set(['simulateSell', 'maybeApproveForChain']);
+        const declarations: string[] = [];
+        const imports: string[] = [];
+        for (const mod of loadRepoModules(['src']).values()) {
+            const visit = (node: ts.Node): void => {
+                const named = (n: ts.Node & { name?: ts.Node }): string | null => (n.name && ts.isIdentifier(n.name) && NAMES.has(n.name.text) ? n.name.text : null);
+                if (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node) || ts.isMethodDeclaration(node)) {
+                    const n = named(node as ts.Node & { name?: ts.Node });
+                    if (n) declarations.push(`${mod.file}:${n}`);
+                }
+                if (ts.isImportSpecifier(node) && NAMES.has((node.propertyName ?? node.name).text)) imports.push(`${mod.file}:${(node.propertyName ?? node.name).text}`);
+                ts.forEachChild(node, visit);
+            };
+            visit(mod.sf);
+            for (const e of mod.exports) if (NAMES.has(e)) declarations.push(`${mod.file}:export ${e}`);
+        }
+        // The graph's own module instance agrees (what the realpath graph would call).
+        const tokenSafety = (await import('../../../src/utils/tokenSafety')) as unknown as Record<string, unknown>;
+        const exported = Object.keys(tokenSafety).filter((k) => NAMES.has(k));
+        // closes-finding: AUD-BUY-007
+        fixedBug(ctx, 'AUD-BUY-007', {
+            claim: 'dead-signing-functions-still-defined',
+            correct: { declarations: [] as string[], imports: [] as string[], tokenSafetyExports: [] as string[] },
+            actual: { declarations: [...new Set(declarations)].sort(), imports: imports.sort(), tokenSafetyExports: exported },
+        });
     });
 });

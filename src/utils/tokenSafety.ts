@@ -277,38 +277,6 @@ export async function hasMaxWalletOrTxLimits(
     }
 }
 
-export async function simulateSell(
-    tokenAddress: string,
-    wallet: Wallet
-): Promise<boolean> {
-    try {
-        const erc20 = new Contract(tokenAddress, ERC20_ABI, wallet);
-
-        const balance = await erc20.balanceOf(wallet.address);
-        await erc20.approve(CONFIG.routerAddress, balance);
-
-        const router = new Contract(CONFIG.routerAddress, ROUTER_ABI, wallet);
-        const path = [tokenAddress, CONFIG.wethAddress];
-        const deadline = Math.floor(Date.now() / 1000) + 60;
-
-        log.debug({ token: tokenAddress, check: 'sellSimulation' }, 'Simulating sell');
-        log.debug({ token: tokenAddress, balance: balance.toString() }, 'Sell simulation balance');
-
-        await router.swapExactTokensForETHSupportingFeeOnTransferTokens.staticCall(
-            balance,
-            0,
-            path,
-            wallet.address,
-            deadline
-        );
-
-        return true;
-    } catch (e) {
-        log.warn({ err: e, token: tokenAddress, check: 'sellSimulation' }, 'Sell simulation failed');
-        return false;
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Chain-aware versions (dispatch based on ChainConfig.safetyApis)
 // ---------------------------------------------------------------------------

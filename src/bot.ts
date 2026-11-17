@@ -16,7 +16,8 @@ import {
     // .staticCall — a real on-chain buy inside a "safety check" with broken NaN tax
     // math. Verified zero live callers; deleted from tokenSafety.ts (D-DELETE-LEGACY).
     hasMaxWalletOrTxLimits,
-    simulateSell
+    // simulateSell REMOVED (Phase 24 plan 24-11, AUD-BUY-007, D-52): the dead "simulation" sent a
+    // real approve of the whole balance outside withNonceLock; deleted from tokenSafety.ts.
 } from "./utils/tokenSafety";
 import {
     // Plan 18-CR-01b fix-along: `checkHoneypotForChain` was dropped from the
@@ -256,20 +257,6 @@ export async function v3LiquidityGate(ctx: ChainContext, pool: V3PoolRef, feeTie
     }
     if (delivered < threshold) return refuse(delivered.toString(), `${tokensIn} token wei deliver only ${delivered} wei WETH`);
     return { pass: true, measured: delivered.toString() };
-}
-
-// Chain-aware maybeApprove for multi-chain path.
-// WR-01 (21.2-13, D-NONCE-AUTHORITY-ALL): the approve() is a signing tx, so it
-// routes through withNonceLock(ctx.wallet.address) — it must serialize with every
-// other same-wallet signing site (buy submit / sell / anti-rug / partial). The
-// allowance READ stays outside the lock (no signing); only the approve is locked.
-async function maybeApproveForChain(ctx: ChainContext, tokenContract: Contract, amount: bigint, routerAddress: string) {
-    const currentAllowance = await tokenContract.allowance(ctx.wallet.address, routerAddress);
-    if (currentAllowance < amount) {
-        await withNonceLock(ctx.wallet.address, async () => {
-            await tokenContract.approve(routerAddress, amount);
-        });
-    }
 }
 
 // ---------------------------------------------------------------------------
