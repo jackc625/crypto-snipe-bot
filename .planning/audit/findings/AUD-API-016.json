@@ -48,7 +48,7 @@
     }
   ],
   "sibling_sites_checked": "Every number the positions helper sends (positions.ts:151-170): entryPrice and buyCost are the stored ETH cost (decimal string, correct unit), currentPrice and unrealizedPnl as above, pnl = realized_pnl and sellRevenue are the mixed-unit SQL results of AUD-DB-002 (sub_claim 4, DB slice, linked not repeated), exitState.highWaterMark is the raw engine value. The meaning of the engine's high-water mark (a fixed probe quote, not a price) is AUD-EXIT-003. The rendering of these fields is audited in the DASH slice.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -68,9 +68,10 @@
   "found_date": "2026-11-07",
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Plan 24-09 Task 11 RED: a failed live quote shows the high-water mark as the value; after a partial sell the whole bought amount is quoted",
-    "test_id": "AUD-API-016"
+    "note": "Plan 24-09 Task 11 (D-21): the dashboard quotes the token amount still held (position_token_units minus linked sold units) and shows no made-up value: valueWei null with valueReason quote-failed or position-amount-unknown",
+    "test_id": "AUD-API-016",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-API-016.json"
   }
 }

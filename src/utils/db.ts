@@ -8,7 +8,7 @@ import { logger } from './logger';
 import { findRepoRoot } from './repoRoot';
 import { assertNotProdDbUnderVitest, openGuardedDb, resolveDbPath } from './dbPath';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from './dbSchema';
-import { buyCostWei, buyGasWei, gasWei, sellProceedsWei, weiToEth, weiToEthText } from './amounts';
+import { buyCostWei, buyGasWei, gasWei, positionTokenUnits, sellProceedsWei, soldTokenUnits, weiToEth, weiToEthText } from './amounts';
 
 // Anchored to the repository root, never the directory the process started in (SAFE-05).
 const vitest = !!process.env.VITEST;
@@ -324,6 +324,12 @@ export interface PnLResult {
     fee_tier: number | null;
     dex_name: string | null;    // DEX identity for multi-dex resolution (Phase 12)
     buy_status: string;         // 'pending' | 'sold' | 'failed' -- for open/closed detection
+    /**
+     * Plan 24-09 Task 11 (AUD-API-016, D-21): the token base units the position still holds, its
+     * position_token_units minus every linked sell-side row's sold units (integer text, never below
+     * 0), or null when the total or a sold amount is unknown.
+     */
+    held_token_units: string | null;
 }
 
 /** One row per buy (the position), over the sell-side rows linked to it by buy_trade_id. */
@@ -352,6 +358,12 @@ export function getPnL(filters?: {
             sellTime = sellTime === null || s.timestamp > sellTime ? s.timestamp : sellTime;
         }
         const pnl = revenue - (cost ?? 0n) - buyGas - sellGas;
+        const total = positionTokenUnits(b);
+        let held: bigint | null = total;
+        for (const s of own) {
+            const sold = soldTokenUnits(s);
+            held = held === null || sold === null ? null : held - sold;
+        }
         return {
             buy_id: b.id,
             token: b.token,
@@ -372,6 +384,7 @@ export function getPnL(filters?: {
             fee_tier: b.fee_tier,
             dex_name: b.dex_name,
             buy_status: b.status,
+            held_token_units: held === null ? null : (held > 0n ? held : 0n).toString(),
         };
     });
 }

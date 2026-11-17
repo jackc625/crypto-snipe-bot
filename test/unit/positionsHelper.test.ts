@@ -64,7 +64,7 @@ describe('buildPositionsWithLivePrices', () => {
         (getPnL as any).mockReturnValue([{
             buy_id: 1, token: '0xtoken', chain: 'eth', buy_cost: '0.01', buy_cost_wei: '10000000000000000', buy_gas: '0.001',
             sell_revenue: 0, sell_gas: 0, realized_pnl: -0.011, buy_time: 1000,
-            sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending',
+            sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending', held_token_units: '1000000000000000000',
         }]);
         (getTradeIdForPendingToken as any).get.mockReturnValue({ id: 1 });
         (getExitState as any).get.mockReturnValue({
@@ -94,7 +94,7 @@ describe('buildPositionsWithLivePrices', () => {
         (getPnL as any).mockReturnValue([{
             buy_id: 1, token: '0xtoken', chain: 'eth', buy_cost: '0.001', buy_cost_wei: '1000000000000000', buy_gas: '0.0001',
             sell_revenue: 0, sell_gas: 0, realized_pnl: 0, buy_time: 1000,
-            sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending',
+            sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending', held_token_units: '245215490550933374669867436',
         }]);
         (getTradeIdForPendingToken as any).get.mockReturnValue({ id: 1 });
         const HELD = '245215490550933374669867436'; // real LADYS held amount from the live capture
@@ -123,11 +123,14 @@ describe('buildPositionsWithLivePrices', () => {
         expect(positions[0].entryPrice).toBeCloseTo(0.001, 9);
     });
 
-    it('falls back to highWaterMark with priceStale when queryPrice returns null', async () => {
+    // Plan 24-09 Task 11 (AUD-API-016, OD-58, D-21): the old case "falls back to highWaterMark with
+    // priceStale when queryPrice returns null" pinned the bug; its counterpart: no fallback value, the
+    // reason quote-failed, no unrealized P&L.
+    it('shows no value (quote-failed) and priceStale when queryPrice returns null', async () => {
         (getPnL as any).mockReturnValue([{
             buy_id: 1, token: '0xtoken', chain: 'eth', buy_cost: '0.01', buy_cost_wei: '10000000000000000', buy_gas: '0.001',
             sell_revenue: 0, sell_gas: 0, realized_pnl: -0.011, buy_time: 1000,
-            sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending',
+            sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending', held_token_units: '1000000000000000000',
         }]);
         (getTradeIdForPendingToken as any).get.mockReturnValue({ id: 1 });
         (getExitState as any).get.mockReturnValue({
@@ -142,22 +145,12 @@ describe('buildPositionsWithLivePrices', () => {
         const positions = await buildPositionsWithLivePrices(contexts);
 
         expect(positions[0].priceStale).toBe(true);
-        // highWaterMark (0.015) is used as currentPrice, then divided by 1e18 for display
-        // Actually, looking at the source code more carefully:
-        // When currentPrice is null and exitState exists, currentPrice = exitState.highWaterMark (0.015)
-        // Then at line 129: currentPrice / 1e18 -- but highWaterMark is NOT in wei, it's already a float.
-        // This means the fallback path uses highWaterMark as-is (a small float) then divides by 1e18.
-        // Let me check the source code again...
-        // Line 109-112: currentPrice = exitState.highWaterMark (0.015)
-        // Line 129: currentPrice !== null ? currentPrice / 1e18 : null
-        // So the display value would be 0.015 / 1e18 = essentially 0.
-        // BUT the priceStale flag is set, and the fallback IS exercised. Let's just verify priceStale is true.
-        expect(positions[0].priceStale).toBe(true);
+        expect(positions[0]).toMatchObject({ currentPrice: null, valueWei: null, valueReason: 'quote-failed', unrealizedPnl: null });
     });
 
     it('filters out closed trades', async () => {
         (getPnL as any).mockReturnValue([
-            { buy_id: 1, token: '0xa', chain: 'eth', buy_status: 'pending', buy_cost: '0.01', buy_cost_wei: '10000000000000000', buy_gas: '0.001', sell_revenue: 0, sell_gas: 0, realized_pnl: 0, buy_time: 1000, sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null },
+            { buy_id: 1, token: '0xa', chain: 'eth', buy_status: 'pending', held_token_units: '1000000000000000000', buy_cost: '0.01', buy_cost_wei: '10000000000000000', buy_gas: '0.001', sell_revenue: 0, sell_gas: 0, realized_pnl: 0, buy_time: 1000, sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null },
             { buy_id: 2, token: '0xb', chain: 'eth', buy_status: 'sold', buy_cost: '0.01', buy_cost_wei: '10000000000000000', buy_gas: '0.001', sell_revenue: 0.02, sell_gas: 0.001, realized_pnl: 0.008, buy_time: 1000, sell_time: 2000, sell_count: 1, pool_type: 'v2', fee_tier: null },
         ]);
         (getTradeIdForPendingToken as any).get.mockReturnValue(null);
@@ -172,7 +165,7 @@ describe('buildPositionsWithLivePrices', () => {
         (getPnL as any).mockReturnValue([{
             buy_id: 1, token: '0xtoken', chain: 'eth', buy_cost: '0.1', buy_cost_wei: '100000000000000000', buy_gas: '0.005',
             sell_revenue: 0.03, sell_gas: 0.001, realized_pnl: -0.076, buy_time: 1000,
-            sell_time: null, sell_count: 1, pool_type: 'v2', fee_tier: null, buy_status: 'pending',
+            sell_time: null, sell_count: 1, pool_type: 'v2', fee_tier: null, buy_status: 'pending', held_token_units: '1000000000000000000',
         }]);
         (getTradeIdForPendingToken as any).get.mockReturnValue({ id: 1 });
         (getExitState as any).get.mockReturnValue({
@@ -185,16 +178,18 @@ describe('buildPositionsWithLivePrices', () => {
         (queryPrice as any).mockResolvedValue(120000000000000000);
 
         const positions = await buildPositionsWithLivePrices([mockCtx('eth')]);
-        // unrealizedPnl = currentPrice/1e18 + sell_revenue - buy_cost - sell_gas
-        // = 120000000000000000 / 1e18 + 0.03 - 0.1 - 0.001 = 0.12 + 0.03 - 0.1 - 0.001 = 0.049
-        expect(positions[0].unrealizedPnl).toBeCloseTo(0.049, 3);
+        // Plan 24-09 Task 11 (D-21): unrealizedPnl = value/1e18 + realized_pnl (proceeds - cost - buy gas -
+        // sell gas, getPnL) = 0.12 + (0.03 - 0.1 - 0.005 - 0.001) = 0.044 (before: 0.049, which left out the
+        // buy gas).
+        expect(positions[0].unrealizedPnl).toBeCloseTo(0.044, 3);
+        expect(positions[0].valueWei).toBe('120000000000000000');
     });
 
     it('positions with no matching ChainContext get priceStale and null currentPrice', async () => {
         (getPnL as any).mockReturnValue([{
             buy_id: 1, token: '0xtoken', chain: 'arbitrum', buy_cost: '0.01', buy_cost_wei: '10000000000000000', buy_gas: '0.001',
             sell_revenue: 0, sell_gas: 0, realized_pnl: -0.011, buy_time: 1000,
-            sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending',
+            sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending', held_token_units: '1000000000000000000',
         }]);
         (getTradeIdForPendingToken as any).get.mockReturnValue(null);
 
@@ -209,8 +204,8 @@ describe('buildPositionsWithLivePrices', () => {
 
     it('queries all open positions prices in parallel via Promise.all', async () => {
         (getPnL as any).mockReturnValue([
-            { buy_id: 1, token: '0xa', chain: 'eth', buy_cost: '0.01', buy_cost_wei: '10000000000000000', buy_gas: '0.001', sell_revenue: 0, sell_gas: 0, realized_pnl: 0, buy_time: 1000, sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending' },
-            { buy_id: 2, token: '0xb', chain: 'eth', buy_cost: '0.02', buy_cost_wei: '20000000000000000', buy_gas: '0.001', sell_revenue: 0, sell_gas: 0, realized_pnl: 0, buy_time: 2000, sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending' },
+            { buy_id: 1, token: '0xa', chain: 'eth', buy_cost: '0.01', buy_cost_wei: '10000000000000000', buy_gas: '0.001', sell_revenue: 0, sell_gas: 0, realized_pnl: 0, buy_time: 1000, sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending', held_token_units: '1000000000000000000' },
+            { buy_id: 2, token: '0xb', chain: 'eth', buy_cost: '0.02', buy_cost_wei: '20000000000000000', buy_gas: '0.001', sell_revenue: 0, sell_gas: 0, realized_pnl: 0, buy_time: 2000, sell_time: null, sell_count: 0, pool_type: 'v2', fee_tier: null, buy_status: 'pending', held_token_units: '1000000000000000000' },
         ]);
         (getTradeIdForPendingToken as any).get.mockReturnValue(null);
         (queryPrice as any).mockResolvedValue(10000000000000000); // 0.01 ETH
@@ -228,7 +223,7 @@ describe('buildPositionsWithLivePrices', () => {
                 buy_id: 10, token: '0xbsctoken', chain: 'bsc', buy_cost: '0.5', buy_cost_wei: '500000000000000000', buy_gas: '0.001',
                 sell_revenue: 0, sell_gas: 0, realized_pnl: -0.501, buy_time: 5000,
                 sell_time: null, sell_count: 0, pool_type: 'v3', fee_tier: 2500,
-                buy_status: 'pending', dex_name: 'pancakeswap-v3',
+                buy_status: 'pending', held_token_units: '1000000000000000000', dex_name: 'pancakeswap-v3',
             }]);
             (getTradeIdForPendingToken as any).get.mockReturnValue({ id: 10 });
             (getExitState as any).get.mockReturnValue(null);
@@ -254,7 +249,7 @@ describe('buildPositionsWithLivePrices', () => {
                 buy_id: 11, token: '0xlegacy', chain: 'bsc', buy_cost: '0.5', buy_cost_wei: '500000000000000000', buy_gas: '0.001',
                 sell_revenue: 0, sell_gas: 0, realized_pnl: -0.501, buy_time: 5000,
                 sell_time: null, sell_count: 0, pool_type: 'v3', fee_tier: 500,
-                buy_status: 'pending', dex_name: null,
+                buy_status: 'pending', held_token_units: '1000000000000000000', dex_name: null,
             }]);
             (getTradeIdForPendingToken as any).get.mockReturnValue(null);
             (queryPrice as any).mockResolvedValue(500000000000000000);
@@ -279,7 +274,7 @@ describe('buildPositionsWithLivePrices', () => {
                 buy_id: 12, token: '0xorphan', chain: 'bsc', buy_cost: '0.5', buy_cost_wei: '500000000000000000', buy_gas: '0.001',
                 sell_revenue: 0, sell_gas: 0, realized_pnl: -0.501, buy_time: 5000,
                 sell_time: null, sell_count: 0, pool_type: 'v3', fee_tier: 500,
-                buy_status: 'pending', dex_name: 'removed-dex',
+                buy_status: 'pending', held_token_units: '1000000000000000000', dex_name: 'removed-dex',
             }]);
             (getTradeIdForPendingToken as any).get.mockReturnValue(null);
 
@@ -299,7 +294,7 @@ describe('buildPositionsWithLivePrices', () => {
                 buy_id: 13, token: '0xunitoken', chain: 'bsc', buy_cost: '0.3', buy_cost_wei: '300000000000000000', buy_gas: '0.001',
                 sell_revenue: 0, sell_gas: 0, realized_pnl: -0.301, buy_time: 5000,
                 sell_time: null, sell_count: 0, pool_type: 'v3', fee_tier: 3000,
-                buy_status: 'pending', dex_name: 'uniswap-v3',
+                buy_status: 'pending', held_token_units: '1000000000000000000', dex_name: 'uniswap-v3',
             }]);
             (getTradeIdForPendingToken as any).get.mockReturnValue({ id: 13 });
             (getExitState as any).get.mockReturnValue(null);

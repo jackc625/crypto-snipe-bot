@@ -175,7 +175,11 @@ export interface Position {
   chain: string;
   entryPrice: number | null;
   currentPrice: number | null;
-  priceStale: boolean;              // D-03: true when live price unavailable, fell back to highWaterMark
+  priceStale: boolean;              // D-03: true when no live value (plan 24-09 Task 11: there is no fallback value)
+  // Plan 24-09 Task 11 (AUD-API-016, D-21): the total liquidation value in wei of the amount still
+  // held, or null with the reason ('quote-failed' | 'position-amount-unknown').
+  valueWei?: string | null;
+  valueReason?: 'quote-failed' | 'position-amount-unknown' | null;
   unrealizedPnl: number | null;     // D-05: live unrealized P&L with net cost basis
   pnl: number | null;
   buyCost: string | null;

@@ -19,6 +19,13 @@ export interface LivePosition {
     entryPrice: number | null;
     currentPrice: number | null;
     priceStale: boolean;
+    /**
+     * Plan 24-09 Task 11 (AUD-API-016, D-21): the position's total liquidation value in wei (integer
+     * text, the live quote of the token amount still held), or null with valueReason saying why.
+     * currentPrice is the same value in ETH.
+     */
+    valueWei: string | null;
+    valueReason: 'quote-failed' | 'position-amount-unknown' | null;
     unrealizedPnl: number | null;
     pnl: number;
     buyCost: string | null;
@@ -55,8 +62,8 @@ export interface LivePosition {
  * Fetch all open positions, enrich each with a live on-chain price via queryPrice(),
  * and compute unrealized P&L. Queries are issued in parallel across all positions.
  *
- * If queryPrice fails or returns null for a position, falls back to the exitState
- * highWaterMark and sets priceStale = true.
+ * If the held amount is unknown or the quote fails, the value is null with a reason (valueReason) and
+ * priceStale = true; there is no fallback value (plan 24-09 Task 11, AUD-API-016).
  */
 export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Promise<LivePosition[]> {
     // 1. Fetch open trades
@@ -111,58 +118,40 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
             }
         }
 
-        // 6. Query live price (D-01, D-02)
-        let currentPrice: number | null = null;
-        let priceStale = false;
-
-        // If chain exists but dex resolution failed (removed/renamed dex), mark stale
-        if (ctx && !dex) {
-            priceStale = true;
-        }
-
-        // Phase 21.4 display fix: quote the ACTUAL held token amount (originalTokenAmount)
-        // so currentPrice is the position's real liquidation value in WETH wei. The prior
-        // code passed parseEther(buy_cost) — an ETH value in wei — as queryPrice's
-        // token-amount arg, producing a fixed ~4053-wei micro-quote that rendered
-        // "Current 0.0000" + a full-loss P&L on the dashboard. The engine's exit triggers
-        // are UNAFFECTED: they call queryPrice as a self-cancelling ratio internally
-        // (exitEngine.ts); this is a display-only correction. NOTE: originalTokenAmount is
-        // the bought amount, so after partial sells it can slightly overstate the remaining
-        // holding (acceptable for an informational dashboard; an on-chain balanceOf would
-        // be exact if precision is ever needed).
-        if (ctx && dex) {
+        // 6. Query live price (D-01, D-02). Plan 24-09 Task 11 (AUD-API-016, OD-58, D-21): the quote is of
+        // the token amount the position still holds, in token base units: its position_token_units minus
+        // the units every linked sell-side row sold (getPnL held_token_units), never a wei value read as
+        // tokens and never the whole bought amount after a partial sell. queryPrice's contract stays
+        // "total WETH wei out for the given raw token amount", so the result is the position's total
+        // liquidation value. There is no fallback: an unknown held amount shows
+        // { valueWei: null, valueReason: 'position-amount-unknown' } and a failed quote (including a DEX
+        // that cannot be resolved) { valueWei: null, valueReason: 'quote-failed' }, with currentPrice null
+        // and priceStale true; never the exit engine's high-water mark.
+        let quotedWei: number | null = null;
+        let valueReason: LivePosition['valueReason'] = null;
+        const held = trade.held_token_units === null || trade.held_token_units === undefined ? null : BigInt(trade.held_token_units);
+        if (held === null) {
+            valueReason = 'position-amount-unknown';
+        } else if (held === 0n) {
+            quotedWei = 0;
+        } else if (ctx && dex) {
             try {
-                // Held amount: the exit-state original token amount; fall back to the
-                // (imperfect) buy-cost reference only when no exit_state row exists — rare,
-                // since post-21.3 every landed buy arms an exit monitor.
-                // Plan 24-09 Task 8 (AUD-DB-002): the buy cost is stored in wei (buy_cost_wei), the same
-                // value parseEther(buy_cost) gave before; the fallback itself is plan 24-09 Task 11's.
-                const quoteAmountWei = exitState
-                    ? BigInt(exitState.originalTokenAmount)
-                    : (trade.buy_cost_wei ? BigInt(trade.buy_cost_wei) : null);
-                if (quoteAmountWei !== null && quoteAmountWei > 0n) {
-                    currentPrice = await queryPrice(ctx, dex, trade.token, trade.fee_tier, quoteAmountWei);
-                }
+                quotedWei = await queryPrice(ctx, dex, trade.token, trade.fee_tier, held);
             } catch {
-                // queryPrice catches its own errors; guard BigInt()/parseEther here too
+                quotedWei = null; // queryPrice catches its own errors; guard here too
             }
+            if (quotedWei === null) valueReason = 'quote-failed';
+        } else {
+            valueReason = 'quote-failed';
         }
+        const priceStale = quotedWei === null;
 
-        // 7. Fallback to highWaterMark (D-03)
-        if (currentPrice === null && exitState) {
-            currentPrice = exitState.highWaterMark;
-            priceStale = true;
-        }
+        // 7. (Plan 24-09 Task 11: the high-water-mark fallback is gone, see step 6.)
 
-        // 8. Compute unrealized P&L (D-05)
-        // currentPrice from queryPrice is in wei (Number), divide by 1e18 for ETH
-        // Formula: unrealizedPnl = (currentPrice/1e18) + sell_revenue - buy_cost - sell_gas, every term
-        // in ETH (plan 24-09 Task 8, AUD-DB-002: getPnL reads the stored wei through
-        // src/utils/amounts.ts; sell_revenue and sell_gas were wei numbers before, beside an ETH cost).
+        // 8. Unrealized P&L (D-05), only with a live value: the value (wei / 1e18) plus the position's
+        // realized P&L so far (getPnL: proceeds - cost - buy gas - sell gas, all in ETH).
         const buyCostEth = trade.buy_cost_wei ? weiToEth(BigInt(trade.buy_cost_wei)) : null;
-        const unrealizedPnl = currentPrice !== null
-            ? (currentPrice / 1e18) + trade.sell_revenue - (buyCostEth ?? 0) - trade.sell_gas
-            : null;
+        const unrealizedPnl = quotedWei !== null ? quotedWei / 1e18 + trade.realized_pnl : null;
 
         // 9. Return enriched position
         return {
@@ -173,8 +162,10 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
             // liquidation-value currentPrice below. (Previously the engine's internal price
             // reference, which the dashboard mis-rendered as e.g. "4053 ETH" via formatEth.)
             entryPrice: buyCostEth,
-            currentPrice: currentPrice !== null ? currentPrice / 1e18 : null,
+            currentPrice: quotedWei !== null ? quotedWei / 1e18 : null,
             priceStale,
+            valueWei: quotedWei !== null ? BigInt(Math.round(quotedWei)).toString() : null,
+            valueReason,
             unrealizedPnl,
             pnl: trade.realized_pnl,
             buyCost: trade.buy_cost,

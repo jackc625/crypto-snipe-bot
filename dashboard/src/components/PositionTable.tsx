@@ -161,13 +161,13 @@ function PositionRow({
         <td className="px-4 py-3"><ChainBadge chain={pos.chain} /></td>
         <td className="px-4 py-3 text-sm text-right font-mono">{formatEth(pos.entryPrice)}</td>
         <td
-          className={`px-4 py-3 text-sm text-right font-mono ${pos.priceStale ? 'text-warning' : ''}`}
-          title={pos.priceStale ? 'Live price unavailable. Showing last known value.' : undefined}
+          className={`px-4 py-3 text-sm text-right font-mono ${pos.currentPrice === null ? 'text-warning' : ''}`}
+          title={pos.currentPrice === null ? 'No live value: the bot shows no made-up number when it cannot quote the amount still held.' : undefined}
         >
-          {formatEth(pos.currentPrice)}
-          {pos.priceStale && (
-            <span className="text-xs text-text-muted ml-1">(stale)</span>
-          )}
+          {/* Plan 24-09 Task 11 (AUD-API-016, D-21): no fallback value; say why there is none. */}
+          {pos.currentPrice === null
+            ? (pos.valueReason === 'position-amount-unknown' ? 'value unavailable (amount unknown)' : 'value unavailable (quote failed)')
+            : formatEth(pos.currentPrice)}
         </td>
         <td className={`px-4 py-3 text-sm text-right font-mono ${pnlColor(pos.unrealizedPnl ?? pos.pnl)}`}>
           {formatPnL(pos.unrealizedPnl ?? pos.pnl)}

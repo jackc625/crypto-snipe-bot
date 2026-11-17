@@ -16,10 +16,15 @@
 //   - partial-sold-quotes-full-amount: the 2x tier sells a quarter (another wallet buys with half the
 //     pool's ETH) and the partial lands. Correct: the value is the quote of the three quarters still
 //     held; observed: the quote of the whole bought amount.
+// Fixed by plan 24-09 Task 11 (OD-58, D-21): the helper quotes the token amount still held (the buy
+// row's position_token_units minus the sold units of its linked sell-side rows) and returns
+// { valueWei: null, valueReason } with no fallback when it cannot; the position table shows
+// "value unavailable (quote failed)". Each claim is a fixedBug call with its knownBug `correct` byte for
+// byte; each pin after it has its counterpart.
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
@@ -52,15 +57,14 @@ describe('AUD-API-016: the dashboard position value falls back to made-up number
         expect(p.token).toBe(sc.token.toLowerCase());
         expect(Number(state!.high_water_mark)).toBeGreaterThan(0);
 
-        knownBug(ctx, 'AUD-API-016', {
+        // closes-finding: AUD-API-016
+        fixedBug(ctx, 'AUD-API-016', {
             claim: 'quote-fail-shows-hwm',
             correct: { valueShownWhenQuoteFailed: false },
-            observed: { valueShownWhenQuoteFailed: true },
             actual: { valueShownWhenQuoteFailed: p.currentPrice !== null && p.currentPrice !== undefined },
-            expectedPlain: 'When the live quote fails, the dashboard shows the position value as unavailable (quote failed), with no number.',
-            actualPlain: 'The dashboard shows the exit engine\'s high-water mark as the current value (tagged stale), a number from another moment that the position may never be worth again.',
         });
-        expect(p).toMatchObject({ currentPrice: Number(state!.high_water_mark) / 1e18, priceStale: true });
+        // Counterpart of the old pin (the high-water mark shown as the value): no value, with its reason.
+        expect(p).toMatchObject({ currentPrice: null, valueWei: null, valueReason: 'quote-failed', priceStale: true, unrealizedPnl: null });
     });
 
     it('partial-sold-quotes-full-amount: after a partial sell of a quarter, the position value quotes the whole bought amount', async (ctx) => {
@@ -79,15 +83,14 @@ describe('AUD-API-016: the dashboard position value falls back to made-up number
         const fullValue = Number(v2AmountOut(pos.bought, sc.reserves.token, sc.reserves.weth)) / 1e18;
         const [p] = await positions(sc);
 
-        knownBug(ctx, 'AUD-API-016', {
+        // closes-finding: AUD-API-016
+        fixedBug(ctx, 'AUD-API-016', {
             claim: 'partial-sold-quotes-full-amount',
             correct: { valueIsQuoteOfHeldAmount: true },
-            observed: { valueIsQuoteOfHeldAmount: false },
             actual: { valueIsQuoteOfHeldAmount: p.currentPrice === heldValue },
-            expectedPlain: 'After a quarter was sold, the position value is the live quote of the three quarters the wallet still holds.',
-            actualPlain: 'The dashboard quotes the whole bought amount (exit_state.original_token_amount), so the value overstates the holding by the part already sold.',
         });
-        expect(p.currentPrice).toBe(fullValue);
-        expect(p.priceStale).toBe(false);
+        // Counterpart of the old pin (the whole bought amount quoted): the held amount's quote, in ETH and wei.
+        expect(p.currentPrice).not.toBe(fullValue);
+        expect(p).toMatchObject({ valueWei: v2AmountOut(held, sc.reserves.token, sc.reserves.weth).toString(), valueReason: null, priceStale: false });
     });
 });
