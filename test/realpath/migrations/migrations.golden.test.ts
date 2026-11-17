@@ -4,8 +4,9 @@
 //
 // Each test runs src/utils/dbSchema.ts migrateSchema itself (never a mirror of it) on an
 // in-memory database and compares the result with the recording of the current schema version,
-// fixtures/schema-v11.json (Phase 24 plan 24-09 Task 9, D-21: schema-v10.json plus trades.buy_gas_wei,
-// position_token_units and buy_trade_id; schema-v10.json (Task 8, the version 10 step converts data
+// fixtures/schema-v12.json (Phase 24 plan 24-10 Task 2, D-12: schema-v11.json plus the buy_intents table;
+// schema-v11.json (Phase 24 plan 24-09 Task 9, D-21: schema-v10.json plus trades.buy_gas_wei,
+// position_token_units and buy_trade_id), schema-v10.json (Task 8, the version 10 step converts data
 // only, so it is schema-v9.json with user_version 10) and schema-v9.json (Task 6, D-23: schema-v8.json
 // plus trades.close_kind) stay as their versions' records, as schema-v8.json and schema-v7.json do), which was
 // generated from the real migration on an empty database and committed. migrateSchema and
@@ -41,7 +42,7 @@ import { R9_ASSERTIONS, R9_PRE_FACTS } from '../../../scripts/check-real-db-migr
 import { applyV4Schema } from './fixtures/v4Schema';
 import { V11_EXIT_STATE, V11_EXPECTED_LINKS, V11_EXPECTED_TOTALS, V11_TRADES } from './fixtures/v11-backfill';
 
-const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v11.json');
+const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v12.json');
 
 type Row = Record<string, unknown>;
 
@@ -298,14 +299,40 @@ function populatedV7FromV0(): Database.Database {
     db.prepare("UPDATE pause_state SET paused = 1, paused_at = 1700001300, paused_by = 'cli', reason = 'golden test' WHERE id = 1").run();
     // A claimed owner (D-08): a second migration run must not reset it.
     db.prepare("UPDATE db_meta SET owner_wallet = '0x4444444444444444444444444444444444444444' WHERE id = 1").run();
+    // An unresolved buy intent (version 12, D-12): a second migration run must not touch it.
+    insertRow(db, 'buy_intents', BUY_INTENT_ROW);
     return db;
 }
+
+/** One signed buy intent with every column given (version 12). */
+const BUY_INTENT_ROW: Row = {
+    id: 1,
+    chain: 'eth',
+    token: '0x5555555555555555555555555555555555555555',
+    wallet: '0x4444444444444444444444444444444444444444',
+    source: 'snipe-v2',
+    pool_type: 'v2',
+    dex_name: 'uniswap-v2',
+    fee_tier: null,
+    pair_or_pool: '0x6666666666666666666666666666666666666666',
+    amount_in_wei: '10000000000000000',
+    nonce: 7,
+    signed_hashes: '[{"hash":"0x' + '77'.repeat(32) + '","nonce":7,"lastTargetBlock":18000103}]',
+    state: 'signed',
+    resolution_reason: null,
+    trade_id: null,
+    created_block: 18000100,
+    valid_until_block: 18000103,
+    valid_until_ts: null,
+    created_ts: 1700001400,
+    resolved_ts: null,
+};
 
 describe('real migrations, golden schema (CHAR-05)', () => {
     it('the recording is the current schema version and holds every production table', () => {
         const rec = loadRecording();
         expect(rec.user_version).toBe(CURRENT_SCHEMA_VERSION);
-        expect(Object.keys(rec.tables)).toEqual(expect.arrayContaining(['trades', 'exit_state', 'lp_baseline', 'chain_state', 'pause_state', 'db_meta']));
+        expect(Object.keys(rec.tables)).toEqual(expect.arrayContaining(['trades', 'exit_state', 'lp_baseline', 'chain_state', 'pause_state', 'db_meta', 'buy_intents']));
         // The failed-held and pause columns production has, which the old hand-written helper
         // did not (AUD-TESTI-001, RC-28).
         const cols = (t: string): unknown[] => rec.tables[t].columns.map((c) => c.name);
@@ -317,6 +344,8 @@ describe('real migrations, golden schema (CHAR-05)', () => {
         // Version 9 (D-23): the zero-balance close marker; version 11 (D-21): buy gas, the position's
         // token total and the sell-side row's buy link, the last trades columns.
         expect(cols('trades').slice(-4)).toEqual(['close_kind', 'buy_gas_wei', 'position_token_units', 'buy_trade_id']);
+        // Version 12 (D-12): the write-ahead buy intent.
+        expect(cols('buy_intents')).toEqual(BUY_INTENT_COLUMNS);
     });
 
     it('AC-04: the real migrations take an empty version 0 database to the current version and match the recorded schema', () => {
@@ -335,6 +364,7 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             // FROM trades into an AUTOINCREMENT table, which writes the sequence row even when no
             // row is copied, and the RENAME carries it over to `trades` (measured at 5b2168f).
             expect(allRows(db)).toEqual({
+                buy_intents: [],
                 chain_state: [],
                 db_meta: [{ id: 1, owner_wallet: null }],
                 exit_state: [],
@@ -384,6 +414,8 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             expect(after.pause_state).toEqual([{ id: 1, paused: 0, paused_at: null, paused_by: null, reason: null }]);
             // Version 8 (D-08): one owner row, unclaimed (the first bot start claims it).
             expect(after.db_meta).toEqual([{ id: 1, owner_wallet: null }]);
+            // Version 12 (D-12): the buy intents table, empty.
+            expect(after.buy_intents).toEqual([]);
             expect(after.sqlite_sequence).toEqual(before.sqlite_sequence);
             expect(after.sqlite_sequence).toEqual([{ name: 'trades', seq: 2 }]);
         } finally {
@@ -427,6 +459,7 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             expect(rows.trades).toEqual(V4_TRADES.map((r) => ({ ...r, close_kind: null, buy_gas_wei: null, position_token_units: null, buy_trade_id: null })));
             expect(rows.lp_baseline).toHaveLength(1);
             expect(rows.db_meta).toEqual([{ id: 1, owner_wallet: '0x4444444444444444444444444444444444444444' }]);
+            expect(rows.buy_intents).toEqual([BUY_INTENT_ROW]);
         } finally {
             db.close();
         }
@@ -607,6 +640,60 @@ describe('version 11 buy gas, position totals and buy links (Phase 24 plan 24-09
             expect(failures.length).toBeGreaterThan(0);
             for (const f of failures) expect(f).toContain(`sell-side row ${sellId}`);
             expect(failures).toContain(`sell-side row ${sellId}: buy_trade_id ${wrongBuy}, expected ${V11_EXPECTED_LINKS[sellId]}`);
+        } finally {
+            db.close();
+        }
+    });
+});
+
+/** The buy_intents columns of version 12, in order. */
+const BUY_INTENT_COLUMNS = [
+    'id', 'chain', 'token', 'wallet', 'source', 'pool_type', 'dex_name', 'fee_tier', 'pair_or_pool', 'amount_in_wei', 'nonce',
+    'signed_hashes', 'state', 'resolution_reason', 'trade_id', 'created_block', 'valid_until_block', 'valid_until_ts', 'created_ts', 'resolved_ts',
+];
+
+describe('version 12 buy intents (Phase 24 plan 24-10 Task 2, D-12, OD-18, OD-27)', () => {
+    /** A database at version 11 with rows in every table (the current schema with buy_intents dropped and user_version 11). */
+    function v11Populated(): Database.Database {
+        const db = populatedV7FromV0();
+        db.exec('DROP TABLE buy_intents');
+        db.pragma('user_version = 11');
+        return db;
+    }
+
+    it('adds an empty buy_intents table and leaves every other table row for row unchanged', () => {
+        const db = v11Populated();
+        try {
+            expect((db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'buy_intents'").get() as { n: number }).n).toBe(0);
+            const before = allRows(db);
+
+            migrateSchema(db);
+
+            expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
+            expect(describeSchema(db)).toEqual(loadRecording());
+            const after = allRows(db);
+            expect(after.buy_intents).toEqual([]);
+            const { buy_intents: _intents, ...rest } = after;
+            expect(rest).toEqual(before);
+        } finally {
+            db.close();
+        }
+    });
+
+    it('the state CHECK holds exactly the seven states; token, wallet and pair compare case-insensitively; signed_hashes defaults to []', () => {
+        const db = new Database(':memory:');
+        try {
+            migrateSchema(db);
+            const ins = db.prepare("INSERT INTO buy_intents (chain, token, wallet, pair_or_pool, amount_in_wei, state, created_block, created_ts) VALUES ('eth', ?, ?, ?, '10000000000000000', ?, 100, 1700000000)");
+            const states = ['claimed', 'signed', 'held-receipt-pending', 'landed', 'not-landed', 'reverted', 'landed-not-ours'];
+            for (const s of states) ins.run('0xAbCd000000000000000000000000000000000001', '0xWaLLet', '0xPaIr', s);
+            for (const bad of ['resolved', 'failed', '']) expect(() => ins.run('0x01', '0x02', null, bad)).toThrow(/CHECK constraint failed/);
+            const n = (sql: string, ...args: unknown[]) => (db.prepare(sql).get(...args) as { n: number }).n;
+            expect(n('SELECT COUNT(*) AS n FROM buy_intents WHERE token = ?', '0xabcd000000000000000000000000000000000001')).toBe(states.length);
+            expect(n('SELECT COUNT(*) AS n FROM buy_intents WHERE wallet = ? AND pair_or_pool = ?', '0xwallet', '0xPAIR')).toBe(states.length);
+            expect(n("SELECT COUNT(*) AS n FROM buy_intents WHERE signed_hashes = '[]'")).toBe(states.length);
+            expect(() => db.prepare("INSERT INTO buy_intents (chain, token, wallet, amount_in_wei, state, created_block, created_ts, pool_type) VALUES ('eth', '0x01', '0x02', '1', 'claimed', 1, 1, 'v4')").run()).toThrow(/CHECK constraint failed/);
+            expect(() => db.prepare("INSERT INTO buy_intents (chain, token, wallet, amount_in_wei, state, created_ts) VALUES ('eth', '0x01', '0x02', '1', 'claimed', 1)").run()).toThrow(/NOT NULL constraint failed: buy_intents.created_block/);
         } finally {
             db.close();
         }

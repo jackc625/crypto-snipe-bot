@@ -9,7 +9,7 @@ import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
 import { logger } from './logger';
 
-export const CURRENT_SCHEMA_VERSION = 11;
+export const CURRENT_SCHEMA_VERSION = 12;
 
 export function migrateSchema(db: Database.Database): void {
     const version = db.pragma('user_version', { simple: true }) as number;
@@ -373,6 +373,74 @@ export function migrateSchema(db: Database.Database): void {
             }
         })();
         logger.info('Added trades.buy_gas_wei, position_token_units and buy_trade_id, linked sell-side rows to their buys (schema version 11)');
+    }
+
+    if (version < 12) {
+        // Phase 24 / Plan 24-10 Task 2 / D-12 / OD-18 / OD-27 (the write-ahead buy intent, AUD-DB-004,
+        // AUD-BUY-002; RESEARCH Pattern 4): one row per buy attempt, written inside the wallet's nonce
+        // lock BEFORE the buy strategy runs, so a crash, kill or stop between the first broadcast and
+        // the trades row can never leave a landed buy the bot does not know about; boot reconciles
+        // every unresolved row against the chain (receipts, the wallet nonce, balanceOf).
+        //
+        // Columns:
+        //   - chain, token (COLLATE NOCASE: a checksummed and a lowercase address are one token), wallet
+        //     (the signing wallet, COLLATE NOCASE), pool_type / dex_name / fee_tier / pair_or_pool (what
+        //     a recovered position needs to be armed), amount_in_wei (the buy's native amount in wei,
+        //     D-21), source (which buy path wrote it, for example 'snipe-v2', 'snipe-v3', 'deliberate').
+        //   - nonce: the nonce of the last recorded signed hash (NULL until one is recorded).
+        //   - signed_hashes: JSON text, an array of { hash, nonce, lastTargetBlock?, deadlineTs?,
+        //     takeover? } appended BEFORE each send. lastTargetBlock is a Flashbots bundle's last target
+        //     block; deadlineTs a public transaction's swap deadline (unix seconds); takeover: { by }
+        //     marks the hash of an anti-rug transaction that took the intent's stuck nonce over (written
+        //     from plan 24-12, D-57/D-58), which extends no validity window.
+        //   - valid_until_block / valid_until_ts: the latest window over the non-takeover hashes, the
+        //     point after which no recorded transaction can still land.
+        //   - state: claimed (row written, nothing signed) | signed (a hash recorded) |
+        //     held-receipt-pending (the nonce is consumed and the token is held, the receipt is not yet
+        //     visible; tracked and armed) | landed | not-landed | reverted | landed-not-ours. The last
+        //     four are terminal (resolved); the first three are unresolved, and only those count in the
+        //     risk gate and hold the chain:token claim.
+        //   - resolution_reason: why a terminal state was reached (for example 'refused-before-sign:
+        //     <cause>', 'window-passed', 'reorged-out', 'closed-before-row: <sell hash>', from 24-12
+        //     'preempted-by-antirug: <takeover hash>').
+        //   - trade_id: the trades row the intent became (REFERENCES trades(id)), set in the same
+        //     transaction that inserts that row.
+        //   - created_block: the chain head when the intent was claimed, the lower bound of the boot
+        //     reconciliation's nonce-identity scan.
+        //
+        // Additive only: no existing table, row or column changes, and the new table starts empty (R9
+        // proves it on a real copy). DDL in one transaction (the v6/v7/v8 idiom); CREATE ... IF NOT
+        // EXISTS makes a re-run a no-op. One-way (D-12): the Phase 22 newer-schema guard then refuses a
+        // version 11 build on this database.
+        db.transaction(() => {
+            db.exec(`
+                CREATE TABLE IF NOT EXISTS buy_intents (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    chain TEXT NOT NULL,
+                    token TEXT NOT NULL COLLATE NOCASE,
+                    wallet TEXT NOT NULL COLLATE NOCASE,
+                    source TEXT,
+                    pool_type TEXT CHECK(pool_type IS NULL OR pool_type IN ('v2', 'v3')),
+                    dex_name TEXT,
+                    fee_tier INTEGER,
+                    pair_or_pool TEXT COLLATE NOCASE,
+                    amount_in_wei TEXT NOT NULL,
+                    nonce INTEGER,
+                    signed_hashes TEXT NOT NULL DEFAULT '[]',
+                    state TEXT NOT NULL CHECK(state IN ('claimed', 'signed', 'held-receipt-pending', 'landed', 'not-landed', 'reverted', 'landed-not-ours')),
+                    resolution_reason TEXT,
+                    trade_id INTEGER REFERENCES trades(id),
+                    created_block INTEGER NOT NULL,
+                    valid_until_block INTEGER,
+                    valid_until_ts INTEGER,
+                    created_ts INTEGER NOT NULL,
+                    resolved_ts INTEGER
+                );
+                CREATE INDEX IF NOT EXISTS idx_buy_intents_state ON buy_intents(state);
+                CREATE INDEX IF NOT EXISTS idx_buy_intents_chain_token ON buy_intents(chain, token);
+            `);
+        })();
+        logger.info('Created buy_intents table (schema version 12)');
     }
 
     db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);

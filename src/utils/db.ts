@@ -553,6 +553,184 @@ export function closeZeroBalancePosition(tradeId: number, nowSec: number = Math.
     })();
 }
 
+// --- Buy intents (Phase 24 plan 24-10 Task 2, D-12, OD-18, OD-27; schema version 12) ---
+//
+// The write-ahead record of a buy (src/utils/dbSchema.ts version 12 explains every column). An intent is
+// inserted 'claimed' inside the wallet's nonce lock before the buy strategy runs; each signed hash is
+// appended BEFORE its send (state 'signed'); it is resolved to one of the four terminal states, or moved
+// to 'held-receipt-pending', from chain truth. better-sqlite3 writes are synchronous, so a row is
+// committed before the next line runs.
+
+/** Every state a buy intent can hold (the table's CHECK list). */
+export type BuyIntentState = 'claimed' | 'signed' | 'held-receipt-pending' | 'landed' | 'not-landed' | 'reverted' | 'landed-not-ours';
+/** The unresolved states: an intent in one of them counts in the risk gate and holds its chain:token claim. */
+export const UNRESOLVED_INTENT_STATES: readonly BuyIntentState[] = ['claimed', 'signed', 'held-receipt-pending'];
+/** The terminal states a resolution writes. */
+export type ResolvedIntentState = 'landed' | 'not-landed' | 'reverted' | 'landed-not-ours';
+
+/** One element of buy_intents.signed_hashes. */
+export interface IntentSignedHash {
+    hash: string;
+    nonce: number;
+    /** A Flashbots bundle: its last target block. */
+    lastTargetBlock?: number;
+    /** A public transaction: its swap deadline, unix seconds. */
+    deadlineTs?: number;
+    /** An anti-rug transaction that took the intent's stuck nonce over (plan 24-12, D-57/D-58): extends no window. */
+    takeover?: { by: string };
+}
+
+/** A buy_intents row as stored (signed_hashes is JSON text). */
+export interface BuyIntentRow {
+    id: number;
+    chain: string;
+    token: string;
+    wallet: string;
+    source: string | null;
+    pool_type: string | null;
+    dex_name: string | null;
+    fee_tier: number | null;
+    pair_or_pool: string | null;
+    amount_in_wei: string;
+    nonce: number | null;
+    signed_hashes: string;
+    state: BuyIntentState;
+    resolution_reason: string | null;
+    trade_id: number | null;
+    created_block: number;
+    valid_until_block: number | null;
+    valid_until_ts: number | null;
+    created_ts: number;
+    resolved_ts: number | null;
+}
+
+/** The named parameters of insertBuyIntent.run. */
+export interface InsertBuyIntentParams {
+    chain: string;
+    token: string;
+    wallet: string;
+    source?: string | null;
+    poolType?: string | null;
+    dexName?: string | null;
+    feeTier?: number | null;
+    pairOrPool?: string | null;
+    amountInWei: string;
+    createdBlock: number;
+    createdTs?: number;
+}
+
+const insertBuyIntentStmt = db.prepare(`
+    INSERT INTO buy_intents (chain, token, wallet, source, pool_type, dex_name, fee_tier, pair_or_pool, amount_in_wei, state, created_block, created_ts)
+    VALUES (@chain, @token, @wallet, @source, @poolType, @dexName, @feeTier, @pairOrPool, @amountInWei, 'claimed', @createdBlock, @createdTs)
+`);
+const getBuyIntentStmt = db.prepare(`SELECT * FROM buy_intents WHERE id = ?`);
+const setIntentHashesStmt = db.prepare(`
+    UPDATE buy_intents SET signed_hashes = @signedHashes, nonce = @nonce, state = @state, valid_until_block = @validUntilBlock, valid_until_ts = @validUntilTs
+    WHERE id = @id
+`);
+const resolveBuyIntentStmt = db.prepare(`
+    UPDATE buy_intents SET state = @state, resolution_reason = @reason, trade_id = COALESCE(@tradeId, trade_id), resolved_ts = @resolvedTs
+    WHERE id = @id AND state IN ('claimed', 'signed', 'held-receipt-pending')
+`);
+const selectUnresolvedIntentsStmt = db.prepare(`
+    SELECT * FROM buy_intents WHERE state IN ('claimed', 'signed', 'held-receipt-pending') ORDER BY id
+`);
+
+/** Inserts an intent in state 'claimed'; the row id is `lastInsertRowid`. */
+const insertBuyIntent = {
+    run(params: InsertBuyIntentParams): Database.RunResult {
+        return insertBuyIntentStmt.run({
+            chain: params.chain,
+            token: params.token.toLowerCase(),
+            wallet: params.wallet.toLowerCase(),
+            source: params.source ?? null,
+            poolType: params.poolType ?? null,
+            dexName: params.dexName ?? null,
+            feeTier: params.feeTier ?? null,
+            pairOrPool: params.pairOrPool ? params.pairOrPool.toLowerCase() : null,
+            amountInWei: params.amountInWei,
+            createdBlock: params.createdBlock,
+            createdTs: params.createdTs ?? Math.floor(Date.now() / 1000),
+        });
+    },
+};
+
+/** The parsed signed_hashes of a row (a malformed value reads as an error, never as no hashes). */
+export function parseIntentHashes(row: Pick<BuyIntentRow, 'id' | 'signed_hashes'>): IntentSignedHash[] {
+    const v: unknown = JSON.parse(row.signed_hashes);
+    if (!Array.isArray(v)) throw new Error(`buy_intents row ${row.id}: signed_hashes is not a JSON array`);
+    return v as IntentSignedHash[];
+}
+
+/**
+ * Appends one signed hash to an unresolved intent, in one transaction, BEFORE its send: the state becomes
+ * 'signed' (a 'held-receipt-pending' intent keeps its state), `nonce` the element's nonce, and the
+ * window columns the latest lastTargetBlock / deadlineTs over the non-takeover elements. Refuses (throws)
+ * when the intent does not exist or is already resolved, so a hash is never attached to a closed record.
+ */
+const appendIntentHash = {
+    run(id: number, entry: IntentSignedHash): Database.RunResult {
+        return db.transaction((): Database.RunResult => {
+            const row = getBuyIntentStmt.get(id) as BuyIntentRow | undefined;
+            if (!row) throw new Error(`appendIntentHash: no buy intent ${id}`);
+            if (!(UNRESOLVED_INTENT_STATES as readonly string[]).includes(row.state)) throw new Error(`appendIntentHash: buy intent ${id} is already resolved (${row.state})`);
+            const hashes = parseIntentHashes(row);
+            hashes.push(entry);
+            let validUntilBlock: number | null = null;
+            let validUntilTs: number | null = null;
+            for (const h of hashes) {
+                if (h.takeover) continue;
+                if (typeof h.lastTargetBlock === 'number') validUntilBlock = Math.max(validUntilBlock ?? h.lastTargetBlock, h.lastTargetBlock);
+                if (typeof h.deadlineTs === 'number') validUntilTs = Math.max(validUntilTs ?? h.deadlineTs, h.deadlineTs);
+            }
+            return setIntentHashesStmt.run({
+                id,
+                signedHashes: JSON.stringify(hashes),
+                nonce: entry.nonce,
+                state: row.state === 'held-receipt-pending' ? 'held-receipt-pending' : 'signed',
+                validUntilBlock,
+                validUntilTs,
+            });
+        })();
+    },
+};
+
+/** The named parameters of resolveBuyIntent.run. */
+export interface ResolveBuyIntentParams {
+    id: number;
+    state: ResolvedIntentState;
+    reason: string | null;
+    tradeId?: number | null;
+    resolvedTs?: number;
+}
+
+/** Moves an unresolved intent to a terminal state (a resolved intent is left as it is: changes 0). */
+const resolveBuyIntent = {
+    run(params: ResolveBuyIntentParams): Database.RunResult {
+        return resolveBuyIntentStmt.run({
+            id: params.id,
+            state: params.state,
+            reason: params.reason,
+            tradeId: params.tradeId ?? null,
+            resolvedTs: params.resolvedTs ?? Math.floor(Date.now() / 1000),
+        });
+    },
+};
+
+/** Every unresolved intent (claimed, signed, held-receipt-pending), oldest first. */
+const selectUnresolvedIntents = {
+    all(): BuyIntentRow[] {
+        return selectUnresolvedIntentsStmt.all() as BuyIntentRow[];
+    },
+};
+
+/** One intent by id. */
+const getBuyIntent = {
+    get(id: number): BuyIntentRow | undefined {
+        return getBuyIntentStmt.get(id) as BuyIntentRow | undefined;
+    },
+};
+
 const getTradeIdForPendingToken = db.prepare(
     `SELECT id FROM trades WHERE token = ? AND chain = ? AND status = 'pending' AND action = 'buy' ORDER BY timestamp DESC LIMIT 1`
 );
@@ -836,6 +1014,12 @@ export {
     markExitFailedHeld,
     deleteExitState,
     getTradeIdForPendingToken,
+    // Phase 24 plan 24-10 Task 2 (D-12): the write-ahead buy intents (schema version 12)
+    insertBuyIntent,
+    appendIntentHash,
+    resolveBuyIntent,
+    selectUnresolvedIntents,
+    getBuyIntent,
     // WR-06: cached query for preflight checkStaleData
     getStaleTradesQuery,
     // Phase 21.2 / Plan 21.2-11 / STOP-THE-LINE-04-D / S-1 — restart-resume read side

@@ -452,7 +452,40 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         }
         return failures;
     },
+    // Schema 12 (Phase 24 plan 24-10 Task 2, D-12, OD-18, OD-27): the write-ahead buy intents table. The
+    // step is additive: buy_intents exists with exactly its version 12 columns and holds no row (the step
+    // writes none; the bot inserts an intent only inside a buy), and, when version 12 is the only step this
+    // run applied (the copy was at version 11), every table that existed before is unchanged row for row
+    // (content hash) and no other table appeared. A run through earlier versions leaves those tables to
+    // the earlier versions' entries, which state what they change; the generic row-count check still
+    // covers every table.
+    12: (db, pre, preTables) => {
+        if (!hasTable(db, 'buy_intents')) return ['the buy_intents table does not exist after the version 12 step'];
+        const failures: string[] = [];
+        const cols = (db.prepare("SELECT name FROM pragma_table_info('buy_intents') ORDER BY cid").all() as { name: string }[]).map((r) => r.name);
+        if (JSON.stringify(cols) !== JSON.stringify(BUY_INTENT_COLUMNS)) failures.push(`buy_intents has the columns ${JSON.stringify(cols)}, not ${JSON.stringify(BUY_INTENT_COLUMNS)}`);
+        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM buy_intents').get() as { v: number }).v);
+        if (rows !== 0) failures.push(`buy_intents holds ${rows} row(s) after the version 12 step, which writes none`);
+        const captured = PRE_ROWS.get(pre);
+        if (!captured) return [...failures, 'the pre-migration version was not captured'];
+        if (captured.version === 11) {
+            const post = tableFacts(db);
+            for (const [t, a] of Object.entries(preTables)) {
+                if (t === 'buy_intents') continue;
+                const b = post[t];
+                if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 12 step`);
+            }
+            for (const t of Object.keys(post)) if (t !== 'buy_intents' && !(t in preTables)) failures.push(`table ${t} appeared across the version 12 step`);
+        }
+        return failures;
+    },
 };
+
+/** The buy_intents columns of schema version 12, in order (R9_ASSERTIONS[12]). */
+const BUY_INTENT_COLUMNS = [
+    'id', 'chain', 'token', 'wallet', 'source', 'pool_type', 'dex_name', 'fee_tier', 'pair_or_pool', 'amount_in_wei', 'nonce',
+    'signed_hashes', 'state', 'resolution_reason', 'trade_id', 'created_block', 'valid_until_block', 'valid_until_ts', 'created_ts', 'resolved_ts',
+];
 
 /**
  * Versions whose step changes a risk fact on purpose (for example a lifecycle migration that counts
@@ -465,6 +498,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
  * recomputes them and, for a copy already at version 10, states that every other risk fact is unchanged.
  */
 export const R9_RISK_FACTS_CHANGED_BY: ReadonlySet<number> = new Set<number>([9, 10, 11]);
+// Schema 12 (D-12) changes no risk fact: the generic "risk facts unchanged" check applies to it.
 
 /** Rows and a content hash per table (rows in rowid order, JSON with BigInt and Buffers as text). */
 function tableFacts(db: Database.Database): TableFactsMap {
@@ -958,6 +992,50 @@ function selfTest(): number {
                 },
             }, quiet);
             rec('R9_ASSERTIONS[11] fails a step that links a sell to a failed buy (the entry runs)', r2.result === 'fail' && r2.failures.some((x) => x.startsWith('R9_ASSERTIONS[11]: sell-side row') && x.includes('linked to failed buy')), JSON.stringify(r2.failures));
+        }
+        {
+            // Schema 12 (D-12): a version 11 copy without the buy_intents table. The step adds it empty and
+            // changes no other table; R9_ASSERTIONS[12] passes.
+            const dropIntents = (folder: string) => {
+                const db = new Database(path.join(folder, 'data', 'bot.db'));
+                try {
+                    db.exec('DROP TABLE IF EXISTS buy_intents');
+                    db.pragma('user_version = 11');
+                } finally {
+                    db.close();
+                }
+            };
+            const b = fakeBackup(11);
+            dropIntents(b.folder);
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            rec('R9_ASSERTIONS[12] passes a version 12 step that adds an empty buy_intents table and changes no other table', r.result === 'pass' && r.versions_asserted.includes(12) && r.tables.buy_intents?.post_rows === 0 && r.tables.buy_intents?.pre_rows === -1, JSON.stringify(r.failures));
+            // The entry is live: a step that writes an intent row, or that changes another table, fails it.
+            const b2 = fakeBackup(11);
+            dropIntents(b2.folder);
+            const r2 = runR9(b2.folder, CURRENT_SCHEMA_VERSION, {
+                allowTempRoot: true,
+                verifyBackup: ok,
+                migrate: (db) => {
+                    migrateSchema(db);
+                    db.exec("INSERT OR IGNORE INTO buy_intents (chain, token, wallet, amount_in_wei, state, created_block, created_ts) VALUES ('eth', '0x01', '0x02', '1', 'claimed', 1, 1)");
+                },
+            }, quiet);
+            rec('R9_ASSERTIONS[12] fails a step that writes a buy intent row (the entry runs)', r2.result === 'fail' && r2.failures.some((x) => x.startsWith('R9_ASSERTIONS[12]: buy_intents holds')), JSON.stringify(r2.failures));
+            const b3 = fakeBackup(11);
+            dropIntents(b3.folder);
+            const r3 = runR9(b3.folder, CURRENT_SCHEMA_VERSION, {
+                allowTempRoot: true,
+                verifyBackup: ok,
+                migrate: (db) => {
+                    migrateSchema(db);
+                    db.exec("UPDATE chain_state SET last_updated_ts = last_updated_ts + 1");
+                    db.exec("INSERT OR REPLACE INTO chain_state (chain, last_seen_block, last_updated_ts) VALUES ('r9-selftest', 1, 1)");
+                    db.exec("DELETE FROM chain_state WHERE chain = 'r9-selftest'");
+                    db.exec("UPDATE db_meta SET owner_wallet = owner_wallet WHERE id = 1");
+                    db.exec("UPDATE pause_state SET reason = 'r9 self-test' WHERE id = 1");
+                },
+            }, quiet);
+            rec('R9_ASSERTIONS[12] fails a version 12 step that changes another table (the entry runs)', r3.result === 'fail' && r3.failures.some((x) => x.startsWith('R9_ASSERTIONS[12]: table pause_state changed across the version 12 step')), JSON.stringify(r3.failures));
         }
         {
             const b = fakeBackup();

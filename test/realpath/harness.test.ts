@@ -126,8 +126,9 @@ describe('realpath harness', () => {
 
         // The real database came from the real migrations.
         // Plan 24-09 Task 6 (AUD-DB-003, D-23): schema 9, the status lifecycle and trades.close_kind; Task 8
-        // (AUD-DB-002, D-21): schema 10, wei units; Task 9 (AUD-DB-013, D-21): schema 11, buy gas and links.
-        expect(graph.db.pragma('user_version', { simple: true })).toBe(11);
+        // (AUD-DB-002, D-21): schema 10, wei units; Task 9 (AUD-DB-013, D-21): schema 11, buy gas and links;
+        // plan 24-10 Task 2 (D-12): schema 12, the write-ahead buy intents table.
+        expect(graph.db.pragma('user_version', { simple: true })).toBe(12);
 
         await graph.bot.startDexListener(ctx, dex, sc.registry);
         await stepUntilTrue(
