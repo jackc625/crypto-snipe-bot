@@ -344,8 +344,7 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         // exit_failed_held exit_state row) is selected synchronously by resumeMultiChainMonitoring.
         const tradeId = rows[0].id;
         await restartGraph(sc);
-        // Counterpart of the old setup pin { status: 'failed' }: the landed buy's row stays open.
-        expect(sc.graph.db.prepare('SELECT status FROM trades WHERE id = ?').get(tradeId)).toEqual({ status: 'pending' });
+        const statusAfterRestart = sc.graph.db.prepare('SELECT status FROM trades WHERE id = ?').get(tradeId);
         const fromLog = recordedLogs().length;
         sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
         const resumedAt = recordedLogs()
@@ -362,8 +361,11 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
             correct: { resumedAfterRestart: true },
             actual: { resumedAfterRestart: resumedAt.length > 0 || opLogged('exit.monitor.resumed', fromLog) },
         });
-        // Counterparts (old: resumed false, started false): the resume re-arms the monitor from its
-        // exit_state row (armed before the restart), so it logs exit.monitor.resumed, not a fresh start.
+        // Counterparts (old: the setup pin { status: 'failed' } before the marker, resumed false,
+        // started false): the landed buy's row stayed open across the restart (checked after the
+        // marker, so the proof's RED run fails on the label), and the resume re-arms the monitor from
+        // its exit_state row (armed before the restart), so it logs exit.monitor.resumed, not a start.
+        expect(statusAfterRestart).toEqual({ status: 'pending' });
         expect(opLogged('exit.monitor.resumed', fromLog)).toBe(true);
         expect(opLogged('exit.monitor.started', fromLog)).toBe(false);
     });

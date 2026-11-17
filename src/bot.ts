@@ -1534,11 +1534,13 @@ export async function handleNewPairForChain(
         // (from chain truth when the row is missing) and armed, under its intent identity when the
         // trades table refuses the write; a buy that could still land is re-checked each block. No
         // trades row is ever set 'failed' here (D-23: 'failed' is a buy that never landed, and only
-        // its own row by id). The snipe never goes public (D-SNIPE-FAIL-CLEAN).
-        endInFlightBuy(intent.id);
+        // its own row by id). The snipe never goes public (D-SNIPE-FAIL-CLEAN). The buy stays in flight
+        // until the outcome routine has recorded it and made its first arming attempt, so the shutdown
+        // drain never closes the database between its trades row and its arming writes (D-12).
         if (insertedTradeId !== null) finality.bind(insertedTradeId);
         else finality.unbind();
         await settleSnipeAfterError(ctx, { intent, err: e, poolType: 'v2', feeTier: null, token: targetToken, symbol, tradeId: insertedTradeId, realHash: submittedHash, sendStarted: finality.broadcast.sendStarted === true });
+        endInFlightBuy(intent.id);
     }
 }
 
@@ -1881,11 +1883,12 @@ export async function handleNewV3PoolForChain(
         endInFlightBuy(v3Intent.id);
     } catch (e) {
         // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, OD-6, D-12): as the V2 handler, the outcome
-        // is decided from chain truth and no row is set 'failed' here.
-        endInFlightBuy(intent?.id ?? null);
+        // is decided from chain truth, no row is set 'failed' here, and the buy stays in flight until the
+        // outcome routine has recorded it and made its first arming attempt.
         if (insertedTradeId !== null) finality.bind(insertedTradeId);
         else finality.unbind();
         await settleSnipeAfterError(ctx, { intent, err: e, poolType: 'v3', feeTier, token: targetToken, symbol, tradeId: insertedTradeId, realHash: submittedHash, sendStarted: finality.broadcast.sendStarted === true });
+        endInFlightBuy(intent?.id ?? null);
     }
 }
 
@@ -2747,7 +2750,7 @@ async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, landed: 
         );
         alertOnce(ctx, row.id, 'recovered', `*[BUY RECOVERED]* \`${row.token}\` on ${ctx.chain.name}: the buy ${landed.hash} landed in block ${String(landed.block)} while no trades row existed; recorded from chain truth (trade ${tradeId}) and armed.`);
     }
-    if (live) ensureArmedWithRetry(ctx, row, tradeId, landed.held ? null : landed.hash);
+    if (live) await ensureArmedWithRetry(ctx, row, tradeId, landed.held ? null : landed.hash);
     else {
         await snapshotRecoveredBaseline(ctx, row, tradeId);
         if (!landed.held) await recordBuyGas(ctx, tradeId, landed.hash);
@@ -2814,7 +2817,7 @@ function rebindIntentPosition(ctx: ChainContext, row: BuyIntentRow, tradeId: num
  * already in place is kept), retried once per block until it holds; it stops once the row is no longer
  * an open buy or a shutdown began. Records the buy gas once armed. Contained: never throws (D-01).
  */
-function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, tradeId: number, buyHash: string | null): void {
+function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, tradeId: number, buyHash: string | null): Promise<void> {
     const ref = tradeRef(tradeId);
     const attempt = async (): Promise<void> => {
         const trade = getTradeById.get(tradeId) as { status: string; action: string } | undefined;
@@ -2835,15 +2838,15 @@ function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, tradeId: num
         if (buyHash) await recordBuyGas(ctx, tradeId, buyHash);
         ctx.log.info({ op: 'buy.outcome.armed', intentId: row.id, tradeId, token: row.token }, 'The landed buy is armed (exit monitor and anti-rug)');
     };
-    const run = (): void => {
+    const run = (): Promise<void> =>
         attempt().catch((err: unknown) => {
             ctx.log.warn({ err, op: 'buy.outcome.arm-retry', intentId: row.id, tradeId, token: row.token }, 'Arming the landed buy failed; retried at the next block');
             if (isShuttingDown()) return;
-            const t = setTimeout(run, ctx.chain.blockTimeMs ?? 12_000);
+            const t = setTimeout(() => void run(), ctx.chain.blockTimeMs ?? 12_000);
             if (t.unref) t.unref();
         });
-    };
-    run();
+    // The returned promise settles once the first attempt did (armed, or its retry scheduled).
+    return run();
 }
 
 /**
@@ -3082,7 +3085,7 @@ async function settleSnipeAfterError(ctx: ChainContext, o: SnipeErrorContext): P
             // 'failed') and the position is armed, retried each block until it holds.
             ctx.log.error({ op: 'buy.outcome.bookkeeping-error', intentId: row.id, tradeId: o.tradeId, token: o.token, reason: fullReason }, 'The buy landed and is recorded; a bookkeeping step after it failed: the position is kept open and armed');
             alertOnce(ctx, row.id, 'bookkeeping', `*[BUY LANDED — BOOKKEEPING ERROR]* \`${o.token}\` on ${ctx.chain.name}: the buy landed (trade ${o.tradeId}); bookkeeping error: ${reason}. The position is kept open and armed (retried each block until armed).`);
-            ensureArmedWithRetry(ctx, row, o.tradeId, o.realHash);
+            await ensureArmedWithRetry(ctx, row, o.tradeId, o.realHash);
             return;
         }
         ctx.log.warn({ op: 'buy.outcome.deciding', intentId: row.id, token: o.token, reason: fullReason }, 'A signed buy threw: deciding its outcome from chain truth');
