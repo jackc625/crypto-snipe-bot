@@ -138,5 +138,11 @@
       ],
       "status": "confirmed"
     }
-  ]
+  ],
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "strategies build a buy-leg config for every send: private sells capped at the buy tip ceiling and reserving a further sell; the ceiling-hit text names the dead MEV_MAX_PRIORITY_FEE_GWEI (real path)",
+    "test_id": "AUD-TX-010"
+  }
 }
