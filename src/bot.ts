@@ -316,12 +316,16 @@ export async function submitBuyTx(
             const row = getBuyIntent.get(id);
             if (row && row.state === 'claimed') {
                 resolveBuyIntent.run({ id, state: 'not-landed', reason: `refused-before-sign: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}` });
-            } else if (row && row.state === 'signed' && !isBuyPreempted(e)) {
-                // Plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a signed buy that threw while one of its
-                // recorded windows is still open could still land on this nonce, so the lock (and the
-                // claim) is kept and the chain re-checked each block until a receipt appears, the nonce
-                // is used, or every window has passed (bounded by the window itself); the handler then
-                // decides the outcome from chain truth.
+            } else if (row && row.state === 'signed' && !isBuyPreempted(e) && handle.sendStarted === true) {
+                // Plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a signed buy that threw after an attempt's
+                // send started (the strategy sets the handle's sendStarted right before its first network
+                // send; a hash that was signed but never sent, such as a bundle whose simulation failed,
+                // cannot land) while
+                // one of its recorded windows is still open could still land on this nonce, so the lock
+                // (and the claim) is kept and the chain re-checked each block until a receipt appears, the
+                // nonce is used, or every window has passed (bounded by the window itself); the handler
+                // then decides the outcome from chain truth. AUD-TX-008's bounded relay call keeps freeing
+                // the lock when nothing was sent.
                 await holdWhileBuyCanLand(ctx, row, e);
             }
             throw e;
@@ -1534,7 +1538,7 @@ export async function handleNewPairForChain(
         endInFlightBuy(intent.id);
         if (insertedTradeId !== null) finality.bind(insertedTradeId);
         else finality.unbind();
-        await settleSnipeAfterError(ctx, { intent, err: e, poolType: 'v2', feeTier: null, token: targetToken, symbol, tradeId: insertedTradeId, realHash: submittedHash });
+        await settleSnipeAfterError(ctx, { intent, err: e, poolType: 'v2', feeTier: null, token: targetToken, symbol, tradeId: insertedTradeId, realHash: submittedHash, sendStarted: finality.broadcast.sendStarted === true });
     }
 }
 
@@ -1881,7 +1885,7 @@ export async function handleNewV3PoolForChain(
         endInFlightBuy(intent?.id ?? null);
         if (insertedTradeId !== null) finality.bind(insertedTradeId);
         else finality.unbind();
-        await settleSnipeAfterError(ctx, { intent, err: e, poolType: 'v3', feeTier, token: targetToken, symbol, tradeId: insertedTradeId, realHash: submittedHash });
+        await settleSnipeAfterError(ctx, { intent, err: e, poolType: 'v3', feeTier, token: targetToken, symbol, tradeId: insertedTradeId, realHash: submittedHash, sendStarted: finality.broadcast.sendStarted === true });
     }
 }
 
@@ -3036,6 +3040,8 @@ interface SnipeErrorContext {
     tradeId: number | null;
     /** The hash the strategy returned, or null when it threw. */
     realHash: string | null;
+    /** Whether any attempt's send started (BroadcastHandle.sendStarted); false: nothing reached the network. */
+    sendStarted: boolean;
 }
 
 /**
@@ -3062,6 +3068,13 @@ async function settleSnipeAfterError(ctx: ChainContext, o: SnipeErrorContext): P
             return;
         }
         const reason = errText(o.err);
+        if (row.state === 'signed' && !o.sendStarted && o.tradeId === null) {
+            // Signed but never sent (the strategy failed before its first send, e.g. a simulation that
+            // reverted or timed out): the signed bytes never left this process, so nothing can land.
+            resolveBuyIntent.run({ id: row.id, state: 'not-landed', reason: `never-sent: ${reason}` });
+            await zeroSpend();
+            return;
+        }
         // The log lines carry the whole error (the fail-clean line did); the alerts carry its first 300 characters.
         const fullReason = o.err instanceof Error ? o.err.message : String(o.err);
         if (o.tradeId !== null) {

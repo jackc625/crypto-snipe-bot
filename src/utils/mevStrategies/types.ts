@@ -53,6 +53,13 @@ export interface BroadcastHandle {
    * stops the attempt before anything is sent.
    */
   onSigned?: (attempt: SignedAttempt) => void;
+  /**
+   * Phase 24 plan 24-10 Task 4 (AUD-BUY-002, D-12): set true by the strategy right BEFORE its first
+   * network send of a signed attempt (the relay's eth_sendBundle, a node's eth_sendRawTransaction, the
+   * bloXroute relay call). From then on the attempt may have reached the network even if the send
+   * throws; while it is unset, a signed hash was never handed to anyone and cannot land.
+   */
+  sendStarted?: boolean;
 }
 
 /** What a strategy reports to {@link BroadcastHandle.onSigned} before an attempt is sent. */

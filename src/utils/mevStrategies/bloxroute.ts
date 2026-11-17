@@ -162,6 +162,8 @@ export class BloxrouteMevStrategy implements MevStrategy {
         // axios' own timeout, plus a wall-clock bound, because axios' Node timeout is a socket
         // timeout. A timed-out call lands in the catch below and is reconciled from chain state.
         const relayTimeoutMs = rpcTimeoutMs();
+        // Plan 24-10 Task 4 (AUD-BUY-002, D-12): from here the transaction may reach the relay.
+        if (broadcast) broadcast.sendStarted = true;
         const { data } = await withTimeout(
           () => axios.post(this.endpoint, {
             jsonrpc: '2.0', id: 1,

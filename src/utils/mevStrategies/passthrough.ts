@@ -142,6 +142,8 @@ export class PassthroughMevStrategy implements MevStrategy {
         delete pop.from;
         const signedRaw = await wallet.signTransaction(Transaction.from(pop));
         broadcast.onSigned({ hash: keccak256(signedRaw), nonce: a.nonce });
+        // Plan 24-10 Task 4 (AUD-BUY-002, D-12): from here the transaction may reach the node.
+        broadcast.sendStarted = true;
         tx = await sendProvider.broadcastTransaction(signedRaw);
       } else {
         tx = await wallet.sendTransaction(populatedTx);

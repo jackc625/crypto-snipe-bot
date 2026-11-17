@@ -338,6 +338,8 @@ export class FlashbotsMevStrategy implements MevStrategy {
       // obtains the FlashbotsTransactionResponse the reconcile machinery needs.
       let bundle: Awaited<ReturnType<typeof flashbotsProvider.sendBundle>>;
       try {
+        // Plan 24-10 Task 4 (AUD-BUY-002, D-12): from here the bundle may reach the relay.
+        if (broadcast) broadcast.sendStarted = true;
         bundle = await flashbotsProvider.sendBundle(
           [{ signer: wallet, transaction: populatedTx }],
           targetBlock
