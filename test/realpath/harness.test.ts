@@ -21,6 +21,8 @@ import { decodeReceipt } from '../../src/utils/receiptDecoder';
 import { recordedAlerts } from './harness/capture';
 import { fixedBug } from './harness/fixedBug';
 import {
+    BASE_L1_FEE_ORACLE,
+    BASE_SCENARIO_L1_FEE,
     assertAllFaultsFired,
     assertNoStrays,
     createScenario,
@@ -1558,6 +1560,21 @@ describe('QuoterV2 fake: quoteExactOutputSingle (plan 24-11, additive capability
         // The pool holds sc.reserves.weth: asking for all of it (or more), or at another fee tier, reverts.
         expect((await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: sc.reserves.weth, fee: sc.feeTier!, sqrtPriceLimitX96: 0n })).error).toBeDefined();
         expect((await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: want, fee: 500, sqrtPriceLimitX96: 0n })).error).toBeDefined();
+    });
+});
+
+describe('Base GasPriceOracle fake: getL1Fee(bytes) (plan 24-12, additive capability for AUD-TX-021)', () => {
+    const ORACLE = new Interface(['function getL1Fee(bytes _data) view returns (uint256)']);
+    it('a base scenario answers getL1Fee with the default L1 data fee for any transaction bytes, and a test can set its own answer (other chains register no oracle: a read there is a stray call)', async () => {
+        const sc = await createScenario({ chain: 'base', dexType: 'v2' });
+        const ask = async (s: Scenario, bytes: string) => rpc(s, 'eth_call', [{ to: BASE_L1_FEE_ORACLE, data: ORACLE.encodeFunctionData('getL1Fee', [bytes]) }, 'latest']);
+        for (const bytes of ['0x', '0x02f86c0180', '0x' + 'ff'.repeat(300)]) {
+            const r = await ask(sc, bytes);
+            expect(r.error).toBeUndefined();
+            expect((ORACLE.decodeFunctionResult('getL1Fee', r.result as string) as unknown as [bigint])[0]).toBe(BASE_SCENARIO_L1_FEE);
+        }
+        sc.node.setRead(BASE_L1_FEE_ORACLE, 'getL1Fee(bytes)', encodeResult(['uint256'], [parseEther('0.001')]));
+        expect((ORACLE.decodeFunctionResult('getL1Fee', (await ask(sc, '0x')).result as string) as unknown as [bigint])[0]).toBe(parseEther('0.001'));
     });
 });
 

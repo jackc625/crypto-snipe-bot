@@ -601,6 +601,11 @@ function isqrt(n: bigint): bigint {
 }
 
 export type ScenarioChain = 'eth' | 'bsc' | 'base' | 'arb';
+
+/** The Base GasPriceOracle predeploy (OP Stack), getL1Fee(bytes) (plan 24-12, for AUD-TX-021). */
+export const BASE_L1_FEE_ORACLE = '0x420000000000000000000000000000000000000F';
+/** What a base scenario's GasPriceOracle answers by default: an L1 data fee of 0.000001 ETH. */
+export const BASE_SCENARIO_L1_FEE = 1_000_000_000_000n;
 export type ScenarioDexType = 'v2' | 'v3';
 
 export interface ScenarioOptions<D extends ScenarioDexType = ScenarioDexType> {
@@ -895,6 +900,12 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
         const erc20Selectors = ['06fdde03', '95d89b41', '313ce567', '18160ddd', '70a08231', 'a9059cbb', '095ea7b3', 'dd62ed3e', '23b872dd'];
         node.setCode(token, '0x608060405234801561001057600080fd5b50600436106100a95760003560e01c' + erc20Selectors.map((s) => `8063${s}14`).join(''));
         node.setCode(pair, '0x608060405234801561001057600080fd5b50600436106101b05760003560e01c80630902f1ac14');
+
+        // Plan 24-12 (additive, for AUD-TX-021): Base (OP Stack) prices every transaction's L1 data fee
+        // through the GasPriceOracle predeploy, getL1Fee(bytes). On a base scenario the node answers it
+        // with BASE_SCENARIO_L1_FEE (a few hundred bytes at a quiet L1, about 0.000001 ETH); a test may
+        // set its own answer with setRead on the same address and signature.
+        if (chainName === 'base') node.setRead(BASE_L1_FEE_ORACLE, 'getL1Fee(bytes)', encodeResult(['uint256'], [BASE_SCENARIO_L1_FEE]));
 
         // Token reads.
         node.setRead(token, 'name()', encodeResult(['string'], ['Realpath Launch Token']));
