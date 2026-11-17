@@ -141,7 +141,7 @@
   },
   {
     "path": "src/utils/dbSchema.ts",
-    "audited_sha": "d72b2dcd87ced120154be03093fad30731c67374",
+    "audited_sha": "2727fdede10f4e4c32cf46091790ad8afa9c23b7",
     "findings": "none",
     "re_audit": [
       {
@@ -173,6 +173,12 @@
         "to_sha": "d72b2dcd87ced120154be03093fad30731c67374",
         "findings": "none",
         "note": "plan 24-09 Task 9 (AUD-DB-013, D-21): schema version 11 adds trades.buy_gas_wei, position_token_units and buy_trade_id and backfills the links and totals (latest landed buy with a lower id at or before the sell; exit_state total, else the linked sells' sum); proven by migrations.golden.test.ts (fixtures/v11-backfill.ts, two named-mutation REDs), R9_ASSERTIONS[11] and r9/schema-v11.json"
+      },
+      {
+        "from_sha": "d72b2dcd87ced120154be03093fad30731c67374",
+        "to_sha": "2727fdede10f4e4c32cf46091790ad8afa9c23b7",
+        "findings": "none",
+        "note": "plan 24-10 Task 2 (D-12, OD-18): diff reviewed (git diff d72b2dc 2727fde -- src/utils/dbSchema.ts). CURRENT_SCHEMA_VERSION 12; the version 12 step, in one transaction, creates buy_intents (token, wallet and pair COLLATE NOCASE; pool_type v2|v3; state CHECK over the seven states claimed, signed, held-receipt-pending, landed, not-landed, reverted, landed-not-ours; signed_hashes JSON default []; trade_id REFERENCES trades(id); created_block NOT NULL; valid_until_block and valid_until_ts) with indexes on state and (chain, token); no existing table touched. Proven by migrations.golden.test.ts (schema-v12.json) and R9 (r9/schema-v12.json, 21b4cf7). No finding."
       }
     ]
   },
