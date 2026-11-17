@@ -88,5 +88,11 @@
       "by": "claude (23-28 executor), under the operator's standing instruction of 2026-11-11",
       "evidence": "GoPlus response-details documentation and the real-path test at test/realpath/harness.test.ts (commits ff4ddf1, 344ba3c)"
     }
-  ]
+  ],
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "24-11 RED: the Unicrypt lock call has no timeout, so a held answer keeps the ETH V2 safety bank from deciding for 120 s of fake time (triage/AUD-BUY-016.test.ts unicrypt-call-unbounded); the GoPlus pair query stays pinned in harness.test.ts and scenarios/otherRoutes.test.ts",
+    "test_id": "AUD-BUY-016"
+  }
 }
