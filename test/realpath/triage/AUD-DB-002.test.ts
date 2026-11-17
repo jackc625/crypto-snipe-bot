@@ -55,6 +55,7 @@ import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, v2AmountOut } from '../harness/world';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { canSnipeNow, realizedLoss24h, totalExposure, tradeRows } from './fixtures/AUD-DB-002-risk';
+import { buyGasFromChain, dailyLoss24hWei, riskWeiReaders } from './fixtures/AUD-DB-013-shares';
 import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
 
@@ -87,7 +88,7 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         expect(cost - proceeds).toBeGreaterThan(limit);
 
         const result = await canSnipeNow(sc);
-        const loss = realizedLoss24h(sc);
+        const loss = await realizedLoss24h(sc);
 
         // closes-finding: AUD-DB-002
         fixedBug(ctx, 'AUD-DB-002', {
@@ -97,15 +98,17 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         });
 
         // Counterparts of the old pins (decimal buy amount, a loss of exactly 0, the gate allowing):
-        // the buy row stores its cost in wei, the daily loss is exactly proceeds - cost - sell gas in
-        // wei, and the gate refuses with daily_loss_limit.
+        // the buy row stores its cost in wei, the daily loss is exactly proceeds - cost - buy gas - sell
+        // gas in wei (the buy gas from plan 24-09 Task 9), and the gate refuses with daily_loss_limit.
         const buy = tradeRows(sc).find((r) => r.action === 'buy')!;
         expect(buy).toMatchObject({ id: pos.tradeId, amount_in: cost.toString(), amount_out: null, gas_cost: null, status: 'sold' });
         expect(buy.amount_in).toBe('50000000000000000');
         expect(sellRow).toMatchObject({ action: 'sell', tx_hash: sell.hash, amount_in: pos.bought.toString(), amount_out: proceeds.toString(), status: 'sold' });
         expect(sellGas).toBeGreaterThan(0n);
-        const oneDayAgo = Math.floor(Date.now() / 1000) - 86400;
-        expect(sc.graph.dbModule.dailyRealizedLossWei(sc.ctx.chain.name, oneDayAgo)).toBe(proceeds - cost - sellGas);
+        // Plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21): the daily loss is read from the risk manager
+        // and counts the buy's own receipt gas (buy_gas_wei) as well.
+        const buyGas = await buyGasFromChain(sc, buy.tx_hash!);
+        expect(await dailyLoss24hWei(sc)).toBe(proceeds - cost - buyGas - sellGas);
         expect(result).toEqual(expect.objectContaining({ allowed: false, reason: 'daily_loss_limit' }));
         expect(Number(formatEther(cost - proceeds))).toBeGreaterThan(0.02);
         expect(recordedLogs().some((l) => l.msg === 'Risk check failed')).toBe(true);
@@ -139,7 +142,7 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         expect(cost - proceeds + cost).toBeGreaterThan(cap);
         expect((cost * 75n) / 100n + cost).toBeGreaterThan(cap);
 
-        const exposure = totalExposure(sc);
+        const exposure = await totalExposure(sc);
         const result = await canSnipeNow(sc);
 
         // closes-finding: AUD-DB-002
@@ -150,13 +153,13 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         });
 
         // Counterparts of the old pins (decimal cost minus wei proceeds, hugely negative, the gate
-        // allowing): the buy row stores its cost in wei, the exposure is exactly cost - the partial's
-        // proceeds in wei (today's formula, plan 24-09 Task 9 makes it the unsold cost share), positive,
-        // and the gate refuses with exposure_cap.
+        // allowing): the buy row stores its cost in wei, the exposure is exactly the cost of the unsold
+        // share in wei (plan 24-09 Task 9, AUD-DB-013: cost minus cost x the sold token share, never
+        // cost minus proceeds), positive, and the gate refuses with exposure_cap.
         const partial = tradeRows(sc).find((r) => r.action === 'partial_sell')!;
         expect(partial).toMatchObject({ tx_hash: sell.hash, amount_in: quarter.toString(), amount_out: proceeds.toString(), status: 'sold' });
         expect(tradeRows(sc).find((r) => r.action === 'buy')).toMatchObject({ id: pos.tradeId, amount_in: cost.toString(), status: 'pending' });
-        expect(sc.graph.dbModule.totalExposureWei()).toBe(cost - proceeds);
+        expect((await riskWeiReaders(sc)).exposureWeiByChain()[sc.ctx.chain.name]).toBe(cost - (cost * quarter) / pos.bought);
         expect(exposure).toBeGreaterThan(0);
         expect(result).toEqual(expect.objectContaining({ allowed: false, reason: 'exposure_cap' }));
     });

@@ -108,6 +108,12 @@ export interface R9Facts {
     unreadable_amount_rows: number[];
     /** sha256 over every sell-side row's (id, action, amount_in, amount_out, gas_cost), id order: the units step must leave it byte-identical. */
     sell_side_amounts_sha256: string;
+    /**
+     * Schema 11 (D-21, AUD-DB-013): the buy links and position totals (counts, and the ids left NULL),
+     * null before the version 11 columns exist. The risk facts above keep the pre-version-11 formulas
+     * (R9_ASSERTIONS[10] compares them across a run), so a version 11 step leaves them unchanged.
+     */
+    links: LinkFacts | null;
 }
 
 const INTEGER_TEXT = /^(0|[1-9][0-9]*)$/;
@@ -175,6 +181,52 @@ function weiFacts(db: Database.Database, landedFailed: string): Pick<R9Facts, 'w
     };
 }
 
+/**
+ * Schema 11 (D-21, AUD-DB-013): the trades and exit_state rows as they were before the migration, held
+ * in memory for R9_ASSERTIONS[11]'s independent recompute of the backfill. Kept in a WeakMap keyed on
+ * the pre-facts object, so it is never written to the report (which keeps only counts and ids).
+ */
+interface PreRows {
+    version: number;
+    trades: Record<string, unknown>[];
+    exitOriginal: Map<number, string>;
+}
+const PRE_ROWS = new WeakMap<R9Facts, PreRows>();
+
+function captureRows(db: Database.Database): PreRows {
+    const version = Number(db.pragma('user_version', { simple: true }));
+    const trades = db.prepare('SELECT * FROM trades ORDER BY id').all() as Record<string, unknown>[];
+    const exitOriginal = new Map<number, string>();
+    if (hasTable(db, 'exit_state')) for (const r of db.prepare('SELECT trade_id, original_token_amount FROM exit_state').all() as { trade_id: number; original_token_amount: string }[]) exitOriginal.set(r.trade_id, r.original_token_amount);
+    return { version, trades, exitOriginal };
+}
+
+/** Schema 11 (D-21): the backfilled links and totals, as counts and the ids left NULL; null before version 11's columns exist. */
+interface LinkFacts {
+    sell_side_rows: number;
+    linked_sell_side_rows: number;
+    unlinked_sell_side_ids: number[];
+    landed_buys: number;
+    landed_buys_with_total: number;
+    landed_buys_without_total_ids: number[];
+    buys_without_gas: number;
+}
+
+function linkFacts(db: Database.Database): LinkFacts | null {
+    if (!['buy_gas_wei', 'position_token_units', 'buy_trade_id'].every((c) => hasColumn(db, 'trades', c))) return null;
+    const sells = db.prepare("SELECT id, buy_trade_id FROM trades WHERE action IN ('sell', 'partial_sell') ORDER BY id").all() as { id: number; buy_trade_id: number | null }[];
+    const buys = db.prepare("SELECT id, position_token_units FROM trades WHERE action = 'buy' AND status <> 'failed' ORDER BY id").all() as { id: number; position_token_units: string | null }[];
+    return {
+        sell_side_rows: sells.length,
+        linked_sell_side_rows: sells.filter((s) => s.buy_trade_id !== null).length,
+        unlinked_sell_side_ids: sells.filter((s) => s.buy_trade_id === null).map((s) => s.id),
+        landed_buys: buys.length,
+        landed_buys_with_total: buys.filter((b) => b.position_token_units !== null).length,
+        landed_buys_without_total_ids: buys.filter((b) => b.position_token_units === null).map((b) => b.id),
+        buys_without_gas: Number((db.prepare("SELECT COUNT(*) AS v FROM trades WHERE action = 'buy' AND buy_gas_wei IS NULL").get() as { v: number }).v),
+    };
+}
+
 function tableNames(db: Database.Database): string[] {
     return (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
 }
@@ -211,7 +263,7 @@ export function R9_PRE_FACTS(db: Database.Database): R9Facts {
         );
     }
     const dex = hasColumn(db, 'trades', 'dex_name');
-    return {
+    const facts: R9Facts = {
         open_positions: n(`SELECT COUNT(*) AS v FROM trades WHERE status = 'pending' AND action = 'buy'`),
         exposure_total: n(`SELECT ${exposureSql} AS v FROM trades b WHERE b.status = 'pending' AND b.action = 'buy'`),
         exposure_by_chain,
@@ -228,7 +280,10 @@ export function R9_PRE_FACTS(db: Database.Database): R9Facts {
         landed_failed_exposure_by_chain,
         landed_failed_missing_dex_name: dex ? n(`SELECT COUNT(*) AS v FROM trades b WHERE ${landedFailed} AND (b.dex_name IS NULL OR TRIM(b.dex_name) = '')`) : n(`SELECT COUNT(*) AS v FROM trades b WHERE ${landedFailed}`),
         ...weiFacts(db, landedFailed),
+        links: linkFacts(db),
     };
+    PRE_ROWS.set(facts, captureRows(db));
+    return facts;
 }
 
 /** Rows and a content hash per table, as tableFacts reports them. */
@@ -320,6 +375,83 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         if (JSON.stringify(post.wei_realized_loss_by_chain) !== JSON.stringify(pre.wei_realized_loss_by_chain)) failures.push(`wei realized loss ${JSON.stringify(post.wei_realized_loss_by_chain)}, expected ${JSON.stringify(pre.wei_realized_loss_by_chain)} (the pre-migration values converted by hand)`);
         return failures;
     },
+    // Schema 11 (Phase 24 plan 24-09 Task 9, D-21, OD-58, AUD-DB-013): buy gas, position totals and buy
+    // links. The backfill rule is recomputed here in TypeScript from the rows captured before the
+    // migration (PRE_ROWS), never trusting the step's SQL: every sell-side row's buy_trade_id must be
+    // its pre-migration link when it had one, else the latest LANDED buy of the same token and chain
+    // with a lower id than the sell and a timestamp at or before it (ties: the highest id), and a sell
+    // is never linked to a 'failed' buy; every landed buy's position_token_units must be its old value,
+    // else its exit_state.original_token_amount, else the sum of its linked sell-side rows' amount_in
+    // (all integer text), else NULL; a 'failed' buy keeps NULL. Each buy's landed status is read from
+    // the migrated copy's status column, the status this version's input saw: the pre-facts are taken
+    // before migrateSchema runs every pending version in one pass, so they predate the version 9 step,
+    // which moves landed 'failed' rows to 'pending' (D-23; nothing after it changes a status). Every
+    // pre-existing column of every row is byte-identical (except status and amount_in when the run
+    // also passed through versions 9 and 10, whose entries judge them), and buy_gas_wei is NULL on
+    // every row the copy had. When the copy was already at version 10, the risk facts (computed with
+    // the pre-version-11 formulas) are unchanged too.
+    11: (db, pre) => {
+        for (const c of ['buy_gas_wei', 'position_token_units', 'buy_trade_id']) if (!hasColumn(db, 'trades', c)) return [`trades has no ${c} column after the version 11 step`];
+        const captured = PRE_ROWS.get(pre);
+        if (!captured) return ['the pre-migration rows were not captured'];
+        const failures: string[] = [];
+        const post = db.prepare('SELECT * FROM trades ORDER BY id').all() as Record<string, unknown>[];
+        const postById = new Map(post.map((r) => [Number(r.id), r]));
+        const statusOf = (id: number) => postById.get(id)?.status;
+        const sellSide = (r: Record<string, unknown>) => r.action === 'sell' || r.action === 'partial_sell';
+        const buys = captured.trades.filter((r) => r.action === 'buy');
+        const expectedLink = new Map<number, number | null>();
+        for (const s of captured.trades.filter(sellSide)) {
+            const id = Number(s.id);
+            let want: number | null = s.buy_trade_id === undefined || s.buy_trade_id === null ? null : Number(s.buy_trade_id);
+            if (want === null) {
+                const candidates = buys
+                    .filter((b) => String(b.token).toLowerCase() === String(s.token).toLowerCase() && b.chain === s.chain && Number(b.id) < id && Number(b.timestamp) <= Number(s.timestamp) && statusOf(Number(b.id)) !== 'failed')
+                    .sort((a, b) => Number(b.timestamp) - Number(a.timestamp) || Number(b.id) - Number(a.id));
+                want = candidates.length ? Number(candidates[0].id) : null;
+            }
+            expectedLink.set(id, want);
+            const got = postById.get(id)?.buy_trade_id ?? null;
+            if (got !== want) failures.push(`sell-side row ${id}: buy_trade_id ${got}, expected ${want}`);
+            if (got !== null && statusOf(Number(got)) === 'failed') failures.push(`sell-side row ${id} is linked to failed buy ${got}`);
+        }
+        for (const b of buys) {
+            const id = Number(b.id);
+            let want: string | null = b.position_token_units === undefined || b.position_token_units === null ? null : String(b.position_token_units);
+            if (want === null && statusOf(id) !== 'failed') {
+                const original = captured.exitOriginal.get(id);
+                if (original !== undefined && INTEGER_TEXT.test(original) && BigInt(original) > 0n) {
+                    want = original;
+                } else {
+                    const sold = captured.trades.filter((s) => sellSide(s) && expectedLink.get(Number(s.id)) === id && s.amount_in !== null);
+                    if (sold.length && sold.every((s) => INTEGER_TEXT.test(String(s.amount_in)))) {
+                        const sum = sold.reduce((a, s) => a + BigInt(String(s.amount_in)), 0n);
+                        if (sum > 0n) want = sum.toString();
+                    }
+                }
+            }
+            const got = postById.get(id)?.position_token_units ?? null;
+            if (got !== want) failures.push(`buy row ${id}: position_token_units ${got}, expected ${want}`);
+        }
+        // The three version 11 columns are judged by the recompute above (a copy built at the current
+        // schema and set back to an older user_version already has them, NULL).
+        const ownedEarlier = new Set(captured.version < 10 ? ['status', 'amount_in', 'buy_gas_wei', 'position_token_units', 'buy_trade_id'] : ['buy_gas_wei', 'position_token_units', 'buy_trade_id']);
+        for (const r of captured.trades) {
+            const p = postById.get(Number(r.id));
+            if (!p) {
+                failures.push(`trades row ${r.id} is missing after the version 11 step`);
+                continue;
+            }
+            for (const [k, v] of Object.entries(r)) if (!ownedEarlier.has(k) && p[k] !== v) failures.push(`trades row ${r.id}: column ${k} changed across the version 11 step`);
+            if ((r.buy_gas_wei === undefined || r.buy_gas_wei === null) && p.buy_gas_wei !== null) failures.push(`trades row ${r.id}: buy_gas_wei ${String(p.buy_gas_wei)} after the version 11 step, which records no gas`);
+        }
+        if (captured.version >= 10) {
+            const after = R9_PRE_FACTS(db);
+            const strip = (f: R9Facts) => JSON.stringify({ ...f, links: undefined, kill_switch: undefined, chain_state: undefined });
+            if (strip(after) !== strip(pre)) failures.push('the risk facts (pre-version-11 formulas) changed across the version 11 step');
+        }
+        return failures;
+    },
 };
 
 /**
@@ -329,8 +461,10 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
  * Schema 9 (D-23): landed failed buys count as open (R9_ASSERTIONS[9] states the expected values).
  * Schema 10 (D-21): buy amounts become wei, so the native-unit facts change on purpose (R9_ASSERTIONS[10]
  * states the wei values, which equal the pre-migration ones converted by hand).
+ * Schema 11 (D-21): the link facts (`links`) appear with the new columns on purpose; R9_ASSERTIONS[11]
+ * recomputes them and, for a copy already at version 10, states that every other risk fact is unchanged.
  */
-export const R9_RISK_FACTS_CHANGED_BY: ReadonlySet<number> = new Set<number>([9, 10]);
+export const R9_RISK_FACTS_CHANGED_BY: ReadonlySet<number> = new Set<number>([9, 10, 11]);
 
 /** Rows and a content hash per table (rows in rowid order, JSON with BigInt and Buffers as text). */
 function tableFacts(db: Database.Database): TableFactsMap {
@@ -777,6 +911,49 @@ function selfTest(): number {
                 },
             }, quiet);
             rec('R9_ASSERTIONS[10] fails a step that converts a sell-side token amount (the entry runs)', r3.result === 'fail' && r3.failures.some((x) => x.startsWith('R9_ASSERTIONS[10]: a sell-side row amount')), JSON.stringify(r3.failures));
+        }
+        {
+            // Schema 11 (D-21, AUD-DB-013): a version 10 copy with a failed buy between a buy and its
+            // sell (token 0xToken7: landed buy at 5000, a never-landed 'failed' buy at 5000 with a higher
+            // id, the sell at 5005) and a same-second re-buy (0xToken8: buy at 5100, its sell at 5110,
+            // a re-buy at 5110 inserted after that sell). The step links each sell to its own landed buy;
+            // R9_ASSERTIONS[11] recomputes that and passes.
+            const seed11 = (folder: string) => {
+                const db = new Database(path.join(folder, 'data', 'bot.db'));
+                try {
+                    db.pragma('user_version = 10');
+                    const ins = db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, gas_cost, tx_hash, status, timestamp, dex_name) VALUES (?, 'eth', ?, ?, ?, ?, ?, ?, ?, 'uniswap-v2')");
+                    ins.run('0xToken7', 'buy', '10000000000000000', null, null, '0xa7', 'sold', 5000);
+                    ins.run('0xToken7', 'buy', '10000000000000000', null, null, '0xb7', 'failed', 5000);
+                    ins.run('0xToken7', 'sell', '700', '9000000000000000', '1000000000000000', '0xc7', 'sold', 5005);
+                    ins.run('0xToken8', 'buy', '10000000000000000', null, null, '0xa8', 'sold', 5100);
+                    ins.run('0xToken8', 'sell', '800', '9000000000000000', '1000000000000000', '0xb8', 'sold', 5110);
+                    ins.run('0xToken8', 'buy', '10000000000000000', null, null, '0xc8', 'pending', 5110);
+                } finally {
+                    db.close();
+                }
+            };
+            const b = fakeBackup(10);
+            seed11(b.folder);
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            rec(
+                'R9_ASSERTIONS[11] passes a version 11 step that links each sell to its own landed buy (never a failed one, never a same-second re-buy) and totals the closed positions from their sells',
+                r.result === 'pass' && r.versions_asserted.includes(11) && r.risk_facts.changed_on_purpose_by.includes(11),
+                JSON.stringify(r.failures),
+            );
+            // The entry is live: a step that links the failed-between sell to the failed buy fails it,
+            // naming the row.
+            const b2 = fakeBackup(10);
+            seed11(b2.folder);
+            const r2 = runR9(b2.folder, CURRENT_SCHEMA_VERSION, {
+                allowTempRoot: true,
+                verifyBackup: ok,
+                migrate: (db) => {
+                    migrateSchema(db);
+                    db.exec("UPDATE trades SET buy_trade_id = (SELECT id FROM trades WHERE tx_hash = '0xb7') WHERE tx_hash = '0xc7'");
+                },
+            }, quiet);
+            rec('R9_ASSERTIONS[11] fails a step that links a sell to a failed buy (the entry runs)', r2.result === 'fail' && r2.failures.some((x) => x.startsWith('R9_ASSERTIONS[11]: sell-side row') && x.includes('linked to failed buy')), JSON.stringify(r2.failures));
         }
         {
             const b = fakeBackup();

@@ -8,7 +8,7 @@ import { logger } from './logger';
 import { findRepoRoot } from './repoRoot';
 import { assertNotProdDbUnderVitest, openGuardedDb, resolveDbPath } from './dbPath';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from './dbSchema';
-import { buyCostWei, buyRowGasWei, gasWei, sellProceedsWei, weiToEth, weiToEthText } from './amounts';
+import { buyCostWei, buyGasWei, gasWei, sellProceedsWei, weiToEth, weiToEthText } from './amounts';
 
 // Anchored to the repository root, never the directory the process started in (SAFE-05).
 const vitest = !!process.env.VITEST;
@@ -125,10 +125,39 @@ normalizeLegacyMainnetRows();
 
 // --- Prepared Statements (cached for performance) ---
 
-const insertTrade = db.prepare(`
-    INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name)
-    VALUES (@token, @chain, @action, @txHash, @block, @timestamp, @amountIn, @amountOut, @gasCost, @priceAtAction, @status, @poolType, @feeTier, @dexName)
+const insertTradeStmt = db.prepare(`
+    INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name, buy_trade_id)
+    VALUES (@token, @chain, @action, @txHash, @block, @timestamp, @amountIn, @amountOut, @gasCost, @priceAtAction, @status, @poolType, @feeTier, @dexName, @buyTradeId)
 `);
+
+/** The named parameters of insertTrade.run (buyTradeId: a sell-side row's buy row id, plan 24-09 Task 9). */
+export interface InsertTradeParams {
+    token: string;
+    chain: string;
+    action: string;
+    txHash: string | null;
+    block: number | null;
+    timestamp: number;
+    amountIn: string | null;
+    amountOut: string | null;
+    gasCost: string | null;
+    priceAtAction: string | null;
+    status: string;
+    poolType: string;
+    feeTier: number | null;
+    dexName: string | null;
+    buyTradeId?: number | null;
+}
+
+// Phase 24 plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21; schema version 11): every sell-side insert
+// passes buyTradeId, the id of the position's buy row, so the risk formulas read which buy a sell
+// belongs to instead of matching it to every earlier buy of the token. A buy row (and any caller that
+// does not pass it) stores NULL.
+const insertTrade = {
+    run(params: InsertTradeParams): Database.RunResult {
+        return insertTradeStmt.run({ ...params, buyTradeId: params.buyTradeId ?? null });
+    },
+};
 
 const updateTradeStatus = db.prepare(`
     UPDATE trades SET status = ? WHERE token = ? AND chain = ? AND status = 'pending'
@@ -179,14 +208,18 @@ const isTokenSniped = makeIsTokenSnipedStmt(db);
 // --- P&L and risk readers (DB-04: computed on query, not stored) ---
 //
 // Phase 24 plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): every stored native amount is a wei integer
-// string (schema version 10) and every reader reads it through src/utils/amounts.ts. These readers
-// load the rows and compute in BigInt (no SQL arithmetic over amount text, no SQLite SUM over wei),
-// keeping the formulas they had before (plan 24-09 Task 9 changes the formulas): a buy's sell-side
-// rows are the token and chain's sell and partial_sell rows at or after the buy's timestamp; the
-// exposure subtracts the token and chain's partial_sell proceeds; the daily loss sums each losing
-// (buy, sell-side row) pair. The API JSON keeps its ETH-number contract through weiToEth.
+// string (schema version 10) and every reader reads it through src/utils/amounts.ts, loading the rows
+// and computing in BigInt (no SQL arithmetic over amount text, no SQLite SUM over wei). The API JSON
+// keeps its ETH-number contract through weiToEth.
+//
+// Phase 24 plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21; schema version 11): a sell-side row belongs to
+// the buy row its buy_trade_id names (written by every sell-side insert, backfilled by version 11),
+// never to every earlier buy of the same token and chain. The cost-basis risk formulas (daily loss,
+// exposure, the dashboard P&L series) live in src/riskManager.ts with its one share function,
+// positionCostShares; this module only loads the rows (positionsForRisk) and the per-position P&L.
 
-interface BuyAmountRow {
+/** A buy row as the risk and P&L readers load it. */
+export interface RiskBuyRow {
     id: number;
     token: string;
     chain: string;
@@ -194,6 +227,8 @@ interface BuyAmountRow {
     amount_in: string | null;
     amount_out: string | null;
     gas_cost: string | null;
+    buy_gas_wei: string | null;
+    position_token_units: string | null;
     timestamp: number;
     pool_type: string;
     fee_tier: number | null;
@@ -201,7 +236,8 @@ interface BuyAmountRow {
     status: string;
 }
 
-interface SellAmountRow {
+/** A sell-side row ('sell', 'partial_sell', the zero-balance close) as the risk and P&L readers load it. */
+export interface RiskSellRow {
     id: number;
     token: string;
     chain: string;
@@ -211,9 +247,10 @@ interface SellAmountRow {
     gas_cost: string | null;
     timestamp: number;
     close_kind: string | null;
+    buy_trade_id: number | null;
 }
 
-const BUY_COLUMNS = 'id, token, chain, action, amount_in, amount_out, gas_cost, timestamp, pool_type, fee_tier, dex_name, status';
+const BUY_COLUMNS = 'id, token, chain, action, amount_in, amount_out, gas_cost, buy_gas_wei, position_token_units, timestamp, pool_type, fee_tier, dex_name, status';
 
 const pnlBuyRows = db.prepare(`
     SELECT ${BUY_COLUMNS} FROM trades b
@@ -225,29 +262,43 @@ const pnlBuyRows = db.prepare(`
     ORDER BY b.timestamp DESC, b.id ASC
 `);
 const allBuyRows = db.prepare(`SELECT ${BUY_COLUMNS} FROM trades WHERE action = 'buy' ORDER BY id`);
-const pendingBuyRows = db.prepare(`SELECT ${BUY_COLUMNS} FROM trades WHERE action = 'buy' AND status = 'pending' ORDER BY id`);
+// Sell order: a position's sell-side rows are inserted in the order they happened, so id order.
 const allSellSideRows = db.prepare(`
-    SELECT id, token, chain, action, amount_in, amount_out, gas_cost, timestamp, close_kind
-    FROM trades WHERE action IN ('sell', 'partial_sell') ORDER BY timestamp, id
+    SELECT id, token, chain, action, amount_in, amount_out, gas_cost, timestamp, close_kind, buy_trade_id
+    FROM trades WHERE action IN ('sell', 'partial_sell') ORDER BY id
 `);
 
-const posKey = (token: string, chain: string): string => `${chain}\u0000${token}`;
-
-/** Every sell-side row, grouped by token and chain, in timestamp then id order. */
-function sellSideByPosition(): Map<string, SellAmountRow[]> {
-    const out = new Map<string, SellAmountRow[]>();
-    for (const r of allSellSideRows.all() as SellAmountRow[]) {
-        const k = posKey(r.token, r.chain);
-        const list = out.get(k);
+/** Every sell-side row, grouped by the buy row it is linked to (buy_trade_id), in sell (id) order; unlinked rows apart. */
+function sellSideByBuy(): { byBuy: Map<number, RiskSellRow[]>; unlinked: RiskSellRow[] } {
+    const byBuy = new Map<number, RiskSellRow[]>();
+    const unlinked: RiskSellRow[] = [];
+    for (const r of allSellSideRows.all() as RiskSellRow[]) {
+        if (r.buy_trade_id === null) {
+            unlinked.push(r);
+            continue;
+        }
+        const list = byBuy.get(r.buy_trade_id);
         if (list) list.push(r);
-        else out.set(k, [r]);
+        else byBuy.set(r.buy_trade_id, [r]);
     }
-    return out;
+    return { byBuy, unlinked };
 }
 
-/** The sell-side rows today's formulas attach to a buy: same token and chain, at or after the buy. */
-function sellsOfBuy(buy: BuyAmountRow, sells: Map<string, SellAmountRow[]>): SellAmountRow[] {
-    return (sells.get(posKey(buy.token, buy.chain)) ?? []).filter((s) => s.timestamp >= buy.timestamp);
+/** One position: its buy row and the sell-side rows linked to it, in sell order. */
+export interface RiskPosition {
+    buy: RiskBuyRow;
+    sells: RiskSellRow[];
+}
+
+/**
+ * Every position (each buy row with its linked sell-side rows, buy id order) and the sell-side rows
+ * linked to no buy (a sell the version 11 backfill found no earlier landed buy for), for the risk
+ * formulas in src/riskManager.ts.
+ */
+export function positionsForRisk(): { positions: RiskPosition[]; unlinked: RiskSellRow[] } {
+    const { byBuy, unlinked } = sellSideByBuy();
+    const positions = (allBuyRows.all() as RiskBuyRow[]).map((buy) => ({ buy, sells: byBuy.get(buy.id) ?? [] }));
+    return { positions, unlinked };
 }
 
 export interface PnLResult {
@@ -258,7 +309,7 @@ export interface PnLResult {
     buy_cost: string | null;
     /** The buy's cost in wei (integer text), or null. */
     buy_cost_wei: string | null;
-    /** The buy row's own gas as decimal ETH/BNB text, or null when not recorded. */
+    /** The buy's own gas (buy_gas_wei) as decimal ETH/BNB text, or null when not recorded. */
     buy_gas: string | null;
     sell_revenue: number;       // ETH/BNB, the sum of its sell-side rows' proceeds (0 when none)
     sell_revenue_wei: string;
@@ -275,6 +326,7 @@ export interface PnLResult {
     buy_status: string;         // 'pending' | 'sold' | 'failed' -- for open/closed detection
 }
 
+/** One row per buy (the position), over the sell-side rows linked to it by buy_trade_id. */
 export function getPnL(filters?: {
     token?: string;
     chain?: string;
@@ -285,12 +337,12 @@ export function getPnL(filters?: {
     const chain = filters?.chain ?? null;
     const from = filters?.fromTimestamp ?? null;
     const to = filters?.toTimestamp ?? null;
-    const buys = pnlBuyRows.all(token, token, chain, chain, from, from, to, to) as BuyAmountRow[];
-    const sells = sellSideByPosition();
+    const buys = pnlBuyRows.all(token, token, chain, chain, from, from, to, to) as RiskBuyRow[];
+    const { byBuy } = sellSideByBuy();
     return buys.map((b): PnLResult => {
-        const own = sellsOfBuy(b, sells);
+        const own = byBuy.get(b.id) ?? [];
         const cost = b.amount_in === null ? null : buyCostWei(b);
-        const buyGas = buyRowGasWei(b);
+        const buyGas = buyGasWei(b);
         let revenue = 0n;
         let sellGas = 0n;
         let sellTime: number | null = null;
@@ -306,7 +358,7 @@ export function getPnL(filters?: {
             chain: b.chain,
             buy_cost: cost === null ? null : weiToEthText(cost),
             buy_cost_wei: cost === null ? null : cost.toString(),
-            buy_gas: b.gas_cost === null ? null : weiToEthText(buyGas),
+            buy_gas: b.buy_gas_wei === null ? null : weiToEthText(buyGas),
             sell_revenue: weiToEth(revenue),
             sell_revenue_wei: revenue.toString(),
             sell_gas: weiToEth(sellGas),
@@ -331,95 +383,14 @@ const getOpenPositionCount = db.prepare(
     `SELECT COUNT(*) AS count FROM trades WHERE status = 'pending' AND action = 'buy'`
 );
 
-/** A pending buy's deployed capital in wei: its cost minus its token and chain's partial_sell proceeds (Phase 10 D-04). */
-function deployedWei(b: BuyAmountRow, sells: Map<string, SellAmountRow[]>): bigint {
-    let partialProceeds = 0n;
-    for (const s of sells.get(posKey(b.token, b.chain)) ?? []) {
-        if (s.action === 'partial_sell') partialProceeds += sellProceedsWei(s) ?? 0n;
-    }
-    return buyCostWei(b) - partialProceeds;
-}
-
-/** RISK-05: total deployed capital across all chains (D-11), in wei. */
-export function totalExposureWei(): bigint {
-    const sells = sellSideByPosition();
-    let total = 0n;
-    for (const b of pendingBuyRows.all() as BuyAmountRow[]) total += deployedWei(b, sells);
-    return total;
-}
-
-/** Deployed capital per chain, in wei (chains with no pending buy are absent). */
-export function exposureWeiByChain(): Record<string, bigint> {
-    const sells = sellSideByPosition();
-    const out: Record<string, bigint> = {};
-    for (const b of pendingBuyRows.all() as BuyAmountRow[]) out[b.chain] = (out[b.chain] ?? 0n) + deployedWei(b, sells);
-    return out;
-}
-
-/**
- * RISK-02: realized losses on a chain over sell-side rows at or after `sinceSec`, in wei (zero or
- * negative): the sum over each (buy, sell-side row) pair of proceeds - cost - buy gas - sell gas
- * where that is below zero (includes partial_sell events, Phase 10 D-05).
- */
-export function dailyRealizedLossWei(chainName: string, sinceSec: number): bigint {
-    const sells = sellSideByPosition();
-    let total = 0n;
-    for (const b of allBuyRows.all() as BuyAmountRow[]) {
-        if (b.chain !== chainName) continue;
-        for (const s of sellsOfBuy(b, sells)) {
-            if (s.timestamp < sinceSec) continue;
-            const pnl = (sellProceedsWei(s) ?? 0n) - buyCostWei(b) - buyRowGasWei(b) - gasWei(s);
-            if (pnl < 0n) total += pnl;
-        }
-    }
-    return total;
-}
-
-// --- Per-Event P&L Chart Data (Phase 10 D-07) ---
-
-export interface PnLChartDataRow {
-    sell_time: number;
-    token: string;
-    chain: string;
-    sell_action: string;
-    /** Wei amounts, read through src/utils/amounts.ts. */
-    sell_revenue_wei: bigint;
-    sell_gas_wei: bigint;
-    buy_cost_wei: bigint;
-    buy_gas_wei: bigint;
-    total_sells: number;
-}
-
-/** One row per (sell-side row, buy) pair of the same token and chain with the sell at or after the buy, sells at or after `fromTimestamp`, in sell time order. */
-export function getPnLChartData(fromTimestamp?: number): PnLChartDataRow[] {
-    const from = fromTimestamp ?? null;
-    const sells = sellSideByPosition();
-    const out: Array<PnLChartDataRow & { sellId: number; buyId: number }> = [];
-    for (const b of allBuyRows.all() as BuyAmountRow[]) {
-        const own = sellsOfBuy(b, sells);
-        for (const s of own) {
-            if (from !== null && s.timestamp < from) continue;
-            out.push({
-                sell_time: s.timestamp,
-                token: s.token,
-                chain: s.chain,
-                sell_action: s.action,
-                sell_revenue_wei: sellProceedsWei(s) ?? 0n,
-                sell_gas_wei: gasWei(s),
-                buy_cost_wei: buyCostWei(b),
-                buy_gas_wei: buyRowGasWei(b),
-                total_sells: own.length,
-                sellId: s.id,
-                buyId: b.id,
-            });
-        }
-    }
-    out.sort((x, y) => x.sell_time - y.sell_time || x.sellId - y.sellId || x.buyId - y.buyId);
-    return out.map(({ sellId: _s, buyId: _b, ...row }) => row);
-}
+// Phase 24 plan 24-09 Task 9 (AUD-DB-013, D-21): a landed buy's gas, recorded by its writer from the
+// buy receipt (gasUsed x effectiveGasPrice) once the row exists; never overwrites a recorded value.
+const setBuyGasWei = db.prepare(`
+    UPDATE trades SET buy_gas_wei = ? WHERE id = ? AND action = 'buy' AND buy_gas_wei IS NULL
+`);
 
 // --- Exit State Prepared Statements (Phase 7) ---
-const upsertExitState = db.prepare(`
+const upsertExitStateStmt = db.prepare(`
     INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples)
     VALUES (@tradeId, @entryPrice, @highWaterMark, @trailingActivated, @partialTiersCompleted, @originalTokenAmount, @urgencyStartTs, @volatilitySamples)
     ON CONFLICT(trade_id) DO UPDATE SET
@@ -428,6 +399,37 @@ const upsertExitState = db.prepare(`
         partial_tiers_completed = @partialTiersCompleted,
         volatility_samples = @volatilitySamples
 `);
+
+// Phase 24 plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21; schema version 11): the position's token total
+// is kept on its buy row, so a cost share still has its denominator after the genuine close deletes
+// the exit_state row. Written in the same transaction as the exit_state seed, with the same value
+// (exit_state.original_token_amount), and never overwritten (the IS NULL guard keeps the first seed's
+// value on every later upsert, which leaves original_token_amount unchanged too).
+const setPositionTokenUnits = db.prepare(`
+    UPDATE trades SET position_token_units = @originalTokenAmount
+    WHERE id = @tradeId AND action = 'buy' AND position_token_units IS NULL
+`);
+
+export interface ExitStateParams {
+    tradeId: number;
+    entryPrice: number;
+    highWaterMark: number;
+    trailingActivated: number;
+    partialTiersCompleted: string;
+    originalTokenAmount: string;
+    urgencyStartTs: number;
+    volatilitySamples: string;
+}
+
+const upsertExitState = {
+    run(params: ExitStateParams): Database.RunResult {
+        return db.transaction((): Database.RunResult => {
+            const r = upsertExitStateStmt.run(params);
+            setPositionTokenUnits.run({ tradeId: params.tradeId, originalTokenAmount: params.originalTokenAmount });
+            return r;
+        })();
+    },
+};
 
 // getExitState returns the FULL row including the v7 columns (exit_failure_count +
 // exit_status). The restart-resume path (21.2-10) reads exit_status to decide
@@ -473,12 +475,13 @@ const deleteExitState = db.prepare(`DELETE FROM exit_state WHERE trade_id = ?`);
 // original amount are NOT NULL and unknown). Under D-21 the daily-loss rule charges this row the
 // position's remaining cost (the bot cannot see the proceeds of a sale made outside it).
 const insertZeroBalanceCloseRow = db.prepare(`
-    INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name, close_kind)
-    VALUES (@token, @chain, 'sell', NULL, NULL, @timestamp, @amountIn, '0', '0', NULL, 'sold', @poolType, @feeTier, @dexName, 'zero-balance')
+    INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name, close_kind, buy_trade_id)
+    VALUES (@token, @chain, 'sell', NULL, NULL, @timestamp, @amountIn, '0', '0', NULL, 'sold', @poolType, @feeTier, @dexName, 'zero-balance', @buyTradeId)
 `);
-const sellSideAmountsAfterBuy = db.prepare(`
+// Plan 24-09 Task 9 (AUD-DB-013, D-21): the position's own sell-side rows, linked by buy_trade_id.
+const sellSideAmountsOfBuy = db.prepare(`
     SELECT amount_in FROM trades
-    WHERE token = ? AND chain = ? AND action IN ('sell', 'partial_sell') AND id > ?
+    WHERE buy_trade_id = ? AND action IN ('sell', 'partial_sell')
 `);
 const markExitStateClosedZeroBalance = db.prepare(`UPDATE exit_state SET exit_status = 'closed_zero_balance' WHERE trade_id = ?`);
 
@@ -509,7 +512,7 @@ export function closeZeroBalancePosition(tradeId: number, nowSec: number = Math.
         if (state && /^\d+$/.test(state.original_token_amount)) {
             let left = BigInt(state.original_token_amount);
             let known = true;
-            for (const r of sellSideAmountsAfterBuy.all(buy.token, buy.chain, buy.id) as Array<{ amount_in: string | null }>) {
+            for (const r of sellSideAmountsOfBuy.all(buy.id) as Array<{ amount_in: string | null }>) {
                 if (r.amount_in === null || !/^\d+$/.test(r.amount_in)) {
                     known = false;
                     break;
@@ -527,6 +530,7 @@ export function closeZeroBalancePosition(tradeId: number, nowSec: number = Math.
             poolType: buy.pool_type ?? 'v2',
             feeTier: buy.fee_tier,
             dexName: buy.dex_name,
+            buyTradeId: tradeId,
         });
         if (state) markExitStateClosedZeroBalance.run(tradeId);
         return { sellRowId: Number(ins.lastInsertRowid), unsoldTokenUnits: unsold, hadExitState: state !== undefined };
@@ -809,6 +813,8 @@ export {
     deleteTradeById,
     isTokenSniped,
     getOpenPositionCount,
+    // Phase 24 plan 24-09 Task 9 (AUD-DB-013): a landed buy's receipt gas
+    setBuyGasWei,
     upsertExitState,
     getExitState,
     // Phase 21.2 / Plan 21.2-03 / D-PERSIST-FAILED-HELD

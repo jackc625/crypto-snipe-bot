@@ -147,7 +147,7 @@ describe('AUD-DB-003: a still-held position whose exit failed drops out of the r
         // Counterparts of the old pins (allowed, exposure 0): refused, the held position counted in
         // exposure (above 0; its unit is AUD-DB-002's, plan 24-09 Task 8).
         expect(result).toEqual(expect.objectContaining({ allowed: false, reason: 'exposure_cap' }));
-        expect(totalExposure(sc)).toBeGreaterThan(0);
+        expect(await totalExposure(sc)).toBeGreaterThan(0);
         expect(buyRow(sc)?.status).toBe('pending');
         expect(resumable(sc)).toEqual([pos.tradeId]);
     });

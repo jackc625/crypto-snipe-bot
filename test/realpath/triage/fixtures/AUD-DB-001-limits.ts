@@ -85,11 +85,11 @@ export interface LimitPair<F = undefined> {
 /** See the file header. `extra` is applied to both runs. */
 export async function limitPair<F = undefined>(
     sc: Scenario,
-    opts: { variable: string; valid: string; extra?: Record<string, string | undefined>; prepare?: () => Promise<void> | void; facts?: (sc: Scenario) => F },
+    opts: { variable: string; valid: string; extra?: Record<string, string | undefined>; prepare?: () => Promise<void> | void; facts?: (sc: Scenario) => F | Promise<F> },
 ): Promise<LimitPair<F>> {
     // The valid run must load: any failure there is rethrown.
     const valid = await reloadAndCheck(sc, { ...opts.extra, [opts.variable]: opts.valid }, opts.prepare);
-    const facts = opts.facts ? opts.facts(sc) : (undefined as F);
+    const facts = opts.facts ? await opts.facts(sc) : (undefined as F);
     const abc = await reloadAndCheck(sc, { ...opts.extra, [opts.variable]: 'abc' }, opts.prepare, opts.variable);
     return { valid, abc, facts };
 }

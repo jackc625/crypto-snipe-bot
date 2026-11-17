@@ -4,9 +4,10 @@
 //
 // Each test runs src/utils/dbSchema.ts migrateSchema itself (never a mirror of it) on an
 // in-memory database and compares the result with the recording of the current schema version,
-// fixtures/schema-v10.json (Phase 24 plan 24-09 Task 8, D-21: the version 10 step converts data
-// only, so it is schema-v9.json with user_version 10; schema-v9.json (Task 6, D-23: schema-v8.json
-// plus trades.close_kind) stays as the version 9 record, as schema-v8.json and schema-v7.json do), which was
+// fixtures/schema-v11.json (Phase 24 plan 24-09 Task 9, D-21: schema-v10.json plus trades.buy_gas_wei,
+// position_token_units and buy_trade_id; schema-v10.json (Task 8, the version 10 step converts data
+// only, so it is schema-v9.json with user_version 10) and schema-v9.json (Task 6, D-23: schema-v8.json
+// plus trades.close_kind) stay as their versions' records, as schema-v8.json and schema-v7.json do), which was
 // generated from the real migration on an empty database and committed. migrateSchema and
 // CURRENT_SCHEMA_VERSION are imported from dbSchema.ts, not db.ts, because db.ts opens a
 // connection at import.
@@ -36,9 +37,11 @@ import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
+import { R9_ASSERTIONS, R9_PRE_FACTS } from '../../../scripts/check-real-db-migration';
 import { applyV4Schema } from './fixtures/v4Schema';
+import { V11_EXIT_STATE, V11_EXPECTED_LINKS, V11_EXPECTED_TOTALS, V11_TRADES } from './fixtures/v11-backfill';
 
-const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v10.json');
+const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v11.json');
 
 type Row = Record<string, unknown>;
 
@@ -233,12 +236,14 @@ const V4_TRADES: Row[] = [
 ];
 
 /**
- * A seeded row as the migrations leave it at the current version: close_kind NULL (version 9) and,
- * for a buy, its native amount_in converted to wei with parseEther (version 10, D-21; keyed on the
- * version, the action and the column, never on the text's shape). Sell-side rows are unchanged.
+ * A seeded row as the migrations leave it at the current version: close_kind NULL (version 9); for a
+ * buy, its native amount_in converted to wei with parseEther (version 10, D-21; keyed on the version,
+ * the action and the column, never on the text's shape); buy_gas_wei, position_token_units and
+ * buy_trade_id NULL unless the version 11 backfill gives them a value (`v11`, D-21). Sell-side rows
+ * are otherwise unchanged.
  */
-function atCurrent(r: Row): Row {
-    const out: Row = { ...r, close_kind: null };
+function atCurrent(r: Row, v11: Row = {}): Row {
+    const out: Row = { ...r, close_kind: null, buy_gas_wei: null, position_token_units: null, buy_trade_id: null, ...v11 };
     if (r.action === 'buy' && typeof r.amount_in === 'string') out.amount_in = parseEther(r.amount_in).toString();
     return out;
 }
@@ -309,8 +314,9 @@ describe('real migrations, golden schema (CHAR-05)', () => {
         expect(cols('chain_state')).toContain('antirug_dry_run_started');
         // Version 8 (D-08): the single-row owner record.
         expect(cols('db_meta')).toEqual(['id', 'owner_wallet']);
-        // Version 9 (D-23): the zero-balance close marker, the last trades column.
-        expect(cols('trades').slice(-1)).toEqual(['close_kind']);
+        // Version 9 (D-23): the zero-balance close marker; version 11 (D-21): buy gas, the position's
+        // token total and the sell-side row's buy link, the last trades columns.
+        expect(cols('trades').slice(-4)).toEqual(['close_kind', 'buy_gas_wei', 'position_token_units', 'buy_trade_id']);
     });
 
     it('AC-04: the real migrations take an empty version 0 database to the current version and match the recorded schema', () => {
@@ -361,11 +367,14 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             const after = allRows(db);
             // Seeded trades rows: present, with every value unchanged except the buy's native
             // amount_in, now wei (version 10: '0.05' -> '50000000000000000'); the close_kind column
-            // added at version 9 holds NULL; the sell row is byte-identical.
-            expect(after.trades).toEqual(V4_TRADES.map(atCurrent));
-            expect(after.trades).toEqual(before.trades.map(atCurrent));
+            // added at version 9 holds NULL; the version 11 backfill gives the buy its exit_state
+            // row's total and links nothing (the sell is another token's); the sell row is otherwise
+            // byte-identical.
+            const v11 = [{ position_token_units: V4_EXIT_STATE.original_token_amount }, {}];
+            expect(after.trades).toEqual(V4_TRADES.map((r, i) => atCurrent(r, v11[i])));
+            expect(after.trades).toEqual(before.trades.map((r, i) => atCurrent(r, v11[i])));
             expect(after.trades[0].amount_in).toBe('50000000000000000');
-            expect(after.trades[1]).toEqual({ ...V4_TRADES[1], close_kind: null });
+            expect(after.trades[1]).toEqual({ ...V4_TRADES[1], close_kind: null, buy_gas_wei: null, position_token_units: null, buy_trade_id: null });
             // The seeded exit_state row keeps its values; the columns added at version 7 hold
             // their defaults (exit_failure_count 0, exit_status NULL).
             expect(after.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 0, exit_status: null }]);
@@ -415,7 +424,7 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             expect(rows.pause_state).toEqual([{ id: 1, paused: 1, paused_at: 1700001300, paused_by: 'cli', reason: 'golden test' }]);
             expect(rows.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 2, exit_status: 'exit_failed_held' }]);
             expect(rows.chain_state).toEqual([{ chain: 'eth', last_seen_block: 18000100, last_updated_ts: 1700001200, antirug_dry_run_started: 1699000000 }]);
-            expect(rows.trades).toEqual(V4_TRADES.map((r) => ({ ...r, close_kind: null })));
+            expect(rows.trades).toEqual(V4_TRADES.map((r) => ({ ...r, close_kind: null, buy_gas_wei: null, position_token_units: null, buy_trade_id: null })));
             expect(rows.lp_baseline).toHaveLength(1);
             expect(rows.db_meta).toEqual([{ id: 1, owner_wallet: '0x4444444444444444444444444444444444444444' }]);
         } finally {
@@ -447,7 +456,8 @@ describe('version 9 status lifecycle (Phase 24 plan 24-09 Task 6, D-23, AUD-DB-0
             ]);
             // Every other value of the two added rows is unchanged (their native amount_in is wei from
             // version 10, as every buy row's is).
-            expect(rows.trades[2]).toEqual(atCurrent({ ...V4_TRADES[0], id: 3, token: '0x5555555555555555555555555555555555555555', status: 'pending' }));
+            // (version 11 gives the landed one its exit_state total; the failed one keeps NULL).
+            expect(rows.trades[2]).toEqual(atCurrent({ ...V4_TRADES[0], id: 3, token: '0x5555555555555555555555555555555555555555', status: 'pending' }, { position_token_units: V4_EXIT_STATE.original_token_amount }));
             expect(rows.trades[3]).toEqual(atCurrent({ ...V4_TRADES[0], id: 4, token: '0x6666666666666666666666666666666666666666', status: 'failed' }));
             // The column refuses any close kind but the zero-balance close.
             expect(() => db.prepare("UPDATE trades SET close_kind = 'other' WHERE id = 1").run()).toThrow(/CHECK constraint failed/);
@@ -483,6 +493,9 @@ describe('version 10 wei units (Phase 24 plan 24-09 Task 8, D-21, AUD-DB-002)', 
         fee_tier: null,
         dex_name: 'uniswap-v2',
         close_kind: null,
+        buy_gas_wei: null,
+        position_token_units: null,
+        buy_trade_id: null,
         ...extra,
     });
 
@@ -529,6 +542,71 @@ describe('version 10 wei units (Phase 24 plan 24-09 Task 8, D-21, AUD-DB-002)', 
             expect(() => migrateSchema(db)).toThrow(/schema version 10 refused: trades row 2 \(buy\) has amount_in "1e-2"/);
             expect(userVersion(db)).toBe(9);
             expect(allRows(db).trades).toEqual(rows);
+        } finally {
+            db.close();
+        }
+    });
+});
+
+describe('version 11 buy gas, position totals and buy links (Phase 24 plan 24-09 Task 9, D-21, AUD-DB-013)', () => {
+    /** A database at version 10 (the current schema with user_version 10) holding the rows of fixtures/v11-backfill.ts. */
+    function v10WithHistories(): Database.Database {
+        const db = new Database(':memory:');
+        migrateSchema(db);
+        db.pragma('user_version = 10');
+        for (const r of V11_TRADES) insertRow(db, 'trades', r);
+        insertRow(db, 'exit_state', V11_EXIT_STATE);
+        return db;
+    }
+    const linkOf = (db: Database.Database, id: number): unknown => (db.prepare('SELECT buy_trade_id AS v FROM trades WHERE id = ?').get(id) as { v: unknown }).v;
+
+    it('links every sell to the latest landed buy of its token with a lower id (never a failed buy, never a same-second re-buy), totals each landed buy, and changes no other column', () => {
+        const db = v10WithHistories();
+        try {
+            const pre = R9_PRE_FACTS(db);
+            migrateSchema(db);
+            expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
+            const after = allRows(db).trades;
+            expect(after).toHaveLength(V11_TRADES.length);
+            // The backfilled links and totals, exactly the fixture's expected values.
+            for (const [sell, buy] of Object.entries(V11_EXPECTED_LINKS)) expect([Number(sell), linkOf(db, Number(sell))]).toEqual([Number(sell), buy]);
+            for (const [buy, total] of Object.entries(V11_EXPECTED_TOTALS)) {
+                expect([Number(buy), (db.prepare('SELECT position_token_units AS v FROM trades WHERE id = ?').get(Number(buy)) as { v: unknown }).v]).toEqual([Number(buy), total]);
+            }
+            // Every pre-existing column byte-identical; buy_gas_wei NULL on every row (old rows record no gas).
+            for (let i = 0; i < V11_TRADES.length; i++) {
+                const r = V11_TRADES[i];
+                const id = Number(r.id);
+                expect(after[i]).toEqual({ ...r, position_token_units: V11_EXPECTED_TOTALS[id] ?? null, buy_trade_id: V11_EXPECTED_LINKS[id] ?? null });
+            }
+            // The rows left NULL: every buy row's gas, and the totals of the failed buy D and the open
+            // re-buy F (no exit_state row, no sell); no sell-side row is left unlinked.
+            expect((db.prepare("SELECT id FROM trades WHERE action = 'buy' AND position_token_units IS NULL ORDER BY id").all() as Array<{ id: number }>).map((r) => r.id)).toEqual([16, 20]);
+            expect(db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action IN ('sell', 'partial_sell') AND buy_trade_id IS NULL").get()).toEqual({ n: 0 });
+            // R9's independent recompute of the rule passes on the migrated fixture.
+            expect(R9_ASSERTIONS[11](db, pre, {})).toEqual([]);
+            // A second run changes nothing.
+            const once = allRows(db);
+            migrateSchema(db);
+            expect(allRows(db)).toEqual(once);
+        } finally {
+            db.close();
+        }
+    });
+
+    it.each([
+        ["V's sell re-linked to the failed buy D", 17, 16],
+        ["W's sell re-linked to the same-second re-buy F", 19, 20],
+    ])('R9_ASSERTIONS[11] fails a copy with %s, naming that row', (_label, sellId, wrongBuy) => {
+        const db = v10WithHistories();
+        try {
+            const pre = R9_PRE_FACTS(db);
+            migrateSchema(db);
+            db.prepare('UPDATE trades SET buy_trade_id = ? WHERE id = ?').run(wrongBuy, sellId);
+            const failures = R9_ASSERTIONS[11](db, pre, {});
+            expect(failures.length).toBeGreaterThan(0);
+            for (const f of failures) expect(f).toContain(`sell-side row ${sellId}`);
+            expect(failures).toContain(`sell-side row ${sellId}: buy_trade_id ${wrongBuy}, expected ${V11_EXPECTED_LINKS[sellId]}`);
         } finally {
             db.close();
         }

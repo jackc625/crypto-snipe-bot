@@ -120,12 +120,14 @@ async function moneyReaders(sc: Scenario): Promise<Record<string, unknown>> {
     const exposure = risk.getPortfolioExposure();
     return {
         // Plan 24-09 Task 8 (AUD-DB-002, D-21): the risk readers read the stored wei (BigInt, as text here).
-        totalExposure: db.totalExposureWei().toString(),
+        // Plan 24-09 Task 9 (AUD-DB-013, D-21): the cost-basis formulas live in src/riskManager.ts
+        // (exposure per currency, daily loss, the dashboard P&L series); getPnL stays in src/utils/db.ts.
+        totalExposure: Object.values(risk.exposureWeiByCurrency()).reduce((a, b) => a + b, 0n).toString(),
         chainExposure: exposure.byChain[sc.chain] ?? 0,
         openPositions: (db.getOpenPositionCount.get() as { count: number }).count,
-        dailyLoss: db.dailyRealizedLossWei(sc.chain, 0).toString(),
+        dailyLoss: risk.dailyRealizedLossWei(sc.chain, 0).toString(),
         pnl: db.getPnL({ chain: sc.chain }),
-        pnlChartPoints: db.getPnLChartData(0).length,
+        pnlChartPoints: risk.pnlEvents(0).length,
     };
 }
 

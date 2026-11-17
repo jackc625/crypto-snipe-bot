@@ -54,7 +54,7 @@
     }
   ],
   "sibling_sites_checked": "getPnLQuery (:351-384) and getPnLChartDataQuery (:463-485) use the same join; api/routes/risk.ts:66 pro-rates the buy cost per event for its chart (API slice), so the dashboard and the breaker compute loss differently. These defects remain after AUD-DB-002 is fixed, so they are a separate entry.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -70,9 +70,10 @@
   "od_ref": "OD-58",
   "recommendation": "Define realized loss per position (proceeds minus cost of the part sold minus all gas), exposure as remaining cost basis, and keep totals per currency (or convert explicitly). Card DB-01. Phase 24.",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Plan 24-09 Task 9 RED (e70bdb8): eight real-path claims, one per test, reproduce: each sell-side row charged the full cost, proceeds-based exposure, buy gas missing, ETH and BNB summed, the zero-balance closes and the closed-position read charged per row, a repeat-token sell charged against every buy",
-    "test_id": "AUD-DB-013"
+    "note": "Plan 24-09 Task 9 (D-21, schema 11): buy rows record receipt gas and the position total, sell-side rows name their buy, one share function (riskManager positionCostShares) drives daily loss, exposure and the P&L series, the exposure cap is per currency",
+    "test_id": "AUD-DB-013",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-DB-013.json"
   }
 }

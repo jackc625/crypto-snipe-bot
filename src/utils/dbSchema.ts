@@ -9,7 +9,7 @@ import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
 import { logger } from './logger';
 
-export const CURRENT_SCHEMA_VERSION = 10;
+export const CURRENT_SCHEMA_VERSION = 11;
 
 export function migrateSchema(db: Database.Database): void {
     const version = db.pragma('user_version', { simple: true }) as number;
@@ -306,6 +306,73 @@ export function migrateSchema(db: Database.Database): void {
             }
         })();
         logger.info('Converted buy amounts to wei (schema version 10)');
+    }
+
+    if (version < 11) {
+        // Phase 24 / Plan 24-09 Task 9 / D-21 / OD-58 / AUD-DB-013: cost-basis risk formulas need, on rows
+        // that survive a position's close, what the buy paid for gas, the position's token total and
+        // which buy each sell-side row belongs to. Until this version buy gas was never stored, the
+        // only token total was exit_state.original_token_amount (deleted at the genuine close,
+        // src/exitEngine.ts teardownGenuineClose), and the risk readers matched a sell to every
+        // earlier buy of the same token and chain.
+        //
+        // In one transaction, three nullable columns on trades, NULL for every existing row unless the
+        // backfill below sets them:
+        //   - buy_gas_wei TEXT: a buy's gasUsed x effectiveGasPrice in wei (written by the landed-buy
+        //     writers from now on; NULL for an old row, which the risk readers count as 0).
+        //   - position_token_units TEXT: on a buy row, the position's total in token base units, the
+        //     value the exit monitor seeds as exit_state.original_token_amount (written with that seed).
+        //   - buy_trade_id INTEGER REFERENCES trades(id): on a sell-side row, its buy row's id.
+        // Backfill, only into NULL columns (a re-run changes nothing), keyed on the stored rows:
+        //   1. Each sell-side row ('sell', 'partial_sell', the zero-balance close) gets buy_trade_id =
+        //      the latest LANDED 'buy' row of the same token and chain with a lower id than the sell
+        //      whose timestamp is at or before the sell's (ties on timestamp: the highest id). Landed
+        //      means status is not 'failed': after version 9 a 'failed' buy is exactly one that never
+        //      landed (D-23). The id rule keeps a re-buy made in the same second as the previous
+        //      position's closing sell from capturing it (a sell row is always inserted after its own
+        //      buy row). A sell with no such buy keeps NULL.
+        //   2. Each landed buy row gets position_token_units = its exit_state.original_token_amount when
+        //      that row exists (an integer text), else the sum of amount_in over its linked sell-side
+        //      rows that have one (a closed position was sold out through them), else NULL. A 'failed'
+        //      buy keeps NULL.
+        // No other column changes. The column guards make a re-run skip the ALTERs. One-way (D-21): the
+        // Phase 22 newer-schema guard then refuses a version 10 build on this database.
+        db.transaction(() => {
+            const columns = (db.prepare("PRAGMA table_info('trades')").all() as Array<{ name: string }>).map((c) => c.name);
+            if (!columns.includes('buy_gas_wei')) db.exec('ALTER TABLE trades ADD COLUMN buy_gas_wei TEXT');
+            if (!columns.includes('position_token_units')) db.exec('ALTER TABLE trades ADD COLUMN position_token_units TEXT');
+            if (!columns.includes('buy_trade_id')) db.exec('ALTER TABLE trades ADD COLUMN buy_trade_id INTEGER REFERENCES trades(id)');
+            db.exec(`
+                UPDATE trades SET buy_trade_id = (
+                    SELECT b.id FROM trades b
+                    WHERE b.action = 'buy' AND b.status <> 'failed'
+                      AND b.token = trades.token AND b.chain = trades.chain
+                      AND b.id < trades.id AND b.timestamp <= trades.timestamp
+                    ORDER BY b.timestamp DESC, b.id DESC
+                    LIMIT 1
+                )
+                WHERE action IN ('sell', 'partial_sell') AND buy_trade_id IS NULL
+            `);
+            const buys = db
+                .prepare(
+                    `SELECT t.id, e.original_token_amount AS original FROM trades t LEFT JOIN exit_state e ON e.trade_id = t.id
+                     WHERE t.action = 'buy' AND t.status <> 'failed' AND t.position_token_units IS NULL ORDER BY t.id`,
+                )
+                .all() as Array<{ id: number; original: string | null }>;
+            const linkedUnits = db.prepare(`SELECT amount_in FROM trades WHERE buy_trade_id = ? AND action IN ('sell', 'partial_sell') AND amount_in IS NOT NULL`);
+            const setUnits = db.prepare('UPDATE trades SET position_token_units = ? WHERE id = ?');
+            for (const b of buys) {
+                let units: bigint | null = null;
+                if (b.original !== null && /^(0|[1-9][0-9]*)$/.test(b.original)) {
+                    units = BigInt(b.original);
+                } else {
+                    const sold = linkedUnits.all(b.id) as Array<{ amount_in: string }>;
+                    if (sold.length > 0 && sold.every((s) => /^(0|[1-9][0-9]*)$/.test(s.amount_in))) units = sold.reduce((sum, s) => sum + BigInt(s.amount_in), 0n);
+                }
+                if (units !== null && units > 0n) setUnits.run(units.toString(), b.id);
+            }
+        })();
+        logger.info('Added trades.buy_gas_wei, position_token_units and buy_trade_id, linked sell-side rows to their buys (schema version 11)');
     }
 
     db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);

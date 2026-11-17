@@ -28,6 +28,7 @@ import { createScenario, stepUntil, stepUntilTrue, type Scenario } from './harne
 import { dashboardOverrides, heldPosition, openDashboard } from './triage/fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade, landNextSell } from './triage/fixtures/AUD-EXIT-001-sell-path';
 import { exitStateRow, opLogged } from './triage/fixtures/AUD-EXIT-002-position';
+import { buyGasFromChain } from './triage/fixtures/AUD-DB-013-shares';
 
 /** ETH as the API reports it: the stored wei through formatEther, as a number. */
 const eth = (wei: bigint): number => Number(formatEther(wei));
@@ -64,7 +65,7 @@ function rows(sc: Scenario): StoredRow[] {
 
 describe('amount readers: every stored amount is read in its unit and reported in ETH (plan 24-09, D-21, AUD-DB-002)', () => {
     it('the P&L query and the positions, trades (JSON and CSV), risk and health endpoints report the stored wei / 1e18 after a real buy and partial sell', { timeout: 120_000 }, async () => {
-        const { sc, buy, partial } = await partiallySold(18);
+        const { sc, buy, partial, original } = await partiallySold(18);
         // The stored units: the buy's cost in wei (the configured 0.01 ETH), the partial's proceeds and gas in wei.
         expect(buy.amount_in).toBe('10000000000000000');
         const cost = BigInt(buy.amount_in!);
@@ -72,7 +73,15 @@ describe('amount readers: every stored amount is read in its unit and reported i
         const gas = BigInt(partial.gas_cost!);
         expect(proceeds).toBeGreaterThan(0n);
         expect(gas).toBeGreaterThan(0n);
-        const pnl = proceeds - cost - gas;
+        // Plan 24-09 Task 9 (AUD-DB-013, D-21): the buy's own receipt gas is recorded (buy_gas_wei) and
+        // counted in the position's P&L; the partial is charged its 25% share of the cost and buy gas.
+        const buyGas = await buyGasFromChain(sc, (sc.graph.db.prepare('SELECT tx_hash FROM trades WHERE id = ?').get(buy.id) as { tx_hash: string }).tx_hash);
+        expect(buyGas).toBeGreaterThan(0n);
+        const pnl = proceeds - cost - buyGas - gas;
+        const total = BigInt(original);
+        const sold = BigInt(partial.amount_in!);
+        const eventPnl = proceeds - (cost * sold) / total - (buyGas * sold) / total - gas;
+        const unsoldCost = cost - (cost * sold) / total;
 
         // The P&L query.
         const [q] = sc.graph.dbModule.getPnL({ chain: 'eth' });
@@ -117,12 +126,12 @@ describe('amount readers: every stored amount is read in its unit and reported i
             { entryPrice: eth(cost), sellRevenue: eth(proceeds), buyCost: formatEther(cost) },
         ]);
 
-        // Risk: the P&L series (one sell event, its whole cost charged, today's formula) and the exposure
-        // (cost minus the partial's proceeds, today's formula).
+        // Risk: the P&L series (one sell event, charged its 25% share of the cost and buy gas, plan 24-09
+        // Task 9) and the exposure (the cost of the unsold 75%, per chain and per currency).
         const series = (await get('/api/risk/pnl?range=all')).dataPoints as Array<{ value: number }>;
-        expect(series.map((d) => d.value)).toEqual([Math.round(eth(pnl) * 1e8) / 1e8]);
+        expect(series.map((d) => d.value)).toEqual([Math.round(eth(eventPnl) * 1e8) / 1e8]);
         const exposure = await get('/api/risk/exposure');
-        expect(exposure).toEqual({ total: eth(cost - proceeds), byChain: { eth: eth(cost - proceeds) } });
+        expect(exposure).toEqual({ total: eth(unsoldCost), byChain: { eth: eth(unsoldCost) } });
 
         // Health: the 24 h realized P&L.
         const health = await stepUntil(dash.request('GET', '/health', {}));

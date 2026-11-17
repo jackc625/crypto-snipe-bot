@@ -6,6 +6,8 @@
 //   - a sell-side row's amount_out     NATIVE wei (the WETH the sale paid, from the receipt decoder)
 //   - a sell-side row's gas_cost       NATIVE wei (gasUsed x effectiveGasPrice)
 //   - a sell-side row's amount_in      TOKEN base units (the raw token quantity sold)
+//   - a buy row's buy_gas_wei          NATIVE wei (gasUsed x effectiveGasPrice; schema version 11)
+//   - a buy row's position_token_units TOKEN base units (the position's total; schema version 11)
 // The sell-side rows are action 'sell' and action 'partial_sell' (SELL_SIDE_ACTIONS); the resume's
 // zero-balance close (plan 24-09 Task 6) is an action 'sell' row with close_kind 'zero-balance',
 // zero proceeds and zero gas, whose amount_in is the unsold token amount or NULL when unknown.
@@ -29,6 +31,10 @@ export interface AmountRow {
     amount_out?: string | null;
     gas_cost?: string | null;
     close_kind?: string | null;
+    /** A buy row's own gas in wei (schema version 11). */
+    buy_gas_wei?: string | null;
+    /** A buy row's position total in token base units (schema version 11). */
+    position_token_units?: string | null;
 }
 
 const INTEGER_RE = /^(0|[1-9][0-9]*)$/;
@@ -84,13 +90,27 @@ export function gasWei(row: AmountRow): bigint {
 }
 
 /**
- * A buy row's own gas_cost in native wei; 0 when not recorded (every buy writer stores NULL until
- * plan 24-09 Task 9 records buy gas in its own column). Throws on a row that is not a buy.
+ * Plan 24-09 Task 9 (AUD-DB-013, D-21; schema version 11): what a buy paid for gas in native wei,
+ * gasUsed x effectiveGasPrice of its receipt, stored in buy_gas_wei by every landed-buy writer; 0 when
+ * not recorded (a row from before version 11, or a receipt the writer could not read). A buy row's
+ * gas_cost column stays NULL. Throws on a row that is not a buy.
  */
-export function buyRowGasWei(row: AmountRow): bigint {
-    if (row.action !== 'buy') throw new Error(`buyRowGasWei: ${rowName(row)} is not a buy row`);
-    if (row.gas_cost === null || row.gas_cost === undefined) return 0n;
-    return parseUnits(row, 'gas_cost', row.gas_cost);
+export function buyGasWei(row: AmountRow): bigint {
+    if (row.action !== 'buy') throw new Error(`buyGasWei: ${rowName(row)} is not a buy row`);
+    if (row.buy_gas_wei === null || row.buy_gas_wei === undefined) return 0n;
+    return parseUnits(row, 'buy_gas_wei', row.buy_gas_wei);
+}
+
+/**
+ * Plan 24-09 Task 9 (AUD-DB-013, D-21; schema version 11): a buy row's position total in TOKEN base
+ * units (position_token_units: the amount the exit monitor seeds as exit_state.original_token_amount,
+ * written with that seed and kept after the position closes), or null when unknown. Throws on a row
+ * that is not a buy.
+ */
+export function positionTokenUnits(row: AmountRow): bigint | null {
+    if (row.action !== 'buy') throw new Error(`positionTokenUnits: ${rowName(row)} is not a buy row`);
+    if (row.position_token_units === null || row.position_token_units === undefined) return null;
+    return parseUnits(row, 'position_token_units', row.position_token_units);
 }
 
 /** Native wei as a number of ETH/BNB, for the API's ETH-number contract (exact up to float precision). */

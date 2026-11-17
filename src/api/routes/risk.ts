@@ -7,8 +7,8 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import type { ChainContext } from '../../chainRegistry';
-import { getPortfolioExposure, getRiskLimits } from '../../riskManager';
-import { getPnLChartData, getOpenPositionCount, totalExposureWei, dailyRealizedLossWei } from '../../utils/db';
+import { dailyRealizedLossWei, getPortfolioExposure, getRiskLimits, pnlEvents } from '../../riskManager';
+import { getOpenPositionCount } from '../../utils/db';
 import { weiToEth } from '../../utils/amounts';
 
 // Inline async handler to avoid dependency on errorHandler middleware timing (parallel plan execution)
@@ -55,21 +55,17 @@ export function riskRoutes(contexts: ChainContext[]): Router {
             ? Math.floor((Date.now() - rangeMs) / 1000)
             : undefined;
 
-        // D-07: Use per-event chart data query (includes partial_sell events)
-        const sellEvents = getPnLChartData(fromTimestamp);
-
-        // Build cumulative P&L data points with pro-rated buy cost (D-07). Plan 24-09 Task 8 (AUD-DB-002,
-        // OD-58, D-21): the amounts are wei, read through src/utils/amounts.ts, and each event's P&L is
-        // computed in BigInt and shown in ETH; the even split by sell count is today's formula (plan
-        // 24-09 Task 9 replaces it with the position's cost shares).
+        // D-07: one event per sell-side row (partial_sell events included). Plan 24-09 Task 9
+        // (AUD-DB-013, OD-58, D-21): each event's P&L is the row's cost-basis P&L from the risk
+        // manager's one share function (positionCostShares: its share of the position's cost and buy
+        // gas, the closing row the rest), computed in wei and shown in ETH; never an even split by
+        // sell count.
+        const sellEvents = pnlEvents(fromTimestamp);
         let runningSum = 0;
         const dataPoints = sellEvents.map(e => {
-            // Pro-rate buy cost equally across all sell events for this position
-            const sellCount = BigInt(e.total_sells);
-            const eventPnlWei = e.sell_revenue_wei - e.buy_cost_wei / sellCount - e.buy_gas_wei / sellCount - e.sell_gas_wei;
-            runningSum += weiToEth(eventPnlWei);
+            runningSum += weiToEth(e.pnlWei);
             return {
-                time: e.sell_time,       // epoch seconds for Lightweight Charts
+                time: e.sellTime,        // epoch seconds for Lightweight Charts
                 value: Math.round(runningSum * 1e8) / 1e8, // avoid floating point drift
             };
         });
@@ -86,8 +82,9 @@ export function riskRoutes(contexts: ChainContext[]): Router {
         // Current open positions
         const posResult = getOpenPositionCount.get() as { count: number };
 
-        // Current total exposure
-        const exposureEth = weiToEth(totalExposureWei());
+        // Current total exposure: the display sum of every chain (the exposure cap itself is compared
+        // per currency in canSnipe, plan 24-09 Task 9; the per-currency display is Task 12's)
+        const exposureEth = getPortfolioExposure().total;
 
         // Daily realized loss: sum across all enabled chains
         const oneDayAgoMs = Date.now() - 86400000;

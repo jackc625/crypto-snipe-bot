@@ -51,7 +51,7 @@ import { sanitizeReason } from "./utils/honeypot/sanitize";
 import { BLOCKLIST } from "./utils/blocklist";
 import { sendTelegramAlert } from "./utils/notifier";
 import { sendCtxAlert } from "./utils/notifier";
-import { db, insertTrade, isTokenSniped, updateTradeStatus, updateTradeStatusById, getTradeIdForPendingToken, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition } from "./utils/db";
+import { db, insertTrade, isTokenSniped, updateTradeStatus, updateTradeStatusById, getTradeIdForPendingToken, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei } from "./utils/db";
 import type { BroadcastHandle, FinalityHandler } from "./utils/mevStrategies/types";
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
@@ -1061,7 +1061,28 @@ async function recordAndArmDeliberateBuy(
     await armPositionMonitoring(
         ctx, dex, targetToken, pairAddress, tradeRow.id, originalTokenAmount, ethers.formatEther(amountInWei),
     );
+    await recordBuyGas(ctx, tradeRow.id, txHash);
     return tradeRow.id;
+}
+
+/**
+ * Phase 24 plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21; schema version 11): record what a landed buy
+ * paid for gas, gasUsed x effectiveGasPrice of its own receipt, on its trades row (buy_gas_wei), so
+ * the daily loss counts it. Called by every landed-buy writer once the row exists and the position is
+ * armed (it never delays the arming). It never throws: a receipt that cannot be read leaves
+ * buy_gas_wei NULL, which the risk readers count as 0, with a warning (op buy.gas.unrecorded).
+ */
+async function recordBuyGas(ctx: ChainContext, tradeId: number, txHash: string): Promise<void> {
+    try {
+        const receipt = await ctx.httpProvider.getTransactionReceipt(txHash);
+        if (!receipt) {
+            ctx.log.warn({ tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'no-receipt' }, 'Buy gas not recorded: no receipt for the buy hash; the daily loss counts it as 0');
+            return;
+        }
+        setBuyGasWei.run((receipt.gasUsed * receipt.gasPrice).toString(), tradeId);
+    } catch (err) {
+        ctx.log.warn({ err, tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'receipt-read-failed' }, 'Buy gas not recorded: the receipt read failed; the daily loss counts it as 0');
+    }
 }
 
 
@@ -1379,6 +1400,7 @@ export async function handleNewPairForChain(
             // the op:'antirug.baseline-snapshot-failed' try/catch — the exit monitor
             // stays armed even if the anti-rug baseline fails.
             await armPositionMonitoring(ctx, dex, targetToken, pairAddress, tradeRow.id, originalTokenAmount, ctx.chain.snipeAmount);
+            await recordBuyGas(ctx, tradeRow.id, realHash);
         } else {
             ctx.log.error({ token: targetToken }, 'Could not find trade ID for exit monitor');
         }
@@ -1727,6 +1749,7 @@ export async function handleNewV3PoolForChain(
                 // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): a skipped registration alerts.
                 alertAntiRugNotArmed(ctx, targetToken, tradeRow.id, err);
             }
+            await recordBuyGas(ctx, tradeRow.id, realHash);
         } else {
             ctx.log.error({ token: targetToken }, 'Could not find V3 trade ID for exit monitor');
         }

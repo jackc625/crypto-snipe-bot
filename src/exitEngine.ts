@@ -1553,6 +1553,8 @@ async function fullSellLocked(
             poolType: dex.dexType,
             feeTier: feeTier,
             dexName: dex.name,
+            // Plan 24-09 Task 9 (AUD-DB-013, D-21): the position's buy row, for its cost share.
+            buyTradeId: tradeId,
         });
         const sellRowid = (sellInsert as { lastInsertRowid?: number | bigint } | undefined)?.lastInsertRowid;
         sellRowId = sellRowid === undefined ? null : Number(sellRowid);
@@ -2162,6 +2164,8 @@ export async function executePartialSell(
             poolType: dex.dexType,
             feeTier: feeTier,
             dexName: dex.name,
+            // Plan 24-09 Task 9 (AUD-DB-013, D-21): the position's buy row, for its cost share.
+            buyTradeId: tradeId,
         });
         const partialRowid = (partialInsert as { lastInsertRowid?: number | bigint } | undefined)?.lastInsertRowid;
         partialRowId = partialRowid === undefined ? null : Number(partialRowid);

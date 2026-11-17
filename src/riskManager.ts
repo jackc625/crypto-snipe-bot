@@ -2,9 +2,10 @@
 // Standalone risk gate module. All five risk controls checked in canSnipe().
 // DB-backed state for positions/exposure/loss; in-memory Map for cooldowns (ephemeral per D-09).
 
-import { getOpenPositionCount, totalExposureWei, exposureWeiByChain, dailyRealizedLossWei } from './utils/db';
+import { getOpenPositionCount, positionsForRisk, type RiskBuyRow, type RiskSellRow } from './utils/db';
 import { ethers } from 'ethers';
-import { ethNumberToWei, weiToEth } from './utils/amounts';
+import { buyCostWei, buyGasWei, ethNumberToWei, gasWei, positionTokenUnits, sellProceedsWei, soldTokenUnits, weiToEth } from './utils/amounts';
+import { CHAIN_TEMPLATES } from './chainRegistry';
 import { logger } from './utils/logger';
 import { readEnvNumber, readOptionalEnvNumber } from './utils/envNumber';
 
@@ -52,10 +53,151 @@ const lastSnipeTime = new Map<string, number>(); // chain name -> Date.now() tim
 
 const log = logger.child({ module: 'riskManager' });
 
-// --- Exposure by Chain ---
-// Phase 24 plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): the per-chain deployed capital is read in wei
-// by src/utils/db.ts exposureWeiByChain (BigInt over the rows, through src/utils/amounts.ts), with
-// today's formula (cost minus the token and chain's partial_sell proceeds).
+// --- Cost-basis risk formulas ---
+// Phase 24 plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21): daily loss is computed per position on cost
+// basis, exposure is the cost still deployed, buy gas is counted, and the exposure cap is compared per
+// currency (ETH and BNB never summed). Every share of a position's cost comes from ONE function,
+// positionCostShares, which reads only the position's buy row and the sell-side rows linked to it by
+// buy_trade_id (src/utils/db.ts positionsForRisk), never exit_state, so it gives the same shares
+// before and after the genuine close deletes the exit_state row. Sums are BigInt over rows.
+
+/** One sell-side row's charge: its share of the position's cost and of its buy gas, in wei. */
+export interface CostShare {
+    row: RiskSellRow;
+    costWei: bigint;
+    buyGasWei: bigint;
+}
+
+/**
+ * The share of the position's cost (and buy gas) each of its sell-side rows is charged, in sell
+ * order. A row's share is its sold token units over the buy row's position_token_units (both token
+ * base units; the cost is multiplied first, so nothing rounds to 0), capped so the running total never
+ * exceeds the whole. The position's closing row (its last sell-side row once the buy row is 'sold',
+ * including a zero-balance close) takes what is left, so a closed position's charges sum to exactly
+ * its cost and buy gas. A row whose units are unknown, or a position whose total is unknown, takes the
+ * whole remaining share at that row (fail closed: the loss counts early, never late).
+ */
+export function positionCostShares(buyRow: RiskBuyRow, sellRows: readonly RiskSellRow[]): CostShare[] {
+    const cost = buyCostWei(buyRow);
+    const gas = buyGasWei(buyRow);
+    const total = positionTokenUnits(buyRow);
+    const closed = buyRow.status === 'sold';
+    let chargedCost = 0n;
+    let chargedGas = 0n;
+    return sellRows.map((row, i): CostShare => {
+        const units = soldTokenUnits(row);
+        const remainder = (closed && i === sellRows.length - 1) || total === null || total <= 0n || units === null;
+        let rowCost: bigint;
+        let rowGas: bigint;
+        if (remainder) {
+            rowCost = cost - chargedCost;
+            rowGas = gas - chargedGas;
+        } else {
+            rowCost = (cost * units) / total;
+            rowGas = (gas * units) / total;
+            if (chargedCost + rowCost > cost) rowCost = cost - chargedCost;
+            if (chargedGas + rowGas > gas) rowGas = gas - chargedGas;
+        }
+        chargedCost += rowCost;
+        chargedGas += rowGas;
+        return { row, costWei: rowCost, buyGasWei: rowGas };
+    });
+}
+
+/** A charged row's realized P&L in wei: proceeds - its cost share - its buy-gas share - its own gas. */
+function sharePnlWei(share: CostShare): bigint {
+    return (sellProceedsWei(share.row) ?? 0n) - share.costWei - share.buyGasWei - gasWei(share.row);
+}
+
+/**
+ * RISK-02: realized losses on a chain over sell-side rows at or after `sinceSec`, in wei (zero or
+ * negative): each losing row's cost-basis P&L (proceeds - its share of cost and buy gas - its own
+ * gas) where that is below zero; a profitable row does not offset a losing one (as before). A
+ * sell-side row linked to no buy is charged no cost (only its own gas against its proceeds).
+ */
+export function dailyRealizedLossWei(chainName: string, sinceSec: number): bigint {
+    const { positions, unlinked } = positionsForRisk();
+    let total = 0n;
+    for (const { buy, sells } of positions) {
+        if (buy.chain !== chainName || sells.length === 0) continue;
+        for (const share of positionCostShares(buy, sells)) {
+            if (share.row.timestamp < sinceSec) continue;
+            const pnl = sharePnlWei(share);
+            if (pnl < 0n) total += pnl;
+        }
+    }
+    for (const row of unlinked) {
+        if (row.chain !== chainName || row.timestamp < sinceSec) continue;
+        const pnl = (sellProceedsWei(row) ?? 0n) - gasWei(row);
+        if (pnl < 0n) total += pnl;
+    }
+    return total;
+}
+
+/** The cost still deployed in each open (pending) position, in wei, by buy row id order. */
+function openPositionExposures(): Array<{ chain: string; wei: bigint }> {
+    const out: Array<{ chain: string; wei: bigint }> = [];
+    for (const { buy, sells } of positionsForRisk().positions) {
+        if (buy.status !== 'pending') continue;
+        let charged = 0n;
+        for (const share of positionCostShares(buy, sells)) charged += share.costWei;
+        out.push({ chain: buy.chain, wei: buyCostWei(buy) - charged });
+    }
+    return out;
+}
+
+/** Deployed capital per chain, in wei (chains with no open position are absent). */
+export function exposureWeiByChain(): Record<string, bigint> {
+    const out: Record<string, bigint> = {};
+    for (const p of openPositionExposures()) out[p.chain] = (out[p.chain] ?? 0n) + p.wei;
+    return out;
+}
+
+/** A chain's native currency ('ETH', 'BNB'); a chain the registry does not know is its own currency. */
+export function nativeCurrencyOf(chainName: string): string {
+    return CHAIN_TEMPLATES[chainName]?.nativeCurrency ?? chainName;
+}
+
+/** Deployed capital per native currency, in wei (ETH and BNB kept apart, D-21). */
+export function exposureWeiByCurrency(): Record<string, bigint> {
+    const out: Record<string, bigint> = {};
+    for (const p of openPositionExposures()) {
+        const cur = nativeCurrencyOf(p.chain);
+        out[cur] = (out[cur] ?? 0n) + p.wei;
+    }
+    return out;
+}
+
+/** One point of the dashboard P&L series: a sell-side row's cost-basis P&L, in wei. */
+export interface PnLEvent {
+    sellTime: number;
+    sellId: number;
+    chain: string;
+    token: string;
+    action: string;
+    pnlWei: bigint;
+}
+
+/**
+ * The dashboard P&L series (Phase 10 D-07): one event per sell-side row at or after `fromSec`, its
+ * cost-basis P&L from positionCostShares (a row linked to no buy: proceeds - its gas), in sell time
+ * then id order.
+ */
+export function pnlEvents(fromSec?: number): PnLEvent[] {
+    const { positions, unlinked } = positionsForRisk();
+    const out: PnLEvent[] = [];
+    const push = (row: RiskSellRow, pnlWei: bigint): void => {
+        if (fromSec !== undefined && row.timestamp < fromSec) return;
+        out.push({ sellTime: row.timestamp, sellId: row.id, chain: row.chain, token: row.token, action: row.action, pnlWei });
+    };
+    for (const { buy, sells } of positions) {
+        if (sells.length === 0) continue;
+        for (const share of positionCostShares(buy, sells)) push(share.row, sharePnlWei(share));
+    }
+    for (const row of unlinked) push(row, (sellProceedsWei(row) ?? 0n) - gasWei(row));
+    out.sort((x, y) => x.sellTime - y.sellTime || x.sellId - y.sellId);
+    return out;
+}
 
 // --- Public API ---
 
@@ -145,8 +287,11 @@ function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNati
     }
 
     // Check 5: Total exposure (RISK-05, D-11/D-12)
-    // Portfolio-level safety net above per-chain budgets.
-    const exposureWei = totalExposureWei();
+    // Portfolio-level safety net above per-chain budgets. Plan 24-09 Task 9 (AUD-DB-013, D-21): the
+    // cost still deployed in the buying chain's currency (ETH chains together, BNB apart), never ETH
+    // plus BNB.
+    const currency = nativeCurrencyOf(chainName);
+    const exposureWei = exposureWeiByCurrency()[currency] ?? 0n;
     if (exposureWei + amountWei > ethNumberToWei(riskConfig.maxTotalExposure)) {
         const result: RiskCheckResult = {
             allowed: false,
@@ -194,12 +339,21 @@ export function recordSnipe(chainName: string): void {
  * Query portfolio exposure at any time (RISK-05, D-11).
  * Returns total deployed capital and per-chain breakdown from DB.
  */
-export function getPortfolioExposure(): { total: number; byChain: Record<string, number> } {
-    // ETH/BNB numbers for the API (the deployed capital is read in wei, src/utils/db.ts).
+export function getPortfolioExposure(): { total: number; byChain: Record<string, number>; byCurrency: Record<string, number> } {
+    // ETH/BNB numbers for the API (the deployed capital is computed in wei above). Plan 24-09 Task 9
+    // (AUD-DB-013, D-21): byCurrency keeps ETH and BNB apart; `total` is the dashboard's display sum of
+    // every chain (its per-currency display is plan 24-09 Task 12's), and no risk check reads it.
     const byChain: Record<string, number> = {};
-    for (const [chain, wei] of Object.entries(exposureWeiByChain())) byChain[chain] = weiToEth(wei);
+    let totalWei = 0n;
+    for (const [chain, wei] of Object.entries(exposureWeiByChain())) {
+        byChain[chain] = weiToEth(wei);
+        totalWei += wei;
+    }
+    const byCurrency: Record<string, number> = {};
+    for (const [cur, wei] of Object.entries(exposureWeiByCurrency())) byCurrency[cur] = weiToEth(wei);
     return {
-        total: weiToEth(totalExposureWei()),
+        total: weiToEth(totalWei),
         byChain,
+        byCurrency,
     };
 }

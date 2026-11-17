@@ -11,19 +11,39 @@ import { parseEther } from 'ethers';
 
 let testDb: Database.Database;
 
-// The db readers canSnipe calls. Plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): exposure and the daily
-// loss are read in wei (BigInt over the rows, src/utils/db.ts), so these mocks answer in wei.
+// The db readers canSnipe calls. Plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): every stored native
+// amount is wei. Plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21): the cost-basis formulas (daily loss,
+// exposure per chain and per currency) live in src/riskManager.ts over the rows src/utils/db.ts
+// positionsForRisk loads (each buy row with its linked sell-side rows), so this mock answers with rows
+// in wei and token base units, and the real formulas compute from them.
 const mockGetOpenPositionCount = { get: vi.fn() };
-const mockTotalExposureWei = vi.fn();
-const mockDailyRealizedLossWei = vi.fn();
-const mockExposureWeiByChain = vi.fn();
+const mockPositionsForRisk = vi.fn();
 
 vi.mock('../../src/utils/db', () => ({
     getOpenPositionCount: mockGetOpenPositionCount,
-    totalExposureWei: mockTotalExposureWei,
-    dailyRealizedLossWei: mockDailyRealizedLossWei,
-    exposureWeiByChain: mockExposureWeiByChain,
+    positionsForRisk: mockPositionsForRisk,
 }));
+
+/** A buy row as positionsForRisk loads it (cost in ETH/BNB, stored in wei). */
+function buyRow(id: number, chain: string, costEth: string, status: 'pending' | 'sold', units: string | null = null) {
+    return {
+        id, token: `0x${String(id).padStart(40, '1')}`, chain, action: 'buy', amount_in: parseEther(costEth).toString(), amount_out: null, gas_cost: null,
+        buy_gas_wei: null, position_token_units: units, timestamp: 1_000, pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', status,
+    };
+}
+
+/** A sell-side row linked to buy `buyId` (sold token units, proceeds in ETH/BNB, stored in wei). */
+function sellRow(id: number, buyId: number, chain: string, action: 'sell' | 'partial_sell', units: string, proceedsEth: string) {
+    return {
+        id, token: `0x${String(buyId).padStart(40, '1')}`, chain, action, amount_in: units, amount_out: parseEther(proceedsEth).toString(), gas_cost: '0',
+        timestamp: Math.floor(Date.now() / 1000), close_kind: null, buy_trade_id: buyId,
+    };
+}
+
+/** positionsForRisk's answer for the given positions (no unlinked sell-side row). */
+function positions(...list: Array<{ buy: ReturnType<typeof buyRow>; sells?: Array<ReturnType<typeof sellRow>> }>) {
+    return { positions: list.map((p) => ({ buy: p.buy, sells: p.sells ?? [] })), unlinked: [] };
+}
 
 vi.mock('../../src/utils/logger', () => ({
     logger: {
@@ -42,15 +62,11 @@ let recordSnipe: typeof import('../../src/riskManager')['recordSnipe'];
 beforeEach(async () => {
     // Reset mocks
     mockGetOpenPositionCount.get.mockReset();
-    mockTotalExposureWei.mockReset();
-    mockDailyRealizedLossWei.mockReset();
-    mockExposureWeiByChain.mockReset();
+    mockPositionsForRisk.mockReset();
 
     // Default: all checks pass
     mockGetOpenPositionCount.get.mockReturnValue({ count: 0 });
-    mockTotalExposureWei.mockReturnValue(0n);
-    mockDailyRealizedLossWei.mockReturnValue(0n);
-    mockExposureWeiByChain.mockReturnValue({});
+    mockPositionsForRisk.mockReturnValue(positions());
 
     // Set env vars for risk config
     process.env.MAX_OPEN_POSITIONS = '5';
@@ -79,8 +95,8 @@ describe('canSnipe risk gate', () => {
 
     it('returns {allowed:false, reason:"daily_loss_limit"} when daily loss exceeded', () => {
         // maxCapital = 1.0, dailyLossPct = 10%, so threshold = -0.1
-        // total_loss of -0.15 exceeds threshold
-        mockDailyRealizedLossWei.mockReturnValue(-parseEther('0.15'));
+        // a closed 0.15 ETH position sold for nothing: a loss of -0.15 exceeds the threshold
+        mockPositionsForRisk.mockReturnValue(positions({ buy: buyRow(1, 'eth', '0.15', 'sold', '1000'), sells: [sellRow(2, 1, 'eth', 'sell', '1000', '0')] }));
         const result = canSnipe('eth', '0.05', '1.0');
         expect(result.allowed).toBe(false);
         expect(result.reason).toBe('daily_loss_limit');
@@ -102,8 +118,9 @@ describe('canSnipe risk gate', () => {
     });
 
     it('returns {allowed:false, reason:"exposure_cap"} when total exposure exceeded', () => {
-        // Use a chain not affected by previous cooldown test
-        mockTotalExposureWei.mockReturnValue(parseEther('9.96'));
+        // Use a chain not affected by previous cooldown test: 9.96 BNB still deployed on bsc, so the
+        // next 0.05 BNB is over the 10 cap (the cap is compared in the buying chain's currency).
+        mockPositionsForRisk.mockReturnValue(positions({ buy: buyRow(1, 'bsc', '9.96', 'pending') }));
         const result = canSnipe('bsc', '0.05', '1.0');
         expect(result.allowed).toBe(false);
         expect(result.reason).toBe('exposure_cap');
@@ -112,10 +129,14 @@ describe('canSnipe risk gate', () => {
 
 describe('getPortfolioExposure with partial sells (Phase 10)', () => {
     it('returns exposure reduced by partial sell proceeds', async () => {
-        // Mock the per-chain readers to return already-reduced values in wei
-        // (the db reader does the subtraction, the mock returns the result)
-        mockExposureWeiByChain.mockReturnValue({ eth: parseEther('0.07'), bsc: parseEther('0.15') });
-        mockTotalExposureWei.mockReturnValue(parseEther('0.22'));
+        // Plan 24-09 Task 9 (AUD-DB-013, D-21): an ETH position of 0.1 with 30 of its 100 token units sold
+        // keeps 0.07 deployed (the unsold cost share, whatever the proceeds), and a BSC one of 0.15 BNB.
+        mockPositionsForRisk.mockReturnValue(
+            positions(
+                { buy: buyRow(1, 'eth', '0.1', 'pending', '100'), sells: [sellRow(2, 1, 'eth', 'partial_sell', '30', '0.5')] },
+                { buy: buyRow(3, 'bsc', '0.15', 'pending', '1000') },
+            ),
+        );
 
         const { getPortfolioExposure } = await import('../../src/riskManager');
         const result = getPortfolioExposure();
@@ -123,6 +144,7 @@ describe('getPortfolioExposure with partial sells (Phase 10)', () => {
         expect(result.total).toBe(0.22);
         expect(result.byChain.eth).toBe(0.07);
         expect(result.byChain.bsc).toBe(0.15);
+        expect(result.byCurrency).toEqual({ ETH: 0.07, BNB: 0.15 });
     });
 });
 
@@ -158,8 +180,7 @@ describe('Phase 6 harm-prevention: RISK daily-loss gate blocks the snipe with st
 
         // Re-establish DB mock implementations (mockReset: true wipes them between tests).
         mockGetOpenPositionCount.get.mockReturnValue({ count: 0 });
-        mockTotalExposureWei.mockReturnValue(0n);
-        mockDailyRealizedLossWei.mockReturnValue(0n);
+        mockPositionsForRisk.mockReturnValue(positions());
 
         // Re-set env vars for risk config (Map of imported module needs fresh canSnipe binding).
         process.env.MAX_OPEN_POSITIONS = '5';
@@ -175,7 +196,7 @@ describe('Phase 6 harm-prevention: RISK daily-loss gate blocks the snipe with st
 
     it('returns {allowed: false, reason: "daily_loss_limit"} AND emits log.warn with structured payload when daily loss exceeded', () => {
         // Setup: daily realized loss exceeds 10% of maxCapital (threshold = -0.1)
-        mockDailyRealizedLossWei.mockReturnValue(-parseEther('0.15'));
+        mockPositionsForRisk.mockReturnValue(positions({ buy: buyRow(1, 'eth', '0.15', 'sold', '1000'), sells: [sellRow(2, 1, 'eth', 'sell', '1000', '0')] }));
 
         const result = canSnipeLocal('eth', '0.05', '1.0');
 
