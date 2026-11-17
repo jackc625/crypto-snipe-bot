@@ -57,6 +57,7 @@ import { getAntirugDryRunStarted, getStaleTradesQuery } from './utils/db';
 // rather than risk an unexitable one). applyGasMultiplier guarantees no float
 // drift and is the banned-v5-pattern-safe scaling helper.
 import { applyGasMultiplier } from './utils/mevStrategies/types';
+import { FeeMarketUnavailableError, latestFeeMarket } from './utils/mevStrategies/reconciliation';
 import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber } from './utils/envNumber';
 // Type-only import to avoid loading chainRegistry's runtime module body
 // (which transitively triggers `dotenv.config()` via src/utils/provider.ts ->
@@ -245,7 +246,7 @@ export async function checkWalletBalance(chain: PreflightChain): Promise<Preflig
 
 /** Inputs for the worst-case GUARANTEED-public-exit gas (the entry-gate term). */
 export interface WorstCasePublicExitGasInputs {
-    /** baseFee in wei — getFeeData().maxFeePerGas - maxPriorityFeePerGas, or gasPrice. */
+    /** The real base fee in wei (latestFeeMarket: the latest block baseFeePerGas, or the legacy gas price; AUD-TX-007). */
     baseFeeWei: bigint;
     /** Gas limit reserved for the eventual sell (ctx.chain.gas.maxGasLimit). */
     sellGasLimit: bigint;
@@ -304,28 +305,20 @@ function parseDeliberateBuyBuffer(): number {
 }
 
 /**
- * Derive the wei base fee from a getFeeData() result. EIP-1559 chains expose
- * maxFeePerGas + maxPriorityFeePerGas (baseFee = maxFee - priority); legacy chains
- * (BSC) expose gasPrice only. Returns null when neither is available (caller
- * fails closed). Worst-case BUY gas is priced at the FULL maxFeePerGas (or
- * gasPrice) — the most the buy can pay — so the gate never UNDER-reserves the buy.
+ * The entry gate's fee inputs (AUD-TX-007, OD-55, D-17), read for the chain's CONFIGURED fee market
+ * through the one shared helper the strategies use (latestFeeMarket):
+ *   - eip1559: `baseFeeWei` is the REAL latest block base fee (never maxFeePerGas - maxPriorityFeePerGas,
+ *     which is exactly 2 x base); the worst-case BUY gas is priced at the most the buy can be
+ *     submitted at, 2 x base + the market priority fee (the strategies' maxFeePerGas cap), so the gate
+ *     never UNDER-reserves the buy;
+ *   - legacy (BSC): the gas price is both the base price and the most the buy pays.
+ * A failed read throws FeeMarketUnavailableError (logged by the helper); the gate refuses (fail closed).
  */
-function deriveFeeWei(feeData: {
-    maxFeePerGas?: bigint | null;
-    maxPriorityFeePerGas?: bigint | null;
-    gasPrice?: bigint | null;
-}): { baseFeeWei: bigint; maxBuyFeeWei: bigint } | null {
-    if (feeData.maxFeePerGas != null) {
-        const priority = feeData.maxPriorityFeePerGas ?? 0n;
-        // baseFee = maxFee - priority, clamped ≥ 0 (defensive against odd oracles).
-        const baseFeeWei = feeData.maxFeePerGas > priority ? feeData.maxFeePerGas - priority : 0n;
-        return { baseFeeWei, maxBuyFeeWei: feeData.maxFeePerGas };
-    }
-    if (feeData.gasPrice != null) {
-        // Legacy: gasPrice is both the base price and the max the buy pays.
-        return { baseFeeWei: feeData.gasPrice, maxBuyFeeWei: feeData.gasPrice };
-    }
-    return null;
+async function readEntryFees(chain: PreflightChain): Promise<{ baseFeeWei: bigint; maxBuyFeeWei: bigint }> {
+    const market = await latestFeeMarket({ chain, httpProvider: chain.httpProvider });
+    if (market.kind === 'legacy') return { baseFeeWei: market.gasPriceWei, maxBuyFeeWei: market.gasPriceWei };
+    const feeData = await chain.httpProvider.getFeeData();
+    return { baseFeeWei: market.baseFeeWei, maxBuyFeeWei: 2n * market.baseFeeWei + (feeData.maxPriorityFeePerGas ?? 0n) };
 }
 
 /**
@@ -382,22 +375,10 @@ export async function checkEntryExitAffordability(
     try {
         // Fail-closed posture: both reads inside the try so a throw on EITHER
         // refuses the snipe (T-21.2-GATE-RPCFAIL). Parallel for one round-trip.
-        const [balance, feeData] = await Promise.all([
+        const [balance, fees] = await Promise.all([
             chain.httpProvider.getBalance(chain.wallet.address),
-            chain.httpProvider.getFeeData(),
+            readEntryFees(chain),
         ]);
-
-        const fees = deriveFeeWei(feeData);
-        if (fees === null) {
-            // No usable fee data → cannot price the exit → fail closed.
-            return {
-                chain: chain.name,
-                check: 'entry-exit-affordability',
-                passed: false,
-                reason: `entry-exit-affordability (${mode}): getFeeData returned no maxFeePerGas/gasPrice — cannot price the guaranteed exit; refusing buy (fail-closed) — see ${EXIT_GATE_DOC}`,
-                details: { mode, feeData: { maxFeePerGas: feeData.maxFeePerGas?.toString() ?? null, gasPrice: feeData.gasPrice?.toString() ?? null } },
-            };
-        }
         const { baseFeeWei, maxBuyFeeWei } = fees;
 
         // 21.3-06 / CR-01: price the floor against the REAL buy value. buyValueWei is
@@ -459,6 +440,17 @@ export async function checkEntryExitAffordability(
             },
         };
     } catch (err) {
+        // AUD-TX-007 (D-17): the chain's fee market could not be read (logged by latestFeeMarket as
+        // mev.fee.basefee-unavailable / mev.fee.gasprice-unavailable): nothing can be priced, refuse.
+        if (err instanceof FeeMarketUnavailableError) {
+            return {
+                chain: chain.name,
+                check: 'entry-exit-affordability',
+                passed: false,
+                reason: `entry-exit-affordability (${mode}): ${err.message} Refusing buy (fail-closed) — see ${EXIT_GATE_DOC}`,
+                details: { mode, op: err.op, feeMarket: chain.gas.type, sellGasLimit: sellGasLimit.toString() },
+            };
+        }
         // FAIL CLOSED (T-21.2-GATE-RPCFAIL): any RPC error refuses the snipe
         // rather than risk an unexitable entry. Mirrors checkWalletBalance:181-193.
         return {

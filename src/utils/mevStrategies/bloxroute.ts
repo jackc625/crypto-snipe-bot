@@ -15,11 +15,13 @@
 // `MevStrategy.sendTransaction` signature is UNCHANGED.
 import { JsonRpcProvider, Wallet, TransactionRequest, keccak256 } from 'ethers';
 import axios from 'axios';
-import type { MevStrategy, BroadcastHandle } from './types';
+import type { MevStrategy, BroadcastHandle, StrategyChainConfig } from './types';
 import { applyGasMultiplier } from './types';
 import {
   submitWithReconciliation,
   buildReconcileConfig,
+  latestFeeMarket,
+  feeMarketBaseWei,
   type AttemptContext,
   type SubmitResult,
 } from './reconciliation';
@@ -33,8 +35,10 @@ export class BloxrouteMevStrategy implements MevStrategy {
   readonly name = 'bloxroute-bsc';
   private endpoint: string;
   private authHeader: string;
+  private chain: StrategyChainConfig;
 
-  constructor(mevConfig: Record<string, string>) {
+  constructor(mevConfig: Record<string, string>, chain: StrategyChainConfig) {
+    this.chain = chain;
     this.endpoint = mevConfig.endpoint || 'https://api.blxrbdn.com';
     // Auth header from mevConfig (populated by chainRegistry from env) or direct env fallback
     this.authHeader = mevConfig.authHeader || process.env.BLOXROUTE_AUTH_HEADER!;
@@ -79,7 +83,10 @@ export class BloxrouteMevStrategy implements MevStrategy {
     gasMultiplier?: number,
     broadcast?: BroadcastHandle
   ): Promise<string> {
-    const feeData = await provider.getFeeData();
+    // AUD-TX-007 (OD-55, D-17; review L288@0b6e6a0): the chain's CONFIGURED fee market. BSC is
+    // 'legacy': priced from a bounded eth_gasPrice read, never asking for or requiring a block base
+    // fee; a failed read refuses this send before anything is signed (fail closed).
+    const market = await latestFeeMarket({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
 
     // Buy gas limit; the sell leg reserves the same chain gas budget so the exit
     // can always submit (D-FEE-ESCALATION affordability bound).
@@ -91,7 +98,7 @@ export class BloxrouteMevStrategy implements MevStrategy {
     // step is added on top as the priority bump.
     const walletBalanceWei = await provider.getBalance(wallet.address);
     const snipeValueWei = (txRequest.value as bigint | undefined) ?? 0n;
-    const baseFeeWei = feeData.gasPrice ?? 0n;
+    const baseFeeWei = feeMarketBaseWei(market);
     // CR-01: BSC has no EIP-1559 priority field; the competitive floor is the
     // Phase 19 gasMultiplier-scaled gasPrice ABOVE base (scaledGasPrice - baseFee,
     // clamped >= 0). Fold it into the desired fee BEFORE the helper's
@@ -99,7 +106,7 @@ export class BloxrouteMevStrategy implements MevStrategy {
     // a.priorityFeeWei DIRECTLY — NO second max() against the unclamped scaled
     // gasPrice (that was the CR-01 bypass for the legacy path: it let the buy
     // exceed the ceiling and consume the reserved sell gas).
-    const scaledChainGasPrice = (applyGasMultiplier(feeData.gasPrice, gasMultiplier) ?? 0n) as bigint;
+    const scaledChainGasPrice = (applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n) as bigint;
     const legacyFloor = scaledChainGasPrice - baseFeeWei;
     const chainPriorityWei = legacyFloor > 0n ? legacyFloor : 0n;
 

@@ -90,15 +90,20 @@ interface MockChain {
     httpProvider: {
         getBalance: ReturnType<typeof vi.fn>;
         getFeeData: ReturnType<typeof vi.fn>;
+        getBlock: ReturnType<typeof vi.fn>;
     };
 }
 
 // Defaults: eth-like. maxGasLimit 300k. snipe 0.003. gasBuffer 0.005 (the fixed
-// cushion). baseFee 20 gwei (maxFeePerGas 30 gwei, priority 10 gwei so
-// baseFee = maxFee - priority = 20 gwei).
+// cushion). Plan 24-12 (AUD-TX-007, OD-55, D-17): the gate reads the REAL base fee from the latest
+// block (latestFeeMarket), 20 gwei here; the fee data is what real ethers getFeeData answers on that
+// block (maxFeePerGas = 2 x base + priority = 50 gwei, priority 10 gwei), and the worst-case buy gas
+// is priced at that maxFeePerGas, the most the buy can be submitted at. Before the fix this mock
+// answered maxFeePerGas = base + priority (30 gwei), which ethers never does, so that the doubled
+// derivation maxFee - priority came out at the real base fee.
 const BASE_FEE_WEI = ethers.parseUnits('20', 'gwei');
 const PRIORITY_WEI = ethers.parseUnits('10', 'gwei');
-const MAX_FEE_WEI = BASE_FEE_WEI + PRIORITY_WEI; // 30 gwei
+const MAX_FEE_WEI = 2n * BASE_FEE_WEI + PRIORITY_WEI; // 50 gwei
 
 function makeMockChain(overrides: Partial<MockChain> = {}): MockChain {
     return {
@@ -115,6 +120,7 @@ function makeMockChain(overrides: Partial<MockChain> = {}): MockChain {
                 maxPriorityFeePerGas: PRIORITY_WEI,
                 gasPrice: MAX_FEE_WEI,
             }),
+            getBlock: vi.fn().mockResolvedValue({ number: 18_000_000, baseFeePerGas: BASE_FEE_WEI }),
         },
         ...overrides,
     };

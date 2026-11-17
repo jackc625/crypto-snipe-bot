@@ -15,6 +15,7 @@
 // raw tx or the auth key. This test also asserts no signedTransaction leaks.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain';
 import type { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
 
 // Phase 21.3-01: the strategy's submit closure now also performs a RAW
@@ -87,6 +88,10 @@ function makeProvider(): JsonRpcProvider {
     return {
         getTransactionCount: vi.fn().mockResolvedValue(0),
         getFeeData: vi.fn().mockResolvedValue({ maxFeePerGas: 100n, maxPriorityFeePerGas: 10n }),
+        // Plan 24-12 (AUD-TX-007): the strategy reads the REAL base fee from the latest block; 45 wei is
+        // the base fee this fee data implies (maxFeePerGas = 2 x base + priority), so the submitted
+        // maxFeePerGas (2 x base + the clamped priority) is unchanged.
+        getBlock: vi.fn().mockResolvedValue({ number: 25_000_000, baseFeePerGas: 45n }),
         getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
         // Phase 24 plan 24-05 (AUD-TX-009, OD-6, D-01, D-04): the strategy reads the head once to
         // pick its target block (25_000_001), then waits with its own poll until that block exists;
@@ -153,7 +158,7 @@ function bundleIncludedLog(): Record<string, unknown> | undefined {
 describe('EXIT-LIVE-04 — Flashbots bundleHash → minedTxHash mapping log', () => {
     it('logs op:flashbots.bundle.included with both bundleHash and minedTxHash (distinct)', async () => {
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         const txReq: TransactionRequest = { to: '0xRouter', data: '0x', gasLimit: 200_000n };
         const result = await strategy.sendTransaction(txReq, makeWallet(), makeProvider(), 0);
@@ -171,7 +176,7 @@ describe('EXIT-LIVE-04 — Flashbots bundleHash → minedTxHash mapping log', ()
 
     it('T-21-01-03: the bundle-mapping log does NOT leak the signed raw transaction', async () => {
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         await strategy.sendTransaction(
             { to: '0xRouter', data: '0x', gasLimit: 200_000n },
@@ -192,7 +197,7 @@ describe('EXIT-LIVE-04 — Flashbots bundleHash → minedTxHash mapping log', ()
 
     it('the included-bundle log includes the target block (on-chain-resolvable)', async () => {
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         await strategy.sendTransaction(
             { to: '0xRouter', data: '0x', gasLimit: 200_000n },

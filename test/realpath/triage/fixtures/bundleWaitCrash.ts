@@ -114,7 +114,8 @@ async function main(): Promise<void> {
     const { FlashbotsMevStrategy } = await import('../../../../src/utils/mevStrategies/flashbots');
     const authKey = process.env.FLASHBOTS_AUTH_KEY;
     if (!authKey) return setupError('the FLASHBOTS_AUTH_KEY sentinel is missing');
-    const strategy = new FlashbotsMevStrategy({ relayUrl: chain.httpUrl, network: 'mainnet', authKey });
+    // Plan 24-12 (AUD-TX-007): the strategy prices with the real registry chain's fee settings.
+    const strategy = new FlashbotsMevStrategy({ relayUrl: chain.httpUrl, network: 'mainnet', authKey }, cfg);
 
     const handle: { signedTxHash?: string; submittedNonce?: number } = {};
     const tx: TransactionRequest = { to: '0x000000000000000000000000000000000000dEaD', value: parseEther('0.01'), gasLimit: 21_000n };

@@ -49,6 +49,7 @@
 //     `getTransactionReceipt→{status:1}`, `getTransactionCount→42`).
 
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain';
 import { parseEther, parseUnits, keccak256, Interface } from 'ethers';
 import type { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
 import { createMockProvider } from '../../helpers/mockProvider';
@@ -297,7 +298,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
         waitResolution = 1; // relay reports "not included"
         const provider = makeLandedProvider(); // receipt status 1, nonce 42→43
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3);
 
@@ -323,7 +324,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
         waitResolution = 2; // AccountNonceTooHigh
         const provider = makeLandedProvider();
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3);
 
@@ -350,7 +351,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
             address: '0xWallet000000000000000000000000000000W01',
             signTransaction: vi.fn().mockResolvedValue(SIGNED_RAW),
         } as unknown as Wallet;
-        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' });
+        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' }, STRATEGY_CHAIN.bsc);
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, wallet, provider, 3);
 
@@ -380,7 +381,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
             wait: vi.fn().mockRejectedValue(new Error('timeout waiting for tx')),
         });
         const wallet = { address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock } as unknown as Wallet;
-        const strategy = new PassthroughMevStrategy('base');
+        const strategy = new PassthroughMevStrategy(STRATEGY_CHAIN.base);
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, wallet, provider, 3);
 
@@ -411,7 +412,7 @@ describe('STOP-THE-LINE-02 — nonce-safe retry (double-spend harm #2)', () => {
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
         waitResolution = 1;
         const provider = makeLandedProvider(); // receipt status 1 on first probe
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3);
 
@@ -439,7 +440,7 @@ describe('STOP-THE-LINE-02 — nonce-safe retry (double-spend harm #2)', () => {
                 sendBundleMock.mock.calls.length >= 2 ? { status: 1, blockNumber: 25182801 } : null
             ),
         }) as unknown as JsonRpcProvider;
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3);
 
@@ -563,7 +564,7 @@ describe('STOP-THE-LINE-02 — mined-but-reverted (false-success harm #4)', () =
             getTransactionCount: vi.fn().mockResolvedValue(42),
             getTransactionReceipt: vi.fn().mockResolvedValue({ status: 0, blockNumber: 25182801 }),
         }) as unknown as JsonRpcProvider;
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         await expect(
             strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3),
@@ -695,7 +696,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
         waitResolution = 0; // natively included — we only care about the SUBMITTED fee
         const provider = highMarketLandedProvider();
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         await strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3);
 
@@ -723,7 +724,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
             wait: vi.fn().mockResolvedValue({ status: 1, blockNumber: 25182801 }),
         });
         const wallet = { address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock } as unknown as Wallet;
-        const strategy = new PassthroughMevStrategy('base');
+        const strategy = new PassthroughMevStrategy(STRATEGY_CHAIN.base);
 
         await strategy.sendTransaction(STUB_TX_REQ, wallet, provider, 3);
 
@@ -754,7 +755,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
         const { BloxrouteMevStrategy } = await import('../../../src/utils/mevStrategies/bloxroute');
         const provider = highMarketLandedProvider(); // gasPrice 70 gwei market rate
         const wallet = { address: '0xWallet000000000000000000000000000000W01', signTransaction } as unknown as Wallet;
-        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' });
+        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' }, STRATEGY_CHAIN.bsc);
 
         // gasMultiplier=2.0 (the anti-rug exit path) → scaled gasPrice 140 gwei.
         await strategy.sendTransaction(STUB_TX_REQ, wallet, provider, 3, 2.0);
@@ -856,7 +857,7 @@ describe('STOP-THE-LINE-02 (SC4) — sell leg inherits reconciliation', () => {
             wait: vi.fn().mockRejectedValue(new Error('timeout waiting for sell tx')),
         });
         const wallet = { address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock } as unknown as Wallet;
-        const strategy = new PassthroughMevStrategy('base');
+        const strategy = new PassthroughMevStrategy(STRATEGY_CHAIN.base);
 
         const result = await strategy.sendTransaction(sellShapedTx, wallet, provider, 3);
 

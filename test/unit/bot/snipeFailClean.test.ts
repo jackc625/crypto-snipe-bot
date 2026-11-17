@@ -190,6 +190,10 @@ function makeCtx() {
                 maxPriorityFeePerGas: BigInt('10000000000'),
                 gasPrice: BigInt('30000000000'),
             }),
+            // Plan 24-12 (AUD-TX-007, OD-55, D-17): the entry gate and the strategies read the REAL base
+            // fee from the latest block; it is the base fee this fee data implies (maxFeePerGas = 2 x base
+            // + priority), so every priced and submitted number is unchanged.
+            getBlock: vi.fn().mockResolvedValue({ number: 100, baseFeePerGas: 10_000_000_000n }),
         },
         wsProvider: null,
         wallet: { address: '0xWallet', populateTransaction: vi.fn().mockResolvedValue({}) },

@@ -15,12 +15,14 @@
 // path (a local fork has no Flashbots relay). The `MevStrategy.sendTransaction`
 // signature is UNCHANGED.
 import { JsonRpcProvider, Wallet, TransactionRequest, Transaction, keccak256 } from 'ethers';
-import type { MevStrategy, BroadcastHandle } from './types';
+import type { MevStrategy, BroadcastHandle, StrategyChainConfig } from './types';
 import { applyGasMultiplier } from './types';
 import {
   submitWithReconciliation,
   buildReconcileConfig,
   classifyWaitError,
+  latestFeeMarket,
+  feeMarketBaseWei,
   type AttemptContext,
   type SubmitResult,
 } from './reconciliation';
@@ -30,9 +32,11 @@ const log = logger.child({ module: 'mev-passthrough' });
 
 export class PassthroughMevStrategy implements MevStrategy {
   readonly name: string;
+  private chain: StrategyChainConfig;
 
-  constructor(chainName: string) {
-    this.name = `passthrough-${chainName}`;
+  constructor(chain: StrategyChainConfig) {
+    this.chain = chain;
+    this.name = `passthrough-${chain.name}`;
   }
 
   async healthCheck(): Promise<boolean> {
@@ -51,7 +55,10 @@ export class PassthroughMevStrategy implements MevStrategy {
     broadcast?: BroadcastHandle
   ): Promise<string> {
     const chainId = (await provider.getNetwork()).chainId;
-    const feeData = await provider.getFeeData();
+    // AUD-TX-007 (OD-55, D-17; review L288@0b6e6a0): the chain's CONFIGURED fee market, read first;
+    // a failed read refuses this send before anything is priced or signed (fail closed).
+    const market = await latestFeeMarket({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
+    const feeData = market.kind === 'eip1559' ? await provider.getFeeData() : null;
 
     // Buy gas limit; the sell leg reserves the same chain gas budget so the exit
     // can always submit (D-FEE-ESCALATION affordability bound).
@@ -61,22 +68,23 @@ export class PassthroughMevStrategy implements MevStrategy {
     // Affordability inputs constant across attempts (D-FEE-ESCALATION).
     const walletBalanceWei = await provider.getBalance(wallet.address);
     const snipeValueWei = (txRequest.value as bigint | undefined) ?? 0n;
-    const baseFeeWei =
-      feeData.maxFeePerGas != null && feeData.maxPriorityFeePerGas != null
-        ? feeData.maxFeePerGas - feeData.maxPriorityFeePerGas
-        : (feeData.gasPrice ?? 0n);
+    // AUD-TX-007: the affordability and reserve math prices at the REAL latest base fee (legacy: the
+    // gas price), never maxFeePerGas - maxPriorityFeePerGas (2 x base). The submitted maxFeePerGas
+    // keeps ethers' 2 x base headroom as its cap: 2 x base + the clamped priority fee, as before.
+    const baseFeeWei = feeMarketBaseWei(market);
+    const maxFeeBaseWei = market.kind === 'eip1559' ? 2n * market.baseFeeWei : baseFeeWei;
     // CR-01: the live market priority rate (Phase 19 gasMultiplier-scaled) is the
     // COMPETITIVE FLOOR, folded into the desired fee BEFORE the helper's
     // affordability/ceiling clamp so the submit closure uses a.priorityFeeWei
     // DIRECTLY (no second max() that would defeat the ceiling / sell-gas reserve).
-    // On the legacy fallback branch (no EIP-1559 priority field) the competitive
+    // On a legacy fee market (no EIP-1559 priority field) the competitive
     // floor is the scaled gasPrice ABOVE base (scaledGasPrice - baseFee), clamped
     // to >= 0 so a scaledGasPrice <= baseFee contributes no negative floor.
     let chainPriorityWei: bigint;
-    if (feeData.maxFeePerGas) {
+    if (feeData !== null) {
       chainPriorityWei = (applyGasMultiplier(feeData.maxPriorityFeePerGas, gasMultiplier) ?? 0n) as bigint;
     } else {
-      const scaledGasPrice = (applyGasMultiplier(feeData.gasPrice, gasMultiplier) ?? 0n) as bigint;
+      const scaledGasPrice = (applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n) as bigint;
       const legacyFloor = scaledGasPrice - baseFeeWei;
       chainPriorityWei = legacyFloor > 0n ? legacyFloor : 0n;
     }
@@ -94,7 +102,7 @@ export class PassthroughMevStrategy implements MevStrategy {
       // Use EIP-1559 if available, fallback to legacy.
       // Phase 19 / D-RACE-TELEMETRY: optional gasMultiplier elevates the anti-rug
       // exit's gas to improve race odds against the rug-puller.
-      if (feeData.maxFeePerGas) {
+      if (market.kind === 'eip1559') {
         // CR-01: a.priorityFeeWei is the helper's affordability/ceiling-clamped fee
         // (the multiplier-scaled chain priority is ALREADY folded in as the
         // competitive floor BEFORE the clamp via chainPriorityWei). Use it DIRECTLY
@@ -103,7 +111,7 @@ export class PassthroughMevStrategy implements MevStrategy {
         // affordability reserve model; closes WR-03). priority <= maxFee by
         // construction (baseFee >= 0).
         populatedTx.maxPriorityFeePerGas = a.priorityFeeWei;
-        populatedTx.maxFeePerGas = baseFeeWei + a.priorityFeeWei;
+        populatedTx.maxFeePerGas = maxFeeBaseWei + a.priorityFeeWei;
       } else {
         // Legacy fallback (no EIP-1559 field): clamp-is-final here too — the
         // submitted gasPrice is baseFee + the clamped priority (the scaled chain

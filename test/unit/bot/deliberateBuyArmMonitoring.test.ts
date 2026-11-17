@@ -219,6 +219,10 @@ function buildCtx() {
                 maxPriorityFeePerGas: 1_000_000_000n,
                 gasPrice: 50_000_000_000n,
             }),
+            // Plan 24-12 (AUD-TX-007, OD-55, D-17): the entry gate and the strategies read the REAL base
+            // fee from the latest block; it is the base fee this fee data implies (maxFeePerGas = 2 x base
+            // + priority), so every priced and submitted number is unchanged.
+            getBlock: vi.fn().mockResolvedValue({ number: 100, baseFeePerGas: 24_500_000_000n }),
             getNetwork: vi.fn().mockResolvedValue({ chainId: 8453n }),
             getBalance: vi.fn().mockResolvedValue(10_000_000_000_000_000_000n),
             call: vi.fn().mockResolvedValue('0x'),

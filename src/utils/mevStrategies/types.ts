@@ -114,6 +114,19 @@ export interface FinalityConfig {
   alert: (msg: string) => Promise<void>;
 }
 
+/**
+ * Phase 24 plan 24-12 (AUD-TX-007, OD-55, D-17): the chain settings a strategy prices with, taken
+ * from the chain registry (src/chainRegistry.ts ChainConfig satisfies it). `gas.type` names the
+ * chain's fee market explicitly: 'eip1559' (ETH, Base, Arbitrum) prices from the latest block's
+ * baseFeePerGas, 'legacy' (BSC) from eth_gasPrice (latestFeeMarket in reconciliation.ts), so a
+ * strategy never infers the fee market from which fee fields a node happens to answer.
+ */
+export interface StrategyChainConfig {
+  /** 'eth', 'bsc', 'base', 'arb' */
+  name: string;
+  gas: { type: 'eip1559' | 'legacy'; maxGasLimit: bigint };
+}
+
 export interface MevStrategy {
   readonly name: string;
 

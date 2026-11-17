@@ -4,6 +4,7 @@
 // before submission. The pre-Gap-1 code discarded the multiplier via `void
 // gasMultiplier;` in src/exitEngine.ts; this test guards against regression.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain';
 import type { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
 import { applyGasMultiplier } from '../../../src/utils/mevStrategies/types';
 import { PassthroughMevStrategy } from '../../../src/utils/mevStrategies/passthrough';
@@ -74,6 +75,18 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         return {
             getTransactionCount: vi.fn().mockResolvedValue(42),
             getFeeData: vi.fn().mockResolvedValue(feeData),
+            // Plan 24-12 (AUD-TX-007, OD-55, D-17): the strategy reads the REAL base fee from the latest
+            // block. It is the base fee real ethers implies for this fee data (maxFeePerGas = 2 x base +
+            // priority), so the submitted maxFeePerGas (2 x base + the clamped priority) is the number
+            // each case asserts. A legacy fee market reads eth_gasPrice instead.
+            getBlock: vi.fn().mockResolvedValue({
+                number: 999,
+                baseFeePerGas: feeData.maxFeePerGas !== undefined ? (feeData.maxFeePerGas - (feeData.maxPriorityFeePerGas ?? 0n)) / 2n : null,
+            }),
+            send: vi.fn(async (method: string) => {
+                if (method === 'eth_gasPrice' && feeData.gasPrice !== undefined) return '0x' + feeData.gasPrice.toString(16);
+                throw new Error(`send(${method}) is not mocked`);
+            }),
             getNetwork: vi.fn().mockResolvedValue({ chainId: 8453n }),
             // Phase 21.1: the passthrough wrapper now reads the balance for the
             // affordability bound (D-FEE-ESCALATION) and runs provider.call(...) as
@@ -115,7 +128,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         // chain: maxFee 50 gwei, priority 3 gwei → baseFee = 47 gwei.
         const provider = makeProvider({ maxFeePerGas: 50_000_000_000n, maxPriorityFeePerGas: 3_000_000_000n });
         const wallet = makeWallet();
-        const strategy = new PassthroughMevStrategy('base');
+        const strategy = new PassthroughMevStrategy(STRATEGY_CHAIN.base);
         await strategy.sendTransaction(
             { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
             wallet,
@@ -143,7 +156,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         // chain: maxFee 50 gwei, priority 3 gwei → baseFee = 47 gwei.
         const provider = makeProvider({ maxFeePerGas: 50_000_000_000n, maxPriorityFeePerGas: 3_000_000_000n });
         const wallet = makeWallet();
-        const strategy = new PassthroughMevStrategy('base');
+        const strategy = new PassthroughMevStrategy(STRATEGY_CHAIN.base);
         await strategy.sendTransaction(
             { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
             wallet,
@@ -159,6 +172,10 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         expect(capturedTx.maxFeePerGas).toBe(50_000_000_000n);
     });
 
+    // Plan 24-12 (AUD-TX-007, review L288@0b6e6a0): a legacy fee market is the chain's configured
+    // gas type, never inferred from a node that answers no EIP-1559 field (an eip1559 chain whose
+    // block has no base fee now refuses). Tests 9 and 9b run the passthrough strategy on a chain
+    // configured legacy, which prices from eth_gasPrice.
     it("Test 9: gasMultiplier=2.0 on the legacy fallback bids baseFee + the ceiling-clamped priority (never the unclamped 2x rate)", async () => {
         // Legacy fallback (no EIP-1559 field). Realistic GWEI-scale chain gasPrice so
         // the multiplier-scaled floor is meaningful (the old 50-WEI fixture made the
@@ -170,7 +187,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         // by the affordability/ceiling clamp (CR-01: clamp-is-final on legacy too).
         const provider = makeProvider({ gasPrice: 4_000_000_000n });
         const wallet = makeWallet();
-        const strategy = new PassthroughMevStrategy('base');
+        const strategy = new PassthroughMevStrategy({ ...STRATEGY_CHAIN.base, gas: { ...STRATEGY_CHAIN.base.gas, type: 'legacy' } });
         await strategy.sendTransaction(
             { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
             wallet,
@@ -190,7 +207,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         // ceiling was bypassed on the buy path. The clamp is now the final authority.
         const provider = makeProvider({ gasPrice: 50_000_000_000n });
         const wallet = makeWallet();
-        const strategy = new PassthroughMevStrategy('base');
+        const strategy = new PassthroughMevStrategy({ ...STRATEGY_CHAIN.base, gas: { ...STRATEGY_CHAIN.base.gas, type: 'legacy' } });
         await strategy.sendTransaction(
             { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
             wallet,
@@ -215,6 +232,11 @@ describe('Phase 19 Gap-1 closure — BloxrouteMevStrategy applies gasMultiplier'
         return {
             getTransactionCount: vi.fn().mockResolvedValue(7),
             getFeeData: vi.fn().mockResolvedValue({ gasPrice }),
+            // Plan 24-12 (AUD-TX-007): BSC is a legacy fee market, priced from eth_gasPrice.
+            send: vi.fn(async (method: string) => {
+                if (method === 'eth_gasPrice') return '0x' + gasPrice.toString(16);
+                throw new Error(`send(${method}) is not mocked`);
+            }),
             // Phase 21.1: bloXroute now reads the balance (affordability bound) and
             // runs provider.call(...) as simulate-before-submit. 10 ETH keeps the tx
             // affordable; call resolves (no revert) so the relay POST is reached.
@@ -254,7 +276,7 @@ describe('Phase 19 Gap-1 closure — BloxrouteMevStrategy applies gasMultiplier'
         // huge bound) = 5 gwei. gasPrice = baseFee 50gwei + clamped 5gwei = 55 gwei.
         const provider = makeProvider(50_000_000_000n);
         const { wallet, capturedSigned } = makeWallet();
-        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' });
+        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' }, STRATEGY_CHAIN.bsc);
         await strategy.sendTransaction(
             { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
             wallet,

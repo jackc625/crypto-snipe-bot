@@ -39,6 +39,97 @@ import { EscalationUpgradedError, applyGasMultiplier } from './types';
 import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo } from './types';
 import { logger } from '../logger';
 import { NonceLockError, currentNonceLockScope } from '../nonceAuthority';
+import { rpcTimeoutMs } from '../boundedRequest';
+import { withTimeout } from '../withTimeout';
+
+// -----------------------------------------------------------------------------
+// The chain's fee market (Phase 24 plan 24-12, AUD-TX-007, OD-55, D-17; review L288@0b6e6a0).
+// -----------------------------------------------------------------------------
+
+/**
+ * What a chain charges per gas right now, read for the chain's CONFIGURED fee market
+ * (`ctx.chain.gas.type`, src/chainRegistry.ts), never inferred from which fee fields a node answers:
+ *   - `eip1559`: the latest block's real `baseFeePerGas`;
+ *   - `legacy`:  the node's `eth_gasPrice` (BSC), with no base fee asked for or required.
+ */
+export type FeeMarket = { kind: 'eip1559'; baseFeeWei: bigint } | { kind: 'legacy'; gasPriceWei: bigint };
+
+/** The fee read failed, so nothing may be priced or sent this attempt (fail closed, the D-09 rule). */
+export class FeeMarketUnavailableError extends Error {
+  readonly code = 'FEE_MARKET_UNAVAILABLE';
+  constructor(readonly op: 'mev.fee.basefee-unavailable' | 'mev.fee.gasprice-unavailable', message: string) {
+    super(message);
+    this.name = 'FeeMarketUnavailableError';
+  }
+}
+
+/** The per-gas price the affordability and reserve math uses: the real base fee, or the legacy gas price. */
+export function feeMarketBaseWei(m: FeeMarket): bigint {
+  return m.kind === 'eip1559' ? m.baseFeeWei : m.gasPriceWei;
+}
+
+/**
+ * Read the chain's fee market (AUD-TX-007: affordability and reserves use the REAL latest base fee,
+ * never maxFeePerGas - maxPriorityFeePerGas from ethers getFeeData, which is exactly 2 x base).
+ *
+ * The read is bounded by RPC_TIMEOUT_MS (the bot's provider bounds the request, AUD-TX-008; this
+ * wall-clock bound frees the caller too). A failed or timed-out read, or an `eip1559` chain whose
+ * latest block carries no `baseFeePerGas` (a misconfigured or wrong-chain RPC), never falls back to a
+ * default or to the old doubled estimate: it logs `mev.fee.basefee-unavailable` (legacy:
+ * `mev.fee.gasprice-unavailable`), alerts through `opts.alert` when the caller supplies one, and
+ * throws FeeMarketUnavailableError, so the buy or the affordability check is refused for this attempt.
+ */
+export async function latestFeeMarket(
+  ctx: {
+    chain: { name: string; gas: { type: 'eip1559' | 'legacy' } };
+    httpProvider: Pick<JsonRpcProvider, 'getBlock' | 'send'>;
+  },
+  opts: { alert?: (msg: string) => Promise<void>; logSink?: ReconcileLogger } = {}
+): Promise<FeeMarket> {
+  const sink = opts.logSink ?? log;
+  const timeoutMs = rpcTimeoutMs();
+  const refuse = async (op: FeeMarketUnavailableError['op'], why: string, err?: unknown): Promise<never> => {
+    const msg =
+      `Fee read refused on ${ctx.chain.name}: ${why}. Nothing is priced or sent this attempt (fail closed); ` +
+      `check the chain's RPC (${op === 'mev.fee.basefee-unavailable' ? 'an EIP-1559 chain must serve blocks with baseFeePerGas' : 'eth_gasPrice must answer'}).`;
+    sink.error({ op, chain: ctx.chain.name, feeMarket: ctx.chain.gas.type, why, err }, msg);
+    if (opts.alert) {
+      try {
+        await opts.alert(msg);
+      } catch (alertErr) {
+        sink.error({ op, chain: ctx.chain.name, err: alertErr }, 'Fee-read refusal alert could not be sent');
+      }
+    }
+    throw new FeeMarketUnavailableError(op, msg);
+  };
+  if (ctx.chain.gas.type === 'legacy') {
+    let raw: unknown;
+    try {
+      raw = await withTimeout(() => ctx.httpProvider.send('eth_gasPrice', []), timeoutMs, `eth_gasPrice (${ctx.chain.name})`);
+    } catch (err) {
+      return refuse('mev.fee.gasprice-unavailable', `eth_gasPrice failed (${err instanceof Error ? err.message : String(err)})`, err);
+    }
+    let gasPriceWei: bigint;
+    try {
+      gasPriceWei = BigInt(String(raw));
+    } catch (err) {
+      return refuse('mev.fee.gasprice-unavailable', `eth_gasPrice answered a non-number (${String(raw)})`, err);
+    }
+    if (gasPriceWei < 0n) return refuse('mev.fee.gasprice-unavailable', `eth_gasPrice answered a negative value (${gasPriceWei})`);
+    return { kind: 'legacy', gasPriceWei };
+  }
+  let block: Awaited<ReturnType<JsonRpcProvider['getBlock']>>;
+  try {
+    block = await withTimeout(() => ctx.httpProvider.getBlock('latest'), timeoutMs, `latest block base fee (${ctx.chain.name})`);
+  } catch (err) {
+    return refuse('mev.fee.basefee-unavailable', `the latest block read failed (${err instanceof Error ? err.message : String(err)})`, err);
+  }
+  if (!block) return refuse('mev.fee.basefee-unavailable', 'the node answered no latest block');
+  if (block.baseFeePerGas === null || block.baseFeePerGas === undefined) {
+    return refuse('mev.fee.basefee-unavailable', `the latest block (${block.number}) carries no baseFeePerGas on a chain configured eip1559`);
+  }
+  return { kind: 'eip1559', baseFeeWei: block.baseFeePerGas };
+}
 
 /** Multiplier padding the reserved sell base-fee so a modest base-fee rise
  *  between the buy and the eventual sell does not strand the exit (1.5×).
@@ -367,7 +458,7 @@ export interface AffordabilityInputs {
   walletBalanceWei: bigint;
   /** Native value sent with the buy (e.g. snipe amount); 0n if none. */
   snipeValueWei: bigint;
-  /** baseFee from provider.getFeeData() (maxFeePerGas - maxPriorityFeePerGas, or gasPrice). */
+  /** The real base fee (latestFeeMarket: the latest block baseFeePerGas, or the legacy gas price; AUD-TX-007). */
   baseFeeWei: bigint;
   /** Gas limit of the buy tx. */
   buyGasLimit: bigint;
@@ -388,7 +479,7 @@ export interface AffordabilityResult {
 
 /** Inputs for the GUARANTEED-public-exit gas reserve (Finding A retarget). */
 export interface PublicExitReserveInputs {
-  /** baseFee from provider.getFeeData() (maxFeePerGas - maxPriorityFeePerGas, or gasPrice). */
+  /** The real base fee (latestFeeMarket: the latest block baseFeePerGas, or the legacy gas price; AUD-TX-007). */
   baseFeeWei: bigint;
   /** Gas limit reserved for the eventual sell (ctx.chain.gas.maxGasLimit). */
   sellGasLimit: bigint;

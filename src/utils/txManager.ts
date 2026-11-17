@@ -28,13 +28,15 @@ import type { ChainConfig, ChainContext } from '../chainRegistry';
  * Exported for health check loops in the bot orchestrator (Plan 04).
  */
 export function createMevStrategy(chain: ChainConfig): MevStrategy {
+    // AUD-TX-007 (OD-55, D-17): every strategy prices with the chain's configured fee market and gas
+    // settings (chain.gas), never with what a node's fee answer happens to contain.
     switch (chain.mevStrategy) {
         case 'flashbots':
-            return new FlashbotsMevStrategy(chain.mevConfig);
+            return new FlashbotsMevStrategy(chain.mevConfig, chain);
         case 'bloxroute':
-            return new BloxrouteMevStrategy(chain.mevConfig);
+            return new BloxrouteMevStrategy(chain.mevConfig, chain);
         case 'passthrough':
-            return new PassthroughMevStrategy(chain.name);
+            return new PassthroughMevStrategy(chain);
         default: {
             // Exhaustive check -- TypeScript will error if a new MevStrategyType is added
             const _exhaustive: never = chain.mevStrategy;

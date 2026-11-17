@@ -2,6 +2,7 @@
 // Integration tests for txManager: sendTxWithRetry retry behavior, nonce increments,
 // MEV strategy dispatch. (TEST-03)
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { STRATEGY_CHAIN } from '../helpers/strategyChain';
 
 // ---------------------------------------------------------------------------
 // Imports (fixture helpers only — no production module side effects)
@@ -315,7 +316,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         const mockWallet = { address: '0x1234' } as any;
         await strategy.sendTransaction(createMockTxRequest(), mockWallet, mockProvider as any, 3);
@@ -355,7 +356,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         const mockWallet = { address: '0x1234' } as any;
         await strategy.sendTransaction(createMockTxRequest(), mockWallet, mockProvider as any, 0);
@@ -384,7 +385,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         const mockWallet = { address: '0x1234' } as any;
 
@@ -417,7 +418,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         const mockWallet = { address: '0x1234' } as any;
 
@@ -436,7 +437,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         expect(await strategy.healthCheck()).toBe(true);
     });
@@ -450,7 +451,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
         const strategy = new FlashbotsMevStrategy({
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
-        });
+        }, STRATEGY_CHAIN.eth);
 
         expect(await strategy.healthCheck()).toBe(false);
 

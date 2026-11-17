@@ -63,7 +63,7 @@
     }
   ],
   "sibling_sites_checked": "All four derivations: flashbots.ts:169-172, passthrough.ts:63-66, preflight.ts:314-330 (deriveFeeWei), and the doc comments at reconciliation.ts:234/:255. bloxroute.ts:92 uses gasPrice (BSC legacy), so BSC is not doubled. The public fallback itself (exitEngine.ts:552-555) uses ethers default fees and is never refused by the bot; only the node can refuse it for insufficient funds.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [
     "RC-22"
@@ -87,9 +87,10 @@
   "found_date": "2026-11-07",
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path (plan 23-05): with the block base fee at 20 gwei, the entry gate (preflight deriveFeeWei) prices the exit at 40 gwei and refuses an affordable buy, and the Flashbots strategy's affordability reserve uses 40 gwei and refuses a buy affordable at 20 gwei before submitting. The thin-wallet private-sell half and passthrough.ts are not run here.",
-    "test_id": "AUD-TX-007"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "latestFeeMarket reads the configured fee market: affordability, reserves and the entry gate price at the real latest base fee (legacy: eth_gasPrice); a failed or missing read refuses fail closed",
+    "test_id": "AUD-TX-007",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-TX-007.json"
   }
 }

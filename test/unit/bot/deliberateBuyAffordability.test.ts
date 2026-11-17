@@ -162,10 +162,14 @@ const DELIBERATE_AMOUNT_WEI = ethers.parseEther('0.05'); // 5x the snipe amount
 
 const MAX_GAS_LIMIT = 300_000n;
 const GAS_BUFFER = '0.005';
-// Gate fee model: baseFee 20 gwei, priority 10 gwei, maxFee 30 gwei.
+// Gate fee model: baseFee 20 gwei, priority 10 gwei. Plan 24-12 (AUD-TX-007, OD-55, D-17): the gate
+// reads the REAL base fee from the latest block (latestFeeMarket); the fee data is what real ethers
+// getFeeData answers on that block (maxFeePerGas = 2 x base + priority = 50 gwei), and the worst-case
+// buy gas is priced at that maxFeePerGas. Before the fix this mock answered maxFee = base + priority
+// (30 gwei), which ethers never does, so that the doubled derivation came out at the real base fee.
 const BASE_FEE_WEI = ethers.parseUnits('20', 'gwei');
 const PRIORITY_WEI = ethers.parseUnits('10', 'gwei');
-const MAX_FEE_WEI = BASE_FEE_WEI + PRIORITY_WEI;
+const MAX_FEE_WEI = 2n * BASE_FEE_WEI + PRIORITY_WEI;
 const EXIT_GATE_BUFFER = 2.0;
 const DELIBERATE_BUY_BUFFER = 2.0;
 
@@ -189,6 +193,8 @@ let getFeeDataImpl: () => Record<string, bigint> = () => ({
     maxPriorityFeePerGas: PRIORITY_WEI,
     gasPrice: MAX_FEE_WEI,
 });
+/** The latest block's base fee each gate read sees (plan 24-12: the gate prices at the real base fee). */
+let baseFeeImpl: () => bigint = () => BASE_FEE_WEI;
 
 function makeWallet() {
     return {
@@ -218,6 +224,7 @@ function buildCtx() {
         httpProvider: {
             getTransactionCount: vi.fn().mockImplementation(async () => latestNonceValue),
             getFeeData: vi.fn().mockImplementation(async () => getFeeDataImpl()),
+            getBlock: vi.fn().mockImplementation(async () => ({ number: 18_000_000, baseFeePerGas: baseFeeImpl() })),
             getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
             getBalance: vi.fn().mockImplementation(async () => balanceWei),
             call: vi.fn().mockResolvedValue('0x'),
@@ -285,6 +292,7 @@ beforeEach(() => {
     latestNonceValue = SUBMITTED_NONCE;
     balanceWei = ethers.parseEther('10');
     getFeeDataImpl = () => ({ maxFeePerGas: MAX_FEE_WEI, maxPriorityFeePerGas: PRIORITY_WEI, gasPrice: MAX_FEE_WEI });
+    baseFeeImpl = () => BASE_FEE_WEI;
 });
 
 describe('Phase 21.3-06 — deliberate-buy affordability (CR-01 + HI-01) [REAL-PATH, REAL gate]', () => {
@@ -369,8 +377,15 @@ describe('Phase 21.3-06 — deliberate-buy affordability (CR-01 + HI-01) [REAL-P
             }
             // pre-broadcast re-check — base fee spiked.
             const spikedBase = BASE_FEE_WEI * 50n;
-            const spikedMax = spikedBase + PRIORITY_WEI;
+            const spikedMax = 2n * spikedBase + PRIORITY_WEI;
             return { maxFeePerGas: spikedMax, maxPriorityFeePerGas: PRIORITY_WEI, gasPrice: spikedMax };
+        };
+        // The latest block's base fee follows the same sequence: calm at the gate read, spiked at the
+        // pre-broadcast re-check (each gate read is one block read and one fee-data read).
+        let blockReads = 0;
+        baseFeeImpl = () => {
+            blockReads += 1;
+            return blockReads <= 1 ? BASE_FEE_WEI : BASE_FEE_WEI * 50n;
         };
 
         const { executeDeliberateBuy } = await import('../../../src/bot');

@@ -3,6 +3,7 @@
 // FlashbotsMevStrategy, BloxrouteMevStrategy, PassthroughMevStrategy.
 // (TEST-03 supplement)
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { STRATEGY_CHAIN } from '../helpers/strategyChain';
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -98,7 +99,7 @@ describe('FlashbotsMevStrategy', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         await strategy.sendTransaction(createMockTxRequest(), wallet, provider as any, 0);
 
@@ -145,7 +146,7 @@ describe('FlashbotsMevStrategy', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         await strategy.sendTransaction(createMockTxRequest(), wallet, provider as any, 0);
 
@@ -163,7 +164,7 @@ describe('FlashbotsMevStrategy', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         expect(await strategy.healthCheck()).toBe(true);
     });
@@ -196,7 +197,7 @@ describe('FlashbotsMevStrategy', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         const result = await strategy.sendTransaction(createMockTxRequest(), wallet, provider as any, 0);
 
@@ -231,7 +232,7 @@ describe('FlashbotsMevStrategy', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         await expect(
             strategy.sendTransaction(createMockTxRequest(), wallet, provider as any, 0),
@@ -276,7 +277,7 @@ describe('BloxrouteMevStrategy', () => {
         const strategy = new BloxrouteMevStrategy({
             endpoint: 'https://api.blxrbdn.com',
             authHeader: 'test-auth-header',
-        });
+        }, STRATEGY_CHAIN.bsc);
 
         const result = await strategy.sendTransaction(createMockTxRequest(), wallet, provider as any, 0);
 
@@ -315,7 +316,7 @@ describe('BloxrouteMevStrategy', () => {
         const strategy = new BloxrouteMevStrategy({
             endpoint: 'https://api.blxrbdn.com',
             // no authHeader
-        });
+        }, STRATEGY_CHAIN.bsc);
 
         expect(await strategy.healthCheck()).toBe(false);
 
@@ -351,7 +352,7 @@ describe('BloxrouteMevStrategy', () => {
         const strategy = new BloxrouteMevStrategy({
             endpoint: 'https://api.blxrbdn.com',
             authHeader: 'test-auth-header',
-        });
+        }, STRATEGY_CHAIN.bsc);
 
         const result = await strategy.sendTransaction(createMockTxRequest(), wallet, provider as any, 0);
 
@@ -389,7 +390,7 @@ describe('PassthroughMevStrategy', () => {
             sendTransaction: vi.fn().mockResolvedValue(txResponse),
         } as any;
 
-        const strategy = new PassthroughMevStrategy('base');
+        const strategy = new PassthroughMevStrategy(STRATEGY_CHAIN.base);
 
         const result = await strategy.sendTransaction(createMockTxRequest(), wallet, provider as any, 0);
 
@@ -409,7 +410,7 @@ describe('PassthroughMevStrategy', () => {
 
         const { PassthroughMevStrategy } = await import('../../src/utils/mevStrategies/passthrough');
 
-        const strategy = new PassthroughMevStrategy('base');
+        const strategy = new PassthroughMevStrategy(STRATEGY_CHAIN.base);
         expect(await strategy.healthCheck()).toBe(true);
     });
 
@@ -436,7 +437,7 @@ describe('PassthroughMevStrategy', () => {
             }),
         } as any;
 
-        const strategy = new PassthroughMevStrategy('arb');
+        const strategy = new PassthroughMevStrategy(STRATEGY_CHAIN.arb);
 
         const result = await strategy.sendTransaction(createMockTxRequest(), wallet, provider as any, 2);
 
@@ -463,7 +464,7 @@ describe('PassthroughMevStrategy', () => {
             sendTransaction: vi.fn().mockRejectedValue(new Error('always fails')),
         } as any;
 
-        const strategy = new PassthroughMevStrategy('base');
+        const strategy = new PassthroughMevStrategy(STRATEGY_CHAIN.base);
 
         await expect(
             strategy.sendTransaction(createMockTxRequest(), wallet, provider as any, 1)

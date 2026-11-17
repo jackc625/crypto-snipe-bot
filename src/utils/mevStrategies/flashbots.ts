@@ -16,12 +16,14 @@
 // implementation detail behind it.
 import { JsonRpcProvider, Wallet, TransactionRequest, id, isError, keccak256 } from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
-import type { MevStrategy, BroadcastHandle } from './types';
+import type { MevStrategy, BroadcastHandle, StrategyChainConfig } from './types';
 import { applyGasMultiplier } from './types';
 import {
   submitWithReconciliation,
   buildReconcileConfig,
   reconcileInclusion,
+  latestFeeMarket,
+  feeMarketBaseWei,
   type AttemptContext,
   type ReconcileOutcome,
   type SubmitResult,
@@ -168,8 +170,10 @@ export class FlashbotsMevStrategy implements MevStrategy {
   private relayUrl: string;
   private network: string;
   private authKey: string;
+  private chain: StrategyChainConfig;
 
-  constructor(mevConfig: Record<string, string>) {
+  constructor(mevConfig: Record<string, string>, chain: StrategyChainConfig) {
+    this.chain = chain;
     this.relayUrl = mevConfig.relayUrl || 'https://relay.flashbots.net';
     this.network = mevConfig.network || 'mainnet';
     // Auth key from mevConfig (populated by chainRegistry from env) or direct env fallback
@@ -210,6 +214,9 @@ export class FlashbotsMevStrategy implements MevStrategy {
       provider, authSigner, boundedFetchRequest(this.relayUrl), this.network
     );
     const chainId = (await provider.getNetwork()).chainId;
+    // AUD-TX-007 (OD-55, D-17): the chain's configured fee market, read first; a failed read refuses
+    // this send before anything is priced or signed (fail closed), alerting through the chain's alert.
+    const market = await latestFeeMarket({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
     const feeData = await provider.getFeeData();
 
     // Buy gas limit for this tx; the sell leg reserves the same chain gas budget
@@ -221,12 +228,13 @@ export class FlashbotsMevStrategy implements MevStrategy {
     // Affordability inputs that are CONSTANT across attempts (D-FEE-ESCALATION).
     const walletBalanceWei = await provider.getBalance(wallet.address);
     const snipeValueWei = (txRequest.value as bigint | undefined) ?? 0n;
-    // baseFee: EIP-1559 base = maxFeePerGas - maxPriorityFeePerGas; fall back to
-    // gasPrice (legacy) or 0n. ETH is EIP-1559 so the first branch is normal.
-    const baseFeeWei =
-      feeData.maxFeePerGas != null && feeData.maxPriorityFeePerGas != null
-        ? feeData.maxFeePerGas - feeData.maxPriorityFeePerGas
-        : (feeData.gasPrice ?? 0n);
+    // AUD-TX-007 (OD-55, D-17): the affordability and reserve math prices at the REAL latest base
+    // fee (legacy: the gas price), never maxFeePerGas - maxPriorityFeePerGas, which is 2 x base.
+    const baseFeeWei = feeMarketBaseWei(market);
+    // The submitted maxFeePerGas keeps ethers' 2 x base headroom against a rising base fee as its
+    // cap (EIP-1559 charges only the real base fee): 2 x base + the clamped priority fee, the same
+    // number the strategy submitted before this fix.
+    const maxFeeBaseWei = market.kind === 'eip1559' ? 2n * market.baseFeeWei : baseFeeWei;
     // CR-01: the live market priority rate (Phase 19 gasMultiplier-scaled) is the
     // COMPETITIVE FLOOR for the bid. It is folded into the desired fee BEFORE the
     // helper's affordability/ceiling clamp (the clamp is the final authority), so
@@ -252,7 +260,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
         chainId,
       };
 
-      if (feeData.maxFeePerGas) {
+      if (market.kind === 'eip1559') {
         // CR-01: a.priorityFeeWei is the helper's affordability/ceiling-clamped
         // fee, with the multiplier-scaled chain priority ALREADY folded in as the
         // competitive floor BEFORE the clamp (chainPriorityWei in feeInputs). It is
@@ -265,7 +273,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
         // is never max()'d against an unclamped chainMaxFee that would re-introduce
         // overspend. priority <= maxFee holds by construction (baseFee >= 0).
         populatedTx.maxPriorityFeePerGas = a.priorityFeeWei;
-        populatedTx.maxFeePerGas = baseFeeWei + a.priorityFeeWei;
+        populatedTx.maxFeePerGas = maxFeeBaseWei + a.priorityFeeWei;
         populatedTx.type = 2;
       } else {
         populatedTx.gasPrice =
