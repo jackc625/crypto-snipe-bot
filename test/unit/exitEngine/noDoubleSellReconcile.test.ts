@@ -303,7 +303,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
         await executeFullSell(
             buildCtx(),
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 300, 'trailing stop',
+            TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: 300 }, 'trailing stop',
         );
 
         // reconcileInclusion was invoked (the strategy's internal probe and/or the
@@ -352,7 +352,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
         const result = await executeFullSell(
             buildCtx(),
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 301, 'trailing stop',
+            TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: 301 }, 'trailing stop',
         );
 
         // The guard reconciled H and found it included → the public fallback swap
@@ -383,7 +383,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
         const result = await executeFullSell(
             buildCtx(),
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 302, 'trailing stop',
+            TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: 302 }, 'trailing stop',
         );
 
         // FAIL SAFE: the public-mempool swap must NOT have fired on an inconclusive
@@ -416,7 +416,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
         const result = await executeFullSell(
             buildCtx(),
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'anti-rug', 302, 'anti-rug exit',
+            TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 302 }, 'anti-rug exit',
         );
 
         // No public fallback on an inconclusive result (no double-sell).

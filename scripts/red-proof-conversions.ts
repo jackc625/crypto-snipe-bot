@@ -189,10 +189,10 @@ function swapStatements(a: string, b: string): MutantEdit[] {
     ];
 }
 const V2_SNAPSHOT = 'await snapshotLpBaseline(ctx, dex, tradeId, pairAddress, null);';
-const V2_REGISTER = 'await registerAntiRugPosition(ctx, dex, tokenAddress, pairAddress, tradeId, null);';
-const V2_EXIT_MONITOR = 'await startExitMonitor(ctx, dex, tokenAddress, null, buyAmountNative, tradeId, originalTokenAmount);';
+const V2_REGISTER = 'await registerAntiRugPosition(ctx, dex, tokenAddress, pairAddress, tradeRef(tradeId), null);';
+const V2_EXIT_MONITOR = 'await startExitMonitor(ctx, dex, tokenAddress, null, buyAmountNative, tradeRef(tradeId), originalTokenAmount);';
 const V3_SNAPSHOT = 'await snapshotLpBaseline(ctx, dex, tradeRow.id, poolAddress, feeTier);';
-const V3_REGISTER = 'await registerAntiRugPosition(ctx, dex, targetToken, poolAddress, tradeRow.id, feeTier);';
+const V3_REGISTER = 'await registerAntiRugPosition(ctx, dex, targetToken, poolAddress, tradeRef(tradeRow.id), feeTier);';
 
 export const WIRING_MUTANTS: WiringMutantRow[] = [
     // armPositionMonitoring, the helper the V2 snipe and the deliberate buy share.

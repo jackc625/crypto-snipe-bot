@@ -342,7 +342,7 @@ async function escalationMultipliers(runs: { reason: ExitReason; gasMultiplier: 
             `0xToken0000000000000000000000000000000G${String(i).padStart(2, '0')}`,
             null,
             run.reason,
-            70 + i,
+            { kind: 'trade', tradeId: 70 + i },
             `gas multiplier run ${run.reason}`,
         );
         expect(result).toBe(true);
@@ -421,7 +421,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
                 '0xToken000000000000000000000000000000003B',
                 null,
                 'anti-rug',
-                79,
+                { kind: 'trade', tradeId: 79 },
                 'gas multiplier threading',
             );
             expect(result).toBe(true);
@@ -451,12 +451,12 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
                 '0xToken00000000000000000000000000000000T01',
                 null,
                 'anti-rug',
-                42,
+                { kind: 'trade', tradeId: 42 },
                 'LP removed 80% by 0xdEaD; 90% sell-sim slippage',
             );
 
             expect(result).toBe(true);
-            expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', 42);
+            expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', { kind: 'trade', tradeId: 42 });
             // Phase 24 plan 24-05 (AUD-EXIT-020, OD-42, D-36): the exit_state row is deleted only once
             // the sell is final at the confirmation depth. The private leg's finality handler is the
             // fifth argument of escalatePrivateSell; until it reports 'final', nothing is deleted.
@@ -484,7 +484,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
                 '0xToken00000000000000000000000000000000T02',
                 null,
                 'anti-rug',
-                43,
+                { kind: 'trade', tradeId: 43 },
                 'Zero balance test',
             );
 
@@ -494,7 +494,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // The zero-balance branch returns true and cleans up
             expect(result).toBe(true);
             expect(deleteExitStateRun).toHaveBeenCalledWith(43);
-            expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', 43);
+            expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', { kind: 'trade', tradeId: 43 });
         });
 
         it('Test 6 (INVERTED — Finding D): a failed exit on a STILL-HELD position KEEPS anti-rug + the poll timer + persists exit_failed_held (does NOT unsubscribe / deleteExitState)', async () => {
@@ -533,7 +533,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
                 '0xToken00000000000000000000000000000000T03',
                 null,
                 'anti-rug',
-                44,
+                { kind: 'trade', tradeId: 44 },
                 'Still-held failed exit (keep monitoring)',
             );
 
@@ -645,7 +645,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
                 '0xToken00000000000000000000000000000000T09',
                 null,
                 'anti-rug',
-                61,
+                { kind: 'trade', tradeId: 61 },
                 'nonce-wrapped anti-rug exit',
             );
 

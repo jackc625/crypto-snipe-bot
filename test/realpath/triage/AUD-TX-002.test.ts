@@ -227,7 +227,7 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: PROBE_BOUND });
         const pos = await heldPosition(sc);
         const fromSubmit = sc.node.submitted.length;
-        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', pos.tradeId, 'triage AUD-EXIT-009');
+        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009');
         let exitSettled = false;
         exit.then(
             () => (exitSettled = true),
@@ -270,7 +270,7 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const pos = await heldPosition(sc);
         const fromSubmit = sc.node.submitted.length;
-        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', pos.tradeId, 'triage AUD-EXIT-009 control');
+        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009 control');
         let exitResult: boolean | undefined;
         exit.then((v) => (exitResult = v));
         await stepUntilTrue(() => walletPublicSends(sc, fromSubmit).length > 0, { what: 'the exit sending its approval', maxSteps: 20_000 });

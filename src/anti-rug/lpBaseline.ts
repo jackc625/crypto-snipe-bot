@@ -107,6 +107,25 @@ export async function snapshotLpBaseline(
     pairOrPoolAddress: string,
     feeTier: number | null,
 ): Promise<void> {
+    // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): the snapshot is the chain read
+    // (readLpBaseline) and the write (persistLpBaseline) in sequence, unchanged for a trade id.
+    persistLpBaseline(tradeId, await readLpBaseline(ctx, dex, pairOrPoolAddress, feeTier));
+}
+
+/**
+ * An LP baseline read from the chain and not stored: the lp_baseline row without its trade id.
+ * Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a landed buy whose trades row cannot be
+ * written yet (lp_baseline.trade_id references trades(id)) is registered with anti-rug against this
+ * in-memory baseline, and the same reading is stored, its snapshot_block kept, once the row exists.
+ */
+export type LpBaselineReading = Omit<LpBaselineRow, 'tradeId'>;
+
+/**
+ * The chain reads of a baseline snapshot, with no database write: V2 getReserves() and
+ * totalSupply(), V3 liquidity() and slot0(), the head block and the time. Errors from the on-chain
+ * calls propagate to the caller.
+ */
+export async function readLpBaseline(ctx: ChainContext, dex: DexConfig, pairOrPoolAddress: string, feeTier: number | null): Promise<LpBaselineReading> {
     const block = await ctx.httpProvider.getBlockNumber();
     const ts = Math.floor(Date.now() / 1000);
     const lcAddress = pairOrPoolAddress.toLowerCase();
@@ -117,8 +136,7 @@ export async function snapshotLpBaseline(
             pair.getReserves(),
             pair.totalSupply(),
         ]);
-        upsertLpBaseline.run({
-            tradeId,
+        return {
             poolType: 'v2',
             pairOrPoolAddress: lcAddress,
             v2Token0Reserve: reserves[0].toString(),
@@ -130,35 +148,55 @@ export async function snapshotLpBaseline(
             v3FeeTier: null,
             snapshotBlock: block,
             snapshotTs: ts,
-        });
-    } else {
-        // V3 path
-        const pool = new Contract(pairOrPoolAddress, V3_POOL_ABI, ctx.httpProvider);
-        const [liquidity, slot0] = await Promise.all([
-            pool.liquidity(),
-            pool.slot0(),
-        ]);
-        upsertLpBaseline.run({
-            tradeId,
-            poolType: 'v3',
-            pairOrPoolAddress: lcAddress,
-            v2Token0Reserve: null,
-            v2Token1Reserve: null,
-            v2LpTotalSupply: null,
-            v3ActiveLiquidity: liquidity.toString(),
-            v3TickAtSnapshot: Number(slot0[1]),
-            v3PositionNftId: null, // Pool-only baseline in v6.17 — Research Open Q #3
-            v3FeeTier: feeTier,
-            snapshotBlock: block,
-            snapshotTs: ts,
-        });
+        };
     }
+    // V3 path
+    const pool = new Contract(pairOrPoolAddress, V3_POOL_ABI, ctx.httpProvider);
+    const [liquidity, slot0] = await Promise.all([
+        pool.liquidity(),
+        pool.slot0(),
+    ]);
+    return {
+        poolType: 'v3',
+        pairOrPoolAddress: lcAddress,
+        v2Token0Reserve: null,
+        v2Token1Reserve: null,
+        v2LpTotalSupply: null,
+        v3ActiveLiquidity: liquidity.toString(),
+        v3TickAtSnapshot: Number(slot0[1]),
+        v3PositionNftId: null, // Pool-only baseline in v6.17 — Research Open Q #3
+        v3FeeTier: feeTier,
+        snapshotBlock: block,
+        snapshotTs: ts,
+    };
+}
+
+/**
+ * Store a baseline reading for a trade id (its snapshot_block and snapshot_ts kept as read) and log
+ * op antirug.lp-baseline.snapshot, as the snapshot always did. Synchronous (better-sqlite3), so a
+ * caller can make it part of one db.transaction.
+ */
+export function persistLpBaseline(tradeId: number, reading: LpBaselineReading): void {
+    upsertLpBaseline.run({
+        tradeId,
+        poolType: reading.poolType,
+        pairOrPoolAddress: reading.pairOrPoolAddress,
+        v2Token0Reserve: reading.v2Token0Reserve,
+        v2Token1Reserve: reading.v2Token1Reserve,
+        v2LpTotalSupply: reading.v2LpTotalSupply,
+        v3ActiveLiquidity: reading.v3ActiveLiquidity,
+        v3TickAtSnapshot: reading.v3TickAtSnapshot,
+        v3PositionNftId: reading.v3PositionNftId,
+        v3FeeTier: reading.v3FeeTier,
+        snapshotBlock: reading.snapshotBlock,
+        snapshotTs: reading.snapshotTs,
+    });
 
     log.info(
         {
             tradeId,
-            pool: lcAddress,
-            snapshotBlock: block,
+            pool: reading.pairOrPoolAddress,
+            snapshotBlock: reading.snapshotBlock,
             op: 'antirug.lp-baseline.snapshot',
         },
         'Anti-rug LP baseline snapshot recorded',

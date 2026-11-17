@@ -29,6 +29,7 @@
 
 import { sendCtxAlert } from './notifier';
 import type { ExitWatchdog, ExitWorkItem } from '../exitEngine';
+import { positionLogFields } from './positionRef';
 
 export interface ExitWatchdogOptions {
     /** Wall-clock budget per submit (ms). Must exceed one 45s confirm-window + margin. */
@@ -74,7 +75,7 @@ export function makeExitWatchdog(opts: ExitWatchdogOptions): ExitWatchdog {
                         op: 'watchdog.abort',
                         token: item.tokenAddress,
                         reason: item.reason,
-                        tradeId: item.tradeId,
+                        ...positionLogFields(item.ref),
                         budgetMs,
                     },
                     'Exit submit exceeded the watchdog wall-clock budget — freeing the worker; ' +

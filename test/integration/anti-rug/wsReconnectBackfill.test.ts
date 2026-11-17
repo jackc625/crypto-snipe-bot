@@ -442,7 +442,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: heartbeat', () => {
             V2_DEX as unknown as Parameters<typeof mod.registerAntiRugPosition>[1],
             '0xToken210000000000000000000000000000000000',
             pair,
-            21,
+            { kind: 'trade', tradeId: 21 },
             null,
         );
         // No prior chain_state — backfill returns early.
@@ -503,7 +503,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
             V2_DEX as unknown as Parameters<typeof mod.registerAntiRugPosition>[1],
             '0xToken220000000000000000000000000000000000',
             pair,
-            22,
+            { kind: 'trade', tradeId: 22 },
             null,
         );
         getChainStateGet.mockReturnValue(undefined);
@@ -560,7 +560,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
             V2_DEX as unknown as Parameters<typeof mod.registerAntiRugPosition>[1],
             '0xToken270000000000000000000000000000000000',
             pair,
-            27,
+            { kind: 'trade', tradeId: 27 },
             null,
         );
         getChainStateGet.mockReturnValue(undefined);
@@ -611,7 +611,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
             V2_DEX as unknown as Parameters<typeof mod.registerAntiRugPosition>[1],
             '0xToken280000000000000000000000000000000000',
             pair,
-            28,
+            { kind: 'trade', tradeId: 28 },
             null,
         );
         getChainStateGet.mockReturnValue(undefined);
@@ -669,7 +669,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
             V2_DEX as unknown as Parameters<typeof mod.registerAntiRugPosition>[1],
             '0xToken230000000000000000000000000000000000',
             pair,
-            23,
+            { kind: 'trade', tradeId: 23 },
             null,
         );
 
@@ -729,7 +729,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
             V2_DEX as unknown as Parameters<typeof mod.registerAntiRugPosition>[1],
             '0xToken240000000000000000000000000000000000',
             pair,
-            24,
+            { kind: 'trade', tradeId: 24 },
             null,
         );
 
@@ -797,7 +797,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
             V2_DEX as unknown as Parameters<typeof mod.registerAntiRugPosition>[1],
             '0xToken250000000000000000000000000000000000',
             pair,
-            25,
+            { kind: 'trade', tradeId: 25 },
             null,
         );
 
@@ -855,7 +855,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
             V2_DEX as unknown as Parameters<typeof mod.registerAntiRugPosition>[1],
             '0xToken290000000000000000000000000000000000',
             pair,
-            29,
+            { kind: 'trade', tradeId: 29 },
             null,
         );
 
@@ -920,7 +920,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: HTTP polling fallback', () => {
             V2_DEX as unknown as Parameters<typeof mod.registerAntiRugPosition>[1],
             '0xToken260000000000000000000000000000000000',
             pair,
-            26,
+            { kind: 'trade', tradeId: 26 },
             null,
         );
 

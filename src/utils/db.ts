@@ -737,11 +737,14 @@ const linkHeldIntentStmt = db.prepare(`
  * happens (a failed insert leaves the intent unresolved for chain-truth reconciliation). Returns the
  * inserted row id. The intent must be unresolved; otherwise nothing is written (throws).
  */
-function insertTradeAndLinkIntent(intentId: number, params: InsertTradeParams): number {
+function insertTradeAndLinkIntent(intentId: number, params: InsertTradeParams, alsoInTransaction?: (tradeId: number) => void): number {
     return db.transaction((): number => {
         const tradeId = Number(insertTrade.run(params).lastInsertRowid);
         const linked = resolveBuyIntentStmt.run({ id: intentId, state: 'landed', reason: null, tradeId, resolvedTs: Math.floor(Date.now() / 1000) });
         if (linked.changes !== 1) throw new Error(`insertTradeAndLinkIntent: buy intent ${intentId} is not unresolved; no trades row written`);
+        // Plan 24-10 Task 4 (AUD-BUY-002, D-12): the rebind of a position armed under its intent
+        // identity seeds its exit_state and stores its LP baseline here, in the same transaction.
+        alsoInTransaction?.(tradeId);
         return tradeId;
     })();
 }
@@ -752,11 +755,71 @@ function insertTradeAndLinkIntent(intentId: number, params: InsertTradeParams): 
  * chain truth (the balance) and the intent moves to 'held-receipt-pending' with that trade_id, in one
  * transaction; it stays unresolved until a receipt confirms or refutes it. Returns the row id.
  */
-function insertTradeAndHoldIntent(intentId: number, params: InsertTradeParams): number {
+function insertTradeAndHoldIntent(intentId: number, params: InsertTradeParams, alsoInTransaction?: (tradeId: number) => void): number {
     return db.transaction((): number => {
         const tradeId = Number(insertTrade.run(params).lastInsertRowid);
         const held = markIntentHeldStmt.run({ id: intentId, tradeId });
         if (held.changes !== 1) throw new Error(`insertTradeAndHoldIntent: buy intent ${intentId} is not claimed or signed; no trades row written`);
+        alsoInTransaction?.(tradeId);
+        return tradeId;
+    })();
+}
+
+// Plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12; plan check rounds 2-3): a position that closed while it
+// was monitored under its intent identity (no trades row could be written) has its intent resolved
+// 'landed' with reason 'closed-before-row: <sell hash> [partials=<hash>,...]' and trade_id NULL until
+// its closed records are written. These intents are not unresolved (selectUnresolvedIntents never
+// returns them), so boot reconciliation reads them with their own statement.
+const selectClosedBeforeRowIntentsStmt = db.prepare(`
+    SELECT * FROM buy_intents WHERE state = 'landed' AND resolution_reason LIKE 'closed-before-row:%' AND trade_id IS NULL ORDER BY id
+`);
+const linkClosedIntentStmt = db.prepare(`
+    UPDATE buy_intents SET trade_id = @tradeId WHERE id = @id AND state = 'landed' AND resolution_reason LIKE 'closed-before-row:%' AND trade_id IS NULL
+`);
+const setClosedBuyUnitsStmt = db.prepare(`
+    UPDATE trades SET position_token_units = @units WHERE id = @tradeId AND action = 'buy'
+`);
+const linkSellRowStmt = db.prepare(`
+    UPDATE trades SET buy_trade_id = @buyTradeId WHERE id = @id AND buy_trade_id IS NULL
+`);
+
+/** Every closed-before-row intent whose closed records are not written yet, oldest first. */
+const selectClosedBeforeRowIntents = {
+    all(): BuyIntentRow[] {
+        return selectClosedBeforeRowIntentsStmt.all() as BuyIntentRow[];
+    },
+};
+
+/** A sell-side row of a closed-before-row position: the row to insert, or the id of one already written. */
+export interface ClosedSellRecord {
+    row: InsertTradeParams;
+    rowId: number | null;
+}
+
+/**
+ * The closed records of a position that closed before its trades row could be written, in ONE
+ * transaction: its buy row with status 'sold' (never 'pending'), its buy gas and position_token_units,
+ * every sell-side row with buy_trade_id the new buy row's id (a row the exit already wrote is linked,
+ * the others inserted), and the intent's trade_id. Throws, writing nothing, when the intent is not a
+ * closed-before-row intent without a trade_id (so a second writer, or a second boot, writes nothing).
+ * Returns the buy row id.
+ */
+function writeClosedBeforeRowRecords(intentId: number, buyRow: InsertTradeParams, buyGasWei: string | null, positionTokenUnits: string, sells: readonly ClosedSellRecord[]): number {
+    return db.transaction((): number => {
+        const tradeId = Number(insertTrade.run({ ...buyRow, status: 'sold', buyTradeId: null }).lastInsertRowid);
+        if (buyGasWei !== null) setBuyGasWei.run(buyGasWei, tradeId);
+        setClosedBuyUnitsStmt.run({ tradeId, units: positionTokenUnits });
+        for (const sell of sells) {
+            if (sell.rowId !== null) linkSellRowStmt.run({ id: sell.rowId, buyTradeId: tradeId });
+            else insertTrade.run({ ...sell.row, buyTradeId: tradeId });
+        }
+        // A position that closed with no sell of its own (its balance read zero) is closed as 24-09 closes a
+        // zero-balance position: one zero-proceeds sell row, so the risk accounting charges its full cost.
+        if (sells.length === 0) {
+            insertZeroBalanceCloseRow.run({ token: buyRow.token, chain: buyRow.chain, timestamp: buyRow.timestamp, amountIn: positionTokenUnits, poolType: buyRow.poolType, feeTier: buyRow.feeTier, dexName: buyRow.dexName, buyTradeId: tradeId });
+        }
+        const linked = linkClosedIntentStmt.run({ id: intentId, tradeId });
+        if (linked.changes !== 1) throw new Error(`writeClosedBeforeRowRecords: buy intent ${intentId} is not a closed-before-row intent without a trade row; nothing written`);
         return tradeId;
     })();
 }
@@ -1068,6 +1131,9 @@ export {
     insertTradeAndLinkIntent,
     insertTradeAndHoldIntent,
     resolveHeldIntentLanded,
+    // Plan 24-10 Task 4 (AUD-BUY-002, D-12): positions closed before their trades row was written
+    selectClosedBeforeRowIntents,
+    writeClosedBeforeRowRecords,
     // WR-06: cached query for preflight checkStaleData
     getStaleTradesQuery,
     // Phase 21.2 / Plan 21.2-11 / STOP-THE-LINE-04-D / S-1 — restart-resume read side

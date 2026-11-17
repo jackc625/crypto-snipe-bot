@@ -264,7 +264,7 @@ describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
             '0xToken00000000000000000000000000000000T01',
             null,
             'trailing-stop',
-            101,
+            { kind: 'trade', tradeId: 101 },
             'trailing stop fired',
         );
 
@@ -290,7 +290,7 @@ describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
             '0xToken00000000000000000000000000000000T02',
             null,
             'stop-loss',
-            102,
+            { kind: 'trade', tradeId: 102 },
             'stop-loss fired',
         );
 
@@ -310,7 +310,7 @@ describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
             '0xToken00000000000000000000000000000000T03',
             null,
             'trailing-stop',
-            103,
+            { kind: 'trade', tradeId: 103 },
             'zero balance',
         );
 
@@ -410,7 +410,7 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
             '0xToken00000000000000000000000000000000T06',
             null,
             '0.01',
-            106,
+            { kind: 'trade', tradeId: 106 },
             1_000_000_000_000_000_000n,
         );
 
@@ -444,7 +444,7 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
             '0xToken00000000000000000000000000000000T07',
             null,
             '0.01',
-            107,
+            { kind: 'trade', tradeId: 107 },
         );
 
         expect(opsFromLog(log)).toContain('exit.monitor.resumed');
@@ -511,7 +511,7 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
             '0xToken00000000000000000000000000000000T08',
             null,
             '0.01',
-            108,
+            { kind: 'trade', tradeId: 108 },
         );
 
         // Advance one poll cycle and flush microtasks.
@@ -547,7 +547,7 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
             '0xToken00000000000000000000000000000000T09',
             null,
             '0.01',
-            109,
+            { kind: 'trade', tradeId: 109 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);
@@ -580,7 +580,7 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
             '0xToken00000000000000000000000000000000T10',
             null,
             '0.01',
-            110,
+            { kind: 'trade', tradeId: 110 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);

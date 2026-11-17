@@ -24,6 +24,12 @@ import { decodeReceipt } from './utils/receiptDecoder';
 import { unregisterAntiRugPosition as unsubscribeAntiRug, registerAntiRugPosition } from './anti-rug/detector';
 import { EPOCH } from './guards/epoch';
 import { registerSingleton } from './guards/singleton';
+import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from './utils/positionRef';
+import type { InsertTradeParams } from './utils/db';
+
+// Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, OD-6, D-12): the position reference every exit link
+// carries (its trades row, or its buy intent while that row cannot be written).
+export { asTradeId, positionKey, type PositionRef } from './utils/positionRef';
 
 const log = logger.child({ module: 'exitEngine' });
 
@@ -50,7 +56,14 @@ export interface ExitConfig {
 }
 
 export interface ExitStateData {
+    /** The trades row id (a trade reference); 0 while the position is monitored under its buy intent. */
     tradeId: number;
+    /**
+     * Phase 24 plan 24-10 Task 4 (AUD-BUY-002, D-12): the position's identity. Absent means the trade
+     * reference `tradeId` (every state built before this field, and every row read back). An intent
+     * reference keeps its state in memory only: exit_state references trades(id).
+     */
+    ref?: PositionRef;
     entryPrice: number;
     highWaterMark: number;
     trailingActivated: boolean;
@@ -264,8 +277,14 @@ export function calculatePartialSellAmount(
     return originalAmount * BigInt(totalPct) / 100n;
 }
 
+/** The position reference of an exit state (its `ref`, else its trade id). */
+export function stateRef(state: ExitStateData): PositionRef {
+    return state.ref ?? tradeRef(state.tradeId);
+}
+
 /**
- * Serialize ExitStateData to DB row format.
+ * Serialize ExitStateData to DB row format. An intent-identity state has no row to write (plan
+ * 24-10: exit_state references trades(id)); serializing one is a bug, so it throws.
  */
 export function serializeExitState(state: ExitStateData): {
     tradeId: number;
@@ -277,6 +296,7 @@ export function serializeExitState(state: ExitStateData): {
     urgencyStartTs: number;
     volatilitySamples: string;
 } {
+    if (state.ref?.kind === 'intent') throw new Error(`serializeExitState: ${positionKey(state.ref)} has no trades row, so it has no exit_state row`);
     return {
         tradeId: state.tradeId,
         entryPrice: state.entryPrice,
@@ -652,12 +672,13 @@ const positionDecimals = new Map<string, number>();
 /** Positions whose decimals read failure has been alerted (once per streak of failures). */
 const positionDecimalsAlerted = new Set<string>();
 
-function positionDecimalsKey(chainName: string, tradeId: number): string {
-    return `${chainName}:${tradeId}`;
+function positionDecimalsKey(chainName: string, ref: PositionRef): string {
+    // A trade reference keeps today's key; an intent reference its own (plan 24-10).
+    return ref.kind === 'trade' ? `${chainName}:${ref.tradeId}` : `${chainName}:${positionKey(ref)}`;
 }
 
-function forgetPositionDecimals(chainName: string, tradeId: number): void {
-    const key = positionDecimalsKey(chainName, tradeId);
+function forgetPositionDecimals(chainName: string, ref: PositionRef): void {
+    const key = positionDecimalsKey(chainName, ref);
     positionDecimals.delete(key);
     positionDecimalsAlerted.delete(key);
 }
@@ -667,8 +688,8 @@ function forgetPositionDecimals(chainName: string, tradeId: number): void {
  * that is not a whole number from 0 to 255. A failure is logged and alerted (the alert is not
  * awaited: it never delays the exit's decision), and the caller treats no balance as dust.
  */
-async function readPositionDecimals(ctx: ChainContext, tokenAddress: string, tradeId: number): Promise<number | null> {
-    const key = positionDecimalsKey(ctx.chain.name, tradeId);
+async function readPositionDecimals(ctx: ChainContext, tokenAddress: string, ref: PositionRef): Promise<number | null> {
+    const key = positionDecimalsKey(ctx.chain.name, ref);
     const cached = positionDecimals.get(key);
     if (cached !== undefined) return cached;
     try {
@@ -680,20 +701,20 @@ async function readPositionDecimals(ctx: ChainContext, tokenAddress: string, tra
         return decimals;
     } catch (err) {
         ctx.log.error(
-            { err, token: tokenAddress, tradeId, op: 'exit.dust.decimals-unknown' },
+            { err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.dust.decimals-unknown' },
             'Could not read the token decimals for the dust check: no balance is treated as dust (fail safe toward still held)',
         );
         if (!positionDecimalsAlerted.has(key)) {
             positionDecimalsAlerted.add(key);
-            void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (trade ${tradeId}): the token's decimals could not be read, so no remaining balance is treated as dust; the position stays monitored until its balance reads 0.`);
+            void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the token's decimals could not be read, so no remaining balance is treated as dust; the position stays monitored until its balance reads 0.`);
         }
         return null;
     }
 }
 
 /** The dust threshold of a position (AUD-EXIT-022): its original amount from exit_state, its decimals. */
-async function dustThresholdFor(ctx: ChainContext, tokenAddress: string, tradeId: number, originalTokenAmount: bigint = readOriginalTokenAmount(tradeId)): Promise<bigint> {
-    return computeDustThreshold(originalTokenAmount, await readPositionDecimals(ctx, tokenAddress, tradeId));
+async function dustThresholdFor(ctx: ChainContext, tokenAddress: string, ref: PositionRef, originalTokenAmount: bigint = readOriginalTokenAmount(ref)): Promise<bigint> {
+    return computeDustThreshold(originalTokenAmount, await readPositionDecimals(ctx, tokenAddress, ref));
 }
 
 /**
@@ -701,9 +722,12 @@ async function dustThresholdFor(ctx: ChainContext, tokenAddress: string, tradeId
  * Returns 0n if the row is absent (the dust threshold then falls back to its
  * decimals-scaled floor — see computeDustThreshold).
  */
-function readOriginalTokenAmount(tradeId: number): bigint {
+function readOriginalTokenAmount(ref: PositionRef): bigint {
+    // Plan 24-10 (AUD-BUY-002): an intent-identity position has no exit_state row; its monitor's
+    // in-memory state holds the original amount.
+    if (ref.kind === 'intent') return liveExitStates.get(positionKey(ref))?.originalTokenAmount ?? 0n;
     try {
-        const row = getExitState.get(tradeId) as ExitStateRow | undefined;
+        const row = getExitState.get(ref.tradeId) as ExitStateRow | undefined;
         if (row && row.original_token_amount) return BigInt(row.original_token_amount);
     } catch { /* fall through to 0n */ }
     return 0n;
@@ -739,15 +763,125 @@ export function _resetRoutinePauseForTesting(): void {
  * BOTH the success path and the catch once balanceOf confirms the position is
  * closed (D-BALANCE-IS-TRUTH).
  */
-function teardownGenuineClose(ctx: ChainContext, tokenAddress: string, tradeId: number): void {
+function teardownGenuineClose(ctx: ChainContext, tokenAddress: string, ref: PositionRef): void {
+    if (ref.kind === 'intent') {
+        teardownIntentClose(ctx, tokenAddress, ref);
+        return;
+    }
+    const tradeId = ref.tradeId;
     updateTradeStatus.run('sold', tokenAddress.toLowerCase(), ctx.chain.name);
     clearAllTimersForToken(ctx.chain.name, tokenAddress);
     deleteExitState.run(tradeId);
     // Phase 19 / Plan 19-05 — terminate anti-rug subscription ONLY on a genuine
     // full-close (D-TERMINATION applied correctly: the position has CLOSED).
-    unsubscribeAntiRug(ctx.chain.name, tradeId);
+    unsubscribeAntiRug(ctx.chain.name, ref);
     routinePausedPositions.delete(pauseKey(ctx.chain.name, tokenAddress));
-    forgetPositionDecimals(ctx.chain.name, tradeId);
+    forgetPositionDecimals(ctx.chain.name, ref);
+    liveExitStates.delete(positionKey(ref));
+}
+
+// ---------------------------------------------------------------------------
+// Positions monitored under their buy intent (Phase 24 plan 24-10 Task 4, AUD-BUY-002, OD-27, OD-6,
+// D-12; review L243@0b6e6a0, plan check rounds 1-2)
+//
+// A landed buy whose trades row cannot be written (a persistent SQLite fault) is armed under its
+// intent identity by src/bot.ts: the exit monitor keeps its state here in memory (no exit_state row),
+// anti-rug holds its LP baseline in memory. Every tradeId-keyed step of an exit has an in-memory
+// counterpart for such a position: its original amount and exit-failed state live in its monitor
+// state and in this registry; the sell rows it produces are attempted as always and kept here as
+// well, because a trades-only fault refuses them; its genuine close resolves the buy intent
+// closed-before-row through the hook bot.ts registered, which also writes the closed records once
+// the trades table accepts them. src/bot.ts rebinds the position to its trade id when the delayed
+// trades insert succeeds (rebindExitPosition).
+// ---------------------------------------------------------------------------
+
+/** The live state of every monitored position, keyed by positionKey (both identities). */
+const liveExitStates = new Map<string, ExitStateData>();
+
+/** A sell an intent-identity position produced, kept for its closed records (the row it tried to write). */
+export interface IntentSellRecord {
+    row: InsertTradeParams;
+    /** The trades row id when the insert itself succeeded (the closed-record writer links it), else null. */
+    rowId: number | null;
+}
+
+interface IntentPosition {
+    /** Called once, in the close's synchronous step, with every sell the position produced. */
+    onClosed: (sells: IntentSellRecord[]) => void;
+    sells: IntentSellRecord[];
+    /** The in-memory exit_failure_count (exit_state's counter) of a failed-held exit. */
+    failureCount: number;
+}
+
+const intentPositions = new Map<number, IntentPosition>();
+
+/**
+ * src/bot.ts: a position is now monitored under its intent identity; `onClosed` is its genuine-close
+ * hook (cancel the trades-insert retry, resolve the intent closed-before-row, start the closed-record
+ * writer), called synchronously from the close.
+ */
+export function registerIntentPosition(intentId: number, onClosed: (sells: IntentSellRecord[]) => void): void {
+    intentPositions.set(intentId, { onClosed, sells: [], failureCount: 0 });
+}
+
+/** The live in-memory exit state of a position, if its monitor has one. */
+export function liveExitState(ref: PositionRef): ExitStateData | undefined {
+    return liveExitStates.get(positionKey(ref));
+}
+
+/**
+ * Move an intent-identity position's exit monitor to its trade id (src/bot.ts, in the same
+ * synchronous step that wrote its trades row and seeded its exit_state from this state): the running
+ * poll keeps its state object, which from now on persists under the trade id. Returns false when no
+ * monitor state is held for `from`.
+ */
+export function rebindExitPosition(chainName: string, from: PositionRef, tradeId: number): boolean {
+    const key = positionKey(from);
+    const state = liveExitStates.get(key);
+    const to = tradeRef(tradeId);
+    if (from.kind === 'intent') intentPositions.delete(from.intentId);
+    if (!state) return false;
+    state.ref = to;
+    state.tradeId = tradeId;
+    liveExitStates.delete(key);
+    liveExitStates.set(positionKey(to), state);
+    const decimals = positionDecimals.get(positionDecimalsKey(chainName, from));
+    forgetPositionDecimals(chainName, from);
+    if (decimals !== undefined) positionDecimals.set(positionDecimalsKey(chainName, to), decimals);
+    log.info({ ...positionLogFields(to), from: key, op: 'exit.monitor.rebound' }, 'Exit monitor rebound to its trade row');
+    return true;
+}
+
+/** Keep a sell of an intent-identity position for its closed records (before its row write is tried). */
+function recordIntentSell(ref: PositionRef, row: InsertTradeParams): IntentSellRecord | null {
+    if (ref.kind !== 'intent') return null;
+    const pos = intentPositions.get(ref.intentId);
+    const record: IntentSellRecord = { row, rowId: null };
+    pos?.sells.push(record);
+    return record;
+}
+
+/**
+ * The genuine close of an intent-identity position (D-12, plan check round 2): stop its monitoring
+ * as any genuine close does, then hand its sells to the hook, which in the same synchronous step
+ * cancels the trades-insert retry and resolves the intent landed with reason closed-before-row, so it
+ * stops counting as an open buy and no later retry or boot reconciliation can write a pending row.
+ */
+function teardownIntentClose(ctx: ChainContext, tokenAddress: string, ref: Extract<PositionRef, { kind: 'intent' }>): void {
+    clearAllTimersForToken(ctx.chain.name, tokenAddress);
+    unsubscribeAntiRug(ctx.chain.name, ref);
+    routinePausedPositions.delete(pauseKey(ctx.chain.name, tokenAddress));
+    forgetPositionDecimals(ctx.chain.name, ref);
+    liveExitStates.delete(positionKey(ref));
+    const pos = intentPositions.get(ref.intentId);
+    intentPositions.delete(ref.intentId);
+    ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), sells: pos?.sells.length ?? 0, op: 'exit.close.intent-identity' }, 'Position closed while monitored under its buy intent (no trades row yet): its closed records are written once the trades table accepts them');
+    if (!pos) {
+        ctx.log.error({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.close.intent-unregistered' }, 'Intent-identity position closed with no close hook registered');
+        void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}) closed, but its buy intent has no close handler; check its records by hand.`);
+        return;
+    }
+    pos.onClosed(pos.sells);
 }
 
 /**
@@ -759,8 +893,9 @@ function teardownGenuineClose(ctx: ChainContext, tokenAddress: string, tradeId: 
 export function stopMonitoringReorgedBuy(ctx: ChainContext, tokenAddress: string, tradeId: number): void {
     clearAllTimersForToken(ctx.chain.name, tokenAddress);
     deleteExitState.run(tradeId);
-    unsubscribeAntiRug(ctx.chain.name, tradeId);
-    forgetPositionDecimals(ctx.chain.name, tradeId);
+    unsubscribeAntiRug(ctx.chain.name, tradeRef(tradeId));
+    forgetPositionDecimals(ctx.chain.name, tradeRef(tradeId));
+    liveExitStates.delete(positionKey(tradeRef(tradeId)));
 }
 
 // ---------------------------------------------------------------------------
@@ -885,17 +1020,17 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     // exit_state: re-seed from its last stored values, or re-baseline when none was kept.
     if (!getExitState.get(tradeId) && saved) upsertExitState.run(serializeExitState(deserializeExitState(saved)));
     if (getExitState.get(tradeId)) {
-        if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress)) await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeId);
+        if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress)) await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId));
     } else {
         const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
-        await startExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeId, held);
+        await startExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId), held);
     }
     // Anti-rug: re-register from the position's LP baseline (kept across the teardown).
     const lp = getLpBaseline.get(tradeId) as { pair_or_pool_address?: string } | undefined;
     let antiRug = false;
     if (lp?.pair_or_pool_address) {
         try {
-            await registerAntiRugPosition(ctx, dex, tokenAddress, lp.pair_or_pool_address, tradeId, feeTier);
+            await registerAntiRugPosition(ctx, dex, tokenAddress, lp.pair_or_pool_address, tradeRef(tradeId), feeTier);
             antiRug = true;
         } catch (err) {
             ctx.log.error({ err, tradeId, op: 'exit.sell.reorged-restore-antirug-failed' }, 'Reorg restore: anti-rug re-registration failed');
@@ -906,6 +1041,21 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
         ctx,
         `*[REORG]* ${tokenAddress} sell was reorged out of the chain and the wallet still holds the position: restored as held (pending), exit monitor re-armed, anti-rug ${antiRug ? 're-armed' : 'NOT re-armed (no LP baseline; inspect by hand)'}.${note}`,
     );
+}
+
+/**
+ * Plan 24-10 Task 4 (AUD-BUY-002, D-12): the reorg repair of a sell. A trade position is restored as
+ * held (restoreHeldAfterReorg). A position monitored under its buy intent has no trades row to
+ * restore, so the operator is told to inspect it by hand (its monitor and anti-rug registration were
+ * not torn down by an intent close, which waits for nothing).
+ */
+async function restoreHeldOrAlert(ctx: ChainContext, ref: PositionRef, tokenAddress: string, reason: string, saved?: ExitStateRow, alertNote = ''): Promise<void> {
+    if (ref.kind === 'trade') {
+        await restoreHeldAfterReorg(ctx, ref.tradeId, reason, saved, alertNote);
+        return;
+    }
+    ctx.log.error({ token: tokenAddress, ...positionLogFields(ref), reason, op: 'exit.sell.reorged-intent-position' }, 'A sell of a position monitored under its buy intent was reorged out: no trades row to restore; inspect by hand');
+    await sendCtxAlert(ctx, `*[REORG]* ${tokenAddress} (${positionLabel(ref)}): a sell was reorged out (${reason}) while the position had no trades row; inspect the position by hand.${alertNote ? ' ' + alertNote : ''}`);
 }
 
 /**
@@ -924,26 +1074,33 @@ async function keepMonitoringFailedHeld(
     tokenAddress: string,
     feeTier: number | null,
     reason: FullSellReason,
-    tradeId: number,
+    ref: PositionRef,
     heldBalance: bigint,
 ): Promise<void> {
     // Persist the distinct lifecycle status + increment the consecutive-failure
     // counter (DB v7, 21.2-03). NOTE: we do NOT call deleteExitState — the row
     // (and its restart-resume state) survives so the position keeps being
     // monitored and re-registers anti-rug on a reboot.
-    markExitFailedHeld.run(tradeId);
-
-    // Re-read the persisted counter for the bounded-retry decision (the UPDATE
-    // does not return the new value; getExitState surfaces the full v7 row).
+    // Plan 24-10 (AUD-BUY-002, D-12): an intent-identity position has no exit_state row to stamp; its
+    // exit-failed state and counter are kept in memory (intentPositions) and the poll is re-armed.
     let failureCount = 0;
-    try {
-        const row = getExitState.get(tradeId) as (ExitStateRow & { exit_failure_count?: number }) | undefined;
-        failureCount = row?.exit_failure_count ?? 0;
-    } catch { /* leave 0 — we still keep monitoring, just don't pause yet */ }
+    if (ref.kind === 'intent') {
+        const pos = intentPositions.get(ref.intentId);
+        if (pos) failureCount = ++pos.failureCount;
+    } else {
+        markExitFailedHeld.run(ref.tradeId);
+
+        // Re-read the persisted counter for the bounded-retry decision (the UPDATE
+        // does not return the new value; getExitState surfaces the full v7 row).
+        try {
+            const row = getExitState.get(ref.tradeId) as (ExitStateRow & { exit_failure_count?: number }) | undefined;
+            failureCount = row?.exit_failure_count ?? 0;
+        } catch { /* leave 0 — we still keep monitoring, just don't pause yet */ }
+    }
 
     ctx.log.error(
         {
-            token: tokenAddress, reason, tradeId,
+            token: tokenAddress, reason, ...positionLogFields(ref),
             heldBalance: heldBalance.toString(), failureCount,
             op: 'exit.failed.held',
         },
@@ -956,13 +1113,13 @@ async function keepMonitoringFailedHeld(
     // hasExitMonitorTimer is already true there and we do NOT double-arm.
     if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress)) {
         ctx.log.info(
-            { token: tokenAddress, reason, tradeId, op: 'exit.failed.held.rearm-timer' },
+            { token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.failed.held.rearm-timer' },
             'Re-arming the routine poll timer for a still-held position (was cleared before the anti-rug exit)',
         );
         // resumeExitMonitor reloads exit_state and re-creates the 5s poll
         // interval. ctx.chain.snipeAmount is the same buy-amount baseline the
         // startup resume path uses (bot.ts:1289/1296) for the price quote.
-        await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeId);
+        await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, ref);
     }
 
     // Bounded ROUTINE retries (D-FAILED-EXIT-KEEP-MONITORING). Anti-rug NEVER
@@ -972,7 +1129,7 @@ async function keepMonitoringFailedHeld(
     if (reason !== 'anti-rug' && failureCount >= routineMaxFailures()) {
         routinePausedPositions.add(pauseKey(ctx.chain.name, tokenAddress));
         ctx.log.fatal(
-            { token: tokenAddress, reason, tradeId, failureCount, max: routineMaxFailures(), op: 'exit.failed.held.routine-paused' },
+            { token: tokenAddress, reason, ...positionLogFields(ref), failureCount, max: routineMaxFailures(), op: 'exit.failed.held.routine-paused' },
             'ROUTINE exit retries PAUSED after consecutive failures — anti-rug emergency exits still fire',
         );
         await sendCtxAlert(
@@ -1076,7 +1233,7 @@ export async function executeFullSell(
     tokenAddress: string,
     feeTier: number | null,
     reason: 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'anti-rug',
-    tradeId: number,
+    ref: PositionRef,
     reasonDetail: string,
     opts: { signal?: AbortSignal } = {},
 ): Promise<boolean> {
@@ -1097,7 +1254,7 @@ export async function executeFullSell(
     // BEFORE the sell-lock so a paused routine trigger does not even contend.
     if (reason !== 'anti-rug' && isRoutinePaused(ctx.chain.name, tokenAddress)) {
         ctx.log.warn(
-            { token: tokenAddress, reason, tradeId, op: 'exit.routine.paused-skip' },
+            { token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.routine.paused-skip' },
             'Routine exit retries are paused for this position — skipping submit (anti-rug would still fire)',
         );
         return false;
@@ -1114,9 +1271,9 @@ export async function executeFullSell(
         // attempt. It waits inside this dispatch's watchdog (opts.signal); a watchdog abort cancels
         // the handoff, and the in-flight exit keeps the position monitored.
         if (reason === 'anti-rug') {
-            const upgraded = requestAntiRugUpgrade(ctx.chain.name, tokenAddress, (h) => antiRugHandoff(ctx, dex, tokenAddress, feeTier, tradeId, reasonDetail, h, lockOpts), opts.signal);
+            const upgraded = requestAntiRugUpgrade(ctx.chain.name, tokenAddress, (h) => antiRugHandoff(ctx, dex, tokenAddress, feeTier, ref, reasonDetail, h, lockOpts), opts.signal);
             if (upgraded !== null) {
-                ctx.log.info({ token: tokenAddress, reason, tradeId, op: 'exit.antirug.upgraded-inflight' }, 'Anti-rug exit upgraded the in-flight exit of the same token; waiting for the position\'s result');
+                ctx.log.info({ token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.antirug.upgraded-inflight' }, 'Anti-rug exit upgraded the in-flight exit of the same token; waiting for the position\'s result');
                 return await upgraded;
             }
         }
@@ -1124,10 +1281,10 @@ export async function executeFullSell(
         return false;
     }
     try {
-        return await fullSellLocked(ctx, dex, tokenAddress, feeTier, reason, tradeId, reasonDetail, lockOpts);
+        return await fullSellLocked(ctx, dex, tokenAddress, feeTier, reason, ref, reasonDetail, lockOpts);
     } finally {
         const released: SellLockRelease = releaseSellLock(ctx.chain.name, tokenAddress);
-        if (released === 'upgrade-cancelled') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, tradeId);
+        if (released === 'upgrade-cancelled') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
     }
 }
 
@@ -1146,39 +1303,39 @@ async function antiRugHandoff(
     dex: DexConfig,
     tokenAddress: string,
     feeTier: number | null,
-    tradeId: number,
+    ref: PositionRef,
     reasonDetail: string,
     h: SellLockHandoff,
     lockOpts: NonceLockOptions,
 ): Promise<boolean> {
     if (lockOpts.signal?.aborted) return false;
     const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
-    const dust = await dustThresholdFor(ctx, tokenAddress, tradeId);
+    const dust = await dustThresholdFor(ctx, tokenAddress, ref);
     if (held <= dust) {
-        ctx.log.info({ token: tokenAddress, tradeId, held: held.toString(), op: 'exit.antirug.upgraded-closed' }, 'Upgraded anti-rug exit: the position is closed');
+        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-closed' }, 'Upgraded anti-rug exit: the position is closed');
         return true;
     }
     if (h.antiRugAttempted) {
-        ctx.log.warn({ token: tokenAddress, tradeId, held: held.toString(), op: 'exit.antirug.upgraded-still-held' }, 'Upgraded anti-rug exit: the in-flight exit sold with anti-rug settings and the position is still held');
-        await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, tradeId);
+        ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-still-held' }, 'Upgraded anti-rug exit: the in-flight exit sold with anti-rug settings and the position is still held');
+        await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
         return false;
     }
-    ctx.log.info({ token: tokenAddress, tradeId, held: held.toString(), op: 'exit.antirug.upgraded-remainder' }, 'Upgraded anti-rug exit: selling the remainder with a full anti-rug sell');
-    return fullSellLocked(ctx, dex, tokenAddress, feeTier, 'anti-rug', tradeId, reasonDetail, { signal: lockOpts.signal, ticket: createNonceLockTicket() });
+    ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-remainder' }, 'Upgraded anti-rug exit: selling the remainder with a full anti-rug sell');
+    return fullSellLocked(ctx, dex, tokenAddress, feeTier, 'anti-rug', ref, reasonDetail, { signal: lockOpts.signal, ticket: createNonceLockTicket() });
 }
 
 /** Re-arm the token's poll when the position is still held and no poll is armed (AUD-EXIT-014). */
-async function rearmPollIfHeld(ctx: ChainContext, dex: DexConfig, tokenAddress: string, feeTier: number | null, tradeId: number): Promise<void> {
+async function rearmPollIfHeld(ctx: ChainContext, dex: DexConfig, tokenAddress: string, feeTier: number | null, ref: PositionRef): Promise<void> {
     if (hasExitMonitorTimer(ctx.chain.name, tokenAddress)) return;
     try {
         const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
-        if (held <= (await dustThresholdFor(ctx, tokenAddress, tradeId))) return;
+        if (held <= (await dustThresholdFor(ctx, tokenAddress, ref))) return;
     } catch (err) {
-        ctx.log.warn({ token: tokenAddress, tradeId, err, op: 'exit.antirug.rearm-balance-failed' }, 'Could not read the balance before re-arming; re-arming (fail safe)');
+        ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), err, op: 'exit.antirug.rearm-balance-failed' }, 'Could not read the balance before re-arming; re-arming (fail safe)');
     }
     if (hasExitMonitorTimer(ctx.chain.name, tokenAddress)) return;
-    ctx.log.info({ token: tokenAddress, tradeId, op: 'exit.failed.held.rearm-timer' }, 'Re-arming the routine poll timer for a still-held position (the anti-rug dispatch cleared it and gave up)');
-    await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeId);
+    ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.failed.held.rearm-timer' }, 'Re-arming the routine poll timer for a still-held position (the anti-rug dispatch cleared it and gave up)');
+    await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, ref);
 }
 
 /** The body of {@link executeFullSell}, run with the token's sell lock held. */
@@ -1188,7 +1345,7 @@ async function fullSellLocked(
     tokenAddress: string,
     feeTier: number | null,
     reason: FullSellReason,
-    tradeId: number,
+    ref: PositionRef,
     reasonDetail: string,
     lockOpts: NonceLockOptions,
 ): Promise<boolean> {
@@ -1197,7 +1354,7 @@ async function fullSellLocked(
     // exit from then on (attempt budget, gas multiplier, fallback slippage, failed-held handling).
     const adoptUpgrade = (): void => {
         if (reason === 'anti-rug' || ticket?.promoted !== true) return;
-        ctx.log.warn({ token: tokenAddress, tradeId, from: reason, op: 'exit.full.upgraded-to-antirug' }, 'Routine exit upgraded by an anti-rug exit of the same token: continuing with anti-rug settings');
+        ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), from: reason, op: 'exit.full.upgraded-to-antirug' }, 'Routine exit upgraded by an anti-rug exit of the same token: continuing with anti-rug settings');
         reason = 'anti-rug';
     };
 
@@ -1208,9 +1365,9 @@ async function fullSellLocked(
     // the alert first) once the sell can no longer land, never kept as 'failed'. The exit_state row
     // and the original token amount (the dust threshold's base) are read now, before any teardown can
     // delete them; the threshold itself (AUD-EXIT-022) is computed when the finality outcome needs it.
-    const savedExitState = getExitState.get(tradeId) as ExitStateRow | undefined;
-    const originalAtSell = readOriginalTokenAmount(tradeId);
-    const dustAtSell = (): Promise<bigint> => dustThresholdFor(ctx, tokenAddress, tradeId, originalAtSell);
+    const savedExitState = ref.kind === 'trade' ? (getExitState.get(ref.tradeId) as ExitStateRow | undefined) : undefined;
+    const originalAtSell = readOriginalTokenAmount(ref);
+    const dustAtSell = (): Promise<bigint> => dustThresholdFor(ctx, tokenAddress, ref, originalAtSell);
     let sellRowId: number | null = null;
     // An upper bound of the landed sell's signed swap deadline (set once the ladder knows its leg).
     let sellDeadlineSec: number | null = null;
@@ -1222,8 +1379,8 @@ async function fullSellLocked(
     // <PREFIX>_CONFIRM_DEPTH and a re-read balance is still at or below dust (closePending).
     let closePending = false;
     const finishClose = (): void => {
-        deleteExitState.run(tradeId);
-        ctx.log.info({ token: tokenAddress, tradeId, op: 'exit.full.final-teardown' }, 'Sell final at the confirmation depth and the balance is still at or below dust: exit_state deleted');
+        if (ref.kind === 'trade') deleteExitState.run(ref.tradeId);
+        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.full.final-teardown' }, 'Sell final at the confirmation depth and the balance is still at or below dust: exit_state deleted');
     };
     const onSellFinality: FinalityHandler = async (outcome, info) => {
         await Promise.race([sellRowReady, new Promise<void>((r) => { const t = setTimeout(r, 120_000); if (t.unref) t.unref(); })]);
@@ -1235,18 +1392,18 @@ async function fullSellLocked(
                 finishClose();
                 return;
             }
-            ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, held: heldAtDepth.toString(), op: 'exit.full.held-at-depth' }, 'Sell final, but the re-read balance is above dust: the position is restored as held');
-            await restoreHeldAfterReorg(ctx, tradeId, 'held-at-depth', savedExitState);
+            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: heldAtDepth.toString(), op: 'exit.full.held-at-depth' }, 'Sell final, but the re-read balance is above dust: the position is restored as held');
+            await restoreHeldOrAlert(ctx, ref, tokenAddress, 'held-at-depth', savedExitState);
             return;
         }
         if (outcome.kind === 'relanded') {
             if (sellRowId !== null) updateTradeBlockById.run(outcome.blockNumber, sellRowId);
-            ctx.log.warn({ token: tokenAddress, tradeId, sellRowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.sell.relanded' }, 'Sell relanded in another block after a reorg');
+            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), sellRowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.sell.relanded' }, 'Sell relanded in another block after a reorg');
             return;
         }
         const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
         if (held <= (await dustAtSell())) {
-            ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, held: held.toString(), op: 'exit.sell.reorged-closed' }, 'Sell reorged out, but the wallet no longer holds the position; nothing to restore');
+            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: held.toString(), op: 'exit.sell.reorged-closed' }, 'Sell reorged out, but the wallet no longer holds the position; nothing to restore');
             if (closePending) {
                 closePending = false;
                 finishClose();
@@ -1264,7 +1421,7 @@ async function fullSellLocked(
             : state === 'can-land'
               ? `The sell could still land, so its trade row ${String(sellRowId)} is kept until it lands again or can no longer land.`
               : '';
-        await restoreHeldAfterReorg(ctx, tradeId, 'reorged-out', savedExitState, note);
+        await restoreHeldOrAlert(ctx, ref, tokenAddress, 'reorged-out', savedExitState, note);
         if (removable) {
             deleteRemovedSellRow(ctx, removable);
             return;
@@ -1274,7 +1431,7 @@ async function fullSellLocked(
         if (settled === 'landed') {
             const r = await ctx.httpProvider.getTransactionReceipt(info.hash);
             if (r) updateTradeBlockById.run(r.blockNumber, sellRowId);
-            ctx.log.warn({ token: tokenAddress, tradeId, sellRowId, hash: info.hash, block: r?.blockNumber ?? null, op: 'exit.sell.relanded-after-reorg' }, 'The reorged-out sell landed again; its trade row stays');
+            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), sellRowId, hash: info.hash, block: r?.blockNumber ?? null, op: 'exit.sell.relanded-after-reorg' }, 'The reorged-out sell landed again; its trade row stays');
             await sendCtxAlert(ctx, `*[REORG]* ${tokenAddress} sell ${info.hash} landed again after the reorg; its trade row stays and the restored monitor sees the balance.`);
             return;
         }
@@ -1293,7 +1450,7 @@ async function fullSellLocked(
         if (balance === 0n) {
             ctx.log.info({ token: tokenAddress, reason, op: 'exit.cleanup.zero-balance' }, 'Zero balance, cleaning up');
             // GENUINE close (no balance) → teardown (D-BALANCE-IS-TRUTH).
-            teardownGenuineClose(ctx, tokenAddress, tradeId);
+            teardownGenuineClose(ctx, tokenAddress, ref);
             return true;
         }
 
@@ -1446,16 +1603,16 @@ async function fullSellLocked(
             // timer + persist exit_failed_held. The public fallback stays skipped either way.
             if (privateInclusionInconclusive) {
                 const heldNow: bigint = await token.balanceOf(ctx.wallet.address);
-                const dustNow = await dustThresholdFor(ctx, tokenAddress, tradeId);
+                const dustNow = await dustThresholdFor(ctx, tokenAddress, ref);
                 if (heldNow <= dustNow) {
                     // The nonce-consuming tx actually closed the position (our private
                     // sell landed after all) — tear down as a genuine close.
-                    teardownGenuineClose(ctx, tokenAddress, tradeId);
+                    teardownGenuineClose(ctx, tokenAddress, ref);
                     return true;
                 }
                 // Still held → KEEP anti-rug + re-arm the poll timer + persist
                 // exit_failed_held (restart-resumable), exactly like the still-held path.
-                await keepMonitoringFailedHeld(ctx, dex, tokenAddress, feeTier, reason, tradeId, heldNow);
+                await keepMonitoringFailedHeld(ctx, dex, tokenAddress, feeTier, reason, ref, heldNow);
                 return false;
             }
 
@@ -1534,7 +1691,7 @@ async function fullSellLocked(
         }
 
         // Record sell trade
-        const sellInsert = insertTrade.run({
+        const sellRow: InsertTradeParams = {
             token: tokenAddress.toLowerCase(),
             chain: ctx.chain.name,
             action: 'sell',
@@ -1554,10 +1711,26 @@ async function fullSellLocked(
             feeTier: feeTier,
             dexName: dex.name,
             // Plan 24-09 Task 9 (AUD-DB-013, D-21): the position's buy row, for its cost share.
-            buyTradeId: tradeId,
-        });
-        const sellRowid = (sellInsert as { lastInsertRowid?: number | bigint } | undefined)?.lastInsertRowid;
-        sellRowId = sellRowid === undefined ? null : Number(sellRowid);
+            buyTradeId: asTradeId(ref),
+        };
+        // Plan 24-10 Task 4 (AUD-BUY-002, D-12): a position monitored under its buy intent (no trades
+        // row yet) keeps the sell for its closed records before the row write is tried; a refused
+        // write (the trades fault) is alerted and the exit carries on (the sell landed).
+        const intentSell = recordIntentSell(ref, sellRow);
+        if (intentSell) {
+            try {
+                const ins = insertTrade.run(sellRow) as { lastInsertRowid?: number | bigint } | undefined;
+                if (ins?.lastInsertRowid !== undefined) intentSell.rowId = Number(ins.lastInsertRowid);
+            } catch (writeErr) {
+                ctx.log.error({ err: writeErr, token: tokenAddress, ...positionLogFields(ref), txHash, op: 'exit.sell.row-write-failed' }, 'The sell landed, but its trades row could not be written: kept in memory for the position\'s closed records');
+                void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); it is kept in memory and written with the position's closed records.`);
+            }
+            sellRowId = intentSell.rowId;
+        } else {
+            const sellInsert = insertTrade.run(sellRow);
+            const sellRowid = (sellInsert as { lastInsertRowid?: number | bigint } | undefined)?.lastInsertRowid;
+            sellRowId = sellRowid === undefined ? null : Number(sellRowid);
+        }
         // Finding D balance-truth teardown (D-BALANCE-IS-TRUTH) — SUCCESS PATH.
         // Even on the "success" path the submit-report can lie (a fee-on-transfer
         // remainder, a partial fill, a late-landed bundle that only sold part).
@@ -1565,16 +1738,20 @@ async function fullSellLocked(
         // dust → genuine close; > dust → still held (keep anti-rug + re-arm
         // timer + persist exit_failed_held).
         const postSellBalance: bigint = await token.balanceOf(ctx.wallet.address);
-        const dust = await dustThresholdFor(ctx, tokenAddress, tradeId);
+        const dust = await dustThresholdFor(ctx, tokenAddress, ref);
         if (postSellBalance <= dust) {
-            if (txHash) {
+            if (ref.kind === 'intent') {
+                // No exit_state row to keep until the confirmation depth: the close of an intent-identity
+                // position resolves its buy intent closed-before-row at once (teardownIntentClose).
+                teardownGenuineClose(ctx, tokenAddress, ref);
+            } else if (txHash) {
                 // AUD-EXIT-020 (OD-42, D-36): the close of a sell of ours waits for the confirmation
                 // depth before its exit_state is deleted (onSellFinality). The private leg's
                 // inclusion is already re-checked by the shared reconciliation; a late-landed private
                 // sell (the guard's reconcile) and a public fallback sell are watched here.
                 updateTradeStatus.run('sold', tokenAddress.toLowerCase(), ctx.chain.name);
                 clearAllTimersForToken(ctx.chain.name, tokenAddress);
-                unsubscribeAntiRug(ctx.chain.name, tradeId);
+                unsubscribeAntiRug(ctx.chain.name, ref);
                 routinePausedPositions.delete(pauseKey(ctx.chain.name, tokenAddress));
                 closePending = true;
                 let watched = priv.landed && priv.txHash === txHash;
@@ -1585,7 +1762,7 @@ async function fullSellLocked(
                         try {
                             nonce = (await ctx.httpProvider.getTransaction(txHash))?.nonce;
                         } catch (err) {
-                            ctx.log.warn({ token: tokenAddress, tradeId, txHash, err, op: 'exit.full.close-nonce-read-failed' }, 'Could not read the landed sell\'s nonce for its finality re-check; closing now');
+                            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), txHash, err, op: 'exit.full.close-nonce-read-failed' }, 'Could not read the landed sell\'s nonce for its finality re-check; closing now');
                         }
                     }
                     if (nonce != null) {
@@ -1607,9 +1784,9 @@ async function fullSellLocked(
                     closePending = false;
                     finishClose();
                 }
-                ctx.log.info({ token: tokenAddress, tradeId, txHash, watched, op: 'exit.full.close-pending' }, 'Position closed; exit_state is kept until the sell is final at the confirmation depth');
+                ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), txHash, watched, op: 'exit.full.close-pending' }, 'Position closed; exit_state is kept until the sell is final at the confirmation depth');
             } else {
-                teardownGenuineClose(ctx, tokenAddress, tradeId);
+                teardownGenuineClose(ctx, tokenAddress, ref);
             }
             const confirmHeader = reason === 'anti-rug' ? '*[ANTI-RUG EXIT] confirmed*' : `*${reason} confirmed*`;
             await sendCtxAlert(ctx, confirmHeader);
@@ -1618,7 +1795,7 @@ async function fullSellLocked(
         // The sell "succeeded" but the position is STILL HELD (dust check). Keep
         // monitoring rather than tear down — the trade row already recorded the
         // partial sell above; the position keeps anti-rug + a poll timer.
-        await keepMonitoringFailedHeld(ctx, dex, tokenAddress, feeTier, reason, tradeId, postSellBalance);
+        await keepMonitoringFailedHeld(ctx, dex, tokenAddress, feeTier, reason, ref, postSellBalance);
         return false;
     } catch (e) {
         ctx.log.error({ err: e, token: tokenAddress, reason, op: 'exit.full.failed' }, 'Exit sell failed');
@@ -1644,24 +1821,24 @@ async function fullSellLocked(
             // "still held" — NEVER tear down rug protection on a balance we could
             // not confirm as zero. Treat as held with a sentinel non-zero balance.
             ctx.log.error(
-                { err: balErr, token: tokenAddress, reason, tradeId, op: 'exit.failed.balance-refetch-failed' },
+                { err: balErr, token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.failed.balance-refetch-failed' },
                 'Could not re-fetch balanceOf after a failed exit — failing safe to KEEP monitoring (never strip protection on an unknown balance)',
             );
             heldBalance = -1n; // sentinel: unknown but assumed held (definitely > dust)
         }
 
-        const dust = await dustThresholdFor(ctx, tokenAddress, tradeId);
+        const dust = await dustThresholdFor(ctx, tokenAddress, ref);
         if (heldBalance >= 0n && heldBalance <= dust) {
             // GENUINE close confirmed by balanceOf (the submit threw, but the
             // position is actually closed — e.g. a late-landed sell + a throwing
             // post-step). Tear down exactly as a real close.
             ctx.log.info(
-                { token: tokenAddress, reason, tradeId, heldBalance: heldBalance.toString(), op: 'exit.failed.but-closed' },
+                { token: tokenAddress, reason, ...positionLogFields(ref), heldBalance: heldBalance.toString(), op: 'exit.failed.but-closed' },
                 'Exit threw but balanceOf confirms the position is CLOSED — tearing down',
             );
             // teardownGenuineClose marks the trade 'sold' (the position is closed,
             // not failed) + clears timers + deletes exit_state + unsubscribes.
-            teardownGenuineClose(ctx, tokenAddress, tradeId);
+            teardownGenuineClose(ctx, tokenAddress, ref);
             const failHeader = reason === 'anti-rug' ? '*[ANTI-RUG EXIT]* sell reported failure but position closed' : `*${reason}* sell reported failure but position closed`;
             await sendCtxAlert(ctx, `${failHeader}: ${errMsg}`);
             return false;
@@ -1673,7 +1850,7 @@ async function fullSellLocked(
         // (AUD-DB-003, OD-64, D-23): the trades row stays 'pending' (a position the wallet
         // still holds is open, so every risk limit, the dashboard and resume see it); the
         // exit failure is shown from exit_state (exit_status 'exit_failed_held').
-        await keepMonitoringFailedHeld(ctx, dex, tokenAddress, feeTier, reason, tradeId, heldBalance);
+        await keepMonitoringFailedHeld(ctx, dex, tokenAddress, feeTier, reason, ref, heldBalance);
         const failHeader = reason === 'anti-rug' ? '*[ANTI-RUG EXIT] sell failed:*' : `*${reason} sell failed:*`;
         await sendCtxAlert(ctx, `${failHeader} ${errMsg}`);
         return false;
@@ -1740,7 +1917,8 @@ export interface ExitWorkItem {
     chain?: string;            // optional convenience; ctx.chain.name is canonical
     tokenAddress: string;
     feeTier: number | null;
-    tradeId: number;
+    /** Plan 24-10 Task 4 (AUD-BUY-002, D-12): the position (its trades row, or its buy intent). */
+    ref: PositionRef;
     reason: ExitReason;
     reasonDetail: string;
     priority?: number;         // explicit override; otherwise derived from reason
@@ -1794,7 +1972,7 @@ export type ExitWatchdog = (item: ExitWorkItem, op: (signal: AbortSignal) => Pro
 const identityWatchdog: ExitWatchdog = (_item, op) => op(new AbortController().signal);
 
 const realSellExecutor: SellExecutor = (i, signal) =>
-    executeFullSell(i.ctx, i.dex, i.tokenAddress, i.feeTier, i.reason, i.tradeId, i.reasonDetail, { signal });
+    executeFullSell(i.ctx, i.dex, i.tokenAddress, i.feeTier, i.reason, i.ref, i.reasonDetail, { signal });
 
 class ExitWorker {
     /** Priority queue kept sorted ascending by rank; stable within a rank (FIFO). */
@@ -2008,7 +2186,7 @@ export async function executePartialSell(
     }
     let yielded = false;
     const yieldToAntiRug = (stage: string): false => {
-        ctx.log.info({ token: tokenAddress, tradeId: state.tradeId, stage, op: 'exit.partial.yielded-to-antirug' }, 'Partial sell yields to an anti-rug exit of the same token: nothing signed');
+        ctx.log.info({ token: tokenAddress, ...positionLogFields(stateRef(state)), stage, op: 'exit.partial.yielded-to-antirug' }, 'Partial sell yields to an anti-rug exit of the same token: nothing signed');
         return false;
     };
 
@@ -2019,7 +2197,7 @@ export async function executePartialSell(
     // partial_sell row is removed (every column logged and named in the one alert first) and its
     // tiers are reopened in memory and in exit_state, so the poll can sell them again. It never takes
     // the nonce lock (it signs nothing).
-    const tradeId = state.tradeId;
+    const ref = stateRef(state);
     const tierIndices = tiers.map((t) => t.index);
     let partialRowId: number | null = null;
     let partialDeadlineSec: number | null = null;
@@ -2029,25 +2207,25 @@ export async function executePartialSell(
         if (outcome.kind === 'final') return;
         await Promise.race([partialRowReady, new Promise<void>((r) => { const t = setTimeout(r, 120_000); if (t.unref) t.unref(); })]);
         if (partialRowId === null) {
-            ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, outcome: outcome.kind, op: 'exit.partial.reorged-unbound' }, 'Partial sell inclusion changed after a reorg, but the partial sell wrote no row; nothing to repair');
+            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), hash: info.hash, outcome: outcome.kind, op: 'exit.partial.reorged-unbound' }, 'Partial sell inclusion changed after a reorg, but the partial sell wrote no row; nothing to repair');
             return;
         }
         const rowId = partialRowId;
         if (outcome.kind === 'relanded') {
             updateTradeBlockById.run(outcome.blockNumber, rowId);
-            ctx.log.warn({ token: tokenAddress, tradeId, rowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.partial.relanded' }, 'Partial sell relanded in another block after a reorg');
+            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), rowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.partial.relanded' }, 'Partial sell relanded in another block after a reorg');
             return;
         }
         const deadlineSec = partialDeadlineSec ?? Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
         let settled = await reorgedSellState(ctx, outcome, info, deadlineSec);
         if (settled === 'can-land') {
-            ctx.log.warn({ token: tokenAddress, tradeId, rowId, hash: info.hash, lastTargetBlock: info.lastTargetBlock, op: 'exit.partial.reorged-pending' }, 'Partial sell reorged out, but it could still land: its row and completed tiers stay until it lands again or can no longer land');
+            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), rowId, hash: info.hash, lastTargetBlock: info.lastTargetBlock, op: 'exit.partial.reorged-pending' }, 'Partial sell reorged out, but it could still land: its row and completed tiers stay until it lands again or can no longer land');
             settled = await settleReorgedSell(ctx, outcome, info, deadlineSec);
         }
         if (settled === 'landed') {
             const r = await ctx.httpProvider.getTransactionReceipt(info.hash);
             if (r) updateTradeBlockById.run(r.blockNumber, rowId);
-            ctx.log.warn({ token: tokenAddress, tradeId, rowId, hash: info.hash, block: r?.blockNumber ?? null, op: 'exit.partial.relanded-after-reorg' }, 'The reorged-out partial sell landed again; its row and tiers stay');
+            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), rowId, hash: info.hash, block: r?.blockNumber ?? null, op: 'exit.partial.relanded-after-reorg' }, 'The reorged-out partial sell landed again; its row and tiers stay');
             return;
         }
         const row = await sellRowForRemoval(ctx, rowId);
@@ -2057,13 +2235,13 @@ export async function executePartialSell(
         await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` partial sell (${labels}) was reorged out of the chain and can no longer land: ${removedRowText(row)}; the take-profit target(s) can be sold again.`);
         deleteRemovedSellRow(ctx, row);
         for (const i of tierIndices) state.completedTierIndices.delete(i);
-        const stored = getExitState.get(tradeId) as ExitStateRow | undefined;
+        const stored = ref.kind === 'trade' ? (getExitState.get(ref.tradeId) as ExitStateRow | undefined) : undefined;
         if (stored) {
             const fresh = deserializeExitState(stored);
             for (const i of tierIndices) fresh.completedTierIndices.delete(i);
             upsertExitState.run(serializeExitState(fresh));
         }
-        ctx.log.warn({ token: tokenAddress, tradeId, tiers: tierIndices, stored: stored !== undefined, op: 'exit.partial.reorged-tiers-reopened' }, 'Reorged-out partial sell: its tiers are reopened');
+        ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), tiers: tierIndices, stored: stored !== undefined, op: 'exit.partial.reorged-tiers-reopened' }, 'Reorged-out partial sell: its tiers are reopened');
     };
 
     try {
@@ -2149,7 +2327,7 @@ export async function executePartialSell(
         }
 
         // D-10: Record each partial sell as separate trade row
-        const partialInsert = insertTrade.run({
+        const partialRow: InsertTradeParams = {
             token: tokenAddress.toLowerCase(),
             chain: ctx.chain.name,
             action: 'partial_sell',
@@ -2165,20 +2343,38 @@ export async function executePartialSell(
             feeTier: feeTier,
             dexName: dex.name,
             // Plan 24-09 Task 9 (AUD-DB-013, D-21): the position's buy row, for its cost share.
-            buyTradeId: tradeId,
-        });
-        const partialRowid = (partialInsert as { lastInsertRowid?: number | bigint } | undefined)?.lastInsertRowid;
-        partialRowId = partialRowid === undefined ? null : Number(partialRowid);
+            buyTradeId: asTradeId(ref),
+        };
+        // Plan 24-10 Task 4 (AUD-BUY-002, D-12): a position monitored under its buy intent (no trades
+        // row yet) marks its tiers completed and keeps the partial sell for its closed records BEFORE
+        // the row write is tried, so a refused write (the trades fault) can never make the poll sell
+        // the same tier again; the refusal is alerted. It has no exit_state row to persist.
+        const intentPartial = recordIntentSell(ref, partialRow);
+        if (intentPartial) {
+            for (const { index } of tiers) state.completedTierIndices.add(index);
+            try {
+                const ins = insertTrade.run(partialRow) as { lastInsertRowid?: number | bigint } | undefined;
+                if (ins?.lastInsertRowid !== undefined) intentPartial.rowId = Number(ins.lastInsertRowid);
+            } catch (writeErr) {
+                ctx.log.error({ err: writeErr, token: tokenAddress, ...positionLogFields(ref), txHash, op: 'exit.partial.row-write-failed' }, 'The partial sell landed, but its trades row could not be written: kept in memory for the position\'s closed records');
+                void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); its tiers are marked sold and it is written with the position's closed records.`);
+            }
+            partialRowId = intentPartial.rowId;
+        } else {
+            const partialInsert = insertTrade.run(partialRow);
+            const partialRowid = (partialInsert as { lastInsertRowid?: number | bigint } | undefined)?.lastInsertRowid;
+            partialRowId = partialRowid === undefined ? null : Number(partialRowid);
 
-        // Mark tiers as completed (D-11: high-water mark NOT reset)
-        for (const { index } of tiers) {
-            state.completedTierIndices.add(index);
+            // Mark tiers as completed (D-11: high-water mark NOT reset)
+            for (const { index } of tiers) {
+                state.completedTierIndices.add(index);
+            }
+            // NF-03: persist the completed tiers SYNCHRONOUSLY here — in the same
+            // continuation as the on-chain confirm + the in-memory mutation above —
+            // so a crash before the detached dispatcher's `.then` (or the next poll
+            // tick's step-8 persist) cannot re-sell an already-completed tier on restart.
+            upsertExitState.run(serializeExitState(state));
         }
-        // NF-03: persist the completed tiers SYNCHRONOUSLY here — in the same
-        // continuation as the on-chain confirm + the in-memory mutation above —
-        // so a crash before the detached dispatcher's `.then` (or the next poll
-        // tick's step-8 persist) cannot re-sell an already-completed tier on restart.
-        upsertExitState.run(serializeExitState(state));
 
         const totalPctSold = tiers.reduce((sum, t) => sum + t.tier.percent, 0);
         const remainingPct = 100 - Array.from(state.completedTierIndices).reduce((sum, i) => {
@@ -2195,7 +2391,7 @@ export async function executePartialSell(
     } finally {
         partialRowSettled();
         const released: SellLockRelease = releaseSellLock(ctx.chain.name, tokenAddress);
-        if (released === 'upgrade-cancelled') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, tradeId);
+        if (released === 'upgrade-cancelled') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
     }
 }
 
@@ -2250,8 +2446,9 @@ export function dispatchPartialSell(
                 );
                 // Persist the tier completions the partial mutated onto `state` so a
                 // restart resumes with them recorded (the poll tick that fired this
-                // already returned; persist here on completion).
-                upsertExitState.run(serializeExitState(state));
+                // already returned; persist here on completion). An intent-identity
+                // position has no exit_state row (plan 24-10).
+                if (stateRef(state).kind === 'trade') upsertExitState.run(serializeExitState(state));
             }
         })
         .catch((e: unknown) => {
@@ -2304,6 +2501,13 @@ export function formatExitReason(
  *
  * This is called every 5 seconds per position (D-04).
  */
+function intentLogFields(state: ExitStateData): { position?: string; intentId?: number } {
+    // Plan 24-10: an intent-identity position names itself on its trigger lines; a trade position's
+    // lines are unchanged.
+    const ref = stateRef(state);
+    return ref.kind === 'intent' ? { position: positionKey(ref), intentId: ref.intentId } : {};
+}
+
 async function pollExitStrategy(
     ctx: ChainContext,
     dex: DexConfig,
@@ -2365,7 +2569,7 @@ async function pollExitStrategy(
                 priceMultiple,
                 effectivePct,
             });
-            ctx.log.info({ token: tokenAddress, detail, op: 'exit.trigger.trailing-stop' }, 'Trailing stop triggered');
+            ctx.log.info({ token: tokenAddress, detail, ...intentLogFields(state), op: 'exit.trigger.trailing-stop' }, 'Trailing stop triggered');
             // Finding C: ENQUEUE + return immediately — never await the sell on
             // the poll critical path. The serial ExitWorker drains it (priority
             // anti-rug>urgency=stop-loss>trailing) one nonce-locked sell at a
@@ -2375,7 +2579,7 @@ async function pollExitStrategy(
             // until a GENUINE close tears it down (worker/teardown, 21.2-07).
             enqueueExit({
                 ctx, dex, tokenAddress, feeTier,
-                tradeId: state.tradeId, reason: 'trailing-stop', reasonDetail: detail,
+                ref: stateRef(state), reason: 'trailing-stop', reasonDetail: detail,
             });
             return 'continue';
         }
@@ -2395,11 +2599,11 @@ async function pollExitStrategy(
                 currentPrice,
                 priceMultiple,
             });
-            ctx.log.info({ token: tokenAddress, detail, op: 'exit.trigger.stop-loss' }, 'Fixed stop-loss triggered');
+            ctx.log.info({ token: tokenAddress, detail, ...intentLogFields(state), op: 'exit.trigger.stop-loss' }, 'Fixed stop-loss triggered');
             // Finding C: enqueue + return 'continue' (see trailing-stop note).
             enqueueExit({
                 ctx, dex, tokenAddress, feeTier,
-                tradeId: state.tradeId, reason: 'stop-loss', reasonDetail: detail,
+                ref: stateRef(state), reason: 'stop-loss', reasonDetail: detail,
             });
             return 'continue';
         }
@@ -2413,11 +2617,11 @@ async function pollExitStrategy(
             currentPrice,
             priceMultiple,
         });
-        ctx.log.info({ token: tokenAddress, detail, op: 'exit.trigger.urgency' }, 'Urgency hard exit at 30min deadline');
+        ctx.log.info({ token: tokenAddress, detail, ...intentLogFields(state), op: 'exit.trigger.urgency' }, 'Urgency hard exit at 30min deadline');
         // Finding C: enqueue + return 'continue' (see trailing-stop note).
         enqueueExit({
             ctx, dex, tokenAddress, feeTier,
-            tradeId: state.tradeId, reason: 'urgency-market-sell', reasonDetail: detail,
+            ref: stateRef(state), reason: 'urgency-market-sell', reasonDetail: detail,
         });
         return 'continue';
     }
@@ -2433,8 +2637,10 @@ async function pollExitStrategy(
         );
     }
 
-    // Step 8: Persist state to DB for restart resilience (D-23)
-    upsertExitState.run(serializeExitState(state));
+    // Step 8: Persist state to DB for restart resilience (D-23). An intent-identity position keeps its
+    // state in memory only (plan 24-10: exit_state references trades(id)); it is seeded into exit_state
+    // when the position is rebound to its trade row.
+    if (stateRef(state).kind === 'trade') upsertExitState.run(serializeExitState(state));
 
     ctx.log.debug({
         token: tokenAddress,
@@ -2468,10 +2674,14 @@ export async function startExitMonitor(
     tokenAddress: string,
     feeTier: number | null,
     buyAmountNative: string,
-    tradeId: number,
+    ref: PositionRef,
     originalTokenAmount: bigint,
 ): Promise<void> {
     const buyAmountWei = ethers.parseEther(buyAmountNative);
+    // Plan 24-10 Task 4 (AUD-BUY-002, D-12): a trade reference behaves exactly as before; an intent
+    // reference (a landed buy whose trades row cannot be written yet) keeps its state in memory and
+    // writes no exit_state row (it references trades(id)).
+    const tradeId = asTradeId(ref) ?? 0;
 
     // Query initial price for entry_price baseline
     const entryPrice = await queryPrice(ctx, dex, tokenAddress, feeTier, buyAmountWei);
@@ -2483,6 +2693,7 @@ export async function startExitMonitor(
     // Build initial state
     const state: ExitStateData = {
         tradeId,
+        ...(ref.kind === 'intent' ? { ref } : {}),
         entryPrice,
         highWaterMark: entryPrice,
         trailingActivated: false,
@@ -2495,12 +2706,13 @@ export async function startExitMonitor(
     // Seed volatility tracker with first sample
     state.volatilityTracker.addSample(entryPrice);
 
-    // Persist initial state (D-23)
-    upsertExitState.run(serializeExitState(state));
+    // Persist initial state (D-23); an intent-identity state stays in memory.
+    if (ref.kind === 'trade') upsertExitState.run(serializeExitState(state));
+    liveExitStates.set(positionKey(ref), state);
 
     ctx.log.info({
         token: tokenAddress,
-        tradeId,
+        ...positionLogFields(ref),
         entryPrice: entryPrice.toFixed(0),
         dex: dex.name,
         feeTier,
@@ -2565,15 +2777,21 @@ export async function resumeExitMonitor(
     tokenAddress: string,
     feeTier: number | null,
     buyAmountNative: string,
-    tradeId: number,
+    ref: PositionRef,
 ): Promise<void> {
     const buyAmountWei = ethers.parseEther(buyAmountNative);
+    const tradeId = asTradeId(ref) ?? 0;
 
-    // Try loading persisted state
-    const row = getExitState.get(tradeId) as ExitStateRow | undefined;
+    // Try loading persisted state. Plan 24-10 (AUD-BUY-002, D-12): an intent-identity position has
+    // no exit_state row; its monitor's in-memory state (kept while its timer was cleared) resumes.
+    const memory = ref.kind === 'intent' ? liveExitStates.get(positionKey(ref)) : undefined;
+    const row = ref.kind === 'trade' ? (getExitState.get(ref.tradeId) as ExitStateRow | undefined) : undefined;
 
     let state: ExitStateData;
-    if (row) {
+    if (memory) {
+        state = memory;
+        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), highWaterMark: state.highWaterMark.toFixed(0), op: 'exit.monitor.resumed' }, 'Resumed exit monitor from its in-memory state');
+    } else if (row) {
         state = deserializeExitState(row);
         ctx.log.info({
             token: tokenAddress,
@@ -2597,6 +2815,7 @@ export async function resumeExitMonitor(
 
         state = {
             tradeId,
+            ...(ref.kind === 'intent' ? { ref } : {}),
             entryPrice,
             highWaterMark: entryPrice,
             trailingActivated: false,
@@ -2606,9 +2825,9 @@ export async function resumeExitMonitor(
             volatilityTracker: new VolatilityTracker(),
         };
         state.volatilityTracker.addSample(entryPrice);
-        upsertExitState.run(serializeExitState(state));
+        if (ref.kind === 'trade') upsertExitState.run(serializeExitState(state));
 
-        ctx.log.info({ token: tokenAddress, tradeId, entryPrice: entryPrice.toFixed(0) }, 'Created fresh exit state for pre-Phase7 trade');
+        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), entryPrice: entryPrice.toFixed(0) }, 'Created fresh exit state for pre-Phase7 trade');
     }
 
     // Start poll loop (same as startExitMonitor but using loaded/created state)
@@ -2649,5 +2868,6 @@ export async function resumeExitMonitor(
         }
     }, exitConfig.pollIntervalMs);
 
+    liveExitStates.set(positionKey(ref), state);
     registerExitMonitor(ctx.chain.name, tokenAddress, interval);
 }

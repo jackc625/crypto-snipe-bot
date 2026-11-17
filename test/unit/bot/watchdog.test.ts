@@ -57,7 +57,7 @@ function buildItem(overrides: Partial<ExitWorkItem> = {}): ExitWorkItem {
         dex: {},
         tokenAddress: '0xAAA0000000000000000000000000000000000001',
         feeTier: null,
-        tradeId: 1,
+        ref: { kind: 'trade', tradeId: 1 },
         reason: 'stop-loss',
         reasonDetail: 'stop-loss detail',
         ...overrides,
@@ -217,7 +217,7 @@ describe('Watchdog — bot stays alive after an abort (Test 2)', () => {
             dex: { dexType: 'v2', name: 'uniswap-v2', routerAddress: WALLET2 },
             tokenAddress: token,
             feeTier: null,
-            tradeId,
+            ref: { kind: 'trade', tradeId },
             reason: 'stop-loss',
             reasonDetail: 'stop-loss detail',
         } as unknown as ExitWorkItem;

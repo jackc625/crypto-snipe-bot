@@ -368,7 +368,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // 'Resumed exit monitor from DB state', and starts a fresh interval.
         const { ctx } = buildForkChainContext();
         const dex = getV2Dex(ctx);
-        await exitEngine.resumeExitMonitor(ctx, dex, token, null, '0.05', tradeId);
+        await exitEngine.resumeExitMonitor(ctx, dex, token, null, '0.05', { kind: 'trade', tradeId: tradeId });
         // Immediately stop the freshly-started interval so a later 5s poll tick
         // cannot mutate state (and so the timer does not leak into other files).
         // NB: even if a tick fired first, queryPrice on this non-pool token
@@ -473,7 +473,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
 
         // Start the REAL exit monitor (entry price queried at the current,
         // pre-pump pool price; persists initial state; starts the 5s poll loop).
-        await exitEngine.startExitMonitor(ctx, dex, token, null, '0.05', tradeId, balance);
+        await exitEngine.startExitMonitor(ctx, dex, token, null, '0.05', { kind: 'trade', tradeId: tradeId }, balance);
 
         // Pump the pool >=2x via a funded whale (a DIFFERENT actor than the bot;
         // does NOT replace the bot's REAL buy). swapETHForExactTokens removes most
@@ -536,7 +536,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         exitManager.registerExitMonitor('eth', token, fakeInterval);
         exitManager.clearAllTimersForToken('eth', token);
 
-        await exitEngine.resumeExitMonitor(ctx, dex, token, null, '0.05', tradeId);
+        await exitEngine.resumeExitMonitor(ctx, dex, token, null, '0.05', { kind: 'trade', tradeId: tradeId });
         exitManager.clearAllTimersForToken('eth', token);
 
         // --- ASSERT: columns IDENTICAL pre/post (DB row, not a log) ---------
@@ -780,9 +780,9 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         for (const r of resumeRows) {
             const rdex = ctx.chain.dexes.find((d: { dexType: string }) => d.dexType === r.pool_type);
             // (a) re-arm the routine poll timer (the REAL reload path).
-            await exitEngine.resumeExitMonitor(ctx, rdex, r.token, r.fee_tier, ctx.chain.snipeAmount, r.id);
+            await exitEngine.resumeExitMonitor(ctx, rdex, r.token, r.fee_tier, ctx.chain.snipeAmount, { kind: 'trade', tradeId: r.id });
             // (b) re-register anti-rug (the REAL register path).
-            await detector.registerAntiRugPosition(ctx, rdex, r.token, r.pair_or_pool_address, r.id, r.fee_tier);
+            await detector.registerAntiRugPosition(ctx, rdex, r.token, r.pair_or_pool_address, { kind: 'trade', tradeId: r.id }, r.fee_tier);
         }
 
         // --- ASSERT (the resume contract, observed from the engine's OWN registries,

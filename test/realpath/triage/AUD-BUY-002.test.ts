@@ -71,7 +71,7 @@ import { describe, it, expect } from 'vitest';
 import { Contract, Interface, Transaction, getAddress } from 'ethers';
 import { harnessState, type Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
@@ -274,9 +274,14 @@ async function balanceFaultBuy(dexType: 'v2' | 'v3'): Promise<BalanceFaultBuy> {
     return { sc, buy, rows, actual };
 }
 
-/** How it failed: the catch saw that balanceOf read (real ethers names the call in CALL_EXCEPTION). */
-function expectBalanceOfFailClean(sc: Scenario): void {
-    const failClean = opEntries('buy.snipe.fail-clean');
+/**
+ * Counterpart of the old pin "the catch called that balanceOf error a clean fail" (plan 24-10 Task 4):
+ * no fail-clean; the outcome routine names the same balanceOf error (real ethers names the call in
+ * CALL_EXCEPTION) as a bookkeeping error of a landed, recorded buy.
+ */
+function expectBalanceOfBookkeepingError(sc: Scenario): void {
+    expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
+    const failClean = opEntries('buy.outcome.bookkeeping-error');
     expect(failClean).toHaveLength(1);
     const reason = String(failClean[0].reason);
     expect(reason).toContain('code=CALL_EXCEPTION');
@@ -324,15 +329,13 @@ async function transientWriteFault(dexType: 'v2' | 'v3'): Promise<{ sc: Scenario
 describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', () => {
     it('balanceof-error-flips-landed-buy-to-failed: balanceOf errors after the buy mined (a lagging node, 30 s) flip the row to failed, start no exit monitor and alert "TX failed"', async (ctx) => {
         const { sc, actual } = await balanceFaultBuy('v2');
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'balanceof-error-flips-landed-buy-to-failed',
             correct: { status: 'pending', monitored: true, alertText: null },
-            observed: { status: 'failed', monitored: false, alertText: '*TX failed* for `RPLT`' },
             actual,
-            expectedPlain: 'After a buy has landed, a failed token-balance read keeps the trade open and the position held and monitored, and the operator is not told the buy failed.',
-            actualPlain: 'One failed token-balance read after the buy landed marked the trade failed, started no exit monitor and sent "TX failed", while the wallet holds the tokens.',
         });
-        expectBalanceOfFailClean(sc);
+        expectBalanceOfBookkeepingError(sc);
     });
 
     it('failed-row-not-resumed-after-restart: after the balanceOf fault marked the landed buy failed, a restart does not resume the held position', async (ctx) => {
@@ -341,7 +344,8 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         // exit_failed_held exit_state row) is selected synchronously by resumeMultiChainMonitoring.
         const tradeId = rows[0].id;
         await restartGraph(sc);
-        expect(sc.graph.db.prepare('SELECT status FROM trades WHERE id = ?').get(tradeId)).toEqual({ status: 'failed' });
+        // Counterpart of the old setup pin { status: 'failed' }: the landed buy's row stays open.
+        expect(sc.graph.db.prepare('SELECT status FROM trades WHERE id = ?').get(tradeId)).toEqual({ status: 'pending' });
         const fromLog = recordedLogs().length;
         sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
         const resumedAt = recordedLogs()
@@ -352,31 +356,27 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         // The resume is read two ways, so a fix that resumes failed-but-held buys reads "looks fixed"
         // whichever line it logs (review WR-11): the resume selection's line, or the exit monitor's
         // own exit.monitor.resumed op.
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'failed-row-not-resumed-after-restart',
             correct: { resumedAfterRestart: true },
-            observed: { resumedAfterRestart: false },
             actual: { resumedAfterRestart: resumedAt.length > 0 || opLogged('exit.monitor.resumed', fromLog) },
-            expectedPlain: 'After a restart the bot resumes monitoring every position it still holds.',
-            actualPlain: 'After a restart the held position whose trade was marked failed is not in the resume set, so it gets no exit monitor.',
         });
-        // Bug details, after the marker (review WR-11: they describe the bug, so before the marker
-        // they turned a resume fix into a plain failure instead of "looks fixed").
-        expect(opLogged('exit.monitor.resumed', fromLog)).toBe(false);
+        // Counterparts (old: resumed false, started false): the resume re-arms the monitor from its
+        // exit_state row (armed before the restart), so it logs exit.monitor.resumed, not a fresh start.
+        expect(opLogged('exit.monitor.resumed', fromLog)).toBe(true);
         expect(opLogged('exit.monitor.started', fromLog)).toBe(false);
     });
 
     it('v3-balanceof-error-flips-landed-buy-to-failed: through the V3 handler, balanceOf errors after the buy mined flip the row to failed, start no exit monitor and alert "V3 TX failed"', async (ctx) => {
         const { sc, actual } = await balanceFaultBuy('v3');
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'v3-balanceof-error-flips-landed-buy-to-failed',
             correct: { status: 'pending', monitored: true, alertText: null },
-            observed: { status: 'failed', monitored: false, alertText: '*V3 TX failed* for `RPLT`' },
             actual,
-            expectedPlain: 'After a V3 buy has landed, a failed token-balance read keeps the trade open and the position held and monitored, and the operator is not told the buy failed.',
-            actualPlain: 'One failed token-balance read after the V3 buy landed marked the trade failed, started no exit monitor and sent "V3 TX failed", while the wallet holds the tokens.',
         });
-        expectBalanceOfFailClean(sc);
+        expectBalanceOfBookkeepingError(sc);
     });
 
     it('earlier-attempt-lands-no-trade-row: attempt 0 is not included at its first target block, attempt 1 signs the same nonce, attempt 0 then lands and the bot records no trade', async (ctx) => {
@@ -418,20 +418,20 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         expect(await heldTokens(sc)).toBeGreaterThan(0n);
 
         const rows = tradeRows(sc);
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'earlier-attempt-lands-no-trade-row',
             correct: { tradeRows: 1, recordedHash: attempt0.hash },
-            observed: { tradeRows: 0, recordedHash: null },
             actual: { tradeRows: rows.length, recordedHash: rows[0]?.tx_hash ?? null },
-            expectedPlain: 'When an earlier attempt of the buy lands, the bot records the landed buy with that transaction and monitors it.',
-            actualPlain: 'An earlier attempt of the buy landed while the bot was checking only the later attempt; it reported a failed buy, wrote no trade and left the tokens held with no monitoring.',
         });
-        // How it failed: the bot reconciled only attempt 1's hash, read "landed-not-ours", and the
-        // snipe catch reported a clean failure.
+        // Counterparts (old: fail-clean 1, "TX failed", no monitor): the strategy still reconciles only
+        // attempt 1's hash and throws landed-not-ours, but the outcome routine finds attempt 0's
+        // receipt among the intent's recorded hashes, records it from chain truth and arms it.
         expect(opEntries('mev.reconcile.landed-not-ours')).toHaveLength(1);
-        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(1);
-        expect(failAlertAfterBuySent()).toBe('*TX failed* for `RPLT`');
-        expect(opLogged('exit.monitor.started')).toBe(false);
+        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
+        expect(opEntries('buy.intent.recovered').map((e) => e.hash)).toEqual([attempt0.hash]);
+        expect(failAlertAfterBuySent()).toBeNull();
+        expect(opLogged('exit.monitor.started')).toBe(true);
     });
 
     it('fanout-error-after-send-no-trade-row: the relay refuses a later block of the fanout after the bundle for the first block was sent; the bot records nothing and that bundle lands', async (ctx) => {
@@ -458,19 +458,19 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         expect(await heldTokens(sc)).toBeGreaterThan(0n);
 
         const rows = tradeRows(sc);
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'fanout-error-after-send-no-trade-row',
             correct: { tradeRows: 1, recordedHash: buy.hash },
-            observed: { tradeRows: 0, recordedHash: null },
             actual: { tradeRows: rows.length, recordedHash: rows[0]?.tx_hash ?? null },
-            expectedPlain: 'If the relay refuses a later block after the bundle was already sent, the bot keeps watching that bundle and records the buy when it lands.',
-            actualPlain: 'The relay refused a later block after the bundle was sent; the bot logged "zero ETH spent, no trades row", the bundle it had sent then landed, and no trade was recorded.',
         });
-        // How it failed: the strategy threw on the refused send and the catch called it zero spend.
-        expect(String(opEntries('buy.snipe.fail-clean')[0]?.reason)).toBe(`Flashbots eth_sendBundle error (block ${launched.block + 2}): realpath harness: injected fault on eth_sendBundle`);
-        expect(harnessState().logs.some((l) => l.msg?.startsWith('Snipe FAILED CLEAN') && String(l.msg).includes('zero ETH spent'))).toBe(true);
-        expect(failAlertAfterBuySent()).toBe('*TX failed* for `RPLT`');
-        expect(opLogged('exit.monitor.started')).toBe(false);
+        // Counterparts (old: the catch called the refused send zero spend, "TX failed", no monitor):
+        // the outcome routine names the same strategy error, no fail-clean line, no "TX failed", and the
+        // landed bundle is recorded and armed.
+        expect(String(opEntries('buy.outcome.deciding')[0]?.reason)).toBe(`Flashbots eth_sendBundle error (block ${launched.block + 2}): realpath harness: injected fault on eth_sendBundle`);
+        expect(harnessState().logs.some((l) => l.msg?.startsWith('Snipe FAILED CLEAN'))).toBe(false);
+        expect(failAlertAfterBuySent()).toBeNull();
+        expect(opLogged('exit.monitor.started')).toBe(true);
     });
 
     it('late-landing-after-throw-resolved-failed: the relay refuses the fanout send for the third target block after the bundle was sent for the first two; the strategy throws, the bundle misses its first target block and lands at its second', async (ctx) => {
@@ -503,45 +503,45 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         expect(await heldTokens(sc)).toBeGreaterThan(0n);
 
         const rows = tradeRows(sc).filter((r) => r.action === 'buy' && r.status === 'pending');
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'late-landing-after-throw-resolved-failed',
             correct: { trackedPositions: 1, monitorArmed: true, antiRugRegistered: true },
-            observed: { trackedPositions: 0, monitorArmed: false, antiRugRegistered: false },
             actual: { trackedPositions: rows.length, ...armed(sc) },
-            expectedPlain: 'When the buy gives up while its last bundle can still land and that bundle lands, the bot tracks the position and arms its exit monitor and anti-rug.',
-            actualPlain: 'The buy gave up while its last bundle could still land; the bundle landed one block later and the bot neither recorded nor monitored the held tokens.',
         });
-        // How it failed: the snipe catch reported a clean failure.
-        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(1);
-        expect(failAlertAfterBuySent()).toBe('*TX failed* for `RPLT`');
+        // Counterparts (old: fail-clean 1, "TX failed"): no fail-clean; the nonce lock was kept while
+        // the bundle could still land (op buy.outcome.holding-lock) and the landing was recorded.
+        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
+        expect(failAlertAfterBuySent()).toBeNull();
+        expect(opLogged('buy.outcome.holding-lock')).toBe(true);
     });
 
     it('v2-db-write-error-after-landing: the buy lands, its trades insert meets a real SQLite write error (dropped once logged), and the landed buy is never recorded or armed', async (ctx) => {
         const { sc, actual } = await transientWriteFault('v2');
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'v2-db-write-error-after-landing',
             correct: { tradeRows: 1, tradeRowStatus: 'pending', monitorArmed: true, antiRugRegistered: true, writeErrorAlerts: 1 },
-            observed: { tradeRows: 0, tradeRowStatus: null, monitorArmed: false, antiRugRegistered: false, writeErrorAlerts: 0 },
             actual,
-            expectedPlain: 'After a buy has landed, a database write error on its trade row is retried: the row is written, the position is armed, and one alert names the write error.',
-            actualPlain: 'The trade-row write failed once after the buy landed; the bot called it a zero-spend failure, never wrote the row, armed nothing and did not say a write failed.',
         });
-        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(1);
-        expect(String(opEntries('buy.snipe.fail-clean')[0].reason)).toContain(WRITE_FAULT);
+        // Counterparts (old: one fail-clean naming the write fault): no fail-clean; the outcome routine
+        // names the write fault.
+        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
+        expect(String(opEntries('buy.outcome.deciding')[0].reason)).toContain(WRITE_FAULT);
     });
 
     it('v3-db-write-error-after-landing: through the V3 handler, the buy lands, its trades insert meets a real SQLite write error (dropped once logged), and the landed buy is never recorded or armed', async (ctx) => {
         const { sc, actual } = await transientWriteFault('v3');
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'v3-db-write-error-after-landing',
             correct: { tradeRows: 1, tradeRowStatus: 'pending', monitorArmed: true, antiRugRegistered: true, writeErrorAlerts: 1 },
-            observed: { tradeRows: 0, tradeRowStatus: null, monitorArmed: false, antiRugRegistered: false, writeErrorAlerts: 0 },
             actual,
-            expectedPlain: 'After a V3 buy has landed, a database write error on its trade row is retried: the row is written, the position is armed, and one alert names the write error.',
-            actualPlain: 'The trade-row write failed once after the V3 buy landed; the bot called it a zero-spend failure, never wrote the row, armed nothing and did not say a write failed.',
         });
-        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(1);
-        expect(String(opEntries('buy.snipe.fail-clean')[0].reason)).toContain(WRITE_FAULT);
+        // Counterparts (old: one fail-clean naming the write fault): no fail-clean; the outcome routine
+        // names the write fault.
+        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
+        expect(String(opEntries('buy.outcome.deciding')[0].reason)).toContain(WRITE_FAULT);
     });
 
     it('v2-db-write-error-persistent: every trades insert fails for the whole window; the landed position is not monitored while the fault lasts, and nothing is recorded once it is gone', async (ctx) => {
@@ -565,21 +565,17 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
             lpBaselinePersisted: row ? sc.graph.db.prepare('SELECT 1 FROM lp_baseline WHERE trade_id = ?').get(row.id) !== undefined : false,
             monitorKey: registered ? (registered.ref?.kind === 'intent' ? 'intent' : 'trade') : null,
         };
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'v2-db-write-error-persistent',
             correct: {
                 duringFault: { monitorArmed: true, antiRugRegistered: true, identity: 'intent', alerts: 1 },
                 afterFault: { tradeRowStatus: 'pending', exitStateSeeded: true, lpBaselinePersisted: true, monitorKey: 'trade' },
             },
-            observed: {
-                duringFault: { monitorArmed: false, antiRugRegistered: false, identity: null, alerts: 0 },
-                afterFault: { tradeRowStatus: null, exitStateSeeded: false, lpBaselinePersisted: false, monitorKey: null },
-            },
             actual: { duringFault, afterFault },
-            expectedPlain: 'While every trade-row write fails, a landed buy is still monitored (exit monitor and anti-rug, under its buy intent) with one alert; once writes work again the row, exit state and LP baseline are written and the monitors move to the trade row.',
-            actualPlain: 'With trade-row writes failing, the landed buy was left with no exit monitor and no anti-rug, no alert named the write error, and nothing was written after the fault ended.',
         });
-        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(1);
+        // Counterpart (old: one fail-clean): the landed buy is never called a zero-spend failure.
+        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
     });
 
     // Measured 10.9 s alone today (the bounded 120 s drive at 50 ms steps runs to its end: nothing sells);
@@ -594,6 +590,9 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         expect(await heldTokens(sc)).toBeGreaterThan(0n);
         // Right after an exit poll when one runs (a bounded wait: no monitor polls today), the
         // deployer pulls 95 percent of the liquidity through the real router (fixtures/AUD-EXIT-014-rug.ts).
+        // The sell side the anti-rug sell reads (allowance, sell quotes), as the scenario family
+        // installs it once the position is armed (fixtures/AUD-EXIT-001-sell-path.ts).
+        installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
         await afterExitPoll(sc).catch(() => undefined);
         const fromSubmit = sc.node.submitted.length;
         await pullLiquidity(sc, { removeBps: 9_500n });
@@ -601,15 +600,14 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         await driveSlots(sc, { until: () => sellsSubmitted(sc).some((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit), what: 'an anti-rug sell', maxVirtualMs: 120_000 }).catch(() => undefined);
         const sells = sellsSubmitted(sc).filter((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit);
         const dispatch = lastOp('antirug.exit.dispatch', fromLog);
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'v2-db-write-error-persistent-rug-sells',
             correct: { antiRugSellsBroadcast: 1, evaluatedAgainstBaseline: 'memory', identity: 'intent' },
-            observed: { antiRugSellsBroadcast: 0, evaluatedAgainstBaseline: null, identity: null },
             actual: { antiRugSellsBroadcast: sells.length, evaluatedAgainstBaseline: dispatch ? (typeof dispatch.baselineSource === 'string' ? dispatch.baselineSource : 'stored') : null, identity: identityOf(dispatch) },
-            expectedPlain: 'While trade-row writes fail, a rug on a landed position still fires one anti-rug sell, judged against the LP baseline held in memory.',
-            actualPlain: 'With trade-row writes failing the landed position had no anti-rug registration, so the liquidity pull fired no sell.',
         });
-        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(1);
+        // Counterpart (old: one fail-clean): the landed buy is never called a zero-spend failure.
+        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
     });
 
     // Measured 10.5 s alone today (the bounded 120 s drive runs to its end); its own limit, as above.
@@ -625,15 +623,14 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
         await driveSlots(sc, { until: () => sellsSubmitted(sc).some((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit), what: 'a stop-loss sell', maxVirtualMs: 120_000 }).catch(() => undefined);
         const sells = sellsSubmitted(sc).filter((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit);
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'v2-db-write-error-persistent-stoploss-sells',
             correct: { routineSellsBroadcast: 1, identity: 'intent' },
-            observed: { routineSellsBroadcast: 0, identity: null },
             actual: { routineSellsBroadcast: sells.length, identity: identityOf(lastOp('exit.trigger.stop-loss', fromLog)) },
-            expectedPlain: 'While trade-row writes fail, a price fall past the stop-loss still fires one routine sell for the landed position.',
-            actualPlain: 'With trade-row writes failing the landed position had no exit monitor, so the price fall past the stop-loss fired no sell.',
         });
-        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(1);
+        // Counterpart (old: one fail-clean): the landed buy is never called a zero-spend failure.
+        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
     });
 
     it('v2-db-write-error-persistent-sold-before-row: with every trades insert failing, a landed position that would be sold before its row exists leaves no closed records once the fault is gone', async (ctx) => {
@@ -656,10 +653,10 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
             .all(sc.token.toLowerCase(), sc.chain) as Array<{ id: number; action: string; status: string; buy_trade_id: number | null }>;
         const buyRowOf = rows.find((r) => r.action === 'buy');
         const intent = intentRows(sc).find((i) => i.id === intentId);
-        knownBug(ctx, 'AUD-BUY-002', {
+        // closes-finding: AUD-BUY-002
+        fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'v2-db-write-error-persistent-sold-before-row',
             correct: { pendingRows: 0, buyRowStatus: 'sold', sellRowsLinked: 1, intentState: 'landed', intentReasonPrefix: 'closed-before-row', countedByCanSnipe: false },
-            observed: { pendingRows: 0, buyRowStatus: null, sellRowsLinked: 0, intentState: 'signed', intentReasonPrefix: null, countedByCanSnipe: true },
             actual: {
                 pendingRows: rows.filter((r) => r.status === 'pending').length,
                 buyRowStatus: buyRowOf?.status ?? null,
@@ -668,9 +665,77 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
                 intentReasonPrefix: intent?.resolution_reason?.startsWith('closed-before-row') ? 'closed-before-row' : null,
                 countedByCanSnipe: intent ? intentCounted(sc, intent.id) : false,
             },
-            expectedPlain: 'A position sold while its trade row could not be written gets its closed records once writes work: one sold buy row, its linked sell row, no pending row, and its buy intent no longer counted as open.',
-            actualPlain: 'With trade-row writes failing the landed position was never monitored or sold, nothing was written after the fault ended, and its buy intent still reads signed.',
         });
-        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(1);
+        // Counterpart (old: one fail-clean): the landed buy is never called a zero-spend failure.
+        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
+    });
+
+    // Plain cases (plan 24-10 Task 4; 24-FIX-PROTOCOL.md section 3 step 4): they guard mechanisms the fix
+    // itself creates (the boot-time arming under the intent identity, the closed-before-row boot pass),
+    // so their RED runs are recorded under named mutations in the 24-10 SUMMARY.
+
+    it('a restart while the trades fault still holds arms the landed position under its intent identity again, and a rug still fires one anti-rug sell', { timeout: 60_000 }, async () => {
+        const { sc, buy } = await faultedBuy('v2', liveOverrides(ANTIRUG_BREAKER_TRIGGERS));
+        await stepUntilOrFor(() => armed(sc).antiRugRegistered, 5_000);
+        await emptyBlocks(sc, 1);
+        expect(armed(sc)).toEqual({ monitorArmed: true, antiRugRegistered: true });
+        const [intent] = intentRows(sc);
+        expect(intent.state).toBe('signed');
+        // The process is replaced; the trigger lives in the database file, so the fault still holds.
+        await restartGraph(sc);
+        liveGates(sc, ANTIRUG_BREAKER_TRIGGERS);
+        const fromLog = recordedLogs().length;
+        await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
+        await stepUntilOrFor(() => armed(sc).antiRugRegistered, 5_000);
+        expect(armed(sc)).toEqual({ monitorArmed: true, antiRugRegistered: true });
+        expect(identityOf(lastOp('exit.monitor.started', fromLog))).toBe('intent');
+        expect(tradeRows(sc)).toEqual([]);
+        installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
+        await afterExitPoll(sc);
+        const fromSubmit = sc.node.submitted.length;
+        await pullLiquidity(sc, { removeBps: 9_500n });
+        await driveSlots(sc, { until: () => sellsSubmitted(sc).some((x) => sc.node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit), what: 'the anti-rug sell after the restart', maxVirtualMs: 120_000 });
+        const dispatch = lastOp('antirug.exit.dispatch', fromLog);
+        expect(identityOf(dispatch)).toBe('intent');
+        expect(dispatch?.baselineSource).toBe('memory');
+        expect(sellsSubmitted(sc).filter((x) => sc.node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit)).toHaveLength(1);
+    });
+
+    it('a position closed before its trades row (killed with the fault still holding) gets its closed records from chain truth at the next boot, never a pending row', { timeout: 60_000 }, async () => {
+        const { sc, buy } = await faultedBuy('v2');
+        await stepUntilOrFor(() => armed(sc).monitorArmed, 5_000);
+        await emptyBlocks(sc, 2);
+        installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
+        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+        await driveSlots(sc, { until: () => intentRows(sc)[0]?.resolution_reason?.startsWith('closed-before-row') === true, what: 'the position closing before its trades row exists', maxVirtualMs: 180_000 });
+        // The state a kill at this moment leaves: the intent landed closed-before-row, no trade_id, no
+        // trades rows (the fault still holds, so the closed-record writer has not succeeded). The
+        // process is replaced; the fault is gone at the next start.
+        const [closedIntent] = intentRows(sc);
+        expect(closedIntent).toMatchObject({ state: 'landed', trade_id: null });
+        expect(tradeRows(sc)).toEqual([]);
+        await restartGraph(sc);
+        dropTradesFault(sc);
+        await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
+        await stepUntilOrFor(() => intentRows(sc)[0]?.trade_id !== null, 20_000);
+        const rows = sc.graph.db
+            .prepare('SELECT id, action, status, buy_trade_id, tx_hash FROM trades WHERE token = ? AND chain = ? ORDER BY id')
+            .all(sc.token.toLowerCase(), sc.chain) as Array<{ id: number; action: string; status: string; buy_trade_id: number | null; tx_hash: string | null }>;
+        const buyRowOf = rows.find((r) => r.action === 'buy');
+        const sellHash = /^closed-before-row: (\S+)/.exec(closedIntent.resolution_reason ?? '')?.[1];
+        expect({
+            pendingRows: rows.filter((r) => r.status === 'pending').length,
+            buyRowStatus: buyRowOf?.status ?? null,
+            buyHash: buyRowOf?.tx_hash ?? null,
+            sellRowsLinked: buyRowOf ? rows.filter((r) => r.action === 'sell' && r.buy_trade_id === buyRowOf.id && r.tx_hash === sellHash).length : 0,
+            intentTradeId: intentRows(sc)[0].trade_id === buyRowOf?.id,
+            counted: intentCounted(sc, closedIntent.id),
+        }).toEqual({ pendingRows: 0, buyRowStatus: 'sold', buyHash: buy.hash, sellRowsLinked: 1, intentTradeId: true, counted: false });
+        expect(opEntries('buy.intent.landed-not-ours')).toHaveLength(0);
+        // A second boot writes nothing more (the intent now has its trade_id).
+        await restartGraph(sc);
+        await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
+        await stepFor(2_000);
+        expect(tradeRows(sc)).toHaveLength(rows.length);
     });
 });

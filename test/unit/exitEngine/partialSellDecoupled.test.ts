@@ -195,7 +195,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
             '0xToken00000000000000000000000000000000T50',
             null,
             '0.01',
-            500,
+            { kind: 'trade', tradeId: 500 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);
@@ -229,7 +229,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
             '0xToken00000000000000000000000000000000T51',
             null,
             '0.01',
-            501,
+            { kind: 'trade', tradeId: 501 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);

@@ -262,7 +262,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         const call = resumeExitMonitorMock.mock.calls[0];
         // resumeExitMonitor(ctx, dex, token, feeTier, snipeAmount, tradeId)
         expect(call[2]).toBe(FAILED_HELD_TOKEN);
-        expect(call[5]).toBe(77);
+        expect(call[5]).toEqual({ kind: 'trade', tradeId: 77 });
         // It was NOT marked failed-and-dropped (the balanceOf guard saw it held).
         expect(updateTradeStatusRunMock).not.toHaveBeenCalled();
     });
@@ -296,7 +296,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         const call = registerAntiRugPositionMock.mock.calls[0];
         // registerAntiRugPosition(ctx, dex, token, pairOrPool, tradeId, feeTier)
         expect(call[2]).toBe(FAILED_HELD_TOKEN);
-        expect(call[4]).toBe(77);
+        expect(call[4]).toEqual({ kind: 'trade', tradeId: 77 });
         // verify ran first; the WS listener armed after.
         expect(verifyAllowlistAtStartupMock).toHaveBeenCalledTimes(1);
         expect(startChainAntiRugListenerMock).toHaveBeenCalledTimes(1);
@@ -350,7 +350,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
 
         expect(resumeExitMonitorMock).toHaveBeenCalledTimes(1);
         expect(resumeExitMonitorMock.mock.calls[0][2]).toBe(PENDING_TOKEN);
-        expect(resumeExitMonitorMock.mock.calls[0][5]).toBe(5);
+        expect(resumeExitMonitorMock.mock.calls[0][5]).toEqual({ kind: 'trade', tradeId: 5 });
         expect(updateTradeStatusRunMock).not.toHaveBeenCalled();
     });
 
@@ -379,7 +379,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
 
         expect(registerAntiRugPositionMock).toHaveBeenCalledTimes(1);
         expect(registerAntiRugPositionMock.mock.calls[0][2]).toBe(PENDING_TOKEN);
-        expect(registerAntiRugPositionMock.mock.calls[0][4]).toBe(5);
+        expect(registerAntiRugPositionMock.mock.calls[0][4]).toEqual({ kind: 'trade', tradeId: 5 });
     });
 
     it('logs op:exit.failed-held.resumed for each resumed failed-held position (D-ALERTS)', async () => {

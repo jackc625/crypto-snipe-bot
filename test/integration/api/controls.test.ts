@@ -133,7 +133,7 @@ describe('Control Routes', () => {
                 trade.token,
                 trade.fee_tier,
                 'urgency-market-sell',
-                42,
+                { kind: 'trade', tradeId: 42 },
                 'Force sell triggered via dashboard',
             );
         });

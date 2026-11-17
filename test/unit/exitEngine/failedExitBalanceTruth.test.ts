@@ -261,7 +261,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
 
         const ctx = buildCtx();
         const result = await executeFullSell(
-            ctx, V2_DEX as never, TOKEN, null, 'anti-rug', 44, 'still-held failure',
+            ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 44 }, 'still-held failure',
         );
 
         expect(result).toBe(false);
@@ -283,13 +283,13 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
 
         const ctx = buildCtx();
         const result = await executeFullSell(
-            ctx, V2_DEX as never, TOKEN, null, 'anti-rug', 45, 'closed failure',
+            ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 45 }, 'closed failure',
         );
 
         expect(result).toBe(false);
         // Genuine close → FULL teardown.
         expect(deleteExitStateRun).toHaveBeenCalledWith(45);
-        expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', 45);
+        expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', { kind: 'trade', tradeId: 45 });
         // NOT persisted as failed-held (it closed).
         expect(markExitFailedHeldRun).not.toHaveBeenCalled();
     });
@@ -304,13 +304,13 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         setBalanceSequence(HELD, HELD);
 
         const ctx = buildCtx();
-        const r5 = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', 46, 'routine failure 5');
+        const r5 = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: 46 }, 'routine failure 5');
         expect(r5).toBe(false);
         expect(markExitFailedHeldRun).toHaveBeenCalledWith(46);
 
         // 6th ROUTINE trigger while paused → skipped before any submit.
         escalatePrivateSellMock.mockClear();
-        const r6 = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', 46, 'routine trigger 6');
+        const r6 = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: 46 }, 'routine trigger 6');
         expect(r6).toBe(false);
         expect(escalatePrivateSellMock).not.toHaveBeenCalled();
     });
@@ -324,14 +324,14 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         escalatePrivateSellMock.mockRejectedValueOnce(new Error('tx revert'));
         setBalanceSequence(HELD, HELD);
         const ctx = buildCtx();
-        await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', 47, 'routine failure 5');
+        await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: 47 }, 'routine failure 5');
         expect(isRoutinePaused('eth', TOKEN)).toBe(true);
 
         // Now an anti-rug exit: it must NOT be skipped — it submits.
         escalatePrivateSellMock.mockReset();
         escalatePrivateSellMock.mockResolvedValue({ landed: true, txHash: '0xanti' });
         setBalanceSequence(HELD, 0n); // sell succeeds + closes
-        const rAnti = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'anti-rug', 47, 'anti-rug bypass');
+        const rAnti = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 47 }, 'anti-rug bypass');
         expect(escalatePrivateSellMock).toHaveBeenCalled();
         expect(rAnti).toBe(true);
     });
@@ -345,7 +345,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         setBalanceSequence(HELD, HELD);
 
         const ctx = buildCtx();
-        await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'anti-rug', 48, 'anti-rug failed still-held');
+        await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 48 }, 'anti-rug failed still-held');
 
         // BOTH: poll timer re-armed AND anti-rug NOT unsubscribed.
         expect(registerExitMonitorMock).toHaveBeenCalled();
@@ -363,9 +363,9 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         escalatePrivateSellMock.mockRejectedValueOnce(new Error('revert'));
         setBalanceSequence(HELD, dust); // re-fetch returns exactly dust
         const ctxClosed = buildCtx();
-        await executeFullSell(ctxClosed, V2_DEX as never, TOKEN, null, 'anti-rug', 49, 'at-threshold');
+        await executeFullSell(ctxClosed, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 49 }, 'at-threshold');
         expect(deleteExitStateRun).toHaveBeenCalledWith(49);
-        expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', 49);
+        expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', { kind: 'trade', tradeId: 49 });
 
         // --- JUST ABOVE the dust threshold → treated as HELD ---
         deleteExitStateRun.mockReset();
@@ -374,7 +374,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         escalatePrivateSellMock.mockReset().mockRejectedValueOnce(new Error('revert'));
         setBalanceSequence(HELD, dust + 1n); // one wei above dust
         const ctxHeld = buildCtx();
-        await executeFullSell(ctxHeld, V2_DEX as never, TOKEN, null, 'anti-rug', 50, 'just-above-threshold');
+        await executeFullSell(ctxHeld, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 50 }, 'just-above-threshold');
         expect(deleteExitStateRun).not.toHaveBeenCalled();
         expect(unregisterAntiRugPositionMock).not.toHaveBeenCalled();
         expect(markExitFailedHeldRun).toHaveBeenCalledWith(50);

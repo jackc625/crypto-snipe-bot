@@ -54,6 +54,7 @@
 import type { ChainContext, DexConfig } from '../chainRegistry';
 import type { RugEvaluation, TriggerEvent } from './types';
 import { executeFullSell } from '../exitEngine';
+import { positionKey, positionLogFields, type PositionRef } from '../utils/positionRef';
 import { clearAllTimersForToken } from '../utils/exitManager';
 import { sendCtxAlert } from '../utils/notifier';
 import { broadcast } from '../api/ws/broadcaster';
@@ -155,7 +156,8 @@ function makeTriggerEvent(
  * @param dex          DexConfig the position was opened against.
  * @param tokenAddress Token being exited.
  * @param feeTier      V3 fee tier (null for V2).
- * @param tradeId      trades.id of the position to exit.
+ * @param position     The position to exit: its trades row, or its buy intent while that row
+ *                     cannot be written (plan 24-10, AUD-BUY-002).
  * @param evaluation   RugEvaluation that triggered (carries the signals
  *                     surfaced into reasonDetail + the dashboard broadcast).
  * @returns true if a live exit was fired and executeFullSell returned true;
@@ -166,9 +168,15 @@ export async function triggerAntiRugExit(
     dex: DexConfig,
     tokenAddress: string,
     feeTier: number | null,
-    tradeId: number,
+    position: PositionRef,
     evaluation: RugEvaluation,
+    opts: { baselineSource?: 'stored' | 'memory' } = {},
 ): Promise<boolean> {
+    // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a trade position logs and broadcasts its
+    // tradeId as before; an intent position (no trades row yet) logs tradeId null with its intentId
+    // and position key, and its dispatch line names the in-memory baseline it was judged against.
+    const ids = positionLogFields(position);
+    const intentFields = position.kind === 'intent' ? { position: positionKey(position), baselineSource: opts.baselineSource ?? 'memory' } : {};
     const chain = ctx.chain.name;
     const pairAddress = 'signals' in evaluation ? evaluation.signals.destination : '0x';
     const liveExecute = ctx.chain.antiRug.liveExecute;
@@ -180,7 +188,7 @@ export async function triggerAntiRugExit(
         log.info(
             {
                 chain,
-                tradeId,
+                ...ids,
                 token: tokenAddress,
                 feeTier,
                 verdict: evaluation.verdict,
@@ -205,7 +213,7 @@ export async function triggerAntiRugExit(
         // omitting is cleaner — `useWebSocket` normalises either to
         // undefined before storing on Position.
         broadcast('antirug_state_update', {
-            tradeId,
+            ...ids,
             chain,
             state: 'would-have-sold',
             lastEventTs: Date.now(),
@@ -222,7 +230,7 @@ export async function triggerAntiRugExit(
         log.fatal(
             {
                 chain,
-                tradeId,
+                ...ids,
                 token: tokenAddress,
                 op: 'antirug.cb-tripped.exit-suppressed',
             },
@@ -243,10 +251,11 @@ export async function triggerAntiRugExit(
     log.info(
         {
             chain,
-            tradeId,
+            ...ids,
             token: tokenAddress,
             feeTier,
             verdict: evaluation.verdict,
+            ...intentFields,
             op: 'antirug.exit.dispatch',
         },
         'Anti-rug exit dispatched to executeFullSell',
@@ -269,7 +278,7 @@ export async function triggerAntiRugExit(
     let success: boolean;
     try {
         success = await withTimeout(
-            () => executeFullSell(ctx, dex, tokenAddress, feeTier, 'anti-rug', tradeId, reasonDetail, { signal: abort.signal }),
+            () => executeFullSell(ctx, dex, tokenAddress, feeTier, 'anti-rug', position, reasonDetail, { signal: abort.signal }),
             antiRugBudgetMs(),
             `anti-rug executeFullSell ${tokenAddress}`,
             { abort },
@@ -283,7 +292,7 @@ export async function triggerAntiRugExit(
         log.error(
             {
                 chain,
-                tradeId,
+                ...ids,
                 token: tokenAddress,
                 budgetMs: antiRugBudgetMs(),
                 err: err instanceof Error ? err.message : String(err),
@@ -308,7 +317,7 @@ export async function triggerAntiRugExit(
     // `lastSignals: undefined` (omitted) for the unknown-verdict path
     // instead of literal `null`.
     broadcast('antirug_state_update', {
-        tradeId,
+        ...ids,
         chain,
         state: 'exit-fired',
         lastEventTs: Date.now(),

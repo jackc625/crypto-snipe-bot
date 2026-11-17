@@ -168,12 +168,15 @@ const V2_DEX = {
 type EnqueueArg = Parameters<typeof import('../../../src/exitEngine')['enqueueExit']>[0];
 
 function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: EnqueueArg['reason']; tradeId: number }): EnqueueArg {
+    // Plan 24-10 Task 4 (AUD-BUY-002): a work item carries its position reference.
+    const { tradeId, ...rest } = overrides;
     return {
         ctx: buildCtx() as unknown as EnqueueArg['ctx'],
         dex: V2_DEX as unknown as EnqueueArg['dex'],
         feeTier: null,
         reasonDetail: `${overrides.reason} detail`,
-        ...overrides,
+        ref: { kind: 'trade', tradeId },
+        ...rest,
     } as EnqueueArg;
 }
 

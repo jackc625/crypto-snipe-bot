@@ -148,7 +148,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell } = await buildMocks(async () => 0n);
 
         const result = await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(result).toBe(true);
@@ -158,7 +158,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell, updateTradeStatusRun } = await buildMocks(async () => 0n);
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'stop-loss', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(updateTradeStatusRun).toHaveBeenCalledOnce();
@@ -173,7 +173,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell, clearAllTimersForTokenMock } = await buildMocks(async () => 0n);
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'stop-loss', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(clearAllTimersForTokenMock).toHaveBeenCalledOnce();
@@ -187,7 +187,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell, deleteExitStateRun } = await buildMocks(async () => 0n);
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(deleteExitStateRun).toHaveBeenCalledOnce();
@@ -198,7 +198,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell, sendTxWithRetryMock } = await buildMocks(async () => 0n);
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(sendTxWithRetryMock).not.toHaveBeenCalled();
@@ -208,7 +208,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell, insertTradeRun } = await buildMocks(async () => 0n);
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(insertTradeRun).not.toHaveBeenCalled();
@@ -290,7 +290,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell } = await import('../../src/exitEngine');
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', TRADE_ID, 'non-zero test',
+            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'non-zero test',
         );
 
         // The private leg of the inclusion ladder was driven (on-chain sell happened).

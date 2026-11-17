@@ -8,8 +8,9 @@
 // extend this skeleton in later waves.
 //
 // PUBLIC SURFACE (consumed by Plans 19-04b / 19-04c / 19-05):
-//   - registerAntiRugPosition(ctx, dex, tokenAddress, pairOrPoolAddress, tradeId, feeTier)
-//   - unregisterAntiRugPosition(chain, tradeId)
+//   - registerAntiRugPosition(ctx, dex, tokenAddress, pairOrPoolAddress, ref, feeTier, memoryBaseline?)
+//   - unregisterAntiRugPosition(chain, ref)
+//   - rebindAntiRugPosition(chain, from, to)   (plan 24-10: an intent-identity position gets its trade id)
 //   - startChainAntiRugListener(ctx)       — SKELETON; full lifecycle in 19-04c
 //   - getLogsForBackfill(ctx, fromBlock, toBlock, addresses, topics)
 //   - getRegisteredPositions(chain)        — flat list (resume/backfill helper)
@@ -83,7 +84,8 @@ import {
     POOL_BURN_TOPIC,
     POOL_COLLECT_TOPIC,
 } from './events';
-import { loadLpBaseline } from './lpBaseline';
+import { loadLpBaseline, type LpBaselineReading } from './lpBaseline';
+import { asTradeId, positionKey, positionLabel, positionLogFields, type PositionRef } from '../utils/positionRef';
 import { isAddressAllowlisted } from './allowlist';
 import type { LpBaselineRow, RugEvaluation, RugSignals } from './types';
 import { PAIR_ABI, V3_POOL_ABI, V3_QUOTER_V2_ABI, ERC20_ABI } from '../utils/abis';
@@ -140,7 +142,18 @@ const HTTP_POLL_INTERVAL_MS = 2_000;
  * the V3 active-liquidity baseline, and the fee tier for the V3 sell-sim.
  */
 export interface RegisteredPosition {
-    tradeId: number;
+    /**
+     * Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): the position's identity, its trades row
+     * or, while that row cannot be written, its buy intent (keyed by positionKey).
+     */
+    ref: PositionRef;
+    /**
+     * A read-only mirror of `ref` for readers of the record (log lines, the dashboard, tests): the trade id
+     * of a trade reference, null for an intent reference. Never a registry key (positionKey(ref) is).
+     */
+    tradeId: number | null;
+    /** Where the baseline came from: the lp_baseline row, or a chain read held in memory (an intent reference). */
+    baselineSource: 'stored' | 'memory';
     chain: string;
     tokenAddress: string;
     /** Lowercased pair (V2) or pool (V3) address. */
@@ -386,14 +399,22 @@ export async function registerAntiRugPosition(
     dex: DexConfig,
     tokenAddress: string,
     pairOrPoolAddress: string,
-    tradeId: number,
+    ref: PositionRef,
     feeTier: number | null,
+    memoryBaseline?: LpBaselineReading,
 ): Promise<void> {
-    const baseline = loadLpBaseline(tradeId);
+    // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a trade reference loads its stored
+    // baseline exactly as before. An intent reference (a landed buy whose trades row cannot be written
+    // yet; lp_baseline.trade_id references trades(id)) is evaluated against the baseline its caller read
+    // from the chain and holds in memory, so it is judged against the same reserves or liquidity a
+    // stored row would hold.
+    const tradeId = asTradeId(ref);
+    // (The in-memory baseline carries tradeId 0: it has no row; nothing reads the field.)
+    const baseline = tradeId !== null ? loadLpBaseline(tradeId) : memoryBaseline ? { ...memoryBaseline, tradeId: 0 } : null;
     if (!baseline) {
         log.error(
             {
-                tradeId,
+                ...positionLogFields(ref),
                 chain: ctx.chain.name,
                 pair: pairOrPoolAddress,
                 op: 'antirug.register.no-baseline',
@@ -404,7 +425,7 @@ export async function registerAntiRugPosition(
         // naming the token and the chain (was: a log line only, so the operator never knew).
         alertQuietly(
             ctx,
-            `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${tokenAddress.toLowerCase()} (trade ${tradeId}) has NO anti-rug protection: its LP baseline is missing. The exit monitor still runs; check the position.`,
+            `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${tokenAddress.toLowerCase()} (${positionLabel(ref)}) has NO anti-rug protection: its LP baseline is missing. The exit monitor still runs; check the position.`,
         );
         return;
     }
@@ -412,7 +433,9 @@ export async function registerAntiRugPosition(
     const chainName = ctx.chain.name;
     const lcAddress = pairOrPoolAddress.toLowerCase();
     const position: RegisteredPosition = {
+        ref,
         tradeId,
+        baselineSource: tradeId !== null ? 'stored' : 'memory',
         chain: chainName,
         tokenAddress,
         pairOrPoolAddress: lcAddress,
@@ -438,7 +461,7 @@ export async function registerAntiRugPosition(
 
     log.info(
         {
-            tradeId,
+            ...positionLogFields(ref),
             chain: chainName,
             pair: lcAddress,
             poolType: position.poolType,
@@ -469,13 +492,14 @@ export async function registerAntiRugPosition(
  */
 export function unregisterAntiRugPosition(
     chain: string,
-    tradeId: number,
+    ref: PositionRef,
 ): void {
     const perChain = positionRegistry.get(chain);
     if (!perChain) return;
+    const key = positionKey(ref);
 
     for (const [addr, bucket] of perChain.entries()) {
-        const idx = bucket.findIndex((p) => p.tradeId === tradeId);
+        const idx = bucket.findIndex((p) => positionKey(p.ref) === key);
         if (idx !== -1) {
             bucket.splice(idx, 1);
             if (bucket.length === 0) {
@@ -483,7 +507,7 @@ export function unregisterAntiRugPosition(
             }
             log.info(
                 {
-                    tradeId,
+                    ...positionLogFields(ref),
                     chain,
                     pair: addr,
                     op: 'antirug.unregister',
@@ -495,6 +519,34 @@ export function unregisterAntiRugPosition(
     }
 
     // Non-existent tradeId is a no-op (matches the plan's <behavior>).
+}
+
+/**
+ * Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): move a registered position to another
+ * identity in place (an intent-identity position whose trades row was just written gets its trade
+ * id): the registration, its subscription and its in-memory baseline stay; only the key and the
+ * baseline's source change (the caller has stored the same reading for the new trade id). Returns
+ * false when no position is registered under `from`. Synchronous, so the caller's rebind of the exit
+ * monitor and this happen in one step.
+ */
+export function rebindAntiRugPosition(chain: string, from: PositionRef, to: PositionRef): boolean {
+    const perChain = positionRegistry.get(chain);
+    if (!perChain) return false;
+    const key = positionKey(from);
+    for (const bucket of perChain.values()) {
+        const p = bucket.find((x) => positionKey(x.ref) === key);
+        if (!p) continue;
+        p.ref = to;
+        const tradeId = asTradeId(to);
+        p.tradeId = tradeId;
+        if (tradeId !== null) {
+            p.baselineSource = 'stored';
+            p.baseline = { ...p.baseline, tradeId };
+        }
+        log.info({ ...positionLogFields(to), from: positionKey(from), chain, pair: p.pairOrPoolAddress, op: 'antirug.rebind' }, 'Anti-rug position rebound to its trade row');
+        return true;
+    }
+    return false;
 }
 
 /**
@@ -1195,7 +1247,7 @@ async function backfillSinceLastSeen(ctx: ChainContext): Promise<void> {
                 if (evaluation && evaluation.verdict === 'unsafe') {
                     log.warn(
                         {
-                            tradeId: position.tradeId,
+                            ...positionLogFields(position.ref),
                             chain: chainName,
                             pair: pairAddress,
                             evaluation,
@@ -1221,7 +1273,7 @@ async function backfillSinceLastSeen(ctx: ChainContext): Promise<void> {
                 log.error(
                     {
                         err: err instanceof Error ? err.message : String(err),
-                        tradeId: position.tradeId,
+                        ...positionLogFields(position.ref),
                         chain: chainName,
                         op: 'antirug.backfill.eval-failed',
                     },
@@ -1424,7 +1476,7 @@ async function dispatchEvent(
             log.error(
                 {
                     err,
-                    tradeId: position.tradeId,
+                    ...positionLogFields(position.ref),
                     chain: chainName,
                     pair: lcAddress,
                     op: 'antirug.dispatch.evaluator-error',
@@ -1815,7 +1867,7 @@ async function evaluateV3Signals(
         }
         log.warn(
             {
-                tradeId: position.tradeId,
+                ...positionLogFields(position.ref),
                 chain: ctx.chain.name,
                 pool: position.pairOrPoolAddress,
                 err: errMsg,
@@ -1876,8 +1928,9 @@ async function scheduleConfirmBlocksGate(
             position.dex,
             position.tokenAddress,
             position.feeTier,
-            position.tradeId,
+            position.ref,
             evaluation,
+            { baselineSource: position.baselineSource },
         );
         return;
     }
@@ -1912,7 +1965,7 @@ async function scheduleConfirmBlocksGate(
             log.error(
                 {
                     err: err instanceof Error ? err.message : String(err),
-                    tradeId: position.tradeId,
+                    ...positionLogFields(position.ref),
                     chain: ctx.chain.name,
                     op: 'antirug.confirm-gate.reeval-error',
                 },
@@ -1924,7 +1977,7 @@ async function scheduleConfirmBlocksGate(
         if (!reTripped) {
             log.info(
                 {
-                    tradeId: position.tradeId,
+                    ...positionLogFields(position.ref),
                     chain: ctx.chain.name,
                     originalSignals:
                         'signals' in evaluation ? evaluation.signals : undefined,
@@ -1942,15 +1995,16 @@ async function scheduleConfirmBlocksGate(
             position.dex,
             position.tokenAddress,
             position.feeTier,
-            position.tradeId,
+            position.ref,
             evaluation,
+            { baselineSource: position.baselineSource },
         );
     };
     ctx.httpProvider.on('block', blockHandler);
 
     log.info(
         {
-            tradeId: position.tradeId,
+            ...positionLogFields(position.ref),
             chain: ctx.chain.name,
             triggerBlock,
             confirmBlock,
@@ -1985,7 +2039,7 @@ async function evaluateV2MultiSignal(
         if (sig.allowlistHit) {
             log.info(
                 {
-                    tradeId: position.tradeId,
+                    ...positionLogFields(position.ref),
                     chain: ctx.chain.name,
                     pair: position.pairOrPoolAddress,
                     destination: destination.toLowerCase(),
@@ -2033,7 +2087,7 @@ async function evaluateV2MultiSignal(
         log.error(
             {
                 err: errMsg,
-                tradeId: position.tradeId,
+                ...positionLogFields(position.ref),
                 chain: ctx.chain.name,
                 pair: position.pairOrPoolAddress,
                 op: 'antirug.evaluator.v2-error',
@@ -2074,7 +2128,7 @@ async function evaluateV3MultiSignal(
         if (sig.allowlistHit) {
             log.info(
                 {
-                    tradeId: position.tradeId,
+                    ...positionLogFields(position.ref),
                     chain: ctx.chain.name,
                     pool: position.pairOrPoolAddress,
                     owner: destination.toLowerCase(),
@@ -2120,7 +2174,7 @@ async function evaluateV3MultiSignal(
         log.error(
             {
                 err: errMsg,
-                tradeId: position.tradeId,
+                ...positionLogFields(position.ref),
                 chain: ctx.chain.name,
                 pool: position.pairOrPoolAddress,
                 op: 'antirug.evaluator.v3-error',
@@ -2194,7 +2248,7 @@ async function handleV3BurnArrival(
 
     log.info(
         {
-            tradeId: position.tradeId,
+            ...positionLogFields(position.ref),
             chain: ctx.chain.name,
             pool: poolKey,
             burnBlock: burnBlockNumber,
@@ -2230,7 +2284,7 @@ async function handleV3CollectArrival(
         pendingV3Burn.delete(poolKey);
         log.info(
             {
-                tradeId: position.tradeId,
+                ...positionLogFields(position.ref),
                 chain: ctx.chain.name,
                 pool: poolKey,
                 burnBlock: pending.burnBlockNumber,
@@ -2317,7 +2371,7 @@ export async function evaluateRugSignals(
 
     log.warn(
         {
-            tradeId: position.tradeId,
+            ...positionLogFields(position.ref),
             chain: ctx.chain.name,
             address: logEvent.address,
             topic: topic0,

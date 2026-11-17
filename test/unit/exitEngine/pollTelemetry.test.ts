@@ -214,7 +214,7 @@ async function runOnePollCycle(
             '0xToken00000000000000000000000000000000T30',
             null,
             '0.01',
-            300,
+            { kind: 'trade', tradeId: 300 },
         );
     } else {
         await mod.startExitMonitor(
@@ -223,7 +223,7 @@ async function runOnePollCycle(
             '0xToken00000000000000000000000000000000T31',
             null,
             '0.01',
-            301,
+            { kind: 'trade', tradeId: 301 },
             1_000_000_000_000_000_000n,
         );
     }
@@ -338,7 +338,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
             '0xToken00000000000000000000000000000000T40',
             null,
             '0.01',
-            400,
+            { kind: 'trade', tradeId: 400 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);
@@ -392,7 +392,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
             '0xToken00000000000000000000000000000000T41',
             null,
             '0.01',
-            401,
+            { kind: 'trade', tradeId: 401 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);
@@ -424,7 +424,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
             '0xToken00000000000000000000000000000000T42',
             null,
             '0.01',
-            402,
+            { kind: 'trade', tradeId: 402 },
         );
 
         // Drive TWO poll periods. If the trigger had cleared the interval, the

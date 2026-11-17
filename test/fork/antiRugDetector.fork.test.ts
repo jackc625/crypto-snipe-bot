@@ -610,7 +610,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
                     V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                     '0xToken' + 'A'.repeat(35) + String(mode),
                     rugPullAddress,
-                    1000 + mode,
+                    { kind: 'trade', tradeId: 1000 + mode },
                     null,
                 );
                 const positions = getRegisteredPositions('eth');
@@ -679,7 +679,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
                     V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                     '0xToken' + 'A'.repeat(35) + String(mode),
                     rugPullAddress,
-                    1000 + mode,
+                    { kind: 'trade', tradeId: 1000 + mode },
                     3000,
                 );
                 const positions = getRegisteredPositions('eth');
@@ -854,7 +854,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 'WAVE-1-RESOLVED-TOKEN-PLACEHOLDER',
                 fixture.pairAddress,
-                19_07_001,
+                { kind: 'trade', tradeId: 19_07_001 },
                 null,
             );
             const positions = getRegisteredPositions('eth');

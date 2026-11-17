@@ -197,6 +197,7 @@ vi.mock('../../../src/utils/db', () => ({
     getBuyIntent: { get: () => undefined },
     insertTradeAndLinkIntent: () => 1,
     selectUnresolvedIntents: { all: () => [] },
+    selectClosedBeforeRowIntents: { all: () => [] },
     isTokenSniped: { get: vi.fn().mockReturnValue(undefined) },
     updateTradeStatus: { run: vi.fn() },
     // The buy paths look up the trade row they just inserted.
@@ -506,7 +507,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             await bot.handleNewPairForChain(asCtx(v2), v2Dex, V2_TOKEN, WETH, V2_PAIR);
             expect(armingSequence()).toEqual(ARM_ORDER);
             expect(snapshotLpBaselineMock).toHaveBeenCalledWith(v2, v2Dex, TRADE_ID, V2_PAIR, null);
-            expect(registerAntiRugPositionMock).toHaveBeenCalledWith(v2, v2Dex, V2_TOKEN, V2_PAIR, TRADE_ID, null);
+            expect(registerAntiRugPositionMock).toHaveBeenCalledWith(v2, v2Dex, V2_TOKEN, V2_PAIR, { kind: 'trade', tradeId: TRADE_ID }, null);
 
             // (2) The deliberate buy: executeDeliberateBuy to a landed private result arms the
             // same way, through the same helper.
@@ -516,9 +517,9 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             const landed = await bot.executeDeliberateBuy(asCtx(d), DELIBERATE_TOKEN, DELIBERATE_AMOUNT_WEI, dDex);
             expect(landed).toBe(DELIBERATE_HASH);
             expect(armingSequence()).toEqual(ARM_ORDER);
-            expect(startExitMonitorMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_TOKEN, null, '0.02', TRADE_ID, ORIGINAL_TOKEN_AMOUNT);
+            expect(startExitMonitorMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_TOKEN, null, '0.02', { kind: 'trade', tradeId: TRADE_ID }, ORIGINAL_TOKEN_AMOUNT);
             expect(snapshotLpBaselineMock).toHaveBeenCalledWith(d, dDex, TRADE_ID, DELIBERATE_PAIR, null);
-            expect(registerAntiRugPositionMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_TOKEN, DELIBERATE_PAIR, TRADE_ID, null);
+            expect(registerAntiRugPositionMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_TOKEN, DELIBERATE_PAIR, { kind: 'trade', tradeId: TRADE_ID }, null);
         });
 
         it('Test 23: the shared armPositionMonitoring helper calls registerAntiRugPosition parallel to startExitMonitor', async () => {
@@ -547,7 +548,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             expect(armingSequence()).toEqual(ARM_ORDER);
             // V3 path threads poolAddress and feeTier (the integer) into both calls.
             expect(snapshotLpBaselineMock).toHaveBeenCalledWith(v3, v3Dex, TRADE_ID, V3_POOL, FEE_TIER);
-            expect(registerAntiRugPositionMock).toHaveBeenCalledWith(v3, v3Dex, V3_TOKEN, V3_POOL, TRADE_ID, FEE_TIER);
+            expect(registerAntiRugPositionMock).toHaveBeenCalledWith(v3, v3Dex, V3_TOKEN, V3_POOL, { kind: 'trade', tradeId: TRADE_ID }, FEE_TIER);
             expect(Number.isInteger(snapshotLpBaselineMock.mock.calls[0][4])).toBe(true);
             expect(Number.isInteger(registerAntiRugPositionMock.mock.calls[0][5])).toBe(true);
         });
@@ -654,7 +655,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
 
             // Both rows registered.
             expect(registerAntiRugPositionMock).toHaveBeenCalledTimes(2);
-            const tradeIds = registerAntiRugPositionMock.mock.calls.map(c => c[4]);
+            const tradeIds = registerAntiRugPositionMock.mock.calls.map(c => (c[4] as { tradeId: number }).tradeId);
             expect(tradeIds).toContain(1);
             expect(tradeIds).toContain(2);
         });

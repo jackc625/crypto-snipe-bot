@@ -316,7 +316,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         expect(exitArgs[2]).toBe(TOKEN);            // tokenAddress
         expect(exitArgs[3]).toBeNull();             // feeTier (V2)
         expect(exitArgs[4]).toBe('0.01');           // buyAmountNative (deliberate amount, NOT snipeAmount-by-accident)
-        expect(exitArgs[5]).toBe(RESOLVED_TRADE_ID); // tradeId
+        expect(exitArgs[5]).toEqual({ kind: 'trade', tradeId: RESOLVED_TRADE_ID }); // the position (plan 24-10, AUD-BUY-002)
         expect(exitArgs[6]).toBe(POST_BUY_BALANCE);  // originalTokenAmount (post-buy balanceOf)
 
         // ARM #2: snapshotLpBaseline(ctx, dex, tradeId, pair, feeTier=null).
@@ -331,7 +331,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         const regArgs = registerAntiRugPositionMock.mock.calls[0];
         expect(regArgs[2]).toBe(TOKEN);
         expect(regArgs[3]).toBe(RESOLVED_PAIR);
-        expect(regArgs[4]).toBe(RESOLVED_TRADE_ID);
+        expect(regArgs[4]).toEqual({ kind: 'trade', tradeId: RESOLVED_TRADE_ID });
         expect(regArgs[5]).toBeNull();
     });
 
@@ -365,7 +365,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
 
         // All three armed for the landed private position.
         expect(startExitMonitorMock).toHaveBeenCalledTimes(1);
-        expect(startExitMonitorMock.mock.calls[0][5]).toBe(RESOLVED_TRADE_ID);
+        expect(startExitMonitorMock.mock.calls[0][5]).toEqual({ kind: 'trade', tradeId: RESOLVED_TRADE_ID });
         expect(snapshotLpBaselineMock).toHaveBeenCalledTimes(1);
         expect(registerAntiRugPositionMock).toHaveBeenCalledTimes(1);
         expect(registerAntiRugPositionMock.mock.calls[0][3]).toBe(RESOLVED_PAIR);

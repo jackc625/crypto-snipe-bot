@@ -533,7 +533,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenA1000000000000000000000000000000000',
             pair,
-            1,
+            { kind: 'trade', tradeId: 1 },
             null
         );
         const positions = (await import('../../../src/anti-rug/detector'))
@@ -664,7 +664,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenB2000000000000000000000000000000000',
             pair,
-            2,
+            { kind: 'trade', tradeId: 2 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -719,7 +719,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenC3000000000000000000000000000000000',
             pair,
-            3,
+            { kind: 'trade', tradeId: 3 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -764,7 +764,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenD4000000000000000000000000000000000',
             pair,
-            4,
+            { kind: 'trade', tradeId: 4 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -808,7 +808,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenE5000000000000000000000000000000000',
             pair,
-            5,
+            { kind: 'trade', tradeId: 5 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -865,7 +865,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenF6000000000000000000000000000000000',
             pair,
-            6,
+            { kind: 'trade', tradeId: 6 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -914,7 +914,7 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenA70000000000000000000000000000000007',
             pool,
-            7,
+            { kind: 'trade', tradeId: 7 },
             3000
         );
         const positions = getRegisteredPositions('eth');
@@ -975,7 +975,7 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenB80000000000000000000000000000000008',
             pool,
-            8,
+            { kind: 'trade', tradeId: 8 },
             3000
         );
         const positions = getRegisteredPositions('eth');
@@ -1022,7 +1022,7 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenC9000000000000000000000000000000000c',
             pool,
-            9,
+            { kind: 'trade', tradeId: 9 },
             500
         );
         const positions = getRegisteredPositions('eth');
@@ -1076,7 +1076,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenD0000000000000000000000000000000000a',
             pool,
-            10,
+            { kind: 'trade', tradeId: 10 },
             3000
         );
         const positions = getRegisteredPositions('eth');
@@ -1136,7 +1136,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenE0000000000000000000000000000000000b',
             pool,
-            11,
+            { kind: 'trade', tradeId: 11 },
             3000
         );
         const positions = getRegisteredPositions('eth');
@@ -1186,7 +1186,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenF0000000000000000000000000000000000c',
             pool,
-            12,
+            { kind: 'trade', tradeId: 12 },
             3000
         );
         const positions = getRegisteredPositions('eth');
@@ -1245,7 +1245,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenA1000000000000000000000000000000000d',
             pool,
-            13,
+            { kind: 'trade', tradeId: 13 },
             3000
         );
         const positions = getRegisteredPositions('eth');
@@ -1313,7 +1313,7 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken1111000000000000000000000000000011',
             pair,
-            21,
+            { kind: 'trade', tradeId: 21 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -1369,7 +1369,7 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken2222000000000000000000000000000022',
             pair,
-            22,
+            { kind: 'trade', tradeId: 22 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -1435,7 +1435,7 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken3333000000000000000000000000000023',
             pair,
-            23,
+            { kind: 'trade', tradeId: 23 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -1494,7 +1494,7 @@ describe('Phase 19 — Allowlist evaluation', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken4444000000000000000000000000000044',
             pair,
-            30,
+            { kind: 'trade', tradeId: 30 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -1544,7 +1544,7 @@ describe('Phase 19 — Allowlist evaluation', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken5555000000000000000000000000000055',
             pair,
-            31,
+            { kind: 'trade', tradeId: 31 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -1599,7 +1599,7 @@ describe('Phase 19 — Allowlist evaluation', () => {
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken6666000000000000000000000000000066',
             pool,
-            32,
+            { kind: 'trade', tradeId: 32 },
             3000
         );
         const positions = getRegisteredPositions('eth');
@@ -1652,7 +1652,7 @@ describe('Phase 19 — Vacuous-pass guard (fail-closed)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken7777000000000000000000000000000077',
             pair,
-            40,
+            { kind: 'trade', tradeId: 40 },
             null
         );
         const positions = getRegisteredPositions('eth');

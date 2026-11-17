@@ -8,6 +8,7 @@ import type { ChainContext, DexConfig } from '../../chainRegistry';
 import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../utils/db';
 import { clearAllTimersForToken } from '../../utils/exitManager';
 import { executeFullSell } from '../../exitEngine';
+import { tradeRef } from '../../utils/positionRef';
 import { logger } from '../../utils/logger';
 // Phase 20 / Plan 20-05 / OPS-LIVE-09 — re-uses the shared sanitizer (already
 // strips control chars + markdown specials + clamps to 120 chars, satisfying
@@ -99,7 +100,7 @@ export function controlRoutes(contexts: ChainContext[]): Router {
                 trade.token,
                 trade.fee_tier,
                 'urgency-market-sell',
-                tradeId,
+                tradeRef(tradeId),
                 'Force sell triggered via dashboard',
             );
 
@@ -172,7 +173,7 @@ export function controlRoutes(contexts: ChainContext[]): Router {
                         trade.token,
                         trade.fee_tier,
                         'urgency-market-sell',
-                        trade.id,
+                        tradeRef(trade.id),
                         'Emergency sell-all triggered via dashboard',
                     );
 
