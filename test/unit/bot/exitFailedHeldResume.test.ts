@@ -312,6 +312,13 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         // The position is genuinely closed since (balance ~0) → the balanceOf
         // guard must win and the row must NOT be resurrected.
         balanceOfMock.mockResolvedValue(0n);
+        // The zero-balance close's result and a delivered alert (mockReset clears the hoisted
+        // implementations before each test; without these the close's result read threw, the resume
+        // step rejected and its escalation's alert promise was undefined: an unhandled rejection the
+        // full runs since 4355e1b reported as "Errors 1").
+        closeZeroBalancePositionMock.mockReturnValue({ sellRowId: 1, unsoldTokenUnits: null, hadExitState: true });
+        const notifier = await import('../../../src/utils/notifier');
+        (notifier.sendCtxAlert as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
 
         resumeMultiChainMonitoring([ctx as unknown as Parameters<typeof resumeMultiChainMonitoring>[0][number]]);
         await flush();
@@ -322,6 +329,10 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         expect(resumeExitMonitorMock).not.toHaveBeenCalled();
         expect(closeZeroBalancePositionMock).toHaveBeenCalledWith(88);
         expect(updateTradeStatusRunMock).not.toHaveBeenCalled();
+        // The close ran to its end: the zero-balance alert was sent (and no resume failure escalated).
+        const alerts = (notifier.sendCtxAlert as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[1]));
+        expect(alerts.filter((a) => a.includes('zero balance at resume'))).toHaveLength(1);
+        expect(alerts.filter((a) => a.includes('EXIT MONITOR NOT RESUMED'))).toEqual([]);
     });
 
     it('Test D (no regression — exit monitor): a normal status=pending buy with NO exit_state resumes exactly as before', async () => {
