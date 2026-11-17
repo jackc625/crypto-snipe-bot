@@ -244,19 +244,21 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         expect(Number(info.lastInsertRowid)).toBe(stored.id);
         expect(info.changes).toBe(1);
         const added = sc.timeline.entries.slice(before);
-        expect(added.map((e) => (e.kind === 'db' ? `db ${e.op} ${e.table}` : e.kind === 'op' ? `op ${e.op}` : e.kind))).toEqual(['db insert trades', 'op harness.inside-transaction', 'db insert exit_state']);
+        // Plan 24-09 Task 9 (AUD-DB-013, D-21): the exit_state upsert also writes the buy row's
+        // position_token_units in its own (nested) transaction, so a trades update follows the seed.
+        expect(added.map((e) => (e.kind === 'db' ? `db ${e.op} ${e.table}` : e.kind === 'op' ? `op ${e.op}` : e.kind))).toEqual(['db insert trades', 'op harness.inside-transaction', 'db insert exit_state', 'db update trades']);
         const [tradeInsert, , exitInsert] = added as [DbEntry, TimelineEntry, DbEntry];
         expect(tradeInsert.inTransaction).toBe(true);
         expect(tradeInsert.row).toMatchObject({ id: BigInt(stored.id), token, status: 'pending' });
         expect(exitInsert.inTransaction).toBe(true);
         expect(exitInsert.row.trade_id).toBe(BigInt(stored.id));
         // Read again: settled once, never duplicated.
-        expect(sc.timeline.entries.slice(before)).toHaveLength(3);
+        expect(sc.timeline.entries.slice(before)).toHaveLength(4);
         expect(harnessState().violations).toEqual([]);
         expect(() => assertNoViolations()).not.toThrow();
         // A later autocommit write still lands after them, as before.
         dbModule.updateTradeStatus.run('failed', token, 'eth');
-        expect(dbEntries(sc.timeline.entries, 'trades').map((e) => [e.op, e.inTransaction])).toEqual([['insert', true], ['update', false]]);
+        expect(dbEntries(sc.timeline.entries, 'trades').map((e) => [e.op, e.inTransaction])).toEqual([['insert', true], ['update', true], ['update', false]]);
     });
 
     it('WR-05: a db.transaction that rolls back, even under a catch that swallows everything, leaves no entry and no violation', async () => {

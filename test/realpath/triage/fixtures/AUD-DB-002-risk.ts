@@ -25,14 +25,13 @@ import type { Scenario } from '../../harness/world';
 // ETH (the wei value through formatEther); before it they are the old statements' mixed-unit sums.
 //
 // Plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21): the cost-basis formulas moved into src/riskManager.ts
-// (dailyRealizedLossWei; the exposure cap reads exposureWeiByCurrency for the buying chain's
+// (dailyRealizedLossWei; the exposure cap reads exposureWeiCountedFor, the buying chain's
 // currency). The readers take the risk manager's functions first, then the database module's wei
 // functions (Task 8), then the old statements.
 interface WeiRiskReaders {
     dailyRealizedLossWei?: (chain: string, sinceSec: number) => bigint;
     totalExposureWei?: () => bigint;
-    exposureWeiByCurrency?: () => Record<string, bigint>;
-    nativeCurrencyOf?: (chain: string) => string;
+    exposureWeiCountedFor?: (chain: string) => bigint;
     getDailyRealizedLoss?: { get: (chain: string, since: number) => unknown };
     getTotalExposure?: { get: () => unknown };
 }
@@ -64,7 +63,7 @@ export async function realizedLoss24h(sc: Scenario): Promise<number> {
 /** getTotalExposure, as canSnipe's exposure-cap check reads it (from Task 9: the scenario chain's currency). */
 export async function totalExposure(sc: Scenario): Promise<number> {
     const r = (await graphRisk()) as unknown as WeiRiskReaders;
-    if (typeof r.exposureWeiByCurrency === 'function' && typeof r.nativeCurrencyOf === 'function') return Number(formatEther(r.exposureWeiByCurrency()[r.nativeCurrencyOf(sc.ctx.chain.name)] ?? 0n));
+    if (typeof r.exposureWeiCountedFor === 'function') return Number(formatEther(r.exposureWeiCountedFor(sc.ctx.chain.name)));
     const m = sc.graph.dbModule as unknown as WeiRiskReaders;
     if (typeof m.totalExposureWei === 'function') return Number(formatEther(m.totalExposureWei()));
     return (m.getTotalExposure!.get() as { total: number }).total;

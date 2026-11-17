@@ -6,6 +6,7 @@ import type pino from 'pino';
 import { logger } from './utils/logger';
 import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from './utils/provider';
 import { readChainEnvNumber, readChainEnvSetting, type ChainPrefix } from './utils/envNumber';
+import { NATIVE_CURRENCY_BY_CHAIN } from './utils/nativeCurrency';
 import type { HoneypotCheckerConfig } from './utils/honeypot/types';
 import type { AllowlistEntry, AntiRugConfig } from './anti-rug/types';
 
@@ -191,7 +192,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         chainId: 1,
         name: 'eth',
         displayName: '[ETH]',
-        nativeCurrency: 'ETH',
+        nativeCurrency: NATIVE_CURRENCY_BY_CHAIN.eth,
         wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
         dexes: [
             {
@@ -254,7 +255,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         chainId: 56,
         name: 'bsc',
         displayName: '[BSC]',
-        nativeCurrency: 'BNB',
+        nativeCurrency: NATIVE_CURRENCY_BY_CHAIN.bsc,
         wethAddress: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
         dexes: [
             {
@@ -319,7 +320,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         chainId: 8453,
         name: 'base',
         displayName: '[BASE]',
-        nativeCurrency: 'ETH',
+        nativeCurrency: NATIVE_CURRENCY_BY_CHAIN.base,
         wethAddress: '0x4200000000000000000000000000000000000006',
         dexes: [
             {
@@ -377,7 +378,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         chainId: 42161,
         name: 'arb',
         displayName: '[ARB]',
-        nativeCurrency: 'ETH',
+        nativeCurrency: NATIVE_CURRENCY_BY_CHAIN.arb,
         wethAddress: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
         dexes: [
             {

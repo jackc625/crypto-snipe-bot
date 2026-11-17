@@ -5,7 +5,9 @@
 import { getOpenPositionCount, positionsForRisk, type RiskBuyRow, type RiskSellRow } from './utils/db';
 import { ethers } from 'ethers';
 import { buyCostWei, buyGasWei, ethNumberToWei, gasWei, positionTokenUnits, sellProceedsWei, soldTokenUnits, weiToEth } from './utils/amounts';
-import { CHAIN_TEMPLATES } from './chainRegistry';
+import { knownCurrencyOf, nativeCurrencyOf } from './utils/nativeCurrency';
+
+export { nativeCurrencyOf };
 import { logger } from './utils/logger';
 import { readEnvNumber, readOptionalEnvNumber } from './utils/envNumber';
 
@@ -153,19 +155,33 @@ export function exposureWeiByChain(): Record<string, bigint> {
     return out;
 }
 
-/** A chain's native currency ('ETH', 'BNB'); a chain the registry does not know is its own currency. */
-export function nativeCurrencyOf(chainName: string): string {
-    return CHAIN_TEMPLATES[chainName]?.nativeCurrency ?? chainName;
-}
-
-/** Deployed capital per native currency, in wei (ETH and BNB kept apart, D-21). */
+/**
+ * Deployed capital per native currency, in wei (ETH and BNB kept apart, D-21). A chain the currency
+ * table does not know is listed under its own name.
+ */
 export function exposureWeiByCurrency(): Record<string, bigint> {
     const out: Record<string, bigint> = {};
     for (const p of openPositionExposures()) {
-        const cur = nativeCurrencyOf(p.chain);
+        const cur = knownCurrencyOf(p.chain) ?? p.chain;
         out[cur] = (out[cur] ?? 0n) + p.wei;
     }
     return out;
+}
+
+/**
+ * The deployed capital a new buy on `chainName` is compared against, in wei: the open positions of
+ * every chain with the same native currency (ETH chains together, BNB apart, D-21). A chain whose
+ * currency is not known could be in any currency, so it is never left out (fail closed): its open
+ * positions count against every currency, and a buy on it is compared against everything deployed.
+ */
+export function exposureWeiCountedFor(chainName: string): bigint {
+    const cur = knownCurrencyOf(chainName);
+    let total = 0n;
+    for (const p of openPositionExposures()) {
+        const pc = knownCurrencyOf(p.chain);
+        if (cur === null || pc === null || pc === cur) total += p.wei;
+    }
+    return total;
 }
 
 /** One point of the dashboard P&L series: a sell-side row's cost-basis P&L, in wei. */
@@ -290,8 +306,7 @@ function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNati
     // Portfolio-level safety net above per-chain budgets. Plan 24-09 Task 9 (AUD-DB-013, D-21): the
     // cost still deployed in the buying chain's currency (ETH chains together, BNB apart), never ETH
     // plus BNB.
-    const currency = nativeCurrencyOf(chainName);
-    const exposureWei = exposureWeiByCurrency()[currency] ?? 0n;
+    const exposureWei = exposureWeiCountedFor(chainName);
     if (exposureWei + amountWei > ethNumberToWei(riskConfig.maxTotalExposure)) {
         const result: RiskCheckResult = {
             allowed: false,

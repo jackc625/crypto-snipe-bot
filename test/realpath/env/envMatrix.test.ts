@@ -335,10 +335,11 @@ interface Probe {
 function riskProbes(risk: RiskModule, dbm: DbModule): Record<string, Probe> {
     const now = Math.floor(Date.now() / 1000);
     let n = 0;
-    const insert = (chain: string, action: 'buy' | 'sell', status: 'pending' | 'sold', amountIn: string | null, amountOut: string | null, token?: string): string => {
+    let lastId = 0;
+    const insert = (chain: string, action: 'buy' | 'sell', status: 'pending' | 'sold', amountIn: string | null, amountOut: string | null, token?: string, buyTradeId?: number): string => {
         n += 1;
         const t = token ?? testAddress(0x7000 + n).toLowerCase();
-        dbm.insertTrade.run({
+        lastId = Number(dbm.insertTrade.run({
             // Plan 24-09 Task 8 (AUD-DB-002, D-21): rows store native amounts in wei, as the bot's writers do
             // (a buy's amount_in, a sell's amount_out); the probe amounts below are given in ETH.
             token: t, chain, action, txHash: null, block: null, timestamp: now,
@@ -346,7 +347,9 @@ function riskProbes(risk: RiskModule, dbm: DbModule): Record<string, Probe> {
             amountOut: amountOut === null ? null : parseEther(amountOut).toString(),
             gasCost: null, priceAtAction: null,
             status, poolType: 'v2', feeTier: null, dexName: 'uniswap-v2',
-        });
+            // Plan 24-09 Task 9 (AUD-DB-013, D-21): a sell row names its buy, as the bot's sell writers do.
+            buyTradeId: buyTradeId ?? null,
+        }).lastInsertRowid);
         return t;
     };
     const clear = (): void => {
@@ -363,7 +366,7 @@ function riskProbes(risk: RiskModule, dbm: DbModule): Record<string, Probe> {
     // DAILY_LOSS_PCT: a buy of 1.0 sold for 0.5 today, a 0.5 loss on a capital of 1.0 (10 percent is 0.1).
     clear();
     const lossToken = insert('probe-daily-loss', 'buy', 'sold', '1.0', null);
-    insert('probe-daily-loss', 'sell', 'sold', null, '0.5', lossToken);
+    insert('probe-daily-loss', 'sell', 'sold', null, '0.5', lossToken, lastId);
     out.DAILY_LOSS_PCT = probe('probe-daily-loss', '0.01', '1.0');
     // MAX_OPEN_POSITIONS: ten pending buys of 0.01 (the valid limit is 10; exposure 0.1 stays far below 10).
     clear();
