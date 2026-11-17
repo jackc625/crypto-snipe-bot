@@ -1483,6 +1483,43 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
 
 const V2_SELL = new Interface(['function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)']);
 
+describe('SwapRouter02 fake: refundETH() inside multicall (plan 24-11, additive capability for AUD-BUY-033)', () => {
+    const ROUTER02 = new Interface([
+        'function exactInputSingle(tuple(address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)',
+        'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)',
+        'function refundETH() payable',
+        'function sweepToken(address token, uint256 amountMinimum, address recipient) payable',
+    ]);
+
+    it('multicall(deadline, [exactInputSingle, refundETH]) answers the swap output and an empty refundETH result; the swap alone answers as before; any other call or a refundETH with arguments still reverts', async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        await sc.fireNewPool();
+        const amountIn = parseEther(sc.ctx.chain.snipeAmount);
+        const swap = ROUTER02.encodeFunctionData('exactInputSingle', [
+            { tokenIn: sc.weth, tokenOut: sc.token, fee: sc.feeTier!, recipient: sc.wallet.address, amountIn, amountOutMinimum: 1n, sqrtPriceLimitX96: 0n },
+        ]);
+        const refund = ROUTER02.encodeFunctionData('refundETH', []);
+        const deadline = BigInt(Math.floor(Date.now() / 1000) + 60);
+        const call = (batch: string[]): Promise<{ result?: unknown; error?: { code: number; message: string } }> =>
+            rpc(sc, 'eth_call', [{ to: sc.dex.swapRouterAddress, from: sc.wallet.address, data: ROUTER02.encodeFunctionData('multicall', [deadline, batch]), value: toQuantity(amountIn) }, 'latest']);
+
+        const both = await call([swap, refund]);
+        expect(both.error).toBeUndefined();
+        const [results] = ROUTER02.decodeFunctionResult('multicall', both.result as string) as unknown as [string[]];
+        const alone = await call([swap]);
+        const [aloneResults] = ROUTER02.decodeFunctionResult('multicall', alone.result as string) as unknown as [string[]];
+        expect(results).toHaveLength(2);
+        expect(results[0]).toBe(aloneResults[0]);
+        expect(BigInt(results[0])).toBeGreaterThan(0n);
+        expect(results[1]).toBe('0x');
+
+        // Not widened beyond refundETH(): another periphery call, or refundETH with trailing data, reverts.
+        const sweep = ROUTER02.encodeFunctionData('sweepToken', [sc.token, 0n, sc.wallet.address]);
+        expect((await call([swap, sweep])).error).toBeDefined();
+        expect((await call([swap, refund + '00'])).error).toBeDefined();
+    });
+});
+
 describe("scenario balanceOf: frozen at each buy's mining, less mined sells (Phase 23 review WR-02)", () => {
     it('a later price move does not re-price tokens already bought, and a mined sell through the router subtracts its amountIn', async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;

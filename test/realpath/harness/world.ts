@@ -496,7 +496,11 @@ const UNISWAP_V3_QUOTER_V2 = new Interface([
 const UNISWAP_V3_SWAP_ROUTER_02 = new Interface([
     'function exactInputSingle(tuple(address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)',
     'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)',
+    // Plan 24-11 (additive capability, AUD-BUY-033): PeripheryPayments.refundETH() sends the router's
+    // ETH balance back to the caller and returns nothing.
+    'function refundETH() payable',
 ]);
+const REFUND_ETH_SELECTOR = UNISWAP_V3_SWAP_ROUTER_02.getFunction('refundETH')!.selector;
 const UNISWAP_V3_NPM = new Interface([
     'function createAndInitializePoolIfNecessary(address token0, address token1, uint24 fee, uint160 sqrtPriceX96) payable returns (address pool)',
     'function mint(tuple(address token0, address token1, uint24 fee, int24 tickLower, int24 tickUpper, uint256 amount0Desired, uint256 amount1Desired, uint256 amount0Min, uint256 amount1Min, address recipient, uint256 deadline) params) payable returns (uint256 tokenId, uint128 liquidity, uint256 amount0, uint256 amount1)',
@@ -993,6 +997,13 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
                 if ((args[0] as bigint) < BigInt(Math.floor(Date.now() / 1000))) return revertReason('Transaction too old');
                 const results: string[] = [];
                 for (const inner of args[1] as string[]) {
+                    // Plan 24-11 (additive): refundETH() in the batch answers an empty result, as on
+                    // chain (this fake keeps no router ETH balance, so there is nothing to move).
+                    if (inner.slice(0, 10).toLowerCase() === REFUND_ETH_SELECTOR) {
+                        if (inner.length !== 10) return REVERT_EMPTY;
+                        results.push('0x');
+                        continue;
+                    }
                     const r = exactIn(inner, value);
                     if (r.revert) return r.revert;
                     results.push(encodeResult(['uint256'], [r.out!]));
