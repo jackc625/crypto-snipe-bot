@@ -257,6 +257,11 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
             'url-fragment.jsonl': { text: recording('url-fragment', op({ url: planted.fragmentUrl })), rule: /URL on etherscan\.io has a credential-like fragment parameter/ },
             'credential-uri-other-scheme.jsonl': { text: recording('credential-uri-other-scheme', op({ cache: planted.otherSchemeUrl })), rule: /URL with a user name or password/ },
             'url-userinfo-loopback.jsonl': { text: recording('url-userinfo-loopback', op({ rpc: planted.loopbackUrl })), rule: /URL with a user name or password/ },
+            // Plan 24-10 (D-12): a buy_intents row's signed_hashes is JSON text walked with every rule; a 64-hex
+            // run outside an element's hash field, text that is not JSON, or JSON that is not an array of objects fails.
+            'intent-hashes-planted.jsonl': { text: recording('intent-hashes-planted', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify([{ hash: ethers.id('realpath.plan-24-10.intent'), nonce: 1, note: PLANTED_KEY }]) } })), rule: /64-hex run outside a named hash field/ },
+            'intent-hashes-not-json.jsonl': { text: recording('intent-hashes-not-json', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: '[{' } })), rule: /signed_hashes is not JSON text/ },
+            'intent-hashes-not-array.jsonl': { text: recording('intent-hashes-not-array', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify({ hash: ethers.id('x') }) } })), rule: /signed_hashes is not a JSON array of objects/ },
         };
         const dir = tempRecordings(Object.fromEntries(Object.entries(cases).map(([k, v]) => [k, v.text])));
         const findings = knownFindingIds();
@@ -298,6 +303,8 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
                 op({ txHash: tx.hash, bundleHash: bundleHashOf([tx.hash!, tx2.hash!]), topics: [tx.hash], consideredByBuilders: [`0x${'ab'.repeat(48)}`], gasMultiplier: 1.2, amountOut: '5' }, 'Reconciled late inclusion — native confirm lied "not included"'),
                 // A seeded db row (the risk-gate scenario) holds a made-up hash of no signed transaction.
                 JSON.stringify({ kind: 'db', at: 4, table: 'trades', op: 'insert', inTransaction: false, row: { tx_hash: ethers.id('realpath.plan-23-20.seeded-row'), status: 'pending' } }),
+                // Plan 24-10 (D-12): a buy_intents row's signed hashes, JSON text whose elements carry a hash field.
+                JSON.stringify({ kind: 'db', at: 5, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify([{ hash: tx.hash, nonce: 0, lastTargetBlock: 3 }, { hash: tx2.hash, nonce: 1, deadlineTs: 1700000060 }]), state: 'signed' } }),
             ].join('\n')}\n`,
             // bloXroute's answer (hex without 0x) beside the hash the bot signed (the plan 23-22 rule),
             // each after the relay body that carried that signed transaction.

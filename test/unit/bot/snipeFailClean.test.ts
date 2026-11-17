@@ -82,6 +82,13 @@ vi.doMock('../../../src/utils/notifier', () => ({ sendTelegramAlert: vi.fn(), se
 vi.doMock('../../../src/utils/db', () => ({
     db: { prepare: vi.fn(), pragma: vi.fn(), exec: vi.fn(), transaction: vi.fn() },
     insertTrade: { run: insertTradeRunMock },
+    // Plan 24-10 (AUD-DB-004, D-12): the buy writes its write-ahead intent row and links its trades row
+    // to it in one transaction (insertTradeAndLinkIntent); the link calls the same insertTrade spy.
+    insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+    appendIntentHash: { run: () => undefined },
+    resolveBuyIntent: { run: () => undefined },
+    getBuyIntent: { get: () => undefined },
+    insertTradeAndLinkIntent: (_id: number, p: unknown) => { insertTradeRunMock(p); return 1; },
     updateTradeStatus: { run: updateTradeStatusRunMock },
     isTokenSniped: { get: isTokenSnipedGetMock },
     getTradeIdForPendingToken: { get: getTradeIdForPendingTokenGetMock },
@@ -163,6 +170,8 @@ function makeCtx() {
             antiRug: {}, allowlist: [], explorerUrl: 'https://etherscan.io', minLiquidityThreshold: '0.1',
         },
         httpProvider: {
+            // Plan 24-10 (AUD-DB-004, D-12): the buy reads the head for its intent row's created_block.
+            getBlockNumber: async () => 100,
             getBalance: vi.fn().mockResolvedValue(BigInt('1000000000000000000')),
             getFeeData: vi.fn().mockResolvedValue({
                 maxFeePerGas: BigInt('30000000000'),

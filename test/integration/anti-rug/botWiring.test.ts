@@ -189,6 +189,14 @@ const resumeExitMonitorAllMock = vi.fn().mockReturnValue([]);
 vi.mock('../../../src/utils/db', () => ({
     db: { prepare: prepareSpy },
     insertTrade: { run: vi.fn() },
+    // Plan 24-10 (AUD-DB-004, D-12): the buy writes its write-ahead intent row and links its trades row to
+    // it in one transaction; the boot reconciles unresolved intents (none here) before the resume.
+    insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+    appendIntentHash: { run: () => undefined },
+    resolveBuyIntent: { run: () => undefined },
+    getBuyIntent: { get: () => undefined },
+    insertTradeAndLinkIntent: () => 1,
+    selectUnresolvedIntents: { all: () => [] },
     isTokenSniped: { get: vi.fn().mockReturnValue(undefined) },
     updateTradeStatus: { run: vi.fn() },
     // The buy paths look up the trade row they just inserted.
@@ -412,7 +420,8 @@ function buildChainCtx(chainName: string, dexType: 'v2' | 'v3' | 'both' = 'both'
                 allowlistV3: [],
             },
         },
-        httpProvider: {},
+        // Plan 24-10 (AUD-DB-004, D-12): the buy reads the head for its intent row's created_block.
+        httpProvider: { getBlockNumber: async () => 100 },
         wsProvider: null,
         wallet: { address: WALLET, populateTransaction: async () => ({}) },
         log: {

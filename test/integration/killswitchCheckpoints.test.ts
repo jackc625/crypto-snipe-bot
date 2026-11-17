@@ -122,6 +122,13 @@ vi.doMock('../../src/utils/db', () => {
             transaction: vi.fn().mockImplementation((fn: any) => fn),
         },
         insertTrade: { run: insertTradeRunMock },
+        // Plan 24-10 (AUD-DB-004, D-12): the buy writes its write-ahead intent row and links its trades row
+        // to it in one transaction (insertTradeAndLinkIntent); the link calls the same insertTrade spy.
+        insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+        appendIntentHash: { run: () => undefined },
+        resolveBuyIntent: { run: () => undefined },
+        getBuyIntent: { get: () => undefined },
+        insertTradeAndLinkIntent: (_id: number, p: unknown) => { insertTradeRunMock(p); return 1; },
         updateTradeStatus: { run: updateTradeStatusRunMock },
         isTokenSniped: { get: isTokenSnipedGetMock },
         getTradeIdForPendingToken: { get: getTradeIdForPendingTokenGetMock },
@@ -266,6 +273,8 @@ function makeCtx() {
         // (snipe 0.01 + worst-case buy/sell gas + 0.005 cushion ≈ 0.03 ETH);
         // 30 gwei maxFee / 10 gwei priority → 20 gwei base fee for the exit math.
         httpProvider: {
+            // Plan 24-10 (AUD-DB-004, D-12): the buy reads the head for its intent row's created_block.
+            getBlockNumber: async () => 100,
             getBalance: vi.fn().mockResolvedValue(BigInt('1000000000000000000')),
             getFeeData: vi.fn().mockResolvedValue({
                 maxFeePerGas: BigInt('30000000000'),

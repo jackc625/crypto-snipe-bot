@@ -1077,7 +1077,8 @@ function botCtx() {
                 allowlistV3: [],
             },
         },
-        httpProvider: {},
+        // Plan 24-10 (AUD-DB-004, D-12): the buy reads the head for its intent row's created_block.
+        httpProvider: { getBlockNumber: async () => 100 },
         wsProvider: null,
         wallet: { address: BOT_WALLET, populateTransaction: async () => ({}) },
         log: { info: noop, warn: noop, error: noop, fatal: noop, debug: noop },
@@ -1110,6 +1111,13 @@ function installBotMocks(): void {
     vi.doMock('../../../src/utils/db', () => ({
         db: { prepare: () => ({ all: () => [], get: noop, run: noop }) },
         insertTrade: { run: insertTradeRunSpy },
+        // Plan 24-10 (AUD-DB-004, D-12): the buy writes its write-ahead intent row and links its trades row
+        // to it in one transaction (insertTradeAndLinkIntent); the link calls the same insertTrade spy.
+        insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+        appendIntentHash: { run: () => undefined },
+        resolveBuyIntent: { run: () => undefined },
+        getBuyIntent: { get: () => undefined },
+        insertTradeAndLinkIntent: (_id: number, p: unknown) => { insertTradeRunSpy(p); return 1; },
         isTokenSniped: { get: () => undefined },
         updateTradeStatus: { run: noop },
         getTradeIdForPendingToken: { get: () => ({ id: TRADE_ID }) },

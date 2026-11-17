@@ -136,7 +136,12 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         expect(insertIdx).toBeGreaterThan(submitIdx);
         expect(insertIdx).toBeGreaterThan(sendBundleIdx);
         expect(inserts[0].row).toMatchObject({ token: sc.token.toLowerCase(), chain: 'eth', action: 'buy', tx_hash: buyHash, status: 'pending', pool_type: 'v2' });
-        expect(inserts[0].inTransaction).toBe(false);
+        // Plan 24-10 (AUD-DB-004, D-12): the trades row and its intent link are written in one
+        // transaction (insertTradeAndLinkIntent), and the intent row was inserted before the relay bodies.
+        expect(inserts[0].inTransaction).toBe(true);
+        const intentInsertIdx = entries.indexOf(dbEntries(entries, 'buy_intents', 'insert')[0]);
+        expect(intentInsertIdx).toBeGreaterThanOrEqual(0);
+        expect(intentInsertIdx).toBeLessThan(callBundleIdx);
         // Today the insert follows every relay body of the buy: the bundle fan-out and the stats
         // query all come first (CAP-14 depends on where this write sits).
         const lastRelayIdx = entries.reduce((last, e, i) => (e.kind === 'relay' ? i : last), -1);

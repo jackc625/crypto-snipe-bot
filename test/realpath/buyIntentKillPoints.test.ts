@@ -1,0 +1,529 @@
+// test/realpath/buyIntentKillPoints.test.ts
+// Phase 24 plan 24-10 Task 3 (D-12, OD-18, OD-27; AUD-DB-004; CAP-14, AC-33): a buy killed at each
+// point of its life restarts with exactly one tracked position, or none when nothing was broadcast,
+// and never an untracked landed buy.
+//
+// How each case runs:
+//   - The chain is the PARENT's: this process's scenario node (eth; the Flashbots relay and the V2
+//     Unicrypt lock check are served by the node and the scenario's routes), served to the child on
+//     real loopback ports (harness/loopback.ts serveLoopback for JSON-RPC; the third-party
+//     forwarding server of fixtures/buyKillParent.ts for the relay and Unicrypt). So a broadcast
+//     buy, mined or held unmined, survives the child's death.
+//   - The bot is a railed child process (fixtures/buyKillChild.ts) on the parent's temp-file
+//     database, calling the bot's OWN exported buy handler: handleNewPairForChain for a V2 pair,
+//     handleNewV3PoolForChain for a V3 pool (the launch was mined here first, as the factory event
+//     the handler is given says).
+//   - Every kill is placed by this process on a request it HOLDS at its node (FakeNode.hold): when
+//     the held request arrives the child is killed (killProcessTree, taskkill /F /T on Windows), a
+//     real process death. No seam in src/.
+//       KP1  before the intent row: the handler's first V2 quote read (getAmountsOut).
+//       KP2  after the intent row, before broadcast: the relay's eth_sendBundle, held and never
+//            accepted (V2 and V3).
+//       KP3  after broadcast, before the trades row: the relay accepted the bundle, this process
+//            mined it, and the child's receipt read of its hash is held (V2 and V3).
+//       KP3-late  the relay accepted the bundle and nothing is mined: the child's next head read
+//            is held; the buy is mined only after the restart, inside its window.
+//       KP3-receipt-lag  mined before the restart, but the node's receipt index lags
+//            (FakeNode.hideReceipt): the receipt reads answer null through the boot reconciliation,
+//            while the wallet's nonce is consumed (a token balance held, and a zero-balance variant).
+//       KP4  after the trades row: the arming step's first LP-baseline read (getReserves).
+//   - The restart goes through the REAL startMultiChainBot in this process (restartGraph on the same
+//     database file, then the boot as test/realpath/ordering/boot.test.ts runs it), which exists
+//     before and after the fix (Pitfall 6).
+// Four cases are labelled claims of AUD-DB-004, each in its own test, so the R2 proof runs them:
+// kp3-landed-buy-untracked, v3-kp3-landed-buy-untracked, kp3-late-landing-untracked and
+// kp3-receipt-lag-buy-dropped. With AUD-DB-004's fix reversed there is no intent row and no boot
+// reconciliation: the restarted bot tracks nothing, so each reads trackedPositions 0 and fails on its
+// label. Every assertion before a claim holds both before and after the fix (it reads the chain, the
+// trades table and the child, never buy_intents); the intent details follow the claim.
+//
+// Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
+
+import * as dc from 'node:diagnostics_channel';
+import type * as net from 'node:net';
+import { describe, expect, it, vi } from 'vitest';
+import { recordedAlerts, recordedLogs } from './harness/capture';
+import { encodeResult, harnessState } from './harness/chain';
+import { fixedBug } from './harness/fixedBug';
+import { serveLoopback } from './harness/loopback';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
+import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun';
+import { childMarker, realNowMs, serveThirdParty, startBuyChild, untilReal, type BuyChild } from './fixtures/buyKillParent';
+
+const DEAD = '0x000000000000000000000000000000000000dead';
+/** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
+const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
+/** The boot's dashboard settings (preflight cross-env rule 5 needs a key of 16 or more characters). */
+const BOOT_ENV = { DASHBOARD_HOST: '127.0.0.1', DASHBOARD_PORT: '0', DASHBOARD_API_KEY: 'realpath-buy-kill-points-key' };
+const LISTEN_END = 'tracing:net.server.listen:asyncEnd';
+const CHILD_TIMEOUT_MS = 150_000;
+const CASE_TIMEOUT_MS = 240_000;
+/** MEV_BUY_TARGET_BLOCKS in test/.env.test: the relay gets the library send plus one fan-out per target. */
+const TARGET_BLOCKS = 3;
+
+type Kind = 'v2' | 'v3';
+
+interface Launched {
+    sc: Scenario;
+    file: string;
+    kind: Kind;
+    launchBlock: number;
+}
+
+/** Give the checker and every anti-rug allowlist address contract code, as on mainnet. */
+function deployContracts(sc: Scenario): void {
+    sc.node.setCode(sc.checker, CONTRACT_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
+}
+
+/** An eth scenario on a temp-file database with its launch mined (no listener: the child gets the event). */
+async function launched(kind: Kind): Promise<Launched> {
+    const file = createTempDbFile();
+    const sc = await createScenario({ chain: 'eth', dexType: kind, overrides: BOOT_ENV, db: { file } });
+    deployContracts(sc);
+    // The child runs on real time and stamps its swap deadline from it; the node stamps blocks from
+    // this process's fixed clock, set to the real time first so both processes see one timeline.
+    vi.setSystemTime(realNowMs());
+    const launchBlock = kind === 'v2' ? (await sc.fireNewPair()).block : (await sc.fireNewPool()).block;
+    return { sc, file, kind, launchBlock };
+}
+
+/** Start the railed child on the launch; it calls the real handler at once. */
+async function startChild(l: Launched, label: string, mode: 'kill' | 'end' = 'kill'): Promise<{ child: BuyChild; runId: string }> {
+    const third = await serveThirdParty(l.sc);
+    const lb = await serveLoopback(l.sc.node);
+    const runId = newCaseId('AUD-DB-004', label);
+    const args = [`kind=${l.kind}`, `mode=${mode}`, `third=${third.url}`, `dex=${l.sc.dex.name}`, `token0=${l.sc.token}`, `token1=${l.sc.weth}`, `pair=${l.sc.pair}`];
+    if (l.kind === 'v3') args.push(`fee=${l.sc.feeTier}`, `block=${l.launchBlock}`);
+    const child = startBuyChild(args, { DB_PATH: l.file, ENABLED_CHAINS: 'eth', ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: '', ETH_HONEYPOT_CHECKER_ADDRESS: l.sc.checker }, runId, CHILD_TIMEOUT_MS);
+    return { child, runId };
+}
+
+/** Kill the child at its held request and check it died there (not by itself) on loopback only. */
+async function killAt(l: Launched, child: BuyChild, runId: string): Promise<void> {
+    expect(childMarker(child, 'CHILD_READY'), 'the child called the real handler').toBeDefined();
+    child.kill();
+    const end = await child.ended;
+    expect(end.status === 0 && end.signal === null, 'the child was killed, not ended by itself').toBe(false);
+    expect(childMarker(child, 'HANDLER_RETURNED')).toBeUndefined();
+    expect(childMarker(child, 'CHILD_NOT_KILLED')).toBeUndefined();
+    expect(childMarker(child, 'CHILD_ERROR')).toBeUndefined();
+    // The parked call is answered with an error now (its client is gone); later calls pass.
+    l.sc.node.releaseAll();
+    expectRailedLoopbackOnly(runId);
+}
+
+/** The wallet's buys of the scenario token as the node saw them (relay or public). */
+function walletBuys(sc: Scenario): Array<{ hash: string; mined: boolean; route: string }> {
+    const wallet = sc.wallet.address.toLowerCase();
+    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet).map((s) => ({ hash: s.hash, mined: sc.node.isMined(s.hash), route: s.route }));
+}
+
+/** eth_sendBundle calls the relay received (the library send and the per-target fan-out). */
+function relaySends(sc: Scenario): number {
+    return sc.node.relay.filter((r) => r.method === 'eth_sendBundle').length;
+}
+
+function buyRows(sc: Scenario): Array<{ id: number; status: string; tx_hash: string | null }> {
+    return sc.graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy' ORDER BY id").all(sc.token.toLowerCase()) as Array<{ id: number; status: string; tx_hash: string | null }>;
+}
+
+function intents(sc: Scenario): Array<{ id: number; state: string; resolution_reason: string | null; trade_id: number | null; nonce: number | null; signed_hashes: string; valid_until_block: number | null; created_block: number }> {
+    return sc.graph.db.prepare('SELECT id, state, resolution_reason, trade_id, nonce, signed_hashes, valid_until_block, created_block FROM buy_intents ORDER BY id').all() as never;
+}
+
+function alertsWith(text: string, from = 0): string[] {
+    return recordedAlerts()
+        .slice(from)
+        .map((a) => String(a.message))
+        .filter((m) => m.includes(text));
+}
+
+/** What a restarted bot holds for the scenario token: the AC-33 facts every case reads. */
+function tracked(sc: Scenario, fromAlert: number): { trackedPositions: number; monitorArmed: boolean; antiRugRegistered: boolean; recoveryAlerts: number } {
+    return {
+        trackedPositions: buyRows(sc).filter((r) => r.status === 'pending').length,
+        monitorArmed: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token.toLowerCase()),
+        antiRugRegistered: sc.graph.detector.getRegisteredPositions('eth').some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()),
+        recoveryAlerts: alertsWith('[BUY RECOVERED]', fromAlert).length,
+    };
+}
+
+/**
+ * The restart: this bot process is replaced (restartGraph on the same database file, as a process
+ * death and a new start would leave it), then the real startMultiChainBot runs here. The boot's
+ * signal listeners, its API server and the process.exit spy are undone by a disposer.
+ */
+async function restartAndBoot(sc: Scenario): Promise<{ fromLog: number; fromAlert: number }> {
+    await restartGraph(sc);
+    // AUD-TESTI-034 (S3, Phase 29): a harness restart winds the fake clock back to the scenario
+    // start; the child ran on real time, so the clock is moved to the real time again.
+    vi.setSystemTime(realNowMs());
+    const sigintBefore = process.listeners('SIGINT');
+    const sigtermBefore = process.listeners('SIGTERM');
+    const bound: net.Server[] = [];
+    const onEnd = (m: unknown): void => void bound.push((m as { server: net.Server }).server);
+    dc.subscribe(LISTEN_END, onEnd);
+    const exitCalls: unknown[] = [];
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => void exitCalls.push(code)) as never);
+    harnessState().disposers.push(async () => {
+        for (const l of process.listeners('SIGINT').filter((x) => !sigintBefore.includes(x))) process.removeListener('SIGINT', l);
+        for (const l of process.listeners('SIGTERM').filter((x) => !sigtermBefore.includes(x))) process.removeListener('SIGTERM', l);
+        dc.unsubscribe(LISTEN_END, onEnd);
+        exitSpy.mockRestore();
+        for (const s of bound) if (s.listening) await new Promise<void>((resolve) => s.close(() => resolve()));
+    });
+    const fromLog = recordedLogs().length;
+    const fromAlert = recordedAlerts().length;
+    await stepUntil(sc.graph.bot.startMultiChainBot(), { maxSteps: 20_000 });
+    await stepUntilTrue(() => recordedLogs().slice(fromLog).some((l) => l.msg === 'Dashboard API server started'), { what: "the API server's listen callback" });
+    expect(exitCalls, 'process.exit calls during the boot').toEqual([]);
+    return { fromLog, fromAlert };
+}
+
+/** Mine one empty block and let the bot's per-block re-check run (one chain block time, 12 s on eth, and 1 s of slack). */
+async function nextBlock(sc: Scenario): Promise<void> {
+    sc.node.mine({ include: [] });
+    await stepFor(13_000);
+}
+
+/** The relay accepted the child's bundle: the library send and every fan-out target, one buy. */
+async function bundleAccepted(l: Launched, child: BuyChild): Promise<string> {
+    await untilReal(() => relaySends(l.sc) >= 1 + TARGET_BLOCKS && walletBuys(l.sc).length === 1, 90_000, 'the relay accepting the bundle for every target block', child);
+    const [buy] = walletBuys(l.sc);
+    expect(buy).toMatchObject({ route: 'bundle', mined: false });
+    return buy.hash;
+}
+
+/**
+ * KP3's kill: the relay accepted the bundle, this process mines it at its first target block, and
+ * the child is killed at its receipt read of that hash (the read that would tell it the buy landed).
+ */
+async function killAfterMinedBeforeRow(l: Launched, label: string): Promise<string> {
+    const { child, runId } = await startChild(l, label);
+    const hash = await bundleAccepted(l, child);
+    const hold = l.sc.node.hold('eth_getTransactionReceipt', { after: () => l.sc.node.isMined(hash) });
+    l.sc.node.mine({ include: [hash] });
+    await untilReal(() => hold.parkedNow === 1, 90_000, "the child reading its landed buy's receipt", child);
+    await killAt(l, child, runId);
+    // The buy landed and nothing recorded it: no trades row (a fact before and after the fix).
+    expect(l.sc.node.succeeded(hash)).toBe(true);
+    expect(buyRows(l.sc)).toEqual([]);
+    return hash;
+}
+
+/** The token balance the node reports for the wallet now (the bought amount after a landed buy). */
+async function walletTokenBalance(sc: Scenario): Promise<bigint> {
+    const data = `0x70a08231${sc.wallet.address.slice(2).toLowerCase().padStart(64, '0')}`;
+    const reply = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: sc.token, data }, 'latest'] })) as { result: string };
+    return BigInt(reply.result);
+}
+
+/** Replace the token's balanceOf: the pair keeps its reserve, the wallet reads `held()`, others 0. */
+function programTokenBalance(sc: Scenario, held: () => bigint): void {
+    sc.node.setRead(sc.token, 'balanceOf(address)', ({ args }) => {
+        const who = String(args[0]).toLowerCase();
+        if (who === sc.pair.toLowerCase()) return encodeResult(['uint256'], [sc.reserves.token]);
+        if (who === sc.wallet.address.toLowerCase()) return encodeResult(['uint256'], [held()]);
+        return encodeResult(['uint256'], [0n]);
+    });
+}
+
+/**
+ * Let the anti-rug subscription traffic of the restarted bot settle (no eth_subscribe or
+ * eth_unsubscribe for one second of fake time) before the teardown destroys its provider, so a
+ * re-subscribe still in flight is never cancelled into an unhandled rejection (the Phase 23 lesson).
+ */
+async function settleTraffic(sc: Scenario): Promise<void> {
+    const traffic = (): number => sc.node.callLog.filter((c) => c.method === 'eth_subscribe' || c.method === 'eth_unsubscribe').length;
+    let last = traffic();
+    let since = Date.now();
+    await stepUntilTrue(
+        () => {
+            const n = traffic();
+            if (n !== last) {
+                last = n;
+                since = Date.now();
+            }
+            return Date.now() - since >= 1_000;
+        },
+        { what: 'the subscription traffic settling', maxSteps: 20_000 },
+    );
+}
+
+const NOTHING_TRACKED = { trackedPositions: 0, monitorArmed: false, antiRugRegistered: false, recoveryAlerts: 0 };
+const ONE_RECOVERED = { trackedPositions: 1, monitorArmed: true, antiRugRegistered: true, recoveryAlerts: 1 };
+
+describe('AC-33: a buy killed at each point restarts with exactly one tracked position, or none', () => {
+    it(
+        'KP1 (before the intent row): killed at the first quote read, the restart holds no position and no intent',
+        async () => {
+            const l = await launched('v2');
+            const hold = l.sc.node.hold('eth_call', { to: l.sc.dex.routerAddress, selector: 'getAmountsOut(uint256,address[])' });
+            const { child, runId } = await startChild(l, 'kp1');
+            await untilReal(() => hold.parkedNow === 1, 90_000, 'the handler reading its first quote', child);
+            await killAt(l, child, runId);
+            expect(walletBuys(l.sc)).toEqual([]);
+            const r = await restartAndBoot(l.sc);
+            expect(tracked(l.sc, r.fromAlert)).toEqual({ trackedPositions: 0, monitorArmed: false, antiRugRegistered: false, recoveryAlerts: 0 });
+            expect(buyRows(l.sc)).toEqual([]);
+            expect(intents(l.sc)).toEqual([]);
+            await settleTraffic(l.sc);
+        },
+        CASE_TIMEOUT_MS,
+    );
+
+    it(
+        'KP2 (after the intent row, before broadcast): the intent stays open while its window is open and resolves not-landed once the chain passes it; no position',
+        async () => {
+            const l = await launched('v2');
+            const hold = l.sc.node.hold('eth_sendBundle');
+            const { child, runId } = await startChild(l, 'kp2');
+            await untilReal(() => hold.parkedNow === 1, 90_000, 'the bundle reaching the relay', child);
+            await killAt(l, child, runId);
+            // Nothing was accepted: the held send was answered with an error after the kill.
+            expect(walletBuys(l.sc)).toEqual([]);
+            const before = intents(l.sc);
+            expect(before).toHaveLength(1);
+            expect(before[0]).toMatchObject({ state: 'signed', nonce: 0, trade_id: null, created_block: l.launchBlock, valid_until_block: l.launchBlock + TARGET_BLOCKS });
+            expect(JSON.parse(before[0].signed_hashes)).toEqual([{ hash: expect.stringMatching(/^0x[0-9a-f]{64}$/), nonce: 0, lastTargetBlock: l.launchBlock + TARGET_BLOCKS }]);
+
+            const r = await restartAndBoot(l.sc);
+            // The window is open at the boot (head <= lastTargetBlock): left open and alerted once.
+            expect(intents(l.sc)[0]).toMatchObject({ state: 'signed', resolution_reason: null });
+            expect(alertsWith('[BUY MAY STILL LAND]', r.fromAlert)).toHaveLength(1);
+            expect(tracked(l.sc, r.fromAlert)).toEqual({ trackedPositions: 0, monitorArmed: false, antiRugRegistered: false, recoveryAlerts: 0 });
+            // The chain moves past the last target block; the per-block re-check resolves it.
+            while (l.sc.node.head <= l.launchBlock + TARGET_BLOCKS) await nextBlock(l.sc);
+            await nextBlock(l.sc);
+            expect(intents(l.sc)[0]).toMatchObject({ state: 'not-landed', resolution_reason: 'window-passed', trade_id: null });
+            expect(alertsWith('[BUY MAY STILL LAND]', r.fromAlert)).toHaveLength(1);
+            expect(tracked(l.sc, r.fromAlert)).toEqual({ trackedPositions: 0, monitorArmed: false, antiRugRegistered: false, recoveryAlerts: 0 });
+            expect(buyRows(l.sc)).toEqual([]);
+            await settleTraffic(l.sc);
+        },
+        CASE_TIMEOUT_MS,
+    );
+    it(
+        'kp3-landed-buy-untracked: a V2 buy killed after it landed and before its trades row restarts as exactly one tracked, armed position with one recovery alert',
+        async (ctx) => {
+            const l = await launched('v2');
+            const hash = await killAfterMinedBeforeRow(l, 'kp3');
+            const r = await restartAndBoot(l.sc);
+            // closes-finding: AUD-DB-004
+            // The intent row written before the send and the boot reconciliation read the landed buy
+            // from the chain; with the fix reversed nothing records it and the restart tracks nothing.
+            fixedBug(ctx, 'AUD-DB-004', {
+                claim: 'kp3-landed-buy-untracked',
+                correct: { trackedPositions: 1, monitorArmed: true, antiRugRegistered: true, recoveryAlerts: 1 },
+                actual: tracked(l.sc, r.fromAlert),
+            });
+            const rows = buyRows(l.sc);
+            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id, nonce: 0 }]);
+            expect(alertsWith(hash, r.fromAlert).filter((m) => m.includes('[BUY RECOVERED]'))).toHaveLength(1);
+            await settleTraffic(l.sc);
+        },
+        CASE_TIMEOUT_MS,
+    );
+
+    it(
+        'v3-kp3-landed-buy-untracked: a V3 buy killed after it landed and before its trades row restarts as exactly one tracked, armed position with one recovery alert',
+        async (ctx) => {
+            const l = await launched('v3');
+            const hash = await killAfterMinedBeforeRow(l, 'v3-kp3');
+            const r = await restartAndBoot(l.sc);
+            // closes-finding: AUD-DB-004
+            fixedBug(ctx, 'AUD-DB-004', {
+                claim: 'v3-kp3-landed-buy-untracked',
+                correct: { trackedPositions: 1, monitorArmed: true, antiRugRegistered: true, recoveryAlerts: 1 },
+                actual: tracked(l.sc, r.fromAlert),
+            });
+            const rows = buyRows(l.sc);
+            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
+            await settleTraffic(l.sc);
+        },
+        CASE_TIMEOUT_MS,
+    );
+
+    it(
+        'kp3-late-landing-untracked: a buy whose bundle is mined only after the restart, inside its window, is left open at the boot and then tracked and armed once, with one recovery alert',
+        async (ctx) => {
+            const l = await launched('v2');
+            const { child, runId } = await startChild(l, 'kp3-late');
+            const hash = await bundleAccepted(l, child);
+            // The kill: the child's next head read (its wait for the first target block); nothing is mined.
+            const hold = l.sc.node.hold('eth_blockNumber');
+            await untilReal(() => hold.parkedNow >= 1, 90_000, 'the child waiting for its first target block', child);
+            await killAt(l, child, runId);
+            expect(l.sc.node.isMined(hash)).toBe(false);
+            expect(buyRows(l.sc)).toEqual([]);
+
+            const r = await restartAndBoot(l.sc);
+            // The buy is mined now, at its first target block (inside its window), and the bot runs
+            // for five block times of fake time.
+            l.sc.node.mine({ include: [hash] });
+            expect(l.sc.node.succeeded(hash)).toBe(true);
+            await stepFor(60_000);
+            // closes-finding: AUD-DB-004
+            fixedBug(ctx, 'AUD-DB-004', {
+                claim: 'kp3-late-landing-untracked',
+                correct: { trackedPositions: 1, monitorArmed: true, antiRugRegistered: true, recoveryAlerts: 1 },
+                actual: tracked(l.sc, r.fromAlert),
+            });
+            // At the boot the intent was NOT resolved: one "may still land" alert, then the recovery.
+            expect(alertsWith('[BUY MAY STILL LAND]', r.fromAlert)).toHaveLength(1);
+            const rows = buyRows(l.sc);
+            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
+            await settleTraffic(l.sc);
+        },
+        CASE_TIMEOUT_MS,
+    );
+
+    it(
+        "kp3-receipt-lag-buy-dropped: a landed buy whose receipt the node does not serve yet at the boot (nonce consumed, token held) is tracked and armed at the boot, then confirmed by its receipt, never resolved as someone else's",
+        async (ctx) => {
+            const l = await launched('v2');
+            const hash = await killAfterMinedBeforeRow(l, 'kp3-receipt-lag');
+            // The node's receipt index lags: the boot's read and the first per-block re-check answer null.
+            const lag = l.sc.node.hideReceipt(hash, 2);
+            const held = await walletTokenBalance(l.sc);
+            expect(held).toBeGreaterThan(0n);
+            const r = await restartAndBoot(l.sc);
+            await stepFor(36_000);
+            // closes-finding: AUD-DB-004
+            fixedBug(ctx, 'AUD-DB-004', {
+                claim: 'kp3-receipt-lag-buy-dropped',
+                correct: { trackedPositions: 1, monitorArmed: true, antiRugRegistered: true, recoveryAlerts: 1 },
+                actual: tracked(l.sc, r.fromAlert),
+            });
+            expect(lag.hidden).toBe(2);
+            const rows = buyRows(l.sc);
+            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
+            // Tracked at the boot from chain truth (held-receipt-pending), then resolved landed by its receipt.
+            expect(recordedLogs().slice(r.fromLog).some((x) => x.obj?.op === 'buy.intent.held-receipt-pending')).toBe(true);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
+            expect(recordedLogs().slice(r.fromLog).some((x) => x.obj?.op === 'buy.intent.landed-not-ours')).toBe(false);
+            await settleTraffic(l.sc);
+        },
+        CASE_TIMEOUT_MS,
+    );
+
+    it(
+        'KP3-receipt-lag, zero balance: with the nonce consumed, no receipt visible and no token held, the intent stays open (re-checked each block, never landed-not-ours) until the receipt appears, then the buy is tracked once',
+        async () => {
+            const l = await launched('v2');
+            const hash = await killAfterMinedBeforeRow(l, 'kp3-receipt-lag-zero');
+            const bought = await walletTokenBalance(l.sc);
+            let balance = 0n;
+            programTokenBalance(l.sc, () => balance);
+            const lag = l.sc.node.hideReceipt(hash, 3);
+            const r = await restartAndBoot(l.sc);
+            // At the boot and the next block: no receipt, no balance; the nonce-identity scan finds the
+            // wallet's transaction at that nonce with OUR hash, so it is not someone else's: still open.
+            await nextBlock(l.sc);
+            expect(lag.hidden).toBe(2);
+            expect(intents(l.sc)).toMatchObject([{ state: 'signed', resolution_reason: null, trade_id: null }]);
+            expect(tracked(l.sc, r.fromAlert)).toEqual(NOTHING_TRACKED);
+            expect(recordedLogs().slice(r.fromLog).some((x) => x.obj?.op === 'buy.intent.landed-not-ours')).toBe(false);
+            // The receipt appears (the last hidden read passes) and the token shows as held.
+            balance = bought;
+            await nextBlock(l.sc);
+            await stepFor(36_000);
+            expect(lag.hidden).toBe(3);
+            expect(tracked(l.sc, r.fromAlert)).toEqual(ONE_RECOVERED);
+            const rows = buyRows(l.sc);
+            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
+            await settleTraffic(l.sc);
+        },
+        CASE_TIMEOUT_MS,
+    );
+
+    it(
+        'KP4 (after the trades row): killed at the arming step’s first LP-baseline read, the restart tracks the one position and writes no duplicate',
+        async () => {
+            const l = await launched('v2');
+            const { child, runId } = await startChild(l, 'kp4');
+            const hash = await bundleAccepted(l, child);
+            const hold = l.sc.node.hold('eth_call', { to: l.sc.pair, selector: 'getReserves()', after: () => buyRows(l.sc).length === 1 });
+            l.sc.node.mine({ include: [hash] });
+            await untilReal(() => hold.parkedNow === 1, 90_000, "the arming step's first LP-baseline read", child);
+            await killAt(l, child, runId);
+            const rows = buyRows(l.sc);
+            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
+            const r = await restartAndBoot(l.sc);
+            await stepFor(24_000);
+            // One tracked position, the exit monitor armed, no duplicate row and no recovery alert (the
+            // row was written before the kill). Whether anti-rug is re-armed is not asserted here: the kill
+            // fell before the LP baseline was stored, and the anti-rug resume selects only positions with
+            // a baseline row (a separate finding, registered by plan 24-10; a graceful stop waits for the
+            // arming, buyShutdownDrain.test.ts).
+            const t = tracked(l.sc, r.fromAlert);
+            expect({ trackedPositions: t.trackedPositions, monitorArmed: t.monitorArmed, recoveryAlerts: t.recoveryAlerts }).toEqual({ trackedPositions: 1, monitorArmed: true, recoveryAlerts: 0 });
+            expect(buyRows(l.sc)).toEqual(rows);
+            await settleTraffic(l.sc);
+        },
+        CASE_TIMEOUT_MS,
+    );
+
+    it(
+        'V3-KP2 (after the intent row, before broadcast): the V3 intent stays open while its window is open and resolves not-landed once the chain passes it; no position',
+        async () => {
+            const l = await launched('v3');
+            const hold = l.sc.node.hold('eth_sendBundle');
+            const { child, runId } = await startChild(l, 'v3-kp2');
+            await untilReal(() => hold.parkedNow === 1, 90_000, 'the V3 bundle reaching the relay', child);
+            await killAt(l, child, runId);
+            expect(walletBuys(l.sc)).toEqual([]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'signed', nonce: 0, trade_id: null, created_block: l.launchBlock, valid_until_block: l.launchBlock + TARGET_BLOCKS }]);
+            const r = await restartAndBoot(l.sc);
+            expect(intents(l.sc)[0]).toMatchObject({ state: 'signed', resolution_reason: null });
+            expect(alertsWith('[BUY MAY STILL LAND]', r.fromAlert)).toHaveLength(1);
+            while (l.sc.node.head <= l.launchBlock + TARGET_BLOCKS) await nextBlock(l.sc);
+            await nextBlock(l.sc);
+            expect(intents(l.sc)[0]).toMatchObject({ state: 'not-landed', resolution_reason: 'window-passed' });
+            expect(tracked(l.sc, r.fromAlert)).toEqual(NOTHING_TRACKED);
+            expect(buyRows(l.sc)).toEqual([]);
+            await settleTraffic(l.sc);
+        },
+        CASE_TIMEOUT_MS,
+    );
+
+    it(
+        'KP-refused (D-13): a buy that fails before signing (its transaction build fails after the intent row) leaves its intent not-landed refused-before-sign; after a restart nothing is unresolved and a later event for the same token buys',
+        async () => {
+            const l = await launched('v2');
+            // Once the intent row exists (the child is inside the nonce lock), the transaction build
+            // fails (its gas estimate), so the buy ends before anything is signed: one of D-13's
+            // pre-sign refusals (a quote or build error). A fee-data refusal is not reachable at this
+            // code: the strategy reads the base fee from the block, which the node does not change
+            // mid-run, and the fee ceilings of D-17 arrive with plan 24-12.
+            const fault = l.sc.node.failNext('eth_estimateGas', { after: () => intents(l.sc).length === 1 });
+            const { child, runId } = await startChild(l, 'kp-refused', 'end');
+            const end = await child.ended;
+            expect(fault.fired).toBe(1);
+            expect(childMarker(child, 'HANDLER_RETURNED'), child.out().slice(-4000)).toBeDefined();
+            expect(end).toEqual({ status: 0, signal: null });
+            expectRailedLoopbackOnly(runId);
+            expect(walletBuys(l.sc)).toEqual([]);
+            const [refused] = intents(l.sc);
+            expect(refused).toMatchObject({ state: 'not-landed', trade_id: null, signed_hashes: '[]' });
+            expect(refused.resolution_reason).toMatch(/^refused-before-sign: /);
+            await restartAndBoot(l.sc);
+            expect(l.sc.graph.db.prepare("SELECT count(*) AS n FROM buy_intents WHERE state IN ('claimed', 'signed', 'held-receipt-pending')").get()).toEqual({ n: 0 });
+            // A later event for the same token buys (in this process, the restarted bot).
+            const buy = l.sc.graph.bot.handleNewPairForChain(l.sc.ctx, l.sc.dex as never, l.sc.token, l.sc.weth, l.sc.pair);
+            await stepUntilTrue(() => walletBuys(l.sc).length === 1 && relaySends(l.sc) >= 1 + TARGET_BLOCKS, { what: 'the later buy reaching the relay', maxSteps: 20_000 });
+            l.sc.node.mine({ include: [walletBuys(l.sc)[0].hash] });
+            await stepUntil(buy, { maxSteps: 20_000 });
+            expect(buyRows(l.sc)).toMatchObject([{ status: 'pending', tx_hash: walletBuys(l.sc)[0].hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'not-landed' }, { state: 'landed', trade_id: buyRows(l.sc)[0].id }]);
+            await settleTraffic(l.sc);
+        },
+        CASE_TIMEOUT_MS,
+    );
+});

@@ -353,6 +353,25 @@ function checkUrl(url: string, c: WalkCtx, at: string): void {
 
 function checkString(value: string, key: string | null, parent: Record<string, unknown> | unknown[] | null, c: WalkCtx, inArrayOf: string | null): void {
     const at = `${c.file} ${c.where}${key !== null ? ` [${key}]` : inArrayOf !== null ? ` [${inArrayOf}[]]` : ''}`;
+    // Plan 24-10 (D-12, AUD-DB-004): a db row of buy_intents stores its signed hashes as JSON text
+    // (signed_hashes, src/utils/dbSchema.ts version 12). The text must be a JSON array of objects, and
+    // the parsed array is walked with every rule here, so each element's `hash` is a named hash field
+    // and anything else in it meets the 64-hex, sentinel and secret-shape rules like any value.
+    if (key === 'signed_hashes' && c.kind === 'db') {
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(value);
+        } catch {
+            c.out.push(`${at}: signed_hashes is not JSON text`);
+            return;
+        }
+        if (!Array.isArray(parsed) || parsed.some((e) => e === null || typeof e !== 'object' || Array.isArray(e))) {
+            c.out.push(`${at}: signed_hashes is not a JSON array of objects`);
+            return;
+        }
+        walk(parsed, 'signed_hashes', parent, c, null);
+        return;
+    }
     // AC-26.
     if (value.includes('\\')) c.out.push(`${at}: a backslash in a parsed value`);
     if (FILE_LINE.test(value)) c.out.push(`${at}: a file:line fragment`);

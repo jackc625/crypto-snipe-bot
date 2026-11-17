@@ -724,6 +724,50 @@ const selectUnresolvedIntents = {
     },
 };
 
+const markIntentHeldStmt = db.prepare(`
+    UPDATE buy_intents SET state = 'held-receipt-pending', trade_id = @tradeId WHERE id = @id AND state IN ('claimed', 'signed')
+`);
+const linkHeldIntentStmt = db.prepare(`
+    UPDATE buy_intents SET state = 'landed', resolution_reason = @reason, resolved_ts = @resolvedTs WHERE id = @id AND state = 'held-receipt-pending'
+`);
+
+/**
+ * Plan 24-10 Task 3 (D-12, AUD-DB-004): the landed buy's trades row and its intent link in ONE
+ * transaction: the row is inserted and the intent resolved 'landed' with its trade_id, or neither
+ * happens (a failed insert leaves the intent unresolved for chain-truth reconciliation). Returns the
+ * inserted row id. The intent must be unresolved; otherwise nothing is written (throws).
+ */
+function insertTradeAndLinkIntent(intentId: number, params: InsertTradeParams): number {
+    return db.transaction((): number => {
+        const tradeId = Number(insertTrade.run(params).lastInsertRowid);
+        const linked = resolveBuyIntentStmt.run({ id: intentId, state: 'landed', reason: null, tradeId, resolvedTs: Math.floor(Date.now() / 1000) });
+        if (linked.changes !== 1) throw new Error(`insertTradeAndLinkIntent: buy intent ${intentId} is not unresolved; no trades row written`);
+        return tradeId;
+    })();
+}
+
+/**
+ * Plan 24-10 Task 3 (D-12, AUD-DB-004; review L242@0b6e6a0): a buy whose nonce is consumed and whose
+ * token is held while no receipt of its recorded hashes is visible yet. The trades row is written from
+ * chain truth (the balance) and the intent moves to 'held-receipt-pending' with that trade_id, in one
+ * transaction; it stays unresolved until a receipt confirms or refutes it. Returns the row id.
+ */
+function insertTradeAndHoldIntent(intentId: number, params: InsertTradeParams): number {
+    return db.transaction((): number => {
+        const tradeId = Number(insertTrade.run(params).lastInsertRowid);
+        const held = markIntentHeldStmt.run({ id: intentId, tradeId });
+        if (held.changes !== 1) throw new Error(`insertTradeAndHoldIntent: buy intent ${intentId} is not claimed or signed; no trades row written`);
+        return tradeId;
+    })();
+}
+
+/** A held-receipt-pending intent whose receipt is now visible: resolved 'landed' (its trade_id stays). */
+const resolveHeldIntentLanded = {
+    run(id: number, reason: string | null, resolvedTs: number = Math.floor(Date.now() / 1000)): Database.RunResult {
+        return linkHeldIntentStmt.run({ id, reason, resolvedTs });
+    },
+};
+
 /** One intent by id. */
 const getBuyIntent = {
     get(id: number): BuyIntentRow | undefined {
@@ -1020,6 +1064,10 @@ export {
     resolveBuyIntent,
     selectUnresolvedIntents,
     getBuyIntent,
+    // Plan 24-10 Task 3 (D-12, AUD-DB-004): the landed buy's row and its intent link, one transaction each
+    insertTradeAndLinkIntent,
+    insertTradeAndHoldIntent,
+    resolveHeldIntentLanded,
     // WR-06: cached query for preflight checkStaleData
     getStaleTradesQuery,
     // Phase 21.2 / Plan 21.2-11 / STOP-THE-LINE-04-D / S-1 — restart-resume read side
