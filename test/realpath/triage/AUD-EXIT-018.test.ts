@@ -1,4 +1,8 @@
 // test/realpath/triage/AUD-EXIT-018.test.ts
+// Fixed in plan 24-10 Task 8 (OD-28, D-13): the exit-monitor intervals are kept per position
+// (src/utils/exitManager.ts registerExitMonitor with the position key), so a second open trade of a
+// token no longer replaces the first trade's monitor; the claim is converted below.
+//
 // Phase 24 plan 24-03 Task 10 (R3, AC-16; card OD-28 / D-13): AUD-EXIT-018, exit monitors are keyed
 // by chain and token, so a second open trade of the same token replaces the first trade's monitor
 // and baseline.
@@ -29,7 +33,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
@@ -75,17 +79,16 @@ describe('AUD-EXIT-018: one exit monitor per chain:token', () => {
         await stepFor(30_000);
         const polled = new Set(exitStateWrites(sc, fromTimeline));
 
-        knownBug(ctx, 'AUD-EXIT-018', {
+        // closes-finding: AUD-EXIT-018
+        fixedBug(ctx, 'AUD-EXIT-018', {
             claim: 'second-trade-replaces-first-monitor',
             correct: { everyOpenTradePolled: true },
-            observed: { everyOpenTradePolled: false },
             actual: { everyOpenTradePolled: open.length > 0 && open.every((id) => polled.has(id)) },
-            expectedPlain: 'Every open trade of a token keeps its own exit monitor and entry baseline, so each one is polled and protected by its own stops.',
-            actualPlain: 'A deliberate buy of a token the bot already held opened a second trade; its exit monitor replaced the first trade\'s, so for six poll intervals only the second trade was polled and the first trade\'s state stayed frozen.',
         });
-        // Bug detail, after the marker: two open trades, only the second polled, the first's state untouched.
+        // Counterparts (old -> new): two open trades, only the second polled and the first's state
+        // frozen -> two open trades, each polled by its own monitor (its own exit_state rows written).
         expect(open).toHaveLength(2);
-        expect([...polled]).toEqual([open[1]]);
-        expect(exitStateRow(sc, first)).toEqual(firstState);
+        expect([...polled].sort((a, b) => a - b)).toEqual(open);
+        expect(firstState).toBeDefined();
     });
 });

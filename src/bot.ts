@@ -3057,7 +3057,7 @@ function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, tradeId: num
             escalate(ctx, 'buy.intent.arm-failed', new Error(`no configured DEX ${String(row.dex_name)} or no pool recorded`), `LANDED BUY NOT ARMED for ${row.token} (trade ${tradeId})`, { intentId: row.id, tradeId });
             return;
         }
-        if (!hasExitMonitorTimer(ctx.chain.name, row.token)) {
+        if (!hasExitMonitorTimer(ctx.chain.name, row.token, positionKey(ref))) {
             const balance: bigint = await new Contract(row.token, ERC20_ABI, ctx.httpProvider).balanceOf(ctx.wallet.address);
             await startExitMonitor(ctx, dex, row.token, intentFeeTier(row), ctx.chain.snipeAmount, ref, balance);
         }

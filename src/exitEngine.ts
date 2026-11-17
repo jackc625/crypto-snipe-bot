@@ -9,7 +9,7 @@ import { readEnvNumber } from './utils/envNumber';
 import { logger } from './utils/logger';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry';
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
-import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue, requestAntiRugUpgrade, markAntiRugAttempt, type SellLockHandoff, type SellLockRelease } from './utils/exitManager';
+import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue, requestAntiRugUpgrade, markAntiRugAttempt, type SellLockHandoff, type SellLockRelease } from './utils/exitManager';
 import { withNonceLock, createNonceLockTicket, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
 import { insertTrade, updateTradeStatus, upsertExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById } from './utils/db';
 import type { FinalityHandler, FinalityOutcome, InclusionInfo } from './utils/mevStrategies/types';
@@ -845,6 +845,8 @@ export function rebindExitPosition(chainName: string, from: PositionRef, tradeId
     state.tradeId = tradeId;
     liveExitStates.delete(key);
     liveExitStates.set(positionKey(to), state);
+    // Plan 24-10 Task 8 (AUD-EXIT-018): the poll interval is kept under the position's new key.
+    rebindExitMonitor(chainName, key, positionKey(to));
     const decimals = positionDecimals.get(positionDecimalsKey(chainName, from));
     forgetPositionDecimals(chainName, from);
     if (decimals !== undefined) positionDecimals.set(positionDecimalsKey(chainName, to), decimals);
@@ -1020,7 +1022,7 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     // exit_state: re-seed from its last stored values, or re-baseline when none was kept.
     if (!getExitState.get(tradeId) && saved) upsertExitState.run(serializeExitState(deserializeExitState(saved)));
     if (getExitState.get(tradeId)) {
-        if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress)) await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId));
+        if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(tradeRef(tradeId)))) await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId));
     } else {
         const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
         await startExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId), held);
@@ -1111,7 +1113,7 @@ async function keepMonitoringFailedHeld(
     // path clears it at exitTrigger.ts:222 BEFORE the sell). A failed routine
     // exit never cleared its interval (routine triggers return 'continue'), so
     // hasExitMonitorTimer is already true there and we do NOT double-arm.
-    if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress)) {
+    if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(ref))) {
         ctx.log.info(
             { token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.failed.held.rearm-timer' },
             'Re-arming the routine poll timer for a still-held position (was cleared before the anti-rug exit)',
@@ -1326,14 +1328,14 @@ async function antiRugHandoff(
 
 /** Re-arm the token's poll when the position is still held and no poll is armed (AUD-EXIT-014). */
 async function rearmPollIfHeld(ctx: ChainContext, dex: DexConfig, tokenAddress: string, feeTier: number | null, ref: PositionRef): Promise<void> {
-    if (hasExitMonitorTimer(ctx.chain.name, tokenAddress)) return;
+    if (hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(ref))) return;
     try {
         const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
         if (held <= (await dustThresholdFor(ctx, tokenAddress, ref))) return;
     } catch (err) {
         ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), err, op: 'exit.antirug.rearm-balance-failed' }, 'Could not read the balance before re-arming; re-arming (fail safe)');
     }
-    if (hasExitMonitorTimer(ctx.chain.name, tokenAddress)) return;
+    if (hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(ref))) return;
     ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.failed.held.rearm-timer' }, 'Re-arming the routine poll timer for a still-held position (the anti-rug dispatch cleared it and gave up)');
     await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, ref);
 }
@@ -2762,7 +2764,8 @@ export async function startExitMonitor(
     }, exitConfig.pollIntervalMs);
 
     // Register in timer registry for cleanup on shutdown/external sell
-    registerExitMonitor(ctx.chain.name, tokenAddress, interval);
+    // Plan 24-10 Task 8 (AUD-EXIT-018, OD-28, D-13): one monitor per position, never one per token.
+    registerExitMonitor(ctx.chain.name, tokenAddress, interval, positionKey(ref));
 }
 
 /**
@@ -2869,5 +2872,6 @@ export async function resumeExitMonitor(
     }, exitConfig.pollIntervalMs);
 
     liveExitStates.set(positionKey(ref), state);
-    registerExitMonitor(ctx.chain.name, tokenAddress, interval);
+    // Plan 24-10 Task 8 (AUD-EXIT-018, OD-28, D-13): one monitor per position, never one per token.
+    registerExitMonitor(ctx.chain.name, tokenAddress, interval, positionKey(ref));
 }

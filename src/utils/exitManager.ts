@@ -299,22 +299,71 @@ export function registerTimedSell(chainOrToken: string, tokenOrTimeout: string |
 }
 
 // --- Phase 7: Unified exit monitor timer (single interval per position) ---
+//
+// Phase 24 plan 24-10 Task 8 (AUD-EXIT-018, OD-28, D-13): the exit-monitor intervals are kept per
+// POSITION (src/utils/positionRef.ts positionKey: 'trade:<id>' or 'intent:<id>') under their
+// "chain:token" key, so a second open trade of a token (a deliberate buy of a held token) no longer
+// replaces the first trade's monitor: re-registering a position replaces only that position's own
+// interval. A caller that names no position registers the token's single default one (the old
+// one-per-token behaviour, for callers that never hold two). Clearing a token (a whole-balance exit,
+// a dashboard sell, the anti-rug exit) still clears every position of it.
+
+const DEFAULT_POSITION = 'token';
+const exitMonitors = new Map<string, Map<string, ReturnType<typeof setInterval>>>();
 
 export function registerExitMonitor(
     chainName: string,
     tokenAddress: string,
-    interval: ReturnType<typeof setInterval>
+    interval: ReturnType<typeof setInterval>,
+    position: string = DEFAULT_POSITION,
 ): void {
     const key = `${chainName}:${tokenAddress.toLowerCase()}`;
-    // Clear any existing timers for this token first (safety: prevents leak)
+    // Clear the token's legacy timers and this position's previous interval (safety: prevents leak).
     const existing = timerRegistry.get(key);
     if (existing) {
         if (existing.stopLossInterval) clearInterval(existing.stopLossInterval);
         if (existing.takeProfitInterval) clearInterval(existing.takeProfitInterval);
         if (existing.timedSellTimeout) clearTimeout(existing.timedSellTimeout);
-        if (existing.exitMonitorInterval) clearInterval(existing.exitMonitorInterval);
+        timerRegistry.delete(key);
     }
-    timerRegistry.set(key, { exitMonitorInterval: interval });
+    let positions = exitMonitors.get(key);
+    if (!positions) exitMonitors.set(key, (positions = new Map()));
+    const previous = positions.get(position);
+    if (previous) clearInterval(previous);
+    positions.set(position, interval);
+}
+
+/** Move a position's exit-monitor interval to its new key (an intent-identity position rebound to its trade row). */
+export function rebindExitMonitor(chainName: string, fromPosition: string, toPosition: string): boolean {
+    for (const [key, positions] of exitMonitors) {
+        if (!key.startsWith(`${chainName}:`)) continue;
+        const interval = positions.get(fromPosition);
+        if (!interval) continue;
+        positions.delete(fromPosition);
+        const previous = positions.get(toPosition);
+        if (previous && previous !== interval) clearInterval(previous);
+        positions.set(toPosition, interval);
+        return true;
+    }
+    return false;
+}
+
+/** Stop one position's exit monitor, leaving the token's other positions polled. */
+export function clearExitMonitor(chainName: string, tokenAddress: string, position: string): void {
+    const key = `${chainName}:${tokenAddress.toLowerCase()}`;
+    const positions = exitMonitors.get(key);
+    const interval = positions?.get(position);
+    if (!positions || !interval) return;
+    clearInterval(interval);
+    positions.delete(position);
+    if (positions.size === 0) exitMonitors.delete(key);
+}
+
+function clearExitMonitorsForKey(key: string): void {
+    const positions = exitMonitors.get(key);
+    if (!positions) return;
+    for (const interval of positions.values()) clearInterval(interval);
+    exitMonitors.delete(key);
 }
 
 /**
@@ -332,10 +381,12 @@ export function registerExitMonitor(
  *
  * Keyed identically to the timer registry ("chain:token" composite, lowercased).
  */
-export function hasExitMonitorTimer(chainName: string, tokenAddress: string): boolean {
+export function hasExitMonitorTimer(chainName: string, tokenAddress: string, position?: string): boolean {
     const key = `${chainName}:${tokenAddress.toLowerCase()}`;
-    const entry = timerRegistry.get(key);
-    return !!(entry && entry.exitMonitorInterval);
+    const positions = exitMonitors.get(key);
+    if (!positions) return false;
+    // Plan 24-10 Task 8 (AUD-EXIT-018): with a position named, that position's own monitor; else any.
+    return position === undefined ? positions.size > 0 : positions.has(position);
 }
 
 export function clearAllTimersForToken(token: string): void;
@@ -344,6 +395,7 @@ export function clearAllTimersForToken(chainOrToken: string, token?: string): vo
     const key = token
         ? `${chainOrToken}:${token.toLowerCase()}`
         : chainOrToken.toLowerCase();
+    clearExitMonitorsForKey(key);
     const entry = timerRegistry.get(key);
     if (!entry) return;
     if (entry.stopLossInterval) clearInterval(entry.stopLossInterval);
@@ -354,6 +406,7 @@ export function clearAllTimersForToken(chainOrToken: string, token?: string): vo
 }
 
 export function clearAllTimers(): void {
+    for (const key of Array.from(exitMonitors.keys())) clearExitMonitorsForKey(key);
     const keys = Array.from(timerRegistry.keys());
     for (const key of keys) {
         const entry = timerRegistry.get(key);
