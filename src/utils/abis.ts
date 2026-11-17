@@ -67,7 +67,10 @@ export const V3_POOL_ABI = [
 // -- V3 SwapRouter02 (no deadline in struct -- deadline via multicall wrapper) --
 export const V3_SWAP_ROUTER_ABI = [
     "function exactInputSingle(tuple(address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) external payable returns (uint256 amountOut)",
-    "function multicall(uint256 deadline, bytes[] data) external payable returns (bytes[] memory)"
+    "function multicall(uint256 deadline, bytes[] data) external payable returns (bytes[] memory)",
+    // Plan 24-11 Task 5 (AUD-BUY-033, D-52; UFV-08): PeripheryPayments.refundETH, the last call of a
+    // V3 buy's multicall, returns the ETH the swap did not spend to the sender.
+    "function refundETH() external payable"
 ];
 
 // -- V3 QuoterV2 --

@@ -2038,6 +2038,11 @@ async function snipeNewV3Pool(
 
         // Use multicall for deadline enforcement on SwapRouter02 (Pitfall 1: no deadline in struct)
         const swapData = v3Router.interface.encodeFunctionData('exactInputSingle', [swapParams]);
+        // Plan 24-11 Task 5 (AUD-BUY-033, D-52; UFV-08 agrees): refundETH() in the SAME multicall,
+        // after the swap, so ETH a partial fill leaves in the router comes back to the wallet in this
+        // transaction instead of waiting there for anyone to call refundETH (Uniswap's standard
+        // pattern; the fork showed 0.0398 ETH of a 0.05 ETH buy left behind without it).
+        const refundData = v3Router.interface.encodeFunctionData('refundETH', []);
 
         // Phase 20 / OPS-LIVE-08 D-KILLSWITCH-CP2 (V3 path)
         // WR-01 NOTE: TOCTOU window between this pause-read and the network
@@ -2080,7 +2085,7 @@ async function snipeNewV3Pool(
             ctx,
             () => ctx.wallet.populateTransaction({
                 to: dex.swapRouterAddress,
-                data: v3Router.interface.encodeFunctionData('multicall', [deadline, [swapData]]),
+                data: v3Router.interface.encodeFunctionData('multicall', [deadline, [swapData, refundData]]),
                 value: amountIn,  // Pitfall 5: send ETH value since tokenIn is WETH
             }),
             finality.broadcast,

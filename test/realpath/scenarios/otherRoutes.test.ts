@@ -384,7 +384,8 @@ async function assertBuyComplete(sc: Scenario, clock: BlockClock, held: Bought, 
         const outer = V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
         expect(outer.name).toBe('multicall');
         const inner = (outer.args[1] as string[]).map((d) => V3_ROUTER.parseTransaction({ data: d })!);
-        expect(inner.map((c) => c.name)).toEqual(['exactInputSingle']);
+        // Plan 24-11 Task 5 (AUD-BUY-033): old ['exactInputSingle'] -> the swap, then refundETH() last.
+        expect(inner.map((c) => c.name)).toEqual(['exactInputSingle', 'refundETH']);
         const p = inner[0].args[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint; recipient: string; amountIn: bigint };
         expect([getAddress(p.tokenIn), getAddress(p.tokenOut), Number(p.fee), getAddress(p.recipient), p.amountIn]).toEqual([getAddress(sc.weth), getAddress(sc.token), sc.feeTier, getAddress(sc.wallet.address), tx.value]);
     }
@@ -525,7 +526,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         let held!: Bought;
         await runScenario({
             name: 'bloxroute-v3-buy',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-BUY-033,AUD-EXIT-003,AUD-TX-016)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003,AUD-TX-016)',
             chain: 'bsc',
             dexType: 'v3',
             async steps(sc) {
@@ -614,7 +615,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         let held!: Bought;
         await runScenario({
             name: 'public-v3-buy',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-BUY-033,AUD-EXIT-003,AUD-TX-016)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003,AUD-TX-016)',
             chain: 'base',
             dexType: 'v3',
             async steps(sc) {
@@ -634,7 +635,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         let sell!: DecodedSell;
         await runScenario({
             name: 'public-full-sell',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027,AUD-TX-016)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027,AUD-TX-016)',
             chain: 'base',
             dexType: 'v3',
             async steps(sc) {

@@ -22,6 +22,8 @@ export const V3_QUOTER = new Interface([
 export const V3_ROUTER = new Interface([
     'function exactInputSingle(tuple(address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)',
     'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)',
+    // Plan 24-11 Task 5 (AUD-BUY-033): the V3 buy's batch ends with refundETH(); decoding only.
+    'function refundETH() payable',
 ]);
 export const ERC20 = new Interface([
     'function balanceOf(address) view returns (uint256)',
