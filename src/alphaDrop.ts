@@ -19,7 +19,8 @@ const log = logger.child({ module: 'alphaDrop' });
  * What routing an alpha drop on one chain came to (plan 24-11 Task 2, AUD-BUY-021, OD-31, D-11):
  *   'routed'  a pair or pool was found and its buy handler returned (the handler's own gates and the
  *             D-13 claim decide whether it buys);
- *   'no-pair' no pair or pool on any configured DEX of the chain yet;
+ *   'no-pair' no pair or pool on any configured DEX of the chain yet, or a V3 pool below the
+ *             minimum liquidity (alpha.v3.liquidity-low);
  *   'error'   a read or the handler threw (logged and alerted as before).
  * The Telegram listener marks an address processed on a chain only on 'routed'.
  */
@@ -53,8 +54,23 @@ export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: s
                 for (const feeTier of [500, 3000, 10000]) {
                     const pool: string = await v3Factory.getPool(tokenAddress, ctx.chain.wethAddress, feeTier);
                     if (pool && pool !== '0x0000000000000000000000000000000000000000') {
-                        const { handleNewV3PoolForChain } = await import('./bot');
-                        await handleNewV3PoolForChain(ctx, dex, tokenAddress, ctx.chain.wethAddress, feeTier, pool, 0);
+                        const { handleNewV3PoolForChain, v3LiquidityGate } = await import('./bot');
+                        // Plan 24-11 Task 3 (AUD-BUY-017, OD-31, D-11): an alpha drop names a pool
+                        // that may have held liquidity for a long time, so it is judged on its
+                        // CURRENT liquidity by the V3 handler's own gate (one function, never a
+                        // copy), instead of block 0 and a wait for a new Mint that may never come.
+                        const judgedAt = await ctx.httpProvider.getBlockNumber();
+                        const verdict = await v3LiquidityGate(ctx, { address: pool, token: tokenAddress, dex }, feeTier);
+                        if (!verdict.pass) {
+                            log.info(
+                                { op: 'alpha.v3.liquidity-low', token: tokenAddress, chain: ctx.chain.name, pool, feeTier, measured: verdict.measured, reason: verdict.reason },
+                                'V3 alpha drop skipped: the pool is below the minimum liquidity',
+                            );
+                            await sendTelegramAlert(`${ctx.chain.displayName} V3 alpha drop skipped, pool below min liquidity for \`${tokenAddress}\``);
+                            // Not routed: the address stays retryable on a later message.
+                            return 'no-pair';
+                        }
+                        await handleNewV3PoolForChain(ctx, dex, tokenAddress, ctx.chain.wethAddress, feeTier, pool, judgedAt, 'present');
                         return 'routed';
                     }
                 }

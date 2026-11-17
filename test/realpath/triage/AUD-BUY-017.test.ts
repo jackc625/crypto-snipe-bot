@@ -17,12 +17,18 @@
 // drop reached the honeypot gate (a checkV3 call reached the checker), the step after the V3
 // liquidity gates.
 //
+// Fixed by plan 24-11 Task 3 (OD-31, D-11): the alpha path judges the pool's CURRENT liquidity with
+// the V3 handler's own gate (one exported v3LiquidityGate both call) and routes into the handler with
+// liquidity 'present' (no Mint wait) at the block it judged; a pool below the gate is skipped with
+// op alpha.v3.liquidity-low and stays retryable. The claim is a fixedBug call (correct unchanged); a
+// plain case shows the liquidity-low skip.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { encodeResult, REVERT_EMPTY } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world';
 
@@ -62,14 +68,31 @@ describe('AUD-BUY-017: a V3 alpha drop is passed block 0 and dropped unless a ne
         await stepFor(60_000);
 
         const droppedWaitingForMint = recordedLogs().some((l) => l.msg === 'No Mint event within timeout, dropping V3 opportunity');
-        knownBug(ctx, 'AUD-BUY-017', {
+        // closes-finding: AUD-BUY-017
+        fixedBug(ctx, 'AUD-BUY-017', {
             claim: 'v3-alpha-drop-block-zero',
             correct: { droppedWaitingForMint: false, reachedHoneypotGate: true },
-            observed: { droppedWaitingForMint: true, reachedHoneypotGate: false },
             actual: { droppedWaitingForMint, reachedHoneypotGate: checkV3Calls(sc) > 0 },
-            expectedPlain: "A Telegram drop for a token whose V3 pool already has liquidity is judged on the pool's current liquidity and goes on through the normal V3 safety checks.",
-            actualPlain: 'The drop was passed to the V3 handler with block 0, which found no Mint in block 0, waited 30 s for a new one, and dropped the opportunity although the pool already held liquidity.',
         });
+        expect(sc.node.submitted).toHaveLength(0);
+        // The routing outcome the listener saw for it.
+        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.routing.outcome').map((l) => l.obj?.outcome)).toEqual(['routed']);
+    });
+
+    it('a V3 alpha drop whose pool is below the V3 liquidity gate is skipped (alpha.v3.liquidity-low) before the handler, and stays retryable', async () => {
+        const sc = await existingV3Pool();
+        // The pool can no longer quote the threshold-size input: the V3 gate refuses it.
+        sc.node.setRead(sc.dex.quoterAddress, 'quoteExactInputSingle((address,address,uint256,uint24,uint160))', REVERT_EMPTY);
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        await stepUntil(deliverTelegramMessage({ text: `alpha ${sc.token}`, senderId: SENDER, chatId: '-1009876543210' }));
+        await stepFor(60_000);
+
+        const low = recordedLogs().filter((l) => l.obj?.op === 'alpha.v3.liquidity-low');
+        expect(low).toHaveLength(1);
+        expect(low[0].obj).toMatchObject({ token: sc.token.toLowerCase(), pool: sc.pair, feeTier: sc.feeTier, reason: expect.any(String) });
+        expect(recordedLogs().some((l) => l.msg === 'New V3 pool detected')).toBe(false);
+        expect(checkV3Calls(sc)).toBe(0);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.routing.outcome').map((l) => l.obj?.outcome)).toEqual(['no-pair']);
         expect(sc.node.submitted).toHaveLength(0);
     });
 });

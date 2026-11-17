@@ -185,6 +185,32 @@ export async function waitForLiquidity(
     });
 }
 
+/** A V3 pool the liquidity gate judges: its address, the target token and its DEX (the quoter). */
+export interface V3PoolRef {
+    address: string;
+    token: string;
+    dex: DexConfigV3;
+}
+
+/** The V3 liquidity gate's verdict: whether it passes, what it measured, and why it refused. */
+export interface V3LiquidityVerdict {
+    pass: boolean;
+    measured: string;
+    reason?: string;
+}
+
+/**
+ * The ONE V3 liquidity gate (plan 24-11 Task 3, AUD-BUY-017, OD-31, D-11): the V3 handler and the
+ * Telegram alpha path both call it, so the alpha check and the handler's gate can never drift.
+ * Plan 24-11 Task 6 (AUD-BUY-015) replaces its body with the real depth measure; this commit keeps
+ * today's semantics (a reference quote and a quote of the <PREFIX>_MIN_LIQUIDITY threshold through
+ * QuoterV2 must both answer).
+ */
+export async function v3LiquidityGate(ctx: ChainContext, pool: V3PoolRef, feeTier: number): Promise<V3LiquidityVerdict> {
+    const pass = await checkMinLiquidity(ctx, pool.dex.quoterAddress, pool.token, feeTier);
+    return pass ? { pass: true, measured: 'threshold-quote-answered' } : { pass: false, measured: 'threshold-quote-reverted', reason: 'liquidity-v3-quote-reverted' };
+}
+
 async function checkMinLiquidity(
     ctx: ChainContext,
     quoterAddress: string,
@@ -1732,7 +1758,11 @@ export async function handleNewV3PoolForChain(
     token1: string,
     feeTier: number,
     poolAddress: string,
-    blockNumber: number
+    blockNumber: number,
+    // Plan 24-11 Task 3 (AUD-BUY-017, OD-31, D-11): 'mint-wait' (a pool the factory just created:
+    // wait for its first Mint, as before) or 'present' (an existing pool whose current liquidity the
+    // caller already judged with v3LiquidityGate, the Telegram alpha path): no Mint wait.
+    liquidity: 'mint-wait' | 'present' = 'mint-wait',
 ): Promise<void> {
     // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13): the same chain:token claim as the V2 handler, so a
     // V2 pair and a V3 pool of one token are one buy.
@@ -1741,7 +1771,7 @@ export async function handleNewV3PoolForChain(
     if (claim === null) return;
     const attempt: BuyAttempt = { reservation: null };
     try {
-        await snipeNewV3Pool(ctx, dex, token0, token1, feeTier, poolAddress, blockNumber, attempt);
+        await snipeNewV3Pool(ctx, dex, token0, token1, feeTier, poolAddress, blockNumber, attempt, liquidity);
     } finally {
         releaseRiskBudget(attempt.reservation);
         releaseBuyClaim(claim);
@@ -1757,6 +1787,7 @@ async function snipeNewV3Pool(
     poolAddress: string,
     blockNumber: number,
     attempt: BuyAttempt,
+    liquidity: 'mint-wait' | 'present',
 ): Promise<void> {
     const targetToken = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase()
         ? token1 : token0;
@@ -1786,18 +1817,20 @@ async function snipeNewV3Pool(
     }
     attempt.reservation = reserved.reservation;
 
-    // V3-02: Wait for liquidity (D-01 subscribe+timeout, D-02 same-block check)
-    const hasLiquidity = await waitForLiquidity(ctx, poolAddress, blockNumber);
+    // V3-02: Wait for liquidity (D-01 subscribe+timeout, D-02 same-block check). Plan 24-11 Task 3
+    // (AUD-BUY-017): only for a pool the factory just created; an existing pool routed from a
+    // Telegram alpha drop was judged on its current liquidity by v3LiquidityGate before routing.
+    const hasLiquidity = liquidity === 'present' ? true : await waitForLiquidity(ctx, poolAddress, blockNumber);
     if (!hasLiquidity) {
         ctx.log.info({ token: targetToken, pool: poolAddress }, 'No Mint event within timeout, dropping V3 opportunity');
         await sendCtxAlert(ctx, `*V3 pool no liquidity (30s timeout)* \`${targetToken}\``);
         return;
     }
 
-    // D-03: Minimum liquidity threshold check
-    const meetsMinLiquidity = await checkMinLiquidity(ctx, dex.quoterAddress, targetToken, feeTier);
-    if (!meetsMinLiquidity) {
-        ctx.log.info({ token: targetToken, feeTier }, 'V3 pool below min liquidity threshold, skipping');
+    // D-03: Minimum liquidity threshold check, through the one V3 liquidity gate (plan 24-11 Task 3).
+    const liquidityVerdict = await v3LiquidityGate(ctx, { address: poolAddress, token: targetToken, dex }, feeTier);
+    if (!liquidityVerdict.pass) {
+        ctx.log.info({ token: targetToken, feeTier, measured: liquidityVerdict.measured, reason: liquidityVerdict.reason }, 'V3 pool below min liquidity threshold, skipping');
         await sendCtxAlert(ctx, `*V3 pool below min liquidity* \`${targetToken}\``);
         return;
     }
