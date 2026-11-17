@@ -66,5 +66,11 @@
     "claude (22-22 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Plan 24-09 Task 11 RED: a failed live quote shows the high-water mark as the value; after a partial sell the whole bought amount is quoted",
+    "test_id": "AUD-API-016"
+  }
 }
