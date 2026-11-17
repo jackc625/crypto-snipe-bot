@@ -1,0 +1,127 @@
+{
+  "id": "AUD-BUY-013",
+  "kind": "finding",
+  "head": "0e596932f317c19a02042fdce6d6344235fdfffb",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "f6bb53b111a2ec4bcb770188b86f6d3efccc9843"
+  ],
+  "codeCommits": [],
+  "provedAt": "f6bb53b111a2ec4bcb770188b86f6d3efccc9843",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/utils/blocklist.ts",
+    "src/utils/tokenSafety.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-013.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-013.test.ts": "43e48f04bd36b9edd82dd8b189520c6772c8d35b7fdf5febc9f05c371d6e11c4"
+  },
+  "tests": [
+    "antibot-scan-never-fires: on ETH, a token whose bytecode holds a listed anti-bot selector passes the scan and the alert reports \"Blacklist Function: No\"",
+    "blocklist-always-empty: the always-empty blocklist is still imported by the buy path and passes every token with no line in the alert"
+  ],
+  "claims": [
+    "antibot-scan-never-fires",
+    "blocklist-always-empty"
+  ],
+  "assertions": [
+    {
+      "claim": "antibot-scan-never-fires",
+      "file": "test/realpath/triage/AUD-BUY-013.test.ts",
+      "testTitle": "antibot-scan-never-fires: on ETH, a token whose bytecode holds a listed anti-bot selector passes the scan and the alert reports \"Blacklist Function: No\"",
+      "correctSha256": "2cdd39fd115a0276c1630a0825baf4b7427213f632d881c38efc1bd20a1f931b",
+      "actualSha256": "fcae682f503af5f47294e0be5bb46d13c774adad6569082eb7a424378e965da1"
+    },
+    {
+      "claim": "blocklist-always-empty",
+      "file": "test/realpath/triage/AUD-BUY-013.test.ts",
+      "testTitle": "blocklist-always-empty: the always-empty blocklist is still imported by the buy path and passes every token with no line in the alert",
+      "correctSha256": "63d866f60be2be053b65c7a78fe17ba3a48b130f5380d43c7bc625e30b92fbfc",
+      "actualSha256": "3ff21ca4b2bfc5db6ae0e26b66209f9a3cc105dff5d1482d16d4584129017f70"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T113128-15432-0d86bf"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "antibot-scan-never-fires",
+        "blocklist-always-empty"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T113133-21556-af64a6"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "antibot-scan-never-fires",
+        "blocklist-always-empty"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T113138-6176-456a3b"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T113143-19476-e1447e"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T11:31:06.267Z",
+  "finishedAt": "2026-11-17T11:31:47.508Z"
+}
