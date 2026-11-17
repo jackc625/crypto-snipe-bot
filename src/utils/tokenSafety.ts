@@ -8,9 +8,11 @@ import { logger } from "./logger";
 import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from "./abis";
 import type { ChainContext } from '../chainRegistry';
 import { honeypotIsCheck } from './safetyProviders/honeypotIs';
-import { goplusHoneypotCheck, goplusLiquidityLockCheck } from './safetyProviders/goplus';
-import { unicryptLockCheck } from './safetyProviders/unicrypt';
-import { mudraLockCheck } from './safetyProviders/mudra';
+import { goplusHoneypotCheck, goplusLocks } from './safetyProviders/goplus';
+import { unicryptLocks } from './safetyProviders/unicrypt';
+import { mudraLocks } from './safetyProviders/mudra';
+import { computeLockedShare, LP_BURN_ADDRESSES, type LockRecord } from './safetyProviders/lockShare';
+import { readEnvNumber } from './envNumber';
 import { rpcTimeoutMs } from './boundedRequest';
 import { withTimeout } from './withTimeout';
 
@@ -322,20 +324,94 @@ export async function checkHoneypotForChain(ctx: ChainContext, tokenAddress: str
     throw new Error(`Unknown honeypot provider: ${provider}`);
 }
 
+/** The lock providers the V2 lock gate asks on this chain: its lock provider, plus GoPlus when GoPlus is its token-security provider. */
+export function lockProvidersForChain(ctx: ChainContext): Array<'unicrypt' | 'mudra' | 'goplus'> {
+    const providers: Array<'unicrypt' | 'mudra' | 'goplus'> = [ctx.chain.safetyApis.liquidityLock];
+    if (ctx.chain.safetyApis.tokenSecurity === 'goplus' && !providers.includes('goplus')) providers.push('goplus');
+    return providers;
+}
+
 /**
- * Chain-aware liquidity lock check. Dispatches to Unicrypt, Mudra,
- * or GoPlus based on ctx.chain.safetyApis.liquidityLock.
+ * Chain-aware V2 liquidity-lock gate: true only when at least LP_LOCK_MIN_PCT of the pair's LP supply
+ * is held in active locks or burned.
  *
  * Phase 24 plan 24-11 (AUD-BUY-016, OD-30, D-14): the token is passed with the pair, because GoPlus
- * (base, Arbitrum, and BSC's Mudra fallback) answers lock data for a token, not for an LP pair.
- * Unicrypt and Mudra are asked about the pair, as their APIs are keyed.
+ * answers lock data for a token, not for an LP pair. Unicrypt and Mudra are asked about the pair, as
+ * their APIs are keyed.
+ *
+ * Phase 24 plan 24-11 Task 10 (AUD-BUY-028, OD-30, D-14, D-15): the gate used to pass on ANY active
+ * lock, whatever share of the LP it covered. Now:
+ *   - every lock provider of the chain is asked (lockProvidersForChain: the chain's lock provider,
+ *     and GoPlus where it is the token-security provider, so the share is summed across providers,
+ *     D-15) and each returns normalized per-lock records; a provider that fails returns none;
+ *   - in our own code, through the bounded HTTP provider, the gate reads the LP token's totalSupply,
+ *     the LP balanceOf of every distinct locker the records name, and the burn addresses' balances;
+ *   - computeLockedShare (src/utils/safetyProviders/lockShare.ts) counts only active locks with a
+ *     reported amount, the maximum across providers per locker, capped at the locker's on-chain
+ *     balance, plus burns once; the gate passes only if shareBps >= LP_LOCK_MIN_PCT x 100.
+ * A totalSupply that cannot be read refuses (fail closed); a locker or burn balance that cannot be
+ * read counts 0. A refusal logs op safety.lock.share-low with the measured share, the minimum and
+ * every ignored lock.
  */
 export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress: string, pairAddress: string): Promise<boolean> {
-    const provider = ctx.chain.safetyApis.liquidityLock;
-    if (provider === 'unicrypt') return unicryptLockCheck(ctx, pairAddress);
-    if (provider === 'mudra') return mudraLockCheck(ctx, tokenAddress, pairAddress);
-    if (provider === 'goplus') return goplusLiquidityLockCheck(ctx, tokenAddress, pairAddress);
-    throw new Error(`Unknown liquidity lock provider: ${provider}`);
+    const providers = lockProvidersForChain(ctx);
+    const reports = await Promise.all(
+        providers.map((provider): Promise<LockRecord[]> => {
+            if (provider === 'unicrypt') return unicryptLocks(ctx, pairAddress);
+            if (provider === 'mudra') return mudraLocks(ctx, pairAddress);
+            if (provider === 'goplus') return goplusLocks(ctx, tokenAddress, pairAddress);
+            throw new Error(`Unknown liquidity lock provider: ${String(provider)}`);
+        }),
+    );
+    const locks = reports.flat();
+
+    const pair = new Contract(pairAddress, PAIR_ABI, ctx.httpProvider);
+    const lockers = [...new Set(locks.map((l) => l.locker).filter((l): l is string => l !== null && !LP_BURN_ADDRESSES.includes(l.toLowerCase())).map((l) => l.toLowerCase()))];
+    const balanceOf = async (who: string): Promise<bigint | null> => {
+        try {
+            return BigInt(await pair.balanceOf(who));
+        } catch (err) {
+            ctx.log.warn({ err, pair: pairAddress, holder: who, op: 'safety.lock.balance-unread' }, 'LP balance read failed; that holder counts 0');
+            return null;
+        }
+    };
+    let totalSupply: bigint;
+    try {
+        totalSupply = BigInt(await pair.totalSupply());
+    } catch (err) {
+        ctx.log.warn({ err, pair: pairAddress, op: 'safety.lock.supply-unread' }, 'LP totalSupply read failed; the lock gate refuses');
+        return false;
+    }
+    const [custodyReads, burnReads] = await Promise.all([Promise.all(lockers.map(balanceOf)), Promise.all(LP_BURN_ADDRESSES.map(balanceOf))]);
+    const custodyByLocker: Record<string, bigint> = {};
+    lockers.forEach((locker, i) => {
+        const b = custodyReads[i];
+        if (b !== null) custodyByLocker[locker] = b;
+    });
+    const burnBalances: Record<string, bigint> = {};
+    LP_BURN_ADDRESSES.forEach((address, i) => {
+        burnBalances[address] = burnReads[i] ?? 0n;
+    });
+
+    const share = computeLockedShare({ locks, custodyByLocker, burnBalances, totalSupply, now: Math.floor(Date.now() / 1000) });
+    const minBps = readEnvNumber('LP_LOCK_MIN_PCT') * 100;
+    const detail = {
+        pair: pairAddress,
+        token: tokenAddress,
+        providers,
+        shareBps: share.shareBps,
+        minBps,
+        lockedByLocker: Object.fromEntries(Object.entries(share.activeLockedByLocker).map(([k, v]) => [k, v.toString()])),
+        burned: share.burned.toString(),
+        totalSupply: totalSupply.toString(),
+        ignored: share.ignored,
+    };
+    if (share.shareBps >= minBps) {
+        ctx.log.info(detail, 'Liquidity lock share meets the minimum');
+        return true;
+    }
+    ctx.log.info({ ...detail, op: 'safety.lock.share-low' }, `Liquidity lock share ${share.shareBps} bps is below the minimum ${minBps} bps; the lock gate refuses`);
+    return false;
 }
 
 /**

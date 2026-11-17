@@ -374,6 +374,18 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         unit: 'failures',
         description: 'consecutive routine failed exits before routine retries pause and alert',
     },
+    // Plan 24-11 (AUD-BUY-028, OD-30, D-15): the V2 liquidity-lock gate's minimum locked share. A whole
+    // percent from 1 (0 would pass a pair with nothing locked) to 100; the gate compares it in basis
+    // points with src/utils/safetyProviders/lockShare.ts computeLockedShare.
+    LP_LOCK_MIN_PCT: {
+        default: 80,
+        min: 1,
+        max: 100,
+        integer: true,
+        allowZero: false,
+        unit: 'percent',
+        description: 'minimum share of the LP supply held in active locks or burned, summed across lock providers; burn addresses count as locked',
+    },
 });
 
 /** Every per-chain numeric key, by suffix (empty until a fix registers one). */

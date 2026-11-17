@@ -1071,11 +1071,12 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             expect(getAddress(call!.args[2] as string)).toBe(getAddress(wallet.address));
             expect(row).toMatchObject({ status: 'pending', action: 'buy', chain, tx_hash: buy.hash, pool_type: 'v2' });
 
-            // The same GoPlus fake reads the token's answer as locked for this pair, and the pair
-            // asked about as a token as not locked: the lock data comes from the token query.
+            // The same GoPlus fake reports the token's lock for this pair, held by the scenario's lock
+            // custodian, and nothing for the pair asked about as a token: the lock data comes from the
+            // token query (plan 24-11 Task 10: goplusLocks returns the per-lock records the gate sums).
             const goplus = await import('../../src/utils/safetyProviders/goplus');
-            expect(await stepUntil(goplus.goplusLiquidityLockCheck(chainCtx, token, pair))).toBe(true);
-            expect(await stepUntil(goplus.goplusLiquidityLockCheck(chainCtx, pair, pair))).toBe(false);
+            expect((await stepUntil(goplus.goplusLocks(chainCtx, token, pair))).map((r) => r.locker)).toEqual([sc.lpLockCustodian.toLowerCase()]);
+            expect(await stepUntil(goplus.goplusLocks(chainCtx, pair, pair))).toEqual([]);
         });
     }
 });

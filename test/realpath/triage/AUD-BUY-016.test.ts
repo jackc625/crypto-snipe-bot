@@ -9,12 +9,12 @@
 // its BSC sibling, the Mudra-error fallback to GoPlus, is the second test here.)
 //
 // Real path: ordinary V2 launches through the real listener and the real safety bank. ETH's lock
-// provider is Unicrypt, BSC's is Mudra with a GoPlus fallback (src/chainRegistry.ts). Fake time only.
+// provider is Unicrypt, BSC's is Mudra (src/chainRegistry.ts); since plan 24-11 Task 10 (AUD-BUY-028,
+// D-15) the lock gate also asks GoPlus, every chain's token-security provider. Fake time only.
 //
 // unicrypt-call-unbounded: the scenario's own Unicrypt route is wrapped so it parks every request (a
 // held response: the server accepted the connection and never answers) until the test releases it;
-// every other answer is the scenario's, and the pair's balanceOf(dead) (the burn-check fallback's
-// read) answers 0, nothing burned. Measured: whether the bank decided (its "Safety checks failed,
+// every other answer is the scenario's. Measured: whether the bank decided (its "Safety checks failed,
 // skipping" or "All safety checks passed, buying" line) within 120 s of fake time after the first
 // Unicrypt request; a bounded window, not "forever". 120 s is above the fix's bound: four attempts
 // (retry's three retries) of RPC_TIMEOUT_MS (15 s in test/.env.test) plus retry's 1, 2 and 4 s
@@ -23,7 +23,8 @@
 // the labelled assertion runs, so a reversed fix fails on the label with nothing left running.
 //
 // mudra-fallback-asks-goplus-about-pair: the scenario's Mudra route answers HTTP 500 for this pair,
-// so the real mudra.ts falls back to GoPlus; the scenario's GoPlus fake answers per queried address
+// so the GoPlus lock report decides (Task 9: mudra.ts's own fallback to GoPlus; from Task 10 the
+// gate asks GoPlus on every check, once); the scenario's GoPlus fake answers per queried address
 // what GoPlus documents (lp_holders for the token, none for an LP pair asked about as a token).
 // Measured: which address GoPlus was asked about (as "token" or "pair") and the lock gate's decision.
 //
@@ -34,14 +35,13 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { encodeResult, harnessState, type HttpReply, type HttpRequestInfo } from '../harness/chain';
+import { harnessState, type HttpReply, type HttpRequestInfo } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 
 const UNICRYPT = 'https://api.unicrypt.network/api/v2/locker/pair/';
 const MUDRA = 'https://api.mudra.website/api/v1/locker/pair/';
-const DEAD = '0x000000000000000000000000000000000000dEaD';
 const WINDOW_MS = 120_000;
 
 function logged(msg: string): Array<Record<string, unknown> | undefined> {
@@ -120,12 +120,6 @@ describe('AUD-BUY-016: the lock providers are bounded and GoPlus is asked about 
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         const { node } = sc;
         expect(sc.ctx.chain.safetyApis.liquidityLock).toBe('unicrypt');
-        // The burn-check fallback's read (balanceOf of the dead address; only that fallback reads an
-        // LP balance in src/): nothing of the LP is burned, and no other holder's LP balance is read.
-        node.setRead(sc.pair, 'balanceOf(address)', ({ args }) => {
-            if (String(args[0]).toLowerCase() !== DEAD.toLowerCase()) throw new Error(`unexpected LP balanceOf(${String(args[0])})`);
-            return encodeResult(['uint256'], [0n]);
-        });
         const held = holdUnicrypt();
         await startListener(sc);
         await sc.fireNewPair();
@@ -147,15 +141,14 @@ describe('AUD-BUY-016: the lock providers are bounded and GoPlus is asked about 
             correct: { bankDecidedWithin120s: true },
             actual: { bankDecidedWithin120s: decided },
         });
-        // The bound worked as built: every attempt was parked and given up on (retry's four), the
-        // burn-check fallback decided (nothing burned, so not locked), and nothing was bought.
+        // The bound worked as built: every attempt was parked and given up on (retry's four) and no
+        // Unicrypt lock was counted; the bank then decided on the other reports (since plan 24-11
+        // Task 10 the gate also asks GoPlus, whose report names the scenario's lock custodian holding
+        // the whole LP supply), so the bot buys; that buy is landed and armed.
         expect(held.parked()).toBe(4);
-        expect(logged('Unicrypt API failed, falling back to burn check')).toHaveLength(1);
-        const skip = logged('Safety checks failed, skipping')[0] as { checks?: Record<string, unknown> } | undefined;
-        expect(skip?.checks).toMatchObject({ locked: false, isHoneypot: false, sufficientLiquidity: true, validMetadata: true, canSwap: true, hasLimits: false, mutable: false });
-        await stepFor(12_000);
-        expect(node.submitted).toHaveLength(0);
-        expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
+        expect(logged('Unicrypt API failed; no Unicrypt lock is counted')).toHaveLength(1);
+        expect(logged('All safety checks passed, buying')).toHaveLength(1);
+        await finishBuy(sc);
     });
 
     it('mudra-fallback-asks-goplus-about-pair: on BSC, when Mudra fails, the GoPlus fallback is asked about the token and reads its LP lock, and the bot buys', async (ctx) => {

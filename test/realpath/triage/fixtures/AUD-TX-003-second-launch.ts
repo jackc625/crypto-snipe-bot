@@ -11,7 +11,8 @@
 //   - token B: the plain ERC-20 runtime code, name/symbol/decimals/totalSupply/tradingEnabled, the
 //     limit functions revert as on a token without them, balanceOf (the pair holds B's reserve,
 //     the wallet holds what its mined sushiswap buys bought at B's reserves);
-//   - pair B: token0/token1/getReserves/totalSupply;
+//   - pair B: token0/token1/getReserves/totalSupply, and balanceOf (its whole LP with the scenario's
+//     lock custodian, plan 24-11);
 //   - the sushiswap router: getAmountsOut and swapExactETHForTokens, constant product on B's
 //     reserves (the scenario token has no pair on sushiswap, so a path through it reverts empty);
 //   - the HoneypotChecker: checkV2 is re-served for both tokens with the same clean round trip the
@@ -112,6 +113,10 @@ export function secondLaunch(sc: Scenario<'v2'>): SecondLaunch {
         return encodeResult(['uint112', 'uint112', 'uint32'], [r0, r1, Math.floor(Date.now() / 1000) - 12]);
     });
     node.setRead(pair, 'totalSupply()', encodeResult(['uint256'], [lpSupply]));
+    // Plan 24-11 (AUD-BUY-028, D-15): the lock gate reads LP balances on chain; pair B's whole LP sits
+    // with the scenario's lock custodian (the registry Unicrypt locker the Unicrypt answer below is
+    // counted against), as the scenario's own pair does (world.ts).
+    node.setRead(pair, 'balanceOf(address)', ({ args }) => encodeResult(['uint256'], [String(args[0]).toLowerCase() === sc.lpLockCustodian.toLowerCase() ? lpSupply : 0n]));
     node.setRead(router, 'getAmountsOut(uint256,address[])', ({ args }) => {
         const p = (args[1] as string[]).map(String);
         if (p.length !== 2) return revertReason('UniswapV2Library: INVALID_PATH');

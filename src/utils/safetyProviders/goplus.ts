@@ -8,6 +8,7 @@ import axios from 'axios';
 import { retry } from '../retry';
 import { logger } from '../logger';
 import type { ChainContext } from '../../chainRegistry';
+import type { LockRecord } from './lockShare';
 
 const log = logger.child({ module: 'safety-goplus' });
 
@@ -69,36 +70,65 @@ export async function goplusHoneypotCheck(ctx: ChainContext, tokenAddress: strin
     return result.is_honeypot === '1';
 }
 
+/** The LP token decimals of a Uniswap V2-style pair (UniswapV2ERC20 fixes 18; the forks keep it). */
+const V2_LP_DECIMALS = 18;
+
+/** A GoPlus decimal LP-token amount ("123.45", or a number) in LP base units, else null. */
+function lpBaseUnits(v: unknown): bigint | null {
+    const text = typeof v === 'number' && Number.isFinite(v) && v >= 0 ? String(v) : typeof v === 'string' ? v.trim() : '';
+    if (!/^\d+(\.\d+)?$/.test(text)) return null;
+    const [whole, frac = ''] = text.split('.');
+    // Digits past the LP token's decimals are below one base unit: dropped (rounded down).
+    return BigInt(whole) * 10n ** BigInt(V2_LP_DECIMALS) + BigInt((frac + '0'.repeat(V2_LP_DECIMALS)).slice(0, V2_LP_DECIMALS));
+}
+
 /**
- * The V2 liquidity-lock check through GoPlus token_security.
+ * The V2 liquidity locks GoPlus token_security reports for the pair being bought, normalized
+ * (src/utils/safetyProviders/lockShare.ts LockRecord).
  *
  * Phase 24 plan 24-11 (AUD-BUY-016, OD-30, D-14): GoPlus is asked about the TOKEN being bought. Its
  * lp_holders describe the token's LP ("When is_in_dex: 0, there will be no return", so an LP pair
  * asked about as a token has none: the old pair query read every V2 launch as not locked). The
  * holders are read only when GoPlus lists the pair being bought among the token's DEX pools; a
- * token whose GoPlus answer does not name this pair has no lock data for it and reads not locked
- * (fail closed). is_locked is accepted as "1" or 1 (goplusFlagSet).
+ * token whose GoPlus answer does not name this pair reports no lock for it ([], fail closed).
+ * is_locked is accepted as "1" or 1 (goplusFlagSet).
+ *
+ * Plan 24-11 Task 10 (AUD-BUY-028, D-15): each lp_holders entry flagged locked contributes one
+ * record per locked_detail element, with that element's amount (decimal LP tokens, converted to
+ * base units) and end_time, and the holder address as the locker; a locked holder with no
+ * locked_detail (GoPlus omits it for a black-hole address) contributes one record with no amount,
+ * which counts 0 unless the holder is a burn address, whose LP balance the gate reads on chain.
+ * GoPlus gives no lock id, so the lock key is "<amount>:<end_time>". The share itself is the gate's
+ * (src/utils/tokenSafety.ts isLiquidityLockedForChain, computeLockedShare).
  */
-export async function goplusLiquidityLockCheck(ctx: ChainContext, tokenAddress: string, pairAddress: string): Promise<boolean> {
+export async function goplusLocks(ctx: ChainContext, tokenAddress: string, pairAddress: string): Promise<LockRecord[]> {
     const result = await fetchGoPlusTokenSecurity(ctx.chain.chainId, tokenAddress);
-    if (!result || !result.lp_holders) return false; // no lock info = not locked
+    if (!result || !result.lp_holders) return []; // no lock info = nothing counted
 
     const pair = pairAddress.toLowerCase();
     const listsPair = (result.dex ?? []).some((d) => typeof d.pair === 'string' && d.pair.toLowerCase() === pair);
     if (!listsPair) {
-        ctx.log.warn({ op: 'safety.lock.goplus-pair-not-listed', token: tokenAddress, pair: pairAddress, check: 'goplus' }, 'GoPlus lists no lock data for this pair, treating it as not locked');
-        return false;
+        ctx.log.warn({ op: 'safety.lock.goplus-pair-not-listed', token: tokenAddress, pair: pairAddress, check: 'goplus' }, 'GoPlus lists no lock data for this pair, counting no GoPlus lock');
+        return [];
     }
 
-    const now = Math.floor(Date.now() / 1000);
-    return result.lp_holders.some(holder => {
-        if (!goplusFlagSet(holder.is_locked)) return false;
-        // Check if lock is still active
-        if (holder.locked_detail && holder.locked_detail.length > 0) {
-            return holder.locked_detail.some(detail => parseInt(detail.end_time) > now);
+    const records: LockRecord[] = [];
+    for (const holder of result.lp_holders) {
+        if (!goplusFlagSet(holder.is_locked)) continue;
+        const locker = typeof holder.address === 'string' && holder.address !== '' ? holder.address.toLowerCase() : null;
+        const details = Array.isArray(holder.locked_detail) ? holder.locked_detail : [];
+        if (details.length === 0) {
+            records.push({ provider: 'goplus', locker, lockKey: 'no-detail', amount: null, unlockTs: null });
+            continue;
         }
-        return true;
-    });
+        for (const detail of details) {
+            const amount = lpBaseUnits(detail.amount);
+            const end = parseInt(String(detail.end_time), 10);
+            const unlockTs = Number.isFinite(end) ? end : null;
+            records.push({ provider: 'goplus', locker, lockKey: `${amount === null ? 'null' : amount.toString()}:${unlockTs === null ? 'null' : String(unlockTs)}`, amount, unlockTs });
+        }
+    }
+    return records;
 }
 
 export async function goplusTokenSecurity(ctx: ChainContext, tokenAddress: string): Promise<GoPlusTokenResult | null> {

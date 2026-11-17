@@ -6,9 +6,10 @@
 // exitStatePersistence and realLaunchReplay to the public Unicrypt lock API (the real V2 handler's
 // safety bank, src/utils/safetyProviders/unicrypt.ts, 4 attempts per buy). These cases show the fence
 // refuses a non-loopback axios request before any connection, lets loopback through, and acts on the
-// axios module the bot itself imports: the bot's real unicryptLockCheck is refused on all 4 attempts
-// (initial + 3 retries) and returns its on-chain burn-check fallback, the path every live attempt
-// took in that run.
+// axios module the bot itself imports: the bot's real V2 lock gate (since plan 24-11 Task 10 it asks
+// Unicrypt and GoPlus) is refused on all 4 attempts (initial + 3 retries) of each and decides from the
+// LP burned on chain (before 24-11 the Unicrypt check's own burn-check fallback, the path every live
+// attempt took in that run).
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import * as http from 'http';
@@ -60,29 +61,37 @@ describe('thirdPartyHttpFence (24-04 repair: fork tests make no live third-party
         expect(fence.refused).toEqual([]);
     });
 
-    it("fences the bot's own axios: the real unicryptLockCheck is refused on all 4 attempts and returns the burn-check fallback", async () => {
-        const { unicryptLockCheck } = await import('../../src/utils/safetyProviders/unicrypt');
+    // Plan 24-11 Task 10 (AUD-BUY-028, OD-30, D-15): the lock gate replaced unicryptLockCheck and its
+    // burn-check fallback; it asks Unicrypt and GoPlus (ETH's token-security provider) and reads the
+    // burn addresses' LP balances itself, so the fork run's path is now: both providers refused on all
+    // 4 attempts, and the gate decides from the burned share.
+    it("fences the bot's own axios: the real V2 lock gate's Unicrypt and GoPlus requests are refused on all 4 attempts each, and it decides from the LP burned on chain", async () => {
+        const { isLiquidityLockedForChain } = await import('../../src/utils/tokenSafety');
         const pairIface = new ethers.Interface(['function balanceOf(address) view returns (uint256)', 'function totalSupply() view returns (uint256)']);
         const coder = ethers.AbiCoder.defaultAbiCoder();
+        const DEAD = '0x000000000000000000000000000000000000dead';
         // A read-only stand-in for ctx.httpProvider: 95 % of the LP supply sits at the dead address.
         const runner = {
             provider: null,
             call: async (tx: { data: string }) => {
                 const sel = tx.data.slice(0, 10);
-                if (sel === pairIface.getFunction('balanceOf')!.selector) return coder.encode(['uint256'], [950n]);
+                if (sel === pairIface.getFunction('balanceOf')!.selector) {
+                    const [who] = pairIface.decodeFunctionData('balanceOf', tx.data);
+                    return coder.encode(['uint256'], [String(who).toLowerCase() === DEAD ? 950n : 0n]);
+                }
                 if (sel === pairIface.getFunction('totalSupply')!.selector) return coder.encode(['uint256'], [1000n]);
                 throw new Error(`unexpected call ${sel}`);
             },
         };
         const log = { warn: () => undefined, info: () => undefined, debug: () => undefined, error: () => undefined };
-        const ctx = { chain: { chainId: 1 }, httpProvider: runner, log } as unknown as Parameters<typeof unicryptLockCheck>[0];
+        const ctx = { chain: { chainId: 1, safetyApis: { liquidityLock: 'unicrypt', tokenSecurity: 'goplus', honeypot: 'honeypot.is' } }, httpProvider: runner, log } as unknown as Parameters<typeof isLiquidityLockedForChain>[0];
         const fence = fenceThirdPartyHttp(axios);
         vi.useFakeTimers();
         try {
-            const pending = unicryptLockCheck(ctx, '0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3');
+            const pending = isLiquidityLockedForChain(ctx, '0x1111111111111111111111111111111111111111', '0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3');
             await vi.runAllTimersAsync();
             const locked = await pending;
-            expect(fence.refused).toEqual(['api.unicrypt.network', 'api.unicrypt.network', 'api.unicrypt.network', 'api.unicrypt.network']);
+            expect([...fence.refused].sort()).toEqual(['api.gopluslabs.io', 'api.gopluslabs.io', 'api.gopluslabs.io', 'api.gopluslabs.io', 'api.unicrypt.network', 'api.unicrypt.network', 'api.unicrypt.network', 'api.unicrypt.network']);
             expect(locked).toBe(true);
         } finally {
             vi.useRealTimers();
