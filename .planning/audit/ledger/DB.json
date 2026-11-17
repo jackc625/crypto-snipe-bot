@@ -141,7 +141,7 @@
   },
   {
     "path": "src/utils/dbSchema.ts",
-    "audited_sha": "1120ee35364f715409f748e576902e55164c89de",
+    "audited_sha": "d72b2dcd87ced120154be03093fad30731c67374",
     "findings": "none",
     "re_audit": [
       {
@@ -167,6 +167,12 @@
         "to_sha": "1120ee35364f715409f748e576902e55164c89de",
         "findings": "none",
         "note": "Plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): diff reviewed (git diff 4355e1b 1120ee3). CURRENT_SCHEMA_VERSION 10; the version 10 step, in one transaction, converts every 'buy' row's amount_in (and a 'fail' row's when present) with parseEther, keyed on version, action and column; sell-side rows untouched; an unreadable or negative amount throws naming the row so nothing is converted. Proven by migrations.golden.test.ts (schema-v10.json, the version 10 cases) and R9 (r9/schema-v10.json). No finding."
+      },
+      {
+        "from_sha": "1120ee35364f715409f748e576902e55164c89de",
+        "to_sha": "d72b2dcd87ced120154be03093fad30731c67374",
+        "findings": "none",
+        "note": "plan 24-09 Task 9 (AUD-DB-013, D-21): schema version 11 adds trades.buy_gas_wei, position_token_units and buy_trade_id and backfills the links and totals (latest landed buy with a lower id at or before the sell; exit_state total, else the linked sells' sum); proven by migrations.golden.test.ts (fixtures/v11-backfill.ts, two named-mutation REDs), R9_ASSERTIONS[11] and r9/schema-v11.json"
       }
     ]
   },
