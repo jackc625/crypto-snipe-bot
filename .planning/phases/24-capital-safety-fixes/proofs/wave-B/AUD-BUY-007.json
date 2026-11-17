@@ -1,0 +1,127 @@
+{
+  "id": "AUD-BUY-007",
+  "kind": "finding",
+  "head": "15e04e6a9eca2b2cac3fa57d5a8051eccc6c0acf",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "15e04e6a9eca2b2cac3fa57d5a8051eccc6c0acf"
+  ],
+  "codeCommits": [],
+  "provedAt": "15e04e6a9eca2b2cac3fa57d5a8051eccc6c0acf",
+  "revertedPaths": [
+    "scripts/signing-census-exceptions.json",
+    "src/bot.ts",
+    "src/utils/tokenSafety.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-007.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-007.test.ts": "b2af4082386fa0f61072565a12e36a166167c4ab13fada86e659f7b2db759a00"
+  },
+  "tests": [
+    "dead-signing-functions-still-defined: no src module declares, exports or imports simulateSell or maybeApproveForChain",
+    "simulate-sell-signs-approve-outside-nonce-lock: calling simulateSell on a held token signs one approve while the wallet lock is held"
+  ],
+  "claims": [
+    "dead-signing-functions-still-defined",
+    "simulate-sell-signs-approve-outside-nonce-lock"
+  ],
+  "assertions": [
+    {
+      "claim": "dead-signing-functions-still-defined",
+      "file": "test/realpath/triage/AUD-BUY-007.test.ts",
+      "testTitle": "dead-signing-functions-still-defined: no src module declares, exports or imports simulateSell or maybeApproveForChain",
+      "correctSha256": "70c62b49f04a3c972998218ffa106838d48be0e47286170cd57e346296d01f47",
+      "actualSha256": "8374e0b258de0ed45463419a78dd92697b401375ff9417dde53280f2e24ee038"
+    },
+    {
+      "claim": "simulate-sell-signs-approve-outside-nonce-lock",
+      "file": "test/realpath/triage/AUD-BUY-007.test.ts",
+      "testTitle": "simulate-sell-signs-approve-outside-nonce-lock: calling simulateSell on a held token signs one approve while the wallet lock is held",
+      "correctSha256": "2c5f8fde2918a2e8294382d60d97a3bd367b03b22f053f68e67c8f120c6efc1b",
+      "actualSha256": "cac547e7c1ac2f810b1df87a9dd5a5c1d3dd6c8810dd56b019db6e22e3e5d185"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T110828-22000-3cdbee"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "simulate-sell-signs-approve-outside-nonce-lock",
+        "dead-signing-functions-still-defined"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T110833-20632-4bbe01"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "simulate-sell-signs-approve-outside-nonce-lock",
+        "dead-signing-functions-still-defined"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T110839-10752-80f282"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T110844-16756-af003a"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T11:08:06.701Z",
+  "finishedAt": "2026-11-17T11:08:48.331Z"
+}
