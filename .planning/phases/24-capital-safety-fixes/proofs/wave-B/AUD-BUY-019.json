@@ -1,0 +1,116 @@
+{
+  "id": "AUD-BUY-019",
+  "kind": "finding",
+  "head": "13cafb383656575274426e7cd6702e25c2cdbe4a",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "13cafb383656575274426e7cd6702e25c2cdbe4a"
+  ],
+  "codeCommits": [],
+  "provedAt": "13cafb383656575274426e7cd6702e25c2cdbe4a",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/utils/envNumber.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-019.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-019.test.ts": "f3125b561fedab59701e3290a4ef4e9679ea363c23ae6b6b048348f0339bca31"
+  },
+  "tests": [
+    "factory-log-only-in-rescan-range-missed: a PairCreated the poller head reads never return, still within the last few blocks, is evaluated exactly once after the next poll"
+  ],
+  "claims": [
+    "factory-log-only-in-rescan-range-missed"
+  ],
+  "assertions": [
+    {
+      "claim": "factory-log-only-in-rescan-range-missed",
+      "file": "test/realpath/triage/AUD-BUY-019.test.ts",
+      "testTitle": "factory-log-only-in-rescan-range-missed: a PairCreated the poller head reads never return, still within the last few blocks, is evaluated exactly once after the next poll",
+      "correctSha256": "7ab342afe9507239cc7f45f75bd84ba9831e1298a5d57c1faa68d2e7b44542f0",
+      "actualSha256": "0fff691cc41c82eb6d711e1d2b6d7afb375d203ebabf1f5e67d104a0b1876adb"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T094156-21184-3f24e4"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "factory-log-only-in-rescan-range-missed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T094159-10956-11a015"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "factory-log-only-in-rescan-range-missed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T094204-12712-4f776c"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T094208-2156-4ef5b2"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T09:41:36.428Z",
+  "finishedAt": "2026-11-17T09:42:10.187Z"
+}
