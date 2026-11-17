@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-09-PLAN.md
-last_updated: "2026-11-17T01:35:27.024Z"
+stopped_at: Completed 24-10-PLAN.md
+last_updated: "2026-11-17T07:53:15.139Z"
 last_activity: 2026-11-15
 last_activity_desc: Phase 24 execution started
-state_head: e6d3f79301c898123d4178148cf75247ef47e192
+state_head: 4fc382554fb22e312e731456443f4f214d2ee38e
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 71
+  completed_plans: 72
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 10 of 21
+Plan: 11 of 21
 Status: Ready to execute
 Last activity: 2026-11-15 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -158,11 +158,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P07 | 7h52m (wall, three agents) | 5 tasks | 59 files |
 | Phase 24 P08 | 43min | 3 tasks | 30 files |
 | Phase 24 P09 | 9h56m (wall, four agents) | 12 tasks | 76 files |
+| Phase 24 P10 | 6h07m (wall, four agents) | 8 tasks | 123 files |
 
 ## Session
 
-**Last session:** 2026-11-17T01:35:26.403Z
-**Stopped at:** Completed 24-09-PLAN.md
+**Last session:** 2026-11-17T07:53:14.583Z
+**Stopped at:** Completed 24-10-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -394,3 +395,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-07 operator rulings: D-62 (OD-11) AUD-ANTIRUG-026 own fix in 24-07, joins the population (wave A, OD-11, D-38); D-63 (OD-6, amends D-01) the process-level net covers uncaughtException too (same once-only shutdown, UNMONITORED alert with npm start, same window). Recorded in 24-CONTEXT.md Rulings mid-phase, ESC-ANTIRUG-05 and reviews/HEARTBEAT-REVIEW-01.json. AUD-TESTI-032 registered S4 owner Phase 29 (FakeNode records a parked eth_subscribe released after its socket closed). Wave A stage report after 24-07: check.ts phase24 --through-wave A PASS fail=0 pending=86.
 - [Phase 24]: 24-08: Wave A gate closed by a fresh agent (none of 24-05..07): under D-61 every Wave A author record re-judged PROOF VALID (25 entries incl. AUD-EXIT-020, AUD-TX-031, AUD-ANTIRUG-026; pinned 090b5bb, de3e87a, cf29817), none re-run, all 25 promoted verified; 21 author-only named-mutation guards (lending (i)-(xi) at 5f5fedf, (p1)-(p5) and 5 AUD-EXIT-014 upgrade guards at 86d0ab6) re-run RED in scratch worktrees; no converted assertion edited after its proof; wave-gate.sh A at e8cc1a7 GATE_FAIL=0, 253 files 1874/1874, run vpu-20261116T151605-7256-627ba1, nonLoopbackAllowed 0, telegramAllowed 0, GATE-RESULT.json committed; census 24 = floor 24 (no ratchet); AUD-TESTI-033 registered S4 owner Phase 29 (five lending cases await the lender unbounded). Orchestrator through-wave value is now A.
 - [Phase 24]: 24-09: risk limits and settings fixed and proven at their own commits (12 findings, proofs/wave-B, all PROOF VALID): AUD-DB-001 (8eca3c8), AUD-API-003 (e65185d), AUD-ANTIRUG-017 (54535c9), AUD-EXIT-016 (c024483), AUD-EXIT-022 (b80f065), AUD-DB-003 (4355e1b), AUD-API-001 (4355e1b + 65fbf53, adjacent), AUD-DB-002 (1120ee3), AUD-DB-013 (d72b2dc + e0b56c6 + 4ff0e96), AUD-DB-014 (20b11a3), AUD-API-016 (b5949b4), AUD-API-017 (468bdbe). Every numeric risk/config/dashboard/exit/anti-rug key goes through src/utils/envNumber.ts (boot refuses a bad value naming the key; empty = default; one envNumberScan ALLOW entry left, MEV_BUY_TARGET_BLOCKS). Schemas 9 (status lifecycle, close_kind), 10 (wei units) and 11 (buy_gas_wei, position_token_units, buy_trade_id, backfilled), each with its R9 report (r9/schema-v9..v11.json PASS on the baseline copy). One share function positionCostShares (src/riskManager.ts) drives daily loss (losing rows only, cost basis), exposure (unsold cost; the cap per currency, a chain of unknown currency counts against every cap), the P&L series; canSnipe Check 6 max-capital; getRiskLimits(chains) per-chain dailyLoss {lossWei, thresholdWei, pct}; positions show valueWei/valueReason with no fallback. Operator rulings D-64 (rail test counts the parser's settings) and D-65 (AUD-EXIT-017's resume claim stricter, still 24-17's). AUD-TESTI-034 registered S3 owner Phase 29 (restartGraph rewinds the fake clock). End gate wave-gate.sh A at 2af85f3 GATE_FAIL=0, 263 files 1936/1936, run vpu-20261117T012451-20716-8038f8, nonLoopbackAllowed 0, telegramAllowed 0; check.ts phase24 --through-wave A fail=0 pending=74.
+- [Phase 24]: 24-10: buy records and exclusivity fixed and proven at their own commits (9 findings, proofs/wave-B, all PROOF VALID): AUD-DB-021 (1ec9015), AUD-DB-004 (04ac4ab), AUD-BUY-002 (9a212ca + 9405f46 + 5bcfc9b, adjacent), AUD-BUY-020 (a6baa0e), AUD-ANTIRUG-027 (a6baa0e + dff948a, adjacent), AUD-BUY-004 (b590525), AUD-BUY-010 (db0cb85), AUD-EXIT-018 (0c73b98); schema 12 buy_intents with R9 pass (r9/schema-v12.json); end gate wave-gate.sh A at 83f7642 GATE_FAIL=0, 271 files 1988/1988, nonLoopbackAllowed 0, telegramAllowed 0
+- [Phase 24]: 24-10 D-12: a buy writes its intent row inside the nonce lock before the strategy, every strategy reports each signed hash with its window to onSigned before any send, reconcileBuyIntents runs at boot before the exit resume (never landed-not-ours from a missing receipt alone), and the first shutdown signal drains in-flight buys until recorded and armed; the trades row, intent link, buy gas and LP baseline are one transaction and every later link uses the inserted row id (the exit_state seed stays in startExitMonitor's own transaction)
+- [Phase 24]: 24-10 D-66 (operator, 2026-11-16): AUD-ANTIRUG-027 joined Phase 24 (wave B, card OD-27, ruling D-12) and is fixed: the LP baseline is stored with the trades row, and the anti-rug resume re-baselines an open position with no lp_baseline row (one alert) or alerts loudly and retries each block
+- [Phase 24]: 24-10 D-13: a buy handler claims chain:token (lowercase) and reserves its risk budget before its first await; inside the nonce lock it re-checks the token's row, unresolved intents and the caps, and hands the reservation to the intent row in the same synchronous step; canSnipe counts reservations and unresolved intents (claimed, signed, held-receipt-pending with no trade_id) beside the trades rows; a buy in flight holds the chain's cooldown; the claim is always released when the handler returns (rows hold the token after); HTTP pollers skip an overlapping tick and dispatch a pair once per tick
+- [Phase 24]: 24-10 AUD-BUY-002: any throw after a buy is signed goes to one chain-truth outcome routine; a landed buy whose trades row cannot be written is armed under its intent identity (PositionRef through every exit link, in-memory exit state and LP baseline) and rebound atomically once the row is written; a position closed before its row gets sold records live or at boot (selectClosedBeforeRowIntents)
+- [Phase 24]: 24-10 AUD-EXIT-018: exit monitors are kept per position (registerExitMonitor with the position key); whole-balance exits still clear every monitor of the token. Open for a later plan: per-trade sell amounts when two trades of one token are open; a railed-child KP-closed-before-row (in-process today)
