@@ -1,0 +1,128 @@
+{
+  "id": "AUD-TX-021",
+  "kind": "finding",
+  "head": "09b8f9f5cce73691135ad91af9db6176e221e82c",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "09b8f9f5cce73691135ad91af9db6176e221e82c"
+  ],
+  "codeCommits": [],
+  "provedAt": "09b8f9f5cce73691135ad91af9db6176e221e82c",
+  "revertedPaths": [
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/reconciliation.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-021.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-021.test.ts": "add467fc0560aae16fe58632c0f30770eed7b8040c3ce59a7ea4b6c6b857c951"
+  },
+  "tests": [
+    "reserve-omits-l1-fee: on base the strategy reserves no L1 data fee for the sell, and sends a buy that cannot pay the L1 fee of its exit",
+    "reserve-omits-priority-fee: on eth the strategy reserves the sell at base fee x 1.5 with no priority fee, and sends a buy that cannot also pay the sell tip"
+  ],
+  "claims": [
+    "reserve-omits-l1-fee",
+    "reserve-omits-priority-fee"
+  ],
+  "assertions": [
+    {
+      "claim": "reserve-omits-l1-fee",
+      "file": "test/realpath/triage/AUD-TX-021.test.ts",
+      "testTitle": "reserve-omits-l1-fee: on base the strategy reserves no L1 data fee for the sell, and sends a buy that cannot pay the L1 fee of its exit",
+      "correctSha256": "fe872439c0fe37332db963ed0c9e4c50b90781bfc2e6bc964f802d1f01de6435",
+      "actualSha256": "28c750f6b125e89c44a5554593f0e61fb5d7af4c995211482a17214a16c659c7"
+    },
+    {
+      "claim": "reserve-omits-priority-fee",
+      "file": "test/realpath/triage/AUD-TX-021.test.ts",
+      "testTitle": "reserve-omits-priority-fee: on eth the strategy reserves the sell at base fee x 1.5 with no priority fee, and sends a buy that cannot also pay the sell tip",
+      "correctSha256": "cb07dbe75788ad71794041b2d0839724df77d1bf5701565bf7eb55188b94ceaf",
+      "actualSha256": "0eb1924add432a100ae6748d350555b5e994c192e4e8c49f0ee494b881450fbb"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T232632-12404-df6e63"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "reserve-omits-priority-fee",
+        "reserve-omits-l1-fee"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T232636-5248-6bd722"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "reserve-omits-priority-fee",
+        "reserve-omits-l1-fee"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T232641-21456-325f95"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T232645-16140-576586"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T23:26:06.423Z",
+  "finishedAt": "2026-11-17T23:26:47.696Z"
+}
