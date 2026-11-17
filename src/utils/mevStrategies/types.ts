@@ -43,6 +43,25 @@ export interface BroadcastHandle {
    * under the same lock hold. A landed attempt is reported as landed.
    */
   upgradeRequested?: () => boolean;
+  /**
+   * D-12 (plan 24-10, AUD-DB-004): the write-ahead hook of a buy. Every strategy calls it
+   * synchronously once per attempt, right after the attempt's transaction is signed and BEFORE any
+   * send of it (a Flashbots bundle: before the relay's simulate and sendBundle; a public or bloXroute
+   * transaction: before its simulate and its broadcast), with the signed transaction's hash, its
+   * nonce and, for a Flashbots bundle, its last target block. The buy handler appends the hash to
+   * its intent row there, so a crash after the send can never lose the hash. A throw from the hook
+   * stops the attempt before anything is sent.
+   */
+  onSigned?: (attempt: SignedAttempt) => void;
+}
+
+/** What a strategy reports to {@link BroadcastHandle.onSigned} before an attempt is sent. */
+export interface SignedAttempt {
+  /** keccak256 of the signed transaction: its on-chain hash. */
+  hash: string;
+  nonce: number;
+  /** A Flashbots bundle's last target block (it cannot land after it); unset on other routes. */
+  lastTargetBlock?: number;
 }
 
 /** The escalation ended at an attempt boundary because an anti-rug exit upgraded it (AUD-EXIT-014). */

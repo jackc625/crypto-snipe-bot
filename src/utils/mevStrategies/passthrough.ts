@@ -14,7 +14,7 @@
 // (21.1-03) and fork rehearsal (21.1-06) exercise THIS strategy's reconciliation
 // path (a local fork has no Flashbots relay). The `MevStrategy.sendTransaction`
 // signature is UNCHANGED.
-import { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
+import { JsonRpcProvider, Wallet, TransactionRequest, Transaction, keccak256 } from 'ethers';
 import type { MevStrategy, BroadcastHandle } from './types';
 import { applyGasMultiplier } from './types';
 import {
@@ -128,7 +128,24 @@ export class PassthroughMevStrategy implements MevStrategy {
         throw simErr;
       }
 
-      const tx = await wallet.sendTransaction(populatedTx);
+      // D-12 (plan 24-10, AUD-DB-004): a caller with a write-ahead record (BroadcastHandle.onSigned,
+      // the buy handlers) gets the signed hash BEFORE the transaction can reach any node: sign, report
+      // the hash, then broadcast. These are the steps the wallet's own sendTransaction runs (populate,
+      // drop `from`, sign, broadcast through the wallet's provider), so the signed bytes and the RPC
+      // calls are the same; a throw from the hook broadcasts nothing. Every other caller keeps the
+      // wallet's sendTransaction as it is.
+      let tx: Awaited<ReturnType<Wallet['sendTransaction']>>;
+      if (broadcast?.onSigned) {
+        const sendProvider = wallet.provider;
+        if (!sendProvider) throw new Error('passthrough: the wallet has no provider to broadcast through');
+        const pop = await wallet.populateTransaction(populatedTx);
+        delete pop.from;
+        const signedRaw = await wallet.signTransaction(Transaction.from(pop));
+        broadcast.onSigned({ hash: keccak256(signedRaw), nonce: a.nonce });
+        tx = await sendProvider.broadcastTransaction(signedRaw);
+      } else {
+        tx = await wallet.sendTransaction(populatedTx);
+      }
       log.info({ txHash: tx.hash, attempt: a.attempt + 1 }, 'TX sent (passthrough)');
 
       // Native confirm: tx.wait(3) may TIME OUT / reject under RPC lag even though

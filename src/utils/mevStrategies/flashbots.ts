@@ -295,6 +295,19 @@ export class FlashbotsMevStrategy implements MevStrategy {
         signedBundle = await flashbotsProvider.signBundle([
           { signer: wallet, transaction: populatedTx },
         ]);
+      } catch (signErr) {
+        log.error(
+          { op: 'flashbots.simulate.revert', attempt: a.attempt, err: signErr },
+          'Pre-submit bundle simulation failed — not submitting a reverting tx'
+        );
+        throw signErr;
+      }
+      // D-12 (plan 24-10, AUD-DB-004): the signed transaction's hash is reported to the caller BEFORE
+      // the bundle reaches the relay (simulate, sendBundle and the fanout below), so a write-ahead
+      // record holds it before any send. The signature is deterministic, so sendBundle's own signing
+      // of the same transaction yields this same hash. A throw from the hook sends nothing.
+      if (broadcast?.onSigned) broadcast.onSigned({ hash: keccak256(signedBundle[0]), nonce: a.nonce, lastTargetBlock });
+      try {
         const sim = await flashbotsProvider.simulate(signedBundle, targetBlock);
         if ('error' in sim) {
           // RelayResponseError — the relay refused to simulate the bundle.

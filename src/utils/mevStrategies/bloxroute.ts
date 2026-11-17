@@ -129,6 +129,9 @@ export class BloxrouteMevStrategy implements MevStrategy {
       // relay's returned hash is NOT trusted for inclusion — we compute our own.
       const signedTx = await wallet.signTransaction(populatedTx);
       const signedTxHash = keccak256(signedTx);
+      // D-12 (plan 24-10, AUD-DB-004): the signed hash is reported to the caller before the relay call
+      // below, so a write-ahead record holds it before any send. A throw from the hook relays nothing.
+      if (broadcast?.onSigned) broadcast.onSigned({ hash: signedTxHash, nonce: a.nonce });
 
       // D-SIMULATE-BEFORE-SUBMIT: simulate the exact populated tx before relaying
       // so a reverting tx is never escalated-and-resubmitted. For an opaque
