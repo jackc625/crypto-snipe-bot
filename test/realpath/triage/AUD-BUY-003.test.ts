@@ -32,15 +32,28 @@
 // thrown into the same catch). It is latent today because slippagePercent is hard-coded 5
 // (src/config.ts), so no configuration reaches it; recorded as in the finding.
 //
+// Plan 24-11 Task 4 (RED first, committed before AUD-BUY-003's first fix commit, AC-14; OD-15, D-09,
+// D-27): the deliberate buy's two legs are sibling sites of the same root cause, each its own claim,
+// driven by calling the real executeDeliberateBuy directly on a live V2 pair:
+//   deliberate-private-leg-minout-zero  the private leg's quote fails: it is sent as a private bundle
+//                                       with amountOutMin 0 (IN-03's "defaulting to 0");
+//   deliberate-public-leg-zero-quote    the private leg does not land, and the public getAmountsOut
+//                                       answers [amountIn, 0]: computePublicMinOut(0, pct) is 0 and
+//                                       the public swap is sent with amountOutMin 0.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it, expect } from 'vitest';
 import { Interface, Transaction, getAddress, parseEther } from 'ethers';
+import { encodeResult } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world';
 
-const V2_ROUTER = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const V2_ROUTER = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+    'function swapExactETHForTokensSupportingFeeOnTransferTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable',
+]);
 const V3_ROUTER = new Interface([
     'function exactInputSingle(tuple(address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)',
     'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)',
@@ -191,5 +204,121 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         expect(decoded[0].amountIn).toBe(parseEther(sc.ctx.chain.snipeAmount));
         expect(msgLogged('Failed to get V3 quote for slippage calc, defaulting minOut to 0')).toBe(true);
         await mineAndArm(sc, decoded[0].hash, launch.block + 1);
+    });
+
+    it('deliberate-private-leg-minout-zero: a deliberate buy whose private-leg quote fails is sent as a private bundle with amountOutMin 0', async (ctx) => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const { node, dex, wallet } = sc;
+        // A deliberate buy is made on a live pair; the factory answers getPair for it (record and arm).
+        node.setRead(dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+        const amountIn = parseEther(sc.ctx.chain.snipeAmount);
+        // The private leg's quote, the first getAmountsOut after the pre-buy balance snapshot, fails.
+        const baselineRead = (): boolean => node.callLog.some((c) => c.method === 'eth_call' && c.to === sc.token.toLowerCase() && c.selector === '0x70a08231');
+        const quote = node.failNext('eth_call', { selector: 'getAmountsOut(uint256,address[])', to: dex.routerAddress, after: baselineRead, error: { code: -32000, message: 'header not found' } });
+
+        let settled = false;
+        let buyError: unknown;
+        sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, amountIn, dex).then(
+            () => void (settled = true),
+            (e: unknown) => {
+                buyError = e;
+                settled = true;
+            },
+        );
+        await stepUntilTrue(() => node.submitted.length > 0 || settled, { what: 'the private leg sending (or the deliberate buy settling)', maxSteps: 20_000 });
+        expect(quote.fired).toBe(1);
+
+        const zeroFloor = node.submitted.filter((s) => {
+            const call = V2_ROUTER.parseTransaction({ data: s.tx.data ?? '0x', value: s.tx.value ?? 0n });
+            return call !== null && (call.args[0] as bigint) === 0n;
+        });
+        knownBug(ctx, 'AUD-BUY-003', {
+            claim: 'deliberate-private-leg-minout-zero',
+            correct: { sentWithZeroFloor: false, anythingBroadcast: false },
+            observed: { sentWithZeroFloor: true, anythingBroadcast: true },
+            actual: { sentWithZeroFloor: zeroFloor.length > 0, anythingBroadcast: node.submitted.length > 0 },
+            expectedPlain: 'When the deliberate buy cannot quote its private leg, it refuses with a clear message and sends nothing.',
+            actualPlain: 'When the private-leg quote failed, the deliberate buy still sent its private bundle with a minimum output of 0, accepting any price.',
+        });
+        // The bug's shape: one private bundle swapExactETHForTokens(0, [WETH, token], wallet, ...).
+        expect(node.submitted).toHaveLength(1);
+        expect(node.submitted[0].route).toBe('bundle');
+        const tx = Transaction.from(node.submitted[0].raw);
+        const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
+        expect([call.name, call.args[0], getAddress(tx.from!)]).toEqual(['swapExactETHForTokens', 0n, getAddress(wallet.address)]);
+        expect(opLogged('buy.deliberate.quote-failed')).toBe(true);
+        // Let the private bundle land and the position be armed, so nothing is cancelled at teardown.
+        await stepFor(12_000);
+        node.mine({ include: [node.submitted[0].hash] });
+        await stepUntilTrue(() => settled, { what: 'the deliberate buy settling', maxSteps: 30_000 });
+        expect(buyError).toBeUndefined();
+        await stepUntilTrue(
+            () => opLogged('exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())),
+            { what: 'the deliberate position being armed' },
+        );
+    });
+
+    it('deliberate-public-leg-zero-quote: a deliberate buy whose private leg does not land and whose public quote is [amountIn, 0] sends the public swap with amountOutMin 0', async (ctx) => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const { node, dex } = sc;
+        node.setRead(dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+        const amountIn = parseEther(sc.ctx.chain.snipeAmount);
+        const head = node.head;
+        // The router quotes at the pool's reserves until the public leg starts; from then on (the pair
+        // drained mid-flight) its getAmountsOut answers [amountIn, 0].
+        let publicPhase = false;
+        node.setRead(dex.routerAddress, 'getAmountsOut(uint256,address[])', ({ args }) => {
+            const amt = args[0] as bigint;
+            const p = (args[1] as string[]).map((a) => a.toLowerCase());
+            if (publicPhase && p[0] === sc.weth.toLowerCase()) return encodeResult(['uint256[]'], [[amt, 0n]]);
+            const out = p[0] === sc.weth.toLowerCase() ? v2AmountOut(amt, sc.reserves.weth, sc.reserves.token) : v2AmountOut(amt, sc.reserves.token, sc.reserves.weth);
+            return encodeResult(['uint256[]'], [[amt, out]]);
+        });
+
+        let settled = false;
+        let buyResult: string | null | undefined;
+        sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, amountIn, dex).then(
+            (v) => {
+                buyResult = v;
+                settled = true;
+            },
+            () => void (settled = true),
+        );
+        // Both private attempts are not included at their target blocks.
+        await stepUntilTrue(() => node.submitted.length === 1, { what: 'private attempt 0' });
+        await stepFor(12_000);
+        node.mine({ include: [] });
+        await stepUntilTrue(() => node.submitted.length === 2, { what: 'private attempt 1', maxSteps: 20_000 });
+        publicPhase = true;
+        await stepFor(12_000);
+        node.mine({ include: [] });
+        expect(node.head).toBe(head + 2);
+        const publicSends = (): typeof node.submitted => node.submitted.filter((s) => s.route === 'public');
+        await stepUntilTrue(() => publicSends().length > 0 || settled, { what: 'the public leg sending (or the deliberate buy settling)', maxSteps: 40_000 });
+        expect(opLogged('buy.private.not-landed')).toBe(true);
+
+        const zeroFloor = publicSends().filter((s) => {
+            const call = V2_ROUTER.parseTransaction({ data: s.tx.data ?? '0x', value: s.tx.value ?? 0n });
+            return call !== null && (call.args[0] as bigint) === 0n;
+        });
+        knownBug(ctx, 'AUD-BUY-003', {
+            claim: 'deliberate-public-leg-zero-quote',
+            correct: { publicSentWithZeroFloor: false, publicBroadcast: false },
+            observed: { publicSentWithZeroFloor: true, publicBroadcast: true },
+            actual: { publicSentWithZeroFloor: zeroFloor.length > 0, publicBroadcast: publicSends().length > 0 },
+            expectedPlain: 'When the public quote of a deliberate buy is 0, no floor can be computed: the public buy is refused with an alert and nothing is broadcast.',
+            actualPlain: 'The public getAmountsOut answered 0, computePublicMinOut turned it into a minimum output of 0, and the public swap was broadcast accepting any price.',
+        });
+        // The bug's shape: the public FoT-safe swap with amountOutMin 0; let it land and settle.
+        expect(publicSends()).toHaveLength(1);
+        const call = V2_ROUTER.parseTransaction({ data: publicSends()[0].tx.data!, value: publicSends()[0].tx.value })!;
+        expect([call.name, call.args[0]]).toEqual(['swapExactETHForTokensSupportingFeeOnTransferTokens', 0n]);
+        node.mine({ include: [publicSends()[0].hash] });
+        await stepUntilTrue(() => settled, { what: 'the deliberate buy settling', maxSteps: 30_000 });
+        expect(buyResult).toBe(publicSends()[0].hash);
+        await stepUntilTrue(
+            () => opLogged('exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())),
+            { what: 'the deliberate position being armed' },
+        );
     });
 });
