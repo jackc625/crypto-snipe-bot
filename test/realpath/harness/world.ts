@@ -39,7 +39,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { vi } from 'vitest';
-import { ethers, AbiCoder, Interface, Wallet, getAddress, getCreate2Address, solidityPackedKeccak256, parseEther } from 'ethers';
+import { ethers, AbiCoder, Interface, Wallet, formatUnits, getAddress, getCreate2Address, solidityPackedKeccak256, parseEther } from 'ethers';
 import {
     FakeNode,
     FakeWebSocket,
@@ -660,6 +660,8 @@ export interface Scenario<D extends ScenarioDexType = ScenarioDexType> {
     wallet: ChainContext['wallet'];
     weth: string;
     reserves: { weth: bigint; token: bigint };
+    /** Plan 24-11: the address holding the V2 pair's locked LP (its LP balance read answers the whole supply; the lock fakes name it). */
+    lpLockCustodian: string;
     /** The ordered timeline of this scenario: op logs, submissions, relay bodies, DB writes (D-13). */
     timeline: Timeline;
     /** V2: mine the launch's addLiquidityETH and deliver its real PairCreated log (D-06). */
@@ -848,6 +850,11 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
         const reserves = { weth: profile.nativeReserve, token: parseEther('1000000') };
         const tokenSupply = parseEther('1000000000');
         const lpSupply = isqrt(reserves.weth * reserves.token);
+        // Plan 24-11 (additive, for AUD-BUY-028): the contract holding the scenario's locked LP, the
+        // chain's Unicrypt / UNCX UniLockerV2 from the registry's V2 locker allowlist (the locker a
+        // real GoPlus answer names as the locked LP holder), or a labelled address on a chain with none.
+        const uncxV2 = (graph.chainRegistry.HARDCODED_V2_ALLOWLIST[chainName] ?? []).find((e) => /^(Unicrypt|UNCX) /.test(e.lockerName));
+        const lpLockCustodian = uncxV2 ? getAddress(uncxV2.address) : labelAddress(`${chainName}.lp-locker`);
         const reserveOf = (addr: string): bigint | undefined =>
             addr.toLowerCase() === weth.toLowerCase() ? reserves.weth : addr.toLowerCase() === token.toLowerCase() ? reserves.token : undefined;
 
@@ -931,6 +938,12 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
                 return encodeResult(['uint112', 'uint112', 'uint32'], [r0, r1, Math.floor(FIXED_EPOCH_MS / 1000) - 12]);
             });
             node.setRead(pair, 'totalSupply()', encodeResult(['uint256'], [lpSupply]));
+            // Plan 24-11 (additive, for AUD-BUY-028): the pair's LP balances. The scenario's whole
+            // LP supply sits with its lock custodian (lpLockCustodian below, the locker the lock
+            // fakes name); every other holder, the burn addresses included, holds none.
+            node.setRead(pair, 'balanceOf(address)', ({ args }) =>
+                encodeResult(['uint256'], [String(args[0]).toLowerCase() === lpLockCustodian.toLowerCase() ? lpSupply : 0n]),
+            );
 
             // Router reads: constant-product quotes on the scenario reserves.
             const router = dex.routerAddress;
@@ -1063,8 +1076,12 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
                 const asked = String(httpGet('contract_addresses', req) ?? '').toLowerCase();
                 const base = { is_honeypot: '0', buy_tax: '0', sell_tax: '0', is_open_source: '1', is_proxy: '0', is_mintable: '0', owner_address: '', total_supply: '' };
                 if (asked === token.toLowerCase()) {
-                    const lpHolder = { address: labelAddress(`${chainName}.lp-locker`).toLowerCase(), tag: 'locker', is_contract: 1, balance: (lpSupply / 10n ** 18n).toString(), percent: '0.95', is_locked: 1, locked_detail: [{ amount: (lpSupply / 10n ** 18n).toString(), end_time: String(lockUntil()), opt_time: String(Math.floor(Date.now() / 1000)) }] };
-                    return { data: { code: 1, message: 'OK', result: { [asked]: { ...base, token_name: 'Realpath Launch Token', token_symbol: 'RPLT', total_supply: (tokenSupply / 10n ** 18n).toString(), is_in_dex: '1', lp_holder_count: '1', lp_total_supply: (lpSupply / 10n ** 18n).toString(), lp_holders: [lpHolder], dex: [{ liquidity_type: dex.dexType === 'v2' ? 'UniV2' : 'UniV3', name: dex.name, pair: pair.toLowerCase() }] } } } };
+                    // Plan 24-11 (for AUD-BUY-028): the locked holder is the scenario's lock custodian
+                    // (the contract the pair's LP balance read names), and its balance and lock
+                    // amount are the whole LP supply in decimal LP tokens, as GoPlus writes amounts.
+                    const lpTokens = formatUnits(lpSupply, 18);
+                    const lpHolder = { address: lpLockCustodian.toLowerCase(), tag: 'locker', is_contract: 1, balance: lpTokens, percent: '1', is_locked: 1, locked_detail: [{ amount: lpTokens, end_time: String(lockUntil()), opt_time: String(Math.floor(Date.now() / 1000)) }] };
+                    return { data: { code: 1, message: 'OK', result: { [asked]: { ...base, token_name: 'Realpath Launch Token', token_symbol: 'RPLT', total_supply: (tokenSupply / 10n ** 18n).toString(), is_in_dex: '1', lp_holder_count: '1', lp_total_supply: lpTokens, lp_holders: [lpHolder], dex: [{ liquidity_type: dex.dexType === 'v2' ? 'UniV2' : 'UniV3', name: dex.name, pair: pair.toLowerCase() }] } } } };
                 }
                 if (asked === pair.toLowerCase()) {
                     return { data: { code: 1, message: 'OK', result: { [asked]: { ...base, token_name: 'Uniswap V2', token_symbol: 'UNI-V2', total_supply: (lpSupply / 10n ** 18n).toString(), is_in_dex: '0', dex: [] } } } };
@@ -1156,7 +1173,7 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
             return { block, poolCreated, mint };
         };
 
-        const scenario: Scenario<D> = { node, graph, registry, ctx, chain: chainName, dex: dex as ScenarioDex<D>, token, pair, feeTier, checker, wallet, weth, reserves, timeline, fireNewPair, fireNewPool, dispose };
+        const scenario: Scenario<D> = { node, graph, registry, ctx, chain: chainName, dex: dex as ScenarioDex<D>, token, pair, feeTier, checker, wallet, weth, reserves, lpLockCustodian, timeline, fireNewPair, fireNewPool, dispose };
         SCENARIO_INTERNALS.set(scenario, { built, db: dbOpt, chainName, dexName: dex.name, isDisposed: () => disposed });
         return scenario;
     } catch (e) {

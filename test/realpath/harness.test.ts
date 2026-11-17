@@ -1560,6 +1560,38 @@ describe('QuoterV2 fake: quoteExactOutputSingle (plan 24-11, additive capability
     });
 });
 
+describe('V2 pair LP balances and the lock custodian (plan 24-11, additive capability for AUD-BUY-028)', () => {
+    const LP = new Interface(['function balanceOf(address) view returns (uint256)', 'function totalSupply() view returns (uint256)']);
+    for (const chain of ['eth', 'bsc', 'base', 'arb'] as const) {
+        it(`${chain}: the pair answers balanceOf with the whole LP supply for the lock custodian and 0 for anyone else (burn addresses included), and the GoPlus token answer names the custodian as the locked holder`, async () => {
+            const sc = (await createScenario({ chain, dexType: 'v2' })) as Scenario<'v2'>;
+            const read = async (data: string): Promise<bigint> => {
+                const r = await rpc(sc, 'eth_call', [{ to: sc.pair, data }, 'latest']);
+                expect(r.error).toBeUndefined();
+                return BigInt(r.result as string);
+            };
+            const supply = await read(LP.encodeFunctionData('totalSupply', []));
+            expect(supply).toBeGreaterThan(0n);
+            expect(await read(LP.encodeFunctionData('balanceOf', [sc.lpLockCustodian]))).toBe(supply);
+            for (const who of ['0x000000000000000000000000000000000000dEaD', '0x0000000000000000000000000000000000000000', sc.wallet.address]) {
+                expect(await read(LP.encodeFunctionData('balanceOf', [who]))).toBe(0n);
+            }
+            // The custodian is the chain's Unicrypt / UNCX UniLockerV2 from the registry allowlist.
+            const uncx = sc.graph.chainRegistry.HARDCODED_V2_ALLOWLIST[chain].find((e) => /^(Unicrypt|UNCX) /.test(e.lockerName));
+            expect(uncx).toBeDefined();
+            expect(getAddress(sc.lpLockCustodian)).toBe(getAddress(uncx!.address));
+            // GoPlus asked about the token names the custodian, locked, with the whole supply in LP tokens.
+            const { data } = (await axios.get(`https://api.gopluslabs.io/api/v1/token_security/${sc.ctx.chain.chainId}`, { params: { contract_addresses: sc.token } })) as {
+                data: { result: Record<string, { lp_holders: Array<{ address: string; is_locked: number; locked_detail: Array<{ amount: string }> }> }> };
+            };
+            const holders = data.result[sc.token.toLowerCase()].lp_holders;
+            expect(holders.map((h) => h.address)).toEqual([sc.lpLockCustodian.toLowerCase()]);
+            expect(holders[0].is_locked).toBe(1);
+            expect(parseUnits(holders[0].locked_detail[0].amount, 18)).toBe(supply);
+        });
+    }
+});
+
 describe("scenario balanceOf: frozen at each buy's mining, less mined sells (Phase 23 review WR-02)", () => {
     it('a later price move does not re-price tokens already bought, and a mined sell through the router subtracts its amountIn', async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
