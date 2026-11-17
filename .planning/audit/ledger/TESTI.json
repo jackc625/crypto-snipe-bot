@@ -1636,7 +1636,7 @@
   },
   {
     "path": "test/.env.test",
-    "audited_sha": "13cafb383656575274426e7cd6702e25c2cdbe4a",
+    "audited_sha": "0214732dde894bfee5c3f8bb0430e3e4895d7c64",
     "findings": "none",
     "fixture_provenance": "synthetic",
     "re_audit": [
@@ -1681,6 +1681,12 @@
         "to_sha": "13cafb383656575274426e7cd6702e25c2cdbe4a",
         "findings": "none",
         "note": "Plan 24-11 (13cafb3, AUD-BUY-019, OD-33, D-16), reviewed in full by the 24-11 continuation executor: four lines added, ETH_FACTORY_RESCAN_BLOCKS=3, BSC_FACTORY_RESCAN_BLOCKS=12, BASE_FACTORY_RESCAN_BLOCKS=18 and ARB_FACTORY_RESCAN_BLOCKS=144, the documented defaults of the new per-chain factory rescan key, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "13cafb383656575274426e7cd6702e25c2cdbe4a",
+        "to_sha": "0214732dde894bfee5c3f8bb0430e3e4895d7c64",
+        "findings": "none",
+        "note": "Plan 24-11 (0214732, AUD-BUY-028, OD-30, D-14, D-15), reviewed in full by the 24-11 continuation executor: one line added, LP_LOCK_MIN_PCT=80, the documented default of the new V2 lock-gate minimum locked share, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
       }
     ]
   },
