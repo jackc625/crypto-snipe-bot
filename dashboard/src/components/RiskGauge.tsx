@@ -3,16 +3,20 @@ interface RiskGaugeProps {
   used: number;
   max: number;
   format?: (used: number, max: number) => string;
+  /** Percent of max from which the bar is amber (default 70). */
+  warnAt?: number;
+  /** Percent of max from which the bar is red (default 90). */
+  alertAt?: number;
 }
 
-export function RiskGauge({ label, used, max, format }: RiskGaugeProps) {
+export function RiskGauge({ label, used, max, format, warnAt = 70, alertAt = 90 }: RiskGaugeProps) {
   const pct = max > 0 ? Math.min((used / max) * 100, 100) : 0;
 
-  // Color transitions: accent (0-70%), warning (70-90%), loss (90-100%)
+  // Color transitions: accent below warnAt, warning from warnAt, loss from alertAt (defaults 70 / 90)
   let barColor: string;
-  if (pct >= 90) {
+  if (pct >= alertAt) {
     barColor = 'bg-loss';
-  } else if (pct >= 70) {
+  } else if (pct >= warnAt) {
     barColor = 'bg-warning';
   } else {
     barColor = 'bg-accent';

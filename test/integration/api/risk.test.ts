@@ -11,9 +11,9 @@ import { riskRoutes } from '../../../src/api/routes/risk';
 vi.mock('../../../src/riskManager', () => ({
     getPortfolioExposure: vi.fn(),
     // Plan 24-09 Task 2 (AUD-API-003, OD-25, D-20): the route asks the risk manager for the limits.
-    getRiskLimits: vi.fn(() => ({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null })),
+    // Plan 24-09 Task 12 (AUD-API-017, D-21): it also answers each requested chain's daily loss.
+    getRiskLimits: vi.fn(() => ({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null, dailyLoss: {} })),
     pnlEvents: vi.fn(),
-    dailyRealizedLossWei: vi.fn(),
 }));
 
 // Mock db module (the open-position count).
@@ -22,7 +22,7 @@ vi.mock('../../../src/utils/db', () => ({
     getOpenPositionCount: { get: vi.fn() },
 }));
 
-import { dailyRealizedLossWei, getPortfolioExposure, getRiskLimits, pnlEvents } from '../../../src/riskManager';
+import { getPortfolioExposure, getRiskLimits, pnlEvents } from '../../../src/riskManager';
 import { parseEther } from 'ethers';
 import { getOpenPositionCount } from '../../../src/utils/db';
 
@@ -195,7 +195,9 @@ describe('GET /api/risk/limits', () => {
     it('returns position limit, exposure limit, and daily loss utilization', async () => {
         (getOpenPositionCount.get as ReturnType<typeof vi.fn>).mockReturnValue({ count: 3 });
         (getPortfolioExposure as ReturnType<typeof vi.fn>).mockReturnValue({ total: 1.5, byChain: { eth: 1.5 }, byCurrency: { ETH: 1.5 } });
-        (dailyRealizedLossWei as ReturnType<typeof vi.fn>).mockReturnValue(-parseEther('0.25'));
+        const eth = { lossWei: parseEther('0.25').toString(), thresholdWei: parseEther('0.5').toString(), pct: 50 };
+        const bsc = { lossWei: '0', thresholdWei: parseEther('0.5').toString(), pct: 0 };
+        (getRiskLimits as ReturnType<typeof vi.fn>).mockReturnValueOnce({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null, dailyLoss: { eth, bsc } });
 
         const app = createTestApp();
         const res = await request(app, '/limits');
@@ -205,8 +207,11 @@ describe('GET /api/risk/limits', () => {
         expect(res.body.exposureLimit).toEqual({ used: 1.5, max: 10.0 });
         expect(res.body.dailyLoss).toBeDefined();
         expect(res.body.dailyLoss.limitPct).toBe(10);
-        // Daily loss is sum across chains: -0.25 * 2 chains = -0.5
-        expect(res.body.dailyLoss.used).toBe(-0.5);
+        // Plan 24-09 Task 12 (AUD-API-017, OD-58, D-21): the old pin "daily loss is the sum across chains
+        // (-0.25 x 2 = -0.5)" pinned the bug; its counterpart: each enabled chain's loss against its own
+        // breaker, asked from the risk manager with the max capital canSnipe uses, and no summed amount.
+        expect(getRiskLimits).toHaveBeenCalledWith([{ name: 'eth', maxCapital: '5.0' }, { name: 'bsc', maxCapital: '5.0' }]);
+        expect(res.body.dailyLoss).toEqual({ limitPct: 10, byChain: { eth, bsc } });
     });
 
     // Plan 24-09 Task 2 (AUD-API-003): the old case "reads risk config from environment variables"
@@ -216,11 +221,10 @@ describe('GET /api/risk/limits', () => {
         process.env.MAX_OPEN_POSITIONS = '20';
         process.env.MAX_TOTAL_EXPOSURE = '50.0';
         process.env.DAILY_LOSS_PCT = '5';
-        (getRiskLimits as ReturnType<typeof vi.fn>).mockReturnValueOnce({ maxOpenPositions: 3, maxTotalExposure: 7.5, dailyLossPct: 2, snipeCooldownMs: 30000, maxPositionSize: null });
+        (getRiskLimits as ReturnType<typeof vi.fn>).mockReturnValueOnce({ maxOpenPositions: 3, maxTotalExposure: 7.5, dailyLossPct: 2, snipeCooldownMs: 30000, maxPositionSize: null, dailyLoss: {} });
 
         (getOpenPositionCount.get as ReturnType<typeof vi.fn>).mockReturnValue({ count: 0 });
         (getPortfolioExposure as ReturnType<typeof vi.fn>).mockReturnValue({ total: 0, byChain: {}, byCurrency: {} });
-        (dailyRealizedLossWei as ReturnType<typeof vi.fn>).mockReturnValue(0n);
 
         const app = createTestApp();
         const res = await request(app, '/limits');

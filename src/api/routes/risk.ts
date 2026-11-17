@@ -7,7 +7,7 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import type { ChainContext } from '../../chainRegistry';
-import { dailyRealizedLossWei, getPortfolioExposure, getRiskLimits, pnlEvents } from '../../riskManager';
+import { getPortfolioExposure, getRiskLimits, pnlEvents } from '../../riskManager';
 import { getOpenPositionCount } from '../../utils/db';
 import { weiToEth } from '../../utils/amounts';
 
@@ -77,7 +77,10 @@ export function riskRoutes(contexts: ChainContext[]): Router {
     router.get('/limits', asyncHandler(async (_req: Request, res: Response) => {
         // Phase 24 plan 24-09 Task 2 (AUD-API-003, OD-25, D-20): the limits the risk gate enforces,
         // asked from the risk manager (parsed once at load), never re-read from the environment.
-        const { maxOpenPositions, maxTotalExposure, dailyLossPct } = getRiskLimits();
+        // Plan 24-09 Task 12 (AUD-API-017, OD-58, D-21): each enabled chain's daily loss in the
+        // breaker's own terms, for the max capital canSnipe is called with on that chain.
+        const enabled = contexts.filter((ctx) => ctx.chain.enabled);
+        const { maxOpenPositions, maxTotalExposure, dailyLossPct, dailyLoss } = getRiskLimits(enabled.map((ctx) => ({ name: ctx.chain.name, maxCapital: ctx.chain.maxCapital })));
 
         // Current open positions
         const posResult = getOpenPositionCount.get() as { count: number };
@@ -85,16 +88,6 @@ export function riskRoutes(contexts: ChainContext[]): Router {
         // Current total exposure: the display sum of every chain (the exposure cap itself is compared
         // per currency in canSnipe, plan 24-09 Task 9; the per-currency display is Task 12's)
         const exposureEth = getPortfolioExposure().total;
-
-        // Daily realized loss: sum across all enabled chains
-        const oneDayAgoMs = Date.now() - 86400000;
-        const oneDayAgoSec = Math.floor(oneDayAgoMs / 1000);
-        let totalDailyLoss = 0;
-        for (const ctx of contexts) {
-            if (ctx.chain.enabled) {
-                totalDailyLoss += weiToEth(dailyRealizedLossWei(ctx.chain.name, oneDayAgoSec));
-            }
-        }
 
         res.json({
             positionLimit: {
@@ -105,9 +98,11 @@ export function riskRoutes(contexts: ChainContext[]): Router {
                 used: Math.round(exposureEth * 10000) / 10000,
                 max: maxTotalExposure,
             },
+            // Per chain { lossWei, thresholdWei, pct } (pct: the loss as a percentage of that chain's
+            // breaker threshold); no amount summed over chains next to the percentage any more.
             dailyLoss: {
-                used: Math.round(totalDailyLoss * 10000) / 10000,
                 limitPct: dailyLossPct,
+                byChain: dailyLoss,
             },
         });
     }));

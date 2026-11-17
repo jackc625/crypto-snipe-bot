@@ -108,9 +108,14 @@ export function Overview() {
   const positionPct = limits
     ? Math.min((limits.positionLimit.used / limits.positionLimit.max) * 100, 100)
     : 0;
-  const dailyLossPct = limits
-    ? Math.min((limits.dailyLoss.used / (limits.dailyLoss.limitPct || 100)) * 100, 100)
-    : 0;
+  // Plan 24-09 Task 12 (AUD-API-017, OD-58, D-21): one daily-loss gauge per enabled chain, the chain's
+  // loss as a percentage of its own breaker threshold (the API's pct); amber from 75%, red from 100%.
+  const dailyLossByChain = limits ? Object.entries(limits.dailyLoss.byChain) : [];
+  const dailyLossColor = (pct: number): string => {
+    if (pct >= 100) return 'bg-loss';
+    if (pct >= 75) return 'bg-warning';
+    return 'bg-accent';
+  };
 
   // Triggers for the CB-reset modal — pulled from circuitBreakerTrips for the
   // currently-targeted chain.
@@ -191,23 +196,26 @@ export function Overview() {
             </div>
           </div>
 
-          {/* Daily Loss Limit gauge */}
-          <div>
+          {/* Daily loss gauges, one per enabled chain */}
+          {dailyLossByChain.length === 0 && (
             <div className="flex justify-between text-xs text-text-muted mb-1">
-              <span>Daily Loss Limit</span>
-              <span>
-                {limits
-                  ? `${limits.dailyLoss.used.toFixed(2)}% / ${limits.dailyLoss.limitPct}%`
-                  : '-- / --'}
-              </span>
+              <span>Daily loss</span>
+              <span>--</span>
             </div>
-            <div className="h-3 bg-surface-lighter rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${gaugeColor(dailyLossPct)}`}
-                style={{ width: `${dailyLossPct}%` }}
-              />
+          )}
+          {dailyLossByChain.map(([chain, d]) => (
+            <div key={chain} className="mb-3">
+              <div className="flex justify-between text-xs text-text-muted mb-1">
+                <span>{`${chain} daily loss: ${d.pct}% of breaker`}</span>
+              </div>
+              <div className="h-3 bg-surface-lighter rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${dailyLossColor(d.pct)}`}
+                  style={{ width: `${Math.min(d.pct, 100)}%` }}
+                />
+              </div>
             </div>
-          </div>
+          ))}
         </div>
 
         {/* Event feed (spans 2 columns on large screens) */}

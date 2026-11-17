@@ -260,9 +260,7 @@ function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNati
     // Only halts new snipes; existing positions keep monitoring (D-07).
     const oneDayAgo = Math.floor(Date.now() / 1000) - 86400;
     const lossWei = dailyRealizedLossWei(chainName, oneDayAgo);
-    // The threshold in wei: maxCapital x DAILY_LOSS_PCT / 100 (the percentage scaled by 1e6, so a
-    // fractional percentage is kept to six decimals).
-    const lossThresholdWei = -((ethers.parseEther(maxCapitalNative) * BigInt(Math.round(riskConfig.dailyLossPct * 1e6))) / 100_000_000n);
+    const lossThresholdWei = -dailyLossThresholdWei(maxCapitalNative);
 
     if (lossWei <= lossThresholdWei) {
         const result: RiskCheckResult = {
@@ -338,6 +336,28 @@ function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNati
     return { allowed: true };
 }
 
+/**
+ * The daily-loss breaker's threshold for a chain, in wei (a positive amount): maxCapital x
+ * DAILY_LOSS_PCT / 100, the percentage scaled by 1e6 so a fractional percentage is kept to six
+ * decimals. canSnipe trips when the chain's realized loss reaches it.
+ */
+export function dailyLossThresholdWei(maxCapitalNative: string): bigint {
+    return (ethers.parseEther(maxCapitalNative) * BigInt(Math.round(riskConfig.dailyLossPct * 1e6))) / 100_000_000n;
+}
+
+/** One chain's daily loss in the breaker's own terms (plan 24-09 Task 12, AUD-API-017, D-21). */
+export interface ChainDailyLoss {
+    /** The chain's realized loss over the rolling 24 hours, in wei (integer text, 0 or more). */
+    lossWei: string;
+    /** Its breaker threshold, in wei (integer text). */
+    thresholdWei: string;
+    /**
+     * The loss as a percentage of the threshold, rounded down to two decimals, so it reads 100 or
+     * more exactly when canSnipe's comparison trips the breaker (0 when the threshold is 0).
+     */
+    pct: number;
+}
+
 /** The global risk limits canSnipe enforces, as parsed once when this module loaded. */
 export interface RiskLimits {
     maxOpenPositions: number;
@@ -346,15 +366,30 @@ export interface RiskLimits {
     snipeCooldownMs: number;
     /** null: no extra cap beyond the per-chain snipe amount. */
     maxPositionSize: number | null;
+    /** Plan 24-09 Task 12 (AUD-API-017): each requested chain's daily loss against its breaker. */
+    dailyLoss: Record<string, ChainDailyLoss>;
 }
 
 /**
  * Phase 24 plan 24-09 Task 2 (AUD-API-003, OD-25, D-20): the limits the risk gate enforces, for the
  * dashboard. The routes ask this function instead of re-reading process.env on every request, so
- * what the operator sees is exactly what canSnipe compares against.
+ * what the operator sees is exactly what canSnipe compares against. Plan 24-09 Task 12 (AUD-API-017,
+ * OD-58, D-21): for each chain given (its name and the max capital canSnipe is called with), its
+ * daily loss with the breaker's own reader, threshold and comparison.
  */
-export function getRiskLimits(): RiskLimits {
-    return { ...riskConfig };
+export function getRiskLimits(chains: ReadonlyArray<{ name: string; maxCapital: string }> = []): RiskLimits {
+    const sinceSec = Math.floor(Date.now() / 1000) - 86400;
+    const dailyLoss: Record<string, ChainDailyLoss> = {};
+    for (const c of chains) {
+        const loss = -dailyRealizedLossWei(c.name, sinceSec);
+        const threshold = dailyLossThresholdWei(c.maxCapital);
+        dailyLoss[c.name] = {
+            lossWei: loss.toString(),
+            thresholdWei: threshold.toString(),
+            pct: threshold > 0n ? Number((loss * 10_000n) / threshold) / 100 : 0,
+        };
+    }
+    return { ...riskConfig, dailyLoss };
 }
 
 /**

@@ -13,11 +13,16 @@
 //   - daily-loss-gauge-mixed-units: correct: the limits report eth's daily loss per chain in the
 //     breaker's own terms, { lossWei, thresholdWei, pct } with pct the loss as a percentage of the
 //     threshold; observed: no per-chain entry, only the summed amount next to the percentage.
+// Fixed by plan 24-09 Task 12 (OD-58, D-21): getRiskLimits(chains) returns each chain's daily loss
+// { lossWei, thresholdWei, pct } from the breaker's own reader, threshold and comparison; the route
+// returns it as dailyLoss.byChain (no summed amount); Overview and RiskExposure show one gauge per
+// enabled chain. The claim is a fixedBug call with its knownBug `correct` byte for byte; the pin
+// after it has its counterpart.
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, stepUntilTrue } from '../harness/world';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { dailyLoss24hWei, sellSideRows } from './fixtures/AUD-DB-013-shares';
@@ -44,14 +49,14 @@ describe('AUD-API-017: the daily-loss gauge mixes an absolute sum with a percent
         expect(r.status).toBe(200);
         const body = r.body as { dailyLoss: { used?: number; limitPct: number; byChain?: Record<string, unknown> } };
 
-        knownBug(ctx, 'AUD-API-017', {
+        // closes-finding: AUD-API-017
+        fixedBug(ctx, 'AUD-API-017', {
             claim: 'daily-loss-gauge-mixed-units',
             correct: { ethDailyLoss: { lossWei: lossWei.toString(), thresholdWei: thresholdWei.toString(), pct } },
-            observed: { ethDailyLoss: null },
             actual: { ethDailyLoss: body.dailyLoss.byChain?.eth ?? null },
-            expectedPlain: 'The limits report eth\'s daily loss in the breaker\'s own terms: the loss and the threshold in wei and the loss as a percentage of the threshold, so the gauge shows how close eth\'s breaker is.',
-            actualPlain: 'The limits report one amount summed over every enabled chain (in ETH) next to the DAILY_LOSS_PCT percentage, with no per-chain figure, so the gauge divides an amount by a percentage.',
         });
-        expect(body.dailyLoss).toEqual({ used: Math.round((-Number(lossWei) / 1e18) * 10000) / 10000, limitPct: 10 });
+        // Counterpart of the old pin (one summed amount next to the percentage): per chain, in the
+        // breaker's terms, and no summed amount.
+        expect(body.dailyLoss).toEqual({ limitPct: 10, byChain: { eth: { lossWei: lossWei.toString(), thresholdWei: thresholdWei.toString(), pct } } });
     });
 });

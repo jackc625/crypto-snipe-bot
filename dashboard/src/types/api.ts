@@ -275,7 +275,15 @@ export interface RiskExposure {
 export interface RiskLimits {
   positionLimit: { used: number; max: number };
   exposureLimit: { used: number; max: number };
-  dailyLoss: { used: number; limitPct: number };
+  // Plan 24-09 Task 12 (AUD-API-017, D-21): each enabled chain's daily loss against its own breaker
+  // threshold (wei as integer text; pct = the loss as a percentage of the threshold, 100 = tripped).
+  dailyLoss: { limitPct: number; byChain: Record<string, ChainDailyLoss> };
+}
+
+export interface ChainDailyLoss {
+  lossWei: string;
+  thresholdWei: string;
+  pct: number;
 }
 
 export interface PnLDataPoint {

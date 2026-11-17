@@ -50,12 +50,19 @@ export function RiskExposure() {
                 used={limitsData.positionLimit.used}
                 max={limitsData.positionLimit.max}
               />
-              <RiskGauge
-                label="Daily Loss Limit"
-                used={limitsData.dailyLoss.used}
-                max={limitsData.dailyLoss.limitPct}
-                format={(used, max) => `${used.toFixed(2)} / ${max}%`}
-              />
+              {/* Plan 24-09 Task 12 (AUD-API-017, D-21): one daily-loss gauge per enabled chain, its loss
+                  as a percentage of that chain's own breaker threshold; amber from 75%, red from 100%. */}
+              {Object.entries(limitsData.dailyLoss.byChain).map(([chain, d]) => (
+                <RiskGauge
+                  key={chain}
+                  label={`${chain} daily loss: ${d.pct}% of breaker`}
+                  used={d.pct}
+                  max={100}
+                  warnAt={75}
+                  alertAt={100}
+                  format={(used) => `${used}%`}
+                />
+              ))}
             </div>
           )}
         </div>
