@@ -46,16 +46,17 @@
     }
   ],
   "sibling_sites_checked": "Both adapters behind checkHoneypotForChain (tokenSafety.ts:309-314), which has no live caller. Legacy tokenSafety.ts:31 has the same shape.",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S4: not reachable from the running bot today. It would matter only if these adapters were wired in, which card BUY-05 decides.",
   "recommendation": "If the adapters are ever used, treat a missing verdict as unknown and block. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-BUY-25"
   ],
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "24-11 RED: goplusHoneypotCheck and honeypotIsCheck still exist and read a verdict-less answer as not a honeypot (partial-honeypot-response-read-as-safe)",
-    "test_id": "AUD-BUY-032"
+    "note": "24-11 Task 12: goplusHoneypotCheck, safetyProviders/honeypotIs.ts, tokenSafety checkHoneypotForChain and the legacy checkHoneypot deleted (the on-chain HoneypotChecker round trip stays the honeypot gate)",
+    "test_id": "AUD-BUY-032",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-032.json"
   }
 }

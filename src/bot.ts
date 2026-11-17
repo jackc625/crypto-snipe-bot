@@ -7,7 +7,6 @@ import {
     checkTokenMetadata,
     isLiquidityLocked,
     simulateSwap,
-    checkHoneypot,
     isLiquiditySufficient,
     isKnownBadToken,
     // hasHighTransferTax REMOVED (Phase 21.1 review-fix, WR-01): the single-chain

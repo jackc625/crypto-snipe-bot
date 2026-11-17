@@ -6,8 +6,7 @@ import { getProvider } from "./provider";
 import { logger } from "./logger";
 import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from "./abis";
 import type { ChainContext } from '../chainRegistry';
-import { honeypotIsCheck } from './safetyProviders/honeypotIs';
-import { goplusHoneypotCheck, goplusLocks } from './safetyProviders/goplus';
+import { goplusLocks } from './safetyProviders/goplus';
 import { unicryptLocks } from './safetyProviders/unicrypt';
 import { mudraLocks } from './safetyProviders/mudra';
 import { computeLockedShare, LP_BURN_ADDRESSES, type LockRecord } from './safetyProviders/lockShare';
@@ -19,40 +18,9 @@ const log = logger.child({ module: 'tokenSafety' });
 
 const UNICRYPT_API = "https://api.unicrypt.network/api/v2/locker/pair/";
 
-export async function checkHoneypot(tokenAddress: string): Promise<boolean> {
-    const provider = getProvider();
-    const router = new Contract(CONFIG.routerAddress, ROUTER_ABI, provider);
-    const amountIn = ethers.parseEther(CONFIG.snipeAmountETH);
-    const path = [CONFIG.wethAddress, tokenAddress];
-    const deadline = Math.floor(Date.now() / 1000) + 60;
-
-    try {
-        // Try primary API check
-        const { data } = await retry(() =>
-            axios.get(`${CONFIG.honeypotCheckURL}${tokenAddress}`)
-        );
-        return data.isHoneypot;
-    } catch (apiErr: unknown) {
-        const message = (apiErr instanceof Error) ? apiErr.message : String(apiErr);
-        log.warn({ check: 'honeypot', error: message }, 'Honeypot API check failed');
-        log.info({ check: 'honeypot', fallback: 'staticCall' }, 'Falling back to static call simulation');
-
-        try {
-            await router.swapExactETHForTokens.staticCall(
-                0,
-                path,
-                CONFIG.walletPrivateKey,
-                deadline,
-                { value: amountIn }
-            );
-            return false; // not a honeypot
-        } catch (e: unknown) {
-            const fallbackMessage = (e instanceof Error) ? e.message : String(e);
-            log.warn({ check: 'honeypot', error: fallbackMessage }, 'Honeypot fallback failed, likely honeypot');
-            return true;
-        }
-    }
-}
+// DELETED: checkHoneypot (Phase 24 plan 24-11, AUD-BUY-032, OD-30, D-14). The legacy single-chain
+// honeypot.is reader returned data.isHoneypot as is, so an answer with no verdict read as safe; no
+// code called it. The on-chain HoneypotChecker round trip (src/utils/honeypot) is the honeypot gate.
 
 
 
@@ -272,16 +240,10 @@ export async function hasMaxWalletOrTxLimits(
 // Chain-aware versions (dispatch based on ChainConfig.safetyApis)
 // ---------------------------------------------------------------------------
 
-/**
- * Chain-aware honeypot check. Dispatches to honeypot.is or GoPlus
- * based on ctx.chain.safetyApis.honeypot.
- */
-export async function checkHoneypotForChain(ctx: ChainContext, tokenAddress: string): Promise<boolean> {
-    const provider = ctx.chain.safetyApis.honeypot;
-    if (provider === 'honeypot.is') return honeypotIsCheck(ctx, tokenAddress);
-    if (provider === 'goplus') return goplusHoneypotCheck(ctx, tokenAddress);
-    throw new Error(`Unknown honeypot provider: ${provider}`);
-}
+// DELETED: checkHoneypotForChain (Phase 24 plan 24-11, AUD-BUY-032, OD-30, D-14), with the adapters it
+// dispatched to (safetyProviders/honeypotIs.ts honeypotIsCheck, goplus.ts goplusHoneypotCheck): no
+// buy path called it since plan 18-CR-01b, and both adapters read an answer with no verdict as
+// "not a honeypot". The on-chain HoneypotChecker round trip is the honeypot gate.
 
 /** The lock providers the V2 lock gate asks on this chain: its lock provider, plus GoPlus when GoPlus is its token-security provider. */
 export function lockProvidersForChain(ctx: ChainContext): Array<'unicrypt' | 'mudra' | 'goplus'> {

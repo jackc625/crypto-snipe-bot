@@ -64,11 +64,8 @@ async function fetchGoPlusTokenSecurity(chainId: number, tokenAddress: string): 
     }
 }
 
-export async function goplusHoneypotCheck(ctx: ChainContext, tokenAddress: string): Promise<boolean> {
-    const result = await fetchGoPlusTokenSecurity(ctx.chain.chainId, tokenAddress);
-    if (!result) return true; // default to blocking if API fails
-    return result.is_honeypot === '1';
-}
+// DELETED: goplusHoneypotCheck (Phase 24 plan 24-11, AUD-BUY-032, OD-30, D-14): unused (no buy path
+// asked a third-party honeypot verdict), and it read an answer with no is_honeypot field as safe.
 
 /** The LP token decimals of a Uniswap V2-style pair (UniswapV2ERC20 fixes 18; the forks keep it). */
 const V2_LP_DECIMALS = 18;

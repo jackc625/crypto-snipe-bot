@@ -180,35 +180,14 @@ beforeEach(async () => {
 });
 
 // ============================================================
-// 1. checkHoneypot (3 tests + 1 extra)
+// 1. checkHoneypot — DELETED (Phase 24 plan 24-11, AUD-BUY-032, OD-30, D-14)
+// ------------------------------------------------------------
+// The legacy single-chain honeypot.is reader was deleted from src/utils/tokenSafety.ts: no code
+// called it, and it returned data.isHoneypot as is, so an answer with no verdict read as safe (the
+// defect AUD-BUY-032 names for the honeypot adapters). These 4 tests, which exercised the deleted
+// function directly, are removed with it; the deletion is asserted in
+// test/realpath/triage/AUD-BUY-032.test.ts (partial-honeypot-response-read-as-safe).
 // ============================================================
-describe('checkHoneypot', () => {
-    it('returns false (safe) when API says token is not a honeypot', async () => {
-        mockAxiosGet.mockResolvedValueOnce({ data: mockHoneypotResponse() });
-        const result = await tokenSafetyModule.checkHoneypot(MOCK_TOKEN_ADDRESS);
-        expect(result).toBe(false);
-    });
-
-    it('returns true (honeypot) when API says token is a honeypot', async () => {
-        mockAxiosGet.mockResolvedValueOnce({ data: mockHoneypotHoneypotResponse() });
-        const result = await tokenSafetyModule.checkHoneypot(MOCK_TOKEN_ADDRESS);
-        expect(result).toBe(true);
-    });
-
-    it('falls back to staticCall when API fails and returns false on success', async () => {
-        mockAxiosGet.mockRejectedValueOnce(new Error('API timeout'));
-        mockStaticCallSwap.mockResolvedValueOnce([0n, 1000n]);
-        const result = await tokenSafetyModule.checkHoneypot(MOCK_TOKEN_ADDRESS);
-        expect(result).toBe(false);
-    });
-
-    it('falls back to staticCall when API fails and returns true on revert', async () => {
-        mockAxiosGet.mockRejectedValueOnce(new Error('API timeout'));
-        mockStaticCallSwap.mockRejectedValueOnce(new Error('execution reverted'));
-        const result = await tokenSafetyModule.checkHoneypot(MOCK_TOKEN_ADDRESS);
-        expect(result).toBe(true);
-    });
-});
 
 // ============================================================
 // 2. isBlacklistedToken — DELETED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14)
