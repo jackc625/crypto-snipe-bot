@@ -578,6 +578,25 @@ function sleepMs(ms: number): Promise<void> {
  * floor (FloorRefused) is skipped at once with an alert (op buy.skip.no-floor); never retried, never
  * sent with amountOutMin 0.
  */
+/**
+ * Plan 24-11 Task 7 (AUD-BUY-027, OD-30, D-14): a factory pair or pool whose token0 and token1 do not
+ * include the chain's wrapped-native token (case-insensitive) is skipped before any safety read,
+ * with reason pair-not-wrapped-native (was: an A/B pair was judged on its own reserves, B read as
+ * native, while the buy went WETH -> A through a pool no check had looked at). The target is always
+ * the non-WETH side, and every safety read after this uses that WETH pair. Returns true when skipped.
+ */
+function skipIfNotWrappedNative(ctx: ChainContext, token0: string, token1: string, where: Record<string, unknown>): boolean {
+    const weth = ctx.chain.wethAddress.toLowerCase();
+    const t0 = token0.toLowerCase();
+    const t1 = token1.toLowerCase();
+    if ((t0 === weth) !== (t1 === weth)) return false;
+    ctx.log.info(
+        { op: 'buy.skip.pair-not-wrapped-native', reason: 'pair-not-wrapped-native', token0: t0, token1: t1, ...where },
+        'Pair or pool has no wrapped-native side, skipping before any safety read',
+    );
+    return true;
+}
+
 async function skipBuyNoFloor(ctx: ChainContext, token: string, route: 'v2' | 'v3', err: unknown): Promise<void> {
     const reason = err instanceof FloorRefused ? err.code : 'quote-failed';
     ctx.log.warn(
@@ -1453,6 +1472,8 @@ async function snipeNewPair(
     pairAddress: string,
     attempt: BuyAttempt,
 ): Promise<void> {
+    // Plan 24-11 Task 7 (AUD-BUY-027, OD-30, D-14): only a wrapped-native pair is judged and bought.
+    if (skipIfNotWrappedNative(ctx, token0, token1, { pair: pairAddress, dex: dex.name, route: 'v2' })) return;
 
     const targetToken = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase()
         ? token1 : token0;
@@ -1842,6 +1863,9 @@ async function snipeNewV3Pool(
     attempt: BuyAttempt,
     liquidity: 'mint-wait' | 'present',
 ): Promise<void> {
+    // Plan 24-11 Task 7 (AUD-BUY-027, OD-30, D-14): only a wrapped-native pool is judged and bought.
+    if (skipIfNotWrappedNative(ctx, token0, token1, { pool: poolAddress, dex: dex.name, route: 'v3', feeTier })) return;
+
     const targetToken = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase()
         ? token1 : token0;
 
