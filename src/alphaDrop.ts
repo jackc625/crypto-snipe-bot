@@ -16,11 +16,21 @@ const log = logger.child({ module: 'alphaDrop' });
 // ---------------------------------------------------------------------------
 
 /**
+ * What routing an alpha drop on one chain came to (plan 24-11 Task 2, AUD-BUY-021, OD-31, D-11):
+ *   'routed'  a pair or pool was found and its buy handler returned (the handler's own gates and the
+ *             D-13 claim decide whether it buys);
+ *   'no-pair' no pair or pool on any configured DEX of the chain yet;
+ *   'error'   a read or the handler threw (logged and alerted as before).
+ * The Telegram listener marks an address processed on a chain only on 'routed'.
+ */
+export type AlphaRoutingOutcome = 'routed' | 'no-pair' | 'error';
+
+/**
  * Multi-chain alpha drop handler.
  * Discovers which DEX the token is on by querying each factory,
  * then routes to the appropriate handleNewPairForChain or handleNewV3PoolForChain.
  */
-export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: string): Promise<void> {
+export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: string): Promise<AlphaRoutingOutcome> {
     try {
         // Try each DEX factory to find the pair/pool
         for (const dex of ctx.chain.dexes) {
@@ -34,7 +44,7 @@ export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: s
                     // Dynamic import to avoid circular dependency (alphaDrop <- telegramListener, bot -> alphaDrop)
                     const { handleNewPairForChain } = await import('./bot');
                     await handleNewPairForChain(ctx, dex as DexConfigV2, token0, token1, pairAddress);
-                    return;
+                    return 'routed';
                 }
             }
             // V3: check if pool exists for common fee tiers
@@ -45,15 +55,17 @@ export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: s
                     if (pool && pool !== '0x0000000000000000000000000000000000000000') {
                         const { handleNewV3PoolForChain } = await import('./bot');
                         await handleNewV3PoolForChain(ctx, dex, tokenAddress, ctx.chain.wethAddress, feeTier, pool, 0);
-                        return;
+                        return 'routed';
                     }
                 }
             }
         }
         log.warn({ token: tokenAddress, chain: ctx.chain.name }, 'No pair/pool found on any DEX for chain');
         await sendTelegramAlert(`${ctx.chain.displayName} No pair found for \`${tokenAddress}\``);
+        return 'no-pair';
     } catch (e) {
         log.error({ err: e, token: tokenAddress, chain: ctx.chain.name }, 'Error in handleAlphaDropForChain');
         await sendTelegramAlert(`${ctx.chain.displayName} Error handling drop for \`${tokenAddress}\``);
+        return 'error';
     }
 }

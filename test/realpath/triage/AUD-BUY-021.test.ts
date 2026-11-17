@@ -17,12 +17,21 @@
 // nothing. Measured per address: how many getPair(address, WETH) calls reached the factory (one per
 // routing of that address).
 //
+// Fixed by plan 24-11 Task 2 (OD-31, D-11): the cooldown is per address; handleAlphaDropForChain
+// returns an explicit outcome ('routed' | 'no-pair' | 'error') and the listener marks an address
+// processed on a chain only on 'routed'; while an address is routed it is in flight (claimed before
+// the first await), so a duplicate message during routing is skipped (telegram.skip.in-flight); the
+// processed set and the cooldown map are bounded LRUs (10 000; startTelegramListener's
+// processedCap option, a function parameter no env var reaches). The three claims are fixedBug calls
+// (correct unchanged); two plain cases: a drop with no pair yet is retried and routed once the pair
+// exists, and two identical messages during one routing produce one routing.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { encodeResult, labelAddress } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world';
 
@@ -74,13 +83,11 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
         // Bounded window: both routings settle well within 20 s of fake time.
         await stepFor(20_000);
 
-        knownBug(ctx, 'AUD-BUY-021', {
+        // closes-finding: AUD-BUY-021
+        fixedBug(ctx, 'AUD-BUY-021', {
             claim: 'global-cooldown-drops-other-address',
             correct: { aRouted: true, bRouted: true },
-            observed: { aRouted: true, bRouted: false },
             actual: { aRouted: routings(sc, a) === 1, bRouted: routings(sc, b) === 1 },
-            expectedPlain: 'A cooldown only stops the same address being taken twice in a row: a different address posted a second later is routed as well.',
-            actualPlain: 'The one global 5-second cooldown dropped the second address silently because a different address had been taken a second earlier; it was never routed.',
         });
         expect(sc.node.submitted).toHaveLength(0);
     });
@@ -101,13 +108,11 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
         await send(`gem again ${a}`);
         await stepFor(20_000);
 
-        knownBug(ctx, 'AUD-BUY-021', {
+        // closes-finding: AUD-BUY-021
+        fixedBug(ctx, 'AUD-BUY-021', {
             claim: 'processed-before-routing',
             correct: { retriedAfterFailedRouting: true },
-            observed: { retriedAfterFailedRouting: false },
             actual: { retriedAfterFailedRouting: routings(sc, a) === 2 },
-            expectedPlain: 'An address is marked processed only after its routing succeeded, so a drop whose pair lookup failed is tried again when it is posted again.',
-            actualPlain: 'The address was marked processed before its routing ran; the pair lookup failed, and the repost was skipped as already processed, so the drop was lost.',
         });
         expect(sc.node.submitted).toHaveLength(0);
     });
@@ -127,14 +132,65 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
         await send(`gem again ${addrs[0]}`);
         await stepFor(10_000);
 
-        knownBug(ctx, 'AUD-BUY-021', {
+        // closes-finding: AUD-BUY-021
+        fixedBug(ctx, 'AUD-BUY-021', {
             claim: 'processed-set-unbounded',
             correct: { oldestEvictedAndRoutedAgain: true },
-            observed: { oldestEvictedAndRoutedAgain: false },
             actual: { oldestEvictedAndRoutedAgain: routings(sc, addrs[0]) === 2 },
-            expectedPlain: 'The processed set is bounded (least recently used out first), so it cannot grow for ever; the oldest address leaves it once newer ones fill it.',
-            actualPlain: 'The processed set is a plain Set that is never pruned: the oldest address was still in it after newer ones were added, and the set grows by one entry per address for the life of the process.',
         });
+        expect(sc.node.submitted).toHaveLength(0);
+    });
+
+    it('a drop with no pair yet is not marked processed: once the pair exists it is retried and routed, then not routed again', async () => {
+        const sc = await intakeScenario();
+        const a = alphaAddress(sc, 'nopair.a');
+        // No pair or pool on any of the chain's DEX factories yet (alphaDrop asks each in turn).
+        const ZERO = '0x0000000000000000000000000000000000000000';
+        for (const d of sc.ctx.chain.dexes) {
+            if (d.dexType === 'v2') sc.node.setRead(d.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [ZERO]));
+            else sc.node.setRead(d.factoryAddress, 'getPool(address,address,uint24)', encodeResult(['address'], [ZERO]));
+        }
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+
+        await send(`early ${a}`);
+        await stepFor(10_000);
+        expect(routings(sc, a)).toBe(1);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a).map((l) => l.obj?.outcome)).toEqual(['no-pair']);
+        expect(recordedLogs().some((l) => l.msg === 'New pair detected')).toBe(false);
+
+        // The pair appears; the same address posted again is routed into the buy handler.
+        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+        await send(`now ${a}`);
+        await stepFor(10_000);
+        expect(routings(sc, a)).toBe(2);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a).map((l) => l.obj?.outcome)).toEqual(['no-pair', 'routed']);
+        expect(recordedLogs().filter((l) => l.msg === 'New pair detected')).toHaveLength(1);
+
+        // Routed once: a third post is not routed again.
+        await send(`again ${a}`);
+        await stepFor(10_000);
+        expect(routings(sc, a)).toBe(2);
+        expect(sc.node.submitted).toHaveLength(0);
+    });
+
+    it('two identical messages during one routing produce one routing (the second is skipped as in flight)', async () => {
+        const sc = await intakeScenario();
+        const a = alphaAddress(sc, 'inflight.a');
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        // The routing's pair lookup is held, so the routing is still running when the repost arrives.
+        const held = sc.node.hold('eth_call', { to: sc.dex.factoryAddress, selector: 'getPair(address,address)' });
+
+        await send(`gem ${a}`);
+        // Past the per-address cooldown, still inside the routing.
+        await stepFor(6_000);
+        await send(`gem ${a}`);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.skip.in-flight' && l.obj?.address === a)).toHaveLength(1);
+
+        held.release();
+        await stepFor(10_000);
+        expect(routings(sc, a)).toBe(1);
+        expect(recordedLogs().filter((l) => l.msg === 'New pair detected')).toHaveLength(1);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a).map((l) => l.obj?.outcome)).toEqual(['routed']);
         expect(sc.node.submitted).toHaveLength(0);
     });
 });

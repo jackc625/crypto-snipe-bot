@@ -6,7 +6,7 @@ import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions';
 import { NewMessage, NewMessageEvent } from 'telegram/events';
 import type { ChainContext } from './chainRegistry';
-import { handleAlphaDropForChain } from './alphaDrop';
+import { handleAlphaDropForChain, type AlphaRoutingOutcome } from './alphaDrop';
 import { logger } from './utils/logger';
 import { readTelegramAllowMode, telegramListenerConfigured, type TelegramAllowMode } from './utils/envNumber';
 
@@ -25,9 +25,71 @@ export interface TelegramListenerHandle {
 // Module-level state (persists across listener restarts)
 // ---------------------------------------------------------------------------
 
-const processedContracts = new Set<string>();
-let lastProcessed = 0;
-const COOLDOWN_MS = 5000; // 5 seconds
+// Plan 24-11 Task 2 (AUD-BUY-021, OD-31, D-11): the intake is per address and bounded.
+//   - cooldown per address: the same address taken again within COOLDOWN_MS is skipped; a different
+//     address is not (was: one global cooldown that silently dropped every other address);
+//   - an address is marked processed per chain only after its routing on that chain returned
+//     'routed' (a pair or pool found and its buy handler returned); 'no-pair' and 'error' leave it
+//     retryable on a later message (was: processed before routing ran);
+//   - while an address is being routed it is in flight, claimed synchronously before the first await
+//     and released when its routing settles, so a duplicate message during routing is skipped;
+//   - the processed set and the cooldown map are least-recently-used and bounded (was: a Set never
+//     pruned).
+
+/** A least-recently-used map: setting past the cap drops the entry set longest ago. */
+class BoundedLru {
+    #cap: number;
+    readonly #entries = new Map<string, number>();
+
+    constructor(cap: number) {
+        this.#cap = cap;
+    }
+
+    setCap(cap: number): void {
+        if (!Number.isSafeInteger(cap) || cap < 1) throw new Error(`telegramListener: the processed-set cap must be a positive integer, got ${String(cap)}`);
+        this.#cap = cap;
+        this.#trim();
+    }
+
+    get(key: string): number | undefined {
+        return this.#entries.get(key);
+    }
+
+    has(key: string): boolean {
+        return this.#entries.has(key);
+    }
+
+    set(key: string, value = 0): void {
+        this.#entries.delete(key);
+        this.#entries.set(key, value);
+        this.#trim();
+    }
+
+    #trim(): void {
+        while (this.#entries.size > this.#cap) {
+            const oldest = this.#entries.keys().next().value as string;
+            this.#entries.delete(oldest);
+        }
+    }
+}
+
+/** Default bound of the processed set and the cooldown map (D-11). */
+export const TELEGRAM_PROCESSED_CAP = 10_000;
+const COOLDOWN_MS = 5000; // 5 seconds, per address
+/** chain:address keys whose routing on that chain returned 'routed'. */
+const processedContracts = new BoundedLru(TELEGRAM_PROCESSED_CAP);
+/** address -> when it was last taken for routing (the per-address cooldown). */
+const lastTaken = new BoundedLru(TELEGRAM_PROCESSED_CAP);
+/** Addresses whose routing is running now. */
+const inFlight = new Set<string>();
+
+const processedKey = (ctx: ChainContext, address: string): string => `${ctx.chain.name}:${address}`;
+
+/** Options a caller (a test) can pass; no env var reaches them. */
+export interface TelegramListenerOptions {
+    /** Bound of the processed set and the cooldown map (default TELEGRAM_PROCESSED_CAP). */
+    processedCap?: number;
+}
 
 // ---------------------------------------------------------------------------
 // Source allowlist (plan 24-11 Task 1, AUD-BUY-006, OD-16, D-10)
@@ -71,7 +133,7 @@ export function telegramSourceAllowed(
  * Plan 24-11 (AUD-BUY-006, D-10): once the listener is configured, TELEGRAM_ALLOW_MODE is required;
  * a missing, blank or unknown value throws EnvRuleError before any connection (the boot refuses).
  */
-export async function startTelegramListener(contexts: ChainContext[]): Promise<TelegramListenerHandle> {
+export async function startTelegramListener(contexts: ChainContext[], opts: TelegramListenerOptions = {}): Promise<TelegramListenerHandle> {
     // D-14: Missing env vars = graceful skip. The one predicate the TELEGRAM_ALLOW_MODE rule also uses.
     if (!telegramListenerConfigured(process.env)) {
         log.warn('Telegram env vars missing, running in factory-event-only mode');
@@ -84,6 +146,8 @@ export async function startTelegramListener(contexts: ChainContext[]): Promise<T
     // D-10: an explicit allow mode, read before any connection; it throws (never caught below) when
     // missing or unknown, so the listener never starts with an inferred policy.
     const allowMode = readTelegramAllowMode(process.env);
+    processedContracts.setCap(opts.processedCap ?? TELEGRAM_PROCESSED_CAP);
+    lastTaken.setCap(opts.processedCap ?? TELEGRAM_PROCESSED_CAP);
 
     // Parse whitelists inside function (fresh each call)
     const allowedSenders = new Set(
@@ -123,37 +187,64 @@ export async function startTelegramListener(contexts: ChainContext[]): Promise<T
 
                 for (const raw of matches) {
                     const address = raw.toLowerCase();
-                    if (processedContracts.has(address)) continue;
-
-                    const now = Date.now();
-                    if (now - lastProcessed < COOLDOWN_MS) continue;
-                    lastProcessed = now;
-                    processedContracts.add(address);
-
-                    log.info({ address }, 'Found contract address, routing to matching chains');
-
-                    // D-17: Multi-chain routing via getCode
-                    const matchingContexts = (await Promise.all(
-                        contexts.map(async ctx => {
-                            try {
-                                const code = await ctx.httpProvider.getCode(address);
-                                return code !== '0x' ? ctx : null;
-                            } catch {
-                                return null;
-                            }
-                        })
-                    )).filter((c): c is ChainContext => c !== null);
-
-                    if (matchingContexts.length === 0) {
-                        log.warn({ address }, 'Contract not found on any chain');
+                    // D-11: chains this address was already routed on are not routed again.
+                    const pending = contexts.filter((ctx) => !processedContracts.has(processedKey(ctx, address)));
+                    if (pending.length === 0) continue;
+                    // A duplicate while this address's routing is still running is skipped.
+                    if (inFlight.has(address)) {
+                        log.info({ op: 'telegram.skip.in-flight', address }, 'Alpha address is already being routed, skipping the duplicate');
                         continue;
                     }
+                    // The cooldown is per address: another address is never held back by this one.
+                    const now = Date.now();
+                    const last = lastTaken.get(address);
+                    if (last !== undefined && now - last < COOLDOWN_MS) {
+                        log.info({ op: 'telegram.skip.cooldown', address }, 'Alpha address taken within its cooldown, skipping');
+                        continue;
+                    }
+                    // Claimed synchronously, before the first await; released when its routing settles.
+                    inFlight.add(address);
+                    lastTaken.set(address, now);
+                    let routingStarted = false;
+                    try {
+                        log.info({ address }, 'Found contract address, routing to matching chains');
 
-                    log.info({ address, chains: matchingContexts.map(c => c.chain.name) }, 'Routing alpha drop to chains');
-                    for (const ctx of matchingContexts) {
-                        handleAlphaDropForChain(ctx, address).catch(err => {
-                            ctx.log.error({ err, address }, 'Error handling alpha drop for chain');
-                        });
+                        // D-17: Multi-chain routing via getCode
+                        const matchingContexts = (await Promise.all(
+                            pending.map(async ctx => {
+                                try {
+                                    const code = await ctx.httpProvider.getCode(address);
+                                    return code !== '0x' ? ctx : null;
+                                } catch {
+                                    return null;
+                                }
+                            })
+                        )).filter((c): c is ChainContext => c !== null);
+
+                        if (matchingContexts.length === 0) {
+                            log.warn({ address }, 'Contract not found on any chain');
+                            continue;
+                        }
+
+                        log.info({ address, chains: matchingContexts.map(c => c.chain.name) }, 'Routing alpha drop to chains');
+                        // The routing runs on (the handler does not wait for the buy); its outcome
+                        // decides the processed mark, and only then is the address released.
+                        routingStarted = true;
+                        void Promise.all(
+                            matchingContexts.map(async (ctx): Promise<void> => {
+                                let outcome: AlphaRoutingOutcome;
+                                try {
+                                    outcome = await handleAlphaDropForChain(ctx, address);
+                                } catch (err) {
+                                    ctx.log.error({ err, address }, 'Error handling alpha drop for chain');
+                                    outcome = 'error';
+                                }
+                                if (outcome === 'routed') processedContracts.set(processedKey(ctx, address));
+                                ctx.log.info({ op: 'telegram.routing.outcome', address, outcome }, 'Alpha drop routing finished');
+                            }),
+                        ).finally(() => inFlight.delete(address));
+                    } finally {
+                        if (!routingStarted) inFlight.delete(address);
                     }
                 }
             },
