@@ -1031,7 +1031,10 @@ class StubContract {
     getAmountsOut = async (amountIn: bigint): Promise<bigint[]> => [amountIn, 1_000_000n];
     filters = { Mint: (): Record<string, never> => ({}) };
     queryFilter = async (): Promise<unknown[]> => [{}];
-    quoteExactInputSingle = { staticCall: async (): Promise<bigint[]> => [1_000_000n] };
+    // Plan 24-11 Task 6 (AUD-BUY-015): the V3 depth gate asks quoteExactOutputSingle (token -> WETH, the
+    // threshold) and re-checks that input with quoteExactInputSingle; this mock answers a deep pool for it.
+    quoteExactOutputSingle = { staticCall: async (): Promise<bigint[]> => [123_456_789n] };
+    quoteExactInputSingle = { staticCall: async (p?: { amountIn?: bigint }): Promise<bigint[]> => [p?.amountIn === 123_456_789n ? 10n ** 30n : 1_000_000n] };
     interface = { encodeFunctionData: (): string => '0x' };
 }
 
