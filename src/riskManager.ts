@@ -2,7 +2,7 @@
 // Standalone risk gate module. All six risk controls checked in canSnipe() (the sixth, the per-chain capital cap, plan 24-09 Task 10).
 // DB-backed state for positions/exposure/loss; in-memory Map for cooldowns (ephemeral per D-09).
 
-import { getOpenPositionCount, positionsForRisk, type RiskBuyRow, type RiskSellRow } from './utils/db';
+import { getOpenPositionCount, positionsForRisk, selectUnresolvedIntents, type RiskBuyRow, type RiskSellRow } from './utils/db';
 import { ethers } from 'ethers';
 import { buyCostWei, buyGasWei, ethNumberToWei, gasWei, positionTokenUnits, sellProceedsWei, soldTokenUnits, weiToEth } from './utils/amounts';
 import { knownCurrencyOf, nativeCurrencyOf } from './utils/nativeCurrency';
@@ -225,12 +225,99 @@ export function pnlEvents(fromSec?: number): PnLEvent[] {
  * @param amountNative - Snipe amount in native currency (e.g. '0.01')
  * @param maxCapitalNative - Per-chain max capital from ChainConfig (e.g. '1.0')
  */
-export function canSnipe(chainName: string, amountNative: string, maxCapitalNative: string): RiskCheckResult {
+// --- Reservations and in-flight buys (plan 24-10 Task 7, AUD-BUY-010, OD-28, D-13; AC-30) ---
+//
+// A buy handler reserves its open-position slot and its exposure synchronously, before its first
+// await (reserveRiskBudget runs canSnipe and records the reservation in the same synchronous step),
+// so concurrent handlers for different tokens can never all pass the caps. One hand-over rule keeps
+// each buy counted exactly once (review L244@0b6e6a0): the reservation is released in the SAME
+// synchronous step that inserts the buy's intent row (inside the nonce lock, src/bot.ts submitBuyTx);
+// the intent then counts (states claimed, signed and held-receipt-pending, the set
+// selectUnresolvedIntents selects, while its trade_id is NULL) until the trades-insert transaction
+// sets its trade_id, after which the trades row counts; an intent resolved not-landed or reverted
+// stops counting at resolution, and a landed one never counts. A handler that never reached an
+// intent releases its reservation when it returns (releaseRiskBudget in its finally), whatever ended
+// it (a skip, a gate, a failure, NONCE_LOCK_PREEMPTED or a lock wait that gave up).
+
+/** A buy's reserved slot and exposure (one open position, `wei` of exposure on `chain`). */
+export interface RiskReservation {
+    readonly id: number;
+    readonly chain: string;
+    readonly wei: bigint;
+    released: boolean;
+}
+
+const reservations = new Map<number, RiskReservation>();
+let nextReservationId = 1;
+
+/** The in-flight buys counted beside the open trades rows: live reservations (but `exclude`) and unresolved intents with no trades row yet. */
+function inFlightBuys(exclude: RiskReservation | null): Array<{ chain: string; wei: bigint }> {
+    const out: Array<{ chain: string; wei: bigint }> = [];
+    for (const r of reservations.values()) if (r !== exclude) out.push({ chain: r.chain, wei: r.wei });
+    for (const intent of selectUnresolvedIntents.all()) {
+        if (intent.trade_id !== null) continue;
+        // Integer text in wei; anything else throws, which canSnipe turns into a refusal (fail closed).
+        out.push({ chain: intent.chain, wei: BigInt(intent.amount_in_wei) });
+    }
+    return out;
+}
+
+/**
+ * What canSnipe compares with its caps for a buy on `chainName`: the open positions, the exposure
+ * in the chain's currency and the chain's deployed capital, with every in-flight buy counted once.
+ */
+export function riskCountedInputs(chainName: string, exclude: RiskReservation | null = null): { openPositions: number; exposureWei: bigint; chainDeployedWei: bigint } {
+    return { openPositions: countedOpenPositions(exclude), exposureWei: countedExposureWei(chainName, exclude), chainDeployedWei: countedChainDeployedWei(chainName, exclude) };
+}
+
+// Each part is computed only where canSnipe's check reads it, so the order of its checks is kept (the
+// open-position count reads no stored amount, as before).
+
+function countedOpenPositions(exclude: RiskReservation | null): number {
+    return (getOpenPositionCount.get() as { count: number }).count + inFlightBuys(exclude).length;
+}
+
+function countedExposureWei(chainName: string, exclude: RiskReservation | null): bigint {
+    const cur = knownCurrencyOf(chainName);
+    let total = exposureWeiCountedFor(chainName);
+    for (const p of inFlightBuys(exclude)) {
+        const pc = knownCurrencyOf(p.chain);
+        if (cur === null || pc === null || pc === cur) total += p.wei;
+    }
+    return total;
+}
+
+function countedChainDeployedWei(chainName: string, exclude: RiskReservation | null): bigint {
+    let total = exposureWeiByChain()[chainName] ?? 0n;
+    for (const p of inFlightBuys(exclude)) if (p.chain === chainName) total += p.wei;
+    return total;
+}
+
+/**
+ * Check the caps and, when they pass, reserve this buy's slot and exposure in the same synchronous
+ * step (D-13). Returns the check's result and the reservation (null when refused).
+ */
+export function reserveRiskBudget(chainName: string, amountNative: string, maxCapitalNative: string): { result: RiskCheckResult; reservation: RiskReservation | null } {
+    const result = canSnipe(chainName, amountNative, maxCapitalNative);
+    if (!result.allowed) return { result, reservation: null };
+    const reservation: RiskReservation = { id: nextReservationId++, chain: chainName, wei: ethers.parseEther(amountNative), released: false };
+    reservations.set(reservation.id, reservation);
+    return { result, reservation };
+}
+
+/** Release a reservation (idempotent; null is a no-op). */
+export function releaseRiskBudget(reservation: RiskReservation | null | undefined): void {
+    if (!reservation || reservation.released) return;
+    reservation.released = true;
+    reservations.delete(reservation.id);
+}
+
+export function canSnipe(chainName: string, amountNative: string, maxCapitalNative: string, opts: { exclude?: RiskReservation | null } = {}): RiskCheckResult {
     // Phase 24 plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): every comparison is wei with wei. A stored
     // amount that cannot be read (a wrong-unit row) refuses the snipe and logs why: fail closed, never
     // a limit read as 0 and never a crash of the listener.
     try {
-        return canSnipeChecked(chainName, amountNative, maxCapitalNative);
+        return canSnipeChecked(chainName, amountNative, maxCapitalNative, opts.exclude ?? null);
     } catch (err) {
         const result: RiskCheckResult = { allowed: false, reason: 'risk_data_unreadable', details: `Risk data unreadable: ${err instanceof Error ? err.message : String(err)}` };
         log.error({ chain: chainName, reason: result.reason, err }, 'Risk check failed');
@@ -238,7 +325,7 @@ export function canSnipe(chainName: string, amountNative: string, maxCapitalNati
     }
 }
 
-function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNative: string): RiskCheckResult {
+function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNative: string, exclude: RiskReservation | null): RiskCheckResult {
     const amountWei = ethers.parseEther(amountNative);
     const amount = parseFloat(amountNative);
 
@@ -274,12 +361,14 @@ function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNati
 
     // Check 3: Open positions (RISK-03, D-08/D-10)
     // Global count across all chains.
-    const posResult = getOpenPositionCount.get() as { count: number };
-    if (posResult.count >= riskConfig.maxOpenPositions) {
+    // Plan 24-10 Task 7 (AUD-BUY-010, D-13): each cap counts the open trades rows plus every in-flight
+    // buy (reservations but `exclude`, and unresolved intents with no trades row yet), each once.
+    const openPositions = countedOpenPositions(exclude);
+    if (openPositions >= riskConfig.maxOpenPositions) {
         const result: RiskCheckResult = {
             allowed: false,
             reason: 'max_positions',
-            details: `Open positions (${posResult.count}) at limit (${riskConfig.maxOpenPositions})`,
+            details: `Open positions (${openPositions}) at limit (${riskConfig.maxOpenPositions})`,
         };
         log.warn({ chain: chainName, reason: result.reason, details: result.details }, 'Risk check failed');
         return result;
@@ -299,12 +388,27 @@ function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNati
         log.warn({ chain: chainName, reason: result.reason, details: result.details }, 'Risk check failed');
         return result;
     }
+    // Plan 24-10 Task 7 (AUD-BUY-010, OD-28, D-13): the cooldown is stamped when a buy is submitted, so
+    // a buy still in flight on this chain (reserved, or its intent unresolved with no trades row yet)
+    // also holds it: concurrent handlers for different tokens no longer all pass the cooldown.
+    if (riskConfig.snipeCooldownMs > 0) {
+        const inFlightHere = inFlightBuys(exclude).filter((p) => p.chain === chainName).length;
+        if (inFlightHere > 0) {
+            const result: RiskCheckResult = {
+                allowed: false,
+                reason: 'cooldown',
+                details: `Cooldown active on ${chainName}: ${inFlightHere} buy(s) still in flight`,
+            };
+            log.warn({ chain: chainName, reason: result.reason, details: result.details }, 'Risk check failed');
+            return result;
+        }
+    }
 
     // Check 5: Total exposure (RISK-05, D-11/D-12)
     // Portfolio-level safety net above per-chain budgets. Plan 24-09 Task 9 (AUD-DB-013, D-21): the
     // cost still deployed in the buying chain's currency (ETH chains together, BNB apart), never ETH
     // plus BNB.
-    const exposureWei = exposureWeiCountedFor(chainName);
+    const exposureWei = countedExposureWei(chainName, exclude);
     if (exposureWei + amountWei > ethNumberToWei(riskConfig.maxTotalExposure)) {
         const result: RiskCheckResult = {
             allowed: false,
@@ -320,7 +424,7 @@ function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNati
     // it ("max native currency deployed on this chain"): the cost still held in the chain's open
     // positions (the unsold cost share, positionCostShares) plus this buy must not exceed it, in wei.
     // It stays the daily-loss base (Check 2).
-    const chainDeployedWei = exposureWeiByChain()[chainName] ?? 0n;
+    const chainDeployedWei = countedChainDeployedWei(chainName, exclude);
     if (chainDeployedWei + amountWei > ethers.parseEther(maxCapitalNative)) {
         const result: RiskCheckResult = {
             allowed: false,

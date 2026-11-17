@@ -21,6 +21,8 @@ const mockPositionsForRisk = vi.fn();
 
 vi.mock('../../src/utils/db', () => ({
     getOpenPositionCount: mockGetOpenPositionCount,
+    // Plan 24-10 Task 7 (AUD-BUY-010, D-13): canSnipe also counts unresolved buy intents (none here).
+    selectUnresolvedIntents: { all: () => [] },
     positionsForRisk: mockPositionsForRisk,
 }));
 

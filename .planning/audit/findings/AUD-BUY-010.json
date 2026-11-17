@@ -56,7 +56,7 @@
     }
   ],
   "sibling_sites_checked": "Both handler call sites of canSnipe and recordSnipe checked; the deliberate path calls recordSnipe (bot.ts:772) without canSnipe (operator-run, by design). riskManager.ts belongs to the DB slice (22-21); read for the state each gate uses, not edited. NaN fail-open of the risk env values is recorded on threshold TH-BUY-27. Same-token double buys are AUD-BUY-004.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -78,9 +78,10 @@
   "found_date": "2026-11-06",
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path with the order forced (plan 23-09, AC-12): MAX_OPEN_POSITIONS=1 and no open position; token A's real uniswap-v2 snipe passes canSnipe and is parked inside the wallet lock at its Flashbots simulation (held on the relay, not a provider read, AUD-TX-028); token B launches on sushiswap-v2 on the same chain and wallet and the bot's real sushiswap handler passes canSnipe and its gates while A's row is unwritten; released, both buys land: two swaps decoded with real ethers (A through the uniswap router, B through the sushiswap router, consecutive nonces) and two open trades rows against a limit of one (claim max-open-positions-overspent). A synchronous reservation taken when canSnipe passes reads looks fixed. Exposure and cooldown share the mechanism (code-read).",
-    "test_id": "AUD-BUY-010"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Fixed in 24-10 Task 7 (D-13): reserveRiskBudget reserves the slot and exposure before the handler's first await, the reservation is handed to the intent row at its insert inside the nonce lock (re-checked there), canSnipe counts reservations and unresolved intents beside the trades rows, and a buy in flight holds the chain's cooldown",
+    "test_id": "AUD-BUY-010",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-010.json"
   }
 }

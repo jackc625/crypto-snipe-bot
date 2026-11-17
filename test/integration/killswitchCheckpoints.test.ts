@@ -203,6 +203,13 @@ vi.doMock('../../src/api/ws/broadcaster', () => ({
 vi.doMock('../../src/riskManager', () => ({
     canSnipe: canSnipeMock,
     recordSnipe: recordSnipeMock,
+    // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
+    // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
+    reserveRiskBudget: (chain: string, amount: string, cap: string) => {
+        const result = (canSnipeMock)(chain, amount, cap);
+        return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
+    },
+    releaseRiskBudget: () => undefined,
 }));
 
 // Mock ethers.Contract so the dexRouter / token / pair / quoter / V3 pool

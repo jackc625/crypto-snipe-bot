@@ -366,6 +366,13 @@ vi.mock('../../../src/chainRegistry', async () => {
 vi.mock('../../../src/riskManager', () => ({
     canSnipe: () => ({ allowed: true }),
     recordSnipe: () => undefined,
+    // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
+    // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
+    reserveRiskBudget: (chain: string, amount: string, cap: string) => {
+        const result = (() => ({ allowed: true }))(chain, amount, cap);
+        return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
+    },
+    releaseRiskBudget: () => undefined,
 }));
 
 vi.mock('../../../src/api/server', () => ({

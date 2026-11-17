@@ -133,7 +133,17 @@ vi.doMock('../../../src/anti-rug/lpBaseline', () => ({ snapshotLpBaseline: vi.fn
 vi.doMock('../../../src/anti-rug/detector', () => ({ registerAntiRugPosition: vi.fn(), startChainAntiRugListener: vi.fn() }));
 vi.doMock('../../../src/anti-rug/allowlist', () => ({ verifyAllowlistAtStartup: vi.fn() }));
 vi.doMock('../../../src/api/ws/broadcaster', () => ({ broadcast: vi.fn(), addClient: vi.fn(), removeClient: vi.fn(), getClientCount: vi.fn().mockReturnValue(0) }));
-vi.doMock('../../../src/riskManager', () => ({ canSnipe: canSnipeMock, recordSnipe: recordSnipeMock }));
+vi.doMock('../../../src/riskManager', () => ({
+    canSnipe: canSnipeMock,
+    recordSnipe: recordSnipeMock,
+    // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
+    // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
+    reserveRiskBudget: (chain: string, amount: string, cap: string) => {
+        const result = (canSnipeMock)(chain, amount, cap);
+        return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
+    },
+    releaseRiskBudget: () => undefined,
+}));
 
 // The mode-aware affordability gate PASSES so the snipe reaches the buy submit.
 vi.doMock('../../../src/preflight', () => ({

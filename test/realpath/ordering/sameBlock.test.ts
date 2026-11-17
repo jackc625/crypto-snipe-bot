@@ -25,7 +25,9 @@
 //   AUD-BUY-004 (the same token on two DEXes in one block passes the already-sniped check twice):
 //     two different tokens are used here, so it does not apply.
 //   AUD-BUY-010 (risk limits checked long before the snipe is recorded): the limit has room for
-//     both, so both pass whether or not it is fixed.
+//     both. Since its fix (plan 24-10 Task 7, OD-28, D-13) a buy still in flight also holds the
+//     chain's snipe cooldown, so two launches in one block would get one buy; this file turns the
+//     cooldown off (SNIPE_COOLDOWN_MS=0) so both still buy, its subject being their order.
 //   AUD-ANTIRUG-024 (a fresh database's false backfill gap): one error line per arming; it is
 //     accounted for below and not part of the order.
 //
@@ -105,7 +107,7 @@ describe.each([
     { first: 'A' as const, second: 'B' as const, label: "token A's uniswap-v2 pair first, then token B's sushiswap-v2 pair" },
 ])('two PairCreated logs in one block: $label', ({ first, second }) => {
     it('the bot handles them in log order: both pass their dedup checks, the first-seen token is bought, recorded and armed first', async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { SNIPE_COOLDOWN_MS: '0' } });
         const { node } = sc;
         const b: SecondLaunch = secondLaunch(sc);
         await listen(sc);

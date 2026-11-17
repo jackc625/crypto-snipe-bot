@@ -114,7 +114,7 @@ import {
 import { snapshotLpBaseline, readLpBaseline, persistLpBaseline, type LpBaselineReading } from './anti-rug/lpBaseline';
 import { registerAntiRugPosition, startChainAntiRugListener, rebindAntiRugPosition, getRegisteredPositions } from './anti-rug/detector';
 import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
-import { canSnipe, recordSnipe } from "./riskManager";
+import { canSnipe, recordSnipe, reserveRiskBudget, releaseRiskBudget, type RiskReservation } from "./riskManager";
 import { assertEnvNumbers, readEnvNumber } from './utils/envNumber';
 import { startApiServer } from './api/server';
 import { startTelegramListener, TelegramListenerHandle } from './telegramListener';
@@ -291,6 +291,12 @@ export async function submitBuyTx(
         // one with an unresolved buy intent (a buy whose outcome is still open, from this process or
         // an earlier one), is not bought again.
         refuseIfTokenHeld(ctx, intent.token);
+        // Plan 24-10 Task 7 (AUD-BUY-010, OD-28, D-13): the caps are re-checked inside the lock without
+        // this buy's own reservation, and the reservation is handed to the intent row in the same
+        // synchronous step that inserts it (no await between): from here the intent carries the slot
+        // and the exposure, so the buy is counted exactly once (riskManager.ts, the hand-over rule).
+        const recheck = canSnipe(ctx.chain.name, ctx.chain.snipeAmount, ctx.chain.maxCapital, { exclude: intent.reservation ?? null });
+        if (!recheck.allowed) throw new BuySkipError('buy.skip.risk', `the risk re-check inside the wallet lock refused the buy (${recheck.reason}: ${recheck.details})`);
         const id = Number(
             insertBuyIntent.run({
                 chain: ctx.chain.name,
@@ -306,6 +312,7 @@ export async function submitBuyTx(
             }).lastInsertRowid,
         );
         intent.id = id;
+        releaseRiskBudget(intent.reservation);
         // Each attempt's signed hash, nonce and validity window are appended BEFORE its send (the
         // strategies' onSigned hook): a Flashbots bundle's last target block, else the swap deadline.
         handle.onSigned = (a) => {
@@ -353,6 +360,8 @@ export interface BuyIntentHandle {
     /** The swap deadline (unix seconds): the validity window of a public or bloXroute transaction. */
     deadlineTs: number;
     id: number | null;
+    /** Plan 24-10 Task 7 (D-13): the handler's risk reservation, handed to the intent row at its insert. */
+    reservation?: RiskReservation | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -423,10 +432,19 @@ function releaseBuyClaim(key: string): void {
     buyClaims.delete(key);
 }
 
+/**
+ * Plan 24-10 Task 7 (AUD-BUY-010, D-13): what a buy handler holds while it runs, released by its
+ * exported wrapper when it returns: the risk reservation taken before its first await (null once it is
+ * handed to the buy's intent row, or when none was taken).
+ */
+interface BuyAttempt {
+    reservation: RiskReservation | null;
+}
+
 /** A buy refused inside the nonce lock because the chain already holds the token (D-13). Not a failure. */
 class BuySkipError extends Error {
     constructor(
-        readonly op: 'buy.skip.sniped' | 'buy.skip.intent-unresolved',
+        readonly op: 'buy.skip.sniped' | 'buy.skip.intent-unresolved' | 'buy.skip.risk',
         message: string,
         readonly intentId: number | null = null,
     ) {
@@ -1340,9 +1358,13 @@ export async function handleNewPairForChain(
     const claimed = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? token1 : token0;
     const claim = claimBuy(ctx, claimed, 'v2:' + dex.name);
     if (claim === null) return;
+    const attempt: BuyAttempt = { reservation: null };
     try {
-        await snipeNewPair(ctx, dex, token0, token1, pairAddress);
+        await snipeNewPair(ctx, dex, token0, token1, pairAddress, attempt);
     } finally {
+        // Plan 24-10 Task 7 (D-13): a reservation not handed to an intent row is released on every
+        // path (a skip, a gate, a failure, NONCE_LOCK_PREEMPTED, a lock wait that gave up).
+        releaseRiskBudget(attempt.reservation);
         releaseBuyClaim(claim);
     }
 }
@@ -1352,7 +1374,8 @@ async function snipeNewPair(
     dex: DexConfigV2,
     token0: string,
     token1: string,
-    pairAddress: string
+    pairAddress: string,
+    attempt: BuyAttempt,
 ): Promise<void> {
 
     const targetToken = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase()
@@ -1378,6 +1401,19 @@ async function snipeNewPair(
         return;
     }
 
+    // Plan 24-10 Task 7 (AUD-BUY-010, OD-28, D-13): the risk gate checks and reserves this buy's slot
+    // and exposure here, before the handler's first await, so concurrent handlers for different tokens
+    // cannot all pass it (was: canSnipe after the known-bad lookup, nothing reserved until the trades
+    // row, many awaits later). Per D-13 the known-bad lookup now runs after it.
+    const reserved = reserveRiskBudget(ctx.chain.name, ctx.chain.snipeAmount, ctx.chain.maxCapital);
+    if (!reserved.reservation) {
+        const riskResult = reserved.result;
+        ctx.log.warn({ token: targetToken, reason: riskResult.reason, details: riskResult.details }, 'Risk check failed, skipping snipe');
+        await sendCtxAlert(ctx, `*Risk: ${riskResult.details}* -- skipping \`${targetToken}\``);
+        return;
+    }
+    attempt.reservation = reserved.reservation;
+
     const isBad = await isKnownBadTokenForChain(ctx, targetToken);
     if (isBad) {
         ctx.log.info({ token: targetToken }, 'Known bad token or creator, skipping');
@@ -1385,13 +1421,8 @@ async function snipeNewPair(
         return;
     }
 
-    // Risk management gate (per D-13 -- all risk rules checked before safety pipeline)
-    const riskResult = canSnipe(ctx.chain.name, ctx.chain.snipeAmount, ctx.chain.maxCapital);
-    if (!riskResult.allowed) {
-        ctx.log.warn({ token: targetToken, reason: riskResult.reason, details: riskResult.details }, 'Risk check failed, skipping snipe');
-        await sendCtxAlert(ctx, `*Risk: ${riskResult.details}* -- skipping \`${targetToken}\``);
-        return;
-    }
+    // Risk management gate (per D-13 -- all risk rules checked before safety pipeline): checked and
+    // reserved above, before the first await (plan 24-10 Task 7).
 
     // HONEY-07 (plan 18-10): in-place V2 honeypot gate — dispatch via the
     // HoneypotChecker on-chain roundtrip (Option D) and skip the buy on any
@@ -1568,7 +1599,7 @@ async function snipeNewPair(
 
     // D-12 (plan 24-10, AUD-DB-004): the buy's write-ahead intent; submitBuyTx writes it inside the
     // nonce lock before the strategy runs and records every signed hash before its send.
-    const intent: BuyIntentHandle = { token: targetToken.toLowerCase(), source: 'snipe-v2', poolType: 'v2', dexName: dex.name, feeTier: null, pairOrPool: pairAddress, amountInWei: amountIn, deadlineTs: deadline, id: null };
+    const intent: BuyIntentHandle = { token: targetToken.toLowerCase(), source: 'snipe-v2', poolType: 'v2', dexName: dex.name, feeTier: null, pairOrPool: pairAddress, amountInWei: amountIn, deadlineTs: deadline, id: null, reservation: attempt.reservation };
     // AUD-BUY-002 (OD-27, OD-6, D-12): what the catch needs to decide the outcome from chain truth.
     let insertedTradeId: number | null = null;
     let submittedHash: string | null = null;
@@ -1708,9 +1739,11 @@ export async function handleNewV3PoolForChain(
     const claimed = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? token1 : token0;
     const claim = claimBuy(ctx, claimed, 'v3:' + dex.name);
     if (claim === null) return;
+    const attempt: BuyAttempt = { reservation: null };
     try {
-        await snipeNewV3Pool(ctx, dex, token0, token1, feeTier, poolAddress, blockNumber);
+        await snipeNewV3Pool(ctx, dex, token0, token1, feeTier, poolAddress, blockNumber, attempt);
     } finally {
+        releaseRiskBudget(attempt.reservation);
         releaseBuyClaim(claim);
     }
 }
@@ -1722,7 +1755,8 @@ async function snipeNewV3Pool(
     token1: string,
     feeTier: number,
     poolAddress: string,
-    blockNumber: number
+    blockNumber: number,
+    attempt: BuyAttempt,
 ): Promise<void> {
     const targetToken = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase()
         ? token1 : token0;
@@ -1740,6 +1774,17 @@ async function snipeNewV3Pool(
         await sendCtxAlert(ctx, `*Blocked token* \`${targetToken}\``);
         return;
     }
+
+    // Plan 24-10 Task 7 (AUD-BUY-010, OD-28, D-13): the risk gate checks and reserves here, before the
+    // first await (was: after the liquidity wait and the known-bad lookup), as on the V2 path.
+    const reserved = reserveRiskBudget(ctx.chain.name, ctx.chain.snipeAmount, ctx.chain.maxCapital);
+    if (!reserved.reservation) {
+        const riskResult = reserved.result;
+        ctx.log.warn({ token: targetToken, reason: riskResult.reason, details: riskResult.details }, 'Risk check failed, skipping V3 snipe');
+        await sendCtxAlert(ctx, `*Risk: ${riskResult.details}* -- skipping V3 \`${targetToken}\``);
+        return;
+    }
+    attempt.reservation = reserved.reservation;
 
     // V3-02: Wait for liquidity (D-01 subscribe+timeout, D-02 same-block check)
     const hasLiquidity = await waitForLiquidity(ctx, poolAddress, blockNumber);
@@ -1765,12 +1810,7 @@ async function snipeNewV3Pool(
     }
 
     // Risk management gate (per D-13)
-    const riskResult = canSnipe(ctx.chain.name, ctx.chain.snipeAmount, ctx.chain.maxCapital);
-    if (!riskResult.allowed) {
-        ctx.log.warn({ token: targetToken, reason: riskResult.reason, details: riskResult.details }, 'Risk check failed, skipping V3 snipe');
-        await sendCtxAlert(ctx, `*Risk: ${riskResult.details}* -- skipping V3 \`${targetToken}\``);
-        return;
-    }
+    // The V3 risk gate: checked and reserved above, before the first await (plan 24-10 Task 7).
 
     // HONEY-08 (plan 18-10 — iter-2 Blocker #1): in-place V3 honeypot gate —
     // dispatch via the HoneypotChecker on-chain V3 roundtrip, passing the
@@ -1956,7 +1996,7 @@ async function snipeNewV3Pool(
         // private-only. A snipe NEVER reaches a public buy; on a not-landed/ceiling-hit
         // throw the catch fails clean (no trades row, zero spend) + the fail-clean alert.
         // D-12 (plan 24-10, AUD-DB-004): the buy's write-ahead intent (as on the V2 path).
-        const v3Intent: BuyIntentHandle = { token: targetToken.toLowerCase(), source: 'snipe-v3', poolType: 'v3', dexName: dex.name, feeTier, pairOrPool: poolAddress, amountInWei: amountIn, deadlineTs: deadline, id: null };
+        const v3Intent: BuyIntentHandle = { token: targetToken.toLowerCase(), source: 'snipe-v3', poolType: 'v3', dexName: dex.name, feeTier, pairOrPool: poolAddress, amountInWei: amountIn, deadlineTs: deadline, id: null, reservation: attempt.reservation };
         intent = v3Intent;
         const realHash = await submitBuyTx(
             ctx,
