@@ -60,5 +60,11 @@
     "claude (22-17 executor)"
   ],
   "found_date": "2026-11-06",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real path: a second address 1 s later is dropped by the global cooldown; a failed routing is never retried; the processed set is never pruned",
+    "test_id": "AUD-BUY-021"
+  }
 }
