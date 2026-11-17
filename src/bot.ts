@@ -115,7 +115,7 @@ import { snapshotLpBaseline, readLpBaseline, persistLpBaseline, type LpBaselineR
 import { registerAntiRugPosition, startChainAntiRugListener, rebindAntiRugPosition, getRegisteredPositions } from './anti-rug/detector';
 import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
 import { canSnipe, recordSnipe, reserveRiskBudget, releaseRiskBudget, type RiskReservation } from "./riskManager";
-import { assertEnvNumbers, readEnvNumber } from './utils/envNumber';
+import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './utils/envNumber';
 import { startApiServer } from './api/server';
 import { startTelegramListener, TelegramListenerHandle } from './telegramListener';
 
@@ -2312,6 +2312,11 @@ export async function startMultiChainBot(): Promise<void> {
     // otherwise read only at a buy, an exit or a timer refuses the boot, naming the key (the
     // registry above already read every per-chain key; the risk gate read its limits at load).
     assertEnvNumbers();
+    // Phase 24 plan 24-11 Task 1 (AUD-BUY-006, OD-16, D-10): the non-numeric rule keys are checked here
+    // too, before preflight and before any position is resumed: with the Telegram listener configured
+    // (TELEGRAM_API_ID, TELEGRAM_API_HASH, TELEGRAM_SESSION set), a missing, blank or unknown
+    // TELEGRAM_ALLOW_MODE refuses the boot naming the key and its four allowed values.
+    assertEnvRules();
 
     // Phase 20 / OPS-LIVE-01: preflight before any chain context creation.
     // Performs per-chain wallet/RPC/MEV/checker checks + cross-env validation.
@@ -2562,6 +2567,9 @@ export async function startMultiChainBot(): Promise<void> {
             mainLog.info('Telegram listener skipped (not configured or failed to connect)');
         }
     } catch (err) {
+        // D-10: a missing or unknown TELEGRAM_ALLOW_MODE is a boot refusal, never a skipped listener
+        // (assertEnvRules above refuses first; this keeps the listener's own refusal from being swallowed).
+        if (err instanceof EnvRuleError) throw err;
         mainLog.error({ err }, 'Unexpected error starting Telegram listener');
     }
     if (stopped('signal handlers')) return;

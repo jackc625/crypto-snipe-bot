@@ -8,6 +8,7 @@ import { NewMessage, NewMessageEvent } from 'telegram/events';
 import type { ChainContext } from './chainRegistry';
 import { handleAlphaDropForChain } from './alphaDrop';
 import { logger } from './utils/logger';
+import { readTelegramAllowMode, telegramListenerConfigured, type TelegramAllowMode } from './utils/envNumber';
 
 const log = logger.child({ module: 'telegramListener' });
 
@@ -29,6 +30,36 @@ let lastProcessed = 0;
 const COOLDOWN_MS = 5000; // 5 seconds
 
 // ---------------------------------------------------------------------------
+// Source allowlist (plan 24-11 Task 1, AUD-BUY-006, OD-16, D-10)
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether a message source is allowed under the explicit mode (D-10): `sender` needs the sender on
+ * the sender list, `channel` the chat on the channel list, `both` both, `either` one of them. A
+ * list the mode uses that is empty allows no one; nothing is inferred from which lists are set.
+ */
+export function telegramSourceAllowed(
+    mode: TelegramAllowMode,
+    allowedSenders: ReadonlySet<string>,
+    allowedChannels: ReadonlySet<string>,
+    senderId: string | undefined,
+    chatId: string | undefined,
+): boolean {
+    const senderOk = senderId !== undefined && allowedSenders.has(senderId);
+    const channelOk = chatId !== undefined && allowedChannels.has(chatId);
+    switch (mode) {
+        case 'sender':
+            return senderOk;
+        case 'channel':
+            return channelOk;
+        case 'both':
+            return senderOk && channelOk;
+        case 'either':
+            return senderOk || channelOk;
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Exported entry point
 // ---------------------------------------------------------------------------
 
@@ -37,17 +68,22 @@ const COOLDOWN_MS = 5000; // 5 seconds
  * Returns a handle with the client reference and connection status.
  *
  * Missing env vars produce a warning and a null client (optional integration per D-14).
+ * Plan 24-11 (AUD-BUY-006, D-10): once the listener is configured, TELEGRAM_ALLOW_MODE is required;
+ * a missing, blank or unknown value throws EnvRuleError before any connection (the boot refuses).
  */
 export async function startTelegramListener(contexts: ChainContext[]): Promise<TelegramListenerHandle> {
-    const apiId = process.env.TELEGRAM_API_ID;
-    const apiHash = process.env.TELEGRAM_API_HASH;
-    const session = process.env.TELEGRAM_SESSION;
-
-    // D-14: Missing env vars = graceful skip
-    if (!apiId || !apiHash || !session) {
+    // D-14: Missing env vars = graceful skip. The one predicate the TELEGRAM_ALLOW_MODE rule also uses.
+    if (!telegramListenerConfigured(process.env)) {
         log.warn('Telegram env vars missing, running in factory-event-only mode');
         return { client: null, connected: false };
     }
+    const apiId = process.env.TELEGRAM_API_ID!;
+    const apiHash = process.env.TELEGRAM_API_HASH!;
+    const session = process.env.TELEGRAM_SESSION!;
+
+    // D-10: an explicit allow mode, read before any connection; it throws (never caught below) when
+    // missing or unknown, so the listener never starts with an inferred policy.
+    const allowMode = readTelegramAllowMode(process.env);
 
     // Parse whitelists inside function (fresh each call)
     const allowedSenders = new Set(
@@ -70,15 +106,12 @@ export async function startTelegramListener(contexts: ChainContext[]): Promise<T
         // D-16, D-17: Event handler with multi-chain routing
         client.addEventHandler(
             async (event: NewMessageEvent) => {
-                // --- Whitelist check -- same OR logic as before (D-21, D-22) ---
+                // --- Allowlist check: the explicit mode (D-10); an empty list the mode uses denies ---
                 const senderId = event.message.senderId?.toString();
                 const chatId = event.chatId?.toString();
 
-                const senderAllowed = allowedSenders.size === 0 || (senderId !== undefined && allowedSenders.has(senderId));
-                const channelAllowed = allowedChannels.size === 0 || (chatId !== undefined && allowedChannels.has(chatId));
-
-                if (!senderAllowed && !channelAllowed) {
-                    log.debug({ senderId, chatId }, 'Rejected message from non-whitelisted source');
+                if (!telegramSourceAllowed(allowMode, allowedSenders, allowedChannels, senderId, chatId)) {
+                    log.info({ op: 'telegram.rejected', mode: allowMode, senderId, chatId }, 'Rejected message from non-whitelisted source');
                     return;
                 }
 

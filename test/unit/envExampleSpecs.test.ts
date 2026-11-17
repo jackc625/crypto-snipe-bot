@@ -15,7 +15,7 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, ENV_NUMBER_SPECS, ENV_RULE_KEYS, type EnvNumberSpec, type EnvRuleKey } from '../../src/utils/envNumber';
+import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, ENV_NUMBER_SPECS, ENV_RULE_KEYS, envRuleProblems, telegramListenerConfigured, type EnvNumberSpec, type EnvRuleKey } from '../../src/utils/envNumber';
 
 const REPO = path.resolve(__dirname, '..', '..');
 
@@ -100,6 +100,50 @@ describe('AC-62: every key the shared parser or a new rule reads is documented i
 
     it("SIGINT_GRACE_MS's description counts 7 words under the counting rule", () => {
         expect(descriptionWords(' [OPTIONAL] two-stage SIGINT grace period (ms) before force-exit (default: 8000)')).toBe(7);
+    });
+});
+
+// Plan 24-11 Task 1 (AUD-BUY-006, OD-16, D-10): TELEGRAM_ALLOW_MODE through the shared rule evaluator
+// (envRuleProblems, the function the boot's assertEnvRules and 24-14's preflight read). It is required
+// exactly when the Telegram LISTENER is configured (TELEGRAM_API_ID, TELEGRAM_API_HASH and
+// TELEGRAM_SESSION set), never because the alert notifier's TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are.
+describe('TELEGRAM_ALLOW_MODE: required exactly when the Telegram listener is configured (D-10)', () => {
+    const LISTENER = { TELEGRAM_API_ID: '12345', TELEGRAM_API_HASH: 'fixture-hash', TELEGRAM_SESSION: 'fixture-session' };
+    const ALERTS = { TELEGRAM_BOT_TOKEN: 'fixture-token', TELEGRAM_CHAT_ID: '42' };
+    const MISSING = {
+        key: 'TELEGRAM_ALLOW_MODE',
+        message: 'TELEGRAM_ALLOW_MODE is required: set it to sender, channel, both or either (see .env.example)',
+        label: 'REQUIRED when the Telegram listener is configured',
+    };
+
+    it('the rule entry: requiredWhen is the listener predicate, with its label and the four values (no required field)', () => {
+        const rule = ENV_RULE_KEYS.find((r) => r.key === 'TELEGRAM_ALLOW_MODE');
+        expect(rule).toBeDefined();
+        expect(rule!.requiredWhen).toBe(telegramListenerConfigured);
+        expect(rule!.requiredLabel).toBe('REQUIRED when the Telegram listener is configured');
+        expect(rule!.allowed).toEqual(['sender', 'channel', 'both', 'either']);
+        expect(Object.keys(rule!)).not.toContain('required');
+    });
+
+    it('alerts only (bot token and chat id set, the three listener keys unset, no mode): no problem', () => {
+        expect(envRuleProblems({ ...ALERTS })).toEqual([]);
+    });
+
+    it('listener without alerts (the three listener keys set, no bot token or chat id, no mode): TELEGRAM_ALLOW_MODE reported missing with its label', () => {
+        expect(envRuleProblems({ ...LISTENER })).toEqual([MISSING]);
+        expect(envRuleProblems({ ...LISTENER, TELEGRAM_ALLOW_MODE: '   ' })).toEqual([MISSING]);
+    });
+
+    it('the three listener keys with one of them empty and no mode: no problem (the listener does not start)', () => {
+        for (const k of Object.keys(LISTENER)) expect(envRuleProblems({ ...ALERTS, ...LISTENER, [k]: '' }), k).toEqual([]);
+    });
+
+    it('the three listener keys and TELEGRAM_ALLOW_MODE=either: no problem; each allowed value passes, any other value is refused', () => {
+        expect(envRuleProblems({ ...LISTENER, TELEGRAM_ALLOW_MODE: 'either' })).toEqual([]);
+        for (const v of ['sender', 'channel', 'both', ' Either ']) expect(envRuleProblems({ ...LISTENER, TELEGRAM_ALLOW_MODE: v }), v).toEqual([]);
+        expect(envRuleProblems({ ...LISTENER, TELEGRAM_ALLOW_MODE: 'all' })).toEqual([
+            { key: 'TELEGRAM_ALLOW_MODE', message: 'TELEGRAM_ALLOW_MODE (set to all) is not valid: set it to sender, channel, both or either (see .env.example)' },
+        ]);
     });
 });
 

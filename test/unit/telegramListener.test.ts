@@ -192,10 +192,13 @@ describe('startTelegramListener', () => {
             expect(mockCtx.httpProvider.getCode).toHaveBeenCalled();
         });
 
-        it('allows all when both whitelist env vars are empty', async () => {
+        // Plan 24-11 Task 1 (AUD-BUY-006, OD-16, D-10): old "allows all when both lists are empty" ->
+        // an empty list the mode uses allows no one; the routing tests list their sender.
+        it('denies every source when both whitelist env vars are empty (mode either)', async () => {
             process.env.TELEGRAM_API_ID = '12345';
             process.env.TELEGRAM_API_HASH = 'abc';
             process.env.TELEGRAM_SESSION = 'session';
+            process.env.TELEGRAM_ALLOW_MODE = 'either';
             process.env.TELEGRAM_ALLOWED_SENDERS = '';
             process.env.TELEGRAM_ALLOWED_CHANNELS = '';
 
@@ -210,7 +213,7 @@ describe('startTelegramListener', () => {
             expect(addEventHandlerMock).toHaveBeenCalledOnce();
             const eventHandler = addEventHandlerMock.mock.calls[0][0];
 
-            // Any sender/channel should be allowed when both lists are empty
+            // No sender or channel is allowed when both lists are empty
             await eventHandler({
                 message: {
                     senderId: { toString: () => '999' },
@@ -219,8 +222,9 @@ describe('startTelegramListener', () => {
                 chatId: { toString: () => '888' },
             });
 
-            // Should proceed to routing
-            expect(mockCtx.httpProvider.getCode).toHaveBeenCalled();
+            // Rejected before any chain call
+            expect(mockCtx.httpProvider.getCode).not.toHaveBeenCalled();
+            expect(handleAlphaDropForChain).not.toHaveBeenCalled();
         });
     });
 
@@ -230,7 +234,8 @@ describe('startTelegramListener', () => {
             process.env.TELEGRAM_API_ID = '12345';
             process.env.TELEGRAM_API_HASH = 'abc';
             process.env.TELEGRAM_SESSION = 'session';
-            process.env.TELEGRAM_ALLOWED_SENDERS = '';
+            process.env.TELEGRAM_ALLOW_MODE = 'sender';
+            process.env.TELEGRAM_ALLOWED_SENDERS = '111';
             process.env.TELEGRAM_ALLOWED_CHANNELS = '';
 
             const ethCtx = {
