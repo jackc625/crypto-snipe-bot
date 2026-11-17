@@ -1,0 +1,114 @@
+{
+  "id": "AUD-DB-021",
+  "kind": "finding",
+  "head": "1ec9015701b977896893b5b4efe92c62539ff43c",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "1ec9015701b977896893b5b4efe92c62539ff43c"
+  ],
+  "codeCommits": [],
+  "provedAt": "1ec9015701b977896893b5b4efe92c62539ff43c",
+  "revertedPaths": [
+    "src/utils/db.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-004.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-004.test.ts": "eaa5402a862acaf30dc69da93a8b4425a7b018091d16e6820cea15cf03725d48"
+  },
+  "tests": [
+    "synchronous-normal: the connection that wrote a real buy's position record runs at PRAGMA synchronous NORMAL in WAL mode"
+  ],
+  "claims": [
+    "synchronous-normal"
+  ],
+  "assertions": [
+    {
+      "claim": "synchronous-normal",
+      "file": "test/realpath/triage/AUD-DB-004.test.ts",
+      "testTitle": "synchronous-normal: the connection that wrote a real buy's position record runs at PRAGMA synchronous NORMAL in WAL mode",
+      "correctSha256": "ad6bcd6fabb9c6940e826c8b2197fd1fb4d785d9dd6ac987c9395510d28bb7a8",
+      "actualSha256": "53780f721d5520af2fe84998f1c2e947a8f4117b186c36346fcd2923675d0d4b"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T015023-22836-d63112"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "synchronous-normal"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T015027-10476-b6d625"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "synchronous-normal"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T015031-12708-456bea"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T015034-3960-f9d611"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T01:50:07.126Z",
+  "finishedAt": "2026-11-17T01:50:37.294Z"
+}
