@@ -10,7 +10,7 @@
 // re-introduction hazard and removed entirely.
 import type { TransactionRequest, JsonRpcProvider, Wallet } from "ethers";
 import type { MevStrategy, BroadcastHandle, FinalityHandler } from './mevStrategies/types';
-import { EscalationUpgradedError } from './mevStrategies/types';
+import { BuyGasAboveMaxError, EscalationUpgradedError } from './mevStrategies/types';
 import { sendCtxAlert } from './notifier';
 import { NonceLockError } from './nonceAuthority';
 import { FlashbotsMevStrategy } from './mevStrategies/flashbots';
@@ -340,6 +340,9 @@ export async function escalatePrivateBuy(
         // AUD-TX-003 (OD-17, D-02): a buy that yielded to an anti-rug exit gives up; it is never
         // normalized into "not landed", which would send the deliberate ladder on to a public buy.
         if (e instanceof NonceLockError && e.code === 'NONCE_LOCK_PREEMPTED') throw e;
+        // AUD-TX-027 (OD-72, D-18): a buy whose gas estimate exceeds the chain maxGasLimit was skipped
+        // before anything was signed; it is never "not landed", which would send it on to a public buy.
+        if (e instanceof BuyGasAboveMaxError) throw e;
         // Genuine not-landed / ceiling-hit (the strategy threw). This is NOT a hard
         // error for the deliberate ladder — the no-double-buy-guarded public fallback
         // is the manual escape. PRESERVE the bare-string guard (Flashbots bundle.wait()

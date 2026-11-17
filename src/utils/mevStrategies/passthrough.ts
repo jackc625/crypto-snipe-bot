@@ -62,8 +62,13 @@ export class PassthroughMevStrategy implements MevStrategy {
 
     // Buy gas limit; the sell leg reserves the same chain gas budget so the exit
     // can always submit (D-FEE-ESCALATION affordability bound).
-    const buyGasLimit = (txRequest.gasLimit as bigint | undefined) ?? 500_000n;
-    const sellGasLimit = buyGasLimit;
+    // AUD-TX-027 (OD-72, D-18): one gas basis, the chain maxGasLimit. The sell leg is reserved at
+    // the chain's maxGasLimit, the basis the entry gate (preflight.ts checkEntryExitAffordability)
+    // prices the exit at, never at this transaction's own estimate; a transaction with no gas limit
+    // is sent at maxGasLimit. (A buy's estimate above maxGasLimit is skipped before this strategy runs,
+    // src/bot.ts capBuyGasLimit.)
+    const buyGasLimit = (txRequest.gasLimit as bigint | undefined) ?? this.chain.gas.maxGasLimit;
+    const sellGasLimit = this.chain.gas.maxGasLimit;
 
     // Affordability inputs constant across attempts (D-FEE-ESCALATION).
     const walletBalanceWei = await provider.getBalance(wallet.address);
@@ -94,7 +99,7 @@ export class PassthroughMevStrategy implements MevStrategy {
     const submit = async (a: AttemptContext): Promise<SubmitResult> => {
       const populatedTx: TransactionRequest = {
         ...txRequest,
-        gasLimit: txRequest.gasLimit || 500_000n,
+        gasLimit: txRequest.gasLimit || this.chain.gas.maxGasLimit,
         nonce: a.nonce, // helper-supplied re-fetched 'latest' (D-NONCE-SAFE-RETRY)
         chainId,
       };

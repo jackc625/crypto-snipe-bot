@@ -20,12 +20,19 @@
 // (the seam every buy and exit uses), so the reserve basis decides on its own: a full snipe cannot
 // show it, because the entry gate already prices the exit at maxGasLimit and refuses first.
 //
+// Plan 24-12 Task 2 fixed it (OD-72, D-18): src/bot.ts capBuyGasLimit caps every buy (both snipe
+// builders through submitBuyTx, the deliberate private leg, and the deliberate public leg, whose gas
+// is now estimated explicitly) at the chain maxGasLimit and skips a buy whose estimate exceeds it
+// (op buy.skip.gas-above-max, an alert, nothing signed); every strategy reserves sell gas at
+// ctx.chain.gas.maxGasLimit. The three claims are converted to fixedBug; a plain case guards the
+// public-leg cap the fix adds (its RED under a named mutation is in the 24-12 SUMMARY).
+//
 // Hold points (AUD-TX-028): nothing here holds a call. Only the harness mocks are in use.
 
 import { describe, it, expect } from 'vitest';
 import { Interface, Transaction, parseEther } from 'ethers';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { encodeResult } from '../harness/chain';
 
@@ -90,18 +97,19 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         await stepFor(1_000);
 
         const unaffordable = opEntry('mev.escalation.unaffordable');
-        knownBug(ctx, 'AUD-TX-027', {
+        // closes-finding: AUD-TX-027
+        fixedBug(ctx, 'AUD-TX-027', {
             claim: 'sell-reserve-at-buy-estimate',
             correct: { refusedAsUnaffordable: true, reservedSellGasLimit: maxGasLimit.toString() },
-            observed: { refusedAsUnaffordable: false, reservedSellGasLimit: null },
             actual: { refusedAsUnaffordable: unaffordable !== undefined, reservedSellGasLimit: unaffordable ? String(unaffordable.sellGasLimit) : null },
-            expectedPlain: 'The strategy reserves the eventual sell at the chain maxGasLimit (300 000 gas on ETH), the basis the entry gate uses, so a wallet that covers the sell only at the buy estimate is refused.',
-            actualPlain: 'The strategy reserved the sell at the buy estimate (200 000 gas) and sent the buy, leaving less than the exit at maxGasLimit needs.',
         });
-        // Observed shape: the bundle went to the relay with the buy estimate as its gas limit.
-        const sent = node.relay.find((r) => r.method === 'eth_sendBundle');
-        expect(sent).toBeDefined();
-        expect(Transaction.from(node.submitted[0].raw).gasLimit).toBe(LOW_ESTIMATE);
+        // Counterparts (old -> new, plan 24-12 Task 2): "the bundle went to the relay with the buy
+        // estimate as its gas limit" -> nothing reached the relay or the node, and the refusal names
+        // the buy's own gas limit (the estimate) and this wallet's balance.
+        expect(node.relay.some((r) => r.method === 'eth_sendBundle')).toBe(false);
+        expect(node.submitted).toHaveLength(0);
+        expect(unaffordable!.buyGasLimit).toBe(LOW_ESTIMATE.toString());
+        expect(unaffordable!.walletBalanceWei).toBe(((needed(LOW_ESTIMATE) + needed(maxGasLimit)) / 2n).toString());
     });
 
     it('buy-gas-limit-uncapped: a V2 snipe whose node estimate (1 000 000 gas) exceeds the ETH maxGasLimit is sent with that gas limit, not skipped', async (ctx) => {
@@ -114,16 +122,24 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         await stepUntilTrue(() => node.submitted.length > 0 || opEntry('buy.skip.gas-above-max') !== undefined || opEntry('buy.snipe.fail-clean') !== undefined, { what: 'the snipe deciding', maxSteps: 20_000 });
         await stepFor(1_000);
         const sentGasLimit = node.submitted.length > 0 ? Transaction.from(node.submitted[0].raw).gasLimit.toString() : null;
-        knownBug(ctx, 'AUD-TX-027', {
+        // closes-finding: AUD-TX-027
+        fixedBug(ctx, 'AUD-TX-027', {
             claim: 'buy-gas-limit-uncapped',
             correct: { sent: false, sentGasLimit: null, skippedWithAlert: true },
-            observed: { sent: true, sentGasLimit: HEAVY_ESTIMATE.toString(), skippedWithAlert: false },
             actual: { sent: node.submitted.length > 0, sentGasLimit, skippedWithAlert: skipAlerted() },
-            expectedPlain: 'A buy whose gas estimate exceeds the chain maxGasLimit is skipped with an alert; nothing is sent.',
-            actualPlain: 'The buy was sent with the node estimate (1 000 000 gas), three times the ETH maxGasLimit the entry gate priced it at.',
         });
-        expect(node.submitted.map((s) => s.route)).toEqual(['bundle']);
+        // Counterparts (old -> new, plan 24-12 Task 2): "one bundle sent" -> nothing sent and one
+        // buy.skip.gas-above-max line naming the estimate, the cap and the route; the bot still priced
+        // the buy with the node's estimate (kept). Also: no fail-clean line, the intent resolved
+        // not-landed before anything was signed, no trades row.
+        expect(node.submitted).toHaveLength(0);
         expect(node.callLog.some((c) => c.method === 'eth_estimateGas')).toBe(true);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.skip.gas-above-max').map((l) => [l.obj?.estimate, l.obj?.maxGasLimit, l.obj?.route])).toEqual([[HEAVY_ESTIMATE.toString(), '300000', 'snipe-v2']]);
+        expect(opEntry('buy.snipe.fail-clean')).toBeUndefined();
+        const intent = sc.graph.db.prepare('SELECT state, resolution_reason FROM buy_intents').get() as { state: string; resolution_reason: string } | undefined;
+        expect(intent?.state).toBe('not-landed');
+        expect(String(intent?.resolution_reason)).toMatch(/^refused-before-sign: buy skipped: its gas estimate 1000000 exceeds the chain maxGasLimit 300000/);
+        expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
     });
 
     it('deliberate-buy-gas-limit-uncapped: a deliberate buy whose estimate (1 000 000 gas) exceeds the ETH maxGasLimit sends its private bundle with that gas limit', async (ctx) => {
@@ -146,15 +162,56 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         );
         await stepUntilTrue(() => node.submitted.length > 0 || settled, { what: 'the private leg sending (or the deliberate buy settling)', maxSteps: 20_000 });
         const sentGasLimit = node.submitted.length > 0 ? Transaction.from(node.submitted[0].raw).gasLimit.toString() : null;
-        knownBug(ctx, 'AUD-TX-027', {
+        // closes-finding: AUD-TX-027
+        fixedBug(ctx, 'AUD-TX-027', {
             claim: 'deliberate-buy-gas-limit-uncapped',
             correct: { sent: false, sentGasLimit: null, skippedWithAlert: true },
-            observed: { sent: true, sentGasLimit: HEAVY_ESTIMATE.toString(), skippedWithAlert: false },
             actual: { sent: node.submitted.length > 0, sentGasLimit, skippedWithAlert: skipAlerted() },
-            expectedPlain: 'A deliberate buy whose gas estimate exceeds the chain maxGasLimit is refused with an alert; nothing is sent.',
-            actualPlain: 'The deliberate buy sent its private bundle with the node estimate (1 000 000 gas), above the ETH maxGasLimit.',
         });
-        expect(node.submitted.map((s) => s.route)).toEqual(['bundle']);
-        expect(buyError).toBeUndefined();
+        // Counterparts (old -> new, plan 24-12 Task 2): "one private bundle sent, no error" -> nothing
+        // sent, the deliberate buy rejected with DeliberateBuyRefused naming the estimate and the cap,
+        // one buy.skip.gas-above-max line for the private leg, no public leg, no trades row.
+        await stepUntilTrue(() => settled, { what: 'the deliberate buy settling' });
+        expect(node.submitted).toHaveLength(0);
+        expect((buyError as Error | undefined)?.name).toBe('DeliberateBuyRefused');
+        expect((buyError as Error).message).toBe('gas estimate 1000000 exceeds the chain maxGasLimit 300000; no buy was sent');
+        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.skip.gas-above-max').map((l) => l.obj?.route)).toEqual(['deliberate-private']);
+        expect(opEntry('buy.fallback.public.submit')).toBeUndefined();
+        expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
+    });
+
+    it('the deliberate public leg is capped too: a public leg whose estimate exceeds the ETH maxGasLimit is skipped with an alert and nothing public is sent (plain case)', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const { node, dex } = sc;
+        node.setBalance(sc.wallet.address, parseEther('10'));
+        await sc.fireNewPair();
+        node.setRead(dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+        const amountIn = parseEther(sc.ctx.chain.snipeAmount);
+        let settled = false;
+        let buyResult: string | null | undefined;
+        sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, amountIn, dex).then(
+            (v) => {
+                buyResult = v;
+                settled = true;
+            },
+            () => void (settled = true),
+        );
+        // Both private attempts (the ordinary estimate, under the cap) are not included at their
+        // target blocks; from the public leg on the node estimates the swap at 1 000 000 gas.
+        await stepUntilTrue(() => node.submitted.length === 1, { what: 'private attempt 0' });
+        await stepFor(12_000);
+        node.mine({ include: [] });
+        await stepUntilTrue(() => node.submitted.length === 2, { what: 'private attempt 1', maxSteps: 20_000 });
+        node.setFees({ estimateGas: HEAVY_ESTIMATE });
+        await stepFor(12_000);
+        node.mine({ include: [] });
+        await stepUntilTrue(() => settled || node.submitted.some((s) => s.route === 'public'), { what: 'the deliberate buy settling (or the public leg sending)', maxSteps: 40_000 });
+        expect(node.submitted.filter((s) => s.route === 'public')).toHaveLength(0);
+        await stepUntilTrue(() => settled, { what: 'the deliberate buy settling', maxSteps: 40_000 });
+        expect(buyResult).toBeNull();
+        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.skip.gas-above-max').map((l) => [l.obj?.estimate, l.obj?.route])).toEqual([[HEAVY_ESTIMATE.toString(), 'deliberate-public']]);
+        expect(skipAlerted()).toBe(true);
+        expect(opEntry('buy.fallback.public.submit')).toBeUndefined();
+        expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
     });
 });

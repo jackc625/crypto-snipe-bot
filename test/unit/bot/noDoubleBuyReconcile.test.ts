@@ -131,6 +131,10 @@ let tokenBalance: bigint = 0n;
 let balanceOfImpl: (() => bigint) | null = null;
 const balanceOfMock = vi.fn(() => Promise.resolve(balanceOfImpl ? balanceOfImpl() : tokenBalance));
 const swapFoTBuyMock = vi.fn();
+// Plan 24-12 (AUD-TX-027, OD-72, D-18): the public leg estimates its gas through the router method
+// (capped at the chain maxGasLimit); an ordinary swap estimate, under the cap.
+const swapFoTEstimateMock = vi.fn().mockResolvedValue(200_000n);
+(swapFoTBuyMock as unknown as { estimateGas: typeof swapFoTEstimateMock }).estimateGas = swapFoTEstimateMock;
 const getAmountsOutMock = vi.fn();
 
 vi.mock('ethers', async () => {

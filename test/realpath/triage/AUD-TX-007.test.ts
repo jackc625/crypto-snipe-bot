@@ -27,11 +27,16 @@
 // (computeWorstCasePublicExitGas, computePublicExitReserveWei, computeAffordablePriorityFee), so
 // the test asserts the decision the code makes, not a hand formula.
 //
-// The strategy test needs a high gas estimate: the entry gate reserves maxGasLimit (300 000 on
-// ETH) at the full maxFeePerGas plus a 2x sell buffer, so with an ordinary estimate it refuses
-// before the strategy's own reserve can decide anything. A real node answers eth_estimateGas
-// with what the swap's execution costs, which for a token with heavy transfer code can be
-// 1 000 000 gas.
+// The strategy test needs the strategy's own clamp to decide, after the entry gate passed. The gate
+// prices the buy at maxGasLimit (300 000 on ETH) and the full maxFeePerGas and the exit with a 2x
+// buffer, and since AUD-TX-027's fix (plan 24-12 Task 2, OD-72, D-18) the strategy reserves the sell
+// at the same maxGasLimit and a buy whose estimate exceeds it is skipped, so on a steady base fee the
+// gate always refuses first. The clamp decides when the base fee RISES between the gate's read and
+// the strategy's: the gate reads a 10 gwei block, then, while the buy builder's gas estimate is held
+// (after the gate passed, inside the wallet lock), one block at 20 gwei (BASE_FEE) is mined and the
+// strategy prices at it. The estimate is an ordinary 250 000 gas. (Until plan 24-12 Task 2 this test
+// used a 1 000 000 gas estimate on a steady 20 gwei block, which the gate let through because the
+// strategy reserved the sell at the estimate.)
 //
 // Not proven here: the thin-wallet private SELL refused before submit and sent to the public
 // mempool (the finding's capital effect). It needs a full exit scenario and is left to the exit
@@ -127,8 +132,11 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
     it('strategy-reserve-uses-doubled-base-fee: the Flashbots strategy refuses as unaffordable a buy whose headroom is positive at the real base fee, because its reserve and gas terms use twice the base fee', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node, wallet } = sc;
-        const { maxFeePerGas, priorityFee } = await setBaseFee(sc);
-        const ESTIMATE = 1_000_000n;
+        const GATE_BASE_FEE = 10n * GWEI;
+        const priorityFee = sc.node.priorityFeePerGas;
+        sc.node.mine({ include: [], baseFeePerGas: GATE_BASE_FEE });
+        await stepFor(1_000);
+        const ESTIMATE = 250_000n;
         node.setFees({ estimateGas: ESTIMATE });
         const preflight = await import('../../../src/preflight');
         const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation');
@@ -136,12 +144,14 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         const chain = sc.ctx.chain;
         const snipeValue = parseEther(chain.snipeAmount);
         const gasLimit = chain.gas.maxGasLimit;
-        // The entry gate's floor at the doubled base fee: the balance clears it (so the gate passes
-        // whichever base fee it uses).
-        const gateFloor = snipeValue + gasLimit * maxFeePerGas + preflight.computeWorstCasePublicExitGas({ baseFeeWei: 2n * BASE_FEE, sellGasLimit: gasLimit, sellGasBuffer: exitGateBuffer() }) + parseEther(chain.gasBuffer);
+        // The entry gate's floor at the base fee it reads (10 gwei): the buy at maxGasLimit x
+        // (2 x base + priority), the exit at maxGasLimit + the approval gas with the 2x buffer, the
+        // cushion. The balance clears it.
+        const gateFloor = snipeValue + gasLimit * (2n * GATE_BASE_FEE + priorityFee) + preflight.computeWorstCasePublicExitGas({ baseFeeWei: GATE_BASE_FEE, sellGasLimit: gasLimit, sellGasBuffer: exitGateBuffer() }) + parseEther(chain.gasBuffer);
         // The strategy refuses when headroom = balance - value - reserve - gasLimit x baseFee <= 0
-        // (reconciliation.ts computeAffordablePriorityFee); buy and sell gas limit are the estimate.
-        const neededAt = (baseFeeWei: bigint): bigint => snipeValue + reconciliation.computePublicExitReserveWei({ baseFeeWei, sellGasLimit: ESTIMATE }) + ESTIMATE * baseFeeWei;
+        // (reconciliation.ts computeAffordablePriorityFee); the buy at the estimate, the sell reserved
+        // at the chain maxGasLimit (AUD-TX-027 fixed).
+        const neededAt = (baseFeeWei: bigint): bigint => snipeValue + reconciliation.computePublicExitReserveWei({ baseFeeWei, sellGasLimit: gasLimit }) + ESTIMATE * baseFeeWei;
         const lo = (gateFloor > neededAt(BASE_FEE) ? gateFloor : neededAt(BASE_FEE)) + 1n;
         const hi = neededAt(2n * BASE_FEE);
         expect(lo).toBeLessThan(hi);
@@ -154,7 +164,7 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
                 snipeValueWei: snipeValue,
                 baseFeeWei,
                 buyGasLimit: ESTIMATE,
-                sellGasLimit: ESTIMATE,
+                sellGasLimit: gasLimit,
                 reserveSellGas: true,
             }).affordable;
         // At the real base fee the buy is affordable; at the doubled one it is not.
@@ -162,9 +172,17 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         expect(affordable(2n * BASE_FEE)).toBe(false);
         node.setBalance(wallet.address, balance);
 
+        // The base-fee rise between the entry gate and the strategy (see the header): the buy
+        // builder's swap estimate is held while one block at BASE_FEE is mined, then one second of fake
+        // time passes (out of ethers' 250 ms request cache) before it is answered.
+        const swapEstimate = node.hold('eth_estimateGas', { to: sc.dex.routerAddress, selector: 'swapExactETHForTokens(uint256,address[],address,uint256)' });
         await listen(sc);
         await sc.fireNewPair();
-        await stepUntilTrue(() => opEntry('mev.escalation.unaffordable') !== undefined || node.submitted.length > 0, { what: 'the strategy deciding (unaffordable, or the bundle submitted)', maxSteps: 20_000 });
+        await stepUntilTrue(() => swapEstimate.parkedNow > 0 || opEntry('entry.exit-affordability.refused') !== undefined, { what: 'the buy builder estimating its gas (the entry gate passed)', maxSteps: 20_000 });
+        node.mine({ include: [], baseFeePerGas: BASE_FEE });
+        await stepFor(1_000);
+        swapEstimate.release();
+        await stepUntilTrue(() => opEntry('mev.escalation.unaffordable') !== undefined || node.submitted.length > 0 || opEntry('entry.exit-affordability.refused') !== undefined, { what: 'the strategy deciding (unaffordable, or the bundle submitted)', maxSteps: 20_000 });
         await stepFor(1_000);
         // Setup facts: the entry gate passed and the bot priced the buy with the node's estimate.
         expect(opEntry('entry.exit-affordability.refused')).toBeUndefined();

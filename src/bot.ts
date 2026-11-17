@@ -55,6 +55,7 @@ import { sendCtxAlert } from "./utils/notifier";
 import { db, insertTradeInTransaction, isTokenSniped, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
 import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from "./utils/db";
 import type { BroadcastHandle, FinalityHandler } from "./utils/mevStrategies/types";
+import { BuyGasAboveMaxError } from "./utils/mevStrategies/types";
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
 // floor formula lives in one place (D-BALANCE-FLOOR / W4 fix per Plan 20-02).
@@ -291,12 +292,46 @@ export async function v3LiquidityGate(ctx: ChainContext, pool: V3PoolRef, feeTie
 // enforceEntryExitAffordability's `mode`, which IS load-bearing.
 export type BuyMode = 'snipe' | 'deliberate';
 
+// ---------------------------------------------------------------------------
+// One gas basis for a buy: the chain maxGasLimit (Phase 24 plan 24-12, AUD-TX-027, OD-72, D-18)
+// ---------------------------------------------------------------------------
+
+/**
+ * Check a buy's gas limit (the node's estimate, which ethers populateTransaction fills, or the
+ * explicit estimate of the deliberate public leg) against the chain's `gas.maxGasLimit`, the basis
+ * the entry gate prices the buy and the exit at. At or below it the buy goes on with min(estimate,
+ * maxGasLimit), the estimate; a transaction with no gas limit gets maxGasLimit. Above it the buy is
+ * skipped before anything is signed: logged `buy.skip.gas-above-max`, alerted, and a
+ * BuyGasAboveMaxError thrown (a skip, never a failure or "not landed").
+ */
+async function capBuyGasLimit(ctx: ChainContext, tx: TransactionRequest, token: string, route: string): Promise<TransactionRequest> {
+    const maxGasLimit = ctx.chain.gas.maxGasLimit;
+    if (tx.gasLimit === undefined || tx.gasLimit === null) return { ...tx, gasLimit: maxGasLimit };
+    const estimate = BigInt(tx.gasLimit);
+    if (estimate <= maxGasLimit) return { ...tx, gasLimit: estimate };
+    const reason = `its gas estimate ${estimate} exceeds the chain maxGasLimit ${maxGasLimit}`;
+    ctx.log.error(
+        { op: 'buy.skip.gas-above-max', token, chain: ctx.chain.name, route, estimate: estimate.toString(), maxGasLimit: maxGasLimit.toString() },
+        'Buy SKIPPED: the gas estimate exceeds the chain maxGasLimit (the one gas basis the entry gate and the exit reserve use); nothing was sent',
+    );
+    await sendCtxAlert(ctx, `*Buy SKIPPED* \`${token}\` on ${ctx.chain.name} (${route}): ${reason}; nothing was sent.`);
+    throw new BuyGasAboveMaxError(estimate, maxGasLimit, `buy skipped: ${reason}`);
+}
+
+/** The buy's transaction builder, capped at the chain maxGasLimit (capBuyGasLimit). */
+function cappedBuyBuilder(ctx: ChainContext, txBuilder: () => Promise<TransactionRequest>, token: string, route: string): () => Promise<TransactionRequest> {
+    return async () => capBuyGasLimit(ctx, await txBuilder(), token, route);
+}
+
 export async function submitBuyTx(
     ctx: ChainContext,
-    txBuilder: () => Promise<TransactionRequest>,
+    rawTxBuilder: () => Promise<TransactionRequest>,
     broadcast?: BroadcastHandle,
     intent?: BuyIntentHandle,
 ): Promise<string> {
+    // AUD-TX-027 (OD-72, D-18): every snipe's gas limit is capped at the chain maxGasLimit; a buy whose
+    // estimate exceeds it is skipped before anything is signed.
+    const txBuilder = cappedBuyBuilder(ctx, rawTxBuilder, intent?.token ?? 'unknown', intent?.source ?? 'buy');
     // AUD-TX-003 (OD-17, D-02): a buy escalation; it yields the wallet to an anti-rug exit queued in
     // the lock's priority lane once its current attempt can no longer land (NONCE_LOCK_PREEMPTED).
     const handle: BroadcastHandle = broadcast ?? {};
@@ -1004,11 +1039,13 @@ export async function executeDeliberateBuy(
         throw new DeliberateBuyRefused(`quote failed: ${reason}; no buy was sent`);
     }
     const privDeadline = Math.floor(Date.now() / 1000) + 60;
-    const privBuyTxBuilder = () => ctx.wallet.populateTransaction({
+    // AUD-TX-027 (OD-72, D-18): the private leg's gas limit is capped at the chain maxGasLimit; above it
+    // the deliberate buy is refused before anything is signed (no public leg).
+    const privBuyTxBuilder = cappedBuyBuilder(ctx, () => ctx.wallet.populateTransaction({
         to: dex.routerAddress,
         data: router.interface.encodeFunctionData('swapExactETHForTokens', [privMinOut, path, ctx.wallet.address, privDeadline]),
         value: amountInWei,
-    });
+    }), targetToken, 'deliberate-private');
 
     // (1) HARDENED-PRIVATE FIRST (D-DELIBERATE-PRIVATE-FIRST). escalatePrivateBuy
     // normalizes not-landed into a structured result (it does NOT throw) so the
@@ -1026,6 +1063,11 @@ export async function executeDeliberateBuy(
     try {
         priv = await withNonceLock(ctx.wallet.address, () => escalatePrivateBuy(privBuyTxBuilder, ctx, attempts, privWatch.broadcast.onFinality), { op: 'buy.deliberate.private' });
     } catch (e) {
+        // AUD-TX-027 (OD-72, D-18): skipped before signing (capBuyGasLimit logged and alerted it).
+        if (e instanceof BuyGasAboveMaxError) {
+            privWatch.unbind();
+            throw new DeliberateBuyRefused(`gas estimate ${e.estimate} exceeds the chain maxGasLimit ${e.maxGasLimit}; no buy was sent`);
+        }
         // AUD-TX-003 (OD-17, D-02): the private leg yielded to an anti-rug exit once its attempt could
         // no longer land; the deliberate buy gives up (no public fallback, no retry).
         if (!isBuyPreempted(e)) throw e;
@@ -1245,6 +1287,22 @@ export async function executeDeliberateBuy(
     }
     const deadline = Math.floor(Date.now() / 1000) + 600;
 
+    // AUD-TX-027 (OD-72, D-18): the public leg's gas limit is the node's estimate capped at the chain
+    // maxGasLimit (sent explicitly, so ethers does not estimate again); above it the public buy is
+    // skipped before anything is signed (capBuyGasLimit logged and alerted it).
+    let publicGasLimit: bigint;
+    try {
+        const estimate = await router.swapExactETHForTokensSupportingFeeOnTransferTokens.estimateGas(
+            minOut, path, ctx.wallet.address, deadline, { value: amountInWei },
+        );
+        const capped = await capBuyGasLimit(ctx, { gasLimit: estimate }, targetToken, 'deliberate-public');
+        publicGasLimit = BigInt(capped.gasLimit!);
+    } catch (err) {
+        if (err instanceof BuyGasAboveMaxError) return null;
+        // A failed estimate throws as it did when ethers estimated inside the send (nothing was signed).
+        throw err;
+    }
+
     ctx.log.info(
         {
             token: targetToken, amountIn: amountInWei.toString(),
@@ -1260,7 +1318,7 @@ export async function executeDeliberateBuy(
 
     const mined = await withNonceLock(ctx.wallet.address, async () => {
         const stx = await router.swapExactETHForTokensSupportingFeeOnTransferTokens(
-            minOut, path, ctx.wallet.address, deadline, { value: amountInWei },
+            minOut, path, ctx.wallet.address, deadline, { value: amountInWei, gasLimit: publicGasLimit },
         );
         const rec = await stx.wait();
         ctx.log.info(
@@ -3452,6 +3510,9 @@ async function settleSnipeAfterError(ctx: ChainContext, o: SnipeErrorContext): P
         ctx.log.info({ op: o.err.op, token: o.token, chain: ctx.chain.name, intentId: o.err.intentId, reason: o.err.message }, 'Buy skipped inside the wallet lock: the token is already held on this chain');
         return;
     }
+    // AUD-TX-027 (OD-72, D-18): skipped before signing because its gas estimate exceeds the chain
+    // maxGasLimit; capBuyGasLimit already logged buy.skip.gas-above-max and alerted. Not a failure.
+    if (o.err instanceof BuyGasAboveMaxError) return;
     try {
         const row = o.intent?.id != null ? getBuyIntent.get(o.intent.id) : undefined;
         // Nothing was signed (no intent, or one resolved refused-before-sign): zero spend, truthfully.

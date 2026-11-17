@@ -80,6 +80,20 @@ export class EscalationUpgradedError extends Error {
   }
 }
 
+/**
+ * Phase 24 plan 24-12 (AUD-TX-027, OD-72, D-18): a buy whose gas estimate exceeds the chain's
+ * `gas.maxGasLimit` is skipped before anything is signed (src/bot.ts capBuyGasLimit logs
+ * `buy.skip.gas-above-max` and alerts first). It is a skip, never "not landed": escalatePrivateBuy
+ * rethrows it, so a deliberate buy never falls through to its public leg.
+ */
+export class BuyGasAboveMaxError extends Error {
+  readonly code = 'BUY_GAS_ABOVE_MAX';
+  constructor(readonly estimate: bigint, readonly maxGasLimit: bigint, message: string) {
+    super(message);
+    this.name = 'BuyGasAboveMaxError';
+  }
+}
+
 /** How a reported inclusion ended once the chain reached the confirmation depth (AUD-TX-012). */
 export type FinalityOutcome =
   | { kind: 'final' }

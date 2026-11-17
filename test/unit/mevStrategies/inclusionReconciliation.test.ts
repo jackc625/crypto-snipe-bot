@@ -968,7 +968,10 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         // microtask, so "not called yet" is not a race.
         sendTxWithRetrySpy.mockClear();
         const ctx = botCtx();
-        const txBuilder = async (): Promise<TransactionRequest> => ({});
+        // Plan 24-12 (AUD-TX-027, OD-72, D-18): submitBuyTx caps the builder's gas limit at the chain
+        // maxGasLimit, so the seam hands sendTxWithRetry a wrapper of the caller's builder; it yields
+        // the caller's transaction (a gas limit under the cap stays as built).
+        const txBuilder = async (): Promise<TransactionRequest> => ({ to: BOT_WETH, gasLimit: 21_000n });
         let release: () => void = () => undefined;
         const held = nonceAuthority.withNonceLock(BOT_WALLET.toLowerCase(), () => new Promise<void>((r) => { release = r; }));
         try {
@@ -980,7 +983,10 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
             await held;
             await expect(submitted).resolves.toBe(REAL_HASH);
             expect(sendTxWithRetrySpy).toHaveBeenCalledTimes(1);
-            expect(sendTxWithRetrySpy.mock.calls[0][0]).toBe(txBuilder);
+            // Was: the very builder passed in (identity). Now: the capped wrapper, which runs the
+            // caller's builder and returns its transaction with the gas limit under the cap kept.
+            const passed = sendTxWithRetrySpy.mock.calls[0][0] as () => Promise<TransactionRequest>;
+            await expect(passed()).resolves.toEqual({ to: BOT_WETH, gasLimit: 21_000n });
             expect(sendTxWithRetrySpy.mock.calls[0][1]).toBe(ctx);
         } finally {
             release();
@@ -1050,6 +1056,8 @@ function botCtx() {
             nativeCurrency: 'ETH',
             explorerUrl: 'https://etherscan.io',
             mevStrategy: 'flashbots',
+            // The ETH template's gas settings (plan 24-12: buys are capped at maxGasLimit).
+            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 300_000n },
             snipeAmount: '0.01',
             maxCapital: '1.0',
             minLiquidityThreshold: '0.5',
