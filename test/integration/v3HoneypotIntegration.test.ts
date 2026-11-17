@@ -78,6 +78,9 @@ const quoteExactInputSingleStaticCallMock = vi
     .fn()
     .mockResolvedValue([1000000n]);
 
+/** The token input the depth gate's exact-output quote answers in this mock (plan 24-11). */
+const DEPTH_PROBE_IN = 123_456_789n;
+
 class MockContract {
     target: string;
 
@@ -101,8 +104,12 @@ class MockContract {
     interface = {
         encodeFunctionData: vi.fn().mockReturnValue('0xabcdef'),
     };
+    // Plan 24-11 Task 6 (AUD-BUY-015): the V3 depth gate asks quoteExactOutputSingle (token -> WETH, the
+    // threshold) and re-checks that input with quoteExactInputSingle; this mock answers a deep pool for it.
+    quoteExactOutputSingle = { staticCall: async () => [DEPTH_PROBE_IN] };
     quoteExactInputSingle = {
-        staticCall: (...args: unknown[]) => quoteExactInputSingleStaticCallMock(...args),
+        staticCall: (...args: unknown[]) =>
+            (args[0] as { amountIn?: bigint } | undefined)?.amountIn === DEPTH_PROBE_IN ? Promise.resolve([10n ** 30n]) : quoteExactInputSingleStaticCallMock(...args),
     };
 }
 

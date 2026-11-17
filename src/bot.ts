@@ -202,51 +202,60 @@ export interface V3LiquidityVerdict {
 /**
  * The ONE V3 liquidity gate (plan 24-11 Task 3, AUD-BUY-017, OD-31, D-11): the V3 handler and the
  * Telegram alpha path both call it, so the alpha check and the handler's gate can never drift.
- * Plan 24-11 Task 6 (AUD-BUY-015) replaces its body with the real depth measure; this commit keeps
- * today's semantics (a reference quote and a quote of the <PREFIX>_MIN_LIQUIDITY threshold through
- * QuoterV2 must both answer).
+ *
+ * Plan 24-11 Task 6 (AUD-BUY-015, OD-30, D-14; UFV-07 agrees, D-49): a real depth check against the
+ * per-chain <PREFIX>_MIN_LIQUIDITY (ctx.chain.minLiquidityThreshold), in wei. The measure is the
+ * WETH the pool can actually pay a seller of the token, across every tick:
+ *   1. QuoterV2 quoteExactOutputSingle(token -> WETH, amount = threshold, no price limit): the token
+ *      input that buys exactly the threshold in WETH. With no price limit QuoterV2 requires the
+ *      whole output, so a pool that cannot pay the threshold reverts here;
+ *   2. quoteExactInputSingle(token -> WETH, amountIn = that input): the WETH that input really
+ *      delivers, which must be at least the threshold (a second, independent read of the same depth,
+ *      so a quoter that answered a partial fill without reverting cannot pass the gate).
+ * The measured depth is step 2's WETH. Any failure (a revert, an RPC error, a zero input) refuses
+ * (fail closed). Not used: the pool's in-range liquidity() and slot0 (a narrow position at the
+ * current tick inflates in-range liquidity with almost no capital) and "the quoter did not revert"
+ * on an exact-input buy quote (UFV-07: a 0.01 WETH pool answered a 0.5 ETH exact-input quote).
  */
 export async function v3LiquidityGate(ctx: ChainContext, pool: V3PoolRef, feeTier: number): Promise<V3LiquidityVerdict> {
-    const pass = await checkMinLiquidity(ctx, pool.dex.quoterAddress, pool.token, feeTier);
-    return pass ? { pass: true, measured: 'threshold-quote-answered' } : { pass: false, measured: 'threshold-quote-reverted', reason: 'liquidity-v3-quote-reverted' };
-}
-
-async function checkMinLiquidity(
-    ctx: ChainContext,
-    quoterAddress: string,
-    tokenAddress: string,
-    feeTier: number
-): Promise<boolean> {
     const threshold = ethers.parseEther(ctx.chain.minLiquidityThreshold);
-    // Use QuoterV2 to simulate a small reference swap (research recommendation)
-    // If the pool can convert 0.001 native to tokens, it has meaningful liquidity
-    const referenceAmount = ethers.parseEther('0.001');
-    const quoter = new Contract(quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
+    const quoter = new Contract(pool.dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
+    const refuse = (measured: string, detail: string): V3LiquidityVerdict => {
+        ctx.log.info(
+            { op: 'buy.skip.liquidity-v3-depth', token: pool.token, pool: pool.address, feeTier, threshold: threshold.toString(), measured, detail },
+            'V3 pool depth below the minimum liquidity',
+        );
+        return { pass: false, measured, reason: 'liquidity-v3-depth' };
+    };
+    let tokensIn: bigint;
     try {
-        const quoteParams = {
-            tokenIn: ctx.chain.wethAddress,
-            tokenOut: tokenAddress,
-            amountIn: referenceAmount,
+        const [amountIn] = await quoter.quoteExactOutputSingle.staticCall({
+            tokenIn: pool.token,
+            tokenOut: ctx.chain.wethAddress,
+            amount: threshold,
             fee: feeTier,
             sqrtPriceLimitX96: 0n,
-        };
-        await quoter.quoteExactInputSingle.staticCall(quoteParams);
-
-        // Also check pool liquidity is above threshold via a larger quote
-        const largeQuoteParams = {
-            tokenIn: ctx.chain.wethAddress,
-            tokenOut: tokenAddress,
-            amountIn: threshold,
-            fee: feeTier,
-            sqrtPriceLimitX96: 0n,
-        };
-        await quoter.quoteExactInputSingle.staticCall(largeQuoteParams);
-
-        return true;
-    } catch {
-        ctx.log.info({ token: tokenAddress, feeTier, threshold: ctx.chain.minLiquidityThreshold }, 'V3 pool below minimum liquidity threshold');
-        return false;
+        });
+        tokensIn = BigInt(amountIn);
+    } catch (err) {
+        return refuse('0', `the pool cannot pay ${threshold} wei WETH to a seller: ${err instanceof Error ? err.message.slice(0, 120) : String(err)}`);
     }
+    if (tokensIn <= 0n) return refuse('0', 'the exact-output quote answered a zero input');
+    let delivered: bigint;
+    try {
+        const [amountOut] = await quoter.quoteExactInputSingle.staticCall({
+            tokenIn: pool.token,
+            tokenOut: ctx.chain.wethAddress,
+            amountIn: tokensIn,
+            fee: feeTier,
+            sqrtPriceLimitX96: 0n,
+        });
+        delivered = BigInt(amountOut);
+    } catch (err) {
+        return refuse('0', `the exact-input re-check failed: ${err instanceof Error ? err.message.slice(0, 120) : String(err)}`);
+    }
+    if (delivered < threshold) return refuse(delivered.toString(), `${tokensIn} token wei deliver only ${delivered} wei WETH`);
+    return { pass: true, measured: delivered.toString() };
 }
 
 // Chain-aware maybeApprove for multi-chain path.
@@ -1874,7 +1883,7 @@ async function snipeNewV3Pool(
     // D-03: Minimum liquidity threshold check, through the one V3 liquidity gate (plan 24-11 Task 3).
     const liquidityVerdict = await v3LiquidityGate(ctx, { address: poolAddress, token: targetToken, dex }, feeTier);
     if (!liquidityVerdict.pass) {
-        ctx.log.info({ token: targetToken, feeTier, measured: liquidityVerdict.measured, reason: liquidityVerdict.reason }, 'V3 pool below min liquidity threshold, skipping');
+        ctx.log.info({ token: targetToken, feeTier, threshold: ctx.chain.minLiquidityThreshold, measured: liquidityVerdict.measured, reason: liquidityVerdict.reason }, 'V3 pool below min liquidity threshold, skipping');
         await sendCtxAlert(ctx, `*V3 pool below min liquidity* \`${targetToken}\``);
         return;
     }

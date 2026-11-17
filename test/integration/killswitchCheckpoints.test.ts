@@ -234,7 +234,10 @@ class MockContract {
     token0 = pairToken0Mock;
     getReserves = pairGetReservesMock;
     // V3 quoter methods
-    quoteExactInputSingle = { staticCall: v3QuoterStaticCallMock };
+    // Plan 24-11 Task 6 (AUD-BUY-015): the V3 depth gate asks quoteExactOutputSingle (token -> WETH, the
+    // threshold) and re-checks that input with quoteExactInputSingle; this mock answers a deep pool for it.
+    quoteExactOutputSingle = { staticCall: async () => [123_456_789n] };
+    quoteExactInputSingle = { staticCall: (p?: { amountIn?: bigint }) => (p?.amountIn === 123_456_789n ? Promise.resolve([10n ** 30n]) : v3QuoterStaticCallMock(p)) };
     // V3 pool methods (for waitForLiquidity same-block check)
     filters = { Mint: poolFiltersMintMock };
     queryFilter = poolQueryFilterMock;

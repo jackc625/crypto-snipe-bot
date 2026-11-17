@@ -197,6 +197,8 @@ async function buyAndArm(sc: Scenario<'v3'>): Promise<Held> {
     ]);
     const buyQuotes = sc.node.callLog.filter((c) => {
         if (c.method !== 'eth_call' || !c.data || !c.to || getAddress(c.to) !== getAddress(sc.dex.quoterAddress)) return false;
+        // Plan 24-11 Task 6 (AUD-BUY-015): the V3 depth gate also asks the quoter quoteExactOutputSingle; only the exact-input quotes are decoded here.
+        if (c.data.slice(0, 10) !== V3_QUOTER.getFunction('quoteExactInputSingle')!.selector) return false;
         const q = V3_QUOTER.decodeFunctionData('quoteExactInputSingle', c.data)[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint };
         return getAddress(q.tokenIn) === getAddress(sc.weth) && getAddress(q.tokenOut) === getAddress(sc.token) && Number(q.fee) === sc.feeTier;
     });
