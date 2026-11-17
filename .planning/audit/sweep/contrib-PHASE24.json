@@ -96,6 +96,14 @@
         "AUD-TESTI-034"
       ],
       "search": "24-09 executor during Task 9: read of restartGraph and stopGraphParts in test/realpath/harness/world.ts (690-705, 1148-1230) and of vitest 4.1.1 FakeTimers.clearAllTimers at 4deac5ca7ec5d570658224aadd40ef805846522b, with the AUD-DB-013 run that printed Date.now() 1767225612250 before restartGraph and 1767225600000 after it, and git grep -n restartGraph over test/realpath"
+    },
+    {
+      "class": "C13",
+      "area": "src",
+      "ids": [
+        "AUD-ANTIRUG-027"
+      ],
+      "search": "24-10 executor during Task 3 (AC-33 KP4): read of getResumeAntiRugTrades (src/utils/db.ts 852-859) and resumeAntiRugMonitoring steps 2-3 (src/bot.ts 2920-2975) at 04ac4ab6e813dfe43325ae0c788b28e8db9a1efb, git grep -n lp_baseline src for every other reader, and the KP4 run of test/realpath/buyIntentKillPoints.test.ts (a railed child killed after its trades row and before its LP baseline; after the restart no anti-rug registration and no alert)"
     }
   ]
 }
