@@ -17,13 +17,20 @@
 // entry gate prices the exit at maxGasLimit with a 2x buffer and refuses first. Base is disabled for
 // trading; its path is proven on the harness only (D-17, 24-12 context).
 //
+// Plan 24-12 Task 3 fixed it (OD-55, D-17): the reserve is (sellGasLimit + approval) x (buffered base
+// fee + the sell tip ceiling) + the buffered L1 data fee, read on Base from the GasPriceOracle for a
+// representative sell (exitL1FeeWei, bounded; a failed read refuses the buy as unaffordable). Both
+// claims are converted to fixedBug; the balances are cut so that at the fix each claim is decided by
+// its own term (the sell tip, the L1 fee). A plain case guards the fail-closed L1 read the fix adds
+// (its RED under a named mutation is in the 24-12 SUMMARY).
+//
 // Hold points (AUD-TX-028): nothing here holds a call. Only the harness mocks are in use.
 
 import { describe, it, expect } from 'vitest';
 import { Interface, parseEther } from 'ethers';
-import { recordedLogs } from '../harness/capture';
+import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { encodeResult } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 
 const GWEI = 1_000_000_000n;
@@ -71,21 +78,23 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         const sellTipCeiling = reconciliation.buildReconcileConfig(process.env, sellGas, 3, 'sell').maxPriorityFeeCeilingWei;
         expect(sellTipCeiling).toBe(25n * GWEI);
         // The clamp's need at the base-fee-only reserve, and with the sell tip on top of it.
-        const neededBaseOnly = value + reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas }) + ESTIMATE * baseFee;
+        const neededBaseOnly = value + reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas, sellPriorityFeeWei: 0n, l1FeeWei: 0n }) + ESTIMATE * baseFee;
         const neededWithTip = neededBaseOnly + sellGas * sellTipCeiling;
         node.setBalance(wallet.address, (neededBaseOnly + neededWithTip) / 2n);
         await sendBuy(sc, value);
 
         const unaffordable = opEntry('mev.escalation.unaffordable');
-        knownBug(ctx, 'AUD-TX-021', {
+        // closes-finding: AUD-TX-021
+        fixedBug(ctx, 'AUD-TX-021', {
             claim: 'reserve-omits-priority-fee',
             correct: { refusedAsUnaffordable: true, reservedSellTipWei: sellTipCeiling.toString() },
-            observed: { refusedAsUnaffordable: false, reservedSellTipWei: null },
             actual: { refusedAsUnaffordable: unaffordable !== undefined, reservedSellTipWei: unaffordable?.sellPriorityReserveWei !== undefined ? String(unaffordable.sellPriorityReserveWei) : null },
-            expectedPlain: "The buy reserves the eventual sell's priority fee (the sell tip ceiling) on top of its buffered base fee, so a wallet that cannot also pay the sell tip is refused.",
-            actualPlain: 'The strategy reserved the sell at base fee x 1.5 only and sent a buy whose wallet cannot also pay the sell its priority fee.',
         });
-        expect(node.submitted.map((s) => s.route)).toEqual(['bundle']);
+        // Counterparts (old -> new, plan 24-12 Task 3): "one bundle sent" -> nothing sent; the refusal
+        // reserves the sell at the chain maxGasLimit and counts no L1 fee on eth.
+        expect(node.submitted).toHaveLength(0);
+        expect(unaffordable!.sellGasLimit).toBe(sellGas.toString());
+        expect(unaffordable!.l1ExitFeeWei).toBe('0');
     });
 
     it('reserve-omits-l1-fee: on base the strategy reserves no L1 data fee for the sell, and sends a buy that cannot pay the L1 fee of its exit', async (ctx) => {
@@ -99,20 +108,40 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         const baseFee = block?.baseFeePerGas ?? 0n;
         const value = parseEther(sc.ctx.chain.snipeAmount);
         const sellGas = sc.ctx.chain.gas.maxGasLimit;
-        const neededNoL1 = value + reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas }) + ESTIMATE * baseFee;
+        // The balance covers the reserve with the sell tip and without the L1 fee, plus half the L1 fee,
+        // so at the fix the L1 fee alone decides.
+        const sellTipCeiling = reconciliation.buildReconcileConfig(process.env, sellGas, 3, 'sell').maxPriorityFeeCeilingWei;
+        const neededNoL1 = value + reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas, sellPriorityFeeWei: 0n, l1FeeWei: 0n }) + sellGas * sellTipCeiling + ESTIMATE * baseFee;
         node.setBalance(wallet.address, neededNoL1 + L1_FEE / 2n);
         await sendBuy(sc, value);
 
         const unaffordable = opEntry('mev.escalation.unaffordable');
-        knownBug(ctx, 'AUD-TX-021', {
+        // closes-finding: AUD-TX-021
+        fixedBug(ctx, 'AUD-TX-021', {
             claim: 'reserve-omits-l1-fee',
             correct: { refusedAsUnaffordable: true, reservedL1FeeAtLeast: true },
-            observed: { refusedAsUnaffordable: false, reservedL1FeeAtLeast: false },
             actual: { refusedAsUnaffordable: unaffordable !== undefined, reservedL1FeeAtLeast: unaffordable?.l1ExitFeeWei !== undefined && BigInt(String(unaffordable.l1ExitFeeWei)) >= L1_FEE },
-            expectedPlain: "On Base the buy reserves the sell's L1 data fee (read from the GasPriceOracle) on top of its L2 gas, so a wallet that cannot pay it is refused.",
-            actualPlain: 'The strategy reserved no L1 data fee and sent a buy whose wallet cannot pay the L1 fee of its own exit.',
         });
-        expect(node.submitted.map((s) => s.route)).toEqual(['public']);
-        expect(node.callLog.some((c) => c.method === 'eth_call' && c.to === L1_ORACLE.toLowerCase())).toBe(false);
+        // Counterparts (old -> new, plan 24-12 Task 3): "one public transaction sent, the oracle never
+        // read" -> nothing sent, the GasPriceOracle read (getL1Fee), and the refusal counts exactly its
+        // answer and the sell tip ceiling.
+        expect(node.submitted).toHaveLength(0);
+        expect(node.callLog.some((c) => c.method === 'eth_call' && c.to === L1_ORACLE.toLowerCase())).toBe(true);
+        expect(unaffordable!.l1ExitFeeWei).toBe(L1_FEE.toString());
+        expect(unaffordable!.sellPriorityReserveWei).toBe(sellTipCeiling.toString());
+    });
+
+    it('a failed L1 data-fee read on base refuses the buy as unaffordable (fail closed): mev.fee.l1fee-unavailable logged and alerted, nothing sent (plain case)', async () => {
+        const sc = await createScenario({ chain: 'base', dexType: 'v2' });
+        const { node } = sc;
+        await sc.fireNewPair();
+        node.setBalance(sc.wallet.address, parseEther('10'));
+        const fault = node.failNext('eth_call', { to: L1_ORACLE, selector: 'getL1Fee(bytes)' });
+        await sendBuy(sc, parseEther(sc.ctx.chain.snipeAmount));
+        expect(fault.fired).toBe(1);
+        const refused = opEntry('mev.fee.l1fee-unavailable');
+        expect(refused).toEqual(expect.objectContaining({ chain: 'base', oracle: L1_ORACLE }));
+        expect(node.submitted).toHaveLength(0);
+        expect(recordedAlerts().some((a) => String(a.message).startsWith('MEV submit unaffordable on base: the L1 data fee of the exit could not be read'))).toBe(true);
     });
 });

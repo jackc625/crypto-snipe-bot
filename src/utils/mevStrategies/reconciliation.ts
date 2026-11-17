@@ -34,7 +34,7 @@
 // @ ethersproject scoped imports) are NOT used here; v6 uses
 // contract.method.staticCall(...), native bigint, and top-level ethers exports.
 import type { JsonRpcProvider, Wallet, TransactionReceipt } from 'ethers';
-import { isError, parseUnits } from 'ethers';
+import { Interface, Transaction, isError, parseUnits } from 'ethers';
 import { EscalationUpgradedError, applyGasMultiplier } from './types';
 import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo } from './types';
 import { logger } from '../logger';
@@ -57,7 +57,7 @@ export type FeeMarket = { kind: 'eip1559'; baseFeeWei: bigint } | { kind: 'legac
 /** The fee read failed, so nothing may be priced or sent this attempt (fail closed, the D-09 rule). */
 export class FeeMarketUnavailableError extends Error {
   readonly code = 'FEE_MARKET_UNAVAILABLE';
-  constructor(readonly op: 'mev.fee.basefee-unavailable' | 'mev.fee.gasprice-unavailable', message: string) {
+  constructor(readonly op: 'mev.fee.basefee-unavailable' | 'mev.fee.gasprice-unavailable' | 'mev.fee.l1fee-unavailable', message: string) {
     super(message);
     this.name = 'FeeMarketUnavailableError';
   }
@@ -129,6 +129,82 @@ export async function latestFeeMarket(
     return refuse('mev.fee.basefee-unavailable', `the latest block (${block.number}) carries no baseFeePerGas on a chain configured eip1559`);
   }
   return { kind: 'eip1559', baseFeeWei: block.baseFeePerGas };
+}
+
+/**
+ * Phase 24 plan 24-12 (AUD-TX-021, OD-55, D-17): the chains whose every transaction also pays an L1
+ * data fee on top of its L2 gas, with the oracle that prices it. Base (OP Stack) answers it from the
+ * GasPriceOracle predeploy, getL1Fee(bytes) of an unsigned RLP-encoded transaction. (Arbitrum's L1
+ * cost is part of its gas estimate, which the chain's maxGasLimit already covers.)
+ */
+export const L1_FEE_ORACLES: Readonly<Record<string, string>> = { base: '0x420000000000000000000000000000000000000F' };
+
+const L1_FEE_ORACLE_ABI = new Interface(['function getL1Fee(bytes _data) view returns (uint256)']);
+const REPRESENTATIVE_SELL_ABI = new Interface([
+  'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
+]);
+
+/**
+ * A representative exit sell for the L1 data-fee read: an unsigned EIP-1559 V2 sell with the chain's
+ * maxGasLimit, every argument and fee field filled with non-zero bytes (a zero byte costs less L1
+ * data gas than a non-zero one), so the fee read is an upper bound for the bot's own sells.
+ */
+function representativeSellTx(chainId: bigint, maxGasLimit: bigint): string {
+  const word = (BigInt(1) << BigInt(255)) - BigInt(1);
+  const addr = '0x' + 'ff'.repeat(20);
+  const data = REPRESENTATIVE_SELL_ABI.encodeFunctionData('swapExactTokensForETHSupportingFeeOnTransferTokens', [word, word, [addr, addr], addr, word]);
+  return Transaction.from({
+    type: 2,
+    chainId,
+    nonce: 0xffffffff,
+    maxPriorityFeePerGas: BigInt('0xffffffffffff'),
+    maxFeePerGas: BigInt('0xffffffffffff'),
+    gasLimit: maxGasLimit,
+    to: addr,
+    value: 0n,
+    data,
+  }).unsignedSerialized;
+}
+
+/**
+ * AUD-TX-021 (OD-55, D-17): the L1 data fee the eventual sell pays on a chain that charges one (Base),
+ * read from the chain's oracle for a representative sell (representativeSellTx), bounded by
+ * RPC_TIMEOUT_MS; 0 on every other chain. A failed read never ignores the fee: it logs
+ * mev.fee.l1fee-unavailable, alerts through opts.alert, and throws FeeMarketUnavailableError, so the
+ * buy is refused as unaffordable for this attempt.
+ */
+export async function exitL1FeeWei(
+  ctx: {
+    chain: { name: string; gas: { maxGasLimit: bigint } };
+    httpProvider: Pick<JsonRpcProvider, 'call' | 'getNetwork'>;
+  },
+  opts: { alert?: (msg: string) => Promise<void>; logSink?: ReconcileLogger } = {}
+): Promise<bigint> {
+  const oracle = L1_FEE_ORACLES[ctx.chain.name];
+  if (oracle === undefined) return 0n;
+  const sink = opts.logSink ?? log;
+  try {
+    const chainId = (await withTimeout(() => ctx.httpProvider.getNetwork(), rpcTimeoutMs(), `network (${ctx.chain.name})`)).chainId;
+    const data = L1_FEE_ORACLE_ABI.encodeFunctionData('getL1Fee', [representativeSellTx(chainId, ctx.chain.gas.maxGasLimit)]);
+    const raw = await withTimeout(() => ctx.httpProvider.call({ to: oracle, data }), rpcTimeoutMs(), `L1 data fee (${ctx.chain.name})`);
+    const [fee] = L1_FEE_ORACLE_ABI.decodeFunctionResult('getL1Fee', raw) as unknown as [bigint];
+    return BigInt(fee);
+  } catch (err) {
+    // ethers' short message (the full one embeds the whole encoded call), capped for the alert.
+    const why = (err instanceof Error ? ((err as { shortMessage?: string }).shortMessage ?? err.message) : String(err)).slice(0, 160);
+    const msg =
+      `MEV submit unaffordable on ${ctx.chain.name}: the L1 data fee of the exit could not be read from the GasPriceOracle (${oracle}: ${why}). ` +
+      'The buy is refused rather than ignoring the fee (fail closed); check the chain RPC.';
+    sink.error({ op: 'mev.fee.l1fee-unavailable', chain: ctx.chain.name, oracle, err }, msg);
+    if (opts.alert) {
+      try {
+        await opts.alert(msg);
+      } catch (alertErr) {
+        sink.error({ op: 'mev.fee.l1fee-unavailable', chain: ctx.chain.name, err: alertErr }, 'L1-fee refusal alert could not be sent');
+      }
+    }
+    throw new FeeMarketUnavailableError('mev.fee.l1fee-unavailable', msg);
+  }
 }
 
 /** Multiplier padding the reserved sell base-fee so a modest base-fee rise
@@ -333,6 +409,12 @@ export interface ReconcileConfig {
   priorityFeeStepWei: bigint; // parseUnits(MEV_PRIORITY_FEE_STEP_GWEI,'gwei')
   reserveSellGas: boolean; // MEV_RESERVE_SELL_GAS
   sellGasLimit: bigint; // ctx.chain.gas.maxGasLimit
+  /**
+   * AUD-TX-021 (OD-55, D-17): the priority fee the exit reserve counts for the eventual sell, the
+   * sell tip ceiling (MEV_SELL_MAX_PRIORITY_FEE_GWEI) whatever this send's leg, so the exit can bid up
+   * to its ceiling.
+   */
+  sellPriorityReserveWei: bigint;
 }
 
 export interface AttemptContext {
@@ -421,6 +503,9 @@ export function buildReconcileConfig(
   const priorityFeeStepGwei = parsePositiveNumber(env.MEV_PRIORITY_FEE_STEP_GWEI, MEV_RECONCILE_DEFAULTS.priorityFeeStepGwei);
   const reserveSellGas = parseBoolDefaultTrue(env.MEV_RESERVE_SELL_GAS);
 
+  // AUD-TX-021 (OD-55, D-17): the exit reserve counts the sell's priority fee at the sell tip ceiling.
+  const sellPriorityReserveGwei = parsePositiveNumber(env.MEV_SELL_MAX_PRIORITY_FEE_GWEI, MEV_RECONCILE_DEFAULTS.sellMaxPriorityFeeGwei);
+
   return {
     confirmWindowMs,
     pollMs,
@@ -429,6 +514,7 @@ export function buildReconcileConfig(
     priorityFeeStepWei: gweiToWei(priorityFeeStepGwei),
     reserveSellGas,
     sellGasLimit,
+    sellPriorityReserveWei: gweiToWei(sellPriorityReserveGwei),
   };
 }
 
@@ -466,6 +552,10 @@ export interface AffordabilityInputs {
   sellGasLimit: bigint;
   /** When true, reserve sellGasLimit × fee for the exit leg. */
   reserveSellGas: boolean;
+  /** AUD-TX-021 (D-17): the eventual sell's priority fee the reserve counts (the sell tip ceiling). */
+  sellPriorityReserveWei: bigint;
+  /** AUD-TX-021 (D-17): the eventual sell's L1 data fee (exitL1FeeWei: Base; 0 elsewhere). */
+  l1ExitFeeWei: bigint;
 }
 
 export interface AffordabilityResult {
@@ -486,6 +576,13 @@ export interface PublicExitReserveInputs {
   /** Optional one-time ERC-20 approval gas limit for the public exit (entry-gate / 21.2-08
    *  use). Defaults to 0n — the private MEV strategies already hold their approval. */
   approvalGasLimit?: bigint;
+  /**
+   * AUD-TX-021 (OD-55, D-17): the priority fee the eventual sell pays per gas, the sell tip ceiling
+   * (MEV_SELL_MAX_PRIORITY_FEE_GWEI). Required: an exit reserve that leaves it out under-reserves.
+   */
+  sellPriorityFeeWei: bigint;
+  /** AUD-TX-021 (OD-55, D-17): the eventual sell's L1 data fee (Base; 0 on other chains), buffered like the base fee. */
+  l1FeeWei: bigint;
 }
 
 /**
@@ -505,11 +602,15 @@ export interface PublicExitReserveInputs {
  * reuses so the buy-time gate and the runtime reserve agree.
  */
 export function computePublicExitReserveWei(inputs: PublicExitReserveInputs): bigint {
-  const { baseFeeWei, sellGasLimit, approvalGasLimit = 0n } = inputs;
-  // Normal-priced public exit: base fee × buffer (NO private priority-fee ceiling term).
+  const { baseFeeWei, sellGasLimit, approvalGasLimit = 0n, sellPriorityFeeWei, l1FeeWei } = inputs;
+  // The buffered base fee pads a base-fee rise between the buy and the sell.
   const bufferedSellBaseFee = (applyGasMultiplier(baseFeeWei, SELL_GAS_BASEFEE_BUFFER) ?? baseFeeWei) as bigint;
-  // A public sell may need a one-time approval; reserve its gas at the same normal price.
-  return (sellGasLimit + approvalGasLimit) * bufferedSellBaseFee;
+  // AUD-TX-021 (OD-55, D-17; supersedes the Phase 21.2 Finding A reserve, which left the sell's priority
+  // fee out): the sell pays its priority fee on every gas unit too, counted at the sell tip ceiling so
+  // the exit can bid up to it; on Base it also pays an L1 data fee, buffered like the base fee. A
+  // public sell may need a one-time approval; its gas is reserved at the same price.
+  const bufferedL1Fee = (applyGasMultiplier(l1FeeWei, SELL_GAS_BASEFEE_BUFFER) ?? l1FeeWei) as bigint;
+  return (sellGasLimit + approvalGasLimit) * (bufferedSellBaseFee + sellPriorityFeeWei) + bufferedL1Fee;
 }
 
 /**
@@ -532,6 +633,8 @@ export function computeAffordablePriorityFee(inputs: AffordabilityInputs): Affor
     buyGasLimit,
     sellGasLimit,
     reserveSellGas,
+    sellPriorityReserveWei,
+    l1ExitFeeWei,
   } = inputs;
 
   // First clamp the desired fee to the operator's absolute hard ceiling.
@@ -546,7 +649,7 @@ export function computeAffordablePriorityFee(inputs: AffordabilityInputs): Affor
   // is not what the guaranteed exit actually costs). `ceilingWei` no longer feeds the
   // reserve — it only clamps the SUBMITTED bid below.
   const reservedSellGas = reserveSellGas
-    ? computePublicExitReserveWei({ baseFeeWei, sellGasLimit })
+    ? computePublicExitReserveWei({ baseFeeWei, sellGasLimit, sellPriorityFeeWei: sellPriorityReserveWei, l1FeeWei: l1ExitFeeWei })
     : 0n;
 
   // affordabilityBound: the max priorityFee such that
@@ -726,6 +829,8 @@ export async function submitWithReconciliation(
     /** Live market priority rate (already multiplier-scaled by the strategy);
      *  folded into the desired fee BEFORE the clamp (CR-01). 0n if unknown. */
     chainPriorityWei: bigint;
+    /** AUD-TX-021 (D-17): the eventual sell's L1 data fee (exitL1FeeWei: Base; 0n elsewhere). */
+    l1ExitFeeWei: bigint;
   },
   logSink: ReconcileLogger = log,
   alert: (msg: string) => Promise<void> = async () => {},
@@ -960,6 +1065,8 @@ export async function submitWithReconciliation(
       buyGasLimit: feeInputs.buyGasLimit,
       sellGasLimit: cfg.sellGasLimit,
       reserveSellGas: cfg.reserveSellGas,
+      sellPriorityReserveWei: cfg.sellPriorityReserveWei,
+      l1ExitFeeWei: feeInputs.l1ExitFeeWei,
     });
 
     if (!aff.affordable) {
@@ -973,6 +1080,9 @@ export async function submitWithReconciliation(
           snipeValueWei: feeInputs.snipeValueWei.toString(),
           buyGasLimit: feeInputs.buyGasLimit.toString(),
           sellGasLimit: cfg.sellGasLimit.toString(),
+          // AUD-TX-021 (D-17): what the exit reserve counted besides the buffered base fee.
+          sellPriorityReserveWei: cfg.sellPriorityReserveWei.toString(),
+          l1ExitFeeWei: feeInputs.l1ExitFeeWei.toString(),
         },
         'Affordability bound rejects submit — reserving sell gas would be impossible'
       );

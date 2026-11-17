@@ -322,10 +322,12 @@ describe('(d) the affordability clamp STILL binds on a thin wallet (the buy rais
 
         // Construct a THIN wallet whose affordability bound is EXACTLY 6 gwei so the
         // clamp (min(ceiling, bound)) must return 6 gwei, NOT the raised 25 ceiling.
-        // Reserve = GUARANTEED public exit (sellGasLimit × baseFee×buffer), NO ceiling.
+        // Reserve = the exit: sellGasLimit × (baseFee×buffer + the sell tip ceiling) — plan 24-12
+        // (AUD-TX-021, OD-55, D-17) counts the sell's priority fee (was base fee×buffer only).
         const SELL_GAS_BASEFEE_BUFFER = 150n; // 1.5x, fractional-bigint /100n
+        const SELL_TIP_WEI = parseUnits('25', 'gwei');
         const bufferedSellBaseFee = (baseFeeWei * SELL_GAS_BASEFEE_BUFFER) / 100n;
-        const reservedSellGas = sellGasLimit * bufferedSellBaseFee;
+        const reservedSellGas = sellGasLimit * (bufferedSellBaseFee + SELL_TIP_WEI);
         const wantBoundWei = parseUnits('6', 'gwei');
         const headroom = wantBoundWei * buyGasLimit;
         const walletBalanceWei = headroom + snipeValueWei + reservedSellGas + buyGasLimit * baseFeeWei;
@@ -339,6 +341,8 @@ describe('(d) the affordability clamp STILL binds on a thin wallet (the buy rais
             buyGasLimit,
             sellGasLimit,
             reserveSellGas: true,
+            sellPriorityReserveWei: SELL_TIP_WEI,
+            l1ExitFeeWei: 0n,
         });
 
         expect(result.affordable).toBe(true);
@@ -367,11 +371,12 @@ describe('Test 3 — affordability bound STILL binds at a 10x market rate (try h
 
         // Construct a wallet balance whose affordability bound is EXACTLY 8 gwei so
         // the clamp (min(ceiling, bound)) must return 8 gwei, NOT the 25 ceiling and
-        // NOT the absurd 10x desired. With reserveSellGas the internal reserve is the
-        // GUARANTEED public exit (sellGasLimit × baseFee×buffer) — NO private ceiling.
+        // NOT the absurd 10x desired. With reserveSellGas the internal reserve is the exit:
+        // sellGasLimit × (baseFee×buffer + the sell tip ceiling) — plan 24-12 (AUD-TX-021) counts
+        // the sell's priority fee (was base fee×buffer only).
         const SELL_GAS_BASEFEE_BUFFER = 150n; // 1.5x, fractional-bigint /100n
         const bufferedSellBaseFee = (baseFeeWei * SELL_GAS_BASEFEE_BUFFER) / 100n;
-        const reservedSellGas = sellGasLimit * bufferedSellBaseFee; // public-exit reserve (no ceiling)
+        const reservedSellGas = sellGasLimit * (bufferedSellBaseFee + sellCeilingWei); // the exit reserve with the sell tip
         const wantBoundWei = parseUnits('8', 'gwei');
         // headroom = bound × buyGasLimit; walletBalance = headroom + snipe + reserve + buyGasLimit×baseFee
         const headroom = wantBoundWei * buyGasLimit;
@@ -386,6 +391,8 @@ describe('Test 3 — affordability bound STILL binds at a 10x market rate (try h
             buyGasLimit,
             sellGasLimit,
             reserveSellGas: true,
+            sellPriorityReserveWei: sellCeilingWei,
+            l1ExitFeeWei: 0n,
         });
 
         expect(result.affordable).toBe(true);
@@ -401,8 +408,14 @@ describe('Test 3 — affordability bound STILL binds at a 10x market rate (try h
     });
 });
 
-describe('Test 4 — reserve targets the GUARANTEED public exit, NOT the private ceiling', () => {
-    it('computePublicExitReserveWei = sellGasLimit × baseFee×buffer (+ approval), with NO private priority-fee ceiling term', async () => {
+// Plan 24-12 (AUD-TX-021, card OD-55, ruling D-17): the exit reserve counts the sell's priority fee
+// (the sell tip ceiling, MEV_SELL_MAX_PRIORITY_FEE_GWEI) and, on Base, its L1 data fee. This supersedes
+// the Phase 21.2 Finding A reserve (base fee × buffer only), which these cases pinned before: old ->
+// new, "reserve = sellGasLimit × baseFee×buffer, and NOT sellGasLimit × (baseFee×buffer + ceiling)" ->
+// "reserve = (sellGasLimit + approval) × (baseFee×buffer + sell tip) + L1 fee×buffer", with the base-fee
+// buffer still the only padding of the base fee and no tip beyond the one passed.
+describe('Test 4 — the exit reserve: buffered base fee + the sell tip, + the buffered L1 data fee (AUD-TX-021)', () => {
+    it('computePublicExitReserveWei = sellGasLimit × (baseFee×buffer + sell tip) + L1 fee×buffer', async () => {
         const { parseUnits } = await import('ethers');
         const { computePublicExitReserveWei, SELL_GAS_BASEFEE_BUFFER } = await import(
             '../../../src/utils/mevStrategies/reconciliation'
@@ -410,20 +423,19 @@ describe('Test 4 — reserve targets the GUARANTEED public exit, NOT the private
 
         const baseFeeWei = parseUnits('20', 'gwei');
         const sellGasLimit = 300_000n;
-        const ceilingWei = parseUnits('25', 'gwei'); // the private ceiling — must NOT appear in the reserve
+        const sellTipWei = parseUnits('25', 'gwei'); // the sell tip ceiling the exit may bid up to
+        const l1FeeWei = parseUnits('0.0002', 'ether');
 
-        // The public-exit reserve is a NORMAL-PRICED tx: sellGasLimit × (baseFee × buffer).
         // applyGasMultiplier does fee × round(buffer×100) / 100n (no float drift).
-        const bufferedSellBaseFee = (baseFeeWei * BigInt(Math.round(SELL_GAS_BASEFEE_BUFFER * 100))) / 100n;
-        const expectedPublicExit = sellGasLimit * bufferedSellBaseFee;
+        const buffer = BigInt(Math.round(SELL_GAS_BASEFEE_BUFFER * 100));
+        const bufferedSellBaseFee = (baseFeeWei * buffer) / 100n;
+        const bufferedL1 = (l1FeeWei * buffer) / 100n;
 
-        const reserve = computePublicExitReserveWei({ baseFeeWei, sellGasLimit });
-        expect(reserve).toBe(expectedPublicExit);
-
-        // Proof it does NOT use the private-ceiling math (the over-reserving Finding A bug):
-        const privateCeilingReserve = sellGasLimit * (bufferedSellBaseFee + ceilingWei);
-        expect(reserve).not.toBe(privateCeilingReserve);
-        expect(reserve < privateCeilingReserve).toBe(true);
+        const reserve = computePublicExitReserveWei({ baseFeeWei, sellGasLimit, sellPriorityFeeWei: sellTipWei, l1FeeWei });
+        expect(reserve).toBe(sellGasLimit * (bufferedSellBaseFee + sellTipWei) + bufferedL1);
+        // With no tip and no L1 fee it is the base-fee-only reserve (the term each input adds is exact).
+        expect(computePublicExitReserveWei({ baseFeeWei, sellGasLimit, sellPriorityFeeWei: 0n, l1FeeWei: 0n })).toBe(sellGasLimit * bufferedSellBaseFee);
+        expect(reserve - computePublicExitReserveWei({ baseFeeWei, sellGasLimit, sellPriorityFeeWei: 0n, l1FeeWei })).toBe(sellGasLimit * sellTipWei);
     });
 
     it('includes a one-time approval gas leg when approvalGasLimit is supplied (entry-gate use)', async () => {
@@ -436,10 +448,12 @@ describe('Test 4 — reserve targets the GUARANTEED public exit, NOT the private
         const sellGasLimit = 300_000n;
         const approvalGasLimit = 50_000n;
 
+        const sellTipWei = parseUnits('25', 'gwei');
         const bufferedSellBaseFee = (baseFeeWei * BigInt(Math.round(SELL_GAS_BASEFEE_BUFFER * 100))) / 100n;
-        const expected = (sellGasLimit + approvalGasLimit) * bufferedSellBaseFee;
+        // The approval gas is reserved at the same price as the sell (base fee×buffer + tip).
+        const expected = (sellGasLimit + approvalGasLimit) * (bufferedSellBaseFee + sellTipWei);
 
-        const reserve = computePublicExitReserveWei({ baseFeeWei, sellGasLimit, approvalGasLimit });
+        const reserve = computePublicExitReserveWei({ baseFeeWei, sellGasLimit, approvalGasLimit, sellPriorityFeeWei: sellTipWei, l1FeeWei: 0n });
         expect(reserve).toBe(expected);
     });
 
@@ -465,10 +479,12 @@ describe('Test 4 — reserve targets the GUARANTEED public exit, NOT the private
             buyGasLimit,
             sellGasLimit,
             reserveSellGas: true,
+            sellPriorityReserveWei: ceilingWei,
+            l1ExitFeeWei: 0n,
         });
 
-        // The affordability bound must be computed against the PUBLIC-exit reserve.
-        const publicReserve = computePublicExitReserveWei({ baseFeeWei, sellGasLimit });
+        // The affordability bound must be computed against the exit reserve (with the sell tip).
+        const publicReserve = computePublicExitReserveWei({ baseFeeWei, sellGasLimit, sellPriorityFeeWei: ceilingWei, l1FeeWei: 0n });
         const expectedBound = (walletBalanceWei - snipeValueWei - publicReserve - buyGasLimit * baseFeeWei) / buyGasLimit;
         expect(result.affordabilityBoundWei).toBe(expectedBound);
     });

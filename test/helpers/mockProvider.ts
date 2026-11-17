@@ -3,6 +3,7 @@
 // Returns objects with vi.fn() mocks matching ethers v6 provider/contract API.
 
 import { vi } from 'vitest';
+import { withL1FeeOracle } from './strategyChain';
 
 /**
  * Create a mock ethers v6 JsonRpcProvider with sensible defaults.
@@ -43,7 +44,8 @@ export function createMockProvider(overrides: Record<string, unknown> = {}) {
             throw new Error(`createMockProvider: send(${method}) is not mocked`);
         }),
         getBalance: vi.fn().mockResolvedValue(1000000000000000000n), // 1 ETH
-        call: vi.fn().mockResolvedValue('0x'),
+        // Plan 24-12 (AUD-TX-021): a Base strategy reads the exit's L1 data fee through call (0 here).
+        call: withL1FeeOracle(async () => '0x'),
         estimateGas: vi.fn().mockResolvedValue(21000n),
         broadcastTransaction: vi.fn().mockResolvedValue({
             hash: '0xmocktxhash',

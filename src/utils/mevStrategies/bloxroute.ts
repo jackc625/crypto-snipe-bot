@@ -22,6 +22,7 @@ import {
   buildReconcileConfig,
   latestFeeMarket,
   feeMarketBaseWei,
+  exitL1FeeWei,
   type AttemptContext,
   type SubmitResult,
 } from './reconciliation';
@@ -87,6 +88,9 @@ export class BloxrouteMevStrategy implements MevStrategy {
     // 'legacy': priced from a bounded eth_gasPrice read, never asking for or requiring a block base
     // fee; a failed read refuses this send before anything is signed (fail closed).
     const market = await latestFeeMarket({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
+    // AUD-TX-021 (OD-55, D-17): the eventual sell's L1 data fee (Base: the GasPriceOracle; 0 on other
+    // chains, read nothing); a failed read refuses this send as unaffordable (fail closed).
+    const l1ExitFeeWei = await exitL1FeeWei({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
 
     // Buy gas limit; the sell leg reserves the same chain gas budget so the exit
     // can always submit (D-FEE-ESCALATION affordability bound).
@@ -226,7 +230,7 @@ export class BloxrouteMevStrategy implements MevStrategy {
       wallet,
       provider,
       cfg,
-      { walletBalanceWei, baseFeeWei, snipeValueWei, buyGasLimit, chainPriorityWei },
+      { walletBalanceWei, baseFeeWei, snipeValueWei, buyGasLimit, chainPriorityWei, l1ExitFeeWei },
       { info: log.info.bind(log), warn: log.warn.bind(log), error: log.error.bind(log) },
       undefined,
       // CR-02 (21.2-12): surface the ACTUALLY-BROADCAST hash + nonce to the caller.

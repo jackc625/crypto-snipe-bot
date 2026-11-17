@@ -25,6 +25,7 @@
 // pre-signed throwaway tx (NOT H) → the equality assertion FAILS (the RED proof).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { withL1FeeOracle } from '../../helpers/strategyChain';
 
 // -----------------------------------------------------------------------------
 // External-boundary mocks ONLY. We do NOT mock txManager (escalatePrivateSell /
@@ -228,7 +229,7 @@ function buildCtx() {
             getBlock: vi.fn().mockResolvedValue({ number: 100, baseFeePerGas: 24_500_000_000n }),
             getNetwork: vi.fn().mockResolvedValue({ chainId: 8453n }),
             getBalance: vi.fn().mockResolvedValue(10_000_000_000_000_000_000n), // 10 ETH
-            call: vi.fn().mockResolvedValue('0x'), // simulate-before-submit passes
+            call: withL1FeeOracle(async () => '0x'), // simulate-before-submit passes; plan 24-12 (AUD-TX-021): the Base L1-fee read answers 0
             getTransactionReceipt: vi.fn().mockResolvedValue(null),
             getBlockNumber: vi.fn().mockResolvedValue(18_000_000),
         },

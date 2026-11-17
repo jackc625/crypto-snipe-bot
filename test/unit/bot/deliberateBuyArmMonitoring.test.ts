@@ -32,6 +32,7 @@
 //       STILL armed + op:'antirug.baseline-snapshot-failed' log
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
+import { withL1FeeOracle } from '../../helpers/strategyChain';
 
 // -----------------------------------------------------------------------------
 // External-boundary mocks ONLY (mirror noDoubleBuyReconcile.test.ts) + spies on
@@ -229,7 +230,8 @@ function buildCtx() {
             getBlock: vi.fn().mockResolvedValue({ number: 100, baseFeePerGas: 24_500_000_000n }),
             getNetwork: vi.fn().mockResolvedValue({ chainId: 8453n }),
             getBalance: vi.fn().mockResolvedValue(10_000_000_000_000_000_000n),
-            call: vi.fn().mockResolvedValue('0x'),
+            // Plan 24-12 (AUD-TX-021): the Base strategy's L1-fee read answers 0; every other call '0x'.
+            call: withL1FeeOracle(async () => '0x'),
             getTransactionReceipt: vi.fn().mockResolvedValue(null),
             getBlockNumber: vi.fn().mockResolvedValue(18_000_000),
         },

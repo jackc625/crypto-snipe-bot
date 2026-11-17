@@ -32,7 +32,7 @@ import { Interface, Transaction, getAddress } from 'ethers';
 import type { HoldHandle, Submitted } from './harness/chain';
 import { encodeResult } from './harness/chain';
 import { recordedLogs } from './harness/capture';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
+import { BASE_L1_FEE_ORACLE, BASE_SCENARIO_L1_FEE, createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
 import { driveChain, heldPosition, stepUntilOrFor } from './triage/fixtures/AUD-API-001-dashboard-sell';
 import { exitQuotes, listen, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
 import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
@@ -165,6 +165,9 @@ describe('AC-29: one submission per chain:token whatever detects it (AUD-BUY-004
         // The second chain: the eth context with its chain named base (one chain per scenario; the claim
         // key and the in-lock re-checks are by chain name).
         const baseCtx = Object.create(sc.ctx, { chain: { value: { ...sc.ctx.chain, name: 'base' } } }) as typeof sc.ctx;
+        // Plan 24-12 (AUD-TX-021): a strategy on a chain named base reads the exit's L1 data fee from the
+        // Base GasPriceOracle; this scenario's node answers it as a base scenario's does.
+        sc.node.setRead(BASE_L1_FEE_ORACLE, 'getL1Fee(bytes)', encodeResult(['uint256'], [BASE_SCENARIO_L1_FEE]));
         const from = recordedLogs().length;
         const second = sc.graph.bot.handleNewPairForChain(baseCtx, sc.dex, tokens[0], tokens[1], sc.pair);
         const settled = settledFlag(second);

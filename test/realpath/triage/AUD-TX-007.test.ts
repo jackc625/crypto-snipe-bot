@@ -151,7 +151,9 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         // The strategy refuses when headroom = balance - value - reserve - gasLimit x baseFee <= 0
         // (reconciliation.ts computeAffordablePriorityFee); the buy at the estimate, the sell reserved
         // at the chain maxGasLimit (AUD-TX-027 fixed).
-        const neededAt = (baseFeeWei: bigint): bigint => snipeValue + reconciliation.computePublicExitReserveWei({ baseFeeWei, sellGasLimit: gasLimit }) + ESTIMATE * baseFeeWei;
+        // Since AUD-TX-021's fix (plan 24-12 Task 3) the reserve also counts the sell tip ceiling.
+        const sellTip = reconciliation.buildReconcileConfig(process.env, gasLimit, 3, 'sell').maxPriorityFeeCeilingWei;
+        const neededAt = (baseFeeWei: bigint): bigint => snipeValue + reconciliation.computePublicExitReserveWei({ baseFeeWei, sellGasLimit: gasLimit, sellPriorityFeeWei: sellTip, l1FeeWei: 0n }) + ESTIMATE * baseFeeWei;
         const lo = (gateFloor > neededAt(BASE_FEE) ? gateFloor : neededAt(BASE_FEE)) + 1n;
         const hi = neededAt(2n * BASE_FEE);
         expect(lo).toBeLessThan(hi);
@@ -166,6 +168,8 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
                 buyGasLimit: ESTIMATE,
                 sellGasLimit: gasLimit,
                 reserveSellGas: true,
+                sellPriorityReserveWei: sellTip,
+                l1ExitFeeWei: 0n,
             }).affordable;
         // At the real base fee the buy is affordable; at the doubled one it is not.
         expect(affordable(BASE_FEE)).toBe(true);

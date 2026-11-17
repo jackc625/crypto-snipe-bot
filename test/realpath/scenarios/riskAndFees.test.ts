@@ -244,9 +244,10 @@ async function affordabilityBoundary(sc: Scenario): Promise<Boundary> {
     const chain = sc.ctx.chain;
     const snipeValue = parseEther(chain.snipeAmount);
     const sellGasLimit = chain.gas.maxGasLimit;
-    const reserve = reconciliation.computePublicExitReserveWei({ baseFeeWei: RISEN_BASE_FEE, sellGasLimit });
-    const needed = snipeValue + reserve + RESERVE_ESTIMATE * RISEN_BASE_FEE;
     const cfg = reconciliation.buildReconcileConfig(process.env, sellGasLimit);
+    // AUD-TX-021 fixed (plan 24-12 Task 3): the reserve also counts the sell tip ceiling (no L1 fee on eth).
+    const reserve = reconciliation.computePublicExitReserveWei({ baseFeeWei: RISEN_BASE_FEE, sellGasLimit, sellPriorityFeeWei: cfg.sellPriorityReserveWei, l1FeeWei: 0n });
+    const needed = snipeValue + reserve + RESERVE_ESTIMATE * RISEN_BASE_FEE;
     const clamp = (balance: bigint): { affordable: boolean; priorityFeeWei: bigint } =>
         reconciliation.computeAffordablePriorityFee({
             desiredPriorityFeeWei: PRIORITY_FEE > cfg.priorityFeeStepWei ? PRIORITY_FEE : cfg.priorityFeeStepWei,
@@ -257,6 +258,8 @@ async function affordabilityBoundary(sc: Scenario): Promise<Boundary> {
             buyGasLimit: RESERVE_ESTIMATE,
             sellGasLimit: cfg.sellGasLimit,
             reserveSellGas: cfg.reserveSellGas,
+            sellPriorityReserveWei: cfg.sellPriorityReserveWei,
+            l1ExitFeeWei: 0n,
         });
     expect(clamp(needed - 1n).affordable).toBe(false);
     expect(clamp(needed).affordable).toBe(false);
@@ -296,9 +299,9 @@ async function reserveScenario(side: Side, tag: string): Promise<void> {
             // risen base fee is mined; then one second of fake time passes, out of ethers' 250 ms
             // request cache, before it is answered with the node's estimate.
             const swapEstimate = sc.node.hold('eth_estimateGas', { to: sc.dex.routerAddress, selector: 'swapExactETHForTokens(uint256,address[],address,uint256)' });
-            // Launch, and wait for the strategy's decision. The boundary above is today's computation,
-            // which AUD-TX-021 (no priority fee in the reserve) shapes; a fix of it moves it, and this
-            // says so instead of failing later on an unrelated assertion.
+            // Launch, and wait for the strategy's decision. The boundary above is today's computation;
+            // a fix that moves it is named by this check instead of failing later on an unrelated
+            // assertion.
             const decide = async (s: Scenario<'v2'>): Promise<number> => {
                 const { block } = await s.fireNewPair();
                 await stepUntilTrue(() => swapEstimate.parkedNow > 0 || opLogged('entry.exit-affordability.refused'), { what: 'the buy builder estimating its gas (the entry gate passed)', maxSteps: 20_000 });
@@ -311,7 +314,7 @@ async function reserveScenario(side: Side, tag: string): Promise<void> {
                 if (refused !== (side !== 'above')) {
                     throw new Error(
                         `The affordability boundary moved: ${{ below: 'one wei below', at: 'exactly at', above: 'one wei above' }[side]} today's boundary the buy was ${refused ? 'refused' : 'submitted'}. ` +
-                            'A fix of AUD-TX-021 looks landed: re-derive the boundary and re-record the three fee-gas-eth-v2-reserve recordings in a behavior: commit citing that ID.',
+                            'Re-derive the boundary and re-record the three fee-gas-eth-v2-reserve recordings in a behavior: commit citing the finding whose fix moved it.',
                     );
                 }
                 return block;
@@ -372,7 +375,7 @@ async function reserveScenario(side: Side, tag: string): Promise<void> {
             if (tx.maxPriorityFeePerGas !== 0n) {
                 throw new Error(
                     `The affordability boundary moved: one wei above today's boundary the buy was sent with priority fee ${String(tx.maxPriorityFeePerGas)}, not 0. ` +
-                        'A fix of AUD-TX-021 looks landed: re-derive the boundary and re-record the three fee-gas-eth-v2-reserve recordings in a behavior: commit citing that ID.',
+                        'Re-derive the boundary and re-record the three fee-gas-eth-v2-reserve recordings in a behavior: commit citing the finding whose fix moved it.',
                 );
             }
             // The submitted cap is 2 x the base fee the strategy read + the clamped priority fee (0).
@@ -459,6 +462,8 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                     buyGasLimit: estimate,
                     sellGasLimit: cfg.sellGasLimit,
                     reserveSellGas: cfg.reserveSellGas,
+                    sellPriorityReserveWei: cfg.sellPriorityReserveWei,
+                    l1ExitFeeWei: 0n,
                 });
                 expect(chosen.priorityFeeWei).toBe(PRIORITY_FEE);
                 expect(tx.type).toBe(2);
@@ -478,15 +483,15 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
     });
 
     it('fee-gas-eth-v2-reserve-below: one wei below what the affordability clamp needs, the Flashbots strategy refuses the buy before submitting', async () => {
-        await reserveScenario('below', 'SUSPECT(AUD-BUY-037,AUD-TX-021)');
+        await reserveScenario('below', 'SUSPECT(AUD-BUY-037)');
     });
 
     it('fee-gas-eth-v2-reserve-at: exactly at what the affordability clamp needs (zero headroom), the Flashbots strategy refuses the buy before submitting', async () => {
-        await reserveScenario('at', 'SUSPECT(AUD-BUY-037,AUD-TX-021)');
+        await reserveScenario('at', 'SUSPECT(AUD-BUY-037)');
     });
 
     it('fee-gas-eth-v2-reserve-above: one wei above what the affordability clamp needs, the buy is sent with the priority fee the clamp leaves (zero)', async () => {
-        await reserveScenario('above', 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003,AUD-TX-021)');
+        await reserveScenario('above', 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003)');
     });
 
     it('fee-gas-eth-v2-legacy: on a legacy-fee node the ETH V2 Flashbots buy is a type-0 transaction priced by gasPrice, with no EIP-1559 fee field', async () => {
@@ -526,6 +531,8 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                     buyGasLimit: tx.gasLimit,
                     sellGasLimit: cfg.sellGasLimit,
                     reserveSellGas: cfg.reserveSellGas,
+                    sellPriorityReserveWei: cfg.sellPriorityReserveWei,
+                    l1ExitFeeWei: 0n,
                 });
                 expect(clamped.priorityFeeWei).toBe(GWEI);
                 // AUD-TX-030 (registered by plan 23-22): the Flashbots legacy branch sends the node's

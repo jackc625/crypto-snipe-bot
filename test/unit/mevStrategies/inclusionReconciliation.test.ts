@@ -180,6 +180,8 @@ function tinyCfg(overrides: Partial<ReconcileConfig> = {}): ReconcileConfig {
         priorityFeeStepWei: parseUnits('1', 'gwei'),
         reserveSellGas: true,
         sellGasLimit: 300_000n,
+        // Plan 24-12 (AUD-TX-021): the exit reserve's sell tip (the sell tip ceiling default).
+        sellPriorityReserveWei: parseUnits('25', 'gwei'),
         ...overrides,
     };
 }
@@ -188,6 +190,8 @@ function tinyCfg(overrides: Partial<ReconcileConfig> = {}): ReconcileConfig {
 function affordableFeeInputs() {
     return {
         walletBalanceWei: parseEther('1'),
+        // Plan 24-12 (AUD-TX-021): no L1 data fee off Base.
+        l1ExitFeeWei: 0n,
         baseFeeWei: parseUnits('20', 'gwei'),
         snipeValueWei: parseEther('0.01'),
         buyGasLimit: 200_000n,
@@ -607,6 +611,10 @@ describe('STOP-THE-LINE-02 — fee escalation affordability (stranded-exit harm 
             buyGasLimit,
             sellGasLimit,
             reserveSellGas: true,
+            // Plan 24-12 (AUD-TX-021): the reserve counts the sell's tip (here the ceiling the
+            // invariant below models) and no L1 fee off Base.
+            sellPriorityReserveWei: ceilingWei,
+            l1ExitFeeWei: 0n,
         });
         expect(clamped.affordable).toBe(true);
         // Never exceeds the operator's absolute ceiling.
@@ -641,6 +649,7 @@ describe('STOP-THE-LINE-02 — fee escalation affordability (stranded-exit harm 
                     baseFeeWei,
                     snipeValueWei,
                     buyGasLimit,
+                    l1ExitFeeWei: 0n,
                 },
                 { info: logInfo, warn: logWarn, error: logError },
                 alert,
@@ -809,6 +818,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
                     snipeValueWei: parseEther('0.01'),
                     buyGasLimit: 200_000n,
                     chainPriorityWei: parseUnits('50', 'gwei'), // market rate 10x ceiling
+                    l1ExitFeeWei: 0n,
                 },
                 { info: logInfo, warn: logWarn, error: logError },
                 alert,

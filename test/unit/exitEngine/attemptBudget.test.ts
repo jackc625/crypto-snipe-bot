@@ -109,7 +109,7 @@ describe('WR-05 — submitWithReconciliation runs exactly maxRetries+1 submissio
                 { address: WALLET } as never,
                 provider as never,
                 cfg,
-                { walletBalanceWei: 10n ** 18n, baseFeeWei: 1n, snipeValueWei: 0n, buyGasLimit: 500_000n, chainPriorityWei: 0n },
+                { walletBalanceWei: 10n ** 18n, baseFeeWei: 1n, snipeValueWei: 0n, buyGasLimit: 500_000n, chainPriorityWei: 0n, l1ExitFeeWei: 0n },
             );
         } catch { /* exhausts → throws; we only care about the submission count */ }
         return calls;

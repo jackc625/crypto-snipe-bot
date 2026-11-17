@@ -4,7 +4,7 @@
 // before submission. The pre-Gap-1 code discarded the multiplier via `void
 // gasMultiplier;` in src/exitEngine.ts; this test guards against regression.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { STRATEGY_CHAIN } from '../../helpers/strategyChain';
+import { STRATEGY_CHAIN, withL1FeeOracle } from '../../helpers/strategyChain';
 import type { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
 import { applyGasMultiplier } from '../../../src/utils/mevStrategies/types';
 import { PassthroughMevStrategy } from '../../../src/utils/mevStrategies/passthrough';
@@ -93,7 +93,8 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
             // simulate-before-submit (D-SIMULATE-BEFORE-SUBMIT). 10 ETH keeps the tx
             // affordable; call resolves (no revert) so the submit is reached.
             getBalance: vi.fn().mockResolvedValue(10_000_000_000_000_000_000n), // 10 ETH
-            call: vi.fn().mockResolvedValue('0x'),
+            // Plan 24-12 (AUD-TX-021): the Base strategy's L1-fee read answers 0; every other call '0x'.
+            call: withL1FeeOracle(async () => '0x'),
             // Phase 24 plan 24-05 (AUD-TX-020, OD-54, D-04): a native confirmation (the mined wait)
             // is checked against the signed hash's receipt; a mined transaction has a status-1 one.
             getTransactionReceipt: vi.fn().mockResolvedValue({ status: 1, blockNumber: 999, blockHash: '0x' + 'b1'.repeat(32) }),

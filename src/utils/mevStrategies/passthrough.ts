@@ -23,6 +23,7 @@ import {
   classifyWaitError,
   latestFeeMarket,
   feeMarketBaseWei,
+  exitL1FeeWei,
   type AttemptContext,
   type SubmitResult,
 } from './reconciliation';
@@ -58,6 +59,9 @@ export class PassthroughMevStrategy implements MevStrategy {
     // AUD-TX-007 (OD-55, D-17; review L288@0b6e6a0): the chain's CONFIGURED fee market, read first;
     // a failed read refuses this send before anything is priced or signed (fail closed).
     const market = await latestFeeMarket({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
+    // AUD-TX-021 (OD-55, D-17): the eventual sell's L1 data fee (Base: the GasPriceOracle; 0 on other
+    // chains, read nothing); a failed read refuses this send as unaffordable (fail closed).
+    const l1ExitFeeWei = await exitL1FeeWei({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
     const feeData = market.kind === 'eip1559' ? await provider.getFeeData() : null;
 
     // Buy gas limit; the sell leg reserves the same chain gas budget so the exit
@@ -209,7 +213,7 @@ export class PassthroughMevStrategy implements MevStrategy {
       wallet,
       provider,
       cfg,
-      { walletBalanceWei, baseFeeWei, snipeValueWei, buyGasLimit, chainPriorityWei },
+      { walletBalanceWei, baseFeeWei, snipeValueWei, buyGasLimit, chainPriorityWei, l1ExitFeeWei },
       { info: log.info.bind(log), warn: log.warn.bind(log), error: log.error.bind(log) },
       undefined,
       // CR-02 (21.2-12): surface the ACTUALLY-BROADCAST hash + nonce to the caller.
