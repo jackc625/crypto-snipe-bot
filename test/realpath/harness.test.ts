@@ -1010,7 +1010,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
     // DEX ("When is_in_dex: 0, there will be no return", docs.gopluslabs.io response details), so
     // the pair read "not locked" and every V2 launch on these chains was skipped (operator ruling
     // at the 23-28 checkpoint, "Test today's skip": these tests recorded that skip and threw
-    // "AUD-BUY-016 looks fixed" once the bot bought). Now GoPlus is asked about the token and its
+    // the fix signal once the bot bought). Now GoPlus is asked about the token and its
     // lp_holders are read for the pair being bought (src/utils/safetyProviders/goplus.ts), so the
     // launch passes the lock check and the bot buys on the chain's public route. The GoPlus fake
     // answers only what GoPlus documents (AC-48): for the token, lp_holders with the locker and the
@@ -1018,11 +1018,11 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
     // The labelled assertion (the bank's decision and what GoPlus was asked) runs before any
     // assertion of the buy, so a reversed fix fails on the label first.
     for (const [chain, chainId] of [['base', 8453n], ['arb', 42161n]] as const) {
-        it(`route public: a ${chain} V2 buy passes the GoPlus lock check asked about the token, goes through eth_sendRawTransaction, the scenario checker ran, and tx.wait(3) needs three blocks`, async (testCtx) => {
+        it(`route public: a ${chain} V2 buy passes the GoPlus lock check asked about the token, goes through eth_sendRawTransaction, the scenario checker ran, and tx.wait(3) needs three blocks`, async (ctx) => {
             const sc = await createScenario({ chain, dexType: 'v2' });
-            const { node, ctx, dex, token, pair, weth, wallet } = sc;
-            expect(ctx.chain.mevStrategy).toBe('passthrough');
-            expect(ctx.chain.safetyApis.liquidityLock).toBe('goplus');
+            const { node, ctx: chainCtx, dex, token, pair, weth, wallet } = sc;
+            expect(chainCtx.chain.mevStrategy).toBe('passthrough');
+            expect(chainCtx.chain.safetyApis.liquidityLock).toBe('goplus');
             expect(process.env[`${chain.toUpperCase()}_HONEYPOT_CHECKER_ADDRESS`]).toBe(sc.checker);
             await listen(sc);
             const launch = await sc.fireNewPair();
@@ -1036,7 +1036,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
                 .map((h) => String((h.params as { contract_addresses?: unknown } | undefined)?.contract_addresses).toLowerCase())
                 .map((a) => (a === token.toLowerCase() ? 'token' : a === pair.toLowerCase() ? 'pair' : a));
             // closes-finding: AUD-BUY-016
-            fixedBug(testCtx, 'AUD-BUY-016', {
+            fixedBug(ctx, 'AUD-BUY-016', {
                 claim: 'goplus-asked-about-pair',
                 correct: { decision: 'buying', goplusAskedAbout: ['token'] },
                 actual: { decision: buying() ? 'buying' : 'skipped', goplusAskedAbout: asked },
@@ -1064,7 +1064,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             expect(tx.chainId).toBe(chainId);
             expect(tx.type).toBe(2);
             expect(getAddress(tx.to!)).toBe(getAddress(dex.routerAddress));
-            expect(tx.value).toBe(parseEther(ctx.chain.snipeAmount));
+            expect(tx.value).toBe(parseEther(chainCtx.chain.snipeAmount));
             const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
             expect(call?.name).toBe('swapExactETHForTokens');
             expect((call!.args[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(weth), getAddress(token)]);
@@ -1074,8 +1074,8 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             // The same GoPlus fake reads the token's answer as locked for this pair, and the pair
             // asked about as a token as not locked: the lock data comes from the token query.
             const goplus = await import('../../src/utils/safetyProviders/goplus');
-            expect(await stepUntil(goplus.goplusLiquidityLockCheck(ctx, token, pair))).toBe(true);
-            expect(await stepUntil(goplus.goplusLiquidityLockCheck(ctx, pair, pair))).toBe(false);
+            expect(await stepUntil(goplus.goplusLiquidityLockCheck(chainCtx, token, pair))).toBe(true);
+            expect(await stepUntil(goplus.goplusLiquidityLockCheck(chainCtx, pair, pair))).toBe(false);
         });
     }
 });

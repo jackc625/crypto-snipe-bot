@@ -569,7 +569,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
     // the public route. The labelled assertion (the bank's decision and what GoPlus was asked) runs
     // inside steps, right after the bank decides and before the buy is awaited and before the
     // recording comparison, so a reversed fix fails on the label first.
-    it('public-v2-buy: a base V2 launch passes the safety bank, the GoPlus lock check asked about the token reads the LP lock, and the bot buys through the public route; the trades row comes after three confirmations', async (testCtx) => {
+    it('public-v2-buy: a base V2 launch passes the safety bank, the GoPlus lock check asked about the token reads the LP lock, and the bot buys through the public route; the trades row comes after three confirmations', async (ctx) => {
         let clock!: BlockClock;
         let held!: Bought;
         await runScenario({
@@ -587,7 +587,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
                         .map((h) => String((h.params as { contract_addresses?: unknown } | undefined)?.contract_addresses).toLowerCase())
                         .map((a) => (a === sc.token.toLowerCase() ? 'token' : a === sc.pair.toLowerCase() ? 'pair' : a));
                     // closes-finding: AUD-BUY-016
-                    fixedBug(testCtx, 'AUD-BUY-016', {
+                    fixedBug(ctx, 'AUD-BUY-016', {
                         claim: 'base-arb-v2-launch-skipped',
                         correct: { decision: 'buying', goplusAskedAbout: ['token'] },
                         actual: { decision: buying() ? 'buying' : 'skipped', goplusAskedAbout: asked },
