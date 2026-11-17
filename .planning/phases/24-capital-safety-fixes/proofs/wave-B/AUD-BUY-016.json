@@ -1,0 +1,156 @@
+{
+  "id": "AUD-BUY-016",
+  "kind": "finding",
+  "head": "aecd83b531a70d7419255947cd479ac1bc4a2ede",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "aecd83b531a70d7419255947cd479ac1bc4a2ede"
+  ],
+  "codeCommits": [],
+  "provedAt": "aecd83b531a70d7419255947cd479ac1bc4a2ede",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/utils/safetyProviders/goplus.ts",
+    "src/utils/safetyProviders/mudra.ts",
+    "src/utils/safetyProviders/unicrypt.ts",
+    "src/utils/tokenSafety.ts"
+  ],
+  "testFiles": [
+    "test/realpath/harness.test.ts",
+    "test/realpath/scenarios/otherRoutes.test.ts",
+    "test/realpath/triage/AUD-BUY-016.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/harness.test.ts": "938974d1d9a787b6d5195d12dc5629bfc1bcf1db89ef0176d1dad618facfca04",
+    "test/realpath/scenarios/otherRoutes.test.ts": "713ecfa508daa4b15395da6625423edf61c7a9ff86243e0646e4ffd6f6e48a48",
+    "test/realpath/triage/AUD-BUY-016.test.ts": "b548b03b235393dd5d03db5ab696b38e209fb3d8a862f5d2dcc79cf4f5f2564b"
+  },
+  "tests": [
+    "test/realpath/harness.test.ts (whole file)",
+    "test/realpath/scenarios/otherRoutes.test.ts (whole file)",
+    "test/realpath/triage/AUD-BUY-016.test.ts (whole file)"
+  ],
+  "claims": [
+    "base-arb-v2-launch-skipped",
+    "goplus-asked-about-pair",
+    "mudra-fallback-asks-goplus-about-pair",
+    "unicrypt-call-unbounded"
+  ],
+  "assertions": [
+    {
+      "claim": "base-arb-v2-launch-skipped",
+      "file": "test/realpath/scenarios/otherRoutes.test.ts",
+      "testTitle": "public-v2-buy: a base V2 launch passes the safety bank, the GoPlus lock check asked about the token reads the LP lock, and the bot buys through the public route; the trades row comes after three confirmations",
+      "correctSha256": "f2797e7e3a35367c1c987f263a9e14f1fca1f30a5090894d2d2719bc957e6e99",
+      "actualSha256": "4618d6adc1fb167ae9a44b114b3baf05e9f9aebbcee24eeab32d139b66c1c065"
+    },
+    {
+      "claim": "goplus-asked-about-pair",
+      "file": "test/realpath/harness.test.ts",
+      "testTitle": null,
+      "correctSha256": "f2797e7e3a35367c1c987f263a9e14f1fca1f30a5090894d2d2719bc957e6e99",
+      "actualSha256": "4618d6adc1fb167ae9a44b114b3baf05e9f9aebbcee24eeab32d139b66c1c065"
+    },
+    {
+      "claim": "mudra-fallback-asks-goplus-about-pair",
+      "file": "test/realpath/triage/AUD-BUY-016.test.ts",
+      "testTitle": "mudra-fallback-asks-goplus-about-pair: on BSC, when Mudra fails, the GoPlus fallback is asked about the token and reads its LP lock, and the bot buys",
+      "correctSha256": "7a51a8cd62f84614d0d259a2cd56fea3babf5f887111177b15d090d1133256c9",
+      "actualSha256": "cc12399007f0e27be47b660730e6e5e501df29fe69c3a098fba122ee68731b84"
+    },
+    {
+      "claim": "unicrypt-call-unbounded",
+      "file": "test/realpath/triage/AUD-BUY-016.test.ts",
+      "testTitle": "unicrypt-call-unbounded: on ETH, a Unicrypt lock request that is never answered keeps the V2 safety bank from deciding for 120 s of fake time",
+      "correctSha256": "600c54e0b2c8b6090b82a146829bd078f7ee52ee7673af07e6b3c04e3219f7c8",
+      "actualSha256": "a96eb64dcc2bccc7d50acdbe4d05df7ef33780b42bee61df0ee7fef17dc1e81e"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T101052-9860-1a8c6d"
+      },
+      "total": 57,
+      "failed": 5,
+      "passed": 52,
+      "skipped": 0,
+      "labelledClaims": [
+        "goplus-asked-about-pair",
+        "goplus-asked-about-pair",
+        "base-arb-v2-launch-skipped",
+        "unicrypt-call-unbounded",
+        "mudra-fallback-asks-goplus-about-pair"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T101058-12108-54c36c"
+      },
+      "total": 57,
+      "failed": 5,
+      "passed": 52,
+      "skipped": 0,
+      "labelledClaims": [
+        "goplus-asked-about-pair",
+        "goplus-asked-about-pair",
+        "base-arb-v2-launch-skipped",
+        "unicrypt-call-unbounded",
+        "mudra-fallback-asks-goplus-about-pair"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T101105-10544-dfba4b"
+      },
+      "total": 57,
+      "failed": 0,
+      "passed": 57,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T101111-2324-56bbf5"
+      },
+      "total": 57,
+      "failed": 0,
+      "passed": 57,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T10:10:31.412Z",
+  "finishedAt": "2026-11-17T10:11:16.153Z"
+}
