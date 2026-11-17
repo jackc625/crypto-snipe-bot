@@ -514,6 +514,8 @@ export interface R9Report {
     missing_dex_name_held: number | null;
     open_positions: number | null;
     exit_state_rows: number | null;
+    /** Schema 11 (D-21, AUD-DB-013): the buy links and position totals before and after (counts, and the ids left NULL). */
+    links: { pre: LinkFacts | null; post: LinkFacts | null } | null;
     versions_asserted: number[];
     second_migration_unchanged: boolean | null;
     older_build_refused?: boolean;
@@ -557,6 +559,7 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
         missing_dex_name_held: null,
         open_positions: null,
         exit_state_rows: null,
+        links: null,
         versions_asserted: [],
         second_migration_unchanged: null,
         work_folder_removed: true,
@@ -649,6 +652,7 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
         report.missing_dex_name_held = preFacts.missing_dex_name_held;
         report.open_positions = preFacts.open_positions;
         report.exit_state_rows = preFacts.exit_state_rows;
+        report.links = { pre: preFacts.links, post: postFacts.links };
         // 5. A second migration changes nothing (AC-57).
         const schemaBefore = schemaHash(db);
         const tablesBefore = JSON.stringify(tableFacts(db));
