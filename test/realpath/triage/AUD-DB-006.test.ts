@@ -32,7 +32,7 @@
 // { true, true, 1 }.
 //
 // Control (pragmas-only): a child that opens the same kind of file with better-sqlite3 and issues
-// only the three pragmas db.ts issues (journal_mode = WAL, synchronous = NORMAL, busy_timeout =
+// only the three pragmas db.ts issues (journal_mode = WAL, synchronous = FULL, busy_timeout =
 // 5000), with no migration, measured the same way, reports { false, false, 0 }. So the test can see
 // "no write", and the real import's write is the version write, not journal setup.
 //

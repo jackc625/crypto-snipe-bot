@@ -32,8 +32,11 @@ const db = openGuardedDb(DB_PATH, { vitest, current: CURRENT_SCHEMA_VERSION });
 
 // Enable WAL mode for concurrent reads during monitoring loops
 db.pragma('journal_mode = WAL');
-// synchronous = NORMAL is safe and fast for WAL mode
-db.pragma('synchronous = NORMAL');
+// synchronous = FULL (AUD-DB-021, D-12): every commit syncs the WAL before it returns, so a
+// just-written position record survives a power loss or OS crash. Under NORMAL a WAL database
+// keeps committed frames across a process crash but can roll back its last commits on a power
+// loss or OS crash.
+db.pragma('synchronous = FULL');
 // Wait 5s for locks instead of failing immediately
 db.pragma('busy_timeout = 5000');
 
@@ -737,18 +740,17 @@ export function getDbFilePath(): string {
 /**
  * CR-04 fix: force a WAL fsync after kill-switch state mutations.
  *
- * The connection is configured `synchronous = NORMAL` (line 22) for throughput,
- * which means SQLite does NOT fsync the WAL on every commit — a "committed"
- * transaction can be lost on SIGKILL within the WAL-flush window. For most
- * data that is acceptable; for the pause/resume kill-switch it is NOT — the
- * D-PAUSED-RESTART contract per docs/operations/going-live.md and Plan 20-01
- * promises that a pause flag survives SIGKILL + restart.
+ * The connection runs `synchronous = FULL` (AUD-DB-021, plan 24-10), so every
+ * commit already syncs the WAL before it returns; a process kill never loses a
+ * committed WAL frame under any setting (SQLite: transactions are durable
+ * across application crashes regardless of `synchronous`). This checkpoint is
+ * kept for the pause/resume kill-switch (the D-PAUSED-RESTART contract per
+ * docs/operations/going-live.md and Plan 20-01): it moves the WAL contents into
+ * the main DB file right after the flag changes.
  *
- * Call this AFTER setPauseState.run(...) or clearPauseState.run(...) to force
- * the WAL contents into the main DB file via a FULL checkpoint, giving the
- * single-write fsync the kill-switch contract requires. The performance cost
- * is one extra fsync per pause/resume — pause/resume are infrequent operator
- * actions, so the cost is amortized away.
+ * Call this AFTER setPauseState.run(...) or clearPauseState.run(...). The
+ * performance cost is one extra checkpoint per pause/resume — pause/resume are
+ * infrequent operator actions, so the cost is amortized away.
  *
  * Implementation note: db.pragma('wal_checkpoint(FULL)') returns a row that
  * we deliberately ignore — the checkpoint succeeding is the durability

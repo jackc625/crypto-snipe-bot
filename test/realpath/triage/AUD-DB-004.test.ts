@@ -36,12 +36,15 @@
 // or an OS crash (the last commits of a WAL database can be rolled back; a process crash alone loses
 // nothing) is documented SQLite behavior that no test can prove; this test proves only the setting.
 // Setting synchronous to FULL in db.ts reads "looks fixed".
+// Plan 24-10 Task 1 (AUD-DB-021, OD-18, D-12): db.ts now sets synchronous FULL; the claim below is a
+// fixedBug and its old pin (synchronous 1) has its counterpart (synchronous 2, FULL).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import type { DbEntry, SubmitEntry, TimelineEntry } from '../harness/capture';
 import { recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, createTempDbFile, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
@@ -162,15 +165,14 @@ describe('AUD-DB-004 and AUD-DB-021: a landed buy has no durable record until it
         expect(sc.graph.dbModule.getDbFilePath()).toBeTruthy();
         const synchronous = sc.graph.db.pragma('synchronous', { simple: true }) as number;
 
-        knownBug(ctx, 'AUD-DB-021', {
+        // closes-finding: AUD-DB-021
+        fixedBug(ctx, 'AUD-DB-021', {
             claim: 'synchronous-normal',
             correct: { atLeastFull: true },
-            observed: { atLeastFull: false },
             actual: { atLeastFull: synchronous >= 2 },
-            expectedPlain: 'The connection that writes position records runs at PRAGMA synchronous FULL (or stricter), so a just-written position survives a power loss or OS crash.',
-            actualPlain: 'The bot\'s database connection runs WAL at PRAGMA synchronous NORMAL (1), so the last committed position rows can be rolled back by a power loss or OS crash (documented SQLite behavior; a process crash alone loses nothing). The test proves the setting, not the power loss.',
         });
-        expect(synchronous).toBe(1);
+        // Counterpart of the old pin (synchronous 1, NORMAL): exactly FULL (2).
+        expect(synchronous).toBe(2);
         expect(sc.graph.db.pragma('journal_mode', { simple: true })).toBe('wal');
     });
 });
