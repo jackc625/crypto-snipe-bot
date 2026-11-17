@@ -1,6 +1,8 @@
 // test/realpath/triage/AUD-ANTIRUG-027.test.ts
-// Phase 24 plan 24-10 Task 5 (OD-27, D-12, D-66): AUD-ANTIRUG-027, after a restart an open position
-// with no lp_baseline row is not re-registered with anti-rug and nothing alerts: the anti-rug resume
+// Phase 24 plan 24-10 Task 5 (OD-27, D-12, D-66): AUD-ANTIRUG-027, fixed in 24-10 Task 5 (the trades
+// row and its LP baseline are written in one transaction; the anti-rug resume re-baselines an open
+// position with no lp_baseline row and alerts). Before the fix, after a restart an open position
+// with no lp_baseline row was not re-registered with anti-rug and nothing alerted: the anti-rug resume
 // (src/bot.ts resumeAntiRugMonitoring) selects positions through getResumeAntiRugTrades, an INNER
 // JOIN on lp_baseline (src/utils/db.ts), and only failed-held positions get a log line. Found by the
 // AC-33 kill point KP4 (test/realpath/buyIntentKillPoints.test.ts: a railed child killed at the
@@ -23,7 +25,6 @@
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { knownBug } from '../harness/knownBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
@@ -112,13 +113,57 @@ describe('AUD-ANTIRUG-027: a restart skips an open position with no LP baseline 
         await bootSteps(sc);
         expect(pendingBuys(sc)).toBe(1);
 
-        knownBug(ctx, 'AUD-ANTIRUG-027', {
+        // closes-finding: AUD-ANTIRUG-027
+        fixedBug(ctx, 'AUD-ANTIRUG-027', {
             claim: 'restart-no-baseline-skipped-silently',
             correct: { antiRugRegistered: true, baselineAlerts: 1 },
-            observed: { antiRugRegistered: false, baselineAlerts: 0 },
             actual: { antiRugRegistered: registered(sc), baselineAlerts: baselineAlerts(sc, fromAlert) },
-            expectedPlain: 'A restart that finds an open position with no LP baseline takes a fresh baseline, registers it with anti-rug and alerts once naming it.',
-            actualPlain: 'The restart skipped the open position with no LP baseline: no anti-rug registration and no alert.',
         });
+        // The fresh baseline is stored for the trade, and the one alert says it was re-baselined.
+        expect(sc.graph.db.prepare('SELECT trade_id FROM lp_baseline').all()).toEqual([{ trade_id: row.id }]);
+        expect(recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('[ANTI-RUG RE-BASELINED]'))).toHaveLength(1);
+    });
+
+    // Plain case (guards a mechanism the fix creates; its RED is recorded under a named mutation in the
+    // 24-10 SUMMARY): when the fresh baseline cannot be read at the restart, the position is never
+    // skipped silently. One loud alert says it has no anti-rug protection, its exit monitor runs, and
+    // the baseline is retried each block until it is taken and the position registered.
+    it('a restart that cannot read the fresh baseline alerts loudly, keeps the exit monitor, and re-baselines at a later block', { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
+        deployLockers(sc);
+        const { node } = sc;
+        await listen(sc);
+        await sc.fireNewPair();
+        await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy' });
+        await stepFor(12_000);
+        node.mine({ include: [node.submitted[0].hash] });
+        await waitAntiRugArmed(sc);
+        const row = buyRow(sc)!;
+        sc.graph.db.prepare('DELETE FROM lp_baseline WHERE trade_id = ?').run(row.id);
+        await restartGraph(sc);
+        deployLockers(sc);
+        // The pair's reserves read fails while the start runs (a lagging node), then recovers.
+        let lagging = true;
+        const reserves = node.failNext('eth_call', { selector: 'getReserves()', to: sc.pair, after: () => lagging, times: 1_000, error: { code: -32000, message: 'header not found' } });
+        const fromAlert = recordedAlerts().length;
+        await bootSteps(sc);
+        expect(reserves.fired).toBeGreaterThanOrEqual(1);
+        expect(pendingBuys(sc)).toBe(1);
+        expect(registered(sc)).toBe(false);
+        expect(sc.graph.exitManager.hasExitMonitorTimer(sc.chain, sc.token.toLowerCase())).toBe(true);
+        const notArmed = recordedAlerts().slice(fromAlert).map((a) => String(a.message)).filter((m) => m.includes('[ANTI-RUG NOT ARMED]') && m.toLowerCase().includes(sc.token.toLowerCase()));
+        expect(notArmed).toHaveLength(1);
+        expect(notArmed[0]).toMatch(/baseline/i);
+
+        // The node catches up; within the next blocks the position is re-baselined and registered.
+        lagging = false;
+        await stepUntilTrue(() => registered(sc), { what: 'the retried re-baseline registering the position', maxSteps: 20_000 });
+        expect(sc.graph.db.prepare('SELECT trade_id FROM lp_baseline').all()).toEqual([{ trade_id: row.id }]);
+        expect(recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('[ANTI-RUG RE-BASELINED]'))).toHaveLength(1);
+        // Still one not-armed alert: the retries do not alert again.
+        expect(recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('[ANTI-RUG NOT ARMED]'))).toHaveLength(1);
+        // The late registration's log subscription to the pair settles before teardown.
+        await stepUntilTrue(() => node.subscriptions.some((x) => x.kind === 'logs' && JSON.stringify(x.filter).toLowerCase().includes(sc.pair.toLowerCase())), { what: 'the late registration subscribing to the pair', maxSteps: 20_000 });
+        await stepFor(3_000);
     });
 });

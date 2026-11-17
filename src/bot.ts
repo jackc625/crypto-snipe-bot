@@ -51,7 +51,7 @@ import { sanitizeReason } from "./utils/honeypot/sanitize";
 import { BLOCKLIST } from "./utils/blocklist";
 import { sendTelegramAlert } from "./utils/notifier";
 import { sendCtxAlert } from "./utils/notifier";
-import { db, insertTradeInTransaction, isTokenSniped, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, UNRESOLVED_INTENT_STATES } from "./utils/db";
+import { db, insertTradeInTransaction, isTokenSniped, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
 import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from "./utils/db";
 import type { BroadcastHandle, FinalityHandler } from "./utils/mevStrategies/types";
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
@@ -3387,6 +3387,100 @@ async function recheckAllowlist(ctx: ChainContext, lastDelayMs: number): Promise
         .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
 }
 
+/** Restart re-baseline alerts already sent, per trade id and kind (one each per process). */
+const rebaselineAlerted = new Map<number, Set<string>>();
+
+function alertRebaselineOnce(ctx: ChainContext, tradeId: number, key: string, message: string): void {
+    let keys = rebaselineAlerted.get(tradeId);
+    if (!keys) rebaselineAlerted.set(tradeId, (keys = new Set()));
+    if (keys.has(key)) return;
+    keys.add(key);
+    sendCtxAlert(ctx, message).catch((err: unknown) => ctx.log.warn({ err, op: 'antirug.alert.failed', tradeId }, 'Anti-rug alert could not be sent'));
+}
+
+/**
+ * The pair or pool of an open position with no stored LP baseline: the one its buy intent recorded,
+ * else the DEX factory's (V2 getPair, V3 getPool with the trade's fee tier). Throws when neither gives
+ * an address.
+ */
+async function poolForTrade(ctx: ChainContext, dex: DexConfig, tradeId: number, token: string, feeTier: number | null): Promise<string> {
+    const fromIntent = (getIntentPoolForTrade.get(tradeId) as { pair_or_pool: string | null } | undefined)?.pair_or_pool;
+    if (fromIntent) return fromIntent;
+    let pool: string;
+    if (dex.dexType === 'v3') {
+        if (feeTier === null) throw new Error('the V3 trade has no fee tier recorded');
+        pool = await new Contract(dex.factoryAddress, V3_FACTORY_ABI, ctx.httpProvider).getPool(ctx.chain.wethAddress, token, feeTier);
+    } else {
+        pool = await new Contract(dex.factoryAddress, FACTORY_ABI, ctx.httpProvider).getPair(ctx.chain.wethAddress, token);
+    }
+    if (!pool || /^0x0{40}$/i.test(pool)) throw new Error(`the ${dex.name} factory has no pool for the token`);
+    return pool;
+}
+
+/**
+ * Phase 24 plan 24-10 Task 5 (AUD-ANTIRUG-027, OD-27, D-12, D-66): the anti-rug resume's backstop for
+ * an open position with no lp_baseline row. Takes a fresh baseline from the chain now, stores it, and
+ * registers the position with anti-rug, with one alert naming it (the baseline is today's, so a
+ * liquidity pull before this start is not visible against it). When the baseline cannot be taken, one
+ * loud alert says the position has no anti-rug protection, and the attempt is repeated each block
+ * while the position stays open and no shutdown began (its exit monitor runs either way). Contained:
+ * never throws (D-01). The first attempt is awaited, so the boot's anti-rug resume ends with it done.
+ */
+function rebaselineAtRestart(ctx: ChainContext, trade: { id: number; token: string }): Promise<void> {
+    const ref = tradeRef(trade.id);
+    let failed = false;
+    const attempt = async (): Promise<void> => {
+        const row = getTradeById.get(trade.id) as { status: string; action: string; dex_name: string | null; pool_type: string | null; fee_tier: number | null } | undefined;
+        if (!row || row.action !== 'buy' || row.status !== 'pending') return;
+        if (getRegisteredPositions(ctx.chain.name).some((p) => positionKey(p.ref) === positionKey(ref))) return;
+        const poolType: 'v2' | 'v3' = row.pool_type === 'v3' ? 'v3' : 'v2';
+        const dex = ctx.chain.dexes.find((d) => d.dexType === poolType && d.name === row.dex_name) ?? ctx.chain.dexes.find((d) => d.dexType === poolType);
+        if (!dex) throw new Error(`no configured ${poolType} DEX (the trade names ${String(row.dex_name)})`);
+        const feeTier = poolType === 'v3' ? row.fee_tier : null;
+        const stored = getLpBaseline.get(trade.id) as { pair_or_pool_address: string; snapshot_block: number } | undefined;
+        let pool: string;
+        let block: number;
+        if (stored) {
+            // A baseline stored by an earlier attempt of this start (its register failed): kept as taken.
+            pool = stored.pair_or_pool_address;
+            block = stored.snapshot_block;
+        } else {
+            pool = await poolForTrade(ctx, dex, trade.id, trade.token, feeTier);
+            const reading = await readLpBaseline(ctx, dex, pool, feeTier);
+            persistLpBaseline(trade.id, reading);
+            block = reading.snapshotBlock;
+        }
+        await registerAntiRugPosition(ctx, dex, trade.token, pool, ref, feeTier);
+        ctx.log.warn(
+            { op: 'antirug.resume.rebaselined', tradeId: trade.id, token: trade.token, pool, snapshotBlock: block },
+            'An open position had no LP baseline at this start: a fresh baseline was taken and the position registered with anti-rug',
+        );
+        alertRebaselineOnce(
+            ctx,
+            trade.id,
+            'rebaselined',
+            `*[ANTI-RUG RE-BASELINED]* ${ctx.chain.name} — token ${trade.token.toLowerCase()} (trade ${trade.id}) had no LP baseline at this start; a fresh baseline was taken now (block ${block}) and anti-rug is armed on it. A liquidity pull before this start is not visible against this baseline: check the position.`,
+        );
+    };
+    const run = (): Promise<void> =>
+        attempt().catch((err: unknown) => {
+            ctx.log.error({ err, op: 'antirug.resume.rebaseline-failed', tradeId: trade.id, token: trade.token }, 'An open position has no LP baseline and a fresh one could not be taken: no anti-rug protection; retried at the next block');
+            if (!failed) {
+                failed = true;
+                alertRebaselineOnce(
+                    ctx,
+                    trade.id,
+                    'not-armed',
+                    `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${trade.token.toLowerCase()} (trade ${trade.id}) has NO anti-rug protection: it had no LP baseline at this start and a fresh one could not be taken (${errText(err)}). The exit monitor still runs; the baseline is retried each block. Check the position.`,
+                );
+            }
+            if (isShuttingDown()) return;
+            const t = setTimeout(() => void run(), ctx.chain.blockTimeMs ?? 12_000);
+            if (t.unref) t.unref();
+        });
+    return run();
+}
+
 export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise<void> {
     // Step 1 — per-chain allowlist verification per D-LIST-VERIFY. Serial
     // (one chain at a time) keeps the startup log readable + the fail-loud
@@ -3524,6 +3618,26 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
             tradeRef(trade.id),
             trade.fee_tier,
         );
+    }
+
+    // Step 3b — Phase 24 plan 24-10 Task 5 (AUD-ANTIRUG-027, OD-27, D-12, D-66): an open position
+    // with NO lp_baseline row (a hard kill between an older build's trades row and its snapshot, a
+    // deliberate buy's arming cut short, a row whose baseline read failed twice) was missing from the
+    // INNER JOIN above and skipped silently: exit monitor resumed, no rug protection, no alert. Now
+    // each one is re-baselined from the chain at this start (the fresh baseline stored and the position
+    // registered, with one alert naming it), or, when the fresh baseline cannot be read, alerted
+    // loudly and retried each block while it stays open (its exit monitor runs either way).
+    const baselined = new Set(openTrades.map((t) => t.id));
+    const unbaselined = (
+        getResumeExitMonitorTrades.all() as Array<{ id: number; token: string; chain: string; pool_type: 'v2' | 'v3' | null; fee_tier: number | null }>
+    ).filter((t) => !baselined.has(t.id));
+    for (const trade of unbaselined) {
+        const ctx = contexts.find((c) => c.chain.name === trade.chain);
+        if (!ctx) {
+            log.warn({ tradeId: trade.id, chain: trade.chain, op: 'antirug.resume.no-context' }, 'Cannot re-baseline anti-rug — no active context for chain');
+            continue;
+        }
+        await rebaselineAtRestart(ctx, trade);
     }
 
     // Step 4 — arm per-chain WS lifecycle (heartbeat + reconnect + backfill).

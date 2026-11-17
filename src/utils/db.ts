@@ -766,6 +766,13 @@ function insertTradeAndHoldIntent(intentId: number, params: InsertTradeParams, a
 }
 
 /**
+ * Plan 24-10 Task 5 (AUD-ANTIRUG-027, OD-27, D-12, D-66): the pair or pool a trades row's buy intent
+ * recorded, for the anti-rug resume's re-baseline of an open position with no lp_baseline row. Undefined
+ * when no intent row is linked to the trade (a deliberate buy, or a row older than schema 12).
+ */
+const getIntentPoolForTrade = db.prepare(`SELECT pair_or_pool FROM buy_intents WHERE trade_id = ? ORDER BY id DESC LIMIT 1`);
+
+/**
  * Plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): a landed buy with no intent row
  * (the deliberate buy until 24-13 moves it onto the intent path) writes its trades row and the writes
  * that belong with it (its buy gas, its LP baseline) in ONE transaction, and every later link uses the
@@ -1147,6 +1154,8 @@ export {
     resolveHeldIntentLanded,
     // Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): a landed buy's row with its gas and LP baseline, one transaction
     insertTradeInTransaction,
+    // Plan 24-10 Task 5 (AUD-ANTIRUG-027, D-66): the pool a trade's buy intent recorded
+    getIntentPoolForTrade,
     // Plan 24-10 Task 4 (AUD-BUY-002, D-12): positions closed before their trades row was written
     selectClosedBeforeRowIntents,
     writeClosedBeforeRowRecords,
