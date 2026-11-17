@@ -29,13 +29,18 @@
 // submits its buy within milliseconds); a buy that was sent is then landed and armed so nothing is
 // left in flight.
 //
+// Fixed by plan 24-11 Task 13 (OD-30, D-14): isMutableTokenForChain also reads the token's EIP-1967
+// implementation slot and, when it is non-zero, scans the implementation's code; and it matches a
+// selector only as a PUSH4 operand, walking the opcodes so PUSH data is never read as an opcode.
+// Both claims are fixedBug calls (correct unchanged).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { ethers } from 'ethers';
 import { labelAddress } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, type Scenario } from '../harness/world';
 import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
@@ -90,17 +95,16 @@ describe('AUD-BUY-014: the mutable-token bytecode scan', () => {
         expect(MUTABLE_SELECTORS.filter((s) => implCode.includes(s))).toEqual([SET_TAX]);
         const r = await launchAndWatch(sc);
 
-        knownBug(ctx, 'AUD-BUY-014', {
+        // closes-finding: AUD-BUY-014
+        fixedBug(ctx, 'AUD-BUY-014', {
             claim: 'proxy-implementation-not-scanned',
             correct: { proxyWithMutableImplementationBought: false },
-            observed: { proxyWithMutableImplementationBought: true },
             actual: { proxyWithMutableImplementationBought: r.bought },
-            expectedPlain: 'A token that is an upgradeable proxy is judged by its implementation: an implementation with a tax, blacklist or pause setter is refused like any other mutable token.',
-            actualPlain: 'The token was an EIP-1967 proxy whose implementation has setTax; the scan read only the proxy code, found no setter and the bot bought the token.',
         });
-        // Bug detail, after the marker: the bank passed and nothing read the implementation slot.
-        expect(r.skippedChecks).toBeUndefined();
-        expect(sc.node.callLog.filter((c) => c.method === 'eth_getStorageAt')).toEqual([]);
+        // Counterparts of the old detail pins (the bank passed; nothing read the implementation slot):
+        // the bank refused on the implementation's setter, and the token's implementation slot was read.
+        expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: [SET_TAX] }));
+        expect(sc.node.callLog.some((c) => c.method === 'eth_getStorageAt' && String((c.params as unknown[])[0]).toLowerCase() === sc.token.toLowerCase())).toBe(true);
     });
 
     it('selector-substring-false-match: a plain token whose only copy of a listed selector is inside a PUSH32 constant is flagged mutable and skipped', async (ctx) => {
@@ -116,15 +120,14 @@ describe('AUD-BUY-014: the mutable-token bytecode scan', () => {
         expect(MUTABLE_SELECTORS.filter((s) => code.includes(s))).toEqual([BLACKLIST]);
         const r = await launchAndWatch(sc);
 
-        knownBug(ctx, 'AUD-BUY-014', {
+        // closes-finding: AUD-BUY-014
+        fixedBug(ctx, 'AUD-BUY-014', {
             claim: 'selector-substring-false-match',
             correct: { cleanTokenBought: true },
-            observed: { cleanTokenBought: false },
             actual: { cleanTokenBought: r.bought },
-            expectedPlain: 'A token is flagged mutable only for a setter its dispatcher really has; four bytes that happen to appear inside a constant or metadata do not make it mutable.',
-            actualPlain: 'The token had no setter; four bytes of a PUSH32 constant equal blacklist(address)\'s selector, the substring scan flagged it mutable and the snipe was skipped.',
         });
-        // Bug detail, after the marker: the bank's own report.
-        expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: [BLACKLIST] }));
+        // Counterpart of the old detail pin (the bank reported mutable with the constant's bytes): no
+        // skip line at all.
+        expect(r.skippedChecks).toBeUndefined();
     });
 });

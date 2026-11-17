@@ -7,25 +7,39 @@
 // AND that `getCode` was called with the expected `tokenAddress` argument
 // (Phase 17 D-04 observable-effect rigor — never just assert return values).
 //
-// Six test cases:
+// Plan 24-11 Task 13 (AUD-BUY-014, OD-30, D-14): a selector counts only as a PUSH4 operand
+// (0x63 + 4 bytes, found by walking the opcodes), and an EIP-1967 proxy's implementation is scanned
+// too, so the fixtures place selectors as dispatcher entries (PUSH4 <sel> EQ, "63<sel>14") and the
+// ctx stub answers httpProvider.getStorage (the zero word unless a case sets a proxy). Cases 7-12
+// cover the two AUD-BUY-014 rules and their fail-closed paths.
+//
+// Test cases:
 //   1. Bytecode contains `setTax(uint256)` selector (`2e5bb6ff`)  -> isMutable=true, hits=['2e5bb6ff']
 //   2. Bytecode contains no selector                              -> isMutable=false, hits=[]
 //   3. getCode returns '0x' (EOA / not-deployed)                  -> isMutable=false, hits=[]
 //   4. getCode throws (RPC timeout)                               -> isMutable=true, hits=['scan-failed'] (fail-closed)
 //   5. Bytecode contains MIXED-CASE selector ('0X2E5BB6FF')       -> isMutable=true (case-insensitive)
 //   6. Bytecode contains TWO selectors (`2e5bb6ff` + `153b0d1e`)  -> hits length 2 with both signatures present
+//   7. A listed selector only inside PUSH32 data (and as bare opcodes)  -> not flagged
+//   8. push4Operands skips PUSH1..PUSH32 data and ignores a truncated trailing PUSH4
+//   9. EIP-1967 proxy: the implementation's setter is found (implementation code read)
+//  10. Implementation slot read throws                                  -> scan-failed (fail-closed)
+//  11. Implementation slot names an address with no code               -> proxy-implementation-empty
+//  12. Zero implementation slot: no implementation read
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { isMutableTokenForChain, MUTABLE_SELECTORS } from '../../src/utils/honeypot/bytecodeScan';
+import { isMutableTokenForChain, MUTABLE_SELECTORS, EIP1967_IMPLEMENTATION_SLOT, push4Operands } from '../../src/utils/honeypot/bytecodeScan';
 
 // Minimal `ChainContext`-shaped stub. We only exercise `httpProvider.getCode`
 // and `log.warn`; the rest of the surface is irrelevant to HONEY-12.
-function makeCtx(getCodeImpl: (addr: string) => Promise<string>) {
+const ZERO_WORD = '0x' + '0'.repeat(64);
+function makeCtx(getCodeImpl: (addr: string) => Promise<string>, getStorageImpl: (addr: string, slot: string) => Promise<string> = async () => ZERO_WORD) {
     const warn = vi.fn();
     return {
         ctx: {
             httpProvider: {
                 getCode: vi.fn(getCodeImpl),
+                getStorage: vi.fn(getStorageImpl),
             },
             log: {
                 warn,
@@ -47,7 +61,7 @@ describe('isMutableTokenForChain (HONEY-12)', () => {
 
     it('Test 1: bytecode containing setTax(uint256) selector returns isMutable=true with the selector in hits', async () => {
         // setTax(uint256) selector: 2e5bb6ff (without 0x prefix). Embed into arbitrary bytecode prefix.
-        const code = '0x6080604052' + '2e5bb6ff' + 'deadbeef';
+        const code = '0x6080604052' + '632e5bb6ff14' + '00';
         const { ctx } = makeCtx(async () => code);
 
         const result = await isMutableTokenForChain(ctx as any, TOKEN);
@@ -95,8 +109,8 @@ describe('isMutableTokenForChain (HONEY-12)', () => {
         expect(warnCall?.token).toBe(TOKEN);
     });
 
-    it('Test 5: mixed-case selector "0X2E5BB6FF" in bytecode matches via .toLowerCase()', async () => {
-        const code = '0X6080604052' + '2E5BB6FF' + 'DEADBEEF';
+    it('Test 5: mixed-case selector "0X...632E5BB6FF" in bytecode matches via .toLowerCase()', async () => {
+        const code = '0X6080604052' + '632E5BB6FF14' + '00';
         const { ctx } = makeCtx(async () => code);
 
         const result = await isMutableTokenForChain(ctx as any, TOKEN);
@@ -108,7 +122,7 @@ describe('isMutableTokenForChain (HONEY-12)', () => {
 
     it('Test 6: bytecode containing TWO selectors yields hits of length 2 (both present)', async () => {
         // 2e5bb6ff = setTax(uint256); 153b0d1e = setBlacklist(address,bool)
-        const code = '0x6080604052' + '2e5bb6ff' + 'ffffffff' + '153b0d1e' + 'cafe';
+        const code = '0x6080604052' + '632e5bb6ff14' + '63ffffffff14' + '63153b0d1e14' + '00';
         const { ctx } = makeCtx(async () => code);
 
         const result = await isMutableTokenForChain(ctx as any, TOKEN);
@@ -117,6 +131,55 @@ describe('isMutableTokenForChain (HONEY-12)', () => {
         expect(result.hits).toHaveLength(2);
         expect(result.hits).toEqual(expect.arrayContaining(['2e5bb6ff', '153b0d1e']));
         expect(ctx.httpProvider.getCode).toHaveBeenCalledWith(TOKEN);
+    });
+
+    it('Test 7: a listed selector only inside PUSH32 data, or as bare opcodes, is not a dispatcher entry and is not flagged', async () => {
+        // PUSH32 <32 bytes holding f9f92be4 and 632e5bb6ff14> POP, then the bytes 2e5bb6ff as opcodes.
+        const constant = '00112233' + 'f9f92be4' + '632e5bb6ff14' + '445566778899aabbccddeeff001122334455';
+        expect(constant).toHaveLength(64);
+        const code = '0x6080604052' + '7f' + constant + '50' + '2e5bb6ff' + '00';
+        const { ctx } = makeCtx(async () => code);
+        const result = await isMutableTokenForChain(ctx as any, TOKEN);
+        expect(result).toEqual({ isMutable: false, hits: [] });
+    });
+
+    it('Test 8: push4Operands walks the opcodes: PUSH data is skipped, a truncated trailing PUSH4 is ignored', () => {
+        // PUSH2 0x6311 (data that looks like PUSH4), PUSH4 aabbccdd, PUSH1 63, PUSH4 truncated.
+        expect([...push4Operands('0x616311' + '63aabbccdd' + '6063' + '63aabb')]).toEqual(['aabbccdd']);
+        expect([...push4Operands('0x')]).toEqual([]);
+    });
+
+    it('Test 9: an EIP-1967 proxy is judged by its implementation: the setter in the implementation is found', async () => {
+        const IMPL = '0x00000000000000000000000000000000000000aa';
+        const proxyCode = '0x363d3d373d3d363d7f' + EIP1967_IMPLEMENTATION_SLOT.slice(2) + '545af43d6000803e6038573d6000fd5b3d6000f3';
+        const implCode = '0x6080604052' + '6306fdde0314' + '632e5bb6ff14' + '00';
+        const { ctx } = makeCtx(async (addr) => (addr.toLowerCase() === IMPL ? implCode : proxyCode), async () => '0x' + '0'.repeat(24) + IMPL.slice(2));
+        const result = await isMutableTokenForChain(ctx as any, TOKEN);
+        expect(result).toEqual({ isMutable: true, hits: ['2e5bb6ff'] });
+        expect(ctx.httpProvider.getStorage).toHaveBeenCalledWith(TOKEN, EIP1967_IMPLEMENTATION_SLOT);
+        expect(ctx.httpProvider.getCode).toHaveBeenCalledWith(IMPL);
+    });
+
+    it('Test 10: the implementation slot read throws -> fail-closed: isMutable=true and hits=["scan-failed"]', async () => {
+        const { ctx, warn } = makeCtx(async () => '0x6080604052' + '6306fdde0314', async () => { throw new Error('RPC timeout'); });
+        const result = await isMutableTokenForChain(ctx as any, TOKEN);
+        expect(result).toEqual({ isMutable: true, hits: ['scan-failed'] });
+        expect(warn).toHaveBeenCalled();
+    });
+
+    it('Test 11: the implementation slot names an address with no code -> fail-closed: hits=["proxy-implementation-empty"]', async () => {
+        const IMPL = '0x00000000000000000000000000000000000000bb';
+        const { ctx } = makeCtx(async (addr) => (addr.toLowerCase() === IMPL ? '0x' : '0x6080604052'), async () => '0x' + '0'.repeat(24) + IMPL.slice(2));
+        const result = await isMutableTokenForChain(ctx as any, TOKEN);
+        expect(result).toEqual({ isMutable: true, hits: ['proxy-implementation-empty'] });
+    });
+
+    it('Test 12: a zero implementation slot is not a proxy: only the token code is read', async () => {
+        const { ctx } = makeCtx(async () => '0x6080604052' + '6306fdde0314');
+        const result = await isMutableTokenForChain(ctx as any, TOKEN);
+        expect(result).toEqual({ isMutable: false, hits: [] });
+        expect(ctx.httpProvider.getStorage).toHaveBeenCalledWith(TOKEN, EIP1967_IMPLEMENTATION_SLOT);
+        expect(ctx.httpProvider.getCode).toHaveBeenCalledTimes(1);
     });
 
     it('exposes all 19 selectors from the HONEY-12 verified table', () => {
