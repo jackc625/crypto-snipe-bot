@@ -1,0 +1,144 @@
+{
+  "id": "AUD-TX-010",
+  "kind": "finding",
+  "head": "52241b8c66bc0a18d795371e858bf9fff93d9dcd",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "52241b8c66bc0a18d795371e858bf9fff93d9dcd"
+  ],
+  "codeCommits": [],
+  "provedAt": "52241b8c66bc0a18d795371e858bf9fff93d9dcd",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/config.ts",
+    "src/exitEngine.ts",
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/txManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-010.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-010.test.ts": "67b6ecc29b3cf16f4c881d76f55677f2899431ef02910213ba7842e335e93437"
+  },
+  "tests": [
+    "alert-names-dead-knob: a buy not included at its tip ceiling is reported naming a shared tip-cap key that nothing reads, not the buy ceiling that bound it",
+    "sell-reserves-further-sell: a private sell whose wallet pays its own gas but not a further sell reserve is refused as unaffordable",
+    "sell-uses-buy-tip-ceiling: a private sell whose market tip exceeds both ceilings is bid at the buy ceiling, not the sell ceiling"
+  ],
+  "claims": [
+    "alert-names-dead-knob",
+    "sell-reserves-further-sell",
+    "sell-uses-buy-tip-ceiling"
+  ],
+  "assertions": [
+    {
+      "claim": "alert-names-dead-knob",
+      "file": "test/realpath/triage/AUD-TX-010.test.ts",
+      "testTitle": "alert-names-dead-knob: a buy not included at its tip ceiling is reported naming a shared tip-cap key that nothing reads, not the buy ceiling that bound it",
+      "correctSha256": "424ad33dd354fae16d03a6773f3d56b417fdc89316be63c5c3dbfd4feb3e0d13",
+      "actualSha256": "a24c072127fb81b33d33044676096073ea69bf664516fe36f83c4336e0cdce27"
+    },
+    {
+      "claim": "sell-reserves-further-sell",
+      "file": "test/realpath/triage/AUD-TX-010.test.ts",
+      "testTitle": "sell-reserves-further-sell: a private sell whose wallet pays its own gas but not a further sell reserve is refused as unaffordable",
+      "correctSha256": "fed2597f431c70c93749d2277a35a86fc78bd1372063750fa3a4e27689c935f4",
+      "actualSha256": "93f9cd13ad8b8ca02d40466d3c6bc554be8177171cc326171d01295b45e51dbe"
+    },
+    {
+      "claim": "sell-uses-buy-tip-ceiling",
+      "file": "test/realpath/triage/AUD-TX-010.test.ts",
+      "testTitle": "sell-uses-buy-tip-ceiling: a private sell whose market tip exceeds both ceilings is bid at the buy ceiling, not the sell ceiling",
+      "correctSha256": "13a00b5a1350152f854566244a6e0fd5e0015fdbf8b2bc17e4882aa4c82914f7",
+      "actualSha256": "0161a340043c5718bd1894cf9333e139372f8e4147df4eda5c7957d6f18ea709"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T235024-11616-5534df"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "sell-uses-buy-tip-ceiling",
+        "sell-reserves-further-sell",
+        "alert-names-dead-knob"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T235028-13632-d7cd85"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "sell-uses-buy-tip-ceiling",
+        "sell-reserves-further-sell",
+        "alert-names-dead-knob"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T235033-9984-0a4660"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T235037-14228-c3b277"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T23:50:01.549Z",
+  "finishedAt": "2026-11-17T23:50:39.568Z"
+}
