@@ -318,8 +318,8 @@
   ],
   "triage": {
     "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path (plan 23-05): one post-mine balanceOf error flips the landed buy's row to failed, starts no exit monitor, alerts TX failed, and a restart does not resume it; an earlier same-nonce attempt landing (attempt 1 reconciled only) and a fanout refusal after the first send each leave a landed buy with no trades row. Sub-claims 3 and 4 moved candidate -> confirmed; sub-claims 2, 5 and 6 not tested here.",
+    "phase": "24",
+    "note": "Twelve claims, one per test (plan 24-10 Task 4): balanceof-error-flips-landed-buy-to-failed, failed-row-not-resumed-after-restart, v3-balanceof-error-flips-landed-buy-to-failed, earlier-attempt-lands-no-trade-row, fanout-error-after-send-no-trade-row, late-landing-after-throw-resolved-failed, v2-db-write-error-after-landing, v3-db-write-error-after-landing, v2-db-write-error-persistent, v2-db-write-error-persistent-rug-sells, v2-db-write-error-persistent-stoploss-sells, v2-db-write-error-persistent-sold-before-row (real SQLite trigger faults, no seam)",
     "test_id": "AUD-BUY-002"
   }
 }
