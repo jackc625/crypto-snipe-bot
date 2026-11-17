@@ -75,5 +75,11 @@
     "claude (23-05 executor)"
   ],
   "found_date": "2026-11-11",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "the strategies reserve sell gas at the buy estimate, and no buy builder caps the estimate at the chain maxGasLimit (snipe V2 and the deliberate private leg shown on the real path)",
+    "test_id": "AUD-TX-027"
+  }
 }
