@@ -1,0 +1,115 @@
+{
+  "id": "AUD-BUY-033",
+  "kind": "finding",
+  "head": "65dfd34681230fd90bbff616a92b830473a99ca0",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "65dfd34681230fd90bbff616a92b830473a99ca0"
+  ],
+  "codeCommits": [],
+  "provedAt": "65dfd34681230fd90bbff616a92b830473a99ca0",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/utils/abis.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-033.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-033.test.ts": "c04b05b282927d6ef985d54c39c8db2451a7f0e8540940be5f8c7d28a471d428"
+  },
+  "tests": [
+    "v3-multicall-has-no-refund: the V3 snipe batch is multicall(deadline, [exactInputSingle]) with value the whole snipe amount and no refundETH"
+  ],
+  "claims": [
+    "v3-multicall-has-no-refund"
+  ],
+  "assertions": [
+    {
+      "claim": "v3-multicall-has-no-refund",
+      "file": "test/realpath/triage/AUD-BUY-033.test.ts",
+      "testTitle": "v3-multicall-has-no-refund: the V3 snipe batch is multicall(deadline, [exactInputSingle]) with value the whole snipe amount and no refundETH",
+      "correctSha256": "592e509dfcafc14edd7870f2b2d6fb6c1d1c1d9e1a8a8259e46ecf4c9e9aff88",
+      "actualSha256": "d67a068cf595418e85605f4677292cc0f398571e0b0ec859528e18dfa9832c04"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T090132-3340-272784"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v3-multicall-has-no-refund"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T090136-852-79ce86"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v3-multicall-has-no-refund"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T090141-9560-98a5f8"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T090144-23424-0bf37b"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T09:01:12.749Z",
+  "finishedAt": "2026-11-17T09:01:47.001Z"
+}
