@@ -52,5 +52,11 @@
     "codex"
   ],
   "found_date": "2026-11-06",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real path: a V3 alpha drop on an existing liquid pool waits 30 s for a new Mint and is dropped",
+    "test_id": "AUD-BUY-017"
+  }
 }
