@@ -126,7 +126,8 @@ vi.doMock('../../../src/exitEngine', () => ({
     computePublicMinOut: vi.fn(),
 }));
 
-vi.doMock('../../../src/anti-rug/lpBaseline', () => ({ snapshotLpBaseline: vi.fn() }));
+// Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): the snipe reads the LP baseline before its trades row and stores it in the row's transaction.
+vi.doMock('../../../src/anti-rug/lpBaseline', () => ({ snapshotLpBaseline: vi.fn(), readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }), persistLpBaseline: () => undefined }));
 vi.doMock('../../../src/anti-rug/detector', () => ({ registerAntiRugPosition: vi.fn(), startChainAntiRugListener: vi.fn() }));
 vi.doMock('../../../src/anti-rug/allowlist', () => ({ verifyAllowlistAtStartup: vi.fn() }));
 vi.doMock('../../../src/api/ws/broadcaster', () => ({ broadcast: vi.fn(), addClient: vi.fn(), removeClient: vi.fn(), getClientCount: vi.fn().mockReturnValue(0) }));

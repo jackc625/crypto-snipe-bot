@@ -765,6 +765,20 @@ function insertTradeAndHoldIntent(intentId: number, params: InsertTradeParams, a
     })();
 }
 
+/**
+ * Plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): a landed buy with no intent row
+ * (the deliberate buy until 24-13 moves it onto the intent path) writes its trades row and the writes
+ * that belong with it (its buy gas, its LP baseline) in ONE transaction, and every later link uses the
+ * id this insert returns. Returns the inserted row id; a failed write leaves nothing behind.
+ */
+function insertTradeInTransaction(params: InsertTradeParams, alsoInTransaction?: (tradeId: number) => void): number {
+    return db.transaction((): number => {
+        const tradeId = Number(insertTrade.run(params).lastInsertRowid);
+        alsoInTransaction?.(tradeId);
+        return tradeId;
+    })();
+}
+
 // Plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12; plan check rounds 2-3): a position that closed while it
 // was monitored under its intent identity (no trades row could be written) has its intent resolved
 // 'landed' with reason 'closed-before-row: <sell hash> [partials=<hash>,...]' and trade_id NULL until
@@ -1131,6 +1145,8 @@ export {
     insertTradeAndLinkIntent,
     insertTradeAndHoldIntent,
     resolveHeldIntentLanded,
+    // Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): a landed buy's row with its gas and LP baseline, one transaction
+    insertTradeInTransaction,
     // Plan 24-10 Task 4 (AUD-BUY-002, D-12): positions closed before their trades row was written
     selectClosedBeforeRowIntents,
     writeClosedBeforeRowRecords,

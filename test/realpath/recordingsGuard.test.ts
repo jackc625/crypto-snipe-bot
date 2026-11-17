@@ -649,7 +649,11 @@ describe('compare and write (AC-25), order (AC-23)', () => {
         // plan 24-05 (AUD-TX-020, OD-54, D-04) the bot reads the signed hash's receipt after the
         // native confirmation; that read cost one fake-clock tick only through the provider's
         // per-call network check (eth_chainId), so since AUD-TX-028's fix (plan 24-06, static
-        // network) the row shares the inclusion's time (was: the row one tick later).
+        // network) the row shared the inclusion's time. Since plan 24-10 Task 5 (AUD-BUY-020,
+        // AUD-ANTIRUG-027; OD-27, D-12, D-66) the LP baseline and the buy receipt's gas are read
+        // before the row and stored in its transaction, so those reads' fake-clock ticks come
+        // between: the inclusion op, the stats body and the stats op still share one time, and the
+        // row is the next recorded entry, later.
         const included = order[2];
         expect(lines.slice(included, included + 4).map((e) => `${e.kind}:${e.kind === 'db' ? `${e.table}.${e.op}` : e.kind === 'relay' ? e.method : e.op}`)).toEqual([
             'op:flashbots.bundle.included',
@@ -657,6 +661,7 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             'op:flashbots.bundle.stats',
             'db:trades.insert',
         ]);
-        expect(new Set(lines.slice(included, included + 4).map((e) => e.at)).size).toBe(1);
+        expect(new Set(lines.slice(included, included + 3).map((e) => e.at)).size).toBe(1);
+        expect(lines[included + 3].at).toBeGreaterThan(lines[included].at);
     });
 });

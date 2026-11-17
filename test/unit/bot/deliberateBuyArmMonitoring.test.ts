@@ -42,16 +42,22 @@ const insertTradeRun = vi.fn();
 const updateTradeStatusRun = vi.fn();
 const recordSnipeMock = vi.fn();
 
-// The just-inserted buy row's tradeId, resolved by getTradeIdForPendingToken.
+// The just-inserted buy row's tradeId: the id the trades insert returns (plan 24-10 Task 5, AUD-BUY-020).
 const RESOLVED_TRADE_ID = 4242;
-const getTradeIdForPendingTokenGet = vi.fn();
 
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
+    // Plan 24-10 Task 5 (AUD-BUY-020, OD-27, D-12, D-66): a landed deliberate buy writes its trades row in one
+    // transaction with its buy gas and LP baseline and links by the id that insert returns (a plain function
+    // forwarding to the same spy, so mockReset cannot wipe it).
+    insertTradeInTransaction: (params: unknown, also?: (id: number) => void) => {
+        insertTradeRun(params);
+        also?.(RESOLVED_TRADE_ID);
+        return RESOLVED_TRADE_ID;
+    },
     updateTradeStatus: { run: updateTradeStatusRun },
     isTokenSniped: { get: vi.fn().mockReturnValue(false) },
-    getTradeIdForPendingToken: { get: getTradeIdForPendingTokenGet },
     getPauseState: { get: () => ({ paused: 0 }) },
     setPauseState: { run: vi.fn() },
     forceWalCheckpoint: vi.fn(),
@@ -86,6 +92,14 @@ vi.mock('../../../src/api/ws/broadcaster', () => ({ broadcast: vi.fn() }));
 const startExitMonitorMock = vi.fn().mockResolvedValue(undefined);
 let snapshotLpBaselineImpl: (...args: unknown[]) => Promise<void> = async () => undefined;
 const snapshotLpBaselineMock = vi.fn((...args: unknown[]) => snapshotLpBaselineImpl(...args));
+// Plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): the LP baseline is read before the
+// trades row (readLpBaseline) and stored in the row's own transaction (persistLpBaseline); the arming
+// takes a snapshot itself only when that read failed. readLpBaseline's impl is swappable so test (e)
+// can make the read fail too.
+const BASELINE_READING = { poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 };
+let readLpBaselineImpl: (...args: unknown[]) => Promise<unknown> = async () => BASELINE_READING;
+const readLpBaselineMock = vi.fn((...args: unknown[]) => readLpBaselineImpl(...args));
+const persistLpBaselineMock = vi.fn();
 const registerAntiRugPositionMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('../../../src/exitEngine', async () => {
@@ -97,6 +111,8 @@ vi.mock('../../../src/exitEngine', async () => {
 
 vi.mock('../../../src/anti-rug/lpBaseline', () => ({
     snapshotLpBaseline: snapshotLpBaselineMock,
+    readLpBaseline: readLpBaselineMock,
+    persistLpBaseline: persistLpBaselineMock,
     loadLpBaseline: vi.fn(),
     clearLpBaseline: vi.fn(),
 }));
@@ -258,10 +274,12 @@ beforeEach(() => {
 
     startExitMonitorMock.mockReset().mockResolvedValue(undefined);
     snapshotLpBaselineMock.mockClear();
+    readLpBaselineMock.mockClear();
+    readLpBaselineImpl = async () => BASELINE_READING;
+    persistLpBaselineMock.mockReset();
     snapshotLpBaselineImpl = async () => undefined;
     registerAntiRugPositionMock.mockReset().mockResolvedValue(undefined);
 
-    getTradeIdForPendingTokenGet.mockReset().mockReturnValue({ id: RESOLVED_TRADE_ID });
     getPairMock.mockReset().mockResolvedValue(RESOLVED_PAIR);
 
     swapFoTBuyMock.mockReset().mockResolvedValue({
@@ -319,12 +337,16 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         expect(exitArgs[5]).toEqual({ kind: 'trade', tradeId: RESOLVED_TRADE_ID }); // the position (plan 24-10, AUD-BUY-002)
         expect(exitArgs[6]).toBe(POST_BUY_BALANCE);  // originalTokenAmount (post-buy balanceOf)
 
-        // ARM #2: snapshotLpBaseline(ctx, dex, tradeId, pair, feeTier=null).
-        expect(snapshotLpBaselineMock).toHaveBeenCalledTimes(1);
-        const snapArgs = snapshotLpBaselineMock.mock.calls[0];
-        expect(snapArgs[2]).toBe(RESOLVED_TRADE_ID);
-        expect(snapArgs[3]).toBe(RESOLVED_PAIR);
-        expect(snapArgs[4]).toBeNull();
+        // ARM #2: the LP baseline (plan 24-10 Task 5, AUD-BUY-020, D-66; was snapshotLpBaseline after the
+        // row): read for the resolved pair, feeTier null, before the row, and stored for the inserted
+        // trade id in the row's own transaction; the arming takes no second snapshot.
+        expect(readLpBaselineMock).toHaveBeenCalledTimes(1);
+        const readArgs = readLpBaselineMock.mock.calls[0];
+        expect(readArgs[2]).toBe(RESOLVED_PAIR);
+        expect(readArgs[3]).toBeNull();
+        expect(persistLpBaselineMock).toHaveBeenCalledTimes(1);
+        expect(persistLpBaselineMock).toHaveBeenCalledWith(RESOLVED_TRADE_ID, BASELINE_READING);
+        expect(snapshotLpBaselineMock).not.toHaveBeenCalled();
 
         // ARM #3: registerAntiRugPosition(ctx, dex, token, pair, tradeId, feeTier=null).
         expect(registerAntiRugPositionMock).toHaveBeenCalledTimes(1);
@@ -366,7 +388,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         // All three armed for the landed private position.
         expect(startExitMonitorMock).toHaveBeenCalledTimes(1);
         expect(startExitMonitorMock.mock.calls[0][5]).toEqual({ kind: 'trade', tradeId: RESOLVED_TRADE_ID });
-        expect(snapshotLpBaselineMock).toHaveBeenCalledTimes(1);
+        expect(persistLpBaselineMock).toHaveBeenCalledWith(RESOLVED_TRADE_ID, BASELINE_READING);
         expect(registerAntiRugPositionMock).toHaveBeenCalledTimes(1);
         expect(registerAntiRugPositionMock.mock.calls[0][3]).toBe(RESOLVED_PAIR);
     });
@@ -396,7 +418,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
 
         // All three armed for the late-landed position.
         expect(startExitMonitorMock).toHaveBeenCalledTimes(1);
-        expect(snapshotLpBaselineMock).toHaveBeenCalledTimes(1);
+        expect(persistLpBaselineMock).toHaveBeenCalledWith(RESOLVED_TRADE_ID, BASELINE_READING);
         expect(registerAntiRugPositionMock).toHaveBeenCalledTimes(1);
     });
 
@@ -423,6 +445,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         // No position opened → arm NOTHING.
         expect(startExitMonitorMock).not.toHaveBeenCalled();
         expect(snapshotLpBaselineMock).not.toHaveBeenCalled();
+        expect(persistLpBaselineMock).not.toHaveBeenCalled();
         expect(registerAntiRugPositionMock).not.toHaveBeenCalled();
         expect(insertTradeRun).not.toHaveBeenCalled();
     });
@@ -441,6 +464,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         expect(swapFoTBuyMock).not.toHaveBeenCalled();
         expect(startExitMonitorMock).not.toHaveBeenCalled();
         expect(snapshotLpBaselineMock).not.toHaveBeenCalled();
+        expect(persistLpBaselineMock).not.toHaveBeenCalled();
         expect(registerAntiRugPositionMock).not.toHaveBeenCalled();
     });
 
@@ -448,7 +472,9 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         reconcileImpl = () => ({ outcome: 'not-landed' });
         publicBranchBalanceSequence();
         latestNonceValue = SUBMITTED_NONCE;
-        // The baseline snapshot throws — the exit monitor must NOT be lost.
+        // The baseline read before the row fails, and so does the arming's own snapshot — the exit
+        // monitor must NOT be lost (plan 24-10 Task 5: the row is written without a baseline).
+        readLpBaselineImpl = async () => { throw new Error('reserves RPC failed'); };
         snapshotLpBaselineImpl = async () => { throw new Error('reserves RPC failed'); };
 
         const { executeDeliberateBuy } = await import('../../../src/bot');
@@ -462,8 +488,9 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
 
         // Exit monitor STILL armed (awaited BEFORE the snapshot/register try/catch).
         expect(startExitMonitorMock).toHaveBeenCalledTimes(1);
-        // snapshot was attempted (and threw) → register was SKIPPED by the catch.
+        // snapshot was attempted (and threw) → register was SKIPPED by the catch; nothing was stored.
         expect(snapshotLpBaselineMock).toHaveBeenCalledTimes(1);
+        expect(persistLpBaselineMock).not.toHaveBeenCalled();
         expect(registerAntiRugPositionMock).not.toHaveBeenCalled();
         // The documented baseline-failed error log fired.
         const loggedFailed = (ctx.log.error as ReturnType<typeof vi.fn>).mock.calls.some(

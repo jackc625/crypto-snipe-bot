@@ -36,9 +36,16 @@ const recordSnipeMock = vi.fn();
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
+    // Plan 24-10 Task 5 (AUD-BUY-020, OD-27, D-12, D-66): a landed deliberate buy writes its trades row in one
+    // transaction with its buy gas and LP baseline and links by the id that insert returns (a plain function
+    // forwarding to the same spy, so mockReset cannot wipe it).
+    insertTradeInTransaction: (params: unknown, also?: (id: number) => void) => {
+        insertTradeRun(params);
+        also?.(1);
+        return 1;
+    },
     updateTradeStatus: { run: updateTradeStatusRun },
     isTokenSniped: { get: vi.fn().mockReturnValue(false) },
-    getTradeIdForPendingToken: { get: vi.fn() },
     getPauseState: { get: () => ({ paused: 0 }) },
     setPauseState: { run: vi.fn() },
     forceWalCheckpoint: vi.fn(),
@@ -48,6 +55,26 @@ vi.mock('../../../src/utils/db', () => ({
     getStaleTradesQuery: { all: vi.fn(() => []) },
 }));
 
+// Plan 24-10 Task 5 (AUD-BUY-020, OD-27, D-12, D-66): a landed deliberate buy now links by the id its own
+// trades insert returns, so it always reaches the arming (before, this file's getTradeIdForPendingToken stub
+// found no row and the arming was skipped with 'Could not find trade ID'). The arming is not this file's
+// subject (test/unit/bot/deliberateBuyArmMonitoring.test.ts covers it), so its steps are inert stubs here.
+vi.mock('../../../src/exitEngine', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/exitEngine')>('../../../src/exitEngine');
+    return { ...actual, startExitMonitor: async () => undefined };
+});
+vi.mock('../../../src/anti-rug/lpBaseline', () => ({
+    snapshotLpBaseline: async () => undefined,
+    readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }),
+    persistLpBaseline: () => undefined,
+    loadLpBaseline: () => null,
+    clearLpBaseline: () => undefined,
+}));
+vi.mock('../../../src/anti-rug/detector', () => ({
+    registerAntiRugPosition: async () => undefined,
+    startChainAntiRugListener: async () => undefined,
+    unregisterAntiRugPosition: () => undefined,
+}));
 vi.mock('../../../src/riskManager', () => ({
     canSnipe: vi.fn().mockReturnValue({ allowed: true }),
     recordSnipe: recordSnipeMock,

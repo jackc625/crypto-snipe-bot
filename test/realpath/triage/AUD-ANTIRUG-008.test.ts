@@ -257,10 +257,13 @@ describe('AUD-ANTIRUG-008: anti-rug health signals do not track protection', () 
         await listen(sc);
         const fromAlert = recordedAlerts().length;
         // The baseline snapshot's reserves read fails (armed once the buy is submitted, so the
-        // first getReserves of the pair after the buy is the snapshot's).
+        // first getReserves of the pair after the buy is the snapshot's). Plan 24-10 Task 5
+        // (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): the baseline is now read before the
+        // trades row and, when that read fails, the arming takes the snapshot once more; both reads
+        // fail here (times 2), so the baseline still cannot be taken.
         await buyAndMine(sc, {
             beforeMine: () => {
-                sc.node.failNext('eth_call', { selector: GET_RESERVES, to: sc.pair, error: { code: -32603, message: 'upstream request timeout (injected)' } });
+                sc.node.failNext('eth_call', { selector: GET_RESERVES, to: sc.pair, times: 2, error: { code: -32603, message: 'upstream request timeout (injected)' } });
             },
         });
         await stepUntilTrue(() => opLogged('antirug.baseline-snapshot-failed') || opLogged('antirug.register.no-baseline'), { what: 'the anti-rug registration being skipped' });

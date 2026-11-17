@@ -42,7 +42,7 @@
     }
   ],
   "sibling_sites_checked": "All three lookups (bot.ts:834, :1162, :1481) use the token query; none uses lastInsertRowid. The write sequence across db.ts/exitEngine.ts/anti-rug is shared with the DB slice (22-21) and EXIT slice (22-18).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,
@@ -64,9 +64,10 @@
   "found_date": "2026-11-06",
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Claim link-by-latest-pending-row (plan 24-10 Task 5): with two pending rows of one token, the later buy links exit_state and anti-rug to the other row",
-    "test_id": "AUD-BUY-020"
+    "note": "Fixed in 24-10 Task 5: every buy path links exit_state, anti-rug and the reorg watch by the id its own trades insert returned (getTradeIdForPendingToken is gone from src/bot.ts); the trades row, intent link, buy gas and LP baseline are written in one transaction",
+    "test_id": "AUD-BUY-020",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-020.json"
   }
 }

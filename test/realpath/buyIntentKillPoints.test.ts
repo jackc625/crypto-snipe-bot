@@ -26,7 +26,10 @@
 //       KP3-receipt-lag  mined before the restart, but the node's receipt index lags
 //            (FakeNode.hideReceipt): the receipt reads answer null through the boot reconciliation,
 //            while the wallet's nonce is consumed (a token balance held, and a zero-balance variant).
-//       KP4  after the trades row: the arming step's first LP-baseline read (getReserves).
+//       KP4  after the trades row: the arming step's first read after it, the token balanceOf (plan
+//            24-10 Task 5, AUD-BUY-020 and AUD-ANTIRUG-027, D-66: the LP baseline is now read before
+//            the row and stored in the row's own transaction, so the arming's first read after the
+//            row is the balance; before, it was the baseline's getReserves).
 //   - The restart goes through the REAL startMultiChainBot in this process (restartGraph on the same
 //     database file, then the boot as test/realpath/ordering/boot.test.ts runs it), which exists
 //     before and after the fix (Pitfall 6).
@@ -140,6 +143,11 @@ function alertsWith(text: string, from = 0): string[] {
 }
 
 /** What a restarted bot holds for the scenario token: the AC-33 facts every case reads. */
+/** The trade ids that have an LP-baseline row. */
+function lpBaselineTradeIds(sc: Scenario): number[] {
+    return (sc.graph.db.prepare('SELECT trade_id FROM lp_baseline ORDER BY trade_id').all() as Array<{ trade_id: number }>).map((r) => r.trade_id);
+}
+
 function tracked(sc: Scenario, fromAlert: number): { trackedPositions: number; monitorArmed: boolean; antiRugRegistered: boolean; recoveryAlerts: number } {
     return {
         trackedPositions: buyRows(sc).filter((r) => r.status === 'pending').length,
@@ -448,22 +456,24 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             const l = await launched('v2');
             const { child, runId } = await startChild(l, 'kp4');
             const hash = await bundleAccepted(l, child);
-            const hold = l.sc.node.hold('eth_call', { to: l.sc.pair, selector: 'getReserves()', after: () => buyRows(l.sc).length === 1 });
+            // The test title keeps its old wording (test identity follows titles); the kill is now on
+            // the arming step's first read after the row, the token balance (see the header).
+            const hold = l.sc.node.hold('eth_call', { to: l.sc.token, selector: 'balanceOf(address)', after: () => buyRows(l.sc).length === 1 });
             l.sc.node.mine({ include: [hash] });
-            await untilReal(() => hold.parkedNow === 1, 90_000, "the arming step's first LP-baseline read", child);
+            await untilReal(() => hold.parkedNow === 1, 90_000, "the arming step's first read after the trades row", child);
             await killAt(l, child, runId);
             const rows = buyRows(l.sc);
             expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
             expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
             const r = await restartAndBoot(l.sc);
             await stepFor(24_000);
-            // One tracked position, the exit monitor armed, no duplicate row and no recovery alert (the
-            // row was written before the kill). Whether anti-rug is re-armed is not asserted here: the kill
-            // fell before the LP baseline was stored, and the anti-rug resume selects only positions with
-            // a baseline row (a separate finding, registered by plan 24-10; a graceful stop waits for the
-            // arming, buyShutdownDrain.test.ts).
-            const t = tracked(l.sc, r.fromAlert);
-            expect({ trackedPositions: t.trackedPositions, monitorArmed: t.monitorArmed, recoveryAlerts: t.recoveryAlerts }).toEqual({ trackedPositions: 1, monitorArmed: true, recoveryAlerts: 0 });
+            // One tracked position, the exit monitor armed, anti-rug re-armed, no duplicate row and no
+            // recovery alert (the row was written before the kill). Plan 24-10 Task 5 (AUD-ANTIRUG-027,
+            // D-66): the LP baseline was stored with the row, so the anti-rug resume re-registers the
+            // position (before, the kill fell between the row and the baseline and anti-rug was not
+            // re-armed, which this case found).
+            expect(lpBaselineTradeIds(l.sc)).toEqual([rows[0].id]);
+            expect(tracked(l.sc, r.fromAlert)).toEqual({ trackedPositions: 1, monitorArmed: true, antiRugRegistered: true, recoveryAlerts: 0 });
             expect(buyRows(l.sc)).toEqual(rows);
             await settleTraffic(l.sc);
         },

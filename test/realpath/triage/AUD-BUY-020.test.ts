@@ -1,5 +1,6 @@
 // test/realpath/triage/AUD-BUY-020.test.ts
-// Phase 24 plan 24-10 Task 5 (OD-27, D-12): AUD-BUY-020, the buy bookkeeping finds its trade id by
+// Phase 24 plan 24-10 Task 5 (OD-27, D-12): AUD-BUY-020 (fixed in 24-10 Task 5: every link uses the
+// id its own trades insert returned). Before the fix the buy bookkeeping found its trade id by
 // "the latest pending row of this token" (src/utils/db.ts getTradeIdForPendingToken: ORDER BY the
 // whole-second timestamp DESC LIMIT 1) instead of the id its own insert returned, so with two
 // pending rows of one token on one chain the later buy can seed its exit_state and register its
@@ -21,7 +22,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
@@ -72,16 +73,16 @@ describe('AUD-BUY-020: the buy bookkeeping links by the latest pending row, not 
         expect(second.timestamp).toBeLessThan(first.timestamp);
 
         const registered = sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId);
-        knownBug(ctx, 'AUD-BUY-020', {
+        // closes-finding: AUD-BUY-020
+        fixedBug(ctx, 'AUD-BUY-020', {
             claim: 'link-by-latest-pending-row',
             correct: { secondExitStateFor: second.id, secondRegisteredFor: second.id },
-            observed: { secondExitStateFor: null, secondRegisteredFor: null },
             actual: { secondExitStateFor: exitStateIds(sc).includes(second.id) ? second.id : null, secondRegisteredFor: registered.includes(second.id) ? second.id : null },
-            expectedPlain: "Each buy's exit state and anti-rug registration are linked to the trade row its own insert wrote.",
-            actualPlain: "The second buy of a held token looked its trade id up as the token's latest pending row by timestamp; with the clock stepped back that was the first trade, so the second trade got no exit state and no anti-rug registration of its own.",
         });
-        // Bug detail, after the marker: both links went to the first trade.
-        expect(exitStateIds(sc)).toEqual([first.id]);
-        expect(registered.filter((id) => id === first.id)).toHaveLength(2);
+        // Counterparts (old: both links went to the first trade, exit_state [first], two registrations
+        // of the first trade): each trade has its own exit_state row and exactly one registration.
+        expect(exitStateIds(sc)).toEqual([first.id, second.id]);
+        expect(registered.filter((id) => id === first.id)).toHaveLength(1);
+        expect(registered.filter((id) => id === second.id)).toHaveLength(1);
     });
 });

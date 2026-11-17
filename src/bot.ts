@@ -51,7 +51,7 @@ import { sanitizeReason } from "./utils/honeypot/sanitize";
 import { BLOCKLIST } from "./utils/blocklist";
 import { sendTelegramAlert } from "./utils/notifier";
 import { sendCtxAlert } from "./utils/notifier";
-import { db, insertTrade, isTokenSniped, updateTradeStatusById, getTradeIdForPendingToken, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, UNRESOLVED_INTENT_STATES } from "./utils/db";
+import { db, insertTradeInTransaction, isTokenSniped, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, UNRESOLVED_INTENT_STATES } from "./utils/db";
 import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from "./utils/db";
 import type { BroadcastHandle, FinalityHandler } from "./utils/mevStrategies/types";
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
@@ -632,32 +632,41 @@ function emitSnipeFailClean(
 // failed' and SKIPS the register, leaving the position anti-rug-UNMONITORED but
 // still exit-monitored).
 //
-// feeTier is null (V2 only). The CR-03 `await registerAntiRugPosition` is
-// preserved verbatim: without the await its rejection becomes an unhandled
-// promise rejection that bypasses the surrounding try/catch — the documented
-// op:'antirug.baseline-snapshot-failed' log never fires and the position appears
-// registered when it is not.
+// The CR-03 `await registerAntiRugPosition` is preserved verbatim: without the
+// await its rejection becomes an unhandled promise rejection that bypasses the
+// surrounding try/catch — the documented op:'antirug.baseline-snapshot-failed'
+// log never fires and the position appears registered when it is not.
+//
+// Phase 24 plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66):
+// the helper now arms the V2 snipe, the V3 snipe (feeTier) and the deliberate
+// buy, always for the id its own trades insert returned (never "the latest
+// pending row of this token"). The LP baseline is read BEFORE that insert and
+// stored in the same transaction as the trades row (writeLandedBuy), so a hard
+// kill can no longer leave a recorded position with no baseline; baselineStored
+// says it is there. Only when that read failed does this helper take the
+// snapshot itself (a second chance after the row, as before the fix).
 // ---------------------------------------------------------------------------
 async function armPositionMonitoring(
     ctx: ChainContext,
-    dex: DexConfigV2,
+    dex: DexConfig,
     tokenAddress: string,
     pairAddress: string,
     tradeId: number,
     originalTokenAmount: bigint,
     buyAmountNative: string,
+    feeTier: number | null,
+    baselineStored: boolean,
 ): Promise<void> {
-    await startExitMonitor(ctx, dex, tokenAddress, null, buyAmountNative, tradeRef(tradeId), originalTokenAmount);
+    await startExitMonitor(ctx, dex, tokenAddress, feeTier, buyAmountNative, tradeRef(tradeId), originalTokenAmount);
 
-    // Phase 19 / Plan 19-05 — parallel anti-rug attach. snapshotLpBaseline
-    // writes the V2 reserves baseline; registerAntiRugPosition hooks the
-    // position into the per-chain anti-rug WS dispatch table. On baseline
-    // failure, the catch logs op='antirug.baseline-snapshot-failed' and
-    // SKIPS the register — the position is left UNMONITORED for anti-rug
-    // (operator-visible via the dashboard's per-position state badge per
-    // UI-SPEC) but the standard exit monitor remains active.
+    // Phase 19 / Plan 19-05 — parallel anti-rug attach. registerAntiRugPosition
+    // hooks the position into the per-chain anti-rug WS dispatch table from its
+    // stored baseline. On baseline failure, the catch logs
+    // op='antirug.baseline-snapshot-failed' and SKIPS the register — the position
+    // is left UNMONITORED for anti-rug (alerted, D-44) but the standard exit
+    // monitor remains active.
     try {
-        await snapshotLpBaseline(ctx, dex, tradeId, pairAddress, null);
+        if (!baselineStored) await snapshotLpBaseline(ctx, dex, tradeId, pairAddress, feeTier);
         // CR-03: registerAntiRugPosition is async (awaits
         // startChainAntiRugListener → backfillSinceLastSeen which
         // performs RPC + DB writes). Without await, rejections
@@ -665,7 +674,7 @@ async function armPositionMonitoring(
         // surrounding try/catch — the documented
         // op='antirug.baseline-snapshot-failed' log path never
         // fires and the position appears registered when it isn't.
-        await registerAntiRugPosition(ctx, dex, tokenAddress, pairAddress, tradeRef(tradeId), null);
+        await registerAntiRugPosition(ctx, dex, tokenAddress, pairAddress, tradeRef(tradeId), feeTier);
     } catch (err) {
         ctx.log.error(
             {
@@ -673,11 +682,74 @@ async function armPositionMonitoring(
                 op: 'antirug.baseline-snapshot-failed',
                 tradeId,
                 pair: pairAddress,
+                feeTier,
             },
             'Anti-rug baseline snapshot failed; position UNMONITORED',
         );
         // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): a skipped registration alerts.
         alertAntiRugNotArmed(ctx, tokenAddress, tradeId, err);
+    }
+}
+
+/**
+ * Plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): the chain reads a landed buy's
+ * one recording transaction needs, made before its trades row is written: the LP baseline of its pair
+ * or pool and the buy gas from its receipt. Never throws: a failed read is kept with its error, the row
+ * is written without that part, and the caller reports it once the row id exists.
+ */
+interface BuyRecordInputs {
+    baseline: LpBaselineReading | null;
+    baselineErr: unknown;
+    gasWei: string | null;
+    gasUnrecorded: 'no-receipt' | 'receipt-read-failed' | null;
+    gasErr: unknown;
+}
+
+async function readBuyRecordInputs(ctx: ChainContext, dex: DexConfig, pairOrPool: string, feeTier: number | null, txHash: string): Promise<BuyRecordInputs> {
+    const inputs: BuyRecordInputs = { baseline: null, baselineErr: null, gasWei: null, gasUnrecorded: null, gasErr: null };
+    try {
+        inputs.baseline = await readLpBaseline(ctx, dex, pairOrPool, feeTier);
+    } catch (err) {
+        inputs.baselineErr = err;
+    }
+    try {
+        const receipt = await ctx.httpProvider.getTransactionReceipt(txHash);
+        if (!receipt) inputs.gasUnrecorded = 'no-receipt';
+        else if (typeof receipt.gasUsed !== 'bigint' || typeof receipt.gasPrice !== 'bigint') throw new Error('the buy receipt carries no gasUsed or gasPrice');
+        else inputs.gasWei = (receipt.gasUsed * receipt.gasPrice).toString();
+    } catch (err) {
+        inputs.gasUnrecorded = 'receipt-read-failed';
+        inputs.gasErr = err;
+    }
+    return inputs;
+}
+
+/**
+ * The landed buy's one recording transaction (D-12 "the post-buy writes go in one transaction", D-66):
+ * the trades row, its intent link (when the buy has an intent row), its buy gas and its LP baseline.
+ * Returns the inserted row id, the only id every later link uses (AUD-BUY-020). A refused write writes
+ * nothing and throws (the snipe's outcome routine then records the landed buy from chain truth).
+ */
+function writeLandedBuy(intentId: number | null, row: InsertTradeParams, inputs: BuyRecordInputs): number {
+    const also = (tradeId: number): void => {
+        if (inputs.gasWei !== null) setBuyGasWei.run(inputs.gasWei, tradeId);
+        if (inputs.baseline) persistLpBaseline(tradeId, inputs.baseline);
+    };
+    return intentId !== null ? insertTradeAndLinkIntent(intentId, row, also) : insertTradeInTransaction(row, also);
+}
+
+/** After that transaction, with the row id known: a part that could not be read is reported. */
+function reportBuyRecordGaps(ctx: ChainContext, tradeId: number, txHash: string, pairOrPool: string, inputs: BuyRecordInputs): void {
+    if (inputs.gasUnrecorded === 'no-receipt') {
+        ctx.log.warn({ tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'no-receipt' }, 'Buy gas not recorded: no receipt for the buy hash; the daily loss counts it as 0');
+    } else if (inputs.gasUnrecorded === 'receipt-read-failed') {
+        ctx.log.warn({ err: inputs.gasErr, tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'receipt-read-failed' }, 'Buy gas not recorded: the receipt read failed; the daily loss counts it as 0');
+    }
+    if (!inputs.baseline) {
+        ctx.log.warn(
+            { err: inputs.baselineErr, tradeId, pair: pairOrPool, op: 'antirug.baseline-read-failed' },
+            'The LP baseline could not be read before the trades row was written; the arming takes the snapshot once more',
+        );
     }
 }
 
@@ -1069,15 +1141,19 @@ function deliberateFinality(ctx: ChainContext): { depth: number; blockTimeMs: nu
 
 // Record a successful deliberate buy in the trades audit trail. Kept separate so
 // every landed-buy branch (private / late-land / public) records identically.
+// Plan 24-10 Task 5 (AUD-BUY-020, OD-27, D-12, D-66): the row is written in one transaction with its
+// buy gas and LP baseline (writeLandedBuy), and the id that insert returned is the one every later
+// link uses.
 function recordDeliberateBuy(
     ctx: ChainContext,
     targetToken: string,
     dex: DexConfigV2,
     amountInWei: bigint,
     txHash: string,
-): void {
+    inputs: BuyRecordInputs,
+): number {
     recordSnipe(ctx.chain.name);
-    insertTrade.run({
+    return writeLandedBuy(null, {
         token: targetToken.toLowerCase(),
         chain: ctx.chain.name,
         action: 'buy',
@@ -1092,7 +1168,7 @@ function recordDeliberateBuy(
         poolType: 'v2',
         feeTier: null,
         dexName: dex.name,
-    });
+    }, inputs);
 }
 
 // ---------------------------------------------------------------------------
@@ -1107,19 +1183,20 @@ function recordDeliberateBuy(
 // SAME register->monitor wiring the snipe handler uses (the shared
 // armPositionMonitoring helper) — they cannot drift again.
 //
-// Steps (mirror the snipe handler's post-buy block):
-//   1. recordDeliberateBuy — write the trades row (so getTradeIdForPendingToken
-//      can resolve the just-inserted id).
-//   2. originalTokenAmount = post-buy balanceOf (token amount received) — the
+// Steps (mirror the snipe handler's post-buy block; plan 24-10 Task 5, AUD-BUY-020,
+// OD-27, D-12, D-66):
+//   1. resolve the V2 pair via the dex factory getPair(weth, token) (the
+//      codebase pattern, e.g. alphaDrop.ts / pairDiscovery.ts) — the pair the
+//      LP baseline and registerAntiRugPosition need.
+//   2. read the LP baseline and the buy gas (readBuyRecordInputs), then
+//      recordDeliberateBuy writes the trades row with them in ONE transaction and
+//      returns the inserted row id, the id every later link uses (never "the
+//      latest pending row of this token", which a second buy of a held token, or
+//      a clock stepped back, made the other row).
+//   3. originalTokenAmount = post-buy balanceOf (token amount received) — the
 //      partial-sell denominator the exit monitor needs (D-07).
-//   3. resolve tradeId via getTradeIdForPendingToken (the same lookup the snipe
-//      handler uses).
-//   4. resolve the V2 pair via the dex factory getPair(weth, token) (the
-//      codebase pattern, e.g. alphaDrop.ts / pairDiscovery.ts) — the
-//      pair address snapshotLpBaseline + registerAntiRugPosition need.
-//   5. tradeId resolved → arm via the shared helper (the exit monitor is armed
-//      FIRST so an anti-rug baseline failure never costs it); else log the same
-//      'Could not find trade ID' error the snipe handler logs.
+//   4. arm via the shared helper (the exit monitor is armed FIRST so an anti-rug
+//      baseline failure never costs it).
 //
 // The buyAmountNative passed to the monitor is ethers.formatEther(amountInWei)
 // (the DELIBERATE buy size), mirroring the snipe's ctx.chain.snipeAmount.
@@ -1131,24 +1208,12 @@ async function recordAndArmDeliberateBuy(
     amountInWei: bigint,
     txHash: string,
 ): Promise<number | null> {
-    recordDeliberateBuy(ctx, targetToken, dex, amountInWei, txHash);
-
-    // Post-buy token balance (D-07: original buy amount needed for partial sells).
-    const exitTokenContract = new Contract(targetToken, ERC20_ABI, ctx.wallet);
-    const originalTokenAmount: bigint = await exitTokenContract.balanceOf(ctx.wallet.address);
-
-    // Resolve the just-inserted trade row (same lookup the snipe handler uses).
-    const tradeRow = getTradeIdForPendingToken.get(targetToken.toLowerCase(), ctx.chain.name) as { id: number } | undefined;
-    if (!tradeRow) {
-        ctx.log.error({ token: targetToken }, 'Could not find trade ID for exit monitor');
-        return null;
-    }
-
     // Resolve the V2 pair address via the dex factory (the codebase pattern —
     // FACTORY_ABI getPair(weth, token), e.g. alphaDrop.ts / pairDiscovery.ts).
-    // The pair is an ANTI-RUG input (snapshotLpBaseline + registerAntiRugPosition
+    // The pair is an ANTI-RUG input (the LP baseline + registerAntiRugPosition
     // need it); the exit monitor does NOT. If getPair throws (RPC blip), resolve to
-    // '' — armPositionMonitoring arms the exit monitor FIRST, then snapshotLpBaseline
+    // '' — the baseline read then fails, the row is written without a baseline,
+    // and armPositionMonitoring arms the exit monitor FIRST, then its snapshot
     // fails inside its try/catch → logs op:'antirug.baseline-snapshot-failed' and
     // SKIPS the register, leaving the exit monitor ARMED (the same posture as the
     // snipe when the baseline RPC fails; T-21.3-05-05). We do NOT let a pair-resolve
@@ -1159,16 +1224,23 @@ async function recordAndArmDeliberateBuy(
         pairAddress = await factory.getPair(ctx.chain.wethAddress, targetToken);
     } catch (err) {
         ctx.log.error(
-            { err, op: 'buy.deliberate.pair-resolve-failed', token: targetToken, tradeId: tradeRow.id },
+            { err, op: 'buy.deliberate.pair-resolve-failed', token: targetToken, hash: txHash },
             'Deliberate buy: failed to resolve V2 pair for anti-rug; arming exit monitor, anti-rug baseline will be skipped',
         );
     }
 
+    const record = await readBuyRecordInputs(ctx, dex, pairAddress, null, txHash);
+    const tradeId = recordDeliberateBuy(ctx, targetToken, dex, amountInWei, txHash, record);
+    reportBuyRecordGaps(ctx, tradeId, txHash, pairAddress, record);
+
+    // Post-buy token balance (D-07: original buy amount needed for partial sells).
+    const exitTokenContract = new Contract(targetToken, ERC20_ABI, ctx.wallet);
+    const originalTokenAmount: bigint = await exitTokenContract.balanceOf(ctx.wallet.address);
+
     await armPositionMonitoring(
-        ctx, dex, targetToken, pairAddress, tradeRow.id, originalTokenAmount, ethers.formatEther(amountInWei),
+        ctx, dex, targetToken, pairAddress, tradeId, originalTokenAmount, ethers.formatEther(amountInWei), null, record.baseline !== null,
     );
-    await recordBuyGas(ctx, tradeRow.id, txHash);
-    return tradeRow.id;
+    return tradeId;
 }
 
 /**
@@ -1486,7 +1558,13 @@ export async function handleNewPairForChain(
             dexName: dex.name,
         };
         // D-12 (plan 24-10, AUD-DB-004): the trades row and the intent link in one transaction.
-        insertedTradeId = intent.id !== null ? insertTradeAndLinkIntent(intent.id, buyRow) : Number(insertTrade.run(buyRow).lastInsertRowid);
+        // Plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): the same transaction also
+        // stores the buy gas and the LP baseline, read from the chain first, so a hard kill can no longer
+        // leave the recorded position without its anti-rug baseline; every later link uses this row id.
+        const record = await readBuyRecordInputs(ctx, dex, pairAddress, null, realHash);
+        insertedTradeId = writeLandedBuy(intent.id, buyRow, record);
+        finality.bind(insertedTradeId);
+        reportBuyRecordGaps(ctx, insertedTradeId, realHash, pairAddress, record);
         await sendCtxAlert(ctx, `*Buy TX sent via ${ctx.chain.mevStrategy}* for \`${symbol}\``);
         ctx.log.info({ token: targetToken, symbol, strategy: ctx.chain.mevStrategy }, 'MEV bundle submitted');
         // Plan 18-WR-07 fix-along: dropped the misleading "TX confirmed" log +
@@ -1501,25 +1579,14 @@ export async function handleNewPairForChain(
         const exitTokenContract = new Contract(targetToken, ERC20_ABI, ctx.wallet);
         const originalTokenAmount: bigint = await exitTokenContract.balanceOf(ctx.wallet.address);
 
-        // Get trade ID for exit state linkage
-        const tradeRow = getTradeIdForPendingToken.get(targetToken.toLowerCase(), ctx.chain.name) as { id: number } | undefined;
-        if (tradeRow) finality.bind(tradeRow.id);
-        else finality.unbind();
-        if (tradeRow) {
-            // Phase 21.3 / Plan 21.3-05 (STOP-THE-LINE-06): the register->monitor
-            // wiring now lives in the SINGLE shared armPositionMonitoring helper,
-            // called BY BOTH this snipe handler AND executeDeliberateBuy so they can
-            // never drift again. The behavior is byte-equivalent to the previous
-            // inline block: startExitMonitor(ctx, dex, token, feeTier=null,
-            // snipeAmount, tradeId, originalTokenAmount) FIRST, then the
-            // snapshotLpBaseline + (CR-03 awaited) registerAntiRugPosition pair under
-            // the op:'antirug.baseline-snapshot-failed' try/catch — the exit monitor
-            // stays armed even if the anti-rug baseline fails.
-            await armPositionMonitoring(ctx, dex, targetToken, pairAddress, tradeRow.id, originalTokenAmount, ctx.chain.snipeAmount);
-            await recordBuyGas(ctx, tradeRow.id, realHash);
-        } else {
-            ctx.log.error({ token: targetToken }, 'Could not find trade ID for exit monitor');
-        }
+        // Phase 21.3 / Plan 21.3-05 (STOP-THE-LINE-06): the register->monitor
+        // wiring lives in the SINGLE shared armPositionMonitoring helper (this
+        // handler, the V3 handler and executeDeliberateBuy): startExitMonitor FIRST,
+        // then the (CR-03 awaited) registerAntiRugPosition under the
+        // op:'antirug.baseline-snapshot-failed' try/catch — the exit monitor stays
+        // armed even if the anti-rug baseline fails. Plan 24-10 Task 5 (AUD-BUY-020):
+        // for the row id this handler's own insert returned.
+        await armPositionMonitoring(ctx, dex, targetToken, pairAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, null, record.baseline !== null);
         // D-12 (AUD-DB-004): the buy stops counting as in flight once it is recorded AND armed, so the
         // shutdown drain never closes the database between the trades row and the arming writes
         // (exit_state, lp_baseline).
@@ -1836,7 +1903,12 @@ export async function handleNewV3PoolForChain(
             dexName: dex.name,
         };
         // D-12 (plan 24-10, AUD-DB-004): the trades row and the intent link in one transaction.
-        insertedTradeId = v3Intent.id !== null ? insertTradeAndLinkIntent(v3Intent.id, buyRow) : Number(insertTrade.run(buyRow).lastInsertRowid);
+        // Plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): with the buy gas and the
+        // pool's LP baseline in the same transaction (as on the V2 path).
+        const record = await readBuyRecordInputs(ctx, dex, poolAddress, feeTier, realHash);
+        insertedTradeId = writeLandedBuy(v3Intent.id, buyRow, record);
+        finality.bind(insertedTradeId);
+        reportBuyRecordGaps(ctx, insertedTradeId, realHash, poolAddress, record);
 
         await sendCtxAlert(ctx, `*V3 Buy TX sent via ${ctx.chain.mevStrategy}* for \`${symbol}\` (fee: ${feeTier}bps)`);
         ctx.log.info({ token: targetToken, symbol, strategy: ctx.chain.mevStrategy, feeTier }, 'V3 MEV bundle submitted');
@@ -1847,38 +1919,12 @@ export async function handleNewV3PoolForChain(
         const exitTokenContract = new Contract(targetToken, ERC20_ABI, ctx.wallet);
         const originalTokenAmount: bigint = await exitTokenContract.balanceOf(ctx.wallet.address);
 
-        const tradeRow = getTradeIdForPendingToken.get(targetToken.toLowerCase(), ctx.chain.name) as { id: number } | undefined;
-        if (tradeRow) finality.bind(tradeRow.id);
-        else finality.unbind();
-        if (tradeRow) {
-            await startExitMonitor(ctx, dex, targetToken, feeTier, ctx.chain.snipeAmount, tradeRef(tradeRow.id), originalTokenAmount);
-
-            // Phase 19 / Plan 19-05 — parallel anti-rug attach (V3). Threads
-            // poolAddress + feeTier into snapshotLpBaseline + registerAntiRugPosition.
-            // Baseline failure → log + skip register; position is UNMONITORED but
-            // standard exit monitor remains active.
-            try {
-                await snapshotLpBaseline(ctx, dex, tradeRow.id, poolAddress, feeTier);
-                // CR-03: same async-not-awaited issue on the V3 path.
-                await registerAntiRugPosition(ctx, dex, targetToken, poolAddress, tradeRef(tradeRow.id), feeTier);
-            } catch (err) {
-                ctx.log.error(
-                    {
-                        err,
-                        op: 'antirug.baseline-snapshot-failed',
-                        tradeId: tradeRow.id,
-                        pool: poolAddress,
-                        feeTier,
-                    },
-                    'Anti-rug V3 baseline snapshot failed; position UNMONITORED',
-                );
-                // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): a skipped registration alerts.
-                alertAntiRugNotArmed(ctx, targetToken, tradeRow.id, err);
-            }
-            await recordBuyGas(ctx, tradeRow.id, realHash);
-        } else {
-            ctx.log.error({ token: targetToken }, 'Could not find V3 trade ID for exit monitor');
-        }
+        // Phase 19 / Plan 19-05 — parallel anti-rug attach (V3) through the shared
+        // helper, which threads poolAddress + feeTier into registerAntiRugPosition
+        // (and into its snapshot when the pre-row read failed). Baseline failure →
+        // log + skip register; position is UNMONITORED but the standard exit
+        // monitor remains active. Plan 24-10 Task 5 (AUD-BUY-020): the inserted row id.
+        await armPositionMonitoring(ctx, dex, targetToken, poolAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, feeTier, record.baseline !== null);
         // D-12 (AUD-DB-004): in flight until recorded AND armed (as on the V2 path).
         endInFlightBuy(v3Intent.id);
     } catch (e) {
@@ -2721,11 +2767,26 @@ async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, landed: 
         rebindIntentPosition(ctx, row, tradeId, armed, landed.held);
         return landed.held ? { kind: 'held', tradeId } : { kind: 'recovered', tradeId };
     }
+    // Plan 24-10 Task 5 (AUD-ANTIRUG-027, OD-27, D-12, D-66): the LP baseline is read before the trades
+    // row and stored in the same transaction, so a kill right after this write cannot leave the
+    // recovered position without its anti-rug baseline. A failed read writes the row without it; the
+    // arming below takes the snapshot once more and alerts if that fails too.
+    const dex = intentDex(ctx, row);
+    let baseline: LpBaselineReading | null = null;
+    if (dex && row.pair_or_pool) {
+        try {
+            baseline = await readLpBaseline(ctx, dex, row.pair_or_pool, intentFeeTier(row));
+        } catch (err) {
+            ctx.log.warn({ err, op: 'antirug.baseline-read-failed', intentId: row.id, pair: row.pair_or_pool }, 'The LP baseline of a recovered buy could not be read before its trades row was written; the arming takes the snapshot once more');
+        }
+    }
+    const readBaseline = baseline;
+    const storeBaseline = readBaseline ? (id: number): void => persistLpBaseline(id, readBaseline) : undefined;
     let tradeId: number | null = null;
     let lastErr: unknown = null;
     for (let attempt = 0; attempt < 2 && tradeId === null; attempt++) {
         try {
-            tradeId = write();
+            tradeId = write(storeBaseline);
         } catch (err) {
             lastErr = err;
             ctx.log.error({ err, op: 'buy.intent.trades-write-failed', intentId: row.id, token: row.token, hash: landed.hash, attempt }, 'The trades row of a landed buy could not be written');
@@ -2752,7 +2813,7 @@ async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, landed: 
     }
     if (live) await ensureArmedWithRetry(ctx, row, tradeId, landed.held ? null : landed.hash);
     else {
-        await snapshotRecoveredBaseline(ctx, row, tradeId);
+        if (!readBaseline) await snapshotRecoveredBaseline(ctx, row, tradeId);
         if (!landed.held) await recordBuyGas(ctx, tradeId, landed.hash);
     }
     return landed.held ? { kind: 'held', tradeId } : { kind: 'recovered', tradeId };

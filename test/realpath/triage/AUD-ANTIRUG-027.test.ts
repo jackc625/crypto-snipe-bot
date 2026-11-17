@@ -22,6 +22,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
@@ -80,16 +81,16 @@ describe('AUD-ANTIRUG-027: a restart skips an open position with no LP baseline 
         // Setup fact: the restarted bot holds the landed buy as one open position.
         expect(pendingBuys(sc)).toBe(1);
 
-        knownBug(ctx, 'AUD-ANTIRUG-027', {
+        // closes-finding: AUD-ANTIRUG-027
+        fixedBug(ctx, 'AUD-ANTIRUG-027', {
             claim: 'kill-window-position-unregistered',
             correct: { trackedPositions: 1, antiRugRegistered: true },
-            observed: { trackedPositions: 1, antiRugRegistered: false },
             actual: { trackedPositions: pendingBuys(sc), antiRugRegistered: registered(sc) },
-            expectedPlain: 'A bot stopped for good right after a buy restarts with that position registered with anti-rug.',
-            actualPlain: 'The bot was stopped between the buy\'s trade row and its LP-baseline write; after the restart the position had its exit monitor but no anti-rug registration.',
         });
-        // Bug detail, after the marker: the trades row exists with no lp_baseline row.
-        expect(sc.graph.db.prepare('SELECT COUNT(*) AS n FROM lp_baseline').get()).toEqual({ n: 0 });
+        // Counterpart (old: the trades row existed with no lp_baseline row): the one open position has
+        // its LP baseline row, stored in the transaction that wrote its trades row.
+        const open = sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND chain = ? AND action = 'buy' AND status = 'pending'").get(sc.token.toLowerCase(), sc.chain) as { id: number };
+        expect(sc.graph.db.prepare('SELECT trade_id FROM lp_baseline').all()).toEqual([{ trade_id: open.id }]);
     });
 
     it('restart-no-baseline-skipped-silently: a held pending position whose LP baseline row is missing at a restart is neither registered with anti-rug nor alerted', { timeout: 60_000 }, async (ctx) => {

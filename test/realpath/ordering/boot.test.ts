@@ -595,13 +595,19 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
 });
 
 /**
- * armPositionMonitoring order on the real path, for each caller separately (the V3 snipe has its
- * own inline wiring, review concern 23-18): the exit_state insert, the exit monitor started, the
- * lp_baseline insert, the anti-rug register and its subscription, from the timeline, then the
- * pair's eth_subscribe on the node. chain_state writes and the backfill line are left out: the
- * fresh database's chain_state insert and false gap belong to SUSPECT(AUD-ANTIRUG-024).
+ * armPositionMonitoring order on the real path, for each caller separately (the V3 snipe had its
+ * own inline wiring, review concern 23-18): the trades insert, the lp_baseline insert, the exit_state
+ * insert, the exit monitor started, the anti-rug register and its subscription, from the timeline,
+ * then the pair's eth_subscribe on the node. chain_state writes and the backfill line are left out:
+ * the fresh database's chain_state insert and false gap belong to SUSPECT(AUD-ANTIRUG-024).
+ *
+ * Plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): the LP baseline is read before
+ * the trades row and stored in the row's own transaction (both inserts inside it), so it now comes
+ * before the exit_state insert; was trades, exit_state, exit monitor, lp_baseline. The three test
+ * titles below keep the old wording on purpose: test identity follows titles, and a rename would
+ * report these tests as missing.
  */
-const ARM_STEPS = ['db:trades.insert', 'db:exit_state.insert', 'op:exit.monitor.started', 'db:lp_baseline.insert', 'op:antirug.lp-baseline.snapshot', 'op:antirug.register', 'op:antirug.listener.subscribed'];
+const ARM_STEPS = ['db:trades.insert', 'db:lp_baseline.insert', 'op:antirug.lp-baseline.snapshot', 'db:exit_state.insert', 'op:exit.monitor.started', 'op:antirug.register', 'op:antirug.listener.subscribed'];
 
 function expectArmOrder(sc: Scenario, fromTimeline: number, fromLog: number, fromCall: number): void {
     const arm = sc.timeline.entries
@@ -609,6 +615,14 @@ function expectArmOrder(sc: Scenario, fromTimeline: number, fromLog: number, fro
         .map((e) => (e.kind === 'db' ? `db:${e.table}.${e.op}` : e.kind === 'op' ? `op:${e.op}` : null))
         .filter((x): x is string => x !== null && ARM_STEPS.includes(x));
     expect(arm).toEqual(ARM_STEPS);
+    // The trades row and the LP baseline are written inside one transaction (D-66).
+    const inTx = (table: string): boolean[] =>
+        sc.timeline.entries
+            .slice(fromTimeline)
+            .filter((e) => e.kind === 'db' && e.table === table && e.op === 'insert')
+            .map((e) => (e as { inTransaction?: boolean }).inTransaction === true);
+    expect(inTx('trades')).toEqual([true]);
+    expect(inTx('lp_baseline')).toEqual([true]);
     const subscribed = firstLog(byOp('antirug.listener.subscribed'), fromLog, 'antirug.listener.subscribed');
     const pairSubscribes = sc.node.callLog.slice(fromCall).filter((c) => c.method === 'eth_subscribe' && JSON.stringify(c.params).toLowerCase().includes(sc.pair.toLowerCase()));
     expect(pairSubscribes).toHaveLength(1);

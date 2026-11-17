@@ -188,14 +188,23 @@ function swapStatements(a: string, b: string): MutantEdit[] {
         { find: SWAP_MARK, replace: b },
     ];
 }
-const V2_SNAPSHOT = 'await snapshotLpBaseline(ctx, dex, tradeId, pairAddress, null);';
-const V2_REGISTER = 'await registerAntiRugPosition(ctx, dex, tokenAddress, pairAddress, tradeRef(tradeId), null);';
-const V2_EXIT_MONITOR = 'await startExitMonitor(ctx, dex, tokenAddress, null, buyAmountNative, tradeRef(tradeId), originalTokenAmount);';
-const V3_SNAPSHOT = 'await snapshotLpBaseline(ctx, dex, tradeRow.id, poolAddress, feeTier);';
-const V3_REGISTER = 'await registerAntiRugPosition(ctx, dex, targetToken, poolAddress, tradeRef(tradeRow.id), feeTier);';
+// Plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): the shared helper now arms the
+// V2 snipe, the V3 snipe (feeTier) and the deliberate buy for the id the trades insert returned; the LP
+// baseline is read before that insert and stored in the row's own transaction (writeLandedBuy), and the
+// helper snapshots it only when that read failed. The rows below keep their names and mutations on the
+// new text: v2-arm-order swaps the helper's snapshot and register, v2-exit-monitor-last moves the exit
+// monitor after the register, deliberate-not-armed drops the deliberate arming, v3-arm-order makes the
+// V3 handler write its row without the baseline (the register then runs with no stored baseline; was:
+// the inline V3 snapshot and register swapped), v3-fee-tier-dropped drops the V3 fee tier from the
+// arming (was: from the inline V3 snapshot).
+const V2_SNAPSHOT = 'if (!baselineStored) await snapshotLpBaseline(ctx, dex, tradeId, pairAddress, feeTier);';
+const V2_REGISTER = 'await registerAntiRugPosition(ctx, dex, tokenAddress, pairAddress, tradeRef(tradeId), feeTier);';
+const V2_EXIT_MONITOR = 'await startExitMonitor(ctx, dex, tokenAddress, feeTier, buyAmountNative, tradeRef(tradeId), originalTokenAmount);';
+const V3_WRITE = 'insertedTradeId = writeLandedBuy(v3Intent.id, buyRow, record);';
+const V3_ARM = 'await armPositionMonitoring(ctx, dex, targetToken, poolAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, feeTier, record.baseline !== null);';
 
 export const WIRING_MUTANTS: WiringMutantRow[] = [
-    // armPositionMonitoring, the helper the V2 snipe and the deliberate buy share.
+    // armPositionMonitoring, the helper the V2 snipe, the V3 snipe and the deliberate buy share.
     { name: 'v2-arm-order', file: 'src/bot.ts', edits: swapStatements(V2_SNAPSHOT, V2_REGISTER), expected: ['22', '25'] },
     {
         name: 'v2-exit-monitor-last',
@@ -204,24 +213,31 @@ export const WIRING_MUTANTS: WiringMutantRow[] = [
             { find: V2_EXIT_MONITOR, replace: '' },
             { find: V2_REGISTER, replace: `${V2_REGISTER}\n        ${V2_EXIT_MONITOR}` },
         ],
-        expected: ['22', '23'],
+        // Plan 24-10 Task 5: the V3 snipe arms through the same helper now, so Test 24 fails too.
+        expected: ['22', '23', '24'],
     },
     // recordAndArmDeliberateBuy: the deliberate buy no longer arms the position.
     {
         name: 'deliberate-not-armed',
         file: 'src/bot.ts',
         edits: [{
-            find: '    await armPositionMonitoring(\n        ctx, dex, targetToken, pairAddress, tradeRow.id, originalTokenAmount, ethers.formatEther(amountInWei),\n    );',
+            find: '    await armPositionMonitoring(\n        ctx, dex, targetToken, pairAddress, tradeId, originalTokenAmount, ethers.formatEther(amountInWei), null, record.baseline !== null,\n    );',
             replace: '',
         }],
         expected: ['22'],
     },
-    // The inline V3 wiring in handleNewV3PoolForChain.
-    { name: 'v3-arm-order', file: 'src/bot.ts', edits: swapStatements(V3_SNAPSHOT, V3_REGISTER), expected: ['24', '25'] },
+    // The V3 wiring in handleNewV3PoolForChain (its write and its call of the shared helper).
+    {
+        name: 'v3-arm-order',
+        file: 'src/bot.ts',
+        edits: [{ find: V3_WRITE, replace: 'insertedTradeId = insertTradeAndLinkIntent(v3Intent.id as number, buyRow);' }],
+        // Plan 24-10 Task 5: Test 25 rejects the baseline read, so a write without it changes nothing there.
+        expected: ['24'],
+    },
     {
         name: 'v3-fee-tier-dropped',
         file: 'src/bot.ts',
-        edits: [{ find: V3_SNAPSHOT, replace: 'await snapshotLpBaseline(ctx, dex, tradeRow.id, poolAddress, null);' }],
+        edits: [{ find: V3_ARM, replace: V3_ARM.replace('snipeAmount, feeTier,', 'snipeAmount, null,') }],
         expected: ['24'],
     },
     // startMultiChainBot: the anti-rug resume runs before the exit-engine resume.
@@ -758,8 +774,8 @@ export const CONVERTED_TESTS: ConvertedTestRow[] = [
     ...[
         { title: `${BOT_WIRING_GUARDS} > Test 22: the shared armPositionMonitoring helper calls snapshotLpBaseline BEFORE registerAntiRugPosition`, mutants: ['v2-arm-order', 'v2-exit-monitor-last', 'deliberate-not-armed'] },
         { title: `${BOT_WIRING_GUARDS} > Test 23: the shared armPositionMonitoring helper calls registerAntiRugPosition parallel to startExitMonitor`, mutants: ['v2-exit-monitor-last'] },
-        { title: `${BOT_WIRING_GUARDS} > Test 24: V3 buy-success branch calls snapshotLpBaseline + registerAntiRugPosition with feeTier`, mutants: ['v3-arm-order', 'v3-fee-tier-dropped'] },
-        { title: `${BOT_WIRING_GUARDS} > Test 25: snapshot failure handled via try/catch + 'antirug.baseline-snapshot-failed' log`, mutants: ['v2-arm-order', 'v3-arm-order'] },
+        { title: `${BOT_WIRING_GUARDS} > Test 24: V3 buy-success branch calls snapshotLpBaseline + registerAntiRugPosition with feeTier`, mutants: ['v2-exit-monitor-last', 'v3-arm-order', 'v3-fee-tier-dropped'] },
+        { title: `${BOT_WIRING_GUARDS} > Test 25: snapshot failure handled via try/catch + 'antirug.baseline-snapshot-failed' log`, mutants: ['v2-arm-order'] },
         { title: `${BOT_WIRING_GUARDS} > Test 26: startMultiChainBot calls resumeAntiRugMonitoring AFTER resumeMultiChainMonitoring`, mutants: ['boot-resume-order'] },
         { title: `${BOT_WIRING_RUNTIME} > Test 31: pre-Phase-19 trades (no lp_baseline) are excluded by INNER JOIN`, mutants: ['resume-query-includes-unbaselined'] },
     ].map((r) => ({ testFile: BOT_WIRING_TEST, baseTitle: r.title, currentTitle: r.title, mutants: r.mutants })),

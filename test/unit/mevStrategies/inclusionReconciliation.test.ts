@@ -1105,6 +1105,9 @@ function installBotMocks(): void {
     }));
     vi.doMock('../../../src/anti-rug/lpBaseline', () => ({
         snapshotLpBaseline: resolved,
+        // Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): the snipe reads the LP baseline before its trades row and stores it in the row's transaction.
+        readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }),
+        persistLpBaseline: () => undefined,
         loadLpBaseline: noop,
         clearLpBaseline: noop,
     }));
