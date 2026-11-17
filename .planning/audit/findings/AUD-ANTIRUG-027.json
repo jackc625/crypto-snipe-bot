@@ -53,14 +53,14 @@
     "phase-24"
   ],
   "escalation_ref": null,
-  "od_ref": null,
-  "recommendation": "On no Phase 24 card, so owned by Phase 29 (24-FIX-PROTOCOL.md section 5); plan 24-10 Tasks 4-5 can make the window unreachable for snipes by persisting the LP baseline (Task 4's readLpBaseline / persistLpBaseline) inside Task 5's one post-buy transaction with the trades row. The resume itself should still not drop a pending position silently: alert [ANTI-RUG NOT ARMED] for every pending buy with no baseline row (or snapshot one at boot and say it is a restart-time baseline), with a real-path test (KP4 of test/realpath/buyIntentKillPoints.test.ts, asserting antiRugRegistered or the alert).",
+  "od_ref": "OD-27",
+  "recommendation": "Ruled into Phase 24 by D-66 (card OD-27, ruling D-12, wave B; .planning/audit/reviews/ANTIRUG027-REVIEW-01.json): plan 24-10 Task 5 writes the trades row and the LP-baseline snapshot in one database transaction on every snipe path, so the window disappears; as a backstop the restart re-baselines an open position that has no lp_baseline row from the chain, re-registers it with anti-rug and alerts once naming it, or alerts loudly and keeps it monitored when no fresh baseline can be read (never skipped silently). RED test first, its own proof (proofs/wave-B/AUD-ANTIRUG-027.json).",
   "reported_by": [
     "claude (24-10 executor)"
   ],
   "found_date": "2026-11-17",
   "audited_sha": "04ac4ab6e813dfe43325ae0c788b28e8db9a1efb",
   "affected_cases": [],
-  "owner_phase": "29",
+  "owner_phase": "24",
   "found_phase": "24"
 }
