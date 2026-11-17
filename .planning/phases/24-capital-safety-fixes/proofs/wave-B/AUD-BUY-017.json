@@ -1,0 +1,115 @@
+{
+  "id": "AUD-BUY-017",
+  "kind": "finding",
+  "head": "4be45c8bea261a75add37a328451a7e4aef1cf6d",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "4be45c8bea261a75add37a328451a7e4aef1cf6d"
+  ],
+  "codeCommits": [],
+  "provedAt": "4be45c8bea261a75add37a328451a7e4aef1cf6d",
+  "revertedPaths": [
+    "src/alphaDrop.ts",
+    "src/bot.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-017.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-017.test.ts": "a2439c631906b779228e702b0e8d950830173d321a4878119bdfe0a9fb5ef08a"
+  },
+  "tests": [
+    "v3-alpha-drop-block-zero: a drop for a token whose V3 pool already holds liquidity is evaluated on that liquidity, not dropped waiting for a new Mint"
+  ],
+  "claims": [
+    "v3-alpha-drop-block-zero"
+  ],
+  "assertions": [
+    {
+      "claim": "v3-alpha-drop-block-zero",
+      "file": "test/realpath/triage/AUD-BUY-017.test.ts",
+      "testTitle": "v3-alpha-drop-block-zero: a drop for a token whose V3 pool already holds liquidity is evaluated on that liquidity, not dropped waiting for a new Mint",
+      "correctSha256": "6e207485ae4a2a5cf1d2c1afdb1a08584f2a1542364fc50146f947459bee92c9",
+      "actualSha256": "e19ec7f4023ebab3b933581e7fb974ca132f3ab118cd66a22f94d9bd81e86295"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T083331-13440-b36ad9"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v3-alpha-drop-block-zero"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T083335-19624-209724"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v3-alpha-drop-block-zero"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T083339-18844-42fa1a"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T083343-11096-504423"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T08:33:13.248Z",
+  "finishedAt": "2026-11-17T08:33:45.549Z"
+}
