@@ -252,7 +252,9 @@ export class FlashbotsMevStrategy implements MevStrategy {
 
     // ReconcileConfig from the 5 MEV env vars (generous defaults from 21.1-02) +
     // the per-chain sell gas limit + the strategy's retry budget.
-    const cfg = buildReconcileConfig(process.env, sellGasLimit, maxRetries);
+    // AUD-TX-010 (OD-55, D-17): priced by this send's leg (unset means a buy): the leg's tip ceiling,
+    // and the eventual sell reserved only on a buy.
+    const cfg = buildReconcileConfig(process.env, sellGasLimit, maxRetries, broadcast?.leg ?? 'buy');
 
     // The per-attempt submit closure: simulate-before-submit, then sendBundle at
     // the helper-supplied nonce + escalated/clamped priority fee. It MUST NOT

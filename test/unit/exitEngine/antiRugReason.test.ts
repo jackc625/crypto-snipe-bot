@@ -429,9 +429,11 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             const call = escalatePrivateSellMock.mock.calls[0];
             // Phase 24 plan 24-05 (AUD-TX-012, D-04): a fifth argument, the sell's reorg repair
             // (onFinality), follows the multiplier. AUD-EXIT-014 (OD-45, D-03): a sixth, the upgrade
-            // hook, which an anti-rug exit never gets (it cannot be upgraded).
-            expect(call).toHaveLength(6);
+            // hook, which an anti-rug exit never gets (it cannot be upgraded). Plan 24-12 (AUD-TX-010,
+            // OD-55, D-17): a seventh, the sell's leg, 'antirug-sell' for an anti-rug exit.
+            expect(call).toHaveLength(7);
             expect(call[5]).toBeUndefined();
+            expect(call[6]).toBe('antirug-sell');
             expect(typeof call[0]).toBe('function');
             expect(call[1]).toBe(ctx);
             expect(typeof call[2]).toBe('number');

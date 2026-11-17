@@ -4,8 +4,9 @@
 // AUD-TX-003's run). src/utils/mevStrategies/reconciliation.ts submitWithReconciliation ends a
 // not-landed escalation with one branch, `if (ceilingHit || attempt >= cfg.maxRetries)`, and that
 // branch always logs op mev.escalation.ceiling-hit and throws "MEV bundle not included after N
-// attempt(s); priority-fee ceiling (<ceiling> wei) reached. Increase MEV_MAX_PRIORITY_FEE_GWEI
-// ...", whichever cause ended the loop. When the attempt budget runs out first, the ceiling was
+// attempt(s); priority-fee ceiling (<ceiling> wei) reached. Increase <a shared tip-cap key that
+// nothing read> ...", whichever cause ended the loop (plan 24-12, AUD-TX-010, deleted that key; the
+// ceiling-hit text now names the knob that bound the bid). When the attempt budget runs out first, the ceiling was
 // not reached: the escalated fee is step x (attempt + 1), against a 25 gwei ceiling.
 //
 // Re-triaged on the realistic chain (Phase 23 review WR-01, operator ruling 2026-11-12). The relay

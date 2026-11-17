@@ -15,13 +15,12 @@ import { BloxrouteMevStrategy } from '../../../src/utils/mevStrategies/bloxroute
 // it into process.env at import). The buy-path strategies (passthrough/bloXroute)
 // call buildReconcileConfig with the default 'buy' leg, which reads
 // MEV_BUY_MAX_PRIORITY_FEE_GWEI (21.3 default 25); pin it to 5 here so these tests
-// keep exercising the 5-gwei-ceiling clamp scenario. The LEGACY
-// MEV_MAX_PRIORITY_FEE_GWEI is no longer the buy ceiling but is pinned too for
-// belt-and-suspenders hermeticity. The CR-01 invariant under test is UNCHANGED:
+// keep exercising the 5-gwei-ceiling clamp scenario (plan 24-12, AUD-TX-010: the
+// shared tip-cap key these tests also pinned was read nowhere and is deleted).
+// The CR-01 invariant under test is UNCHANGED:
 // the clamp (min(ceiling, affordabilityBound)) is the final authority and the
 // strategies use the clamped fee DIRECTLY (no second max() vs the unclamped rate).
 beforeEach(() => {
-    vi.stubEnv('MEV_MAX_PRIORITY_FEE_GWEI', '5');
     vi.stubEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', '5');
     vi.stubEnv('MEV_PRIORITY_FEE_STEP_GWEI', '1');
 });
@@ -120,8 +119,8 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
     // CR-01 fix (review-fix): the multiplier-scaled chain priority is folded in as
     // the competitive FLOOR of the DESIRED fee BEFORE the affordability/ceiling
     // clamp, and the strategy uses the CLAMPED a.priorityFeeWei DIRECTLY (no second
-    // max() against the unclamped chain rate). The clamp — min(MEV_MAX_PRIORITY_FEE_GWEI
-    // ceiling=5 gwei default, affordabilityBound) — is therefore the FINAL authority
+    // max() against the unclamped chain rate). The clamp — min(MEV_BUY_MAX_PRIORITY_FEE_GWEI
+    // ceiling, pinned to 5 gwei here, affordabilityBound) — is therefore the FINAL authority
     // on the submitted fee, and maxFeePerGas = baseFee + that clamped priority.
     // These tests prove the Phase 19 gasMultiplier still ELEVATES the bid (toward
     // the cap) while NEVER exceeding the load-bearing ceiling.

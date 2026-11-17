@@ -170,9 +170,8 @@ const REQUIRED_ENV_VARS: EnvVarSpec[] = [
     // (src/utils/mevStrategies/reconciliation.ts); strategies build cfg from these in 21.1-04.
     { name: 'MEV_CONFIRM_WINDOW_MS', required: false, description: 'Bounded confirm-window (ms) to poll receipt+nonce before declaring a bundle genuinely not-landed (~3-4 ETH blocks; generous per D-QUALITY-FIRST) (default: 45000)' },
     { name: 'MEV_CONFIRM_POLL_MS', required: false, description: 'Poll interval (ms) within the confirm-window (default: 4000)' },
-    { name: 'MEV_MAX_PRIORITY_FEE_GWEI', required: false, description: 'Hard absolute ceiling on escalated maxPriorityFeePerGas (gwei); load-bearing safety cap (default: 5)' },
     { name: 'MEV_PRIORITY_FEE_STEP_GWEI', required: false, description: 'Per-retry priority-fee escalation step (gwei), clamped to the ceiling + affordability bound (default: 1)' },
-    { name: 'MEV_RESERVE_SELL_GAS', required: false, description: 'When true, the affordability bound always reserves sellGasLimit x fee so the exit leg can submit (default: true)' },
+    { name: 'MEV_RESERVE_SELL_GAS', required: false, description: "When true, a buy's affordability bound reserves the eventual sell (maxGasLimit x (buffered base fee + the sell tip ceiling), + the L1 data fee on Base) so the exit can submit; sells reserve nothing (default: true)" },
 
     // --- Exit-engine robustness (Phase 21.2, Finding B layer 3 — STOP-THE-LINE-04-B) ---
     // GLOBAL (non-chain-prefixed) liveness knobs. CODE-read config, NOT secrets —
@@ -223,7 +222,7 @@ const REQUIRED_ENV_VARS: EnvVarSpec[] = [
     // invoked deliberate/capture path falls back private-first → public.
     { name: 'MEV_BUILDERS', required: false, description: 'Per D-PRIVATE-INCLUSION-HARDEN multi-builder fanout: comma-separated registered builder name-tags for the raw eth_sendBundle `builders` field (private builder-to-builder routing, NOT public-mempool exposure). beaverbuild.org + Titan must always be present. (default: flashbots,f1b.io,rsync,beaverbuild.org,builder0x69,Titan,EigenPhi,Gambit Labs,payload,Loki,JetBuilder,tbuilder,bobthebuilder,BTCS,bloXroute,Blockbeelder,Quasar,Eureka,Bombora)' },
     { name: 'MEV_BUY_TARGET_BLOCKS', required: false, description: 'Per D-PRIVATE-INCLUSION-HARDEN multi-block targeting: number of consecutive blocks (block+1 .. block+N) the SAME signed-once bundle is targeted at, to widen builder coverage. (default: 3)' },
-    { name: 'MEV_BUY_MAX_PRIORITY_FEE_GWEI', required: false, description: 'Per D-PRIVATE-INCLUSION-HARDEN higher BUY-leg priority-fee ceiling (gwei), INDEPENDENT of MEV_MAX_PRIORITY_FEE_GWEI (the default-5 backward-compat floor) and of MEV_SELL_MAX_PRIORITY_FEE_GWEI; still affordability-clamped (try harder, never overspend). (default: 25)' },
+    { name: 'MEV_BUY_MAX_PRIORITY_FEE_GWEI', required: false, description: 'Per D-PRIVATE-INCLUSION-HARDEN BUY-leg priority-fee ceiling (gwei), independent of MEV_SELL_MAX_PRIORITY_FEE_GWEI (the sell legs\' ceiling); still affordability-clamped (try harder, never overspend). (default: 25)' },
     { name: 'DELIBERATE_BUY_PRIVATE_ATTEMPTS', required: false, description: 'Per D-DELIBERATE-PRIVATE-FIRST: private submission budget for the explicit deliberate/capture buy before the public fallback (maps to maxRetries = budget - 1). (default: 2)' },
     { name: 'DELIBERATE_BUY_SLIPPAGE_PCT', required: false, description: 'Per D-DELIBERATE-PRIVATE-FIRST public leg: slippage (%) for the deliberate public buy; reuses the configured buy slippage (CONFIG.slippagePercent). (default: 5)' },
     { name: 'DELIBERATE_BUY_GAS_BUFFER', required: false, description: 'Per D-BUY-AFFORDABILITY-EXTEND mode-aware reserve: multiplier on base fee when reserving worst-case deliberate-buy gas for the entry-affordability gate. (default: 2.0)' },

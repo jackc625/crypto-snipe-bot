@@ -19,12 +19,12 @@
 //   MEV_CONFIRM_WINDOW_MS     (default 45000) — bounded confirm-window to poll
 //                              receipt+nonce before declaring not-landed.
 //   MEV_CONFIRM_POLL_MS       (default 4000)  — poll interval within the window.
-//   MEV_MAX_PRIORITY_FEE_GWEI (default 5)     — hard absolute ceiling on escalated
-//                              maxPriorityFeePerGas (load-bearing safety cap).
+//   (plan 24-12, AUD-TX-010: the shared tip-cap key once listed here was read nowhere
+//    and is deleted; each leg reads its own ceiling, MEV_BUY_ / MEV_SELL_MAX_PRIORITY_FEE_GWEI.)
 //   MEV_PRIORITY_FEE_STEP_GWEI(default 1)     — per-retry priority-fee escalation
 //                              step, clamped to ceiling + affordability bound.
-//   MEV_RESERVE_SELL_GAS      (default true)  — when true, the affordability bound
-//                              always reserves sellGasLimit×fee for the exit leg.
+//   MEV_RESERVE_SELL_GAS      (default true)  — when true, a buy's affordability bound
+//                              reserves the eventual sell (sells reserve nothing).
 //
 // Cited analog: test/unit/configEnvVar.test.ts — the dotenv mock, the logger
 // mock, the REQUIRED_ENV fixture, setEnv/cleanup, and the
@@ -110,10 +110,10 @@ const SELL_GAS_LIMIT = 300_000n;
 // (D-04 observable effect), not mere presence.
 //
 // `leg` selects which priority-fee ceiling feeds maxPriorityFeeCeilingWei:
-//   'buy'  → MEV_MAX_PRIORITY_FEE_GWEI      (default 5, unchanged)
-//   'sell' → MEV_SELL_MAX_PRIORITY_FEE_GWEI (default 25, Finding A independent ceiling)
-// The default (no leg) is 'buy' so the 3 existing strategy callers are unaffected.
-async function loadReconcileConfig(leg?: 'buy' | 'sell') {
+//   'buy'                   → MEV_BUY_MAX_PRIORITY_FEE_GWEI  (default 25)
+//   'sell' / 'antirug-sell' → MEV_SELL_MAX_PRIORITY_FEE_GWEI (default 25)
+// The default (no leg) is 'buy' (plan 24-12, AUD-TX-010: the strategies pass each send's leg).
+async function loadReconcileConfig(leg?: 'buy' | 'sell' | 'antirug-sell') {
     const { CONFIG } = await import('../../../src/config');
     expect(CONFIG).toBeDefined(); // config imported cleanly (var registered, no exit)
     expect(mockExit).not.toHaveBeenCalled();
@@ -157,9 +157,7 @@ describe('MEV_CONFIRM_POLL_MS env var', () => {
 
 describe('Buy-leg priority-fee ceiling (default leg)', () => {
     // 21.3 D-PRIVATE-INCLUSION-HARDEN mech 3: the buy leg now reads its own
-    // independent ceiling MEV_BUY_MAX_PRIORITY_FEE_GWEI (default 25). The legacy
-    // MEV_MAX_PRIORITY_FEE_GWEI is no longer the buy ceiling (kept only as a
-    // documented backward-compat floor reference). Detailed buy-ceiling cases live
+    // independent ceiling MEV_BUY_MAX_PRIORITY_FEE_GWEI (default 25). Detailed buy-ceiling cases live
     // in the dedicated MEV_BUY_MAX_PRIORITY_FEE_GWEI describe below; these two keep
     // the original "controls the parsed wei ceiling" contract on the default leg.
     it('controls the hard ceiling (wei) on escalated maxPriorityFeePerGas (override via MEV_BUY_MAX_PRIORITY_FEE_GWEI)', async () => {
@@ -211,13 +209,13 @@ describe('MEV_RESERVE_SELL_GAS env var', () => {
 // =============================================================================
 // Phase 21.2 Plan 04 / Finding A — independent SELL-leg priority-fee ceiling
 // (MEV_SELL_MAX_PRIORITY_FEE_GWEI, default 25) decoupled from the BUY ceiling
-// (MEV_MAX_PRIORITY_FEE_GWEI, default 5), and the reserve retargeted to the
+// (MEV_BUY_MAX_PRIORITY_FEE_GWEI), and the reserve retargeted to the
 // GUARANTEED public-exit gas (normal-priced) instead of the private CEILING
 // priority fee. CRITICAL invariant (Pitfall 5): the higher sell ceiling raises
 // the ceiling INPUT only — computeAffordablePriorityFee's affordability bound
 // STILL clamps the final bid (try harder privately, NEVER overspend).
 //
-// These hermetic env pins (MEV_MAX_PRIORITY_FEE_GWEI=5 / sell=25) keep the
+// These hermetic env pins (buy=5 / sell=25) keep the
 // assertions independent of the operator's real .env (mirrors the pre-wave
 // hardening in inclusionReconciliation.test.ts / gasMultiplier.test.ts).
 // =============================================================================
@@ -226,7 +224,7 @@ describe('MEV_SELL_MAX_PRIORITY_FEE_GWEI env var (Finding A — independent sell
     it('Test 1 — sell leg uses the SELL ceiling (25 gwei) when MEV_SELL_MAX_PRIORITY_FEE_GWEI=25', async () => {
         const { parseUnits } = await import('ethers');
         setEnv('MEV_SELL_MAX_PRIORITY_FEE_GWEI', '25');
-        setEnv('MEV_MAX_PRIORITY_FEE_GWEI', '5'); // pin the buy ceiling for hermeticity
+        setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', '5'); // pin the buy ceiling for hermeticity (was the deleted shared key, which pinned nothing)
         const cfg = await loadReconcileConfig('sell');
         // The sell leg reads its OWN ceiling, NOT the 5-gwei buy ceiling (the Finding A trap).
         expect(cfg.maxPriorityFeeCeilingWei).toBe(parseUnits('25', 'gwei'));
@@ -251,17 +249,32 @@ describe('MEV_SELL_MAX_PRIORITY_FEE_GWEI env var (Finding A — independent sell
 // =============================================================================
 // Phase 21.3 Plan 01 / D-PRIVATE-INCLUSION-HARDEN mech 3 — the BUY leg now reads
 // its OWN independent ceiling MEV_BUY_MAX_PRIORITY_FEE_GWEI (default 25), decoupled
-// from BOTH the legacy MEV_MAX_PRIORITY_FEE_GWEI (default 5, backward-compat floor
-// reference) and the sell ceiling. CRITICAL invariant (Pitfall 5 / CR-01): the
+// from the sell ceiling. CRITICAL invariant (Pitfall 5 / CR-01): the
 // higher buy ceiling raises the ceiling INPUT only — computeAffordablePriorityFee's
 // affordability bound STILL clamps the final bid (try harder, never overspend).
 // =============================================================================
+
+describe('the leg rules (plan 24-12, AUD-TX-010, OD-55, D-17)', () => {
+    it('both sell legs read the sell ceiling and reserve no further sell; a buy reads the buy ceiling and reserves its exit', async () => {
+        const { parseUnits } = await import('ethers');
+        setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', '30');
+        setEnv('MEV_SELL_MAX_PRIORITY_FEE_GWEI', '7');
+        const buy = await loadReconcileConfig('buy');
+        const sell = await loadReconcileConfig('sell');
+        const antiRug = await loadReconcileConfig('antirug-sell');
+        expect([buy.maxPriorityFeeCeilingWei, buy.reserveSellGas]).toEqual([parseUnits('30', 'gwei'), true]);
+        expect([sell.maxPriorityFeeCeilingWei, sell.reserveSellGas]).toEqual([parseUnits('7', 'gwei'), false]);
+        expect([antiRug.maxPriorityFeeCeilingWei, antiRug.reserveSellGas]).toEqual([parseUnits('7', 'gwei'), false]);
+        // The exit reserve's tip is the sell ceiling on every leg (AUD-TX-021).
+        expect([buy.sellPriorityReserveWei, sell.sellPriorityReserveWei, antiRug.sellPriorityReserveWei]).toEqual([parseUnits('7', 'gwei'), parseUnits('7', 'gwei'), parseUnits('7', 'gwei')]);
+    });
+});
 
 describe('MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy ceiling)', () => {
     it('(a) buy ceiling defaults to 25 gwei when MEV_BUY_MAX_PRIORITY_FEE_GWEI is unset', async () => {
         const { parseUnits } = await import('ethers');
         delete process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI;
-        setEnv('MEV_MAX_PRIORITY_FEE_GWEI', '5'); // legacy floor pinned — must NOT be the ceiling
+        setEnv('MEV_SELL_MAX_PRIORITY_FEE_GWEI', '5'); // the sell ceiling pinned to 5 — must NOT be the buy ceiling
         const cfg = await loadReconcileConfig('buy');
         expect(cfg.maxPriorityFeeCeilingWei).toBe(parseUnits('25', 'gwei'));
         // The new default is the INDEPENDENT 25, NOT the legacy 5-gwei cap (the 21.3 trap).
@@ -294,10 +307,9 @@ describe('MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy
         expect(cfg.maxPriorityFeeCeilingWei).toBe(parseUnits('25', 'gwei'));
     });
 
-    it('the buy ceiling is INDEPENDENT of the legacy MEV_MAX_PRIORITY_FEE_GWEI and the sell ceiling', async () => {
+    it('the buy ceiling is INDEPENDENT of the sell ceiling', async () => {
         const { parseUnits } = await import('ethers');
         setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', '30');
-        setEnv('MEV_MAX_PRIORITY_FEE_GWEI', '5'); // legacy floor — must NOT leak into the buy ceiling
         setEnv('MEV_SELL_MAX_PRIORITY_FEE_GWEI', '25'); // sell ceiling — must NOT leak either
         const cfg = await loadReconcileConfig('buy');
         expect(cfg.maxPriorityFeeCeilingWei).toBe(parseUnits('30', 'gwei'));

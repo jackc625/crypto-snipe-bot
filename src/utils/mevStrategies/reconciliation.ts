@@ -15,8 +15,8 @@
 //     confirmWindowMs with its OWN pollMs sleep (NOT the provider's internal
 //     pollingInterval).
 //   - D-FEE-ESCALATION: per-retry maxPriorityFeePerGas bump, clamped to
-//     min(MEV_MAX_PRIORITY_FEE_GWEI, affordabilityBound) where the affordability
-//     bound always reserves sellGasLimit × fee so the exit leg can submit. If
+//     min(the leg's tip ceiling, affordabilityBound) where the affordability
+//     bound reserves the eventual sell on a buy so the exit leg can submit. If
 //     even attempt-0 cannot afford the reserve → alert + throw before submitting
 //     (Pitfall 7 — never strand the exit). The clamp is the FINAL authority on
 //     the actually-submitted fee (CR-01 fix): the live market priority rate is
@@ -224,14 +224,9 @@ export const MEV_RECONCILE_DEFAULTS = {
   confirmWindowMs: 45_000,
   /** Poll interval (ms) within the confirm-window. */
   pollMs: 4_000,
-  /** Hard absolute ceiling on escalated maxPriorityFeePerGas (gwei). Load-bearing safety cap.
-   *  This is the LEGACY buy cap (MEV_MAX_PRIORITY_FEE_GWEI) — kept as the documented
-   *  backward-compat floor reference; the buy LEG now reads its own
-   *  buyMaxPriorityFeeGwei ceiling below (21.3 / D-PRIVATE-INCLUSION-HARDEN mech 3). */
-  maxPriorityFeeGwei: 5,
-  /** Independent higher BUY-leg priority-fee ceiling (gwei, MEV_BUY_MAX_PRIORITY_FEE_GWEI),
-   *  decoupled from BOTH the legacy MEV_MAX_PRIORITY_FEE_GWEI (default 5) and the sell
-   *  ceiling. 21.3 / D-PRIVATE-INCLUSION-HARDEN mech 3: at a 0.25-gwei base fee a buy that
+  /** BUY-leg priority-fee ceiling (gwei, MEV_BUY_MAX_PRIORITY_FEE_GWEI), independent of the
+   *  sell ceiling (plan 24-12, AUD-TX-010: the old shared cap key was read nowhere and is
+   *  deleted). 21.3 / D-PRIVATE-INCLUSION-HARDEN mech 3: at a 0.25-gwei base fee a buy that
    *  must land needs more priority-fee HEADROOM than the legacy 5-gwei cap, but this raises
    *  the ceiling INPUT only — computeAffordablePriorityFee STILL clamps the bid to
    *  min(ceiling, affordabilityBound) (Pitfall 5 / CR-01: try harder, never overspend). */
@@ -405,7 +400,7 @@ export interface ReconcileConfig {
   pollMs: number; // MEV_CONFIRM_POLL_MS
   maxRetries: number;
   // fee-escalation knobs + affordability inputs:
-  maxPriorityFeeCeilingWei: bigint; // parseUnits(MEV_MAX_PRIORITY_FEE_GWEI,'gwei')
+  maxPriorityFeeCeilingWei: bigint; // the leg's tip ceiling: MEV_BUY_ or MEV_SELL_MAX_PRIORITY_FEE_GWEI
   priorityFeeStepWei: bigint; // parseUnits(MEV_PRIORITY_FEE_STEP_GWEI,'gwei')
   reserveSellGas: boolean; // MEV_RESERVE_SELL_GAS
   sellGasLimit: bigint; // ctx.chain.gas.maxGasLimit
@@ -460,48 +455,41 @@ export type BroadcastHandle = SharedBroadcastHandle;
  * boolean: only the literal `'false'` (case-insensitive) disables the reserve;
  * unset/anything-else keeps the safe default `true`.
  *
- * `leg` (Finding A + 21.3 D-PRIVATE-INCLUSION-HARDEN mech 3) selects which
- * priority-fee ceiling feeds `maxPriorityFeeCeilingWei`:
- *   - `'buy'`  → `MEV_BUY_MAX_PRIORITY_FEE_GWEI`  (default 25) — the INDEPENDENT higher
- *     buy ceiling (21.3). At calm gas a buy that must land needs more headroom than the
- *     legacy 5-gwei cap; this is the buy analog of how 'sell' got its own ceiling. The
- *     legacy `MEV_MAX_PRIORITY_FEE_GWEI` (default 5) is kept as the documented
- *     backward-compat floor reference and is no longer the buy ceiling.
- *   - `'sell'` → `MEV_SELL_MAX_PRIORITY_FEE_GWEI` (default 25) — the INDEPENDENT sell
- *     ceiling so a calm-gas thin-wallet exit can bid harder privately. CRITICAL (both
- *     legs): the higher ceiling raises the ceiling INPUT only — `computeAffordablePriorityFee`'s
- *     affordability bound STILL clamps the final bid (Pitfall 5: try harder, never
- *     overspend; the public fallback in 21.2-06 is the guaranteed lever).
- * Defaults to `'buy'` so the 3 existing strategy callers
- * (`buildReconcileConfig(process.env, sellGasLimit, maxRetries)`) are unchanged.
+ * `leg` (plan 24-12, AUD-TX-010, OD-55, D-17: the strategies pass the leg of each send) selects
+ * the priority-fee ceiling and whether the eventual sell is reserved:
+ *   - `'buy'`  → `MEV_BUY_MAX_PRIORITY_FEE_GWEI` (default 25), and the affordability bound
+ *     reserves the eventual sell (`MEV_RESERVE_SELL_GAS`, default true).
+ *   - `'sell'` and `'antirug-sell'` → `MEV_SELL_MAX_PRIORITY_FEE_GWEI` (default 25), and no
+ *     reserve: a sell is the exit, there is no further sell to keep gas for. (24-12 Task 5
+ *     gives the anti-rug leg its own, higher total gas-price ceiling.)
+ * The ceiling is an INPUT only: `computeAffordablePriorityFee`'s affordability bound still
+ * clamps the final bid (Pitfall 5: try harder, never overspend). The former shared tip-cap key
+ * was read nowhere and is deleted (AUD-TX-010); no key replaces it.
  *
  * @param env       env-like map (defaults to process.env).
  * @param sellGasLimit the per-chain sell gas limit (ctx.chain.gas.maxGasLimit).
  * @param maxRetries  retry budget (defaults to 3, matching the strategy default).
- * @param leg         'buy' (default) or 'sell' — selects the priority-fee ceiling.
+ * @param leg         the send's leg (default 'buy').
  */
 export function buildReconcileConfig(
   env: Record<string, string | undefined> = process.env,
   sellGasLimit: bigint,
   maxRetries = 3,
-  leg: 'buy' | 'sell' = 'buy'
+  leg: 'buy' | 'sell' | 'antirug-sell' = 'buy'
 ): ReconcileConfig {
   const confirmWindowMs = parsePositiveInt(env.MEV_CONFIRM_WINDOW_MS, MEV_RECONCILE_DEFAULTS.confirmWindowMs);
   const pollMs = parsePositiveInt(env.MEV_CONFIRM_POLL_MS, MEV_RECONCILE_DEFAULTS.pollMs);
-  // Each leg reads its OWN independent ceiling:
-  //   sell → MEV_SELL_MAX_PRIORITY_FEE_GWEI (default 25, Finding A)
-  //   buy  → MEV_BUY_MAX_PRIORITY_FEE_GWEI  (default 25, 21.3 D-PRIVATE-INCLUSION-HARDEN
-  //          mech 3) — INDEPENDENT of the legacy MEV_MAX_PRIORITY_FEE_GWEI (default 5,
-  //          kept as the backward-compat floor reference) and of the sell ceiling.
+  // AUD-TX-010 (OD-55, D-17): each leg reads its own ceiling, the sell legs the sell ceiling.
   // Both parsed via the same never-NaN / never-negative parsePositiveNumber +
   // gweiToWei helpers (no float drift). This raises the ceiling INPUT only — the
   // affordability clamp in computeAffordablePriorityFee STILL binds (Pitfall 5).
-  const ceilingGwei =
-    leg === 'sell'
-      ? parsePositiveNumber(env.MEV_SELL_MAX_PRIORITY_FEE_GWEI, MEV_RECONCILE_DEFAULTS.sellMaxPriorityFeeGwei)
-      : parsePositiveNumber(env.MEV_BUY_MAX_PRIORITY_FEE_GWEI, MEV_RECONCILE_DEFAULTS.buyMaxPriorityFeeGwei);
+  const isSellLeg = leg === 'sell' || leg === 'antirug-sell';
+  const ceilingGwei = isSellLeg
+    ? parsePositiveNumber(env.MEV_SELL_MAX_PRIORITY_FEE_GWEI, MEV_RECONCILE_DEFAULTS.sellMaxPriorityFeeGwei)
+    : parsePositiveNumber(env.MEV_BUY_MAX_PRIORITY_FEE_GWEI, MEV_RECONCILE_DEFAULTS.buyMaxPriorityFeeGwei);
   const priorityFeeStepGwei = parsePositiveNumber(env.MEV_PRIORITY_FEE_STEP_GWEI, MEV_RECONCILE_DEFAULTS.priorityFeeStepGwei);
-  const reserveSellGas = parseBoolDefaultTrue(env.MEV_RESERVE_SELL_GAS);
+  // AUD-TX-010: a sell reserves no gas for a further sell (it is the exit); a buy reserves its exit.
+  const reserveSellGas = isSellLeg ? false : parseBoolDefaultTrue(env.MEV_RESERVE_SELL_GAS);
 
   // AUD-TX-021 (OD-55, D-17): the exit reserve counts the sell's priority fee at the sell tip ceiling.
   const sellPriorityReserveGwei = parsePositiveNumber(env.MEV_SELL_MAX_PRIORITY_FEE_GWEI, MEV_RECONCILE_DEFAULTS.sellMaxPriorityFeeGwei);
@@ -538,7 +526,7 @@ export function buildReconcileConfig(
 export interface AffordabilityInputs {
   /** Desired escalated maxPriorityFeePerGas for this attempt (pre-clamp). */
   desiredPriorityFeeWei: bigint;
-  /** Operator hard ceiling: parseUnits(MEV_MAX_PRIORITY_FEE_GWEI,'gwei'). */
+  /** The leg's tip ceiling (MEV_BUY_MAX_PRIORITY_FEE_GWEI or MEV_SELL_MAX_PRIORITY_FEE_GWEI). */
   ceilingWei: bigint;
   /** Wallet balance (provider.getBalance). */
   walletBalanceWei: bigint;
@@ -855,6 +843,8 @@ export async function submitWithReconciliation(
   // NONCE_LOCK_PREEMPTED, releasing the lock with no further attempt signed. An attempt that landed
   // is reported as landed, never dropped. The lock scope reads the live queue on every call.
   const buyScope = broadcast?.leg === 'buy' ? currentNonceLockScope(wallet.address) : null;
+  // AUD-TX-010 (D-17): the leg also names the knob that bounds the bid in the operator texts.
+  const feeLeg = broadcast?.leg ?? 'buy';
   let prevWaitUntilCannotLand: (() => Promise<'passed' | 'bound'>) | null = null;
   /** null: no yield (none requested, or the attempt could still land); else the attempt's outcome, or a throw. */
   const preemptIfCannotLand = async (
@@ -903,8 +893,10 @@ export async function submitWithReconciliation(
   // escalation ends at once and releases the lock, and the decided attempt is cleared from the
   // caller's handle, so the no-double-sell guard does not read the nonce the priority op is about to
   // consume as a sale of ours (that would skip the public fallback).
-  const sellScope = broadcast?.leg === 'sell' ? currentNonceLockScope(wallet.address) : null;
-  const upgradeRequested = broadcast?.leg === 'sell' ? (broadcast.upgradeRequested ?? null) : null;
+  // The AUD-EXIT-014 attempt-boundary rules apply to the private sell escalation (escalatePrivateSell
+  // sets sellEscalation), not to every send on a sell leg (plan 24-12: the leg is the fee leg).
+  const sellScope = broadcast?.sellEscalation === true ? currentNonceLockScope(wallet.address) : null;
+  const upgradeRequested = broadcast?.sellEscalation === true ? (broadcast.upgradeRequested ?? null) : null;
   const sellWantsBoundary = (): boolean =>
     (upgradeRequested?.() ?? false) || (sellScope !== null && sellScope.lane === 'routine' && sellScope.yieldRequested());
   /**
@@ -918,7 +910,7 @@ export async function submitWithReconciliation(
     attempt: number,
     more: boolean
   ): Promise<ReconcileOutcome | 'stepped-aside' | 'decided-not-landed' | null> => {
-    if (broadcast?.leg !== 'sell' || !waitUntilCannotLand || !sellWantsBoundary()) return null;
+    if (broadcast?.sellEscalation !== true || !waitUntilCannotLand || !sellWantsBoundary()) return null;
     const end = await waitUntilCannotLand();
     if (end !== 'passed') {
       logSink.warn(
@@ -1170,7 +1162,7 @@ export async function submitWithReconciliation(
       provider,
       cfg.confirmWindowMs,
       cfg.pollMs,
-      (buyScope !== null || broadcast?.leg === 'sell') && result.waitUntilCannotLand
+      (buyScope !== null || broadcast?.sellEscalation === true) && result.waitUntilCannotLand
         ? {
             stopWhen: () => {
               yieldStop.hit = buyScope !== null ? buyScope.yieldRequested() : sellWantsBoundary();
@@ -1232,9 +1224,15 @@ export async function submitWithReconciliation(
 
     // outcome === 'not-landed' → genuinely not included this attempt.
     if (ceilingHit) {
-      const msg = `MEV bundle not included after ${attempt + 1} attempt(s); priority-fee ceiling (${cfg.maxPriorityFeeCeilingWei.toString()} wei) reached. Increase MEV_MAX_PRIORITY_FEE_GWEI (within affordability) or resubmit manually.`;
+      // AUD-TX-010 (OD-55, D-17): the text names the knob that bound the bid: the leg's tip ceiling,
+      // or, when the wallet's balance stopped the bid below it, the affordability bound.
+      const ceilingKnob = feeLeg === 'buy' ? 'MEV_BUY_MAX_PRIORITY_FEE_GWEI' : 'MEV_SELL_MAX_PRIORITY_FEE_GWEI';
+      const boundByWallet = aff.priorityFeeWei < cfg.maxPriorityFeeCeilingWei;
+      const msg = boundByWallet
+        ? `MEV bundle not included after ${attempt + 1} attempt(s); the bid is at what the wallet can afford (a ${aff.priorityFeeWei.toString()} wei priority fee, the affordability bound, below the ${cfg.maxPriorityFeeCeilingWei.toString()} wei ${ceilingKnob} ceiling). Top up the wallet or resubmit manually.`
+        : `MEV bundle not included after ${attempt + 1} attempt(s); priority-fee ceiling (${cfg.maxPriorityFeeCeilingWei.toString()} wei) reached. Raise ${ceilingKnob} (within affordability) or resubmit manually.`;
       logSink.error(
-        { op: 'mev.escalation.ceiling-hit', attempt, ceilingWei: cfg.maxPriorityFeeCeilingWei.toString() },
+        { op: 'mev.escalation.ceiling-hit', attempt, ceilingWei: cfg.maxPriorityFeeCeilingWei.toString(), leg: feeLeg, boundBy: boundByWallet ? 'affordability' : ceilingKnob },
         msg
       );
       await alert(msg);

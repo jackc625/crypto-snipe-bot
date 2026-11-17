@@ -216,12 +216,10 @@ function recordingSubmit(
 const SAVED_ENV: Record<string, string | undefined> = {
     MEV_CONFIRM_WINDOW_MS: process.env.MEV_CONFIRM_WINDOW_MS,
     MEV_CONFIRM_POLL_MS: process.env.MEV_CONFIRM_POLL_MS,
-    // Snapshot the fee ceiling/step too: the operator's .env may raise
-    // MEV_MAX_PRIORITY_FEE_GWEI above 5 (dotenv loads it into process.env at
-    // import), which would defeat the hardcoded CEILING_WEI = 5 gwei asserts.
-    // 21.3-01: the buy leg now reads MEV_BUY_MAX_PRIORITY_FEE_GWEI (default 25);
-    // snapshot it too so we can pin it to 5 for the hermetic CR-01 buy-ceiling asserts.
-    MEV_MAX_PRIORITY_FEE_GWEI: process.env.MEV_MAX_PRIORITY_FEE_GWEI,
+    // Snapshot the fee ceiling/step too: the operator's .env may set them (dotenv
+    // loads it into process.env at import), which would defeat the hardcoded
+    // CEILING_WEI = 5 gwei asserts. The buy leg reads MEV_BUY_MAX_PRIORITY_FEE_GWEI
+    // (default 25); it is pinned to 5 for the hermetic CR-01 buy-ceiling asserts.
     MEV_BUY_MAX_PRIORITY_FEE_GWEI: process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI,
     MEV_PRIORITY_FEE_STEP_GWEI: process.env.MEV_PRIORITY_FEE_STEP_GWEI,
 };
@@ -234,9 +232,9 @@ beforeEach(() => {
     // observable-fee clamp assertions are hermetic regardless of the operator's
     // .env (restored from SAVED_ENV in afterEach). 21.3-01: the buy leg reads
     // MEV_BUY_MAX_PRIORITY_FEE_GWEI (default 25) — pin it to 5 so the buy-path CR-01
-    // clamp assertions keep exercising the documented 5-gwei ceiling scenario. The
-    // legacy MEV_MAX_PRIORITY_FEE_GWEI is pinned too for belt-and-suspenders.
-    process.env.MEV_MAX_PRIORITY_FEE_GWEI = '5';
+    // clamp assertions keep exercising the documented 5-gwei ceiling scenario.
+    // (Plan 24-12, AUD-TX-010: the shared tip-cap key also pinned here was read
+    // nowhere and is deleted.)
     process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI = '5';
     process.env.MEV_PRIORITY_FEE_STEP_GWEI = '1';
     logInfo.mockReset();
@@ -677,13 +675,13 @@ describe('STOP-THE-LINE-02 — fee escalation affordability (stranded-exit harm 
 // reserved sell gas on the buy path. These tests assert the REAL submitted tx
 // fields (observable), not a helper-output reimplementation.
 //
-// Default env (beforeEach): MEV_MAX_PRIORITY_FEE_GWEI ceiling = 5 gwei, step = 1
+// Default env (beforeEach): MEV_BUY_MAX_PRIORITY_FEE_GWEI ceiling = 5 gwei, step = 1
 // gwei. makeLandedProvider balance = 1 ETH ⇒ the affordability bound (thousands
 // of gwei) is far above the ceiling, so the CEILING is the binding clamp here.
 // =============================================================================
 
 describe('CR-01 — affordability/ceiling clamp is the final authority on the submitted fee', () => {
-    const CEILING_WEI = parseUnits('5', 'gwei'); // MEV_MAX_PRIORITY_FEE_GWEI default
+    const CEILING_WEI = parseUnits('5', 'gwei'); // MEV_BUY_MAX_PRIORITY_FEE_GWEI, pinned to 5 in beforeEach
 
     /** A landed provider whose getFeeData reports a market priority WAY above the
      *  5-gwei ceiling (50 gwei). baseFee = maxFee - maxPriority. Balance 1 ETH so

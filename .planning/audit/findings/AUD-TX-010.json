@@ -88,7 +88,7 @@
     }
   ],
   "sibling_sites_checked": "All four buildReconcileConfig callers (flashbots.ts:182, passthrough.ts:83, bloxroute.ts:104 with no leg; bot.ts:577 \"buy\" and exitEngine.ts:940 \"sell\", both only for a guard reconcile window). All reads of the ceiling keys: MEV_BUY_MAX_PRIORITY_FEE_GWEI (reconciliation.ts:193), MEV_SELL_MAX_PRIORITY_FEE_GWEI (:192, reached only from exitEngine.ts:940), MEV_MAX_PRIORITY_FEE_GWEI (none). Operator texts naming the dead knobs: reconciliation.ts:607, exitEngine.ts:536. Cross-slice note for 22-28: TH-EXIT-23 records MEV_SELL_MAX_PRIORITY_FEE_GWEI as capping \"the escalated priority fee of private sell attempts\"; at the base SHA it does not (this entry); I did not edit the EXIT file.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -140,9 +140,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "strategies build a buy-leg config for every send: private sells capped at the buy tip ceiling and reserving a further sell; the ceiling-hit text names the dead MEV_MAX_PRIORITY_FEE_GWEI (real path)",
-    "test_id": "AUD-TX-010"
+    "note": "strategies price each send by its leg (buy, sell, antirug-sell): sells take the sell tip ceiling and reserve no further sell; ceiling-hit text names the binding knob; the dead shared tip-cap key deleted",
+    "test_id": "AUD-TX-010",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-TX-010.json"
   }
 }

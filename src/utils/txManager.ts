@@ -199,16 +199,18 @@ export async function escalatePrivateSell(
     gasMultiplier?: number,
     onFinality?: FinalityHandler,
     upgradeRequested?: () => boolean,
+    leg: 'sell' | 'antirug-sell' = 'sell',
 ): Promise<PrivateSellResult> {
     // The side-channel the strategy populates with the ACTUALLY-BROADCAST signed-
     // tx hash + submitted nonce of its LAST attempt — even when it throws (genuine
     // not-landed / ceiling-hit). This is the stable, ON-CHAIN handle the
     // no-double-sell guard probes (CR-02). NO local pre-sign. It also carries the
     // caller's reorg repair (AUD-TX-012).
-    // AUD-EXIT-014 (OD-45, D-03): leg 'sell' lets a routine sell escalation step aside between
+    // AUD-EXIT-014 (OD-45, D-03): sellEscalation lets a routine sell escalation step aside between
     // attempts for a queued priority waiter, and upgradeRequested ends it at an attempt boundary
-    // once an anti-rug exit of the same token took it over.
-    const broadcast: BroadcastHandle = { onFinality, leg: 'sell', upgradeRequested };
+    // once an anti-rug exit of the same token took it over. AUD-TX-010 (OD-55, D-17): the leg prices
+    // the sell (the sell tip ceiling, no further sell reserved; 'antirug-sell' for an anti-rug exit).
+    const broadcast: BroadcastHandle = { onFinality, leg, sellEscalation: true, upgradeRequested };
 
     // WR-05: budget (submissions) → maxRetries. A budget of 0 maps to -1, which
     // the WR-04-fixed sendTxWithRetry honors verbatim (NOT promoted to 3): the

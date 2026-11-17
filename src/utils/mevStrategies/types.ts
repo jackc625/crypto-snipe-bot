@@ -27,15 +27,24 @@ export interface BroadcastHandle {
    */
   onFinality?: FinalityHandler;
   /**
-   * AUD-TX-003 (OD-17, D-02): 'buy' for a buy escalation (src/bot.ts submitBuyTx, the deliberate
-   * private leg in src/utils/txManager.ts escalatePrivateBuy). Such an escalation gives up with
+   * Plan 24-12 (AUD-TX-010, OD-55, D-17): the leg of this send, which the strategy prices by: 'buy'
+   * (the buy tip ceiling MEV_BUY_MAX_PRIORITY_FEE_GWEI, and the eventual sell reserved), 'sell' (a
+   * routine exit: the sell tip ceiling MEV_SELL_MAX_PRIORITY_FEE_GWEI, no further sell reserved) or
+   * 'antirug-sell' (an anti-rug exit: as 'sell'; 24-12 Task 5 adds its own total gas-price ceiling).
+   * Unset means 'buy'. AUD-TX-003 (OD-17, D-02): 'buy' also marks a buy escalation (src/bot.ts
+   * submitBuyTx, the deliberate private leg in escalatePrivateBuy), which gives up with
    * NONCE_LOCK_PREEMPTED, once its current attempt can no longer land, when an anti-rug exit waits
-   * in the wallet lock's priority lane. AUD-EXIT-014 (OD-45, D-03): 'sell' for a private sell
-   * escalation (src/utils/txManager.ts escalatePrivateSell). A routine one steps aside between
-   * attempts, once its current attempt can no longer land, when a priority waiter is queued, and
-   * resumes with a re-read nonce. Unset for every other op.
+   * in the wallet lock's priority lane.
    */
-  leg?: 'buy' | 'sell';
+  leg?: 'buy' | 'sell' | 'antirug-sell';
+  /**
+   * AUD-EXIT-014 (OD-45, D-03): set by the private sell escalation (src/utils/txManager.ts
+   * escalatePrivateSell). A routine one steps aside between attempts, once its current attempt can
+   * no longer land, when a priority waiter is queued, and resumes with a re-read nonce; an upgraded
+   * one ends at its attempt boundary (upgradeRequested). Unset for every other send (a partial
+   * sell, a buy): those keep their own lock rules. (Before plan 24-12 this was leg === 'sell'.)
+   */
+  sellEscalation?: boolean;
   /**
    * AUD-EXIT-014 (OD-45, D-03): set by a routine full exit whose token an anti-rug exit may upgrade.
    * True once it did: the escalation ends at its current attempt, once that attempt can no longer

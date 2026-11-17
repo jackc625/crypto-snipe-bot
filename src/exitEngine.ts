@@ -1180,6 +1180,7 @@ export function submitPrivateSell(
     onFinality?: FinalityHandler,
     lockOpts: NonceLockOptions = {},
     upgrade?: PrivateSellUpgrade,
+    leg: 'sell' | 'antirug-sell' = 'sell',
 ): Promise<PrivateSellResult> {
     return withNonceLock(ctx.wallet.address, async () => {
         // AUD-EXIT-014 (OD-45, D-03): a routine exit upgraded by an anti-rug exit of the same token
@@ -1195,6 +1196,8 @@ export function submitPrivateSell(
                 antiRug && upgrade ? upgrade.antiRug().gasMultiplier : gasMultiplier,
                 onFinality,
                 upgrade && !antiRug ? () => upgrade.ticket.promoted : undefined,
+                // AUD-TX-010 (OD-55, D-17): an upgraded routine exit sells on the anti-rug leg.
+                antiRug && upgrade ? 'antirug-sell' : leg,
             );
             if (!result.upgraded || antiRug) return result;
             antiRug = true;
@@ -1525,7 +1528,8 @@ async function fullSellLocked(
                 onAntiRugAttempt: () => markAntiRugAttempt(ctx.chain.name, tokenAddress),
             }
             : undefined;
-        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade);
+        // AUD-TX-010 (OD-55, D-17): the sell is priced on its leg (the anti-rug leg for an anti-rug exit).
+        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, reason === 'anti-rug' ? 'antirug-sell' : 'sell');
         adoptUpgrade();
 
         if (priv.landed && priv.txHash) {
@@ -2307,7 +2311,8 @@ export async function executePartialSell(
                 yielded = true;
                 return null;
             }
-            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality });
+            // AUD-TX-010 (OD-55, D-17): a partial sell is a sell: the sell tip ceiling, no further sell reserved.
+            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality, leg: 'sell' });
         }, nonceLockOptsForExit('partial-sell', 'sell', ticket));
         if (yielded || txHash === null) return yieldToAntiRug('sell');
         partialDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;

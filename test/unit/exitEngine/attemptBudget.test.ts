@@ -71,8 +71,10 @@ beforeEach(() => {
     process.env.MEV_CONFIRM_POLL_MS = '5';
     // High ceiling so `ceilingHit` does NOT short-circuit the loop before the
     // budget is exhausted — we want exactly maxRetries+1 submissions.
+    // Plan 24-12 (AUD-TX-010): each leg reads its own ceiling; the buy default reads the buy one
+    // (was a shared tip-cap key that nothing read, so this pin had no effect before).
     process.env.MEV_SELL_MAX_PRIORITY_FEE_GWEI = '1000';
-    process.env.MEV_MAX_PRIORITY_FEE_GWEI = '1000';
+    process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI = '1000';
     delete process.env.MEV_SELL_FALLBACK_ATTEMPTS;
 });
 
@@ -80,7 +82,7 @@ afterEach(() => {
     delete process.env.MEV_CONFIRM_WINDOW_MS;
     delete process.env.MEV_CONFIRM_POLL_MS;
     delete process.env.MEV_SELL_MAX_PRIORITY_FEE_GWEI;
-    delete process.env.MEV_MAX_PRIORITY_FEE_GWEI;
+    delete process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI;
     delete process.env.MEV_SELL_FALLBACK_ATTEMPTS;
 });
 

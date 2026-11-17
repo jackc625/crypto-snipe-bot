@@ -3,8 +3,8 @@
 // buy model. buildReconcileConfig(env, sellGasLimit, maxRetries) is called by every strategy with no
 // leg, so a private sell is clamped at the BUY tip ceiling (MEV_BUY_MAX_PRIORITY_FEE_GWEI) and
 // MEV_SELL_MAX_PRIORITY_FEE_GWEI is never applied; a sell still reserves gas for a further sell that
-// does not exist; and the ceiling-hit text tells the operator to raise MEV_MAX_PRIORITY_FEE_GWEI,
-// which nothing reads. One claim per test, each through a real seam:
+// does not exist; and the ceiling-hit text tells the operator to raise a shared tip-cap key that
+// nothing reads. One claim per test, each through a real seam:
 //   - sell-uses-buy-tip-ceiling: a private sell through the real escalatePrivateSell (the exit's
 //     private leg), with the market tip (50 gwei) above both ceilings, the buy ceiling at its default
 //     25 gwei and the sell ceiling set to 3 gwei: correct, the bid is capped at the sell ceiling (3
@@ -13,8 +13,16 @@
 //     but not a further sell's reserve on top: correct, the sell is sent; observed, it is refused as
 //     unaffordable before it is signed;
 //   - alert-names-dead-knob: a buy through the real submitBuyTx whose tip is clamped at the buy
-//     ceiling and is not included: correct, the ceiling-hit text names MEV_BUY_MAX_PRIORITY_FEE_GWEI,
-//     the knob that bound it; observed, MEV_MAX_PRIORITY_FEE_GWEI, a key nothing reads.
+//     ceiling and is not included: correct, the ceiling-hit text names exactly one knob,
+//     MEV_BUY_MAX_PRIORITY_FEE_GWEI, the one that bound it; observed, the shared tip-cap key, which
+//     nothing reads.
+//
+// Plan 24-12 Task 4 fixed it (OD-55, D-17): the strategies price each send by its leg ('buy', 'sell',
+// 'antirug-sell'): sells take the sell tip ceiling and reserve no further sell; the ceiling-hit text
+// names the knob that bound the bid; the dead shared tip-cap key is deleted from the code,
+// .env.example and test/.env.test. The three claims are converted to fixedBug; alert-names-dead-knob's
+// correct is made stricter (the text names exactly the binding knob, so the deleted key's name never
+// appears under test/; 24-14's preflight stale-key flag is where it returns).
 // The sends are a plain transfer to the dead address (the strategy prices and signs any transaction
 // the same way; the fee and the reserve are what is asserted, read from the relay's simulation body
 // and the strategy's own log lines).
@@ -24,7 +32,7 @@
 import { describe, it, expect } from 'vitest';
 import { Transaction, parseEther } from 'ethers';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 
 const GWEI = 1_000_000_000n;
@@ -66,13 +74,11 @@ describe('AUD-TX-010: the strategies always run the buy model (OD-55, D-17)', ()
         await stepFor(1_000);
         await privateSell(sc);
         const tx = firstSimulatedTx(sc);
-        knownBug(ctx, 'AUD-TX-010', {
+        // closes-finding: AUD-TX-010
+        fixedBug(ctx, 'AUD-TX-010', {
             claim: 'sell-uses-buy-tip-ceiling',
             correct: { sellTipWei: (3n * GWEI).toString() },
-            observed: { sellTipWei: (25n * GWEI).toString() },
             actual: { sellTipWei: tx?.maxPriorityFeePerGas != null ? tx.maxPriorityFeePerGas.toString() : null },
-            expectedPlain: 'A private sell is capped at the sell tip ceiling (MEV_SELL_MAX_PRIORITY_FEE_GWEI, 3 gwei here).',
-            actualPlain: 'The private sell was bid at the buy tip ceiling (MEV_BUY_MAX_PRIORITY_FEE_GWEI, 25 gwei); the sell ceiling had no effect.',
         });
         expect(tx).not.toBeNull();
     });
@@ -92,18 +98,19 @@ describe('AUD-TX-010: the strategies always run the buy model (OD-55, D-17)', ()
         sc.node.setBalance(sc.wallet.address, SELL_GAS * baseFee + furtherSellReserve / 2n);
         await privateSell(sc);
         const unaffordable = opEntry('mev.escalation.unaffordable');
-        knownBug(ctx, 'AUD-TX-010', {
+        // closes-finding: AUD-TX-010
+        fixedBug(ctx, 'AUD-TX-010', {
             claim: 'sell-reserves-further-sell',
             correct: { refusedAsUnaffordable: false, sent: true },
-            observed: { refusedAsUnaffordable: true, sent: false },
             actual: { refusedAsUnaffordable: unaffordable !== undefined, sent: firstSimulatedTx(sc) !== null },
-            expectedPlain: 'A sell reserves no gas for a further sell: a wallet that pays the sell itself sends it.',
-            actualPlain: 'The sell was refused as unaffordable because it reserved gas for a second sell that does not exist.',
         });
-        expect(unaffordable?.sellGasLimit).toBe(maxGasLimit.toString());
+        // Counterpart (old -> new, plan 24-12 Task 4): "the refusal reserved a further sell at
+        // maxGasLimit" -> no refusal line, and the sell went to the relay with its own gas limit.
+        expect(unaffordable).toBeUndefined();
+        expect(firstSimulatedTx(sc)!.gasLimit).toBe(SELL_GAS);
     });
 
-    it('alert-names-dead-knob: a buy not included at its tip ceiling is reported with "Increase MEV_MAX_PRIORITY_FEE_GWEI", a key nothing reads', async (ctx) => {
+    it('alert-names-dead-knob: a buy not included at its tip ceiling is reported naming a shared tip-cap key that nothing reads, not the buy ceiling that bound it', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         sc.node.setFees({ maxPriorityFeePerGas: 50n * GWEI });
         sc.node.mine({ include: [], baseFeePerGas: 20n * GWEI });
@@ -118,14 +125,14 @@ describe('AUD-TX-010: the strategies always run the buy model (OD-55, D-17)', ()
         await stepUntilTrue(() => settled || opEntry('mev.escalation.ceiling-hit') !== undefined, { what: 'the buy escalation ending at its ceiling', maxSteps: 60_000 });
         const line = recordedLogs().find((l) => l.obj?.op === 'mev.escalation.ceiling-hit');
         const text = String(line?.msg ?? '');
-        knownBug(ctx, 'AUD-TX-010', {
+        // closes-finding: AUD-TX-010
+        fixedBug(ctx, 'AUD-TX-010', {
             claim: 'alert-names-dead-knob',
-            correct: { namesDeadKnob: false, namesBuyCeilingKnob: true },
-            observed: { namesDeadKnob: true, namesBuyCeilingKnob: false },
-            actual: { namesDeadKnob: text.includes('MEV_MAX_PRIORITY_FEE_GWEI'), namesBuyCeilingKnob: text.includes('MEV_BUY_MAX_PRIORITY_FEE_GWEI') },
-            expectedPlain: 'The ceiling-hit text names the knob that bound the bid, MEV_BUY_MAX_PRIORITY_FEE_GWEI for a buy.',
-            actualPlain: 'The ceiling-hit text told the operator to raise MEV_MAX_PRIORITY_FEE_GWEI, which no code reads.',
+            correct: { knobsNamed: ['MEV_BUY_MAX_PRIORITY_FEE_GWEI'] },
+            actual: { knobsNamed: text.match(/MEV_[A-Z_]+_GWEI/g) ?? [] },
         });
+        // Counterpart (plan 24-12 Task 4): the line also names its leg and what bound the bid.
         expect(line).toBeDefined();
+        expect([line?.obj?.leg, line?.obj?.boundBy]).toEqual(['buy', 'MEV_BUY_MAX_PRIORITY_FEE_GWEI']);
     });
 });
