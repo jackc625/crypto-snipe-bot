@@ -298,9 +298,6 @@ vi.mock('../../../src/utils/honeypot/sanitize', () => ({
     sanitizeReason: vi.fn().mockReturnValue('sanitized'),
 }));
 
-vi.mock('../../../src/utils/blocklist', () => ({
-    BLOCKLIST: { tokens: new Set<string>(), pairs: new Set<string>() },
-}));
 
 vi.mock('../../../src/utils/notifier', () => ({
     sendTelegramAlert: vi.fn(),

@@ -8,7 +8,6 @@ import {
     isLiquidityLocked,
     simulateSwap,
     checkHoneypot,
-    isBlacklistedToken,
     isLiquiditySufficient,
     isKnownBadToken,
     // hasHighTransferTax REMOVED (Phase 21.1 review-fix, WR-01): the single-chain
@@ -34,7 +33,8 @@ import {
     // (:610) call sites were deleted and the function itself was deleted from
     // tokenSafety.ts (zero callers, harmful dead code, D-ROLLBACK).
     hasMaxWalletOrTxLimitsForChain,
-    isBlacklistedTokenForChain
+    // isBlacklistedTokenForChain REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): the anti-bot
+    // selector scan could never match; the alerts and logs say "Antibot: not checked".
 } from "./utils/tokenSafety";
 // HONEY-07 / HONEY-08 (plan 18-10): the in-place V2 + V3 gate replacements
 // dispatch through simulateHoneypotRoundtrip in src/utils/honeypot/index.ts.
@@ -49,7 +49,8 @@ import { isMutableTokenForChain } from "./utils/honeypot/bytecodeScan";
 // Plan 18-CR-03 fix-along: defense-in-depth sanitizer applied at alert sites
 // for any reason/revert string that flows into Telegram markdown + dashboard WS.
 import { sanitizeReason } from "./utils/honeypot/sanitize";
-import { BLOCKLIST } from "./utils/blocklist";
+// BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
+// src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
 import { sendTelegramAlert } from "./utils/notifier";
 import { sendCtxAlert } from "./utils/notifier";
 import { db, insertTradeInTransaction, isTokenSniped, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
@@ -1473,18 +1474,6 @@ async function snipeNewPair(
 
     ctx.log.info({ pair: pairAddress, dex: dex.name }, 'New pair detected');
 
-    if (BLOCKLIST.tokens.has(targetToken.toLowerCase())) {
-        ctx.log.info({ token: targetToken }, 'Blocked token address, skipping');
-        await sendCtxAlert(ctx, `*Blocked token* \`${targetToken}\``);
-        return;
-    }
-
-    if (BLOCKLIST.pairs.has(pairAddress.toLowerCase())) {
-        ctx.log.info({ pair: pairAddress }, 'Blocked LP pair, skipping');
-        await sendCtxAlert(ctx, `*Blocked LP pair* \`${pairAddress}\``);
-        return;
-    }
-
     // Plan 24-10 Task 7 (AUD-BUY-010, OD-28, D-13): the risk gate checks and reserves this buy's slot
     // and exposure here, before the handler's first await, so concurrent handlers for different tokens
     // cannot all pass it (was: canSnipe after the known-bad lookup, nothing reserved until the trades
@@ -1567,8 +1556,8 @@ async function snipeNewPair(
     // false-negative). This fired on the 21-07 capture path (a V2 token), spending a
     // second snipeAmount with uncapped slippage. canSwap (simulateSwapForChain) is
     // KEPT — it is a clean read-only .staticCall (audited 21.1-03, no real tx).
-    const [isBlacklisted, locked, sufficientLiquidity, validMetadata, canSwap, hasLimits, mutableResult] = await Promise.all([
-        isBlacklistedTokenForChain(ctx, targetToken),
+    // Plan 24-11 (AUD-BUY-013, OD-30, D-14): no anti-bot selector scan (it could never match).
+    const [locked, sufficientLiquidity, validMetadata, canSwap, hasLimits, mutableResult] = await Promise.all([
         // Plan 24-11 (AUD-BUY-016, OD-30, D-14): the token goes with the pair, because GoPlus answers
         // lock data for the token (base, Arbitrum, BSC's Mudra fallback).
         isLiquidityLockedForChain(ctx, targetToken, pairAddress),
@@ -1617,10 +1606,10 @@ async function snipeNewPair(
     const safeEvidence = honeypotResult.verdict === 'safe' ? honeypotResult.evidence : null;
     const buyTaxLine = safeEvidence ? `BuyTax: \`${safeEvidence.buyTaxBps}bps\`\n` : '';
     const sellTaxLine = safeEvidence ? `SellTax: \`${safeEvidence.sellTaxBps}bps\`\n` : '';
-    await sendCtxAlert(ctx, `*New Token Detected!*\nSymbol: \`${symbol}\`\nDecimals: \`${decimals}\`\nW${ctx.chain.nativeCurrency} LP: \`${nativeLiquidity} ${ctx.chain.nativeCurrency}\`\nLocked: \`${locked ? "Yes" : "No"}\`\nHoneypot: \`${isHoneypot ? "Yes" : "No"}\`\n${buyTaxLine}${sellTaxLine}Blacklist Function: \`${isBlacklisted ? "Yes" : "No"}\`\nMaxTx/Wallet: \`${hasLimits ? "Yes" : "No"}\`\n\nToken: [\`${targetToken}\`](${ctx.chain.explorerUrl}/token/${targetToken})\nPair: [\`${pairAddress}\`](${ctx.chain.explorerUrl}/address/${pairAddress})`);
+    await sendCtxAlert(ctx, `*New Token Detected!*\nSymbol: \`${symbol}\`\nDecimals: \`${decimals}\`\nW${ctx.chain.nativeCurrency} LP: \`${nativeLiquidity} ${ctx.chain.nativeCurrency}\`\nLocked: \`${locked ? "Yes" : "No"}\`\nHoneypot: \`${isHoneypot ? "Yes" : "No"}\`\n${buyTaxLine}${sellTaxLine}Antibot: \`not checked\`\nBlocklist: \`not checked\`\nMaxTx/Wallet: \`${hasLimits ? "Yes" : "No"}\`\n\nToken: [\`${targetToken}\`](${ctx.chain.explorerUrl}/token/${targetToken})\nPair: [\`${pairAddress}\`](${ctx.chain.explorerUrl}/address/${pairAddress})`);
 
-    if (isHoneypot || isBlacklisted || !locked || !sufficientLiquidity || !validMetadata || !canSwap || hasLimits || mutableResult.isMutable) {
-        ctx.log.info({ token: targetToken, checks: { isHoneypot, isBlacklisted, locked, sufficientLiquidity, validMetadata, canSwap, hasLimits, mutable: mutableResult.isMutable, mutableHits: mutableResult.hits } }, 'Safety checks failed, skipping');
+    if (isHoneypot || !locked || !sufficientLiquidity || !validMetadata || !canSwap || hasLimits || mutableResult.isMutable) {
+        ctx.log.info({ token: targetToken, checks: { isHoneypot, antibot: 'not checked', blocklist: 'not checked', locked, sufficientLiquidity, validMetadata, canSwap, hasLimits, mutable: mutableResult.isMutable, mutableHits: mutableResult.hits } }, 'Safety checks failed, skipping');
         return;
     }
 
@@ -1866,12 +1855,6 @@ async function snipeNewV3Pool(
 
     ctx.log.info({ pool: poolAddress, dex: dex.name, feeTier }, 'New V3 pool detected');
 
-    if (BLOCKLIST.tokens.has(targetToken.toLowerCase())) {
-        ctx.log.info({ token: targetToken }, 'Blocked token address, skipping');
-        await sendCtxAlert(ctx, `*Blocked token* \`${targetToken}\``);
-        return;
-    }
-
     // Plan 24-10 Task 7 (AUD-BUY-010, OD-28, D-13): the risk gate checks and reserves here, before the
     // first await (was: after the liquidity wait and the known-bad lookup), as on the V2 path.
     const reserved = reserveRiskBudget(ctx.chain.name, ctx.chain.snipeAmount, ctx.chain.maxCapital);
@@ -1969,8 +1952,8 @@ async function snipeNewV3Pool(
     // redundant AND broken. The whole hasHighTransferTaxForChain function was
     // deleted (zero callers after the V2 removal too) so it can never be miscalled
     // again (D-ROLLBACK).
-    const [isBlacklisted, validMetadata, hasLimits, mutableResult] = await Promise.all([
-        isBlacklistedTokenForChain(ctx, targetToken),
+    // Plan 24-11 (AUD-BUY-013, OD-30, D-14): no anti-bot selector scan (it could never match).
+    const [validMetadata, hasLimits, mutableResult] = await Promise.all([
         checkTokenMetadataForChain(ctx, targetToken),
         hasMaxWalletOrTxLimitsForChain(ctx, targetToken),
         isMutableTokenForChain(ctx, targetToken),
@@ -1997,10 +1980,10 @@ async function snipeNewV3Pool(
     const safeEvidence = honeypotResult.verdict === 'safe' ? honeypotResult.evidence : null;
     const buyTaxLine = safeEvidence ? `BuyTax: \`${safeEvidence.buyTaxBps}bps\`\n` : '';
     const sellTaxLine = safeEvidence ? `SellTax: \`${safeEvidence.sellTaxBps}bps\`\n` : '';
-    await sendCtxAlert(ctx, `*New V3 Token Detected!*\nSymbol: \`${symbol}\`\nFee Tier: \`${feeTier} bps\`\nHoneypot: \`${isHoneypot ? "Yes" : "No"}\`\n${buyTaxLine}${sellTaxLine}Blacklist Function: \`${isBlacklisted ? "Yes" : "No"}\`\nMaxTx/Wallet: \`${hasLimits ? "Yes" : "No"}\`\n\nToken: [\`${targetToken}\`](${ctx.chain.explorerUrl}/token/${targetToken})\nPool: [\`${poolAddress}\`](${ctx.chain.explorerUrl}/address/${poolAddress})`);
+    await sendCtxAlert(ctx, `*New V3 Token Detected!*\nSymbol: \`${symbol}\`\nFee Tier: \`${feeTier} bps\`\nHoneypot: \`${isHoneypot ? "Yes" : "No"}\`\n${buyTaxLine}${sellTaxLine}Antibot: \`not checked\`\nBlocklist: \`not checked\`\nMaxTx/Wallet: \`${hasLimits ? "Yes" : "No"}\`\n\nToken: [\`${targetToken}\`](${ctx.chain.explorerUrl}/token/${targetToken})\nPool: [\`${poolAddress}\`](${ctx.chain.explorerUrl}/address/${poolAddress})`);
 
-    if (isHoneypot || isBlacklisted || !validMetadata || hasLimits || mutableResult.isMutable) {
-        ctx.log.info({ token: targetToken, checks: { isHoneypot, isBlacklisted, validMetadata, hasLimits, mutable: mutableResult.isMutable, mutableHits: mutableResult.hits } }, 'Safety checks failed, skipping V3 snipe');
+    if (isHoneypot || !validMetadata || hasLimits || mutableResult.isMutable) {
+        ctx.log.info({ token: targetToken, checks: { isHoneypot, antibot: 'not checked', blocklist: 'not checked', validMetadata, hasLimits, mutable: mutableResult.isMutable, mutableHits: mutableResult.hits } }, 'Safety checks failed, skipping V3 snipe');
         return;
     }
 

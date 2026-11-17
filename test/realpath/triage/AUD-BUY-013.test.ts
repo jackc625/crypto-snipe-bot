@@ -21,11 +21,17 @@
 // The bank passes either way (no working gate refuses this token), so each test lands and arms the
 // buy before its claim, and nothing is left running at teardown.
 //
+// Fixed by plan 24-11 Task 12 (OD-30, D-14): isBlacklistedTokenForChain (and its legacy twin) and
+// src/utils/blocklist.ts are deleted with every read of BLOCKLIST; the New Token alerts (V2 and V3)
+// print "Antibot: not checked" and "Blocklist: not checked" where the gates' results were, and the
+// skip lines carry antibot: 'not checked', blocklist: 'not checked'. Both claims are fixedBug calls
+// (correct unchanged).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { loadRepoModules } from '../../helpers/sourceGraph';
 
@@ -60,14 +66,14 @@ describe('AUD-BUY-013: the anti-bot selector scan and the blocklist can never fi
         await launchAndBuy(sc);
         const tokenSafety = (await import('../../../src/utils/tokenSafety')) as unknown as Record<string, unknown>;
         const antibotLine = newTokenAlertLines().find((l) => /^(Blacklist Function|Antibot):/.test(l)) ?? null;
-        knownBug(ctx, 'AUD-BUY-013', {
+        // closes-finding: AUD-BUY-013
+        fixedBug(ctx, 'AUD-BUY-013', {
             claim: 'antibot-scan-never-fires',
             correct: { scanExported: false, antibotLine: 'Antibot: `not checked`' },
-            observed: { scanExported: true, antibotLine: 'Blacklist Function: `No`' },
             actual: { scanExported: typeof tokenSafety.isBlacklistedTokenForChain === 'function', antibotLine },
-            expectedPlain: 'The anti-bot selector scan, which cannot work (a "0x" prefix never occurs inside bytecode, and allowance is in every ERC-20), is gone, and the alert says the anti-bot check was not done.',
-            actualPlain: 'The scan still runs and reports "Blacklist Function: No" for a token whose bytecode holds one of its own listed selectors.',
         });
+        // No "Blacklist Function" line is printed any more.
+        expect(newTokenAlertLines().some((l) => l.startsWith('Blacklist Function:'))).toBe(false);
     });
 
     it('blocklist-always-empty: the always-empty blocklist is still imported by the buy path and passes every token with no line in the alert', async (ctx) => {
@@ -75,13 +81,11 @@ describe('AUD-BUY-013: the anti-bot selector scan and the blocklist can never fi
         await launchAndBuy(sc);
         const importers = [...loadRepoModules(['src']).values()].filter((m) => m.imports.includes('src/utils/blocklist.ts')).map((m) => m.file).sort();
         const blocklistLine = newTokenAlertLines().find((l) => /^Blocklist:/.test(l)) ?? null;
-        knownBug(ctx, 'AUD-BUY-013', {
+        // closes-finding: AUD-BUY-013
+        fixedBug(ctx, 'AUD-BUY-013', {
             claim: 'blocklist-always-empty',
             correct: { blocklistImportedBy: [] as string[], blocklistLine: 'Blocklist: `not checked`' as string | null },
-            observed: { blocklistImportedBy: ['src/bot.ts', 'src/utils/tokenSafety.ts'], blocklistLine: null as string | null },
             actual: { blocklistImportedBy: importers, blocklistLine },
-            expectedPlain: 'The blocklist, two empty sets nothing fills, is gone, and the alert says no blocklist was checked.',
-            actualPlain: 'bot.ts and tokenSafety.ts still read the empty blocklist, every token passes it, and the alert says nothing about it.',
         });
     });
 });

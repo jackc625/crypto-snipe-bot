@@ -144,7 +144,6 @@ vi.mock('../../../src/utils/tokenSafety', () => ({
 vi.mock('../../../src/utils/honeypot', () => ({ simulateHoneypotRoundtrip: vi.fn() }));
 vi.mock('../../../src/utils/honeypot/bytecodeScan', () => ({ isMutableTokenForChain: vi.fn() }));
 vi.mock('../../../src/utils/honeypot/sanitize', () => ({ sanitizeReason: vi.fn().mockReturnValue('sanitized') }));
-vi.mock('../../../src/utils/blocklist', () => ({ BLOCKLIST: { tokens: new Set<string>(), pairs: new Set<string>() } }));
 vi.mock('../../../src/utils/notifier', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../../src/utils/provider', () => ({ getProvider: vi.fn(), getWallet: vi.fn(), getWsProvider: vi.fn(), removeWsProvider: vi.fn() }));
 vi.mock('../../../src/utils/txManager', () => ({ sendTxWithRetry: vi.fn(), createMevStrategy: vi.fn(), escalatePrivateSell: vi.fn() }));

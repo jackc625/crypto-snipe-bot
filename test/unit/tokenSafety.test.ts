@@ -211,22 +211,15 @@ describe('checkHoneypot', () => {
 });
 
 // ============================================================
-// 2. isBlacklistedToken (2 tests)
+// 2. isBlacklistedToken — DELETED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14)
+// ------------------------------------------------------------
+// The legacy anti-bot selector scan was deleted from src/utils/tokenSafety.ts with its chain-aware
+// twin isBlacklistedTokenForChain: it tested bytecode.includes("0xdd62ed3e") and two more
+// "0x"-prefixed selectors, which never occur inside bytecode (the second of these 2 tests had to
+// plant the impossible text "630xdd62ed3e" to make it fire), and 0xdd62ed3e is allowance, in every
+// ERC-20. These 2 tests, which exercised the deleted function directly, are removed with it; the
+// deletion is asserted in test/realpath/triage/AUD-BUY-013.test.ts (antibot-scan-never-fires).
 // ============================================================
-describe('isBlacklistedToken', () => {
-    it('returns false for a token without anti-bot selectors', async () => {
-        mockProviderInstance.getCode = vi.fn().mockResolvedValue('0x6080604052600436106100');
-        const result = await tokenSafetyModule.isBlacklistedToken(MOCK_TOKEN_ADDRESS);
-        expect(result).toBe(false);
-    });
-
-    it('returns true for a token with anti-bot selectors in bytecode', async () => {
-        // Include the full 0xdd62ed3e selector string in the bytecode
-        mockProviderInstance.getCode = vi.fn().mockResolvedValue('0x608060405260043610610000630xdd62ed3e00');
-        const result = await tokenSafetyModule.isBlacklistedToken(MOCK_TOKEN_ADDRESS);
-        expect(result).toBe(true);
-    });
-});
 
 // ============================================================
 // 3. isLiquidityLocked (3 tests)

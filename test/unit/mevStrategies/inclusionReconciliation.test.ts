@@ -1170,9 +1170,6 @@ function installBotMocks(): void {
         isMutableTokenForChain: async () => ({ isMutable: false, hits: [] }),
     }));
     vi.doMock('../../../src/utils/honeypot/sanitize', () => ({ sanitizeReason: () => 'sanitized' }));
-    vi.doMock('../../../src/utils/blocklist', () => ({
-        BLOCKLIST: { tokens: new Set<string>(), pairs: new Set<string>() },
-    }));
     vi.doMock('../../../src/utils/notifier', () => ({ sendTelegramAlert: resolved, sendCtxAlert: resolved }));
     vi.doMock('../../../src/utils/provider', () => ({
         getProvider: noop,
@@ -1226,7 +1223,6 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/utils/honeypot');
     vi.doUnmock('../../../src/utils/honeypot/bytecodeScan');
     vi.doUnmock('../../../src/utils/honeypot/sanitize');
-    vi.doUnmock('../../../src/utils/blocklist');
     vi.doUnmock('../../../src/utils/notifier');
     vi.doUnmock('../../../src/utils/provider');
     vi.doUnmock('../../../src/utils/txManager');

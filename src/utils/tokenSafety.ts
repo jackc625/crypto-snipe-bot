@@ -1,7 +1,6 @@
 import axios from "axios";
 import { CONFIG } from "../config";
 import { JsonRpcProvider, Contract, Wallet, ethers } from "ethers";
-import { BLOCKLIST } from "./blocklist";
 import { retry } from "./retry";
 import { getProvider } from "./provider";
 import { logger } from "./logger";
@@ -57,12 +56,8 @@ export async function checkHoneypot(tokenAddress: string): Promise<boolean> {
 
 
 
-export async function isBlacklistedToken(tokenAddress: string): Promise<boolean> {
-    const provider = getProvider();
-    const antiBotSelectors = ["0xdd62ed3e", "0x4f7fb7c3", "0x60fe47b1"];
-    const bytecode = await provider.getCode(tokenAddress);
-    return antiBotSelectors.some(sig => bytecode.includes(sig));
-}
+// Phase 24 plan 24-11 (AUD-BUY-013, OD-30, D-14): the legacy anti-bot selector scan isBlacklistedToken
+// is deleted with its chain-aware twin (it could never match); the alerts say "Antibot: not checked".
 
 export async function isLiquidityLocked(pairAddress: string): Promise<boolean> {
     try {
@@ -211,15 +206,11 @@ export async function isKnownBadToken(tokenAddress: string): Promise<boolean> {
             return true;
         }
 
-        // skip creator check for free-tier Alchemy
-        if (BLOCKLIST.tokens.has(tokenAddress.toLowerCase())) {
-            log.warn({ token: tokenAddress, check: 'blocklist' }, 'Token is in blocklist');
-            return true;
-        }
-
+        // skip creator check for free-tier Alchemy (the always-empty blocklist check was removed,
+        // plan 24-11, AUD-BUY-013)
         return false;
     } catch (e) {
-        log.warn({ err: e, token: tokenAddress, check: 'blocklist' }, 'Blocklist check failed');
+        log.warn({ err: e, token: tokenAddress, check: 'knownBad' }, 'Known-bad token check failed');
         return false;
     }
 }
@@ -382,19 +373,11 @@ export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress:
     return false;
 }
 
-/**
- * Chain-aware blacklist token check using ctx.httpProvider.
- */
-export async function isBlacklistedTokenForChain(ctx: ChainContext, tokenAddress: string): Promise<boolean> {
-    const antiBotSelectors = ["0xdd62ed3e", "0x4f7fb7c3", "0x60fe47b1"];
-    try {
-        const bytecode = await ctx.httpProvider.getCode(tokenAddress);
-        return antiBotSelectors.some(sig => bytecode.includes(sig));
-    } catch (e) {
-        ctx.log.warn({ err: e, token: tokenAddress, check: 'blacklist' }, 'Blacklist scan failed');
-        return true;
-    }
-}
+// DELETED: isBlacklistedTokenForChain (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14). The anti-bot
+// selector scan tested bytecode.includes("0xdd62ed3e") and two more "0x"-prefixed selectors; a
+// bytecode string holds one "0x", at its start, so it could never match (true only on an RPC error),
+// and 0xdd62ed3e is allowance(address,address), in every ERC-20, so stripping the prefix would block
+// every token. Removed with its result in the alerts, which say "Antibot: not checked".
 
 /**
  * Chain-aware token metadata check using ctx.httpProvider.
@@ -495,14 +478,10 @@ export async function isKnownBadTokenForChain(ctx: ChainContext, tokenAddress: s
             return true;
         }
 
-        if (BLOCKLIST.tokens.has(tokenAddress.toLowerCase())) {
-            ctx.log.warn({ token: tokenAddress, check: 'blocklist' }, 'Token is in blocklist');
-            return true;
-        }
-
+        // The always-empty blocklist check was removed (plan 24-11, AUD-BUY-013, OD-30, D-14).
         return false;
     } catch (e) {
-        ctx.log.warn({ err: e, token: tokenAddress, check: 'blocklist' }, 'Blocklist check failed');
+        ctx.log.warn({ err: e, token: tokenAddress, check: 'knownBad' }, 'Known-bad token check failed');
         return false;
     }
 }

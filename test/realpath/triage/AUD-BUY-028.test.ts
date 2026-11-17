@@ -176,6 +176,8 @@ interface Decision {
 }
 
 /** Launch, let the bank decide, and return the lock gate's decision, the other gates' and whether the bot bought. */
+// (Plan 24-11 Task 12, AUD-BUY-013: the anti-bot scan was removed, so the refusal line carries antibot:
+// "not checked" and no isBlacklisted; a removed gate cannot refuse, so only a true isBlacklisted counts.)
 async function launchAndDecide(sc: Scenario<'v2'>, lockUrl: string): Promise<Decision> {
     const { node, dex } = sc;
     await sc.graph.bot.startDexListener(sc.ctx, dex, sc.registry);
@@ -189,7 +191,7 @@ async function launchAndDecide(sc: Scenario<'v2'>, lockUrl: string): Promise<Dec
     if (failed?.checks === undefined) return { lockGatePassed: buySubmitted ? true : null, otherGatesPassed: buySubmitted ? true : null, buySubmitted };
     const c = failed.checks;
     const otherGatesPassed =
-        c.isHoneypot === false && c.isBlacklisted === false && c.sufficientLiquidity === true && c.validMetadata === true && c.canSwap === true && c.hasLimits === false && c.mutable === false;
+        c.isHoneypot === false && c.isBlacklisted !== true && c.sufficientLiquidity === true && c.validMetadata === true && c.canSwap === true && c.hasLimits === false && c.mutable === false;
     return { lockGatePassed: c.locked === true, otherGatesPassed, buySubmitted };
 }
 

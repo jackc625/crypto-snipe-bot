@@ -630,9 +630,6 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         vi.doMock('../../src/utils/honeypot/sanitize', () => ({
             sanitizeReason: (r: string) => r,
         }));
-        vi.doMock('../../src/utils/blocklist', () => ({
-            BLOCKLIST: { tokens: new Set(), pairs: new Set() },
-        }));
         vi.doMock('../../src/riskManager', () => ({
             canSnipe: vi.fn().mockReturnValue({ allowed: true, reason: null, details: '' }),
             recordSnipe: vi.fn(),

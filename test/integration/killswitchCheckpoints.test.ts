@@ -103,9 +103,6 @@ vi.doMock('../../src/utils/honeypot/sanitize', () => ({
     sanitizeReason: (r: string) => r,
 }));
 
-vi.doMock('../../src/utils/blocklist', () => ({
-    BLOCKLIST: { tokens: new Set(), pairs: new Set() },
-}));
 
 vi.doMock('../../src/utils/notifier', () => ({
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
