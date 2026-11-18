@@ -1,0 +1,123 @@
+{
+  "id": "AUD-TX-016",
+  "kind": "finding",
+  "head": "9ba6384e7a01fd68bc6aadb05068a09ee0751cde",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "9ba6384e7a01fd68bc6aadb05068a09ee0751cde"
+  ],
+  "codeCommits": [],
+  "provedAt": "9ba6384e7a01fd68bc6aadb05068a09ee0751cde",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/config.ts",
+    "src/exitEngine.ts",
+    "src/utils/envNumber.ts",
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-016.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-016.test.ts": "5b27f47b245e664e294a738b2cd3232ed47d835cf122cad1ca2849282cfa8f4f"
+  },
+  "tests": [
+    "eth-tip-floor-on-every-chain: on base the first attempt of a buy tips at least 1 gwei, about a thousand times the market"
+  ],
+  "claims": [
+    "eth-tip-floor-on-every-chain"
+  ],
+  "assertions": [
+    {
+      "claim": "eth-tip-floor-on-every-chain",
+      "file": "test/realpath/triage/AUD-TX-016.test.ts",
+      "testTitle": "eth-tip-floor-on-every-chain: on base the first attempt of a buy tips at least 1 gwei, about a thousand times the market",
+      "correctSha256": "f440f8cfa81b05a15bfbbc0d7154ecf6cbd44927e13cc343113871ab0a3edcf4",
+      "actualSha256": "16c234c26fb3fe8f6175d3b0e0d3ba78f3287a6f7e07b147a3593b58fecea9bb"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T012833-15608-5ba878"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "eth-tip-floor-on-every-chain"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T012836-19612-218cb8"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "eth-tip-floor-on-every-chain"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T012841-13232-10cf3c"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T012844-12808-62834e"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-18T01:28:09.954Z",
+  "finishedAt": "2026-11-18T01:28:47.212Z"
+}
