@@ -1,0 +1,120 @@
+{
+  "id": "AUD-BUY-018",
+  "kind": "finding",
+  "head": "b85880fd2f700df58f597de1915c9ca0df5c9d57",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "b85880fd2f700df58f597de1915c9ca0df5c9d57"
+  ],
+  "codeCommits": [],
+  "provedAt": "b85880fd2f700df58f597de1915c9ca0df5c9d57",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/txManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-018.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-018.test.ts": "1fd7865536bff6f30e434716cfcf34ab71c2078af40d745797b5c45e6f692d12"
+  },
+  "tests": [
+    "stale-deadline-reused: a Flashbots buy whose first attempt misses signs its second attempt with the same swap deadline, seconds from expiry"
+  ],
+  "claims": [
+    "stale-deadline-reused"
+  ],
+  "assertions": [
+    {
+      "claim": "stale-deadline-reused",
+      "file": "test/realpath/triage/AUD-BUY-018.test.ts",
+      "testTitle": "stale-deadline-reused: a Flashbots buy whose first attempt misses signs its second attempt with the same swap deadline, seconds from expiry",
+      "correctSha256": "d6f37306d3cd1714c3cf38754b0a940c5118d4d56be28bc3454c30149c1b3c43",
+      "actualSha256": "ba25b2fc863d0ccce401a9fce48b2e1dd9d93f593f65d692f1594245542df4a1"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T021351-10728-f83861"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "stale-deadline-reused"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T021359-16088-2d108a"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "stale-deadline-reused"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T021408-22172-cff8e7"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T021424-22368-e83f85"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-18T02:13:27.601Z",
+  "finishedAt": "2026-11-18T02:14:38.856Z"
+}
