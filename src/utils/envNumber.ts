@@ -125,6 +125,18 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         unit: 'ms',
         description: 'longest an anti-rug signing op waits for the wallet nonce lock; at the bound it is dropped (never runs later) and alerted',
     },
+    // ---- Plan 24-12 Task 10 (D-04, D-05; 24-FIX-PROTOCOL.md section 11): the settle bound of a public
+    // transaction inside the wallet lock (about 5 ETH blocks). At the bound the settle re-reads the receipt
+    // and the nonce and, while the nonce is still pending, resends it on the same nonce at a valid bump.
+    PUBLIC_TX_WAIT_MS: {
+        default: 60000,
+        min: 5000,
+        max: 600000,
+        integer: true,
+        allowZero: false,
+        unit: 'ms',
+        description: 'how long a public transaction may stay unmined inside the wallet lock before it is resent on the same nonce at a higher fee (capped by the gas ceilings); the lock is kept until the nonce settles',
+    },
 
     // ---- Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): the risk and config keys. Each default is
     // the value the code enforced before this plan (D-20: defaults unchanged); each range keeps every

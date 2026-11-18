@@ -301,6 +301,51 @@ interface WalletLock {
     yieldListeners: YieldListener[];
 }
 
+/**
+ * Plan 24-12 Task 10 (D-04, D-05; review L289@0b6e6a0): a wallet whose lock holder is settling a public
+ * transaction that the fee ceiling keeps from being replaced. The lock stays held until that nonce
+ * settles (D-05), so the wallet is quarantined; the mark makes the quarantine visible: GET /api/health
+ * lists it (stuckWallets) and a lock-wait timeout on the wallet names the stuck nonce. Set and cleared
+ * only by the settle helper (src/utils/txSettle.ts settleUnderLock).
+ */
+export interface StuckWalletMark {
+    chain: string;
+    /** The wallet address (lowercased). */
+    wallet: string;
+    nonce: number;
+    /** The newest hash signed at that nonce. */
+    hash: string;
+    /** Epoch ms the settle first found no valid replacement under the ceiling. */
+    since: number;
+    reason: string;
+}
+
+// Stuck marks per wallet address (lowercased).
+const stuckWallets = new Map<string, StuckWalletMark>();
+
+/** Mark (or update) `walletAddress` as stuck behind an unsettled nonce (see {@link StuckWalletMark}). */
+export function markWalletStuck(walletAddress: string, mark: Omit<StuckWalletMark, 'wallet'>): void {
+    const key = walletAddress.toLowerCase();
+    stuckWallets.set(key, { ...mark, wallet: key });
+}
+
+/** Clear the wallet's stuck mark (its nonce settled). A wallet with no mark is left as it is. */
+export function clearWalletStuck(walletAddress: string): void {
+    stuckWallets.delete(walletAddress.toLowerCase());
+}
+
+/** Every stuck wallet now, oldest mark first (a copy). */
+export function getStuckWallets(): StuckWalletMark[] {
+    return [...stuckWallets.values()].sort((a, b) => a.since - b.since).map((m) => ({ ...m }));
+}
+
+/** The lock-timeout alert's note on a stuck wallet ('' when the wallet carries no mark). */
+function stuckNote(key: string): string {
+    const m = stuckWallets.get(key);
+    if (!m) return '';
+    return ` The wallet is STUCK behind nonce ${m.nonce} (transaction ${m.hash}, unsettled since ${new Date(m.since).toISOString()}: ${m.reason}); the holder keeps the lock until that nonce settles.`;
+}
+
 // One lock per wallet address (lowercased).
 const locks = new Map<string, WalletLock>();
 // The wallet keys the current async call chain holds.
@@ -421,11 +466,15 @@ function enqueue(
             if (w.state !== 'queued') return;
             const heldBy = lock.holder?.op ?? null;
             const message = `withNonceLock wait timeout: ${w.op} waited ${boundMs} ms for wallet ${key}, held by ${heldBy ?? 'nobody'}; it did not run and will not run later`;
-            log.error({ op: 'nonce.lock.wait-timeout', wallet: key, heldBy, requestedBy: w.op, lane: w.lane, boundMs, boundKey }, message);
+            const stuck = stuckWallets.get(key);
+            log.error(
+                { op: 'nonce.lock.wait-timeout', wallet: key, heldBy, requestedBy: w.op, lane: w.lane, boundMs, boundKey, ...(stuck ? { stuckNonce: stuck.nonce, stuckHash: stuck.hash } : {}) },
+                message,
+            );
             alertSafely(
                 `*[NONCE LOCK] Wait timeout:* ${w.op} waited ${boundMs} ms for wallet \`${key}\`, held by ${heldBy ?? 'nobody'}; ` +
                     `it was dropped and will not run. Remediation: a hold this long means the holder is stuck; check RPC/relay ` +
-                    `health and the holder's logs (op ${heldBy ?? 'unknown'}). The bound is ${boundKey}.`,
+                    `health and the holder's logs (op ${heldBy ?? 'unknown'}). The bound is ${boundKey}.${stuckNote(key)}`,
             );
             unqueue(lock, w);
             end(new NonceLockError('NONCE_LOCK_WAIT_TIMEOUT', message, { wallet: key, heldBy, requestedBy: w.op }));
@@ -698,4 +747,5 @@ export function currentNonceLockScope(walletAddress: string): NonceLockScope | n
  */
 export function _resetNonceChainsForTesting(): void {
     locks.clear();
+    stuckWallets.clear();
 }
