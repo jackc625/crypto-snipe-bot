@@ -1,0 +1,125 @@
+{
+  "id": "AUD-BUY-030",
+  "kind": "finding",
+  "head": "e023b4b0b4057e60c71da96e1f6db83f96631ba7",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "e023b4b0b4057e60c71da96e1f6db83f96631ba7"
+  ],
+  "codeCommits": [],
+  "provedAt": "e023b4b0b4057e60c71da96e1f6db83f96631ba7",
+  "revertedPaths": [
+    "src/bot.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-030.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-030.test.ts": "9b24f65886be32f95a272cf9e180414a848c46bb2957d60c74e2048a9ad0c1a9"
+  },
+  "tests": [
+    "late-private-landing-beats-antirug-takeover: a late private landing that races an anti-rug takeover of the settling public leg is the deliberate buy's own outcome, and the anti-rug sell signs on the next nonce",
+    "public-buy-not-pinned-to-private-nonce: the last private attempt lands after the guard read the nonce, and the public buy cannot become a second buy"
+  ],
+  "claims": [
+    "late-private-landing-beats-antirug-takeover",
+    "public-buy-not-pinned-to-private-nonce"
+  ],
+  "assertions": [
+    {
+      "claim": "late-private-landing-beats-antirug-takeover",
+      "file": "test/realpath/triage/AUD-BUY-030.test.ts",
+      "testTitle": "late-private-landing-beats-antirug-takeover: a late private landing that races an anti-rug takeover of the settling public leg is the deliberate buy's own outcome, and the anti-rug sell signs on the next nonce",
+      "correctSha256": "a76dcf32e778bcc798cb9c86a50ce8d8e7ecb42c6fc918b4eeefb76c8facfa6c",
+      "actualSha256": "5c954ea63b62eac5d47cdcf634e9df2f63027b7d24622e4404d42f50a911618a"
+    },
+    {
+      "claim": "public-buy-not-pinned-to-private-nonce",
+      "file": "test/realpath/triage/AUD-BUY-030.test.ts",
+      "testTitle": "public-buy-not-pinned-to-private-nonce: the last private attempt lands after the guard read the nonce, and the public buy cannot become a second buy",
+      "correctSha256": "c62762771b0a669f27b236f198ac5e07ecb842794296630aaeeb5293656343c9",
+      "actualSha256": "af785f3792263cbde5b24b8e91c8893e1f9a9058f6b3c2d5b7de2536dac4f2e1"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T215135-11712-9f6831"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "public-buy-not-pinned-to-private-nonce",
+        "late-private-landing-beats-antirug-takeover"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T215141-9560-a79cb2"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "public-buy-not-pinned-to-private-nonce",
+        "late-private-landing-beats-antirug-takeover"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T215147-21968-b1e8ba"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T215153-13804-ab1116"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-18T21:51:01.509Z",
+  "finishedAt": "2026-11-18T21:51:56.706Z"
+}
