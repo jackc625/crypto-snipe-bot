@@ -1,0 +1,178 @@
+{
+  "id": "AUD-TX-002",
+  "kind": "finding",
+  "head": "2d324d847904a19576d38d5191199366590695f9",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "57cb7bbecfb12930a766f4d9e6ae7968dd80d880",
+    "136a6de0cb4922ac8a8ff3dd259d9c439b11115e"
+  ],
+  "codeCommits": [],
+  "provedAt": "136a6de0cb4922ac8a8ff3dd259d9c439b11115e",
+  "revertedPaths": [
+    "src/api/routes/health.ts",
+    "src/bot.ts",
+    "src/exitEngine.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/nonceAuthority.ts",
+    "src/utils/txManager.ts",
+    "src/utils/txSettle.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-002.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-002.test.ts": "0365ad2bca33bf318ad798cb1210e8eb9ae2ca3123f0c21c7f485e82917ffc16"
+  },
+  "tests": [
+    "antirug-behind-unreplaceable-stuck-nonce-silent: an anti-rug exit queued behind another position's anti-rug sell stuck at the anti-rug ceiling (past its wait bound) takes nothing over, is told why (one blocked alert naming the nonce), fails at its watchdog, and signs on the next nonce once the stuck sell mines",
+    "antirug-takes-settling-buy-below-ceiling-legacy: the same on a legacy-fee chain (BSC config, passthrough): the anti-rug exit takes the settling buy nonce within one wake with a gas price at least 12.5% higher",
+    "antirug-takes-settling-buy-below-ceiling: an anti-rug exit of T queued behind a passthrough snipe buy of U still settling well under its routine ceiling takes the buy nonce within one wake (EIP-1559)",
+    "antirug-waits-behind-ceiling-stuck-buy-legacy: the same on a legacy-fee chain (BSC config, passthrough): the stuck nonce is taken over with a gas price at least 12.5% higher, within the anti-rug ceiling",
+    "antirug-waits-behind-ceiling-stuck-buy: an anti-rug exit of T queued behind a passthrough snipe buy of U stuck at its routine ceiling (past its wait bound) takes the stuck nonce (EIP-1559)",
+    "passthrough-wait-holds-wallet-lock: a base V3 snipe whose transaction is never mined keeps the wallet lock, and a later operation for the wallet does not start within a 30-minute fake-time window (150 blocks)"
+  ],
+  "claims": [
+    "antirug-behind-unreplaceable-stuck-nonce-silent",
+    "antirug-takes-settling-buy-below-ceiling",
+    "antirug-takes-settling-buy-below-ceiling-legacy",
+    "antirug-waits-behind-ceiling-stuck-buy",
+    "antirug-waits-behind-ceiling-stuck-buy-legacy",
+    "passthrough-wait-holds-wallet-lock"
+  ],
+  "assertions": [
+    {
+      "claim": "antirug-behind-unreplaceable-stuck-nonce-silent",
+      "file": "test/realpath/triage/AUD-TX-002.test.ts",
+      "testTitle": "antirug-behind-unreplaceable-stuck-nonce-silent: an anti-rug exit queued behind another position's anti-rug sell stuck at the anti-rug ceiling (past its wait bound) takes nothing over, is told why (one blocked alert naming the nonce), fails at its watchdog, and signs on the next nonce once the stuck sell mines",
+      "correctSha256": "c5dd727e8f0af32b17ca3a88a938c2db01cf3079047b5602c667a41796d7a04e",
+      "actualSha256": "0d7553fab91a527fdc5e67333128560b5e9144750dd48cd6d4177d02c63d40c6"
+    },
+    {
+      "claim": "antirug-takes-settling-buy-below-ceiling",
+      "file": "test/realpath/triage/AUD-TX-002.test.ts",
+      "testTitle": "antirug-takes-settling-buy-below-ceiling: an anti-rug exit of T queued behind a passthrough snipe buy of U still settling well under its routine ceiling takes the buy nonce within one wake (EIP-1559)",
+      "correctSha256": "429dbda8dc70ee5881bb88ae2e45f70f9cf55291e5dfada96d54539b8b2f8a25",
+      "actualSha256": "670b9ba6b84d978e08cc79d3fa76231ab02a1b4647f5c07ebd0488f411d69d23"
+    },
+    {
+      "claim": "antirug-takes-settling-buy-below-ceiling-legacy",
+      "file": "test/realpath/triage/AUD-TX-002.test.ts",
+      "testTitle": "antirug-takes-settling-buy-below-ceiling-legacy: the same on a legacy-fee chain (BSC config, passthrough): the anti-rug exit takes the settling buy nonce within one wake with a gas price at least 12.5% higher",
+      "correctSha256": "37c642acb9182c42607d6d4f220f0aaa786b4da673e98994fcd265e69b28c79c",
+      "actualSha256": "7449c62c1d05731425ed57c0fc9a3ecc2447f1ea37fd681ff6b03042acbca5a7"
+    },
+    {
+      "claim": "antirug-waits-behind-ceiling-stuck-buy",
+      "file": "test/realpath/triage/AUD-TX-002.test.ts",
+      "testTitle": "antirug-waits-behind-ceiling-stuck-buy: an anti-rug exit of T queued behind a passthrough snipe buy of U stuck at its routine ceiling (past its wait bound) takes the stuck nonce (EIP-1559)",
+      "correctSha256": "a6230f255953930b9b10846c586717884b328bfce8ce977aa16cbd001fc10b95",
+      "actualSha256": "90adf8718251ecc06ad86b74cc02f98fc33ab5660d2c578851c11d9de7833a46"
+    },
+    {
+      "claim": "antirug-waits-behind-ceiling-stuck-buy-legacy",
+      "file": "test/realpath/triage/AUD-TX-002.test.ts",
+      "testTitle": "antirug-waits-behind-ceiling-stuck-buy-legacy: the same on a legacy-fee chain (BSC config, passthrough): the stuck nonce is taken over with a gas price at least 12.5% higher, within the anti-rug ceiling",
+      "correctSha256": "b66715acbb7a351a9518eaea0695775488597c3fb2e8e4e6c69f193d25db6fbf",
+      "actualSha256": "5dc27393c2c573f0c129ea464d16d9abf0416ce4f6d3ff50026793eca0e1afff"
+    },
+    {
+      "claim": "passthrough-wait-holds-wallet-lock",
+      "file": "test/realpath/triage/AUD-TX-002.test.ts",
+      "testTitle": "passthrough-wait-holds-wallet-lock: a base V3 snipe whose transaction is never mined keeps the wallet lock, and a later operation for the wallet does not start within a 30-minute fake-time window (150 blocks)",
+      "correctSha256": "e3a75fa5cb4e77539ac7ca0ebde2ad17de556129f3e305a724d8c7a05afcf2fa",
+      "actualSha256": "41e9b46ab2bfbe076565c93ec3255162c6314afcedc74f5c8a29b13da9c9182e"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T061526-18452-4a95af"
+      },
+      "total": 6,
+      "failed": 6,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "passthrough-wait-holds-wallet-lock",
+        "antirug-takes-settling-buy-below-ceiling",
+        "antirug-takes-settling-buy-below-ceiling-legacy",
+        "antirug-waits-behind-ceiling-stuck-buy",
+        "antirug-waits-behind-ceiling-stuck-buy-legacy",
+        "antirug-behind-unreplaceable-stuck-nonce-silent"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T061533-21260-5f90bd"
+      },
+      "total": 6,
+      "failed": 6,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "passthrough-wait-holds-wallet-lock",
+        "antirug-takes-settling-buy-below-ceiling",
+        "antirug-takes-settling-buy-below-ceiling-legacy",
+        "antirug-waits-behind-ceiling-stuck-buy",
+        "antirug-waits-behind-ceiling-stuck-buy-legacy",
+        "antirug-behind-unreplaceable-stuck-nonce-silent"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T061540-20028-02e6a1"
+      },
+      "total": 6,
+      "failed": 0,
+      "passed": 6,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T061547-2052-fdf9f2"
+      },
+      "total": 6,
+      "failed": 0,
+      "passed": 6,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-18T06:15:01.579Z",
+  "finishedAt": "2026-11-18T06:15:53.026Z"
+}
