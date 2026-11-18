@@ -50,7 +50,7 @@ Each requirement is satisfied by one of: (a) confirmed with a RED real-path test
 - [ ] **CAP-08**: Exit pricing is correct for tokens of any decimals (the price probe uses token units), and an entry price of 0 cannot disable stop-loss or trailing-stop comparisons.
 - [ ] **CAP-09**: The Telegram listener acts only on explicitly allowed senders/channels with defined AND/OR semantics; an empty allowlist denies (OD-16).
 - [ ] **CAP-10**: Re-entrant acquisition of `withNonceLock` on the same wallet throws instead of deadlocking, and lock waits are bounded with an alert (OD-17).
-- [ ] **CAP-11**: An anti-rug emergency sell is never blocked behind an in-flight buy escalation holding the wallet's nonce lock (priority lane or abortable escalation, OD-17).
+- [x] **CAP-11**: An anti-rug emergency sell is never blocked behind an in-flight buy escalation holding the wallet's nonce lock (priority lane or abortable escalation, OD-17).
 - [ ] **CAP-12**: Stopping a chain from the dashboard does not disarm anti-rug monitoring for held positions (H1, `api/routes/chains.ts`) (OD-11).
 - [ ] **CAP-13**: Each chain WebSocket has a single owner; a reconnect re-arms every subscriber (DEX listeners and anti-rug) without orphaning or leaking providers (H2) (OD-11).
 - [ ] **CAP-14**: A crash between buy submission and the trade-row write cannot leave an untracked position: write-ahead pending-buy intent row + boot reconciliation (schema 7→8) and `synchronous=FULL` (OD-18) — or NOT-A-BUG if the audit proves the window is closed.
@@ -225,7 +225,7 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | CAP-08 | Phase 24 | Pending |
 | CAP-09 | Phase 24 | Pending |
 | CAP-10 | Phase 24 | Pending |
-| CAP-11 | Phase 24 | Pending |
+| CAP-11 | Phase 24 | Complete |
 | CAP-12 | Phase 24 | Pending |
 | CAP-13 | Phase 24 | Pending |
 | CAP-14 | Phase 24 | Pending |

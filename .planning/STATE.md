@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-11-PLAN.md
-last_updated: "2026-11-18T18:30:39.742Z"
+stopped_at: Completed 24-12-PLAN.md
+last_updated: "2026-11-18T20:07:47.183Z"
 last_activity: 2026-11-18
 last_activity_desc: Phase 24 execution started
-state_head: 2dedbea46c4d14ed67eb515a5aef11068d43a7de
+state_head: a1be51d300df537e2fe2aeca904fb38745cef5ed
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 73
+  completed_plans: 74
   percent: 9
 ---
 
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 12 of 21
-Status: Executing Phase 24
+Plan: 13 of 21
+Status: Ready to execute
 Last activity: 2026-11-18 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
@@ -67,6 +67,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 
 - **Bot is OFF for all of v7.0** — no live trading until the milestone's fork rehearsal + live roundtrip re-entry gate passes.
 - **The real `.env` must gain `TELEGRAM_ALLOW_MODE` before the bot's next start** (plan 24-11, AUD-BUY-006, ruling D-10): `src/config.ts` requires the three Telegram listener keys, so the listener is always configured on a real start, and boot refuses without the mode. No default. `sender` = the sender list must contain the sender; `channel` = the channel list must contain the chat; `both` = both lists must match; `either` = one list matches; a list the mode uses that is empty allows no one. Documented in `.env.example`; the R10 preflight (24-14 / 24-21) names it if missing.
+- **Confirm the non-ETH gas defaults before enabling BSC, Base or Arbitrum** (plan 24-12, D-17, AUD-TX-019, AUD-TX-016): total gas-price ceilings (base fee + tip) routine / anti-rug BSC 20 / 60, Base 5 / 15, Arbitrum 5 / 15 gwei (ETH 100 / 300 are the plan's values, shown again at R10), and tip floor / step BSC 0.1 / 0.1, Base 0.01 / 0.01, Arbitrum 0.01 / 0.01 gwei (ETH 1 / 1 unchanged) are the executors' defaults. On Base the exit reserve is 0.0125 ETH (500k gas x 25 gwei sell tip ceiling) against a 0.005 ETH snipe. On Base and Arbitrum a public snipe still unmined after PUBLIC_TX_WAIT_MS (60 s) is resent with the same calldata past its 60 s swap deadline, so it reverts on purpose: the nonce is freed like a cancel at one failed swap's gas, and the buy never lands late.
 - **No deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025** (operator ruling at 23-16, TRIAGE-REVIEW-01 decision D1, "3. ANTIRUG-025: option 1"). This replaces the ESC-BUY-01 rule "start the main bot right after any manual buy", which card OD-26 (BUY-01) still shows. No `scripts/deliberate-buy.ts` run or other manual buy until both fixes land.
 - **Phase 23 triage gate is green** (23-16): `check.ts --stage triage` RESULT PASS, all 61 population entries settled, every confirmed S0/S1 acknowledged; Phase 24 can start from it once the remaining Phase 23 plans close.
 - **Phase 22 Node runtime (CONTEXT D-21):** run on Node 22.16.0 by absolute path (`C:\Users\jackc\AppData\Local\nvm\v22.16.0\node.exe`, ABI 127); the global Node 24 cannot load better-sqlite3. No `npm rebuild`.
@@ -161,11 +162,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P09 | 9h56m (wall, four agents) | 12 tasks | 76 files |
 | Phase 24 P10 | 6h07m (wall, four agents) | 8 tasks | 123 files |
 | Phase 24 P11 | 4h02m (wall, two agents) | 13 tasks | 113 files |
+| Phase 24 P12 | 31.9h (8 sessions) | 12 tasks | 171 files |
 
 ## Session
 
-**Last session:** 2026-11-17T12:05:48.172Z
-**Stopped at:** Completed 24-11-PLAN.md
+**Last session:** 2026-11-18T20:07:46.608Z
+**Stopped at:** Completed 24-12-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -408,3 +410,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-11 D-14/D-15: the V2 lock gate asks the chain's lock provider plus GoPlus (its token-security provider), reads LP totalSupply and each locker's and burn address's balanceOf on chain, and passes only at LP_LOCK_MIN_PCT (default 80) through computeLockedShare (active per-lock amounts, max across providers per locker, custody cap, burns once, unreported fields count 0); Mudra names no locker so a Mudra lock counts 0 (BSC counts through GoPlus); the Unicrypt locker is the registry V2 allowlist UNCX entry (not fork-verified); GoPlus is asked about the token and read only when its dex list names the pair
 - [Phase 24]: 24-11 D-14: V3 depth = QuoterV2 exact-output for <PREFIX>_MIN_LIQUIDITY WETH then an exact-input re-check delivering at least that (UFV-07 agrees; revert-on-partial from the quoter's source, not fork-measured); V3 snipes send multicall with refundETH (UFV-08); every buy floor from src/utils/minOut.ts floorFromQuote (integer bps, never 0); the anti-bot scan, blocklist and unused honeypot adapters are deleted and alerts say not checked; the mutability scan reads EIP-1967 implementations and matches PUSH4 operands only
 - [Phase 24]: 24-11: registered AUD-BUY-041 (S3, owner Phase 29, no card): on a WebSocket chain a factory log the open subscription never delivers is never evaluated (the AUD-BUY-019 rescan runs only in the HTTP pollers); the factory rescan cap is 200 blocks (Arbitrum 144), not the plan's 50
+- [Phase 24]: 24-12 D-67 (executor decision, OD-55, AUD-TX-019): a per-chain total gas-price ceiling CLAMPS every fee field (maxFeePerGas to it, the tip to at most it, legacy gasPrice to it) and REFUSES the attempt (mev.fee.total-ceiling, alerted) only when the base fee (legacy: gas price) alone is above the leg's ceiling; no send ever pays more than its leg's ceiling per gas, and an anti-rug sell still goes out in a spike under its higher ceiling.
+- [Phase 24]: 24-12 D-68 (operator, 2026-11-17): lean start-up reading; the AC-06 flip gate runs once per plan (check-knownbug-flips --head --since <plan base>); AC-10 repeat runs happen at the wave gates over each plan's listed new and converted test files; executors decide plan-text conflicts with a clearly safer reading that matches the ruling, record why, and still stop for a new S0/S1, any rail change or any money-affecting trading change (24-CONTEXT.md, 24-FIX-PROTOCOL.md sections 3, 5, 9, 10).
+- [Phase 24]: 24-12 D-69 (operator, 2026-11-18): exactly one redo of the unpushed takeover commit 52ff220 as 136a6de (one it() title made a plain string literal with the same words, so revert-proof selects only the six AUD-TX-002 claims); no other rewrite is authorized (.planning/audit/reviews/TX002-REDO-REVIEW-01.json).
+- [Phase 24]: 24-12: every public transaction inside withNonceLock (passthrough buy, deliberate public buy, exit approvals, public fallback sell) settles through settleUnderLock, which polls at most every 4 s (ethers' old wait cadence, so no exit notices its receipt later than before), and every signing attempt reads its nonce past ethers' 250 ms request cache (freshNonce), so no op signs on a nonce a takeover or a previous send just consumed.
+- [Phase 24]: 24-12 (D-57, D-58): an anti-rug sell queued behind a settling public transaction takes its nonce over on every route: passthrough, a Flashbots bundle (a missed bundle leaves the grant unsettled), a bloXroute relay transaction, and the public route for exit approvals and fallback sells on every chain (BroadcastHandle.publicRoute); a routine exit attempt cancelled this way (ExitPreemptedByAntiRug) is not a failed exit; an upgraded routine exit takes its own stuck approval or fallback sell over and stops, not re-signs, when that transaction mined first.
