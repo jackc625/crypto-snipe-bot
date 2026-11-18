@@ -1572,6 +1572,20 @@ async function deliberateBuyBody(
     }
     const deadline = Math.floor(Date.now() / 1000) + 600;
     hookDeadline = deadline;
+    // Plan 24-13 Task 3 (AUD-BUY-030, OD-34, D-25): the public leg is signed on the nonce the private
+    // attempts used, the value this buy recorded through onSigned in its own intent row (never a fresh
+    // 'latest' or 'pending' read, which the provider's 250 ms identical-request cache can answer stale),
+    // so a late private landing makes the public transaction invalid (nonce too low, or replaced) instead
+    // of a second buy. With nothing signed privately (a budget of 0) there is no nonce to pin: the public
+    // leg takes the wallet's next nonce as before. D-57 / D-58: the private attempts' hashes at that nonce
+    // go to the public leg's settle as priorHashes, so a late private landing, even one racing an anti-rug
+    // takeover of the settling public leg (the taker reads them from the grant and re-signs on the next
+    // nonce), is this buy's own outcome ('lost-race': recorded as the private landing), never a
+    // cancellation and never "consumed by a transaction that is not ours".
+    const intentAtPublic = run.intentId !== null ? getBuyIntent.get(run.intentId) : undefined;
+    const signedPrivately = intentAtPublic ? parseIntentHashes(intentAtPublic).filter((h) => !h.takeover) : [];
+    const pinnedNonce: number | null = signedPrivately.length > 0 && intentAtPublic?.nonce != null ? intentAtPublic.nonce : (priv.lastNonce ?? null);
+    const privateHashesAtNonce = pinnedNonce === null ? [] : signedPrivately.filter((h) => h.nonce === pinnedNonce).map((h) => h.hash);
 
     // AUD-TX-027 (OD-72, D-18): the public leg's gas limit is the node's estimate capped at the chain
     // maxGasLimit (sent explicitly, so ethers does not estimate again); above it the public buy is
@@ -1612,7 +1626,7 @@ async function deliberateBuyBody(
             // steps the wallet's own sendTransaction runs: populate, drop `from`, sign, broadcast), so a
             // crash after the send can never lose the hash; a throw from the hook sends nothing.
             const unsigned = await router.swapExactETHForTokensSupportingFeeOnTransferTokens.populateTransaction(
-                minOut, path, ctx.wallet.address, deadline, { value: amountInWei, gasLimit: publicGasLimit, ...feeOverrides },
+                minOut, path, ctx.wallet.address, deadline, { value: amountInWei, gasLimit: publicGasLimit, ...feeOverrides, ...(pinnedNonce !== null ? { nonce: pinnedNonce } : {}) },
             );
             const pop = await ctx.wallet.populateTransaction(unsigned);
             delete pop.from;
@@ -1634,6 +1648,7 @@ async function deliberateBuyBody(
                 deadlineTs: deadline,
                 what: 'deliberate buy',
                 onSigned: (hash, nonce, validity) => intentHook(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce }),
+                priorHashes: privateHashesAtNonce,
             });
             return { outcome, nonce: stx.nonce };
         }, { op: 'buy.deliberate.public' });
@@ -1671,14 +1686,35 @@ async function deliberateBuyBody(
             );
             return null;
         }
-        if (settledBuy.kind !== 'mined') {
-            throw new Error(`executeDeliberateBuy: unexpected settle outcome ${settledBuy.kind} (no lender hashes or upgrade signal were passed)`);
+        if (settledBuy.kind === 'lost-race') {
+            // Plan 24-13 Task 3 (D-25, D-57): a private attempt at the pinned nonce mined first, so the public
+            // buy never happened. A status-1 receipt is this buy's own landing (recorded and armed below under
+            // the private hash); a status-0 one bought nothing.
+            if (settledBuy.receipt.status !== 1) {
+                ctx.log.error(
+                    { token: targetToken, txHash: settledBuy.hash, nonce: settledBuy.nonce, op: 'buy.fallback.private-late.reverted' },
+                    'Deliberate buy: the late private attempt at the pinned nonce mined but REVERTED (status 0); the public buy did not happen, nothing was bought',
+                );
+                throw new Error(`the late private attempt ${settledBuy.hash} at nonce ${settledBuy.nonce} reverted (status 0): nothing was bought`);
+            }
+            ctx.log.info(
+                { token: targetToken, txHash: settledBuy.hash, nonce: settledBuy.nonce, blockNumber: settledBuy.receipt.blockNumber, op: 'buy.fallback.public.lost-to-private' },
+                'Deliberate buy: the private attempt landed late at the pinned nonce, so the public buy did not happen; recording the private landing',
+            );
+            await sendCtxAlert(
+                ctx,
+                `*[DELIBERATE BUY GUARD]* the private buy of \`${targetToken}\` landed late at nonce ${settledBuy.nonce}, so the public buy on that nonce did not happen (one buy, no double-SPEND).`,
+            );
+            mined = { hash: settledBuy.hash, nonce: settled.nonce, receipt: settledBuy.receipt };
+        } else if (settledBuy.kind !== 'mined') {
+            throw new Error(`executeDeliberateBuy: unexpected settle outcome ${settledBuy.kind} (no upgrade signal was passed)`);
+        } else {
+            ctx.log.info(
+                { token: targetToken, txHash: settledBuy.hash, blockNumber: settledBuy.receipt.blockNumber, replaced: settledBuy.replaced, op: 'buy.fallback.public.mined' },
+                'Deliberate public-mempool buy mined',
+            );
+            mined = { hash: settledBuy.hash, nonce: settled.nonce, receipt: settledBuy.receipt };
         }
-        ctx.log.info(
-            { token: targetToken, txHash: settledBuy.hash, blockNumber: settledBuy.receipt.blockNumber, replaced: settledBuy.replaced, op: 'buy.fallback.public.mined' },
-            'Deliberate public-mempool buy mined',
-        );
-        mined = { hash: settledBuy.hash, nonce: settled.nonce, receipt: settledBuy.receipt };
     } catch (e) {
         if (!isBuyPreempted(e)) throw e;
         await reportBuyPreempted(ctx, targetToken, 'deliberate', e);
