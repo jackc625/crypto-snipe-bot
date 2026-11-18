@@ -1,0 +1,454 @@
+diff --git a/src/bot.ts b/src/bot.ts
+index 6c64785..23a72c4 100644
+--- a/src/bot.ts
++++ b/src/bot.ts
+@@ -52,7 +52,7 @@ import { sanitizeReason } from "./utils/honeypot/sanitize";
+ // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
+ import { sendTelegramAlert } from "./utils/notifier";
+ import { sendCtxAlert } from "./utils/notifier";
+-import { db, insertTradeInTransaction, isTokenSniped, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
++import { db, insertTradeInTransaction, isTokenSniped, selectOpenBuyOfToken, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
+ import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from "./utils/db";
+ import type { BroadcastHandle, FinalityHandler, SignedAttempt } from "./utils/mevStrategies/types";
+ import { BuyGasAboveMaxError } from "./utils/mevStrategies/types";
+@@ -536,15 +536,39 @@ interface DeliberateRun {
+ }
+ 
+ /**
+- * Plan 24-13 Task 1 (D-12, D-13): inside the nonce lock, in the same synchronous step as the deliberate
+- * buy's intent insert: a buy of the same chain and token whose outcome is still open (an unresolved buy
+- * intent, from this process or an earlier one; lowercase compare) refuses the deliberate buy (op
+- * deliberate.skip.held); nothing is sent, so one chain:token never has two buys in flight. A token the
+- * chain already holds in a recorded position (its trades row) is NOT refused here: a deliberate buy of a
+- * held token stays possible as before (21.3-06 WR-02; plan 24-10 keeps each such position's own exit
+- * monitor, AUD-EXIT-018, and links every write by its own row id, AUD-BUY-020). Refusing it too, as the
+- * snipes refuse a sniped token, is the operator decision this plan's SUMMARY returns.
++ * Plan 24-13 (operator ruling D-70, OD-26, OD-69; D-12, D-13): why the chain still holds the token for a
++ * deliberate buy, or null. It holds it while it has an OPEN position in it (a buy row with status
++ * 'pending', D-23: a held position after a failed exit included), because a full exit sells the wallet's
++ * whole balance of the token, so two positions in one token cannot be exited apart; and while a buy of it
++ * is still in flight (an unresolved buy intent, from this process or an earlier one), so one chain:token
++ * never has two buys in flight. Lowercase compare. A token whose earlier buys are all closed ('sold') or
++ * never landed ('failed') is not held. The ONE check both deliberate refusals use: before the typed
++ * confirmation (checkDeliberateBuyGuards, so the operator is never asked to confirm a buy that will be
++ * refused) and inside the nonce lock right before the intent row (refuseDeliberateIfHeld, for a snipe that
++ * landed while the operator typed). Not one of D-26's guards: it cannot be overridden.
+  */
++function deliberateHeldReason(ctx: ChainContext, token: string): { reason: 'open-position' | 'intent-unresolved'; detail: string; tradeId: number | null; intentId: number | null } | null {
++    const t = token.toLowerCase();
++    const open = selectOpenBuyOfToken.get(t, ctx.chain.name) as { id: number; status: string } | undefined;
++    if (open) {
++        return { reason: 'open-position', detail: `the chain ${ctx.chain.name} still holds an open position in the token ${t} (trade ${open.id}); a deliberate buy cannot add to an open position`, tradeId: open.id, intentId: null };
++    }
++    const intent = selectUnresolvedIntents.all().find((r) => r.chain === ctx.chain.name && r.token.toLowerCase() === t);
++    if (intent) {
++        return { reason: 'intent-unresolved', detail: `the token ${t} has an unresolved buy intent (${intent.id}, ${intent.state}) on ${ctx.chain.name}`, tradeId: null, intentId: intent.id };
++    }
++    return null;
++}
++
++/** Log (op deliberate.skip.held) and alert a deliberate buy refused because the chain still holds the token (D-70); not awaited. */
++function logDeliberateHeld(ctx: ChainContext, token: string, held: NonNullable<ReturnType<typeof deliberateHeldReason>>, where: 'before-confirmation' | 'in-lock'): void {
++    ctx.log.warn(
++        { op: 'deliberate.skip.held', token, chain: ctx.chain.name, reason: held.reason, where, tradeId: held.tradeId, intentId: held.intentId, detail: held.detail },
++        `Deliberate buy REFUSED (${where}): ${held.detail}; nothing was sent. The bot keeps running.`,
++    );
++    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED]* \`${token}\` on ${ctx.chain.name}: ${held.detail}; nothing was sent.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
++}
++
+ /**
+  * Plan 24-13 Task 2 (AUD-SCRIPTS-004, OD-69, D-26; review L313@0b6e6a0, L318): the operator's typed
+  * confirmation of ONE deliberate buy, produced only by confirmDeliberateBuy: the exact instruction (chain,
+@@ -591,16 +615,16 @@ function refuseDeliberateAtSign(ctx: ChainContext, token: string, amountWei: big
+     if (refusing.length > 0) refuse(refusing, `${refusing.join(', ')} refused at signing time`);
+ }
+ 
++/**
++ * Inside the nonce lock, in the same synchronous step as the deliberate buy's intent insert (D-12, D-13,
++ * D-70): the chain still holds the token (deliberateHeldReason) refuses with DeliberateBuyRefused, logged
++ * deliberate.skip.held and alerted; nothing is sent.
++ */
+ function refuseDeliberateIfHeld(ctx: ChainContext, token: string): void {
+-    const t = token.toLowerCase();
+-    const open = selectUnresolvedIntents.all().find((r) => r.chain === ctx.chain.name && r.token.toLowerCase() === t);
+-    if (!open) return;
+-    const detail = `the token ${t} has an unresolved buy intent (${open.id}, ${open.state}) on ${ctx.chain.name}`;
+-    ctx.log.warn(
+-        { op: 'deliberate.skip.held', token, chain: ctx.chain.name, reason: 'buy.skip.intent-unresolved', intentId: open.id, detail },
+-        'Deliberate buy REFUSED inside the wallet lock: a buy of this token on this chain is still in flight (an unresolved buy intent); nothing was sent',
+-    );
+-    throw new DeliberateBuyRefused(`${detail}; no buy was sent`);
++    const held = deliberateHeldReason(ctx, token);
++    if (!held) return;
++    logDeliberateHeld(ctx, token, held, 'in-lock');
++    throw new DeliberateBuyRefused(`${held.detail}; no buy was sent`);
+ }
+ 
+ class BuySkipError extends Error {
+@@ -2990,6 +3014,8 @@ export interface DeliberateBuyGuardVerdict {
+     refusals: string[];
+     claim: string | null;
+     reservation: RiskReservation | null;
++    /** D-70: why the chain still holds the token (refusal 'held', never overridable), when it does. */
++    heldDetail?: string;
+ }
+ 
+ /**
+@@ -2998,13 +3024,22 @@ export interface DeliberateBuyGuardVerdict {
+  * progress: refused, op deliberate.skip.claimed) and its risk reservation, with force (recorded even over a
+  * cap, so it blocks the snipes while the operator types; a cap it exceeds is reported as an overridable
+  * guard), then evaluates every guard against the state with that reservation held (its own reservation
+- * excluded). The caller releases both (releaseDeliberateHold) when the step ends.
++ * excluded). The caller releases both (releaseDeliberateHold) when the step ends. Operator ruling D-70:
++ * before the claim, a token the chain still holds (an open position in it, or a buy of it in flight:
++ * deliberateHeldReason, the same check the nonce lock repeats) refuses at once with refusal 'held'
++ * (logged deliberate.skip.held and alerted; not overridable), so the operator is never asked to confirm a
++ * buy that would be refused.
+  */
+ export function checkDeliberateBuyGuards(ctx: ChainContext, instruction: DeliberateBuyInstruction): DeliberateBuyGuardVerdict {
+     if (buyClaims.has(buyClaimKey(ctx.chain.name, instruction.token))) {
+         ctx.log.warn({ op: 'deliberate.skip.claimed', token: instruction.token, chain: ctx.chain.name }, 'Deliberate buy REFUSED: a buy of this token is already in progress on this chain; nothing was sent');
+         return { passed: false, refusals: ['claimed'], claim: null, reservation: null };
+     }
++    const held = deliberateHeldReason(ctx, instruction.token);
++    if (held) {
++        logDeliberateHeld(ctx, instruction.token, held, 'before-confirmation');
++        return { passed: false, refusals: ['held'], claim: null, reservation: null, heldDetail: held.detail };
++    }
+     const claim = claimBuy(ctx, instruction.token, 'deliberate');
+     const { reservation } = reserveRiskBudget(ctx.chain.name, ethers.formatEther(instruction.amountWei), ctx.chain.maxCapital, { force: true });
+     const refusals = evaluateDeliberateBuyGuards(ctx, instruction, { excludeReservation: reservation, state: deliberateGuardState(ctx) });
+@@ -3058,12 +3093,21 @@ export async function confirmDeliberateBuy(
+     verdict?: DeliberateBuyGuardVerdict,
+ ): Promise<DeliberateBuyAuthorization | null> {
+     const chain = ctx.chain;
+-    const v = verdict ?? { passed: true, refusals: evaluateDeliberateBuyGuards(ctx, instruction, { state: deliberateGuardState(ctx) }), claim: null, reservation: null };
++    const held = verdict ? null : deliberateHeldReason(ctx, instruction.token);
++    if (held) logDeliberateHeld(ctx, instruction.token, held, 'before-confirmation');
++    const v: DeliberateBuyGuardVerdict = verdict ?? (held
++        ? { passed: false, refusals: ['held'], claim: null, reservation: null, heldDetail: held.detail }
++        : { passed: true, refusals: evaluateDeliberateBuyGuards(ctx, instruction, { state: deliberateGuardState(ctx) }), claim: null, reservation: null });
+     if (v.refusals.includes('claimed')) {
+         logDeliberateRefused(ctx, instruction, 'claimed', ['claimed'], 'a buy of this token is already in progress on this chain');
+         io.write('\n--- RESULT: DELIBERATE BUY REFUSED ---\n  A buy of this token is already in progress on this chain; nothing was sent.\n');
+         return null;
+     }
++    if (v.refusals.includes('held')) {
++        // D-70: refused before the banner; logged deliberate.skip.held and alerted by the check itself.
++        io.write(`\n--- RESULT: DELIBERATE BUY REFUSED ---\n  ${v.heldDetail ?? 'the chain still holds this token'}; nothing was sent. Close that position first; a fully closed token can be bought again.\n`);
++        return null;
++    }
+     const overriddenGuards: string[] = [];
+     for (const guard of v.refusals) {
+         const overridable = (DELIBERATE_BUY_GUARDS as readonly string[]).includes(guard);
+diff --git a/src/utils/db.ts b/src/utils/db.ts
+index e70c34f..c18ba55 100644
+--- a/src/utils/db.ts
++++ b/src/utils/db.ts
+@@ -208,6 +208,18 @@ export function makeIsTokenSnipedStmt(database: Database.Database): Database.Sta
+ 
+ const isTokenSniped = makeIsTokenSnipedStmt(db);
+ 
++/**
++ * Phase 24 plan 24-13 (operator ruling D-70, OD-26, OD-69): the oldest OPEN buy row of a token on a
++ * chain, or undefined. Open is D-23's one meaning (schema version 9): a buy row the wallet may still
++ * hold stays status 'pending', including a held position after a failed exit (exit_state
++ * 'exit_failed_held'); 'sold' is a genuine close (the zero-balance close included) and 'failed' a buy
++ * that never landed. The token is compared in lower case. The deliberate buy is refused while this
++ * returns a row (src/bot.ts deliberateHeldReason).
++ */
++const selectOpenBuyOfToken = db.prepare(`
++    SELECT id, status FROM trades WHERE lower(token) = lower(?) AND chain = ? AND action = 'buy' AND status = 'pending' ORDER BY id LIMIT 1
++`);
++
+ // --- P&L and risk readers (DB-04: computed on query, not stored) ---
+ //
+ // Phase 24 plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): every stored native amount is a wei integer
+@@ -1133,6 +1145,8 @@ export {
+     getTradeById,
+     deleteTradeById,
+     isTokenSniped,
++    // Phase 24 plan 24-13 (D-70): an open buy row of a token refuses a deliberate buy of it
++    selectOpenBuyOfToken,
+     getOpenPositionCount,
+     // Phase 24 plan 24-09 Task 9 (AUD-DB-013): a landed buy's receipt gas
+     setBuyGasWei,
+diff --git a/test/integration/anti-rug/botWiring.test.ts b/test/integration/anti-rug/botWiring.test.ts
+index 6a0bde9..301dadb 100644
+--- a/test/integration/anti-rug/botWiring.test.ts
++++ b/test/integration/anti-rug/botWiring.test.ts
+@@ -226,6 +226,8 @@ vi.mock('../../../src/utils/db', () => ({
+     },
+     setBuyGasWei: { run: () => undefined },
+     selectUnresolvedIntents: { all: () => [] },
++    // Plan 24-13 (operator ruling D-70): the deliberate buy's open-position check (no open buy row here; inert stub).
++    selectOpenBuyOfToken: { get: () => undefined },
+     selectClosedBeforeRowIntents: { all: () => [] },
+     isTokenSniped: { get: vi.fn().mockReturnValue(undefined) },
+     updateTradeStatus: { run: vi.fn() },
+diff --git a/test/unit/bot/deliberateBuyAffordability.test.ts b/test/unit/bot/deliberateBuyAffordability.test.ts
+index ac51717..a1a9e97 100644
+--- a/test/unit/bot/deliberateBuyAffordability.test.ts
++++ b/test/unit/bot/deliberateBuyAffordability.test.ts
+@@ -75,6 +75,8 @@ vi.mock('../../../src/utils/db', () => ({
+     // subject (test/realpath/triage/AUD-BUY-001.test.ts covers it): inert stubs; getBuyIntent reads no row, so a
+     // run that recorded no landing leaves its chain-truth decision to the real-path tests.
+     selectUnresolvedIntents: { all: () => [] },
++    // Plan 24-13 (operator ruling D-70): the deliberate buy's open-position check (no open buy row here; inert stub).
++    selectOpenBuyOfToken: { get: () => undefined },
+     insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+     appendIntentHash: { run: () => undefined },
+     resolveBuyIntent: { run: () => undefined },
+diff --git a/test/unit/bot/deliberateBuyArmMonitoring.test.ts b/test/unit/bot/deliberateBuyArmMonitoring.test.ts
+index 0c8ed80..ecec875 100644
+--- a/test/unit/bot/deliberateBuyArmMonitoring.test.ts
++++ b/test/unit/bot/deliberateBuyArmMonitoring.test.ts
+@@ -97,6 +97,8 @@ vi.mock('../../../src/utils/db', () => ({
+     // subject (test/realpath/triage/AUD-BUY-001.test.ts covers it): inert stubs; getBuyIntent reads no row, so a
+     // run that recorded no landing leaves its chain-truth decision to the real-path tests.
+     selectUnresolvedIntents: { all: () => [] },
++    // Plan 24-13 (operator ruling D-70): the deliberate buy's open-position check (no open buy row here; inert stub).
++    selectOpenBuyOfToken: { get: () => undefined },
+     insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+     appendIntentHash: { run: () => undefined },
+     resolveBuyIntent: { run: () => undefined },
+diff --git a/test/unit/bot/noDoubleBuyReconcile.test.ts b/test/unit/bot/noDoubleBuyReconcile.test.ts
+index 7918f82..2346db0 100644
+--- a/test/unit/bot/noDoubleBuyReconcile.test.ts
++++ b/test/unit/bot/noDoubleBuyReconcile.test.ts
+@@ -86,6 +86,8 @@ vi.mock('../../../src/utils/db', () => ({
+     // subject (test/realpath/triage/AUD-BUY-001.test.ts covers it): inert stubs; getBuyIntent reads no row, so a
+     // run that recorded no landing leaves its chain-truth decision to the real-path tests.
+     selectUnresolvedIntents: { all: () => [] },
++    // Plan 24-13 (operator ruling D-70): the deliberate buy's open-position check (no open buy row here; inert stub).
++    selectOpenBuyOfToken: { get: () => undefined },
+     insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+     appendIntentHash: { run: () => undefined },
+     resolveBuyIntent: { run: () => undefined },
+diff --git a/test/unit/bot/snipeFailClean.test.ts b/test/unit/bot/snipeFailClean.test.ts
+index 8aab6a0..fbacff1 100644
+--- a/test/unit/bot/snipeFailClean.test.ts
++++ b/test/unit/bot/snipeFailClean.test.ts
+@@ -86,6 +86,8 @@ vi.doMock('../../../src/utils/db', () => ({
+     insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+     // Plan 24-10 Task 6 (AUD-BUY-004, D-13): the in-lock re-check reads the unresolved intents (none here).
+     selectUnresolvedIntents: { all: () => [] },
++    // Plan 24-13 (operator ruling D-70): the deliberate buy's open-position check (no open buy row here; inert stub).
++    selectOpenBuyOfToken: { get: () => undefined },
+     appendIntentHash: { run: () => undefined },
+     resolveBuyIntent: { run: () => undefined },
+     getBuyIntent: { get: () => undefined },
+diff --git a/test/realpath/deliberateHeld.test.ts b/test/realpath/deliberateHeld.test.ts
+new file mode 100644
+index 0000000..ef18869
+--- /dev/null
++++ b/test/realpath/deliberateHeld.test.ts
+@@ -0,0 +1,208 @@
++// test/realpath/deliberateHeld.test.ts
++// Phase 24 plan 24-13 (operator ruling D-70, 24-CONTEXT.md; review DELIBERATE-HELD-REVIEW-01; cards OD-26,
++// OD-69): a deliberate buy is refused while the chain still holds the token: an open position in it (a buy
++// row with status 'pending', D-23, a held position after a failed exit included) or a buy of it in flight
++// (an unresolved buy intent). One check (src/bot.ts deliberateHeldReason) runs before the typed confirmation
++// (checkDeliberateBuyGuards, so the operator is never asked to confirm a buy that will be refused) and again
++// inside the nonce lock before the intent row (refuseDeliberateIfHeld, for a direct caller). The refusal is
++// logged deliberate.skip.held and alerted, nothing is sent, and the bot keeps running with every open
++// position monitored. A token whose earlier buys are all closed ('sold') or never landed ('failed') is bought
++// as before. Not overridable.
++//
++// These plain cases pin the containment commit that adds the refusal (24-FIX-PROTOCOL.md section 2:
++// Pinned-by); its pinned proof reverses that commit and runs this file (RED: the refusal cases fail on
++// their assertions; the closed-token case passes either way).
++//
++// Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
++
++import { describe, expect, it } from 'vitest';
++import { getAddress, parseEther } from 'ethers';
++import { encodeResult } from './harness/chain';
++import { recordedAlerts, recordedLogs } from './harness/capture';
++import { createScenario, stepFor, type Scenario } from './harness/world';
++import { driveChain, heldPosition } from './triage/fixtures/AUD-API-001-dashboard-sell';
++import { opEntries } from './triage/fixtures/AUD-EXIT-002-position';
++import { settleAntiRugArming } from './triage/fixtures/AUD-TX-002-lock';
++
++/** Operator input for the startup step: lines given up front or fed later; counts every read. */
++function scriptedIo(initial: string[] = []): { io: { write(t: string): void; readLine(): Promise<string | null> }; feed(line: string): void; reads(): number } {
++    const lines = [...initial];
++    const waiters: Array<(l: string | null) => void> = [];
++    let count = 0;
++    return {
++        io: {
++            write: (_t: string): void => undefined,
++            readLine: (): Promise<string | null> => {
++                count += 1;
++                return lines.length > 0 ? Promise.resolve(lines.shift()!) : new Promise<string | null>((resolve) => waiters.push(resolve));
++            },
++        },
++        feed: (line: string): void => {
++            const w = waiters.shift();
++            if (w) w(line);
++            else lines.push(line);
++        },
++        reads: () => count,
++    };
++}
++
++function walletSubmissions(sc: Scenario, from: number): number {
++    const wallet = sc.wallet.address.toLowerCase();
++    return sc.node.submitted.slice(from).filter((s) => (s.tx.from ?? '').toLowerCase() === wallet).length;
++}
++
++function deliberateIntents(sc: Scenario): number {
++    return (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM buy_intents WHERE source = 'deliberate'").get() as { n: number }).n;
++}
++
++function openBuyRows(sc: Scenario): number {
++    return (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE lower(token) = lower(?) AND chain = ? AND action = 'buy' AND status = 'pending'").get(sc.token, sc.chain) as { n: number }).n;
++}
++
++/** Trade ids whose exit_state the bot wrote since timeline entry `from` (each exit-monitor poll ends with that write). */
++function exitStateWrites(sc: Scenario, from: number): number[] {
++    return sc.timeline.entries
++        .slice(from)
++        .filter((e) => e.kind === 'db' && e.table === 'exit_state' && (e.op === 'insert' || e.op === 'update'))
++        .map((e) => Number((e as { row: Record<string, unknown> }).row.trade_id));
++}
++
++function instructionFor(token: string): { chain: string; token: string; amountWei: bigint; amountText: string } {
++    return { chain: 'eth', token: getAddress(token), amountWei: parseEther('0.01'), amountText: '0.01' };
++}
++
++describe('D-70: a deliberate buy is refused while the chain still holds the token', () => {
++    it('a deliberate buy of a token with an open position is refused before the typed confirmation: logged deliberate.skip.held and alerted, nothing sent, and the bot keeps monitoring the position', { timeout: 120_000 }, async () => {
++        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
++        const pos = await heldPosition(sc);
++        // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since T's buy, so no other guard refuses.
++        await driveChain(sc, { mode: 'land', until: () => false, what: 'past the cooldown', maxVirtualMs: 31_000 }).catch(() => undefined);
++        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
++        const fromSubmit = sc.node.submitted.length;
++        const fromAlert = recordedAlerts().length;
++        const fromLog = recordedLogs().length;
++        const io = scriptedIo();
++        let done = false;
++        sc.graph.bot.runDeliberateBuy([sc.ctx], instructionFor(sc.token), io.io as never).then(
++            () => (done = true),
++            () => (done = true),
++        );
++        await driveChain(sc, { mode: 'land', until: () => done || io.reads() > 0, what: 'the deliberate step refusing or prompting', maxVirtualMs: 60_000 });
++        const promptReads = io.reads();
++        // A refusing line ends a step that reached a prompt (never read when the step refused at once).
++        io.feed('no');
++        await driveChain(sc, { mode: 'land', until: () => done, what: 'the deliberate step ending', maxVirtualMs: 60_000 });
++
++        expect({ promptReads, held: opEntries('deliberate.skip.held', fromLog).map((e) => [e.where, e.reason, e.tradeId]) }).toEqual({
++            promptReads: 0,
++            held: [['before-confirmation', 'open-position', pos.tradeId]],
++        });
++        expect(recordedAlerts().slice(fromAlert).filter((a) => String(a.message).startsWith('*[DELIBERATE BUY REFUSED]*') && String(a.message).toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(1);
++        expect(walletSubmissions(sc, fromSubmit)).toBe(0);
++        expect(deliberateIntents(sc)).toBe(0);
++        expect(opEntries('deliberate-buy.banner', fromLog)).toEqual([]);
++        // The claim and the forced reservation are released: the risk gate counts the one open position.
++        const { riskCountedInputs } = await import('../../src/riskManager');
++        expect(riskCountedInputs('eth').openPositions).toBe(1);
++        // The bot keeps running and monitoring: the position is open, registered with anti-rug, and polled.
++        expect(openBuyRows(sc)).toBe(1);
++        expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === pos.tradeId)).toBe(true);
++        const fromTimeline = sc.timeline.entries.length;
++        await stepFor(10_000);
++        expect(exitStateWrites(sc, fromTimeline)).toContain(pos.tradeId);
++    });
++
++    it('a held position after a failed exit refuses a deliberate buy of its token at the guard step', { timeout: 60_000 }, async () => {
++        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
++        const pos = await heldPosition(sc);
++        // The position's exit failed and the wallet still holds it (D-23: the buy row stays 'pending').
++        sc.graph.db.prepare("UPDATE exit_state SET exit_status = 'exit_failed_held' WHERE trade_id = ?").run(pos.tradeId);
++        const fromLog = recordedLogs().length;
++        const verdict = sc.graph.bot.checkDeliberateBuyGuards(sc.ctx, instructionFor(sc.token));
++        sc.graph.bot.releaseDeliberateHold(verdict);
++        expect({ refusals: verdict.refusals, held: opEntries('deliberate.skip.held', fromLog).map((e) => [e.where, e.reason, e.tradeId]) }).toEqual({
++            refusals: ['held'],
++            held: [['before-confirmation', 'open-position', pos.tradeId]],
++        });
++    });
++
++    it('a deliberate buy of a token with an unresolved buy intent is refused at the guard step, before the typed confirmation', { timeout: 60_000 }, async () => {
++        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
++        // A buy of the token whose outcome is still open (an earlier process's intent, 'claimed').
++        const intentId = Number(
++            sc.graph.dbModule.insertBuyIntent.run({
++                chain: 'eth',
++                token: sc.token.toLowerCase(),
++                wallet: sc.wallet.address,
++                source: 'snipe',
++                poolType: 'v2',
++                dexName: sc.dex.name,
++                feeTier: null,
++                pairOrPool: sc.pair,
++                amountInWei: parseEther('0.01').toString(),
++                createdBlock: sc.node.head,
++            }).lastInsertRowid,
++        );
++        const fromLog = recordedLogs().length;
++        const verdict = sc.graph.bot.checkDeliberateBuyGuards(sc.ctx, instructionFor(sc.token));
++        sc.graph.bot.releaseDeliberateHold(verdict);
++        expect({ refusals: verdict.refusals, held: opEntries('deliberate.skip.held', fromLog).map((e) => [e.where, e.reason, e.intentId]) }).toEqual({
++            refusals: ['held'],
++            held: [['before-confirmation', 'intent-unresolved', intentId]],
++        });
++    });
++
++    it('a deliberate buy of a token whose earlier buys are all closed or never landed is not refused as held and reaches the typed confirmation', { timeout: 120_000 }, async () => {
++        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
++        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
++        // Three days ago: one buy of the token fully closed (its buy row 'sold', its sell row) and one buy
++        // that never landed ('failed'). Old enough that no cooldown or daily-loss window sees them.
++        const at = Math.floor(Date.now() / 1000) - 3 * 86_400;
++        const insert = sc.graph.db.prepare('INSERT INTO trades (token, chain, action, tx_hash, timestamp, amount_in, amount_out, status, buy_trade_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
++        const closed = Number(insert.run(sc.token.toLowerCase(), 'eth', 'buy', `0x${'c1'.repeat(32)}`, at, parseEther('0.01').toString(), null, 'sold', null).lastInsertRowid);
++        insert.run(sc.token.toLowerCase(), 'eth', 'sell', `0x${'c2'.repeat(32)}`, at + 600, '1000', parseEther('0.012').toString(), 'sold', closed);
++        insert.run(sc.token.toLowerCase(), 'eth', 'buy', `0x${'c3'.repeat(32)}`, at + 1200, parseEther('0.01').toString(), null, 'failed', null);
++        const fromSubmit = sc.node.submitted.length;
++        const fromLog = recordedLogs().length;
++        const io = scriptedIo();
++        let done = false;
++        sc.graph.bot.runDeliberateBuy([sc.ctx], instructionFor(sc.token), io.io as never).then(
++            () => (done = true),
++            () => (done = true),
++        );
++        await driveChain(sc, { mode: 'land', until: () => done || io.reads() > 0, what: 'the deliberate step reaching its prompt', maxVirtualMs: 60_000 });
++        const promptReads = io.reads();
++        // The operator does not confirm (a line that is not the BUY phrase): nothing is sent.
++        io.feed('no');
++        await driveChain(sc, { mode: 'land', until: () => done, what: 'the deliberate step ending', maxVirtualMs: 60_000 });
++        expect(opEntries('deliberate.skip.held', fromLog)).toEqual([]);
++        expect(promptReads).toBe(1);
++        expect(opEntries('deliberate-buy.banner', fromLog)).toHaveLength(1);
++        expect(opEntries('deliberate.refused', fromLog).map((e) => e.reason)).toEqual(['confirmation']);
++        expect(walletSubmissions(sc, fromSubmit)).toBe(0);
++    });
++
++    it('a direct executeDeliberateBuy call of a token with an open position is refused inside the nonce lock before its intent row, and nothing is sent', { timeout: 180_000 }, async () => {
++        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
++        const pos = await heldPosition(sc);
++        // Past SNIPE_COOLDOWN_MS since T's buy, so the signing-time guards pass and the held check decides.
++        await driveChain(sc, { mode: 'land', until: () => false, what: 'past the cooldown', maxVirtualMs: 31_000 }).catch(() => undefined);
++        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
++        const fromSubmit = sc.node.submitted.length;
++        const fromLog = recordedLogs().length;
++        let outcome: unknown;
++        sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex).then(
++            (v: unknown) => (outcome = v),
++            (e: unknown) => (outcome = e),
++        );
++        await driveChain(sc, { mode: 'land', until: () => outcome !== undefined, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
++        await settleAntiRugArming(sc, 1);
++        expect({ outcome: (outcome as Error)?.name ?? String(outcome), held: opEntries('deliberate.skip.held', fromLog).map((e) => [e.where, e.reason, e.tradeId]) }).toEqual({
++            outcome: 'DeliberateBuyRefused',
++            held: [['in-lock', 'open-position', pos.tradeId]],
++        });
++        expect(walletSubmissions(sc, fromSubmit)).toBe(0);
++        expect(deliberateIntents(sc)).toBe(0);
++        expect(openBuyRows(sc)).toBe(1);
++    });
++});
