@@ -61,6 +61,7 @@ import { REVERT_EMPTY, encodeResult, harnessState, type FakeNode } from '../harn
 import { recordedLogs } from '../harness/capture';
 import { knownBug } from '../harness/knownBug';
 import { runRailedChildToEnd, serveLoopback, type ChildRun } from '../harness/loopback';
+import { withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { readSentinels } from '../../rails/spawnRailedChild';
 import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
@@ -183,17 +184,21 @@ describe('AUD-BUY-001: a landed deliberate buy is armed only in the short-lived 
             node.autoMine({ confirmations: 3 });
             const headBefore = node.head;
             const ledgerRunId = newCaseId('deliberate');
-            const run = await runRailedChildToEnd('node', [...TS_NODE, 'scripts/deliberate-buy.ts', 'base', token, '0.01'], {
-                envOverrides: {
-                    DB_PATH: file,
-                    ENABLED_CHAINS: 'base',
-                    BASE_RPC_URL: lb.httpUrl,
-                    BASE_WS_URL: lb.wsUrl,
-                    BASE_HONEYPOT_CHECKER_ADDRESS: sc.checker,
-                },
-                timeoutMs: CHILD_TIMEOUT_MS,
-                ledgerRunId,
-            });
+            // Plan 24-13 (D-07): the child runs inside the sentinel wallet's test mutex, so no other test
+            // child that takes the sentinel wallet's machine-wide process lock runs beside it.
+            const run = await withSentinelWalletMutex(() =>
+                runRailedChildToEnd('node', [...TS_NODE, 'scripts/deliberate-buy.ts', 'base', token, '0.01'], {
+                    envOverrides: {
+                        DB_PATH: file,
+                        ENABLED_CHAINS: 'base',
+                        BASE_RPC_URL: lb.httpUrl,
+                        BASE_WS_URL: lb.wsUrl,
+                        BASE_HONEYPOT_CHECKER_ADDRESS: sc.checker,
+                    },
+                    timeoutMs: CHILD_TIMEOUT_MS,
+                    ledgerRunId,
+                }),
+            );
 
             // The script's monitoring acknowledgement, from its own output (plain expects: an
             // arming failure in the child is a real failure, never the finding).
