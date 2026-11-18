@@ -74,7 +74,7 @@ import type { TransactionRequest } from "ethers";
 // buildReconcileConfig('buy') (the independent higher buy ceiling + confirm window
 // from plan 01). Plan 24-11 Task 4 (AUD-BUY-003, D-09): both deliberate legs take their floor from
 // the one helper floorFromQuote (src/utils/minOut.ts), not from the exit ladder's computePublicMinOut.
-import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck } from "./utils/mevStrategies/reconciliation";
+import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from "./utils/mevStrategies/reconciliation";
 // Phase 21.2 Plan 21.2-13 / WR-01 (D-NONCE-AUTHORITY-ALL): the buy entry path
 // joins the bot-wide per-wallet nonce authority. Every signing submit — buys,
 // sells, anti-rug, public fallback, approvals, partial sells — routes through
@@ -1317,8 +1317,11 @@ export async function executeDeliberateBuy(
     );
 
     const mined = await withNonceLock(ctx.wallet.address, async () => {
+        // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the buy's total gas-price
+        // ceiling; above it the buy is not sent (alerted).
+        const feeOverrides = await publicFeeOverrides(ctx, 'buy', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
         const stx = await router.swapExactETHForTokensSupportingFeeOnTransferTokens(
-            minOut, path, ctx.wallet.address, deadline, { value: amountInWei, gasLimit: publicGasLimit },
+            minOut, path, ctx.wallet.address, deadline, { value: amountInWei, gasLimit: publicGasLimit, ...feeOverrides },
         );
         const rec = await stx.wait();
         ctx.log.info(

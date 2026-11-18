@@ -34,9 +34,9 @@
 // @ ethersproject scoped imports) are NOT used here; v6 uses
 // contract.method.staticCall(...), native bigint, and top-level ethers exports.
 import type { JsonRpcProvider, Wallet, TransactionReceipt } from 'ethers';
-import { Interface, Transaction, isError, parseUnits } from 'ethers';
+import { Interface, Transaction, isError, parseUnits, formatUnits } from 'ethers';
 import { EscalationUpgradedError, applyGasMultiplier } from './types';
-import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo } from './types';
+import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo, StrategyChainConfig, FeeLeg } from './types';
 import { logger } from '../logger';
 import { NonceLockError, currentNonceLockScope } from '../nonceAuthority';
 import { rpcTimeoutMs } from '../boundedRequest';
@@ -61,6 +61,103 @@ export class FeeMarketUnavailableError extends Error {
     super(message);
     this.name = 'FeeMarketUnavailableError';
   }
+}
+
+/**
+ * Plan 24-12 Task 5 (AUD-TX-019, OD-55, D-17): a send refused because its base fee (legacy: gas price)
+ * is above its leg's total gas-price ceiling. Nothing was priced, signed or sent.
+ */
+export class GasPriceCeilingError extends Error {
+  readonly code = 'GAS_PRICE_ABOVE_CEILING';
+  constructor(readonly leg: FeeLeg, readonly knob: string, readonly ceilingWei: bigint, readonly priceWei: bigint, message: string) {
+    super(message);
+    this.name = 'GasPriceCeilingError';
+  }
+}
+
+/**
+ * The leg's total gas-price ceiling and the key that sets it: <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI for an
+ * anti-rug sell, <PREFIX>_MAX_GAS_PRICE_GWEI otherwise. A chain with no ceiling configured throws
+ * (fail closed: never price a send without one).
+ */
+export function gasPriceCeiling(chain: StrategyChainConfig, leg: FeeLeg): { wei: bigint; knob: string } {
+  const antiRug = leg === 'antirug-sell';
+  const knob = `${chain.name.toUpperCase()}_${antiRug ? 'ANTIRUG_' : ''}MAX_GAS_PRICE_GWEI`;
+  const wei = antiRug ? chain.gas.antiRugMaxGasPriceWei : chain.gas.maxGasPriceWei;
+  if (typeof wei !== 'bigint' || wei <= 0n) {
+    throw new Error(`The total gas-price ceiling ${knob} is not configured on ${chain.name} (the chain registry sets it); no send is priced without it`);
+  }
+  return { wei, knob };
+}
+
+/**
+ * Plan 24-12 Task 5 (AUD-TX-019, OD-55, D-17): run once per send, before anything is priced or signed.
+ * A base fee (legacy: gas price) above the leg's ceiling means no fee at or below the ceiling can be
+ * included: the send is refused (op mev.fee.total-ceiling, logged and alerted naming the knob) by a
+ * GasPriceCeilingError. Otherwise returns the ceiling, which every fee field of the send is clamped to
+ * (capFeeToCeiling), so no transaction ever bids above it. (Decision D-67: the submitted maxFeePerGas
+ * keeps its 2 x base headroom only up to the ceiling; a literal "refuse when 2 x base + tip is above the
+ * ceiling" would refuse sends whose real price is far below it.)
+ */
+export async function enforceGasPriceCeiling(
+  ctx: { chain: StrategyChainConfig },
+  market: FeeMarket,
+  leg: FeeLeg,
+  opts: { alert?: (msg: string) => Promise<void>; logSink?: ReconcileLogger } = {}
+): Promise<bigint> {
+  const sink = opts.logSink ?? log;
+  const { wei: ceilingWei, knob } = gasPriceCeiling(ctx.chain, leg);
+  const priceWei = feeMarketBaseWei(market);
+  if (priceWei <= ceilingWei) return ceilingWei;
+  const what = market.kind === 'eip1559' ? 'base fee' : 'gas price';
+  const legText = leg === 'buy' ? 'buy' : leg === 'sell' ? 'sell' : 'anti-rug sell';
+  const msg =
+    `*${legText === 'buy' ? 'Buy' : legText === 'sell' ? 'Sell' : 'Anti-rug sell'} NOT SENT* on ${ctx.chain.name}: the ${what} (${formatUnits(priceWei, 'gwei')} gwei) ` +
+    `is above the ${legText}'s total gas-price ceiling ${knob} (${formatUnits(ceilingWei, 'gwei')} gwei); nothing was signed or sent. ` +
+    `It is tried again when gas falls; raise ${knob} only if a spike like this is worth paying.`;
+  sink.error({ op: 'mev.fee.total-ceiling', chain: ctx.chain.name, leg, knob, ceilingWei: ceilingWei.toString(), priceWei: priceWei.toString(), feeMarket: market.kind }, msg);
+  if (opts.alert) {
+    try {
+      await opts.alert(msg);
+    } catch (alertErr) {
+      sink.error({ op: 'mev.fee.total-ceiling', chain: ctx.chain.name, err: alertErr }, 'Gas-price ceiling refusal alert could not be sent');
+    }
+  }
+  throw new GasPriceCeilingError(leg, knob, ceilingWei, priceWei, msg);
+}
+
+/**
+ * The fee fields of one transaction, clamped to the leg's ceiling (AUD-TX-019): maxFeePerGas and the
+ * priority fee (never above maxFeePerGas), or the legacy gas price. Below the ceiling nothing changes.
+ */
+export function capFeeToCeiling(fee: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint }, ceilingWei: bigint): { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
+export function capFeeToCeiling(fee: { gasPrice: bigint }, ceilingWei: bigint): { gasPrice: bigint };
+export function capFeeToCeiling(
+  fee: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { gasPrice: bigint },
+  ceilingWei: bigint
+): { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { gasPrice: bigint } {
+  if ('gasPrice' in fee) return { gasPrice: fee.gasPrice < ceilingWei ? fee.gasPrice : ceilingWei };
+  const maxFeePerGas = fee.maxFeePerGas < ceilingWei ? fee.maxFeePerGas : ceilingWei;
+  return { maxFeePerGas, maxPriorityFeePerGas: fee.maxPriorityFeePerGas < maxFeePerGas ? fee.maxPriorityFeePerGas : maxFeePerGas };
+}
+
+/**
+ * The fee overrides of a PUBLIC send that the wallet signs itself (the exit's public fallback sell, the
+ * deliberate public buy): the same fee ethers would fill (2 x the latest base fee + the node's priority
+ * fee; legacy: the gas price), read here and clamped to the leg's ceiling, and refused above it
+ * (enforceGasPriceCeiling). Plan 24-12 Task 5 (AUD-TX-019): no send bypasses the ceiling.
+ */
+export async function publicFeeOverrides(
+  ctx: { chain: StrategyChainConfig; httpProvider: Pick<JsonRpcProvider, 'getBlock' | 'send' | 'getFeeData'> },
+  leg: FeeLeg,
+  opts: { alert?: (msg: string) => Promise<void>; logSink?: ReconcileLogger } = {}
+): Promise<{ type: 2; maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { type: 0; gasPrice: bigint }> {
+  const market = await latestFeeMarket(ctx, opts);
+  const ceilingWei = await enforceGasPriceCeiling(ctx, market, leg, opts);
+  if (market.kind === 'legacy') return { type: 0, ...capFeeToCeiling({ gasPrice: market.gasPriceWei }, ceilingWei) };
+  const feeData = await withTimeout(() => ctx.httpProvider.getFeeData(), rpcTimeoutMs(), `fee data (${ctx.chain.name})`);
+  const priority = feeData.maxPriorityFeePerGas ?? 0n;
+  return { type: 2, ...capFeeToCeiling({ maxFeePerGas: 2n * market.baseFeeWei + priority, maxPriorityFeePerGas: priority }, ceilingWei) };
 }
 
 /** The per-gas price the affordability and reserve math uses: the real base fee, or the legacy gas price. */

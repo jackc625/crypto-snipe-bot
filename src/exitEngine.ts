@@ -15,7 +15,7 @@ import { insertTrade, updateTradeStatus, upsertExitState, getExitState, deleteEx
 import type { FinalityHandler, FinalityOutcome, InclusionInfo } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
-import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck } from './utils/mevStrategies/reconciliation';
+import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation';
 import { decodeReceipt } from './utils/receiptDecoder';
 // Phase 19 / Plan 19-05 — terminate the anti-rug position subscription on
 // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
@@ -591,8 +591,11 @@ async function executePublicFallbackSell(
     // (promoted from recover-sell-ladys.ts:76-80).
     const deadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
     const txHash = await withNonceLock(ctx.wallet.address, async () => {
+        // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the leg's total gas-price
+        // ceiling (the anti-rug one for an anti-rug exit); above it the sell is not sent (alerted).
+        const feeOverrides = await publicFeeOverrides(ctx, reason === 'anti-rug' ? 'antirug-sell' : 'sell', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
         const stx = await router.swapExactTokensForETHSupportingFeeOnTransferTokens(
-            heldBalance, minOut, path, ctx.wallet.address, deadline,
+            heldBalance, minOut, path, ctx.wallet.address, deadline, feeOverrides,
         );
         const rec = await stx.wait();
         ctx.log.info(

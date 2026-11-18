@@ -22,6 +22,8 @@ import {
   buildReconcileConfig,
   latestFeeMarket,
   feeMarketBaseWei,
+  enforceGasPriceCeiling,
+  capFeeToCeiling,
   exitL1FeeWei,
   type AttemptContext,
   type SubmitResult,
@@ -88,6 +90,10 @@ export class BloxrouteMevStrategy implements MevStrategy {
     // 'legacy': priced from a bounded eth_gasPrice read, never asking for or requiring a block base
     // fee; a failed read refuses this send before anything is signed (fail closed).
     const market = await latestFeeMarket({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
+    // AUD-TX-019 (OD-55, D-17): a base fee (legacy: gas price) above this leg's total gas-price ceiling
+    // refuses the send before anything is priced (logged and alerted); every fee field below is clamped
+    // to the ceiling, so no attempt bids above it.
+    const gasCeilingWei = await enforceGasPriceCeiling({ chain: this.chain }, market, broadcast?.leg ?? 'buy', { alert: broadcast?.finality?.alert, logSink: log });
     // AUD-TX-021 (OD-55, D-17): the eventual sell's L1 data fee (Base: the GasPriceOracle; 0 on other
     // chains, read nothing); a failed read refuses this send as unaffordable (fail closed).
     const l1ExitFeeWei = await exitL1FeeWei({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
@@ -132,7 +138,8 @@ export class BloxrouteMevStrategy implements MevStrategy {
       // unclamped scaled gasPrice (the CR-01 bypass that defeated the ceiling and
       // the reserved sell gas on BSC). If the going rate genuinely cannot be
       // afforded under the sell reserve, the helper rejects cleanly (Pitfall 7).
-      const gasPrice = baseFeeWei + a.priorityFeeWei;
+      // AUD-TX-019 (OD-55, D-17): clamped to the leg's total gas-price ceiling (unchanged below it).
+      const gasPrice = capFeeToCeiling({ gasPrice: baseFeeWei + a.priorityFeeWei }, gasCeilingWei).gasPrice;
 
       const populatedTx: TransactionRequest = {
         ...txRequest,

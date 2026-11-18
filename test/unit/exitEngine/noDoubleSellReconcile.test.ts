@@ -25,7 +25,7 @@
 // pre-signed throwaway tx (NOT H) → the equality assertion FAILS (the RED proof).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { withL1FeeOracle } from '../../helpers/strategyChain';
+import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS } from '../../helpers/strategyChain';
 
 // -----------------------------------------------------------------------------
 // External-boundary mocks ONLY. We do NOT mock txManager (escalatePrivateSell /
@@ -212,7 +212,7 @@ function buildCtx() {
             mevConfig: {},
             wethAddress: '0x4200000000000000000000000000000000000006',
             snipeAmount: '0.01', // baseline for resumeExitMonitor (re-arm path)
-            gas: { multiplier: 1.2, maxGasLimit: 500_000n },
+            gas: { multiplier: 1.2, maxGasLimit: 500_000n, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
         wallet: makeWallet(),

@@ -4,7 +4,7 @@
 // before submission. The pre-Gap-1 code discarded the multiplier via `void
 // gasMultiplier;` in src/exitEngine.ts; this test guards against regression.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { STRATEGY_CHAIN, withL1FeeOracle } from '../../helpers/strategyChain';
+import { STRATEGY_CHAIN, withL1FeeOracle, nonBinding } from '../../helpers/strategyChain';
 import type { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
 import { applyGasMultiplier } from '../../../src/utils/mevStrategies/types';
 import { PassthroughMevStrategy } from '../../../src/utils/mevStrategies/passthrough';
@@ -128,7 +128,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         // chain: maxFee 50 gwei, priority 3 gwei → baseFee = 47 gwei.
         const provider = makeProvider({ maxFeePerGas: 50_000_000_000n, maxPriorityFeePerGas: 3_000_000_000n });
         const wallet = makeWallet();
-        const strategy = new PassthroughMevStrategy(STRATEGY_CHAIN.base);
+        const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
         await strategy.sendTransaction(
             { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
             wallet,
@@ -156,7 +156,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         // chain: maxFee 50 gwei, priority 3 gwei → baseFee = 47 gwei.
         const provider = makeProvider({ maxFeePerGas: 50_000_000_000n, maxPriorityFeePerGas: 3_000_000_000n });
         const wallet = makeWallet();
-        const strategy = new PassthroughMevStrategy(STRATEGY_CHAIN.base);
+        const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
         await strategy.sendTransaction(
             { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
             wallet,
@@ -187,7 +187,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         // by the affordability/ceiling clamp (CR-01: clamp-is-final on legacy too).
         const provider = makeProvider({ gasPrice: 4_000_000_000n });
         const wallet = makeWallet();
-        const strategy = new PassthroughMevStrategy({ ...STRATEGY_CHAIN.base, gas: { ...STRATEGY_CHAIN.base.gas, type: 'legacy' } });
+        const strategy = new PassthroughMevStrategy({ ...nonBinding(STRATEGY_CHAIN.base), gas: { ...nonBinding(STRATEGY_CHAIN.base).gas, type: 'legacy' } });
         await strategy.sendTransaction(
             { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
             wallet,
@@ -207,7 +207,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         // ceiling was bypassed on the buy path. The clamp is now the final authority.
         const provider = makeProvider({ gasPrice: 50_000_000_000n });
         const wallet = makeWallet();
-        const strategy = new PassthroughMevStrategy({ ...STRATEGY_CHAIN.base, gas: { ...STRATEGY_CHAIN.base.gas, type: 'legacy' } });
+        const strategy = new PassthroughMevStrategy({ ...nonBinding(STRATEGY_CHAIN.base), gas: { ...nonBinding(STRATEGY_CHAIN.base).gas, type: 'legacy' } });
         await strategy.sendTransaction(
             { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
             wallet,
@@ -276,7 +276,7 @@ describe('Phase 19 Gap-1 closure — BloxrouteMevStrategy applies gasMultiplier'
         // huge bound) = 5 gwei. gasPrice = baseFee 50gwei + clamped 5gwei = 55 gwei.
         const provider = makeProvider(50_000_000_000n);
         const { wallet, capturedSigned } = makeWallet();
-        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' }, STRATEGY_CHAIN.bsc);
+        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' }, nonBinding(STRATEGY_CHAIN.bsc));
         await strategy.sendTransaction(
             { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
             wallet,

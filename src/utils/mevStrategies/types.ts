@@ -147,8 +147,15 @@ export interface FinalityConfig {
 export interface StrategyChainConfig {
   /** 'eth', 'bsc', 'base', 'arb' */
   name: string;
-  gas: { type: 'eip1559' | 'legacy'; maxGasLimit: bigint };
+  /**
+   * maxGasPriceWei / antiRugMaxGasPriceWei (plan 24-12 Task 5, AUD-TX-019, OD-55, D-17): the total
+   * gas-price ceilings of a buy or routine sell and of an anti-rug sell (src/chainRegistry.ts).
+   */
+  gas: { type: 'eip1559' | 'legacy'; maxGasLimit: bigint; maxGasPriceWei: bigint; antiRugMaxGasPriceWei: bigint };
 }
+
+/** The leg a send is priced by (BroadcastHandle.leg; unset means 'buy'). */
+export type FeeLeg = 'buy' | 'sell' | 'antirug-sell';
 
 export interface MevStrategy {
   readonly name: string;

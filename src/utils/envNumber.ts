@@ -561,6 +561,35 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
         unit: 'x fee',
         description: 'multiplier on EIP-1559 fee fields when the exit reason is anti-rug',
     },
+    // Plan 24-12 Task 5 (AUD-TX-019, OD-55, D-17): the total gas-price ceilings. Before every buy or
+    // sell is signed, its maxFeePerGas (legacy: gasPrice) is held at or below its leg's ceiling, and a
+    // send whose base fee (legacy: gas price) is already above it is not sent, logged and alerted.
+    // The anti-rug ceiling must be at least 1.125 x the routine one (CROSS_KEY_RULES below). Decimal
+    // gwei (at most 9 decimals, so the wei value is exact). ETH 100 / 300 (the plan's numbers); the
+    // other chains keep the same 3x ratio at a ceiling far above their usual gas (BSC about 0.1-1
+    // gwei, Base and Arbitrum about 0.01 gwei): confirm them before enabling that chain.
+    MAX_GAS_PRICE_GWEI: {
+        default: 100,
+        defaults: { eth: 100, bsc: 20, base: 5, arb: 5 },
+        min: 0,
+        max: 100000,
+        integer: false,
+        allowZero: false,
+        maxDecimals: 9,
+        unit: 'gwei',
+        description: 'total gas-price ceiling of a buy or routine sell: maxFeePerGas (legacy gasPrice) never above it; a send whose base fee is above it is not sent and is alerted',
+    },
+    ANTIRUG_MAX_GAS_PRICE_GWEI: {
+        default: 300,
+        defaults: { eth: 300, bsc: 60, base: 15, arb: 15 },
+        min: 0,
+        max: 100000,
+        integer: false,
+        allowZero: false,
+        maxDecimals: 9,
+        unit: 'gwei',
+        description: 'total gas-price ceiling of an anti-rug sell, at least 1.125 x MAX_GAS_PRICE_GWEI (an anti-rug takeover bids 12.5% above a transaction at the routine ceiling)',
+    },
     // Blocks per eth_getLogs call: 1..100000, the range the registry enforced.
     ANTIRUG_BACKFILL_CAP_BLOCKS: {
         default: 500,
@@ -766,6 +795,88 @@ export function readChainEnvSetting(
     const raw = env[key];
     if (isUnset(raw)) return { value: def, text: null };
     return { value: parseValue(key, raw, spec, def), text: raw.trim() };
+}
+
+// ---------------------------------------------------------------------------
+// Gas-price ceilings in wei, and the cross-key rules (plan 24-12 Task 5, AUD-TX-019, OD-55, D-17)
+// ---------------------------------------------------------------------------
+
+const GWEI_TEXT_RE = /^(\d+)(?:\.(\d{1,9}))?$/;
+
+/** Exact gwei text (at most 9 decimals, no exponent) to wei. Throws on anything else. */
+export function gweiTextToWei(text: string): bigint {
+    const m = GWEI_TEXT_RE.exec(text.trim());
+    if (!m) throw new Error(`envNumber: ${JSON.stringify(text)} is not a gwei amount with at most 9 decimals`);
+    return BigInt(m[1]) * 1_000_000_000n + BigInt((m[2] ?? '').padEnd(9, '0'));
+}
+
+/** Wei as gwei text, exact, trailing zeros trimmed (100000000000n -> "100", 1500000000n -> "1.5"). */
+export function weiToGweiText(wei: bigint): string {
+    const whole = wei / 1_000_000_000n;
+    const frac = (wei % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '');
+    return frac ? `${whole}.${frac}` : whole.toString();
+}
+
+/**
+ * `<PREFIX>_<SUFFIX>` of a gwei setting, in wei: the operator's accepted text, else the chain default,
+ * converted exactly. Throws EnvNumberError for a bad value, as readChainEnvNumber does.
+ */
+export function readChainGweiWei(prefix: ChainPrefix, suffix: string, env: NodeJS.ProcessEnv = process.env): bigint {
+    const r = readChainEnvSetting(prefix, suffix, env);
+    return gweiTextToWei(r.text ?? String(r.value));
+}
+
+/** A rule over several keys of one chain prefix: a message naming the keys and values, or null. */
+export interface CrossKeyRule {
+    /** The suffixes the rule reads, as `<PREFIX>_<SUFFIX>`. */
+    keys: string[];
+    check(env: NodeJS.ProcessEnv, prefix: ChainPrefix): string | null;
+}
+
+/**
+ * Plan 24-12 Task 5 (AUD-TX-019, OD-55, D-17; the 1.125 factor also D-57, OD-17, OD-54): rules over
+ * several keys of one chain, each evaluated per prefix on the effective values (empty means the
+ * default). The boot (src/chainRegistry.ts buildChainRegistry, for every chain it builds) refuses on
+ * any message; 24-14's preflight lists them with every other bad setting. A key whose own value is
+ * malformed is not judged here (its own parse error reports it).
+ */
+export const CROSS_KEY_RULES: ReadonlyArray<CrossKeyRule> = Object.freeze([
+    {
+        // D-17 makes the anti-rug ceiling the higher one, and D-57's takeover bids 12.5% above a
+        // transaction that may sit at the routine ceiling; with a smaller margin the takeover could never
+        // fit and an anti-rug sell would wait behind a ceiling-stuck buy. Compared exactly in wei.
+        keys: ['MAX_GAS_PRICE_GWEI', 'ANTIRUG_MAX_GAS_PRICE_GWEI'],
+        check(env: NodeJS.ProcessEnv, prefix: ChainPrefix): string | null {
+            let routineWei: bigint;
+            let antiRugWei: bigint;
+            try {
+                routineWei = readChainGweiWei(prefix, 'MAX_GAS_PRICE_GWEI', env);
+                antiRugWei = readChainGweiWei(prefix, 'ANTIRUG_MAX_GAS_PRICE_GWEI', env);
+            } catch (err) {
+                if (err instanceof EnvNumberError) return null;
+                throw err;
+            }
+            if (8n * antiRugWei >= 9n * routineWei) return null;
+            const leastWei = (9n * routineWei + 7n) / 8n;
+            return (
+                `${prefix}_ANTIRUG_MAX_GAS_PRICE_GWEI (${weiToGweiText(antiRugWei)} gwei) must be at least 1.125 x ${prefix}_MAX_GAS_PRICE_GWEI ` +
+                `(${weiToGweiText(routineWei)} gwei), that is at least ${weiToGweiText(leastWei)} gwei: an anti-rug takeover bids 12.5% above a ` +
+                `transaction that may sit at the routine ceiling, so with a smaller margin it could never be sent`
+            );
+        },
+    },
+]);
+
+/** Every CROSS_KEY_RULES message for the given prefixes (all four by default), in order. */
+export function crossKeyProblems(env: NodeJS.ProcessEnv = process.env, prefixes: ReadonlyArray<ChainPrefix> = CHAIN_PREFIXES): string[] {
+    const out: string[] = [];
+    for (const prefix of prefixes) {
+        for (const rule of CROSS_KEY_RULES) {
+            const message = rule.check(env, prefix);
+            if (message !== null) out.push(message);
+        }
+    }
+    return out;
 }
 
 /**

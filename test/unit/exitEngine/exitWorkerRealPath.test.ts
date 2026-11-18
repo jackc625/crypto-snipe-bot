@@ -147,12 +147,17 @@ function buildCtx() {
             name: 'eth',
             displayName: '[ETH]',
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-            gas: { multiplier: 1.2, maxGasLimit: 500_000n },
+            // AUD-TX-019 (plan 24-12 Task 5): the shipped ETH total gas-price ceilings; the public fallback
+            // prices at the calm market below (10 gwei base, 1 gwei tip), well under them.
+            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 500_000n, maxGasPriceWei: 100_000_000_000n, antiRugMaxGasPriceWei: 300_000_000_000n },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
         wallet: { address: WALLET },
         httpProvider: {
             getTransactionCount: vi.fn().mockResolvedValue(7),
+            // AUD-TX-019: the public fallback reads the fee market before it sends.
+            getBlock: vi.fn().mockResolvedValue({ baseFeePerGas: 10_000_000_000n }),
+            getFeeData: vi.fn().mockResolvedValue({ maxPriorityFeePerGas: 1_000_000_000n, maxFeePerGas: 21_000_000_000n, gasPrice: 11_000_000_000n }),
         },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
     };

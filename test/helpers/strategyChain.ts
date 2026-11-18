@@ -6,12 +6,29 @@
 import { vi } from 'vitest';
 import type { StrategyChainConfig } from '../../src/utils/mevStrategies/types';
 
+// Plan 24-12 Task 5 (AUD-TX-019): plus the total gas-price ceilings the registry builds from the
+// shipped defaults (<PREFIX>_MAX_GAS_PRICE_GWEI, <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI).
+const G = 1_000_000_000n;
 export const STRATEGY_CHAIN: Record<'eth' | 'bsc' | 'base' | 'arb', StrategyChainConfig> = {
-    eth: { name: 'eth', gas: { type: 'eip1559', maxGasLimit: 300_000n } },
-    bsc: { name: 'bsc', gas: { type: 'legacy', maxGasLimit: 500_000n } },
-    base: { name: 'base', gas: { type: 'eip1559', maxGasLimit: 500_000n } },
-    arb: { name: 'arb', gas: { type: 'eip1559', maxGasLimit: 1_000_000n } },
+    eth: { name: 'eth', gas: { type: 'eip1559', maxGasLimit: 300_000n, maxGasPriceWei: 100n * G, antiRugMaxGasPriceWei: 300n * G } },
+    bsc: { name: 'bsc', gas: { type: 'legacy', maxGasLimit: 500_000n, maxGasPriceWei: 20n * G, antiRugMaxGasPriceWei: 60n * G } },
+    base: { name: 'base', gas: { type: 'eip1559', maxGasLimit: 500_000n, maxGasPriceWei: 5n * G, antiRugMaxGasPriceWei: 15n * G } },
+    arb: { name: 'arb', gas: { type: 'eip1559', maxGasLimit: 1_000_000n, maxGasPriceWei: 5n * G, antiRugMaxGasPriceWei: 15n * G } },
 };
+
+/**
+ * Plan 24-12 Task 5 (AUD-TX-019): total gas-price ceilings far above any fee a mock here reports
+ * (100000 / 300000 gwei, the parser's maximum and 3x). For tests whose mock fees are not the chain's
+ * real ones (generic ETH-sized fees on a chain named base, bsc or arb) and that are not about the
+ * ceiling: the shipped 5 or 20 gwei ceilings would refuse those sends. The ceiling itself is pinned by
+ * test/realpath/triage/AUD-TX-019.test.ts and test/unit/mevStrategies/gasPriceCeiling.test.ts.
+ */
+export const NON_BINDING_GAS_CEILINGS = { maxGasPriceWei: 100_000n * G, antiRugMaxGasPriceWei: 300_000n * G } as const;
+
+/** The chain's strategy settings with NON_BINDING_GAS_CEILINGS. */
+export function nonBinding(chain: StrategyChainConfig): StrategyChainConfig {
+    return { ...chain, gas: { ...chain.gas, ...NON_BINDING_GAS_CEILINGS } };
+}
 
 /** The Base GasPriceOracle predeploy (src/utils/mevStrategies/reconciliation.ts L1_FEE_ORACLES). */
 export const BASE_L1_FEE_ORACLE = '0x420000000000000000000000000000000000000F';

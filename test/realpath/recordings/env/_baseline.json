@@ -13,6 +13,7 @@
     "ARB_ANTIRUG_LIVE_EXECUTE": "false",
     "ARB_ANTIRUG_LP_REMOVAL_PCT": "50",
     "ARB_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
+    "ARB_ANTIRUG_MAX_GAS_PRICE_GWEI": "15",
     "ARB_BLOCK_AGE_TOLERANCE_SEC": "30",
     "ARB_CONFIRM_DEPTH": "3",
     "ARB_FACTORY_RESCAN_BLOCKS": "144",
@@ -20,6 +21,7 @@
     "ARB_HONEYPOT_CHECKER_ADDRESS": "0x00000000000000000000000000000000000000A1",
     "ARB_MAX_BUY_TAX_BPS": "1000",
     "ARB_MAX_CAPITAL": "0.5",
+    "ARB_MAX_GAS_PRICE_GWEI": "5",
     "ARB_MAX_SELL_TAX_BPS": "1000",
     "ARB_MIN_LIQUIDITY": "0.2",
     "ARB_RPC_URL": "http://127.0.0.1:1",
@@ -36,6 +38,7 @@
     "BASE_ANTIRUG_LIVE_EXECUTE": "false",
     "BASE_ANTIRUG_LP_REMOVAL_PCT": "50",
     "BASE_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
+    "BASE_ANTIRUG_MAX_GAS_PRICE_GWEI": "15",
     "BASE_BLOCK_AGE_TOLERANCE_SEC": "30",
     "BASE_CONFIRM_DEPTH": "3",
     "BASE_FACTORY_RESCAN_BLOCKS": "18",
@@ -43,6 +46,7 @@
     "BASE_HONEYPOT_CHECKER_ADDRESS": "0x00000000000000000000000000000000000000BA",
     "BASE_MAX_BUY_TAX_BPS": "1000",
     "BASE_MAX_CAPITAL": "0.5",
+    "BASE_MAX_GAS_PRICE_GWEI": "5",
     "BASE_MAX_SELL_TAX_BPS": "1000",
     "BASE_MIN_LIQUIDITY": "0.2",
     "BASE_RPC_URL": "http://127.0.0.1:1",
@@ -60,6 +64,7 @@
     "BSC_ANTIRUG_LIVE_EXECUTE": "false",
     "BSC_ANTIRUG_LP_REMOVAL_PCT": "50",
     "BSC_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
+    "BSC_ANTIRUG_MAX_GAS_PRICE_GWEI": "60",
     "BSC_BLOCK_AGE_TOLERANCE_SEC": "60",
     "BSC_CONFIRM_DEPTH": "3",
     "BSC_FACTORY_RESCAN_BLOCKS": "12",
@@ -67,6 +72,7 @@
     "BSC_HONEYPOT_CHECKER_ADDRESS": "0x00000000000000000000000000000000000000B1",
     "BSC_MAX_BUY_TAX_BPS": "1000",
     "BSC_MAX_CAPITAL": "5.0",
+    "BSC_MAX_GAS_PRICE_GWEI": "20",
     "BSC_MAX_SELL_TAX_BPS": "1000",
     "BSC_MIN_LIQUIDITY": "1.5",
     "BSC_RPC_URL": "http://127.0.0.1:1",
@@ -86,6 +92,7 @@
     "ETH_ANTIRUG_LIVE_EXECUTE": "false",
     "ETH_ANTIRUG_LP_REMOVAL_PCT": "50",
     "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
+    "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "300",
     "ETH_BLOCK_AGE_TOLERANCE_SEC": "300",
     "ETH_CONFIRM_DEPTH": "3",
     "ETH_FACTORY_RESCAN_BLOCKS": "3",
@@ -93,6 +100,7 @@
     "ETH_HONEYPOT_CHECKER_ADDRESS": "0x00000000000000000000000000000000000000e1",
     "ETH_MAX_BUY_TAX_BPS": "1000",
     "ETH_MAX_CAPITAL": "1.0",
+    "ETH_MAX_GAS_PRICE_GWEI": "100",
     "ETH_MAX_SELL_TAX_BPS": "1000",
     "ETH_MIN_LIQUIDITY": "0.75",
     "ETH_RPC_URL": "http://127.0.0.1:1",
@@ -299,7 +307,9 @@
           "explorerUrl": "https://arbiscan.io",
           "factoryRescanBlocks": 144,
           "gas": {
+            "antiRugMaxGasPriceWei": "15000000000",
             "maxGasLimit": "1000000",
+            "maxGasPriceWei": "5000000000",
             "multiplier": 1.1,
             "type": "eip1559"
           },
@@ -406,7 +416,9 @@
           "explorerUrl": "https://basescan.org",
           "factoryRescanBlocks": 18,
           "gas": {
+            "antiRugMaxGasPriceWei": "15000000000",
             "maxGasLimit": "500000",
+            "maxGasPriceWei": "5000000000",
             "multiplier": 1.1,
             "type": "eip1559"
           },
@@ -525,7 +537,9 @@
           "explorerUrl": "https://bscscan.com",
           "factoryRescanBlocks": 12,
           "gas": {
+            "antiRugMaxGasPriceWei": "60000000000",
             "maxGasLimit": "500000",
+            "maxGasPriceWei": "20000000000",
             "multiplier": 1.1,
             "type": "legacy"
           },
@@ -650,7 +664,9 @@
           "explorerUrl": "https://etherscan.io",
           "factoryRescanBlocks": 3,
           "gas": {
+            "antiRugMaxGasPriceWei": "300000000000",
             "maxGasLimit": "300000",
+            "maxGasPriceWei": "100000000000",
             "multiplier": 1.2,
             "type": "eip1559"
           },

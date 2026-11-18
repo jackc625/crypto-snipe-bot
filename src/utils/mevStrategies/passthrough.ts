@@ -23,6 +23,8 @@ import {
   classifyWaitError,
   latestFeeMarket,
   feeMarketBaseWei,
+  enforceGasPriceCeiling,
+  capFeeToCeiling,
   exitL1FeeWei,
   type AttemptContext,
   type SubmitResult,
@@ -59,6 +61,10 @@ export class PassthroughMevStrategy implements MevStrategy {
     // AUD-TX-007 (OD-55, D-17; review L288@0b6e6a0): the chain's CONFIGURED fee market, read first;
     // a failed read refuses this send before anything is priced or signed (fail closed).
     const market = await latestFeeMarket({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
+    // AUD-TX-019 (OD-55, D-17): a base fee (legacy: gas price) above this leg's total gas-price ceiling
+    // refuses the send before anything is priced (logged and alerted); every fee field below is clamped
+    // to the ceiling, so no attempt bids above it.
+    const gasCeilingWei = await enforceGasPriceCeiling({ chain: this.chain }, market, broadcast?.leg ?? 'buy', { alert: broadcast?.finality?.alert, logSink: log });
     // AUD-TX-021 (OD-55, D-17): the eventual sell's L1 data fee (Base: the GasPriceOracle; 0 on other
     // chains, read nothing); a failed read refuses this send as unaffordable (fail closed).
     const l1ExitFeeWei = await exitL1FeeWei({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
@@ -121,15 +127,18 @@ export class PassthroughMevStrategy implements MevStrategy {
         // maxFeePerGas = baseFee + the clamped priority (consistent with the
         // affordability reserve model; closes WR-03). priority <= maxFee by
         // construction (baseFee >= 0).
-        populatedTx.maxPriorityFeePerGas = a.priorityFeeWei;
-        populatedTx.maxFeePerGas = maxFeeBaseWei + a.priorityFeeWei;
+        // AUD-TX-019: clamped to the leg's total gas-price ceiling (unchanged below it).
+        const capped = capFeeToCeiling({ maxFeePerGas: maxFeeBaseWei + a.priorityFeeWei, maxPriorityFeePerGas: a.priorityFeeWei }, gasCeilingWei);
+        populatedTx.maxPriorityFeePerGas = capped.maxPriorityFeePerGas;
+        populatedTx.maxFeePerGas = capped.maxFeePerGas;
       } else {
         // Legacy fallback (no EIP-1559 field): clamp-is-final here too — the
         // submitted gasPrice is baseFee + the clamped priority (the scaled chain
         // gasPrice was folded into chainPriorityWei as the competitive floor before
         // the clamp). NOT an unclamped applyGasMultiplier(gasPrice) that would
         // escape the affordability/ceiling bound.
-        populatedTx.gasPrice = baseFeeWei + a.priorityFeeWei;
+        // AUD-TX-019: clamped to the leg's total gas-price ceiling (unchanged below it).
+        populatedTx.gasPrice = capFeeToCeiling({ gasPrice: baseFeeWei + a.priorityFeeWei }, gasCeilingWei).gasPrice;
       }
 
       // D-SIMULATE-BEFORE-SUBMIT: simulate the exact populated tx before broadcast

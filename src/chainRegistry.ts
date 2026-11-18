@@ -5,7 +5,7 @@ import { ethers, JsonRpcProvider, WebSocketProvider, Wallet } from 'ethers';
 import type pino from 'pino';
 import { logger } from './utils/logger';
 import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from './utils/provider';
-import { readChainEnvNumber, readChainEnvSetting, type ChainPrefix } from './utils/envNumber';
+import { CROSS_KEY_RULES, readChainEnvNumber, readChainEnvSetting, readChainGweiWei, type ChainPrefix } from './utils/envNumber';
 import { NATIVE_CURRENCY_BY_CHAIN } from './utils/nativeCurrency';
 import type { HoneypotCheckerConfig } from './utils/honeypot/types';
 import type { AllowlistEntry, AntiRugConfig } from './anti-rug/types';
@@ -62,7 +62,17 @@ export interface GasConfig {
     type: 'eip1559' | 'legacy';
     multiplier: number;
     maxGasLimit: bigint;
+    /**
+     * Plan 24-12 Task 5 (AUD-TX-019, OD-55, D-17): the total gas-price ceilings in wei, from
+     * <PREFIX>_MAX_GAS_PRICE_GWEI (a buy, a routine sell) and <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI (an
+     * anti-rug sell). No send's maxFeePerGas (legacy gasPrice) is above its leg's ceiling.
+     */
+    maxGasPriceWei: bigint;
+    antiRugMaxGasPriceWei: bigint;
 }
+
+/** A template's gas settings: the ceilings come from the environment (buildChainRegistry). */
+export type GasTemplate = Omit<GasConfig, 'maxGasPriceWei' | 'antiRugMaxGasPriceWei'>;
 
 export interface ChainConfig {
     chainId: number;
@@ -144,7 +154,7 @@ interface ChainTemplate {
     mevStrategy: MevStrategyType;
     staticMevConfig: Record<string, string>;
     safetyApis: SafetyApiConfig;
-    gas: GasConfig;
+    gas: GasTemplate;
     explorerUrl: string;
     envPrefix: string;
     defaultSnipeAmount: string;
@@ -702,6 +712,8 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
     }
 
     const registry = new Map<string, ChainConfig>();
+    // Plan 24-12 Task 5 (AUD-TX-019, D-17): every cross-key rule message of every chain, refused together.
+    const crossKeyMessages: string[] = [];
 
     for (const chainName of VALID_CHAIN_NAMES) {
         const template = CHAIN_TEMPLATES[chainName];
@@ -768,6 +780,14 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         const antiRugGasMultiplier = chainDefaultChecked(prefix, 'ANTIRUG_GAS_MULTIPLIER', template.defaultAntiRugGasMultiplier);
         const antiRugBackfillCapBlocks = chainDefaultChecked(prefix, 'ANTIRUG_BACKFILL_CAP_BLOCKS', template.defaultAntiRugBackfillCapBlocks);
         const antiRugMaxBackfillBlocks = chainDefaultChecked(prefix, 'ANTIRUG_MAX_BACKFILL_BLOCKS', template.defaultAntiRugMaxBackfillBlocks);
+        // Plan 24-12 Task 5 (AUD-TX-019, OD-55, D-17): the total gas-price ceilings (wei, exact), and the
+        // cross-key rules of this prefix (the anti-rug ceiling at least 1.125 x the routine one).
+        const maxGasPriceWei = readChainGweiWei(prefix, 'MAX_GAS_PRICE_GWEI');
+        const antiRugMaxGasPriceWei = readChainGweiWei(prefix, 'ANTIRUG_MAX_GAS_PRICE_GWEI');
+        for (const rule of CROSS_KEY_RULES) {
+            const message = rule.check(process.env, prefix);
+            if (message !== null) crossKeyMessages.push(message);
+        }
         // The one cross-key rule the registry enforced, kept: the backfill ceiling is at least one chunk.
         if (antiRugMaxBackfillBlocks < antiRugBackfillCapBlocks) {
             throw new Error(
@@ -935,7 +955,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
                     antiRugAllowlistExtraV3
                 ),
             },
-            gas: template.gas,
+            gas: { ...template.gas, maxGasPriceWei, antiRugMaxGasPriceWei },
             snipeAmount,
             // Phase 20 / Plan 20-02 — wired into ChainConfig for preflight + mid-run.
             gasBuffer,
@@ -949,6 +969,12 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         };
 
         registry.set(chainName, chainConfig);
+    }
+
+    // Plan 24-12 Task 5 (AUD-TX-019, D-17): the boot refuses, before any provider, wallet or listener
+    // exists (startMultiChainBot builds the registry first), on every cross-key message at once.
+    if (crossKeyMessages.length > 0) {
+        throw new Error(`chainRegistry: the gas-price ceilings are inconsistent: ${crossKeyMessages.join('; ')}`);
     }
 
     const enabledChains = [...registry.values()].filter(c => c.enabled);

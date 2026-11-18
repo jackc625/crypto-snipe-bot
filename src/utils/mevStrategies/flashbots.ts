@@ -24,6 +24,8 @@ import {
   reconcileInclusion,
   latestFeeMarket,
   feeMarketBaseWei,
+  enforceGasPriceCeiling,
+  capFeeToCeiling,
   exitL1FeeWei,
   type AttemptContext,
   type ReconcileOutcome,
@@ -218,6 +220,10 @@ export class FlashbotsMevStrategy implements MevStrategy {
     // AUD-TX-007 (OD-55, D-17): the chain's configured fee market, read first; a failed read refuses
     // this send before anything is priced or signed (fail closed), alerting through the chain's alert.
     const market = await latestFeeMarket({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
+    // AUD-TX-019 (OD-55, D-17): a base fee (legacy: gas price) above this leg's total gas-price ceiling
+    // refuses the send before anything is priced (logged and alerted); every fee field below is clamped
+    // to the ceiling, so no attempt bids above it.
+    const gasCeilingWei = await enforceGasPriceCeiling({ chain: this.chain }, market, broadcast?.leg ?? 'buy', { alert: broadcast?.finality?.alert, logSink: log });
     // AUD-TX-021 (OD-55, D-17): the eventual sell's L1 data fee (Base: the GasPriceOracle; 0 on other
     // chains, read nothing); a failed read refuses this send as unaffordable (fail closed).
     const l1ExitFeeWei = await exitL1FeeWei({ chain: this.chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
@@ -282,12 +288,17 @@ export class FlashbotsMevStrategy implements MevStrategy {
         // the affordability reserve models — also closes WR-03's modeling gap); it
         // is never max()'d against an unclamped chainMaxFee that would re-introduce
         // overspend. priority <= maxFee holds by construction (baseFee >= 0).
-        populatedTx.maxPriorityFeePerGas = a.priorityFeeWei;
-        populatedTx.maxFeePerGas = maxFeeBaseWei + a.priorityFeeWei;
+        // AUD-TX-019: clamped to the leg's total gas-price ceiling (unchanged below it).
+        const capped = capFeeToCeiling({ maxFeePerGas: maxFeeBaseWei + a.priorityFeeWei, maxPriorityFeePerGas: a.priorityFeeWei }, gasCeilingWei);
+        populatedTx.maxPriorityFeePerGas = capped.maxPriorityFeePerGas;
+        populatedTx.maxFeePerGas = capped.maxFeePerGas;
         populatedTx.type = 2;
       } else {
-        populatedTx.gasPrice =
-          applyGasMultiplier(feeData.gasPrice, gasMultiplier) ?? undefined;
+        // AUD-TX-019: clamped to the leg's total gas-price ceiling; the market's own gas price when the
+        // fee data has none (never left for the signer to fill unclamped). (AUD-TX-030, 24-12 Task 8,
+        // replaces this multiplied gas price with the escalation's clamped fee.)
+        const legacyPrice = (applyGasMultiplier(feeData.gasPrice, gasMultiplier) ?? market.gasPriceWei) as bigint;
+        populatedTx.gasPrice = capFeeToCeiling({ gasPrice: legacyPrice }, gasCeilingWei).gasPrice;
       }
 
       const targetBlock = (await provider.getBlockNumber()) + 1;

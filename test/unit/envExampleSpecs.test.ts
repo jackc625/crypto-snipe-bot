@@ -15,7 +15,7 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, ENV_NUMBER_SPECS, ENV_RULE_KEYS, envRuleProblems, telegramListenerConfigured, type EnvNumberSpec, type EnvRuleKey } from '../../src/utils/envNumber';
+import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, CROSS_KEY_RULES, ENV_NUMBER_SPECS, ENV_RULE_KEYS, crossKeyProblems, envRuleProblems, telegramListenerConfigured, type EnvNumberSpec, type EnvRuleKey } from '../../src/utils/envNumber';
 
 const REPO = path.resolve(__dirname, '..', '..');
 
@@ -183,5 +183,18 @@ describe('the checker fails on inline fixtures (it is able to fail)', () => {
         expect(p).toContain('G_MODE: no "[REQUIRED when the fixture listener is configured]" label');
         expect(p).toContain('G_MODE: does not name the allowed value channel');
         expect(envExampleProblems(good, [{ key: 'G_MODE', rule }])).toEqual([]);
+    });
+});
+
+// Plan 24-12 Task 5 (AUD-TX-019, OD-55, D-17; plan check round 2): no chain ships a default pair of
+// gas-price ceilings that the cross-key rule refuses, so a D-57/D-58 takeover (12.5% above a
+// transaction at the routine ceiling) always fits under the anti-rug ceiling on every chain.
+describe('the cross-key rules on the shipped defaults (plan 24-12 Task 5)', () => {
+    it('every prefix in CHAIN_ENV_NUMBER_SPECS passes CROSS_KEY_RULES on its defaults (empty env)', () => {
+        expect(CROSS_KEY_RULES.length).toBeGreaterThan(0);
+        for (const rule of CROSS_KEY_RULES) for (const key of rule.keys) expect(Object.keys(CHAIN_ENV_NUMBER_SPECS)).toContain(key);
+        expect(CHAIN_PREFIXES).toEqual(['ETH', 'BSC', 'BASE', 'ARB']);
+        const perPrefix = CHAIN_PREFIXES.map((prefix) => [prefix, crossKeyProblems({}, [prefix])]);
+        expect(perPrefix).toEqual(CHAIN_PREFIXES.map((prefix) => [prefix, []]));
     });
 });

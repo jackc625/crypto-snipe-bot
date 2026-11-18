@@ -27,6 +27,7 @@
 // observable submission COUNT, which is exactly the bug.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { NON_BINDING_GAS_CEILINGS } from '../../helpers/strategyChain';
 import { createMockProvider } from '../../helpers/mockProvider';
 import type {
     AttemptContext,
@@ -46,7 +47,7 @@ function buildCtx(overrides: Record<string, unknown> = {}) {
             name: 'base',
             displayName: '[BASE]',
             mevStrategy: 'passthrough',
-            gas: { multiplier: 1.0, maxGasLimit: 500_000n },
+            gas: { multiplier: 1.0, maxGasLimit: 500_000n, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS },
         },
         wallet: {
             address: WALLET,
