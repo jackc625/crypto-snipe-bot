@@ -91,7 +91,7 @@ describe('AUD-TX-010: the strategies always run the buy model (OD-55, D-17)', ()
         const block = await stepUntil(sc.ctx.httpProvider.getBlock('latest'));
         const baseFee = block?.baseFeePerGas ?? 0n;
         const maxGasLimit = sc.ctx.chain.gas.maxGasLimit;
-        const sellTip = reconciliation.buildReconcileConfig(process.env, maxGasLimit, 3, 'sell').maxPriorityFeeCeilingWei;
+        const sellTip = reconciliation.buildReconcileConfig(process.env, maxGasLimit, 3, 'sell', sc.ctx.chain).maxPriorityFeeCeilingWei;
         // What a further sell's reserve would be (the eventual-sell reserve the buy leg keeps).
         const furtherSellReserve = reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: maxGasLimit, sellPriorityFeeWei: sellTip, l1FeeWei: 0n });
         // Pays this sell's gas at the base fee, plus half a further sell's reserve.

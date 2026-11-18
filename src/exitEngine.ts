@@ -1565,7 +1565,7 @@ async function fullSellLocked(
             // A bounded window/poll from the sell-leg reconcile config.
             let privateInclusionInconclusive = false;
             if (priv.lastSignedHash && priv.lastNonce != null) {
-                const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell');
+                const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain);
                 const recon = await reconcileInclusion(
                     priv.lastSignedHash, priv.lastNonce, ctx.wallet, ctx.httpProvider, rcfg.confirmWindowMs, rcfg.pollMs,
                 );

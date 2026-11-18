@@ -178,6 +178,9 @@ function tinyCfg(overrides: Partial<ReconcileConfig> = {}): ReconcileConfig {
         maxRetries: 3,
         maxPriorityFeeCeilingWei: parseUnits('5', 'gwei'),
         priorityFeeStepWei: parseUnits('1', 'gwei'),
+        // Plan 24-12 Task 6 (AUD-TX-016): the chain's tip floor (ETH 1 gwei) and its step key.
+        priorityFeeFloorWei: parseUnits('1', 'gwei'),
+        priorityFeeStepKey: 'ETH_PRIORITY_FEE_STEP_GWEI',
         reserveSellGas: true,
         sellGasLimit: 300_000n,
         // Plan 24-12 (AUD-TX-021): the exit reserve's sell tip (the sell tip ceiling default).
@@ -221,7 +224,8 @@ const SAVED_ENV: Record<string, string | undefined> = {
     // CEILING_WEI = 5 gwei asserts. The buy leg reads MEV_BUY_MAX_PRIORITY_FEE_GWEI
     // (default 25); it is pinned to 5 for the hermetic CR-01 buy-ceiling asserts.
     MEV_BUY_MAX_PRIORITY_FEE_GWEI: process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI,
-    MEV_PRIORITY_FEE_STEP_GWEI: process.env.MEV_PRIORITY_FEE_STEP_GWEI,
+    // (Plan 24-12 Task 6, AUD-TX-016: the global step key once pinned here is deleted; the step
+    // and floor are the chain's own, STRATEGY_CHAIN.eth 1 / 1 gwei.)
 };
 
 beforeEach(() => {
@@ -236,7 +240,6 @@ beforeEach(() => {
     // (Plan 24-12, AUD-TX-010: the shared tip-cap key also pinned here was read
     // nowhere and is deleted.)
     process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI = '5';
-    process.env.MEV_PRIORITY_FEE_STEP_GWEI = '1';
     logInfo.mockReset();
     logWarn.mockReset();
     logError.mockReset();

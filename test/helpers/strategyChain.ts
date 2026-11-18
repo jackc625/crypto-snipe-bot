@@ -7,13 +7,15 @@ import { vi } from 'vitest';
 import type { StrategyChainConfig } from '../../src/utils/mevStrategies/types';
 
 // Plan 24-12 Task 5 (AUD-TX-019): plus the total gas-price ceilings the registry builds from the
-// shipped defaults (<PREFIX>_MAX_GAS_PRICE_GWEI, <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI).
+// shipped defaults (<PREFIX>_MAX_GAS_PRICE_GWEI, <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI). Task 6
+// (AUD-TX-016): plus the shipped tip schedule (<PREFIX>_PRIORITY_FEE_STEP_GWEI and
+// <PREFIX>_PRIORITY_FEE_FLOOR_GWEI: ETH 1 / 1, BSC 0.1 / 0.1, Base and Arbitrum 0.01 / 0.01 gwei).
 const G = 1_000_000_000n;
 export const STRATEGY_CHAIN: Record<'eth' | 'bsc' | 'base' | 'arb', StrategyChainConfig> = {
-    eth: { name: 'eth', gas: { type: 'eip1559', maxGasLimit: 300_000n, maxGasPriceWei: 100n * G, antiRugMaxGasPriceWei: 300n * G } },
-    bsc: { name: 'bsc', gas: { type: 'legacy', maxGasLimit: 500_000n, maxGasPriceWei: 20n * G, antiRugMaxGasPriceWei: 60n * G } },
-    base: { name: 'base', gas: { type: 'eip1559', maxGasLimit: 500_000n, maxGasPriceWei: 5n * G, antiRugMaxGasPriceWei: 15n * G } },
-    arb: { name: 'arb', gas: { type: 'eip1559', maxGasLimit: 1_000_000n, maxGasPriceWei: 5n * G, antiRugMaxGasPriceWei: 15n * G } },
+    eth: { name: 'eth', gas: { type: 'eip1559', maxGasLimit: 300_000n, maxGasPriceWei: 100n * G, antiRugMaxGasPriceWei: 300n * G, priorityFeeStepWei: G, priorityFeeFloorWei: G } },
+    bsc: { name: 'bsc', gas: { type: 'legacy', maxGasLimit: 500_000n, maxGasPriceWei: 20n * G, antiRugMaxGasPriceWei: 60n * G, priorityFeeStepWei: G / 10n, priorityFeeFloorWei: G / 10n } },
+    base: { name: 'base', gas: { type: 'eip1559', maxGasLimit: 500_000n, maxGasPriceWei: 5n * G, antiRugMaxGasPriceWei: 15n * G, priorityFeeStepWei: G / 100n, priorityFeeFloorWei: G / 100n } },
+    arb: { name: 'arb', gas: { type: 'eip1559', maxGasLimit: 1_000_000n, maxGasPriceWei: 5n * G, antiRugMaxGasPriceWei: 15n * G, priorityFeeStepWei: G / 100n, priorityFeeFloorWei: G / 100n } },
 };
 
 /**
@@ -24,6 +26,15 @@ export const STRATEGY_CHAIN: Record<'eth' | 'bsc' | 'base' | 'arb', StrategyChai
  * test/realpath/triage/AUD-TX-019.test.ts and test/unit/mevStrategies/gasPriceCeiling.test.ts.
  */
 export const NON_BINDING_GAS_CEILINGS = { maxGasPriceWei: 100_000n * G, antiRugMaxGasPriceWei: 300_000n * G } as const;
+
+/**
+ * Plan 24-12 Task 6 (AUD-TX-016): ETH's shipped tip schedule (ETH_PRIORITY_FEE_FLOOR_GWEI and
+ * ETH_PRIORITY_FEE_STEP_GWEI, 1 / 1 gwei), for hand-built chain fixtures whose mock fees are
+ * ETH-sized and that are not about the tip schedule (attempt n bids floor + n x step, as the single
+ * 1-gwei step did before the fix). The schedule itself is pinned by
+ * test/realpath/triage/AUD-TX-016.test.ts and test/unit/mevStrategies/inclusionReconciliationConfig.test.ts.
+ */
+export const ETH_TIP_SCHEDULE = { priorityFeeStepWei: G, priorityFeeFloorWei: G } as const;
 
 /** The chain's strategy settings with NON_BINDING_GAS_CEILINGS. */
 export function nonBinding(chain: StrategyChainConfig): StrategyChainConfig {

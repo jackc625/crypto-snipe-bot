@@ -123,7 +123,7 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
         const highestFee = fees.reduce((m, f) => (f > m ? f : m), 0n);
         // The ceiling from the bot's own reconcile config (the graph's module instance).
         const { buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation');
-        const ceilingWei = buildReconcileConfig(process.env, sc.ctx.chain.gas.maxGasLimit).maxPriorityFeeCeilingWei;
+        const ceilingWei = buildReconcileConfig(process.env, sc.ctx.chain.gas.maxGasLimit, 3, 'buy', sc.ctx.chain).maxPriorityFeeCeilingWei;
         const lines = recordedLogs().slice(fromLog);
         const claimsReached = lines.some((l) => (l.level === 'error' || l.level === 'warn') && (CEILING_REACHED.test(l.msg ?? '') || CEILING_REACHED.test(String(l.obj?.reason ?? ''))));
 
@@ -158,7 +158,7 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
         expect(budgetLines[0].attemptsUsed).toBe(2);
         expect(budgetLines[0].highestPriorityFeeWei).toBe(highestFee.toString());
         expect(budgetLines[0].ceilingWei).toBe(ceilingWei.toString());
-        expect(lines.find((l) => l.obj?.op === 'mev.escalation.budget-exhausted')?.msg).toBe('MEV bundle not included after 2 attempt(s): attempt budget exhausted at a 2000000000 wei priority fee, below the 25000000000 wei ceiling. Raise the attempt budget (MEV_SELL_FALLBACK_ATTEMPTS for routine sells) or the per-retry tip step (MEV_PRIORITY_FEE_STEP_GWEI), or resubmit manually.');
+        expect(lines.find((l) => l.obj?.op === 'mev.escalation.budget-exhausted')?.msg).toBe('MEV bundle not included after 2 attempt(s): attempt budget exhausted at a 2000000000 wei priority fee, below the 25000000000 wei ceiling. Raise the attempt budget (MEV_SELL_FALLBACK_ATTEMPTS for routine sells) or the per-retry tip step (ETH_PRIORITY_FEE_STEP_GWEI), or resubmit manually.');
         expect(opEntries('exit.trigger.stop-loss', fromLog).length).toBeGreaterThanOrEqual(1);
 
         // Let the exit finish on the public fallback, so nothing is left in flight at teardown.

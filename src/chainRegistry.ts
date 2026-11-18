@@ -69,10 +69,17 @@ export interface GasConfig {
      */
     maxGasPriceWei: bigint;
     antiRugMaxGasPriceWei: bigint;
+    /**
+     * Plan 24-12 Task 6 (AUD-TX-016, OD-55, D-17): the tip schedule of a send through the chain strategy, in
+     * wei, from <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (the first attempt's tip) and
+     * <PREFIX>_PRIORITY_FEE_STEP_GWEI (added per retry): attempt n bids at least floor + n x step.
+     */
+    priorityFeeStepWei: bigint;
+    priorityFeeFloorWei: bigint;
 }
 
-/** A template's gas settings: the ceilings come from the environment (buildChainRegistry). */
-export type GasTemplate = Omit<GasConfig, 'maxGasPriceWei' | 'antiRugMaxGasPriceWei'>;
+/** A template's gas settings: the ceilings and the tip schedule come from the environment (buildChainRegistry). */
+export type GasTemplate = Omit<GasConfig, 'maxGasPriceWei' | 'antiRugMaxGasPriceWei' | 'priorityFeeStepWei' | 'priorityFeeFloorWei'>;
 
 export interface ChainConfig {
     chainId: number;
@@ -784,6 +791,9 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         // cross-key rules of this prefix (the anti-rug ceiling at least 1.125 x the routine one).
         const maxGasPriceWei = readChainGweiWei(prefix, 'MAX_GAS_PRICE_GWEI');
         const antiRugMaxGasPriceWei = readChainGweiWei(prefix, 'ANTIRUG_MAX_GAS_PRICE_GWEI');
+        // Plan 24-12 Task 6 (AUD-TX-016, OD-55, D-17): this chain's tip floor and per-retry step (wei, exact).
+        const priorityFeeStepWei = readChainGweiWei(prefix, 'PRIORITY_FEE_STEP_GWEI');
+        const priorityFeeFloorWei = readChainGweiWei(prefix, 'PRIORITY_FEE_FLOOR_GWEI');
         for (const rule of CROSS_KEY_RULES) {
             const message = rule.check(process.env, prefix);
             if (message !== null) crossKeyMessages.push(message);
@@ -955,7 +965,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
                     antiRugAllowlistExtraV3
                 ),
             },
-            gas: { ...template.gas, maxGasPriceWei, antiRugMaxGasPriceWei },
+            gas: { ...template.gas, maxGasPriceWei, antiRugMaxGasPriceWei, priorityFeeStepWei, priorityFeeFloorWei },
             snipeAmount,
             // Phase 20 / Plan 20-02 — wired into ChainConfig for preflight + mid-run.
             gasBuffer,

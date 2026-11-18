@@ -170,7 +170,6 @@ const REQUIRED_ENV_VARS: EnvVarSpec[] = [
     // (src/utils/mevStrategies/reconciliation.ts); strategies build cfg from these in 21.1-04.
     { name: 'MEV_CONFIRM_WINDOW_MS', required: false, description: 'Bounded confirm-window (ms) to poll receipt+nonce before declaring a bundle genuinely not-landed (~3-4 ETH blocks; generous per D-QUALITY-FIRST) (default: 45000)' },
     { name: 'MEV_CONFIRM_POLL_MS', required: false, description: 'Poll interval (ms) within the confirm-window (default: 4000)' },
-    { name: 'MEV_PRIORITY_FEE_STEP_GWEI', required: false, description: 'Per-retry priority-fee escalation step (gwei), clamped to the ceiling + affordability bound (default: 1)' },
     { name: 'MEV_RESERVE_SELL_GAS', required: false, description: "When true, a buy's affordability bound reserves the eventual sell (maxGasLimit x (buffered base fee + the sell tip ceiling), + the L1 data fee on Base) so the exit can submit; sells reserve nothing (default: true)" },
 
     // --- Exit-engine robustness (Phase 21.2, Finding B layer 3 — STOP-THE-LINE-04-B) ---

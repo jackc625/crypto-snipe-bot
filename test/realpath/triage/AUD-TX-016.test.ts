@@ -14,12 +14,18 @@
 // AUD-TX-021.test.ts does. Base is disabled for trading; its path is proven on the harness only
 // (D-17, 24-12 context).
 //
+// Plan 24-12 Task 6 fixed it (OD-55, D-17): the tip schedule is per chain,
+// <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (the first attempt's tip) and <PREFIX>_PRIORITY_FEE_STEP_GWEI
+// (added per retry), read by the chain registry into chain.gas; attempt n bids at least
+// floor + n x step, or the market tip if higher. ETH keeps 1 / 1 gwei; BSC 0.1, Base and Arbitrum
+// 0.01 gwei. The global MEV_PRIORITY_FEE_STEP_GWEI is deleted. The claim is converted to fixedBug.
+//
 // Hold points (AUD-TX-028): nothing here holds a call. Only the harness mocks are in use.
 
 import { describe, it, expect } from 'vitest';
 import { Interface, parseEther, Transaction } from 'ethers';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 
 const GWEI = 1_000_000_000n;
@@ -69,16 +75,17 @@ describe('AUD-TX-016: the tip escalation step and floor are Ethereum values on e
 
         const first = node.submitted[0] ? Transaction.from(node.submitted[0].raw) : null;
         const tipWei = first?.maxPriorityFeePerGas ?? null;
-        knownBug(ctx, 'AUD-TX-016', {
+        // closes-finding: AUD-TX-016
+        fixedBug(ctx, 'AUD-TX-016', {
             claim: 'eth-tip-floor-on-every-chain',
             correct: { firstAttemptTipWei: BASE_FLOOR_WEI.toString() },
-            observed: { firstAttemptTipWei: GWEI.toString() },
             actual: { firstAttemptTipWei: tipWei === null ? null : tipWei.toString() },
-            expectedPlain: 'On Base the first attempt tips the Base floor, 0.01 gwei (the market tip is 0.001 gwei).',
-            actualPlain: 'On Base the first attempt tips 1 gwei, the Ethereum floor, about a thousand times the market tip.',
         });
-        // The buy went out once, on the public route Base uses, as an EIP-1559 transaction.
+        // The buy went out once, on the public route Base uses, as an EIP-1559 transaction whose fee
+        // cap is the real base fee doubled plus that tip, far under 1 gwei.
         expect(node.submitted).toHaveLength(1);
         expect(first!.type).toBe(2);
+        expect(first!.maxFeePerGas).toBe(2n * BASE_BASE_FEE + BASE_FLOOR_WEI);
+        expect(first!.maxFeePerGas! < GWEI).toBe(true);
     });
 });

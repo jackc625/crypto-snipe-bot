@@ -334,8 +334,9 @@ export const MEV_RECONCILE_DEFAULTS = {
    *  the final bid (Pitfall 5: "try harder, never overspend"); the public fallback (21.2-06)
    *  is the guaranteed inclusion lever, not an over-bid private one. */
   sellMaxPriorityFeeGwei: 25,
-  /** Per-retry priority-fee escalation step (gwei), clamped to the ceiling + affordability bound. */
-  priorityFeeStepGwei: 1,
+  // The per-retry tip step and the first attempt's tip are per chain since plan 24-12 Task 6
+  // (AUD-TX-016, OD-55, D-17): <PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI, read
+  // by the chain registry into chain.gas. The former global MEV_PRIORITY_FEE_STEP_GWEI is deleted.
   /** When true, the affordability bound always reserves sellGasLimit × fee so the exit leg can submit. */
   reserveSellGas: true,
 } as const;
@@ -498,7 +499,15 @@ export interface ReconcileConfig {
   maxRetries: number;
   // fee-escalation knobs + affordability inputs:
   maxPriorityFeeCeilingWei: bigint; // the leg's tip ceiling: MEV_BUY_ or MEV_SELL_MAX_PRIORITY_FEE_GWEI
-  priorityFeeStepWei: bigint; // parseUnits(MEV_PRIORITY_FEE_STEP_GWEI,'gwei')
+  /**
+   * AUD-TX-016 (OD-55, D-17): the chain's tip schedule (chain.gas, from <PREFIX>_PRIORITY_FEE_STEP_GWEI
+   * and <PREFIX>_PRIORITY_FEE_FLOOR_GWEI): attempt n bids at least priorityFeeFloorWei + n x
+   * priorityFeeStepWei, or the market tip if higher, before the clamps.
+   */
+  priorityFeeStepWei: bigint;
+  priorityFeeFloorWei: bigint;
+  /** The chain's step key (e.g. ETH_PRIORITY_FEE_STEP_GWEI), named by the budget-exhausted alert. */
+  priorityFeeStepKey: string;
   reserveSellGas: boolean; // MEV_RESERVE_SELL_GAS
   sellGasLimit: bigint; // ctx.chain.gas.maxGasLimit
   /**
@@ -567,13 +576,25 @@ export type BroadcastHandle = SharedBroadcastHandle;
  * @param sellGasLimit the per-chain sell gas limit (ctx.chain.gas.maxGasLimit).
  * @param maxRetries  retry budget (defaults to 3, matching the strategy default).
  * @param leg         the send's leg (default 'buy').
+ * @param chain       the chain the send is on (AUD-TX-016, OD-55, D-17): its tip schedule
+ *                    (chain.gas.priorityFeeFloorWei / priorityFeeStepWei, from the registry). Required:
+ *                    a missing schedule throws (fail closed, never another chain's numbers).
  */
 export function buildReconcileConfig(
   env: Record<string, string | undefined> = process.env,
   sellGasLimit: bigint,
   maxRetries = 3,
-  leg: 'buy' | 'sell' | 'antirug-sell' = 'buy'
+  leg: 'buy' | 'sell' | 'antirug-sell' = 'buy',
+  chain: Pick<StrategyChainConfig, 'name' | 'gas'>
 ): ReconcileConfig {
+  // AUD-TX-016 (OD-55, D-17): the tip schedule is the chain's own; with none there is no safe default.
+  const stepWei = chain?.gas?.priorityFeeStepWei;
+  const floorWei = chain?.gas?.priorityFeeFloorWei;
+  if (typeof stepWei !== 'bigint' || typeof floorWei !== 'bigint' || stepWei <= 0n || floorWei <= 0n) {
+    throw new Error(
+      `buildReconcileConfig: no tip schedule for chain ${chain?.name ?? '(none)'}: <PREFIX>_PRIORITY_FEE_STEP_GWEI and <PREFIX>_PRIORITY_FEE_FLOOR_GWEI must reach chain.gas (src/chainRegistry.ts)`
+    );
+  }
   const confirmWindowMs = parsePositiveInt(env.MEV_CONFIRM_WINDOW_MS, MEV_RECONCILE_DEFAULTS.confirmWindowMs);
   const pollMs = parsePositiveInt(env.MEV_CONFIRM_POLL_MS, MEV_RECONCILE_DEFAULTS.pollMs);
   // AUD-TX-010 (OD-55, D-17): each leg reads its own ceiling, the sell legs the sell ceiling.
@@ -584,7 +605,6 @@ export function buildReconcileConfig(
   const ceilingGwei = isSellLeg
     ? parsePositiveNumber(env.MEV_SELL_MAX_PRIORITY_FEE_GWEI, MEV_RECONCILE_DEFAULTS.sellMaxPriorityFeeGwei)
     : parsePositiveNumber(env.MEV_BUY_MAX_PRIORITY_FEE_GWEI, MEV_RECONCILE_DEFAULTS.buyMaxPriorityFeeGwei);
-  const priorityFeeStepGwei = parsePositiveNumber(env.MEV_PRIORITY_FEE_STEP_GWEI, MEV_RECONCILE_DEFAULTS.priorityFeeStepGwei);
   // AUD-TX-010: a sell reserves no gas for a further sell (it is the exit); a buy reserves its exit.
   const reserveSellGas = isSellLeg ? false : parseBoolDefaultTrue(env.MEV_RESERVE_SELL_GAS);
 
@@ -596,7 +616,9 @@ export function buildReconcileConfig(
     pollMs,
     maxRetries,
     maxPriorityFeeCeilingWei: gweiToWei(ceilingGwei),
-    priorityFeeStepWei: gweiToWei(priorityFeeStepGwei),
+    priorityFeeStepWei: stepWei,
+    priorityFeeFloorWei: floorWei,
+    priorityFeeStepKey: `${chain.name.toUpperCase()}_PRIORITY_FEE_STEP_GWEI`,
     reserveSellGas,
     sellGasLimit,
     sellPriorityReserveWei: gweiToWei(sellPriorityReserveGwei),
@@ -1129,9 +1151,10 @@ export async function submitWithReconciliation(
     }
 
     // (2) Escalate the priority fee for this attempt, then clamp by affordability.
-    // attempt 0 starts at one step (a sane floor); each retry adds a step:
-    //   escalated = step × (attempt + 1).
-    const escalatedPriorityFeeWei = cfg.priorityFeeStepWei * BigInt(attempt + 1);
+    // AUD-TX-016 (OD-55, D-17): the chain's own schedule. Attempt 0 bids the chain's floor and each
+    // retry adds the chain's step:
+    //   escalated = floor + step × attempt   (ETH 1 / 1 gwei: step × (attempt + 1), unchanged).
+    const escalatedPriorityFeeWei = cfg.priorityFeeFloorWei + cfg.priorityFeeStepWei * BigInt(attempt);
 
     // CR-01 fix: fold the live market priority rate (already multiplier-scaled by
     // the strategy) INTO the desired fee BEFORE the clamp, so the bid stays
@@ -1338,7 +1361,7 @@ export async function submitWithReconciliation(
     if (attempt >= cfg.maxRetries) {
       // AUD-TX-029 (D-52): the attempt budget ran out while the bid was still below the ceiling, so
       // the knobs that bind are the attempt budget and the per-retry tip step, not the ceiling.
-      const msg = budgetExhaustedMessage(attempt + 1, aff.priorityFeeWei, cfg.maxPriorityFeeCeilingWei);
+      const msg = budgetExhaustedMessage(attempt + 1, aff.priorityFeeWei, cfg.maxPriorityFeeCeilingWei, cfg.priorityFeeStepKey);
       logSink.error(
         {
           op: 'mev.escalation.budget-exhausted',
@@ -1370,11 +1393,11 @@ export async function submitWithReconciliation(
 }
 
 /** AUD-TX-029 (D-52): the operator text of an escalation that ran out of attempts below the ceiling. */
-function budgetExhaustedMessage(attemptsUsed: number, highestFeeWei: bigint, ceilingWei: bigint): string {
+function budgetExhaustedMessage(attemptsUsed: number, highestFeeWei: bigint, ceilingWei: bigint, stepKey: string): string {
   return (
     `MEV bundle not included after ${attemptsUsed} attempt(s): attempt budget exhausted at a ${highestFeeWei.toString()} wei priority fee, ` +
     `below the ${ceilingWei.toString()} wei ceiling. Raise the attempt budget (MEV_SELL_FALLBACK_ATTEMPTS for routine sells) ` +
-    `or the per-retry tip step (MEV_PRIORITY_FEE_STEP_GWEI), or resubmit manually.`
+    `or the per-retry tip step (${stepKey}), or resubmit manually.`
   );
 }
 

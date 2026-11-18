@@ -21,8 +21,9 @@
 //   MEV_CONFIRM_POLL_MS       (default 4000)  — poll interval within the window.
 //   (plan 24-12, AUD-TX-010: the shared tip-cap key once listed here was read nowhere
 //    and is deleted; each leg reads its own ceiling, MEV_BUY_ / MEV_SELL_MAX_PRIORITY_FEE_GWEI.)
-//   MEV_PRIORITY_FEE_STEP_GWEI(default 1)     — per-retry priority-fee escalation
-//                              step, clamped to ceiling + affordability bound.
+//   (plan 24-12 Task 6, AUD-TX-016: the global MEV_PRIORITY_FEE_STEP_GWEI once listed here is
+//    deleted; the tip floor and step are per chain, <PREFIX>_PRIORITY_FEE_FLOOR_GWEI and
+//    <PREFIX>_PRIORITY_FEE_STEP_GWEI, read by the chain registry and passed as chain.gas.)
 //   MEV_RESERVE_SELL_GAS      (default true)  — when true, a buy's affordability bound
 //                              reserves the eventual sell (sells reserve nothing).
 //
@@ -118,7 +119,8 @@ async function loadReconcileConfig(leg?: 'buy' | 'sell' | 'antirug-sell') {
     expect(CONFIG).toBeDefined(); // config imported cleanly (var registered, no exit)
     expect(mockExit).not.toHaveBeenCalled();
     const { buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation');
-    return buildReconcileConfig(process.env, SELL_GAS_LIMIT, 3, leg);
+    const { STRATEGY_CHAIN } = await import('../../helpers/strategyChain');
+    return buildReconcileConfig(process.env, SELL_GAS_LIMIT, 3, leg, STRATEGY_CHAIN.eth);
 }
 
 // =============================================================================
@@ -176,19 +178,54 @@ describe('Buy-leg priority-fee ceiling (default leg)', () => {
     });
 });
 
-describe('MEV_PRIORITY_FEE_STEP_GWEI env var', () => {
-    it('controls the per-retry priority-fee escalation step (wei) (override)', async () => {
+// Plan 24-12 Task 6 (AUD-TX-016, OD-55, D-17): the old global step key is deleted; the per-retry
+// step and the first attempt's tip are per chain. Old -> new: "MEV_PRIORITY_FEE_STEP_GWEI=2 sets the
+// step" -> "ETH_PRIORITY_FEE_STEP_GWEI=2 sets ETH's step (and FLOOR its first tip), through the chain
+// registry into chain.gas, which buildReconcileConfig carries"; "defaults to 1 gwei" -> "ETH defaults
+// to 1 / 1 gwei, BSC 0.1, Base and Arbitrum 0.01".
+describe('<PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (per chain)', () => {
+    it('controls the chain\'s per-retry step and first-attempt tip (wei) (override), carried from chain.gas into the config', async () => {
         const { parseUnits } = await import('ethers');
-        setEnv('MEV_PRIORITY_FEE_STEP_GWEI', '2');
-        const cfg = await loadReconcileConfig();
+        setEnv('ETH_PRIORITY_FEE_STEP_GWEI', '2');
+        setEnv('ETH_PRIORITY_FEE_FLOOR_GWEI', '0.5');
+        const { readChainGweiWei } = await import('../../../src/utils/envNumber');
+        const stepWei = readChainGweiWei('ETH', 'PRIORITY_FEE_STEP_GWEI');
+        const floorWei = readChainGweiWei('ETH', 'PRIORITY_FEE_FLOOR_GWEI');
+        expect(stepWei).toBe(parseUnits('2', 'gwei'));
+        expect(floorWei).toBe(parseUnits('0.5', 'gwei'));
+        const { STRATEGY_CHAIN } = await import('../../helpers/strategyChain');
+        const { buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation');
+        const chain = { ...STRATEGY_CHAIN.eth, gas: { ...STRATEGY_CHAIN.eth.gas, priorityFeeStepWei: stepWei, priorityFeeFloorWei: floorWei } };
+        const cfg = buildReconcileConfig(process.env, SELL_GAS_LIMIT, 3, 'buy', chain);
         expect(cfg.priorityFeeStepWei).toBe(parseUnits('2', 'gwei'));
+        expect(cfg.priorityFeeFloorWei).toBe(parseUnits('0.5', 'gwei'));
+        expect(cfg.priorityFeeStepKey).toBe('ETH_PRIORITY_FEE_STEP_GWEI');
     });
 
-    it('defaults to 1 gwei when MEV_PRIORITY_FEE_STEP_GWEI is unset', async () => {
+    it('defaults per chain when unset: ETH 1 / 1 gwei, BSC 0.1, Base and Arbitrum 0.01', async () => {
         const { parseUnits } = await import('ethers');
-        delete process.env.MEV_PRIORITY_FEE_STEP_GWEI;
+        for (const p of ['ETH', 'BSC', 'BASE', 'ARB']) {
+            delete process.env[`${p}_PRIORITY_FEE_STEP_GWEI`];
+            delete process.env[`${p}_PRIORITY_FEE_FLOOR_GWEI`];
+        }
+        const { readChainGweiWei } = await import('../../../src/utils/envNumber');
+        const want: Record<'ETH' | 'BSC' | 'BASE' | 'ARB', string> = { ETH: '1', BSC: '0.1', BASE: '0.01', ARB: '0.01' };
+        for (const [p, gwei] of Object.entries(want) as Array<['ETH' | 'BSC' | 'BASE' | 'ARB', string]>) {
+            expect(readChainGweiWei(p, 'PRIORITY_FEE_STEP_GWEI')).toBe(parseUnits(gwei, 'gwei'));
+            expect(readChainGweiWei(p, 'PRIORITY_FEE_FLOOR_GWEI')).toBe(parseUnits(gwei, 'gwei'));
+        }
         const cfg = await loadReconcileConfig();
         expect(cfg.priorityFeeStepWei).toBe(parseUnits('1', 'gwei'));
+        expect(cfg.priorityFeeFloorWei).toBe(parseUnits('1', 'gwei'));
+    });
+
+    it('refuses (throws) a chain with no tip schedule: never another chain\'s numbers', async () => {
+        const { STRATEGY_CHAIN } = await import('../../helpers/strategyChain');
+        const { buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation');
+        const { priorityFeeStepWei: _s, priorityFeeFloorWei: _f, ...gas } = STRATEGY_CHAIN.base.gas;
+        void _s;
+        void _f;
+        expect(() => buildReconcileConfig(process.env, SELL_GAS_LIMIT, 3, 'buy', { name: 'base', gas } as never)).toThrow(/no tip schedule for chain base/);
     });
 });
 

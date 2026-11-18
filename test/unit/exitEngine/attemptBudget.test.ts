@@ -27,7 +27,7 @@
 // observable submission COUNT, which is exactly the bug.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { NON_BINDING_GAS_CEILINGS } from '../../helpers/strategyChain';
+import { NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE, STRATEGY_CHAIN } from '../../helpers/strategyChain';
 import { createMockProvider } from '../../helpers/mockProvider';
 import type {
     AttemptContext,
@@ -47,7 +47,7 @@ function buildCtx(overrides: Record<string, unknown> = {}) {
             name: 'base',
             displayName: '[BASE]',
             mevStrategy: 'passthrough',
-            gas: { multiplier: 1.0, maxGasLimit: 500_000n, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS },
+            gas: { multiplier: 1.0, maxGasLimit: 500_000n, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS, /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE },
         },
         wallet: {
             address: WALLET,
@@ -100,7 +100,7 @@ describe('WR-05 — submitWithReconciliation runs exactly maxRetries+1 submissio
             getTransactionReceipt: vi.fn().mockResolvedValue(null), // never landed
             getTransactionCount: vi.fn().mockResolvedValue(42),     // nonce never advances
         });
-        const cfg: ReconcileConfig = buildReconcileConfig(process.env, 500_000n, maxRetries, 'sell');
+        const cfg: ReconcileConfig = buildReconcileConfig(process.env, 500_000n, maxRetries, 'sell', STRATEGY_CHAIN.eth);
         let calls = 0;
         const submit = async (_a: AttemptContext): Promise<SubmitResult> => {
             calls += 1;

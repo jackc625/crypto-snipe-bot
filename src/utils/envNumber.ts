@@ -590,6 +590,36 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
         unit: 'gwei',
         description: 'total gas-price ceiling of an anti-rug sell, at least 1.125 x MAX_GAS_PRICE_GWEI (an anti-rug takeover bids 12.5% above a transaction at the routine ceiling)',
     },
+    // Plan 24-12 Task 6 (AUD-TX-016, OD-55, D-17): the tip each attempt of a send through the chain strategy bids is at
+    // least FLOOR + STEP x attempt (attempt 0 bids the floor), or the market tip if higher, then the
+    // leg's tip ceiling, total ceiling and the affordability bound clamp it. Per chain, because the
+    // going tip differs by orders of magnitude: ETH keeps 1 / 1 gwei (unchanged); BSC (legacy, the tip
+    // is added to the gas price) about one typical gas price, 0.1 gwei; Base and Arbitrum about ten
+    // times their usual 0.001 gwei tip, 0.01 gwei (Arbitrum's sequencer does not pay the tip, so there
+    // it only sizes the affordability reserve): confirm them before enabling that chain. Decimal gwei
+    // (at most 9 decimals), above 0.
+    PRIORITY_FEE_STEP_GWEI: {
+        default: 1,
+        defaults: { eth: 1, bsc: 0.1, base: 0.01, arb: 0.01 },
+        min: 0,
+        max: 1000,
+        integer: false,
+        allowZero: false,
+        maxDecimals: 9,
+        unit: 'gwei',
+        description: 'tip added per retry of a send through the chain strategy (attempt n bids FLOOR + n x STEP, or the market tip if higher), clamped by the ceilings and the affordability bound',
+    },
+    PRIORITY_FEE_FLOOR_GWEI: {
+        default: 1,
+        defaults: { eth: 1, bsc: 0.1, base: 0.01, arb: 0.01 },
+        min: 0,
+        max: 1000,
+        integer: false,
+        allowZero: false,
+        maxDecimals: 9,
+        unit: 'gwei',
+        description: 'tip of the first attempt of a send through the chain strategy (or the market tip if higher), clamped by the ceilings and the affordability bound',
+    },
     // Blocks per eth_getLogs call: 1..100000, the range the registry enforced.
     ANTIRUG_BACKFILL_CAP_BLOCKS: {
         default: 500,

@@ -244,13 +244,13 @@ async function affordabilityBoundary(sc: Scenario): Promise<Boundary> {
     const chain = sc.ctx.chain;
     const snipeValue = parseEther(chain.snipeAmount);
     const sellGasLimit = chain.gas.maxGasLimit;
-    const cfg = reconciliation.buildReconcileConfig(process.env, sellGasLimit);
+    const cfg = reconciliation.buildReconcileConfig(process.env, sellGasLimit, 3, 'buy', chain);
     // AUD-TX-021 fixed (plan 24-12 Task 3): the reserve also counts the sell tip ceiling (no L1 fee on eth).
     const reserve = reconciliation.computePublicExitReserveWei({ baseFeeWei: RISEN_BASE_FEE, sellGasLimit, sellPriorityFeeWei: cfg.sellPriorityReserveWei, l1FeeWei: 0n });
     const needed = snipeValue + reserve + RESERVE_ESTIMATE * RISEN_BASE_FEE;
     const clamp = (balance: bigint): { affordable: boolean; priorityFeeWei: bigint } =>
         reconciliation.computeAffordablePriorityFee({
-            desiredPriorityFeeWei: PRIORITY_FEE > cfg.priorityFeeStepWei ? PRIORITY_FEE : cfg.priorityFeeStepWei,
+            desiredPriorityFeeWei: PRIORITY_FEE > cfg.priorityFeeFloorWei ? PRIORITY_FEE : cfg.priorityFeeFloorWei,
             ceilingWei: cfg.maxPriorityFeeCeilingWei,
             walletBalanceWei: balance,
             snipeValueWei: snipeValue,
@@ -452,9 +452,9 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 const estimate = BigInt(String((await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_estimateGas', params: [{ from: sc.wallet.address, to: tx.to, data: tx.data, value: ethers.toQuantity(tx.value) }] }) as { result: string }).result));
                 // The strategy's fee: the chain priority fee over the 1 gwei step, through the real
                 // clamp with the inputs the strategy reads (10 ETH wallet: the clamp does not bind).
-                const cfg = reconciliation.buildReconcileConfig(process.env, estimate);
+                const cfg = reconciliation.buildReconcileConfig(process.env, estimate, 3, 'buy', sc.ctx.chain);
                 const chosen = reconciliation.computeAffordablePriorityFee({
-                    desiredPriorityFeeWei: fees.maxPriorityFeePerGas > cfg.priorityFeeStepWei ? fees.maxPriorityFeePerGas : cfg.priorityFeeStepWei,
+                    desiredPriorityFeeWei: fees.maxPriorityFeePerGas > cfg.priorityFeeFloorWei ? fees.maxPriorityFeePerGas : cfg.priorityFeeFloorWei,
                     ceilingWei: cfg.maxPriorityFeeCeilingWei,
                     walletBalanceWei: parseEther('10'),
                     snipeValueWei: tx.value,
@@ -521,9 +521,9 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 expect(tx.type).toBe(0);
                 // The helper's clamped fee for this buy: no priority field on a legacy node, so the
                 // 1 gwei escalation step, through the real clamp (10 ETH wallet: it does not bind).
-                const cfg = reconciliation.buildReconcileConfig(process.env, tx.gasLimit);
+                const cfg = reconciliation.buildReconcileConfig(process.env, tx.gasLimit, 3, 'buy', sc.ctx.chain);
                 const clamped = reconciliation.computeAffordablePriorityFee({
-                    desiredPriorityFeeWei: cfg.priorityFeeStepWei,
+                    desiredPriorityFeeWei: cfg.priorityFeeFloorWei,
                     ceilingWei: cfg.maxPriorityFeeCeilingWei,
                     walletBalanceWei: parseEther('10'),
                     snipeValueWei: tx.value,

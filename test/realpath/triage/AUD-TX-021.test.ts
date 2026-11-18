@@ -75,7 +75,7 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         const baseFee = block?.baseFeePerGas ?? 0n;
         const value = parseEther(sc.ctx.chain.snipeAmount);
         const sellGas = sc.ctx.chain.gas.maxGasLimit;
-        const sellTipCeiling = reconciliation.buildReconcileConfig(process.env, sellGas, 3, 'sell').maxPriorityFeeCeilingWei;
+        const sellTipCeiling = reconciliation.buildReconcileConfig(process.env, sellGas, 3, 'sell', sc.ctx.chain).maxPriorityFeeCeilingWei;
         expect(sellTipCeiling).toBe(25n * GWEI);
         // The clamp's need at the base-fee-only reserve, and with the sell tip on top of it.
         const neededBaseOnly = value + reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas, sellPriorityFeeWei: 0n, l1FeeWei: 0n }) + ESTIMATE * baseFee;
@@ -110,7 +110,7 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         const sellGas = sc.ctx.chain.gas.maxGasLimit;
         // The balance covers the reserve with the sell tip and without the L1 fee, plus half the L1 fee,
         // so at the fix the L1 fee alone decides.
-        const sellTipCeiling = reconciliation.buildReconcileConfig(process.env, sellGas, 3, 'sell').maxPriorityFeeCeilingWei;
+        const sellTipCeiling = reconciliation.buildReconcileConfig(process.env, sellGas, 3, 'sell', sc.ctx.chain).maxPriorityFeeCeilingWei;
         const neededNoL1 = value + reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas, sellPriorityFeeWei: 0n, l1FeeWei: 0n }) + sellGas * sellTipCeiling + ESTIMATE * baseFee;
         node.setBalance(wallet.address, neededNoL1 + L1_FEE / 2n);
         await sendBuy(sc, value);

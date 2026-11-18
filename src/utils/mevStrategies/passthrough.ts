@@ -106,7 +106,8 @@ export class PassthroughMevStrategy implements MevStrategy {
 
     // AUD-TX-010 (OD-55, D-17): priced by this send's leg (unset means a buy): the leg's tip ceiling,
     // and the eventual sell reserved only on a buy.
-    const cfg = buildReconcileConfig(process.env, sellGasLimit, maxRetries, broadcast?.leg ?? 'buy');
+    // AUD-TX-016 (OD-55, D-17): and by this chain's own tip floor and step.
+    const cfg = buildReconcileConfig(process.env, sellGasLimit, maxRetries, broadcast?.leg ?? 'buy', this.chain);
 
     const submit = async (a: AttemptContext): Promise<SubmitResult> => {
       const populatedTx: TransactionRequest = {

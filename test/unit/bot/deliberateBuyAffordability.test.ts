@@ -24,7 +24,7 @@
 //   call). Against pre-fix code the public leg had no re-check → it broadcasts.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { NON_BINDING_GAS_CEILINGS } from '../../helpers/strategyChain';
+import { NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../../helpers/strategyChain';
 import { ethers } from 'ethers';
 
 // -----------------------------------------------------------------------------
@@ -223,7 +223,7 @@ function buildCtx() {
             wethAddress: WETH,
             snipeAmount: SNIPE_AMOUNT,
             gasBuffer: GAS_BUFFER,
-            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: MAX_GAS_LIMIT, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS },
+            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: MAX_GAS_LIMIT, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS, /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE },
         },
         wallet: makeWallet(),
         httpProvider: {

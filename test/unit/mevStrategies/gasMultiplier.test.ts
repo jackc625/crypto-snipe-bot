@@ -22,7 +22,8 @@ import { BloxrouteMevStrategy } from '../../../src/utils/mevStrategies/bloxroute
 // strategies use the clamped fee DIRECTLY (no second max() vs the unclamped rate).
 beforeEach(() => {
     vi.stubEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', '5');
-    vi.stubEnv('MEV_PRIORITY_FEE_STEP_GWEI', '1');
+    // (Plan 24-12 Task 6, AUD-TX-016: the global step key once stubbed here is deleted; each
+    // strategy takes its chain's tip schedule from STRATEGY_CHAIN, the shipped defaults.)
 });
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -115,7 +116,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
 
     // Phase 21.1 NOTE: the passthrough strategy routes through
     // submitWithReconciliation, whose D-FEE-ESCALATION supplies a per-attempt
-    // priority fee with a 1-gwei floor (MEV_PRIORITY_FEE_STEP_GWEI default).
+    // priority fee with the chain's tip floor (ETH_PRIORITY_FEE_FLOOR_GWEI, 1 gwei on ETH; plan 24-12, AUD-TX-016).
     // CR-01 fix (review-fix): the multiplier-scaled chain priority is folded in as
     // the competitive FLOOR of the DESIRED fee BEFORE the affordability/ceiling
     // clamp, and the strategy uses the CLAMPED a.priorityFeeWei DIRECTLY (no second

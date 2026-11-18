@@ -152,7 +152,7 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         // (reconciliation.ts computeAffordablePriorityFee); the buy at the estimate, the sell reserved
         // at the chain maxGasLimit (AUD-TX-027 fixed).
         // Since AUD-TX-021's fix (plan 24-12 Task 3) the reserve also counts the sell tip ceiling.
-        const sellTip = reconciliation.buildReconcileConfig(process.env, gasLimit, 3, 'sell').maxPriorityFeeCeilingWei;
+        const sellTip = reconciliation.buildReconcileConfig(process.env, gasLimit, 3, 'sell', sc.ctx.chain).maxPriorityFeeCeilingWei;
         const neededAt = (baseFeeWei: bigint): bigint => snipeValue + reconciliation.computePublicExitReserveWei({ baseFeeWei, sellGasLimit: gasLimit, sellPriorityFeeWei: sellTip, l1FeeWei: 0n }) + ESTIMATE * baseFeeWei;
         const lo = (gateFloor > neededAt(BASE_FEE) ? gateFloor : neededAt(BASE_FEE)) + 1n;
         const hi = neededAt(2n * BASE_FEE);

@@ -80,7 +80,7 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         const block = await stepUntil(sc.ctx.httpProvider.getBlock('latest'));
         const baseFee = block?.baseFeePerGas ?? 0n;
         // Since AUD-TX-021's fix (plan 24-12 Task 3) the reserve also counts the sell tip ceiling.
-        const sellTip = reconciliation.buildReconcileConfig(process.env, maxGasLimit, 3, 'sell').maxPriorityFeeCeilingWei;
+        const sellTip = reconciliation.buildReconcileConfig(process.env, maxGasLimit, 3, 'sell', sc.ctx.chain).maxPriorityFeeCeilingWei;
         const needed = (sellGas: bigint): bigint => value + reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas, sellPriorityFeeWei: sellTip, l1FeeWei: 0n }) + LOW_ESTIMATE * baseFee;
         expect(needed(LOW_ESTIMATE)).toBeLessThan(needed(maxGasLimit));
         // Covers the reserve at the estimate, not at maxGasLimit.

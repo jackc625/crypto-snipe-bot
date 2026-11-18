@@ -150,8 +150,17 @@ export interface StrategyChainConfig {
   /**
    * maxGasPriceWei / antiRugMaxGasPriceWei (plan 24-12 Task 5, AUD-TX-019, OD-55, D-17): the total
    * gas-price ceilings of a buy or routine sell and of an anti-rug sell (src/chainRegistry.ts).
+   * priorityFeeStepWei / priorityFeeFloorWei (plan 24-12 Task 6, AUD-TX-016, OD-55, D-17): the chain's
+   * tip schedule, attempt n of a send through the chain strategy bids at least floor + n x step.
    */
-  gas: { type: 'eip1559' | 'legacy'; maxGasLimit: bigint; maxGasPriceWei: bigint; antiRugMaxGasPriceWei: bigint };
+  gas: {
+    type: 'eip1559' | 'legacy';
+    maxGasLimit: bigint;
+    maxGasPriceWei: bigint;
+    antiRugMaxGasPriceWei: bigint;
+    priorityFeeStepWei: bigint;
+    priorityFeeFloorWei: bigint;
+  };
 }
 
 /** The leg a send is priced by (BroadcastHandle.leg; unset means 'buy'). */

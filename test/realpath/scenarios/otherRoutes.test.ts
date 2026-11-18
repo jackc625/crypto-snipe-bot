@@ -506,7 +506,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         let held!: Bought;
         await runScenario({
             name: 'bloxroute-v2-buy',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003,AUD-TX-016)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003)',
             chain: 'bsc',
             dexType: 'v2',
             async steps(sc) {
@@ -527,7 +527,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         let held!: Bought;
         await runScenario({
             name: 'bloxroute-v3-buy',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003,AUD-TX-016)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003)',
             chain: 'bsc',
             dexType: 'v3',
             async steps(sc) {
@@ -547,7 +547,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         let sell!: DecodedSell;
         await runScenario({
             name: 'bloxroute-full-sell',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-TX-016)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004)',
             chain: 'bsc',
             dexType: 'v2',
             async steps(sc) {
@@ -574,7 +574,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         let held!: Bought;
         await runScenario({
             name: 'public-v2-buy',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003,AUD-TX-016)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003)',
             chain: 'base',
             dexType: 'v2',
             async steps(sc) {
@@ -610,7 +610,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         let held!: Bought;
         await runScenario({
             name: 'public-v3-buy',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003,AUD-TX-016)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003)',
             chain: 'base',
             dexType: 'v3',
             async steps(sc) {
@@ -630,7 +630,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         let sell!: DecodedSell;
         await runScenario({
             name: 'public-full-sell',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027,AUD-TX-016)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027)',
             chain: 'base',
             dexType: 'v3',
             async steps(sc) {

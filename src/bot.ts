@@ -1098,7 +1098,7 @@ export async function executeDeliberateBuy(
     // returns (fail-closed / recorded) or falls through to the broadcast, so the
     // fail-closed posture is enforced by the explicit returns, not a sentinel.
     if (priv.lastSignedHash && priv.lastNonce != null) {
-        const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'buy');
+        const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'buy', ctx.chain);
         const recon = await reconcileInclusion(
             priv.lastSignedHash, priv.lastNonce, ctx.wallet, ctx.httpProvider, rcfg.confirmWindowMs, rcfg.pollMs,
         );

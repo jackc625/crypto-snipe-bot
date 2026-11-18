@@ -152,7 +152,8 @@ const mockCtx = {
     chain: {
         name: 'eth',
         wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-        gas: { maxGasLimit: 300_000n },
+        // Plan 24-12 Task 6 (AUD-TX-016): ETH's tip schedule, which the sell-leg reconcile config carries.
+        gas: { maxGasLimit: 300_000n, priorityFeeStepWei: 1_000_000_000n, priorityFeeFloorWei: 1_000_000_000n },
         mevStrategy: 'flashbots',
     },
     httpProvider: {} as any,

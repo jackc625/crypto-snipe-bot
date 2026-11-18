@@ -31,7 +31,9 @@
 // Correct: the retry at the same nonce raises its fee by at least the 10 percent replacement bump
 // (BSC is legacy: gasPrice is the one fee field). Today: 11 gwei then 12 gwei, a 9.09 percent bump,
 // which a validator's pool refuses as "replacement transaction underpriced", so the escalation
-// cannot replace attempt 0.
+// cannot replace attempt 0. Since plan 24-12 Task 6 (AUD-TX-016, OD-55, D-17) the tip schedule is
+// BSC's own (BSC_PRIORITY_FEE_FLOOR_GWEI and BSC_PRIORITY_FEE_STEP_GWEI, 0.1 gwei each): 10.1 gwei
+// then 10.2 gwei, a 0.99 percent bump, refused the same way.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
@@ -76,10 +78,11 @@ describe('AUD-TX-018: an escalation retry is not a valid replacement bid', () =>
             observed: { retryRaisesFeeByReplacementBump: false },
             actual: { retryRaisesFeeByReplacementBump: a1.gasPrice! * 100n >= a0.gasPrice! * 110n },
             expectedPlain: 'Each retry of a private transaction at the same nonce raises its fee by at least the 10 percent a node needs to accept a replacement, so the higher bid can actually replace the stuck one.',
-            actualPlain: 'With the BSC market gas price at 10 gwei the bloXroute buy retried at the same nonce at 12 gwei after 11 gwei, a 9.09 percent bump that a validator pool refuses as an underpriced replacement.',
+            actualPlain: 'With the BSC market gas price at 10 gwei the bloXroute buy retried at the same nonce at 10.2 gwei after 10.1 gwei, a 0.99 percent bump that a validator pool refuses as an underpriced replacement.',
         });
-        // Bug detail, after the marker: the two bids, one step apart on top of the market price.
-        expect([a0.gasPrice, a1.gasPrice]).toEqual([MARKET_GAS_PRICE + 1n * GWEI, MARKET_GAS_PRICE + 2n * GWEI]);
+        // Bug detail, after the marker: the two bids, one step apart on top of the market price (BSC's
+        // own floor and step since AUD-TX-016's fix, 0.1 gwei each; before it, the 1 gwei global step).
+        expect([a0.gasPrice, a1.gasPrice]).toEqual([MARKET_GAS_PRICE + GWEI / 10n, MARKET_GAS_PRICE + (2n * GWEI) / 10n]);
         // Let the escalation end (its later attempts pass the swap's 60 s deadline and the
         // pre-submit simulation refuses them), so nothing is in flight at teardown.
         await stepUntilTrue(() => opEntries('bloxroute.simulate.revert', fromLog).length >= 1 || opEntries('mev.escalation.ceiling-hit', fromLog).length >= 1, { what: 'the escalation ending', stepMs: 50, maxSteps: 8_000 });
