@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-12-PLAN.md
-last_updated: "2026-11-18T20:07:47.183Z"
+stopped_at: Completed 24-13-PLAN.md
+last_updated: "2026-11-18T22:27:28.596Z"
 last_activity: 2026-11-18
 last_activity_desc: Phase 24 execution started
-state_head: a1be51d300df537e2fe2aeca904fb38745cef5ed
+state_head: c130d11f2a94e19dda5b692da176581a47115128
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 74
+  completed_plans: 75
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 13 of 21
+Plan: 14 of 21
 Status: Ready to execute
 Last activity: 2026-11-18 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -60,7 +60,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - **Pending decision for Phase 29 (HYG-03), card SCRIPTS-01 (ESC-SCRIPTS-01):** how signing scripts exclude the running bot. The operator answered "Acknowledge. Decide in phase 29" on 2026-11-07. The D-06 premise challenge (try-acquire-then-release leaves a check-then-act race) is open, not resolved, and the D-06 wording is unchanged. Phase 29 must rule on SCRIPTS-01 together with BUY-01 (Phase 24 outcome) before planning HYG-03. hold-lock is recommended.
 - **AUD-ANTIRUG-018 now S1 (23-01, ESC-ANTIRUG-03):** AUD-ANTIRUG-018 is now S1 (HTTP anti-rug poller: a restart does not clear an unchunked over-range poll, about 2 minutes of downtime on ETH triggers it, silent): Phase 24 capital fix (card OD-48), Wave 5 real-path test first. Exposure on the current setup answered at 23-16 (TRIAGE-REVIEW-01, operator "4. ANTIRUG-018: that command you sent me only output "eth ETH_WS_URL set""): eth only with ETH_WS_URL set, so from the code (detector.ts:590-603; no path sets ctx.wsProvider to null while a WS URL is set) the HTTP anti-rug poller never runs and AUD-ANTIRUG-018 is not reachable today; it becomes reachable as soon as a chain without a WS URL is enabled, so fix it (with AUD-BUY-036) before enabling one. Still S1; the WS-path outage findings AUD-ANTIRUG-005 and -002 do apply to this setup.
 - **23-22 premise (found by 23-28, AUD-BUY-016):** 23-22 Task 1 `public-v2-buy` (chain base) cannot record a buy under today's code: on base and Arbitrum the V2 lock check asks GoPlus about the pair address, reads "not locked" and skips every V2 launch. 23-22's executor must take this to the operator before recording; `public-v3-buy` is unaffected. **Resolved 2026-11-12 by plan 23-22** under the operator ruling "Record today's skip" (asked by the orchestrator before dispatch): `public-v2-buy.jsonl` records today's skip (header and `{"submitted":[]}`, SUSPECT(AUD-BUY-016)) and its test throws "AUD-BUY-016 looks fixed" when the bot buys; Phase 24's fix re-records it through a behavior: commit citing AUD-BUY-016 (see the 23-22 Decisions line). **Fixed by plan 24-11 in aecd83b** (proof provedAt aecd83b): GoPlus is asked about the token and reads lp_holders for the pair, so base and Arbitrum V2 launches pass the lock check; `public-v2-buy.jsonl` now records the base V2 buy on route public and its SUSPECT(AUD-BUY-016) tag is gone.
-- **AUD-ANTIRUG-025 (new S1, found by 23-06):** every boot that resumes an open position drops the anti-rug WebSocket subscription, so the ESC-BUY-01 interim rule for AUD-BUY-001 ("restart the main bot right after a deliberate buy") restores the exit monitor only, not anti-rug. Acknowledged and ruled at 23-16 (TRIAGE-REVIEW-01, operator "3. ANTIRUG-025: option 1"): the interim rule is now "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" (decision TRIAGE-REVIEW-01-D1; card OD-26 and ESC-BUY-01 still show the old rule, the review record supersedes them). Phase 24 should fix it with or before AUD-BUY-001. Bot is OFF, so no exposure today. **Fixed by plan 24-07 in 89cb72d** (proof provedAt 89cb72d: the anti-rug re-arm runs in the chain WebSocket owner's queue, a live filter is not re-armed and off() is awaited before on(), so a resume boot keeps the subscription). The Operating Notes rule "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" stays until AUD-BUY-001 (24-13) is fixed.
+- **AUD-ANTIRUG-025 (new S1, found by 23-06):** every boot that resumes an open position drops the anti-rug WebSocket subscription, so the ESC-BUY-01 interim rule for AUD-BUY-001 ("restart the main bot right after a deliberate buy") restores the exit monitor only, not anti-rug. Acknowledged and ruled at 23-16 (TRIAGE-REVIEW-01, operator "3. ANTIRUG-025: option 1"): the interim rule is now "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" (decision TRIAGE-REVIEW-01-D1; card OD-26 and ESC-BUY-01 still show the old rule, the review record supersedes them). Phase 24 should fix it with or before AUD-BUY-001. Bot is OFF, so no exposure today. **Fixed by plan 24-07 in 89cb72d** (proof provedAt 89cb72d: the anti-rug re-arm runs in the chain WebSocket owner's queue, a live filter is not re-armed and off() is awaited before on(), so a resume boot keeps the subscription). The Operating Notes rule "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" stays until AUD-BUY-001 (24-13) is fixed. **AUD-BUY-001 is fixed by plan 24-13 in a833e59** (proof provedAt a833e59: the deliberate buy runs inside the main bot, which keeps monitoring the position); verification and the AC-35 update of that rule are the Wave B gate's (24-15).
+- **Operator decision pending (plan 24-13, D-70): should a deliberate buy be refused when the chain already holds the token?** The 24-13 plan text asks the deliberate buy's in-lock re-check to refuse any token with a trades row on the chain, as the snipes refuse a sniped token. 24-13 did not implement that part (it changes what a deliberate buy may buy, and removes the path the converted AUD-EXIT-018 and AUD-BUY-020 tests use); it refuses only a buy of the same token still in flight (an unresolved intent). Until the ruling, a deliberate buy of a held token goes through as before. Options in the 24-13 SUMMARY and its return.
 - **23-25 limit raised for an operator ruling (commit taxonomy check):** the check protects recording files, not which file a scenario compares against. A commit that edits a scenario test to compare against a NEW recording name and adds that file passes as a brand-new add, and the old recording stays unchanged and unread (recordingsGuard.test.ts does not fail on an unread recording). Closing it needs a rule about tests (run-level "every recording was compared" record, or a static name check), a design choice outside D-12 and 23-25's files. Recorded in the phase deferred-items.md (status open); candidate owners a Phase 23 follow-up or Phase 28. **Resolved 2026-11-12 by plan 23-33** under the operator ruling "Fix now, small plan (Recommended)" (the label was the orchestrator's): compareRecording records each comparison per run and `npm run check:recordings-compared` fails naming any tracked recording a full run did not compare (CI step "Recordings compared gate (AUDIT-06)" right after `npm run test:realpath`, and the wave gate after its full suite); the deferred-items.md entry is closed (see the 23-33 Decisions lines).
 
 ## Operating Notes (carry to next session)
@@ -72,7 +73,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - **Phase 23 triage gate is green** (23-16): `check.ts --stage triage` RESULT PASS, all 61 population entries settled, every confirmed S0/S1 acknowledged; Phase 24 can start from it once the remaining Phase 23 plans close.
 - **Phase 22 Node runtime (CONTEXT D-21):** run on Node 22.16.0 by absolute path (`C:\Users\jackc\AppData\Local\nvm\v22.16.0\node.exe`, ABI 127); the global Node 24 cannot load better-sqlite3. No `npm rebuild`.
 - **Phase 22 test ban (CONTEXT D-13):** no `npm test` / `vitest` in the main checkout until the rails land (plan 22-08 is the first sanctioned run; 22-15 the first full-suite run).
-- **Bot start:** `npx ts-node src/main.ts` or `npm start` (the single-instance lock is taken first; `src/bot.ts` refuses to self-start; entry point may change when `ts-node` is replaced this milestone — update this note). **Read-only cold-start check:** `npm run preflight` (there is no dry-run boot mode — never boot src/main.ts or src/bot.ts to "test"). Stop the bot by force-killing the ts-node PID (npx swallows Ctrl+C on Windows+bash).
+- **Bot start:** `npx ts-node src/main.ts` or `npm start` (the single-instance lock is taken first; `src/bot.ts` refuses to self-start; entry point may change when `ts-node` is replaced this milestone — update this note). **Deliberate buy (plan 24-13, D-24):** stop the bot, then `npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>` (or `npx ts-node scripts/deliberate-buy.ts eth <0x…> <eth>`, a thin launcher of it); the bot boots, shows the guards and the banner, buys only after you type `BUY <amount> <chain> <token>` exactly, and keeps running (runbook `docs/operations/going-live.md`); still blocked by the deliberate-buy rule above until 24-15. **Read-only cold-start check:** `npm run preflight` (there is no dry-run boot mode — never boot src/main.ts or src/bot.ts to "test"). Stop the bot by force-killing the ts-node PID (npx swallows Ctrl+C on Windows+bash).
 - **Per-phase branching** (changed 2026-11-06) — GSD creates `phase-{N}-{slug}` per phase off `main` (default branch renamed from `master` 2026-11-06); no worktrees.
 - **Green suite caveat** — the unit suite has repeatedly masked capital-safety/money-path bugs on this project by mocking the mechanism under test; rely on real-path integration checks + deep code-review + RED-proven tests for money-path changes.
 - **`ignition/deployments/` is tracked from Phase 22 (OD-21, commit 93f8189).** Until the Phase 22 branch merges into `main`, checking out `main` (or any branch without these files) makes git delete the journals and artifacts from the working tree; stay on the phase branch, or restore with `git checkout phase-22-safety-rails-audit -- ignition/deployments` or from the verified backup (`C:/Users/jackc/crypto-snipe-bot-backups/2026-11-06`). With `core.autocrlf=true` a re-checkout writes CRLF working copies while the blobs stay LF; the `.gitattributes` fix belongs to Phase 25 (AUD-OD21-001). The Phase 22 closing plan (22-29, check IGN_AC07) re-hashes these files against the backup manifest and stops the phase if any is missing or changed.
@@ -163,11 +164,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P10 | 6h07m (wall, four agents) | 8 tasks | 123 files |
 | Phase 24 P11 | 4h02m (wall, two agents) | 13 tasks | 113 files |
 | Phase 24 P12 | 31.9h (8 sessions) | 12 tasks | 171 files |
+| Phase 24 P13 | 2h 5m | 3 tasks | 29 files |
 
 ## Session
 
-**Last session:** 2026-11-18T20:07:46.608Z
-**Stopped at:** Completed 24-12-PLAN.md
+**Last session:** 2026-11-18T22:27:28.001Z
+**Stopped at:** Completed 24-13-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -415,3 +417,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-12 D-69 (operator, 2026-11-18): exactly one redo of the unpushed takeover commit 52ff220 as 136a6de (one it() title made a plain string literal with the same words, so revert-proof selects only the six AUD-TX-002 claims); no other rewrite is authorized (.planning/audit/reviews/TX002-REDO-REVIEW-01.json).
 - [Phase 24]: 24-12: every public transaction inside withNonceLock (passthrough buy, deliberate public buy, exit approvals, public fallback sell) settles through settleUnderLock, which polls at most every 4 s (ethers' old wait cadence, so no exit notices its receipt later than before), and every signing attempt reads its nonce past ethers' 250 ms request cache (freshNonce), so no op signs on a nonce a takeover or a previous send just consumed.
 - [Phase 24]: 24-12 (D-57, D-58): an anti-rug sell queued behind a settling public transaction takes its nonce over on every route: passthrough, a Flashbots bundle (a missed bundle leaves the grant unsettled), a bloXroute relay transaction, and the public route for exit approvals and fallback sells on every chain (BroadcastHandle.publicRoute); a routine exit attempt cancelled this way (ExitPreemptedByAntiRug) is not a failed exit; an upgraded routine exit takes its own stuck approval or fallback sell over and stops, not re-signs, when that transaction mined first.
+- [Phase 24]: 24-13 D-70 (returned to the operator): the deliberate buy's in-lock re-check refuses only an unresolved buy intent of the same chain and token; the plan's refusal of any token with a trades row (as the snipes refuse a sniped token) is not implemented: it changes what a deliberate buy may buy and removes the path the converted AUD-EXIT-018 and AUD-BUY-020 tests use (AC-47 alternatives); see the 24-13 SUMMARY
+- [Phase 24]: 24-13 D-71: executeDeliberateBuy keeps returning the landed hash and records and arms the position itself by the id its own insert returned (every caller gets the same records); the plan text said it returns the row id and the caller arms
+- [Phase 24]: 24-13 D-72: withSentinelWalletMutex uses the processLock SQLite exclusive-lock mechanism directly (acquireProcessLock pins for the life of the process and has no release)
+- [Phase 24]: 24-13 D-73: the AUD-SCRIPTS-004 breaker claim, the race, full-cap, override, authorization-mismatch and D-57 release cases run in process through the startup step's own exported functions (checkDeliberateBuyGuards, confirmDeliberateBuy, executeDeliberateBuy, runDeliberateBuy); the three other claims run through the launcher
+- [Phase 24]: 24-13 D-74: the breaker case is its own claim, guard-changed-during-confirmation-breaker (one fixedBug per test)
+- [Phase 24]: 24-13 D-75: the snipe cooldown is one of the deliberate buy's D-26 guards; tests calling executeDeliberateBuy right after a snipe drive past SNIPE_COOLDOWN_MS (AUD-TX-002, AUD-EXIT-018) or pass the operator's per-buy cooldown override (AUD-BUY-020, clock stepped back)
