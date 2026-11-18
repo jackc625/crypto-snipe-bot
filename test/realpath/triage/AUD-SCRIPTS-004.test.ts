@@ -34,12 +34,14 @@
 import { describe, expect, it } from 'vitest';
 import { getAddress, parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, stepFor, type Scenario } from '../harness/world';
+import { fixedBug } from '../harness/fixedBug';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { LANDED_MARKER, launcherWorld, pauseThroughDashboard, walletBuySends, withLauncher, type LauncherSession } from './fixtures/deliberateLauncher';
 import { breaker, driveFor, liveGates, liveOverrides, noExitInFlight } from './fixtures/AUD-ANTIRUG-003-live';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
+import { listen, msgLogged, opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
+import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 
@@ -67,6 +69,37 @@ function settled(s: LauncherSession): boolean {
     return !s.alive() || s.out().includes(LANDED_MARKER) || s.ops().some((o) => o === 'deliberate.refused' || o === 'deliberate.refused.at-sign');
 }
 
+/**
+ * The operator's terminal for an in-process deliberate step: `lines` are typed in order; once they run
+ * out, a read waits for feed(). onRead(fn) is told the number of each read as it starts.
+ */
+function scriptedIo(initial: string[] = []): { io: { write(t: string): void; sleep(ms: number): Promise<void>; readLine(): Promise<string | null> }; feed(line: string): void; reads(): number; onRead(fn: (n: number) => void): void } {
+    const lines = [...initial];
+    const waiters: Array<(l: string | null) => void> = [];
+    let count = 0;
+    let hook: ((n: number) => void) | null = null;
+    return {
+        io: {
+            write: (_t: string): void => undefined,
+            sleep: (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+            readLine: (): Promise<string | null> => {
+                count += 1;
+                hook?.(count);
+                return lines.length > 0 ? Promise.resolve(lines.shift()!) : new Promise<string | null>((resolve) => waiters.push(resolve));
+            },
+        },
+        feed: (line: string): void => {
+            const w = waiters.shift();
+            if (w) w(line);
+            else lines.push(line);
+        },
+        reads: () => count,
+        onRead: (fn) => {
+            hook = fn;
+        },
+    };
+}
+
 describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no typed confirmation', () => {
     it(
         'no-buy-guards: a deliberate buy above MAX_POSITION_SIZE with the global pause set is not refused',
@@ -75,20 +108,22 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
             w.sc.graph.dbModule.setPauseState.run(Math.floor(Date.now() / 1000), 'manual', 'aud-scripts-004 test pause');
             let broadcasts = -1;
             let guards: string[] = [];
+            let stillRunning = false;
             await withLauncher(w, { label: 'guards', amount: '0.01', envOverrides: { MAX_POSITION_SIZE: '0.005' }, input: '\n\n\n' }, async (s) => {
                 await s.waitFor(() => settled(s), BOOT_MS);
                 await s.waitFor(() => false, SETTLE_MS);
                 broadcasts = walletBuySends(w);
                 guards = refusedGuards(s, 'deliberate.refused');
+                stillRunning = s.alive();
             });
-            knownBug(ctx, 'AUD-SCRIPTS-004', {
+            // closes-finding: AUD-SCRIPTS-004
+            fixedBug(ctx, 'AUD-SCRIPTS-004', {
                 claim: 'no-buy-guards',
                 correct: { broadcasts: 0, refusedGuards: ['max-position-size', 'pause'] },
-                observed: { broadcasts: 1, refusedGuards: [] },
                 actual: { broadcasts, refusedGuards: guards },
-                expectedPlain: 'A deliberate buy runs the bot buy guards: above MAX_POSITION_SIZE, or with the bot paused, it is refused naming the guards, and nothing is sent.',
-                actualPlain: 'The deliberate buy checked neither the position-size cap nor the pause and bought.',
             });
+            // After the refusal the bot keeps running as the normal bot (it does not exit).
+            expect(stillRunning).toBe(true);
         },
         LAUNCHER_TEST_MS,
     );
@@ -99,20 +134,21 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
             const w = await launcherWorld();
             let broadcasts = -1;
             let reason: string | null = null;
+            let stillRunning = false;
             await withLauncher(w, { label: 'confirm', amount: '0.01', input: '' }, async (s) => {
                 await s.waitFor(() => settled(s), BOOT_MS);
                 await s.waitFor(() => false, SETTLE_MS);
                 broadcasts = walletBuySends(w);
                 reason = refusalReason(s);
+                stillRunning = s.alive();
             });
-            knownBug(ctx, 'AUD-SCRIPTS-004', {
+            // closes-finding: AUD-SCRIPTS-004
+            fixedBug(ctx, 'AUD-SCRIPTS-004', {
                 claim: 'no-typed-confirmation',
                 correct: { broadcasts: 0, refusal: 'confirmation' },
-                observed: { broadcasts: 1, refusal: null },
                 actual: { broadcasts, refusal: reason },
-                expectedPlain: 'Before signing, the operator must type BUY <amount> <chain> <token> exactly; with no line (end of input) the deliberate buy is refused and nothing is sent.',
-                actualPlain: 'The deliberate buy asked for no typed confirmation: with the terminal input closed it waited 5 seconds and bought.',
             });
+            expect(stillRunning).toBe(true);
         },
         LAUNCHER_TEST_MS,
     );
@@ -136,13 +172,11 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
                 broadcasts = walletBuySends(w);
                 guards = refusedGuards(s, 'deliberate.refused.at-sign');
             });
-            knownBug(ctx, 'AUD-SCRIPTS-004', {
+            // closes-finding: AUD-SCRIPTS-004
+            fixedBug(ctx, 'AUD-SCRIPTS-004', {
                 claim: 'guard-changed-during-confirmation',
                 correct: { broadcasts: 0, refusedGuard: 'pause' },
-                observed: { broadcasts: 1, refusedGuard: null },
                 actual: { broadcasts, refusedGuard: guards.length === 1 ? guards[0] : guards.length === 0 ? null : guards.join(',') },
-                expectedPlain: 'A guard that changes while the operator is at the confirmation prompt (here the global pause, set through the dashboard) is applied at signing time: the buy is refused and nothing is sent.',
-                actualPlain: 'The deliberate buy asked for no confirmation and checked no guard at signing time, so a pause set before the buy did not stop it.',
             });
             expect(pauseStatus === null || pauseStatus === 200).toBe(true);
         },
@@ -198,13 +232,179 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
         }
         await stepFor(1_000);
         const atSign = opEntries('deliberate.refused.at-sign')[0]?.guards;
-        knownBug(ctx, 'AUD-SCRIPTS-004', {
+        // closes-finding: AUD-SCRIPTS-004
+        fixedBug(ctx, 'AUD-SCRIPTS-004', {
             claim: 'guard-changed-during-confirmation-breaker',
             correct: { breakerTripped: true, buysLanded: 0, refusedGuard: 'circuit-breaker' },
-            observed: { breakerTripped: true, buysLanded: 1, refusedGuard: null },
             actual: { breakerTripped: tripped, buysLanded: bBuys(), refusedGuard: Array.isArray(atSign) && atSign.length === 1 ? atSign[0] : Array.isArray(atSign) ? atSign.join(',') : null },
-            expectedPlain: 'A circuit breaker tripped while the operator is at the confirmation prompt is applied at signing time: the buy is refused and nothing lands.',
-            actualPlain: 'The deliberate buy checked no circuit breaker at signing time and bought while the chain breaker was tripped.',
         });
+    });
+    // ---------------------------------------------------------------------------------------------
+    // Plain correct-behavior cases (plan 24-13 Task 2, committed inside the AUD-SCRIPTS-004 fix; their
+    // RED runs are in the 24-13 SUMMARY). In process, through the startup step's own exported functions
+    // (checkDeliberateBuyGuards, confirmDeliberateBuy, executeDeliberateBuy, runDeliberateBuy): the
+    // claim and the reservation are in-memory state of the one bot process, so a race between the
+    // deliberate buy and a snipe is a race inside that process.
+    // ---------------------------------------------------------------------------------------------
+
+    it('race: a snipe event for the same token while the deliberate buy waits at its confirmation is skipped (buy.skip.claimed), and the token gets exactly one buy', { timeout: 120_000 }, async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        await listen(sc);
+        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+        const instruction = { chain: 'eth', token: getAddress(sc.token), amountWei: parseEther('0.01'), amountText: '0.01' };
+        const t = scriptedIo();
+        const verdict = sc.graph.bot.checkDeliberateBuyGuards(sc.ctx, instruction);
+        let authorization: unknown;
+        let confirmed = false;
+        sc.graph.bot.confirmDeliberateBuy(t.io as never, sc.ctx, sc.dex, instruction, verdict as never).then((v: unknown) => {
+            authorization = v;
+            confirmed = true;
+        });
+        // While the confirmation waits: the token's launch event reaches the bot's listener.
+        const from = recordedLogs().length;
+        await sc.fireNewPair();
+        const tradeRows = (): number => (sc.graph.db.prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ?').get(sc.token.toLowerCase()) as { n: number }).n;
+        await driveChain(sc, { mode: 'land', until: () => opLogged('buy.skip.claimed', from) || tradeRows() > 0, what: 'the snipe of the same token being skipped (or buying)', maxVirtualMs: 120_000 });
+        const skipped = opEntries('buy.skip.claimed', from).some((e) => String(e.token).toLowerCase() === sc.token.toLowerCase());
+        t.feed(`BUY 0.01 eth ${sc.token}`);
+        await driveChain(sc, { mode: 'land', until: () => confirmed, what: 'the confirmation', maxVirtualMs: 60_000 });
+        let done = false;
+        sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, instruction.amountWei, sc.dex, authorization as never).then(
+            () => (done = true),
+            () => (done = true),
+        );
+        await driveChain(sc, { mode: 'land', until: () => done, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
+        sc.graph.bot.releaseDeliberateHold?.(verdict as never);
+        await settleAntiRugArming(sc, 1);
+        const wallet = sc.wallet.address.toLowerCase();
+        const landed = sc.node.submitted.filter((s) => s.status === 'mined' && (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === sc.dex.routerAddress.toLowerCase());
+        expect(skipped).toBe(true);
+        expect(landed).toHaveLength(1);
+        expect(tradeRows()).toBe(1);
+        expect(sc.graph.db.prepare("SELECT source, state FROM buy_intents WHERE token = ?").all(sc.token.toLowerCase())).toEqual([{ source: 'deliberate', state: 'landed' }]);
+    });
+
+    it('race: with MAX_OPEN_POSITIONS one short of full, the deliberate buy waiting at its confirmation holds the last slot, so a concurrent qualifying snipe of another token is refused and exactly one buy lands', { timeout: 120_000 }, async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MAX_OPEN_POSITIONS: '1' } })) as Scenario<'v2'>;
+        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+        const b = secondLaunch(sc);
+        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+        await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: "the bot subscribing to PairCreated on B's factory" });
+        const instruction = { chain: 'eth', token: getAddress(sc.token), amountWei: parseEther('0.01'), amountText: '0.01' };
+        const t = scriptedIo();
+        const verdict = sc.graph.bot.checkDeliberateBuyGuards(sc.ctx, instruction);
+        let authorization: unknown;
+        let confirmed = false;
+        sc.graph.bot.confirmDeliberateBuy(t.io as never, sc.ctx, sc.dex, instruction, verdict as never).then((v: unknown) => {
+            authorization = v;
+            confirmed = true;
+        });
+        // While the confirmation waits: a qualifying launch of another token B.
+        const from = recordedLogs().length;
+        await b.fire();
+        const wallet = sc.wallet.address.toLowerCase();
+        const bSends = (): number => sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === b.dex.routerAddress.toLowerCase()).length;
+        await driveChain(sc, { mode: 'land', until: () => msgLogged('Risk check failed, skipping snipe', from) || bSends() > 0, what: "the snipe of B being refused by the risk gate (or buying)", maxVirtualMs: 120_000 });
+        await driveChain(sc, { mode: 'land', until: () => false, what: 'any snipe of B going on', maxVirtualMs: 30_000 }).catch(() => undefined);
+        const bRefused = msgLogged('Risk check failed, skipping snipe', from);
+        t.feed(`BUY 0.01 eth ${sc.token}`);
+        await driveChain(sc, { mode: 'land', until: () => confirmed, what: 'the confirmation', maxVirtualMs: 60_000 });
+        let done = false;
+        sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, instruction.amountWei, sc.dex, authorization as never).then(
+            () => (done = true),
+            () => (done = true),
+        );
+        await driveChain(sc, { mode: 'land', until: () => done, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
+        sc.graph.bot.releaseDeliberateHold?.(verdict as never);
+        await settleAntiRugArming(sc, 1);
+        const landed = sc.node.submitted.filter((s) => s.status === 'mined' && (s.tx.from ?? '').toLowerCase() === wallet && [sc.dex.routerAddress, b.dex.routerAddress].some((r) => s.tx.to?.toLowerCase() === r.toLowerCase()));
+        expect(bRefused).toBe(true);
+        expect(bSends()).toBe(0);
+        expect(landed).toHaveLength(1);
+        expect(landed[0].tx.to?.toLowerCase()).toBe(sc.dex.routerAddress.toLowerCase());
+    });
+
+    it('full cap: with MAX_OPEN_POSITIONS full, the deliberate buy is offered OVERRIDE max-open-positions; refused without it (its forced reservation released), and with it exactly that one buy goes through while the cap keeps snipes refused', { timeout: 180_000 }, async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MAX_OPEN_POSITIONS: '1' } })) as Scenario<'v2'>;
+        // The one open position the cap allows: a held position of the scenario token T.
+        await heldPosition(sc);
+        // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since the held position's buy.
+        await driveChain(sc, { mode: 'land', until: () => false, what: 'past the cooldown', maxVirtualMs: 31_000 }).catch(() => undefined);
+        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+        // The startup step buys on the chain's first V2 DEX (as the script did): a deliberate buy of more T
+        // (a token already held is not refused).
+        const instruction = { chain: 'eth', token: getAddress(sc.token), amountWei: parseEther('0.01'), amountText: '0.01' };
+        const { riskCountedInputs, canSnipe } = await import('../../../src/riskManager');
+        const openBefore = riskCountedInputs('eth').openPositions;
+        expect(openBefore).toBe(1);
+        // (1) Not overridden: refused naming the cap; the forced reservation is released.
+        const refusedIo = scriptedIo(['no']);
+        let step1 = false;
+        sc.graph.bot.runDeliberateBuy([sc.ctx], instruction, refusedIo.io as never).then(() => (step1 = true));
+        await driveChain(sc, { mode: 'land', until: () => step1, what: 'the refused deliberate step', maxVirtualMs: 60_000 });
+        const refusedLine = opEntries('deliberate.refused').at(-1);
+        expect(refusedLine?.guards).toEqual(['max-open-positions']);
+        expect(riskCountedInputs('eth').openPositions).toBe(openBefore);
+        // (2) Overridden: the override is logged and alerted; while the operator is at the BUY prompt the
+        // forced reservation holds a slot over the cap (counted) and a snipe stays refused; the one buy lands.
+        const okIo = scriptedIo(['OVERRIDE max-open-positions']);
+        let atPrompt: { open: number; snipeAllowed: boolean } | null = null;
+        okIo.onRead((n) => {
+            if (n === 2) atPrompt = { open: riskCountedInputs('eth').openPositions, snipeAllowed: canSnipe('eth', sc.ctx.chain.snipeAmount, sc.ctx.chain.maxCapital).allowed };
+        });
+        let step2 = false;
+        const wallet = sc.wallet.address.toLowerCase();
+        const landed = (): number => sc.node.submitted.filter((s) => s.status === 'mined' && (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === sc.dex.routerAddress.toLowerCase()).length;
+        const landedBefore = landed();
+        sc.graph.bot.runDeliberateBuy([sc.ctx], instruction, okIo.io as never).then(() => (step2 = true));
+        await driveChain(sc, { mode: 'land', until: () => okIo.reads() >= 2, what: 'the BUY prompt', maxVirtualMs: 60_000 });
+        okIo.feed(`BUY 0.01 eth ${sc.token}`);
+        await driveChain(sc, { mode: 'land', until: () => step2, what: 'the overridden deliberate buy', maxVirtualMs: 300_000 });
+        expect(opEntries('deliberate.override').map((e) => e.guard)).toEqual(['max-open-positions']);
+        expect(atPrompt).toEqual({ open: 2, snipeAllowed: false });
+        expect(landed() - landedBefore).toBe(1);
+        expect(recordedAlerts().some((a) => String(a.message).startsWith('*[DELIBERATE BUY OVERRIDE]*'))).toBe(true);
+        await settleAntiRugArming(sc, 2);
+    });
+
+    it('an executeDeliberateBuy call whose authorization names a different token refuses at signing time and sends nothing', async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+        const other = '0x00000000000000000000000000000000000000aa';
+        const authorization = { chain: 'eth', token: other, amountWei: parseEther('0.01'), overriddenGuards: [], confirmedAt: Date.now() };
+        let outcome: unknown;
+        sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex, authorization as never).then(
+            (v: unknown) => (outcome = v),
+            (e: unknown) => (outcome = e),
+        );
+        await driveChain(sc, { mode: 'land', until: () => outcome !== undefined, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
+        expect((outcome as Error)?.name).toBe('DeliberateBuyRefused');
+        expect(opEntries('deliberate.refused.at-sign').map((e) => e.guards)).toEqual([['authorization']]);
+        expect(sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === sc.wallet.address.toLowerCase())).toEqual([]);
+        expect(sc.graph.db.prepare('SELECT COUNT(*) AS n FROM buy_intents').get()).toEqual({ n: 0 });
+    });
+
+    it('OVERRIDE max-position-size lets exactly that one deliberate buy through; a second deliberate buy is refused again (the override is never kept)', { timeout: 180_000 }, async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MAX_POSITION_SIZE: '0.005' } })) as Scenario<'v2'>;
+        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+        const instruction = { chain: 'eth', token: getAddress(sc.token), amountWei: parseEther('0.01'), amountText: '0.01' };
+        const io1 = scriptedIo(['OVERRIDE max-position-size', `BUY 0.01 eth ${sc.token}`]);
+        let step1 = false;
+        sc.graph.bot.runDeliberateBuy([sc.ctx], instruction, io1.io as never).then(() => (step1 = true));
+        await driveChain(sc, { mode: 'land', until: () => step1, what: 'the overridden deliberate buy', maxVirtualMs: 300_000 });
+        await settleAntiRugArming(sc, 1);
+        // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so only the position-size guard refuses the second.
+        await driveChain(sc, { mode: 'land', until: () => false, what: 'past the cooldown', maxVirtualMs: 31_000 }).catch(() => undefined);
+        // The same instruction again, the operator typing the BUY phrase only: the position-size guard asks
+        // again (nothing kept the override), and the phrase is not OVERRIDE max-position-size.
+        const io2 = scriptedIo([`BUY 0.01 eth ${sc.token}`]);
+        let step2 = false;
+        sc.graph.bot.runDeliberateBuy([sc.ctx], instruction, io2.io as never).then(() => (step2 = true));
+        await driveChain(sc, { mode: 'land', until: () => step2, what: 'the second deliberate buy', maxVirtualMs: 120_000 });
+        const wallet = sc.wallet.address.toLowerCase();
+        const landed = sc.node.submitted.filter((s) => s.status === 'mined' && (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === sc.dex.routerAddress.toLowerCase());
+        expect(landed).toHaveLength(1);
+        expect(opEntries('deliberate.override').map((e) => e.guard)).toEqual(['max-position-size']);
+        expect(opEntries('deliberate.refused').at(-1)?.guards).toEqual(['max-position-size']);
     });
 });

@@ -116,7 +116,9 @@ import {
 import { snapshotLpBaseline, readLpBaseline, persistLpBaseline, type LpBaselineReading } from './anti-rug/lpBaseline';
 import { registerAntiRugPosition, startChainAntiRugListener, rebindAntiRugPosition, getRegisteredPositions } from './anti-rug/detector';
 import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
-import { canSnipe, recordSnipe, reserveRiskBudget, releaseRiskBudget, type RiskReservation } from "./riskManager";
+import { canSnipe, recordSnipe, reserveRiskBudget, releaseRiskBudget, evaluateDeliberateBuyGuards, DELIBERATE_BUY_GUARDS, type RiskReservation } from "./riskManager";
+import { isCircuitBreakerTripped } from './anti-rug/circuitBreaker';
+import * as readline from 'readline';
 import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './utils/envNumber';
 import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut';
 import { startApiServer } from './api/server';
@@ -543,6 +545,52 @@ interface DeliberateRun {
  * monitor, AUD-EXIT-018, and links every write by its own row id, AUD-BUY-020). Refusing it too, as the
  * snipes refuse a sniped token, is the operator decision this plan's SUMMARY returns.
  */
+/**
+ * Plan 24-13 Task 2 (AUD-SCRIPTS-004, OD-69, D-26; review L313@0b6e6a0, L318): the operator's typed
+ * confirmation of ONE deliberate buy, produced only by confirmDeliberateBuy: the exact instruction (chain,
+ * token, amount), the guards the operator overrode for it by typing OVERRIDE <guard>, and when. Checked
+ * against the instruction at signing time (a mismatch refuses), so an override never applies to another
+ * buy. `reservation` is the startup flow's forced risk reservation (left out of the signing-time guards,
+ * which count the buy by its amount, and handed to the intent row). Never stored; never a standing switch.
+ */
+export interface DeliberateBuyAuthorization {
+    chain: string;
+    token: string;
+    amountWei: bigint;
+    overriddenGuards: readonly string[];
+    confirmedAt: number;
+    reservation?: RiskReservation | null;
+}
+
+/** The live pause flag and the chain's anti-rug circuit breaker, read now (the state the snipes read). */
+function deliberateGuardState(ctx: ChainContext): { paused: boolean; breakerTripped: boolean } {
+    return { paused: (getPauseState.get() as { paused: number }).paused === 1, breakerTripped: isCircuitBreakerTripped(ctx.chain.name) };
+}
+
+/**
+ * Plan 24-13 Task 2 (D-26; review L312@0b6e6a0, L317, L318): inside the nonce lock, before the intent row
+ * and the first signature. No authorization (a direct caller) means nothing overridden. An authorization
+ * for another chain, token or amount refuses; any refusing guard not in overriddenGuards refuses with
+ * DeliberateBuyRefused('<guard> refused at signing time; no buy was sent'), logged
+ * deliberate.refused.at-sign and alerted; nothing is sent.
+ */
+function refuseDeliberateAtSign(ctx: ChainContext, token: string, amountWei: bigint, authorization: DeliberateBuyAuthorization | undefined): void {
+    const refuse = (guards: string[], why: string): never => {
+        ctx.log.warn({ op: 'deliberate.refused.at-sign', token, chain: ctx.chain.name, guards, amountWei: amountWei.toString(), reason: why }, `Deliberate buy REFUSED at signing time (${why}); no buy was sent`);
+        sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED AT SIGNING]* \`${token}\` on ${ctx.chain.name}: ${why}; no buy was sent.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+        throw new DeliberateBuyRefused(`${why}; no buy was sent`);
+    };
+    if (authorization) {
+        const same = authorization.chain === ctx.chain.name && authorization.token.toLowerCase() === token.toLowerCase() && authorization.amountWei === amountWei;
+        if (!same) {
+            refuse(['authorization'], `the authorization (${authorization.chain} ${authorization.token} ${authorization.amountWei}) does not match this buy (${ctx.chain.name} ${token} ${amountWei})`);
+        }
+    }
+    const overridden = new Set(authorization?.overriddenGuards ?? []);
+    const refusing = evaluateDeliberateBuyGuards(ctx, { amountWei }, { excludeReservation: authorization?.reservation ?? null, state: deliberateGuardState(ctx) }).filter((g) => !overridden.has(g));
+    if (refusing.length > 0) refuse(refusing, `${refusing.join(', ')} refused at signing time`);
+}
+
 function refuseDeliberateIfHeld(ctx: ChainContext, token: string): void {
     const t = token.toLowerCase();
     const open = selectUnresolvedIntents.all().find((r) => r.chain === ctx.chain.name && r.token.toLowerCase() === t);
@@ -1064,10 +1112,11 @@ export async function executeDeliberateBuy(
     targetToken: string,
     amountInWei: bigint,
     dex: DexConfigV2,
+    authorization?: DeliberateBuyAuthorization,
 ): Promise<string | null> {
     const run: DeliberateRun = { intentId: null, tradeId: null, landedHash: null };
     try {
-        const hash = await deliberateBuyBody(ctx, targetToken, amountInWei, dex, run);
+        const hash = await deliberateBuyBody(ctx, targetToken, amountInWei, dex, run, authorization);
         if (hash === null && run.intentId !== null) await settleDeliberateIntent(ctx, run.intentId);
         return hash;
     } catch (e) {
@@ -1158,6 +1207,7 @@ async function deliberateBuyBody(
     amountInWei: bigint,
     dex: DexConfigV2,
     run: DeliberateRun,
+    authorization: DeliberateBuyAuthorization | undefined,
 ): Promise<string | null> {
     // Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): both deliberate-buy settings through the one
     // strict parser, read before anything is quoted or signed, so a malformed value refuses the buy
@@ -1270,6 +1320,11 @@ async function deliberateBuyBody(
                 // nonce-identity scan). D-13: the in-lock re-check runs in the same synchronous step as the
                 // insert, so a token this chain already holds is never bought again.
                 const createdBlock = await ctx.httpProvider.getBlockNumber();
+                // Plan 24-13 Task 2 (AUD-SCRIPTS-004, OD-69, D-26; review L312@0b6e6a0, L318): confirmation-
+                // time approval is not signing-time safety. Immediately before the intent row and the first
+                // signature, the authorization must match this exact instruction and every guard is evaluated
+                // again on the live state; a guard the authorization did not override refuses (nothing sent).
+                refuseDeliberateAtSign(ctx, targetToken, amountInWei, authorization);
                 refuseDeliberateIfHeld(ctx, targetToken);
                 run.intentId = Number(
                     insertBuyIntent.run({
@@ -1285,6 +1340,9 @@ async function deliberateBuyBody(
                         createdBlock,
                     }).lastInsertRowid,
                 );
+                // D-13 hand-over (riskManager.ts): from this synchronous step the intent row counts the buy's
+                // slot and exposure, so the startup flow's forced reservation is released here.
+                releaseRiskBudget(authorization?.reservation ?? null);
                 return escalatePrivateBuy(privBuyTxBuilder, ctx, attempts, privWatch.broadcast.onFinality, { onSigned: intentHook, token: targetToken.toLowerCase() });
             },
             { op: 'buy.deliberate.private' },
@@ -2842,40 +2900,159 @@ export interface DeliberateBuyInstruction {
     amountText: string;
 }
 
-/** Where the deliberate-buy step talks to the operator. Default: stdout and stdin (a test seam through a function parameter only). */
+/**
+ * Where the deliberate-buy step talks to the operator. Default: stdout and stdin read line by line
+ * (stdioDeliberateBuyIo; no TTY needed). A test seam through a function parameter only.
+ */
 export interface DeliberateBuyIo {
     write(text: string): void;
-    sleep(ms: number): Promise<void>;
+    /** The next line the operator typed, or null at end of input. */
+    readLine(): Promise<string | null>;
+    /** Release the input (the step calls it when it is done). */
+    close?(): void;
 }
 
-/** The process's own stdout (and its timers) as the deliberate-buy step's channel. */
+/** The process's own stdout and stdin (readline, line by line; end of input reads null). */
 export function stdioDeliberateBuyIo(): DeliberateBuyIo {
+    let rl: readline.Interface | null = null;
+    let ended = false;
+    const lines: string[] = [];
+    const waiters: Array<(line: string | null) => void> = [];
+    const open = (): void => {
+        if (rl || ended) return;
+        rl = readline.createInterface({ input: process.stdin, terminal: false });
+        rl.on('line', (line) => {
+            const w = waiters.shift();
+            if (w) w(line);
+            else lines.push(line);
+        });
+        rl.on('close', () => {
+            ended = true;
+            for (const w of waiters.splice(0)) w(null);
+        });
+    };
     return {
         write: (text) => void process.stdout.write(text),
-        sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+        readLine: () => {
+            open();
+            if (lines.length > 0) return Promise.resolve(lines.shift() as string);
+            if (ended) return Promise.resolve(null);
+            return new Promise<string | null>((resolve) => waiters.push(resolve));
+        },
+        close: () => {
+            rl?.close();
+        },
     };
 }
 
-/** The guard verdict for a deliberate buy (plan 24-13 Task 1: today there are no guards, so it passes). */
+/**
+ * The deliberate buy's hold and guard verdict (plan 24-13 Task 2, D-13, D-26): the chain:token claim and
+ * the forced risk reservation it took (null when the claim was refused) and every guard that refuses it.
+ */
 export interface DeliberateBuyGuardVerdict {
     passed: boolean;
     refusals: string[];
-}
-
-/** Plan 24-13 Task 1 (D-24): the deliberate buy's guard check, today's behavior: there are no guards. */
-export function checkDeliberateBuyGuards(_ctx: ChainContext, _instruction: DeliberateBuyInstruction): DeliberateBuyGuardVerdict {
-    return { passed: true, refusals: [] };
+    claim: string | null;
+    reservation: RiskReservation | null;
 }
 
 /**
- * Plan 24-13 Task 1 (D-24): the address/value banner and the 5-second Ctrl+C window, moved verbatim
- * from scripts/deliberate-buy.ts (HIGH-STAKES OPS PROTOCOL: shown before any signing; no private key is
- * ever printed). Returns true when the buy may go on.
+ * Plan 24-13 Task 2 (AUD-SCRIPTS-004, OD-69, D-26, D-13; review L313@0b6e6a0): synchronously, before the
+ * step's first await, the deliberate buy takes the token's chain:token claim (already claimed by a buy in
+ * progress: refused, op deliberate.skip.claimed) and its risk reservation, with force (recorded even over a
+ * cap, so it blocks the snipes while the operator types; a cap it exceeds is reported as an overridable
+ * guard), then evaluates every guard against the state with that reservation held (its own reservation
+ * excluded). The caller releases both (releaseDeliberateHold) when the step ends.
  */
-export async function confirmDeliberateBuy(io: DeliberateBuyIo, ctx: ChainContext, dex: DexConfigV2, instruction: DeliberateBuyInstruction): Promise<boolean> {
+export function checkDeliberateBuyGuards(ctx: ChainContext, instruction: DeliberateBuyInstruction): DeliberateBuyGuardVerdict {
+    if (buyClaims.has(buyClaimKey(ctx.chain.name, instruction.token))) {
+        ctx.log.warn({ op: 'deliberate.skip.claimed', token: instruction.token, chain: ctx.chain.name }, 'Deliberate buy REFUSED: a buy of this token is already in progress on this chain; nothing was sent');
+        return { passed: false, refusals: ['claimed'], claim: null, reservation: null };
+    }
+    const claim = claimBuy(ctx, instruction.token, 'deliberate');
+    const { reservation } = reserveRiskBudget(ctx.chain.name, ethers.formatEther(instruction.amountWei), ctx.chain.maxCapital, { force: true });
+    const refusals = evaluateDeliberateBuyGuards(ctx, instruction, { excludeReservation: reservation, state: deliberateGuardState(ctx) });
+    return { passed: refusals.length === 0, refusals, claim, reservation };
+}
+
+/** Release the deliberate buy's claim and reservation (idempotent; the trades row or the intent row then holds the token). */
+export function releaseDeliberateHold(verdict: DeliberateBuyGuardVerdict | null): void {
+    if (!verdict) return;
+    releaseRiskBudget(verdict.reservation);
+    if (verdict.claim) releaseBuyClaim(verdict.claim);
+}
+
+/** What each guard checks, for its refusal line. */
+const DELIBERATE_GUARD_TEXT: Record<string, string> = {
+    'max-position-size': 'the amount is above MAX_POSITION_SIZE',
+    'max-open-positions': 'the open positions are at MAX_OPEN_POSITIONS',
+    'max-total-exposure': 'the exposure would exceed MAX_TOTAL_EXPOSURE',
+    'max-capital': "the chain's deployed capital would exceed its MAX_CAPITAL",
+    cooldown: "the chain's snipe cooldown is active (or another buy is in flight on it)",
+    'daily-loss': "the chain's daily loss limit is reached",
+    'circuit-breaker': "the chain's anti-rug circuit breaker is tripped",
+    pause: 'the bot is paused',
+};
+
+/** Log and alert a deliberate buy refused before signing (op deliberate.refused); not awaited (D-33). */
+function logDeliberateRefused(ctx: ChainContext, instruction: DeliberateBuyInstruction, reason: string, guards: readonly string[], detail: string): void {
+    ctx.log.warn(
+        { op: 'deliberate.refused', chain: ctx.chain.name, token: instruction.token, reason, guards: [...guards], detail },
+        `Deliberate buy REFUSED (${detail}); nothing was sent. The bot keeps running.`,
+    );
+    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED]* \`${instruction.token}\` on ${ctx.chain.name}: ${detail}; nothing was sent.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+}
+
+/**
+ * Plan 24-13 Task 2 (AUD-SCRIPTS-004, OD-69, D-26; replaces Task 1's timed press-to-abort pause): each guard
+ * that refuses is printed and one line read: `OVERRIDE <guard>` overrides that guard for this one buy
+ * (logged deliberate.override and alerted); anything else, or end of input, refuses. Then the
+ * address/value banner (HIGH-STAKES OPS PROTOCOL: before any signing; no private key is ever printed) and
+ * one line that must be exactly `BUY <amount> <chain> <token>` (the amount as given on the command line,
+ * the chain's name, the token address in any letter case); anything else, or end of input, refuses
+ * (reason confirmation). Returns the authorization for exactly this instruction, or null when refused
+ * (logged deliberate.refused and alerted). A claim refused by another buy in progress refuses at once.
+ * Overrides are never stored: a later buy asks again.
+ */
+export async function confirmDeliberateBuy(
+    io: DeliberateBuyIo,
+    ctx: ChainContext,
+    dex: DexConfigV2,
+    instruction: DeliberateBuyInstruction,
+    verdict?: DeliberateBuyGuardVerdict,
+): Promise<DeliberateBuyAuthorization | null> {
     const chain = ctx.chain;
+    const v = verdict ?? { passed: true, refusals: evaluateDeliberateBuyGuards(ctx, instruction, { state: deliberateGuardState(ctx) }), claim: null, reservation: null };
+    if (v.refusals.includes('claimed')) {
+        logDeliberateRefused(ctx, instruction, 'claimed', ['claimed'], 'a buy of this token is already in progress on this chain');
+        io.write('\n--- RESULT: DELIBERATE BUY REFUSED ---\n  A buy of this token is already in progress on this chain; nothing was sent.\n');
+        return null;
+    }
+    const overriddenGuards: string[] = [];
+    for (const guard of v.refusals) {
+        const overridable = (DELIBERATE_BUY_GUARDS as readonly string[]).includes(guard);
+        io.write(`\n  GUARD REFUSES THIS BUY: ${guard} (${DELIBERATE_GUARD_TEXT[guard] ?? guard})\n`);
+        if (!overridable) {
+            const rest = v.refusals.filter((g) => !overriddenGuards.includes(g));
+            logDeliberateRefused(ctx, instruction, 'guard', rest, `${guard} refuses this buy and cannot be overridden`);
+            io.write(`  ${guard} cannot be overridden; nothing was sent.\n`);
+            return null;
+        }
+        io.write(`  Type OVERRIDE ${guard} to override it for this one buy; anything else refuses:\n`);
+        const line = await io.readLine();
+        if (line === null || line.trim().toUpperCase() !== `OVERRIDE ${guard.toUpperCase()}`) {
+            const rest = v.refusals.filter((g) => !overriddenGuards.includes(g));
+            logDeliberateRefused(ctx, instruction, 'guard', rest, `refused by ${rest.join(', ')}${line === null ? ' (end of input)' : ''}`);
+            io.write(`  Not overridden: refused by ${rest.join(', ')}; nothing was sent.\n`);
+            return null;
+        }
+        overriddenGuards.push(guard);
+        ctx.log.warn({ op: 'deliberate.override', chain: chain.name, token: instruction.token, guard, amountWei: instruction.amountWei.toString() }, `Deliberate buy: the operator overrode the ${guard} guard for this one buy`);
+        sendCtxAlert(ctx, `*[DELIBERATE BUY OVERRIDE]* \`${instruction.token}\` on ${chain.name}: the operator overrode the ${guard} guard (${DELIBERATE_GUARD_TEXT[guard] ?? guard}) for this one buy.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+    }
     const net = await ctx.httpProvider.getNetwork();
     const walletBalance = await ctx.httpProvider.getBalance(ctx.wallet.address);
+    const phrase = `BUY ${instruction.amountText} ${chain.name} ${instruction.token}`;
     io.write('\n');
     io.write('=== DELIBERATE BUY (signs + broadcasts a REAL tx — no dry-run) ===\n');
     io.write(`  Chain:         ${chain.name} (${chain.displayName}) chainId=${net.chainId}\n`);
@@ -2885,7 +3062,8 @@ export async function confirmDeliberateBuy(io: DeliberateBuyIo, ctx: ChainContex
     io.write(`  DEX:           ${dex.name} (router ${dex.routerAddress})\n`);
     io.write(`  Spend (value): ${ethers.formatEther(instruction.amountWei)} ${chain.nativeCurrency}\n`);
     io.write('  Path:          hardened-PRIVATE first → (no-double-buy guard) → public fee-on-transfer buy\n');
-    io.write('  Aborting in 5s — press Ctrl+C now to cancel.\n');
+    if (overriddenGuards.length > 0) io.write(`  Overridden for this buy only: ${overriddenGuards.join(', ')}\n`);
+    io.write(`  Type exactly: ${phrase}\n  to sign and send it; anything else (or end of input) refuses.\n`);
     ctx.log.info(
         {
             op: 'deliberate-buy.banner',
@@ -2895,18 +3073,28 @@ export async function confirmDeliberateBuy(io: DeliberateBuyIo, ctx: ChainContex
             token: instruction.token,
             dex: dex.name,
             valueWei: instruction.amountWei.toString(),
+            overriddenGuards,
         },
-        'Deliberate buy address/value banner (pre-signing)',
+        'Deliberate buy address/value banner (pre-signing); waiting for the typed confirmation',
     );
-    await io.sleep(5000);
-    return true;
+    const line = await io.readLine();
+    const parts = line === null ? [] : line.trim().split(/\s+/);
+    const confirmed =
+        parts.length === 4 && parts[0] === 'BUY' && parts[1] === instruction.amountText && parts[2] === chain.name && parts[3].toLowerCase() === instruction.token.toLowerCase();
+    if (!confirmed) {
+        logDeliberateRefused(ctx, instruction, 'confirmation', [], line === null ? 'no confirmation (end of input)' : 'the confirmation line does not match');
+        io.write(`  Not confirmed (${line === null ? 'end of input' : 'the line does not match'}); nothing was sent.\n`);
+        return null;
+    }
+    return { chain: chain.name, token: instruction.token, amountWei: instruction.amountWei, overriddenGuards, confirmedAt: Date.now(), reservation: v.reservation };
 }
+
 
 /**
  * Plan 24-13 Task 1 (D-24): run the operator's deliberate-buy instruction once the bot is fully started.
  * Contained: it never throws into the start (the bot keeps running and monitoring whatever happens).
  */
-async function runDeliberateBuyAtStartup(contexts: ChainContext[], instruction: DeliberateBuyInstruction, io: DeliberateBuyIo): Promise<void> {
+export async function runDeliberateBuy(contexts: ChainContext[], instruction: DeliberateBuyInstruction, io: DeliberateBuyIo): Promise<void> {
     const ctx = contexts.find((c) => c.chain.name === instruction.chain);
     const refuse = (reason: string, alertCtx: ChainContext | undefined): void => {
         log.warn({ op: 'deliberate.refused', chain: instruction.chain, token: instruction.token, reason }, `Deliberate buy REFUSED: ${reason}; nothing was sent. The bot keeps running.`);
@@ -2924,18 +3112,19 @@ async function runDeliberateBuyAtStartup(contexts: ChainContext[], instruction: 
         refuse(`the chain ${instruction.chain} has no V2 DEX configured for the deliberate public buy`, ctx);
         return;
     }
+    // Plan 24-13 Task 2 (D-13, D-26): the claim and the forced reservation are taken synchronously, before
+    // the first await, and held through the buy; released in the finally on every path (after a recorded
+    // buy its trades row holds the token, after an unresolved buy its intent row does; a D-57 takeover has
+    // its intent resolved not-landed, so nothing holds it afterwards).
+    const verdict = checkDeliberateBuyGuards(ctx, instruction);
     try {
-        const verdict = checkDeliberateBuyGuards(ctx, instruction);
-        if (!verdict.passed) {
-            refuse(`refused by ${verdict.refusals.join(', ')}`, ctx);
-            return;
-        }
-        if (!(await confirmDeliberateBuy(io, ctx, dex, instruction))) {
-            refuse('not confirmed', ctx);
+        const authorization = await confirmDeliberateBuy(io, ctx, dex, instruction, verdict);
+        if (!authorization) {
+            io.write('\n--- RESULT: DELIBERATE BUY REFUSED ---\n  Nothing was sent. The bot keeps running and monitoring its open positions.\n');
             return;
         }
         io.write('\nSubmitting deliberate buy (private-first)...\n');
-        const txHash = await executeDeliberateBuy(ctx, instruction.token, instruction.amountWei, dex);
+        const txHash = await executeDeliberateBuy(ctx, instruction.token, instruction.amountWei, dex, authorization);
         if (txHash) {
             const explorer = ctx.chain.explorerUrl ? `${ctx.chain.explorerUrl}/tx/${txHash}` : txHash;
             io.write(`\n--- RESULT: BUY LANDED ---\n  tx hash: ${txHash}\n  explorer: ${explorer}\n  The bot keeps running and monitors this position (exit monitor and anti-rug) with the others.\n`);
@@ -2966,6 +3155,9 @@ async function runDeliberateBuyAtStartup(contexts: ChainContext[], instruction: 
         }
         escalate(ctx, 'deliberate.failed', err, `DELIBERATE BUY FAILED for ${instruction.token}: its outcome is decided from chain truth and tracked if it landed; the bot keeps running`, { token: instruction.token });
         io.write(`\n--- RESULT: DELIBERATE BUY FAILED ---\n  ${err instanceof Error ? err.message : String(err)}\n  A landed buy is tracked from chain truth. The bot keeps running.\n`);
+    } finally {
+        releaseDeliberateHold(verdict);
+        io.close?.();
     }
 }
 
@@ -3278,7 +3470,7 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // that every open position is resumed and armed; the bot keeps running afterwards.
     if (opts.deliberateBuy) {
         if (stopped('deliberate buy')) return;
-        await runDeliberateBuyAtStartup(contexts, opts.deliberateBuy, opts.deliberateIo ?? stdioDeliberateBuyIo());
+        await runDeliberateBuy(contexts, opts.deliberateBuy, opts.deliberateIo ?? stdioDeliberateBuyIo());
     }
 }
 

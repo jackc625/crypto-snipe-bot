@@ -373,6 +373,9 @@ vi.mock('../../../src/riskManager', () => ({
         return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
     },
     releaseRiskBudget: () => undefined,
+    // Plan 24-13 Task 2 (AUD-SCRIPTS-004, D-26): the deliberate buy re-evaluates its guards inside its nonce
+    // lock before signing; this file's stubbed risk state passes every guard (as its canSnipe stub does).
+    evaluateDeliberateBuyGuards: () => [],
 }));
 
 vi.mock('../../../src/api/server', () => ({

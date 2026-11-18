@@ -167,9 +167,11 @@ interface LauncherRun {
 
 /**
  * Run scripts/deliberate-buy.ts base <token> 0.01 as a railed child against this process's chain and
- * observe it (see the header). `input`, when given, is written to the child's stdin and ended.
+ * observe it (see the header). Plan 24-13 Task 2 (D-26): the bot now asks for the typed confirmation
+ * before signing (end of input refuses), so the operator's exact phrase `BUY 0.01 base <token>` is
+ * written to the child's stdin (the terminal) and the input ended.
  */
-async function launcherRun(label: string, input?: string): Promise<LauncherRun> {
+async function launcherRun(label: string): Promise<LauncherRun> {
     const file = createTempDbFile();
     const sc = await createScenario({ chain: 'base', dexType: 'v2', db: { file } });
     const { node, token, pair } = sc;
@@ -202,7 +204,7 @@ async function launcherRun(label: string, input?: string): Promise<LauncherRun> 
             withVitestEnv: false,
             timeoutMs: BOOT_AND_BUY_MS + STAY_MS + 60_000,
             ledgerRunId,
-            input,
+            input: `BUY 0.01 base ${token}\n`,
         });
         running = true;
         child.stdout?.on('data', (c: Buffer) => (out += c.toString('utf8')));

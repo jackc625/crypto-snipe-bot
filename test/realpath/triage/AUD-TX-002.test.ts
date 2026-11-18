@@ -956,6 +956,9 @@ async function heldTAndDeliberatePublic(overrides: Record<string, string> = {}, 
     const heldBuyHash = (sc.graph.db.prepare("SELECT tx_hash AS h FROM trades WHERE id = ?").get(pos.tradeId) as { h: string }).h;
     // T's router allowance is in place (see the block header), unless a case needs the approval.
     if (opts.allowanceInPlace !== false) sc.node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+    // Plan 24-13 Task 2 (AUD-SCRIPTS-004, D-26): the deliberate buy runs the bot's buy guards, the snipe
+    // cooldown among them; past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since T's buy (setup only).
+    await driveEth(sc, { forMs: 31_000, held: new Set(), mode: 'land' });
     const { buy, publicSend } = await deliberatePublicSent(sc);
     let buyResult: string | null | 'threw' | undefined;
     buy.then(
@@ -1179,6 +1182,53 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
         expect(deliberateOutcome(w)).toBe('NONCE_LOCK_PREEMPTED:nonce-takeover');
         expect(w.buyResult()).toBe('threw');
         expect(w.sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy' AND tx_hash != ?").get(w.heldBuyHash)).toEqual({ n: 0 });
+        expect(d.result()).toBe(true);
+    });
+
+    // Plan 24-13 Task 2 (D-57, D-13; AUD-SCRIPTS-004's startup step): a plain correct-behavior case committed
+    // inside the AUD-SCRIPTS-004 fix (its RED under the named mutation "the deliberate block keeps the claim
+    // after a takeover" is in the 24-13 SUMMARY). The confirmed deliberate buy runs through the startup step
+    // itself (runDeliberateBuy, the function startMultiChainBot calls after its boot), in process: the
+    // takeover needs an anti-rug exit in the process that holds the position.
+    it('a confirmed deliberate buy taken over by an anti-rug exit: the startup step logs deliberate.preempted-by-antirug, does not retry, and releases its chain:token claim and its forced reservation', async () => {
+        seenAt.clear();
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ETH_MAX_GAS_PRICE_GWEI: '15' } })) as Scenario<'v2'>;
+        const pos = await heldPosition(sc);
+        sc.node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+        // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since T's buy: the deliberate buy runs the bot's guards.
+        await driveEth(sc, { forMs: 31_000, held: new Set(), mode: 'land' });
+        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+        const amount = sc.ctx.chain.snipeAmount;
+        const instruction = { chain: 'eth', token: sc.token, amountWei: parseEther(amount), amountText: amount };
+        const lines = [`BUY ${amount} eth ${sc.token}`];
+        const io = { write: (_t: string): void => undefined, readLine: (): Promise<string | null> => Promise.resolve(lines.shift() ?? null) };
+        let stepDone = false;
+        sc.graph.bot.runDeliberateBuy([sc.ctx], instruction, io as never).then(
+            () => (stepDone = true),
+            () => (stepDone = true),
+        );
+        await missBundlesUntil(sc, { until: () => walletPublicSends(sc).length > 0 || stepDone, what: 'the deliberate buy reaching its public send' });
+        const [publicSend] = walletPublicSends(sc);
+        expect(publicSend).toBeDefined();
+        const held = new Set([publicSend.hash]);
+        seenAt.set(publicSend.hash, Date.now());
+        // The public leg bids exactly the routine ceiling, and its wait bound elapses unmined.
+        await driveEth(sc, { forMs: SETTLE_WAIT_MS + 13_000, held, mode: 'miss' });
+        const w = { sc, tradeId: pos.tradeId } as unknown as DeliberateWorld;
+        const d = await dispatchEthAntiRug(w);
+        await driveEth(sc, { forMs: TAKEOVER_WINDOW_MS, held, mode: 'land', until: () => d.settled() && stepDone });
+        expect(stepDone).toBe(true);
+        expect(opEntries('deliberate.preempted-by-antirug')).toHaveLength(1);
+        // Not retried: the one deliberate public send at its nonce, nothing after it.
+        expect(walletPublicSends(sc).filter((s) => s.tx.to?.toLowerCase() === sc.dex.routerAddress.toLowerCase())).toHaveLength(1);
+        // The forced reservation is released: the in-flight count is the open trades rows alone.
+        const { riskCountedInputs } = await import('../../../src/riskManager');
+        const openRows = (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy' AND status = 'pending'").get() as { n: number }).n;
+        expect(riskCountedInputs('eth').openPositions).toBe(openRows);
+        // The chain:token claim is released: a later detection of the token is not skipped as claimed.
+        const from = recordedLogs().length;
+        await stepUntil(sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, sc.weth, sc.token, sc.pair), { maxSteps: 20_000 });
+        expect(opEntries('buy.skip.claimed', from).filter((e) => String(e.token).toLowerCase() === sc.token.toLowerCase())).toEqual([]);
         expect(d.result()).toBe(true);
     });
 });

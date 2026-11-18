@@ -297,9 +297,19 @@ function countedChainDeployedWei(chainName: string, exclude: RiskReservation | n
  * Check the caps and, when they pass, reserve this buy's slot and exposure in the same synchronous
  * step (D-13). Returns the check's result and the reservation (null when refused).
  */
-export function reserveRiskBudget(chainName: string, amountNative: string, maxCapitalNative: string): { result: RiskCheckResult; reservation: RiskReservation | null } {
+export function reserveRiskBudget(
+    chainName: string,
+    amountNative: string,
+    maxCapitalNative: string,
+    opts: { force?: boolean } = {},
+): { result: RiskCheckResult; reservation: RiskReservation | null } {
     const result = canSnipe(chainName, amountNative, maxCapitalNative);
-    if (!result.allowed) return { result, reservation: null };
+    // Plan 24-13 Task 2 (AUD-SCRIPTS-004, OD-69, D-26, D-13; review L313@0b6e6a0): the deliberate buy's
+    // reservation is taken with force, so it is recorded even over a cap (it still blocks the snipes while
+    // the operator types) and a cap it exceeds is reported by evaluateDeliberateBuyGuards as a guard the
+    // operator may override by name; a plain reservation would refuse at a full cap and leave no override.
+    // A function parameter only the deliberate flow passes (no env, flag or config reaches it).
+    if (!result.allowed && opts.force !== true) return { result, reservation: null };
     const reservation: RiskReservation = { id: nextReservationId++, chain: chainName, wei: ethers.parseEther(amountNative), released: false };
     reservations.set(reservation.id, reservation);
     return { result, reservation };
@@ -438,6 +448,65 @@ function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNati
     // All checks passed
     log.debug({ chain: chainName, amount: amountNative }, 'Risk check passed');
     return { allowed: true };
+}
+
+// --- The deliberate buy's guards (plan 24-13 Task 2, AUD-SCRIPTS-004, OD-69, D-26) ---
+//
+// One evaluator returns EVERY guard that refuses a deliberate buy, by name, from the same live state the
+// snipes read (canSnipe's dynamic checks above: the risk limits with every in-flight buy counted once,
+// excluding the deliberate buy's own reservation; plus the anti-rug circuit breaker and the global pause,
+// which the caller reads live and passes in). The startup flow runs it before the confirmation prompt (a
+// refusing guard may be overridden for that one buy by typing OVERRIDE <guard>), and executeDeliberateBuy
+// runs it again inside its nonce lock right before the intent row and the first signature, refusing on
+// any guard the authorization did not override (review L312@0b6e6a0: confirmation-time approval is not
+// signing-time safety). A risk read that fails refuses as 'risk-data-unreadable', which no override covers.
+
+/** The guards a deliberate buy runs, by the name an override types. */
+export const DELIBERATE_BUY_GUARDS = ['max-position-size', 'max-open-positions', 'max-total-exposure', 'max-capital', 'cooldown', 'daily-loss', 'circuit-breaker', 'pause'] as const;
+export type DeliberateBuyGuard = (typeof DELIBERATE_BUY_GUARDS)[number];
+/** A refusal no override covers: the risk data could not be read (fail closed). */
+export const DELIBERATE_GUARD_UNREADABLE = 'risk-data-unreadable';
+
+/** The live state the deliberate guards read beside the risk tables (read by the caller at the moment of evaluation). */
+export interface DeliberateGuardState {
+    /** The global pause flag (pause_state.paused === 1). */
+    paused: boolean;
+    /** The anti-rug circuit breaker of the buy's chain is tripped. */
+    breakerTripped: boolean;
+}
+
+/**
+ * Every guard that refuses a deliberate buy of `instruction.amountWei` on `ctx.chain`, in DELIBERATE_BUY_GUARDS
+ * order (empty: all pass). `excludeReservation` is the deliberate buy's own reservation (it is counted by
+ * the amount itself, so it is left out of the in-flight buys, as canSnipe's re-check excludes a snipe's).
+ */
+export function evaluateDeliberateBuyGuards(
+    ctx: { chain: { name: string; maxCapital: string } },
+    instruction: { amountWei: bigint },
+    opts: { excludeReservation?: RiskReservation | null; state: DeliberateGuardState },
+): string[] {
+    const chainName = ctx.chain.name;
+    const exclude = opts.excludeReservation ?? null;
+    const amountWei = instruction.amountWei;
+    const refused: string[] = [];
+    try {
+        if (riskConfig.maxPositionSize !== null && amountWei > ethNumberToWei(riskConfig.maxPositionSize)) refused.push('max-position-size');
+        if (countedOpenPositions(exclude) >= riskConfig.maxOpenPositions) refused.push('max-open-positions');
+        if (countedExposureWei(chainName, exclude) + amountWei > ethNumberToWei(riskConfig.maxTotalExposure)) refused.push('max-total-exposure');
+        if (countedChainDeployedWei(chainName, exclude) + amountWei > ethers.parseEther(ctx.chain.maxCapital)) refused.push('max-capital');
+        const lastTime = lastSnipeTime.get(chainName);
+        const cooling = lastTime !== undefined && Date.now() - lastTime < riskConfig.snipeCooldownMs;
+        const inFlightHere = riskConfig.snipeCooldownMs > 0 && inFlightBuys(exclude).some((p) => p.chain === chainName);
+        if (cooling || inFlightHere) refused.push('cooldown');
+        const lossWei = dailyRealizedLossWei(chainName, Math.floor(Date.now() / 1000) - 86400);
+        if (lossWei <= -dailyLossThresholdWei(ctx.chain.maxCapital)) refused.push('daily-loss');
+    } catch (err) {
+        log.error({ chain: chainName, err, op: 'deliberate.guards.unreadable' }, 'Deliberate buy guards: the risk data could not be read; refusing (fail closed)');
+        refused.push(DELIBERATE_GUARD_UNREADABLE);
+    }
+    if (opts.state.breakerTripped) refused.push('circuit-breaker');
+    if (opts.state.paused) refused.push('pause');
+    return refused;
 }
 
 /**

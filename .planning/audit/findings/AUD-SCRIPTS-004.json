@@ -50,7 +50,7 @@
     }
   ],
   "sibling_sites_checked": "All callers of executeDeliberateBuy at the base (git grep: scripts/deliberate-buy.ts:142 only). The snipe handlers call the risk gate and the pause checkpoints; the deliberate path calls neither. Other signing scripts have no confirmation step at all (recover-sell-ladys.ts signs right after printing the quote; AUD-SCRIPTS-003).",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S2. The operator types the amount and the banner prints it, so an overspend needs both a mistake (for example 1 instead of 0.1) and a missed banner; the wallet balance and the affordability gate bound it. The bypassed caps are mostly unset or not enforced today (MAX_POSITION_SIZE has no default, TH-DB-03; per-chain max capital is not a cap, AUD-DB-014), so the bypass matters most once Phase 24 enforces them. The Ctrl+C part is recorded as unverified (sub_claims).",
   "related": [
     "AUD-SCRIPTS-002",
@@ -87,9 +87,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "24-13 Task 2 RED: four knownBug claims (no-buy-guards, no-typed-confirmation, guard-changed-during-confirmation through the launcher; guard-changed-during-confirmation-breaker in process) reproduce: the deliberate buy runs no guard and needs no typed confirmation",
-    "test_id": "AUD-SCRIPTS-004"
+    "note": "24-13 Task 2 (D-26): the deliberate buy runs the bot's guards (evaluateDeliberateBuyGuards: risk limits, cooldown, daily loss, circuit breaker, pause) before its typed BUY <amount> <chain> <token> confirmation, with a per-buy OVERRIDE <guard>, and again inside its nonce lock before signing (authorization bound to the exact instruction); the 5-second window is gone. Four fixedBug claims in AUD-SCRIPTS-004.test.ts",
+    "test_id": "AUD-SCRIPTS-004",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-SCRIPTS-004.json"
   }
 }

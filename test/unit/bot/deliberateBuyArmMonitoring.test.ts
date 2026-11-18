@@ -116,6 +116,11 @@ vi.mock('../../../src/utils/db', () => ({
 vi.mock('../../../src/riskManager', () => ({
     canSnipe: vi.fn().mockReturnValue({ allowed: true }),
     recordSnipe: recordSnipeMock,
+    // Plan 24-13 Task 2 (AUD-SCRIPTS-004, D-26): the deliberate buy re-evaluates its guards inside its nonce
+    // lock before signing; a direct call (no authorization) on this file's default state passes every guard.
+    // The guards themselves are covered by test/realpath/triage/AUD-SCRIPTS-004.test.ts.
+    evaluateDeliberateBuyGuards: () => [],
+    releaseRiskBudget: () => undefined,
 }));
 
 vi.mock('../../../src/utils/logger', () => ({

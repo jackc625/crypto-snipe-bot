@@ -55,7 +55,11 @@ describe('AUD-BUY-020: the buy bookkeeping links by the latest pending row, not 
         vi.setSystemTime(Date.now() - 60_000);
         sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
         let settled = false;
-        const deliberate = sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex);
+        // Plan 24-13 Task 2 (AUD-SCRIPTS-004, D-26): the deliberate buy runs the bot's buy guards. With the wall
+        // clock stepped back behind the snipe, the snipe cooldown refuses it; the operator's per-buy override
+        // of that one guard (what typing OVERRIDE cooldown produces) is passed as its authorization.
+        const authorization = { chain: 'eth', token: sc.token, amountWei: parseEther('0.01'), overriddenGuards: ['cooldown'], confirmedAt: Date.now() };
+        const deliberate = sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex, authorization);
         deliberate.then(
             () => (settled = true),
             () => (settled = true),

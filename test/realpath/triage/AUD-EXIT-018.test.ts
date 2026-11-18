@@ -57,6 +57,9 @@ describe('AUD-EXIT-018: one exit monitor per chain:token', () => {
         await listen(sc);
         await buyAndMine(sc);
         await waitAntiRugArmed(sc);
+        // Plan 24-13 Task 2 (AUD-SCRIPTS-004, D-26): the deliberate buy runs the bot's buy guards, the snipe
+        // cooldown among them; past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since the snipe (setup only).
+        await stepFor(31_000);
         const [first] = openBuyIds(sc);
         const firstState = exitStateRow(sc, first);
         expect(firstState).toBeDefined();
