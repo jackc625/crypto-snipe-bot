@@ -1,43 +1,42 @@
 {
   "version": "1.0",
-  "timestamp": "2026-11-15T18:30:45.801Z",
+  "timestamp": "2026-11-18T06:42:46.373Z",
   "phase": "24",
   "phase_name": "Capital-Safety Fixes",
   "phase_dir": ".planning/phases/24-capital-safety-fixes",
-  "plan": 5,
-  "task": 0,
-  "total_tasks": 21,
+  "plan": 12,
+  "task": 11,
+  "total_tasks": 12,
   "status": "paused",
   "completed_tasks": [
-    {"id": 1, "name": "24-01 Record every card ruling (D-01..D-58), AUD-DB-025/026, OD-71..74, traceability", "status": "done", "commit": "337aa0b"},
-    {"id": 2, "name": "24-02 Phase 24 tooling (population, phase24 stage, fixedBug, flip gate, revert-proof, wave gate, env parser, baseline, R9)", "status": "done", "commit": "ba9d5b5"},
-    {"id": 3, "name": "24-03 Harness reorg + setStorage; triage of the 14 group-C candidates (all confirmed)", "status": "done", "commit": "5c488f5"},
-    {"id": 4, "name": "24-04 First real fork run (R8), D-49 premise table; operator re-rulings D-59 (OD-14) and D-60 (OD-36)", "status": "done", "commit": "0767d04"}
+    {"id": "24-05", "name": "Nonce lock, signing-path bounds, same-token anti-rug upgrade (11 findings)", "status": "done", "commit": "4011517"},
+    {"id": "24-06", "name": "Boot, containment, process lock, DB probe, DB owner (8 findings)", "status": "done", "commit": "254bab9"},
+    {"id": "24-07", "name": "WebSocket owner (6 findings + D-63 net)", "status": "done", "commit": "c226a96"},
+    {"id": "24-08", "name": "Wave A gate (25 findings verified)", "status": "done", "commit": "5a1e98c"},
+    {"id": "24-09", "name": "Risk limits and settings (12 findings)", "status": "done", "commit": "5f3b874"},
+    {"id": "24-10", "name": "Buy records and exclusivity (8 findings)", "status": "done", "commit": "fcbef77"},
+    {"id": "24-11", "name": "Buy intake, floors, safety gates (14 findings)", "status": "done", "commit": "83db00c"},
+    {"id": "24-12", "name": "Fee model, bounded settle, D-57/D-58 takeover: Tasks 1-10 done (10 findings incl. AUD-TX-002), Tasks 11-12 not started", "status": "in_progress", "commit": "076a0a6"}
   ],
   "remaining_tasks": [
-    {"id": 5, "name": "24-05 Nonce lock and signing-path bounds (Wave A)", "status": "not_started"},
-    {"id": 6, "name": "24-06 Boot, containment, process exclusion, DB probe (Wave A)", "status": "not_started"},
-    {"id": 7, "name": "24-07 WebSocket owner (Wave A)", "status": "not_started"},
-    {"id": 8, "name": "24-08 Wave A gate", "status": "not_started"},
-    {"id": 9, "name": "24-09..24-14 Wave B fix plans", "status": "not_started"},
-    {"id": 15, "name": "24-15 Wave B gate", "status": "not_started"},
-    {"id": 16, "name": "24-16..24-19 Wave C fix plans (24-16 has an operator fork step; 24-17 may need a D-37 notice)", "status": "not_started"},
-    {"id": 20, "name": "24-20 Wave C gate", "status": "not_started"},
-    {"id": 21, "name": "24-21 Phase close (R9, R10 operator preflight, SEAL-24)", "status": "not_started"}
+    {"id": "24-12 Task 11", "name": "AUD-BUY-025 (Flashbots taker)", "status": "not_started"},
+    {"id": "24-12 Task 12", "name": "AUD-EXIT-009 (bloXroute taker, every exit wait site)", "status": "not_started"},
+    {"id": "24-12 close", "name": "one flip gate --since 4634e75, one end gate wave-gate.sh A, SUMMARY, STATE/ROADMAP", "status": "not_started"},
+    {"id": "24-13..24-21", "name": "remaining plans (24-15 and 24-20 are wave gates; 24-16 and 24-21 have operator steps)", "status": "not_started"}
   ],
   "blockers": [],
   "async_jobs": [],
   "human_actions_pending": [
-    {"action": "Optional: say whether AUD-BUY-040 (S2: an ETH V2 buy waits 7 s or more whenever Unicrypt's lock API fails) should be fixed in Phase 24 instead of its default owner Phase 29", "context": "Registered by 24-04 (1600b15); FIX-PROTOCOL section 5 routes a new S2 off the Phase 24 cards to Phase 29; the operator was offered the choice and has not answered", "blocking": false}
+    {"action": "Add TELEGRAM_ALLOW_MODE (sender|channel|both|either, no default) to the real .env before the bot's next start", "context": "24-11 AUD-BUY-006: boot refuses without it", "blocking": false},
+    {"action": "Confirm the agent-chosen BSC/Base/Arbitrum gas ceilings (20/60, 5/15, 5/15 gwei) and tip floor/step (0.1/0.1, 0.01/0.01, 0.01/0.01) before enabling those chains", "context": "24-12 Tasks 5-6 defaults", "blocking": false},
+    {"action": "Optional: powercfg /change standby-timeout-ac 0 so the PC does not sleep during long runs", "context": "the PC slept 9.5 h during 24-12 on 2026-11-17", "blocking": false}
   ],
   "decisions": [
-    {"decision": "Operator approved the orchestrator fix of the rails ledger PID-reuse defect before 24-02 ('Fix it now (Recommended)'): AUD-TESTI-030, fixed in 55483aa", "rationale": "Windows reuses PIDs within a run, so readLedger() mixed a dead process's lines; a flaky rail test and rail self-checks that could pass on stale evidence", "phase": "24"},
-    {"decision": "Orchestrator raised two realpathMockGate scan-test limits to 60 s (88e09ba)", "rationale": "Baseline full run timed out at 20.9 s against a 20 s limit (3.5 s alone)", "phase": "24"},
-    {"decision": "D-59 (OD-14): operator's words \"1\" = keep D-28 as written", "rationale": "Fork: after full drains (HORSE 1 wei ETH; three V3 rugs zero liquidity) no sell clears at any floor; the 0 floor never blocked an exit", "phase": "24"},
-    {"decision": "D-60 (OD-36): operator's words \"1\" = keep D-30 as written", "rationale": "Fork: 10^16-unit probe tracked price on three 18-decimal tokens; no low-decimal token tested; fix removes low-decimal risk", "phase": "24"},
-    {"decision": "Operator fork commands load .env ETH_RPC_URL in the operator's own shell (ALCHEMY_URL in .env is the YOUR_KEY placeholder); agents never read .env", "rationale": "Operator had no separate archive URL; the secret-read guard hook blocks agents from reading .env (an orchestrator attempt under the operator's one-off 'Run it' was blocked and not worked around)", "phase": "24"}
+    {"decision": "D-61 test-run economy: no duplicate orchestrator gate, trust recorded results, author proof once (wave gates validate records)", "rationale": "operator 2026-11-16", "phase": "24"},
+    {"decision": "D-62..D-66, D-69 operator rulings mid-phase (AUD-ANTIRUG-026 fix in 24-07; D-01 net covers uncaught exceptions; envSentinel counts parser keys; AUD-EXIT-017 stricter claim; AUD-ANTIRUG-027 fixed in 24-10; one redo of 52ff220)", "rationale": "operator answers to executor checkpoints", "phase": "24"},
+    {"decision": "D-68 speed rules: lean start-up reading, one flip gate per plan, AC-10 at wave gates, executors decide safer-reading conflicts", "rationale": "operator 2026-11-17", "phase": "24"}
   ],
   "uncommitted_files": [" M .planning/config.json", " M .planning/state.json"],
-  "next_action": "In a fresh session run /gsd-execute-phase 24; it resumes at 24-05 (wave 5). Read .planning/phases/24-capital-safety-fixes/.continue-here.md first.",
-  "context_notes": "Sequential mode (workflow.use_worktrees=false), one plan per wave. Orchestrator helpers are committed in .planning/phases/24-capital-safety-fixes/orchestrator/ (build-prompt.js, executor-prompt-template.md, post-plan-gate.sh, notes/). Last orchestrator post-plan gate: 0767d04 GATE_FAIL=0 (239 files, 1759/1759, verdict untouched). The two uncommitted files are the operator's own and must never be staged."
+  "next_action": "In a fresh session: /gsd-execute-phase 24. The safe-resume gate will see 24-12 commits without a SUMMARY: that is the expected mid-plan pause, not an anomaly. Rebuild the 24-12 prompt with node .planning/phases/24-capital-safety-fixes/orchestrator/build-prompt.js 24-12 false > <new scratchpad>/prompt-24-12-c7.md and dispatch a gsd-executor continuation (CONTINUATION 7 in orchestrator/notes/24-12.md).",
+  "context_notes": "Paused because the orchestrator context passed 65%: its CONTEXT WARNING percentage reached the executor agents, which then stopped early (226-415K tokens instead of 600-850K), multiplying restarts. Executor hand-offs now live in the repo under orchestrator/handoffs/<plan>/."
 }
