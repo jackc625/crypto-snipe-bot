@@ -1,0 +1,117 @@
+{
+  "id": "AUD-TX-018",
+  "kind": "finding",
+  "head": "d142214865e25aa647dcfa93ab8c2357310240e8",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "d142214865e25aa647dcfa93ab8c2357310240e8"
+  ],
+  "codeCommits": [],
+  "provedAt": "d142214865e25aa647dcfa93ab8c2357310240e8",
+  "revertedPaths": [
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-018.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-018.test.ts": "57b0ee4dabe60010e5c1cbc88b439a45d8516788ba4d32810b46fb3569f8cb7c"
+  },
+  "tests": [
+    "retry-bid-not-valid-replacement: a bloXroute buy whose first attempt did not land retries at the same nonce with a fee under the 10 percent replacement bump"
+  ],
+  "claims": [
+    "retry-bid-not-valid-replacement"
+  ],
+  "assertions": [
+    {
+      "claim": "retry-bid-not-valid-replacement",
+      "file": "test/realpath/triage/AUD-TX-018.test.ts",
+      "testTitle": "retry-bid-not-valid-replacement: a bloXroute buy whose first attempt did not land retries at the same nonce with a fee under the 10 percent replacement bump",
+      "correctSha256": "714056f4693c95a68eab763e178bfd18cb52a663fe130011a4552a8d2c14b07a",
+      "actualSha256": "374b1a4f6c7604b11e2eb7c019a49d204d334b66af2a82c4c9e6ed7b1c757c53"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T015137-17376-cb14a5"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "retry-bid-not-valid-replacement"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T015141-18084-14ea76"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "retry-bid-not-valid-replacement"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T015145-4792-700fb3"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T015149-15908-1c3751"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-18T01:51:13.956Z",
+  "finishedAt": "2026-11-18T01:51:51.804Z"
+}
