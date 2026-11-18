@@ -68,7 +68,6 @@ const WINDOW_MS = 30 * 60_000;
 // the spec's maximum (60 minutes), above the window, so the probe still waits the whole window and
 // still shows whether the stuck wait keeps the wallet lock (each claim's meaning is unchanged).
 const PROBE_BOUND = { NONCE_LOCK_WAIT_MS: '3600000' };
-const WINDOW_TEXT = 'a 30-minute fake-time window (150 blocks)';
 
 function msgLogged(msg: string, from = 0): boolean {
     return recordedLogs().slice(from).some((l) => l.msg === msg);
@@ -198,7 +197,7 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         expect(buyRow(sc)?.status).toBe('pending');
     });
 
-    it(`deliberate-public-wait-holds-wallet-lock: a deliberate buy whose public transaction is never mined keeps the wallet lock, and a later operation for the wallet does not start within ${WINDOW_TEXT}`, async (ctx) => {
+    it('deliberate-public-wait-holds-wallet-lock: a deliberate buy whose public transaction is never mined keeps the wallet lock, and a later operation for the wallet does not start within a 30-minute fake-time window (150 blocks)', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: PROBE_BOUND });
         const { buy, publicSend, settled } = await deliberatePublicSent(sc);
         sc.node.neverMine(publicSend.hash);
@@ -240,7 +239,7 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         await stepUntilTrue(() => opLogged('exit.monitor.started') && subscribedTo(sc, sc.pair), { what: 'the deliberate position being armed' });
     });
 
-    it(`approval-wait-holds-wallet-lock: an exit whose approval is never mined keeps the wallet lock, and a later operation for the wallet does not start within ${WINDOW_TEXT}`, async (ctx) => {
+    it('approval-wait-holds-wallet-lock: an exit whose approval is never mined keeps the wallet lock, and a later operation for the wallet does not start within a 30-minute fake-time window (150 blocks)', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: PROBE_BOUND });
         const pos = await heldPosition(sc);
         const fromSubmit = sc.node.submitted.length;
