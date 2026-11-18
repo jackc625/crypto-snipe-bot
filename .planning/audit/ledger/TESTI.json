@@ -1636,7 +1636,7 @@
   },
   {
     "path": "test/.env.test",
-    "audited_sha": "0214732dde894bfee5c3f8bb0430e3e4895d7c64",
+    "audited_sha": "9ba6384e7a01fd68bc6aadb05068a09ee0751cde",
     "findings": "none",
     "fixture_provenance": "synthetic",
     "re_audit": [
@@ -1687,6 +1687,24 @@
         "to_sha": "0214732dde894bfee5c3f8bb0430e3e4895d7c64",
         "findings": "none",
         "note": "Plan 24-11 (0214732, AUD-BUY-028, OD-30, D-14, D-15), reviewed in full by the 24-11 continuation executor: one line added, LP_LOCK_MIN_PCT=80, the documented default of the new V2 lock-gate minimum locked share, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "0214732dde894bfee5c3f8bb0430e3e4895d7c64",
+        "to_sha": "52241b8c66bc0a18d795371e858bf9fff93d9dcd",
+        "findings": "none",
+        "note": "Plan 24-12 (52241b8, AUD-TX-010, OD-55, D-17), reviewed in full by the 24-12 executor 3: one line removed, MEV_MAX_PRIORITY_FEE_GWEI=5, the dead shared tip knob the fix deletes everywhere (no alias, AC-69), also removed from .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "52241b8c66bc0a18d795371e858bf9fff93d9dcd",
+        "to_sha": "5eb04cf4277513c360fec6be88cfc081af0e9ed2",
+        "findings": "none",
+        "note": "Plan 24-12 (5eb04cf, AUD-TX-019, OD-55, D-17), reviewed in full by the 24-12 executor 3: eight lines added, ETH_MAX_GAS_PRICE_GWEI=100, ETH_ANTIRUG_MAX_GAS_PRICE_GWEI=300, BSC_MAX_GAS_PRICE_GWEI=20, BSC_ANTIRUG_MAX_GAS_PRICE_GWEI=60, BASE_MAX_GAS_PRICE_GWEI=5, BASE_ANTIRUG_MAX_GAS_PRICE_GWEI=15, ARB_MAX_GAS_PRICE_GWEI=5 and ARB_ANTIRUG_MAX_GAS_PRICE_GWEI=15, the documented defaults of the new per-chain routine and anti-rug total gas-price ceilings, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "5eb04cf4277513c360fec6be88cfc081af0e9ed2",
+        "to_sha": "9ba6384e7a01fd68bc6aadb05068a09ee0751cde",
+        "findings": "none",
+        "note": "Plan 24-12 (9ba6384, AUD-TX-016, OD-55, D-17), reviewed in full by the 24-12 executor 3: eight lines added, ETH/BSC/BASE/ARB _PRIORITY_FEE_FLOOR_GWEI and _PRIORITY_FEE_STEP_GWEI at 1/1, 0.1/0.1, 0.01/0.01 and 0.01/0.01, the documented defaults of the new per-chain tip floor and step, and one line removed, MEV_PRIORITY_FEE_STEP_GWEI=1, the global step the per-chain keys replace (no alias, AC-69); mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
       }
     ]
   },
