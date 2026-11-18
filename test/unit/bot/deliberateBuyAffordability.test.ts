@@ -68,6 +68,22 @@ vi.mock('../../../src/utils/db', () => ({
     },
     updateTradeStatus: { run: updateTradeStatusRun },
     isTokenSniped: { get: vi.fn().mockReturnValue(false) },
+    // Plan 24-13 Task 1 (AUD-BUY-001, OD-26, D-24, D-12): the deliberate buy now writes its D-12 intent row inside
+    // its nonce lock before signing (insertBuyIntent), runs the snipes' in-lock re-check (isTokenSniped and the
+    // unresolved intents), appends every signed hash (appendIntentHash) and links its trades row to the intent in
+    // one transaction (insertTradeAndLinkIntent, forwarding to the same spy). The intent path is not this file's
+    // subject (test/realpath/triage/AUD-BUY-001.test.ts covers it): inert stubs; getBuyIntent reads no row, so a
+    // run that recorded no landing leaves its chain-truth decision to the real-path tests.
+    selectUnresolvedIntents: { all: () => [] },
+    insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+    appendIntentHash: { run: () => undefined },
+    resolveBuyIntent: { run: () => undefined },
+    getBuyIntent: { get: () => undefined },
+    insertTradeAndLinkIntent: (_intentId: number, params: unknown, also?: (id: number) => void) => {
+        insertTradeRun(params);
+        also?.(1);
+        return 1;
+    },
     getPauseState: { get: () => ({ paused: 0 }) },
     setPauseState: { run: vi.fn() },
     forceWalCheckpoint: vi.fn(),
@@ -157,6 +173,22 @@ const swapFoTBuyMock = vi.fn();
 // (capped at the chain maxGasLimit); an ordinary swap estimate, under the cap.
 const swapFoTEstimateMock = vi.fn().mockResolvedValue(200_000n);
 (swapFoTBuyMock as unknown as { estimateGas: typeof swapFoTEstimateMock }).estimateGas = swapFoTEstimateMock;
+// Plan 24-13 Task 1 (D-12): the public leg populates the router call, signs it, appends its hash to the intent
+// row and broadcasts the signed bytes (provider.broadcastTransaction) instead of sending through the router
+// method. swapFoTBuyMock stays the public buy's broadcast: populateTransaction records the router call's
+// arguments and the broadcast calls swapFoTBuyMock with them (its result is the sent transaction, as before).
+let lastPublicPopulate: unknown[] = [];
+(swapFoTBuyMock as unknown as { populateTransaction: (...args: unknown[]) => Promise<Record<string, unknown>> }).populateTransaction = async (...args: unknown[]) => {
+    lastPublicPopulate = args;
+    const overrides = args[args.length - 1] as Record<string, unknown>;
+    return { to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D', data: '0x', value: overrides.value, gasLimit: overrides.gasLimit, ...(overrides.maxFeePerGas !== undefined ? { maxFeePerGas: overrides.maxFeePerGas, maxPriorityFeePerGas: overrides.maxPriorityFeePerGas, type: 2 } : {}) };
+};
+const broadcastPublicBuy = vi.fn(async () => swapFoTBuyMock(...lastPublicPopulate));
+/** A real signature of the populated public buy (any key: the hash only goes to the stubbed intent row). */
+async function signPublicBuy(tx: unknown): Promise<string> {
+    const { Wallet: RealWallet } = await vi.importActual<typeof import('ethers')>('ethers');
+    return new RealWallet('0x' + '11'.repeat(32)).signTransaction(tx as Parameters<InstanceType<typeof RealWallet>['signTransaction']>[0]);
+}
 const getAmountsOutMock = vi.fn();
 const getPairMock = vi.fn();
 
@@ -230,6 +262,14 @@ function makeWallet() {
             wait: vi.fn().mockRejectedValue(new Error('wait timeout — defer to reconcile')),
         }),
         populateTransaction: vi.fn().mockImplementation(async (tx: Record<string, unknown>) => ({ ...tx })),
+        signTransaction: vi.fn().mockImplementation(signPublicBuy),
+        // Plan 24-13 Task 1 (D-12): with the deliberate buy's intent hook set, the passthrough strategy signs each
+        // private attempt, records its hash, then broadcasts through the wallet's provider; that broadcast answers
+        // what this wallet's sendTransaction answers (a test that replaces sendTransaction replaces it too).
+        get provider() {
+            const self = this as unknown as { sendTransaction: (tx: unknown) => unknown };
+            return { broadcastTransaction: (raw: string) => self.sendTransaction({ raw }) };
+        },
     };
 }
 
@@ -256,6 +296,7 @@ function buildCtx() {
             call: vi.fn().mockResolvedValue('0x'),
             getTransactionReceipt: vi.fn().mockResolvedValue(null),
             getBlockNumber: vi.fn().mockResolvedValue(18_000_000),
+            broadcastTransaction: broadcastPublicBuy,
         },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
     };

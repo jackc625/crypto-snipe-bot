@@ -590,6 +590,16 @@
       "found_in_plan": "23-32",
       "title_before": "start-does-not-rearm-antirug: after the real Stop and Start routes (Start running the pinned onRestart mirror), the node still holds no anti-rug subscription for the pair and a liquidity pull is never evaluated",
       "title_after": "start-does-not-rearm-antirug: after the real Stop and Start routes (Start running the real onRestart of an in-process boot), the node still holds no anti-rug subscription for the pair and a liquidity pull is never evaluated"
+    },
+    {
+      "file": "test/realpath/triage/AUD-SCRIPTS-002.test.ts",
+      "test": "signing-scripts-outside-process-lock: every script that signs runs with no held process lock and no pause read",
+      "it_count_before": 2,
+      "it_count_after": 2,
+      "change": "Script rows only (C9, RESEARCH Pitfall 7). deliberate-buy left the pinned set of live signing scripts: LIVE_OBSERVED holds recover-sell-ladys alone, so the claim's correct and observed rows no longer list deliberate-buy. In its place a stricter setup fact before the marker: deliberate-buy is still walked and has NO signing point (LIVE_NON_SIGNING; was: one delegated point main:delegated:executeDeliberateBuy and the row { lock: none, pauseRead: false }), and the detail after the marker reads summary(deliberate-buy) = [] (was [main:delegated:executeDeliberateBuy]). The claim, its knownBug call, every other row (recover-sell-ladys, the two legacy scripts while their files exist), the classifier case test and the title are unchanged; the knownBug still reproduces for the remaining signing scripts. actualPlain no longer names deliberate-buy.",
+      "reason": "AUD-BUY-001 (S0, OD-26, D-24, plan 24-13 Task 1): scripts/deliberate-buy.ts became a thin launcher of the main bot (src/main.ts --deliberate-buy), which signs nothing itself; the deliberate buy runs inside the main bot under its process lock and nonce lock. Non-weakening: a script that signs nothing cannot sign outside the process lock, and the test now proves it signs nothing (any signing point it regains fails the walk). AUD-SCRIPTS-002 (S1, OD-68, ESC-SCRIPTS-01) stays open for recover-sell-ladys and the legacy scripts (Phase 29, verified at 24-21).",
+      "register_as": "test-quality",
+      "found_in_plan": "24-13"
     }
   ]
 }

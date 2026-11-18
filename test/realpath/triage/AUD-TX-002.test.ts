@@ -57,7 +57,7 @@ import { buyAndMine, buyRow, listen, opEntries, opLogged, subscribedTo, waitAnti
 import { approvalsSubmitted, installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
 import { secondV2Launch, type SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
 import { exitFiredSince } from './fixtures/AUD-ANTIRUG-003-live';
-import { missBundlesUntil, pendingWindow, probeWalletLock, type LockProbe } from './fixtures/AUD-TX-002-lock';
+import { missBundlesUntil, pendingWindow, probeWalletLock, settleAntiRugArming, type LockProbe } from './fixtures/AUD-TX-002-lock';
 
 /** The stated window: 30 minutes of fake time, a block every 12 s (150 blocks). */
 const WINDOW_MS = 30 * 60_000;
@@ -1108,6 +1108,78 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
         expect(d2.result()).toBe(true);
         expect(deliberateOutcome(w)).toBe('NONCE_LOCK_PREEMPTED:nonce-takeover');
         expect(getStuckWallets()).toEqual([]);
+    });
+
+    // Plan 24-13 Task 1 (D-12, D-05; review L290@0b6e6a0, moved from 24-12 Task 11 by plan check round 1):
+    // a plain correct-behavior case committed inside the AUD-BUY-001 fix (its RED run at the parent, where
+    // the deliberate buy writes no intent row, is in the 24-13 SUMMARY).
+    it('deliberate public buy stuck past PUBLIC_TX_WAIT_MS: its same-nonce replacement hash is in the deliberate buy intent row before the node receives the replacement', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_MAX_GAS_PRICE_GWEI: '24' } });
+        seenAt.clear();
+        const { buy, publicSend } = await deliberatePublicSent(sc);
+        let result: string | null | 'threw' | undefined;
+        buy.then(
+            (v) => (result = v),
+            () => (result = 'threw'),
+        );
+        const stuckNonce = publicSend.tx.nonce;
+        const held = new Set([publicSend.hash]);
+        const intentHashes = (): string[] => {
+            const row = sc.graph.db.prepare("SELECT signed_hashes AS h FROM buy_intents WHERE source = 'deliberate'").get() as { h: string | null } | undefined;
+            return row?.h ? (JSON.parse(row.h) as Array<{ hash: string }>).map((x) => x.hash) : [];
+        };
+        // The replacement's broadcast is parked at the node; the intent row is read while it is.
+        const replacementSend = sc.node.hold('eth_sendRawTransaction');
+        await driveEth(sc, { forMs: 3 * 60_000, held, mode: 'miss', until: () => replacementSend.parkedNow === 1 || result !== undefined });
+        expect(replacementSend.parkedNow).toBe(1);
+        const atBroadcast = intentHashes();
+        replacementSend.release();
+        await driveEth(sc, { forMs: 3 * 60_000, held, mode: 'miss', until: () => result !== undefined });
+        const replacements = walletPublicSends(sc).filter((s) => s.tx.nonce === stuckNonce && s.hash !== publicSend.hash);
+        expect(replacements).toHaveLength(1);
+        const [replacement] = replacements;
+        expect(atBroadcast).toContain(publicSend.hash);
+        expect(atBroadcast).toContain(replacement.hash);
+        expect(seenAt.get(replacement.hash)! - seenAt.get(publicSend.hash)!).toBeGreaterThanOrEqual(SETTLE_WAIT_MS);
+        expect(result).toBe(replacement.hash);
+        const tradeRow = sc.graph.db.prepare("SELECT id, tx_hash AS h FROM trades WHERE action = 'buy'").get() as { id: number; h: string };
+        expect(tradeRow.h).toBe(replacement.hash);
+        expect(sc.graph.db.prepare("SELECT state, trade_id AS tradeId FROM buy_intents WHERE source = 'deliberate'").all()).toEqual([{ state: 'landed', tradeId: tradeRow.id }]);
+        await settleAntiRugArming(sc, 1);
+    });
+
+    // Plan 24-13 Task 1 (D-57, D-58; OD-17, OD-54): a plain correct-behavior case committed inside the
+    // AUD-BUY-001 fix (its RED at the parent, where the deliberate buy writes no intent row, and under the
+    // named mutation "executeDeliberateBuy leaves the intent signed after a takeover" are in the 24-13 SUMMARY).
+    it('a deliberate public buy taken over by an anti-rug exit: the takeover hash is in its intent row tagged takeover before the relay receives the anti-rug transaction, the intent resolves not-landed preempted-by-antirug, and no trades row is written', async () => {
+        const w = await heldTAndDeliberatePublic({ ETH_MAX_GAS_PRICE_GWEI: '15' });
+        // The public leg bids exactly the routine ceiling (no 12.5% replacement fits under it), and its
+        // wait bound elapses unmined.
+        expect(w.publicSend.tx.maxFeePerGas).toBe(gweiWei('15'));
+        await driveEth(w.sc, { forMs: SETTLE_WAIT_MS + 13_000, held: w.held, mode: 'miss' });
+        expect(w.sc.node.minedCount(w.sc.wallet.address)).toBe(w.stuckNonce);
+        const intentRow = (): { state: string; reason: string | null; h: string | null } | undefined =>
+            w.sc.graph.db.prepare("SELECT state, resolution_reason AS reason, signed_hashes AS h FROM buy_intents WHERE source = 'deliberate'").get() as { state: string; reason: string | null; h: string | null } | undefined;
+        // The taker's first relay call (its bundle's simulation) is parked; the intent row is read while it is.
+        let dispatched = false;
+        const takerFirstRelayCall = w.sc.node.hold('eth_callBundle', { after: () => dispatched });
+        dispatched = true;
+        const d = await dispatchEthAntiRug(w);
+        await driveEth(w.sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, mode: 'land', until: () => takerFirstRelayCall.parkedNow === 1 || d.settled() });
+        expect(takerFirstRelayCall.parkedNow).toBe(1);
+        const atTakerRelay = intentRow();
+        takerFirstRelayCall.release();
+        await driveEth(w.sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, mode: 'land', until: () => d.settled() && w.buyResult() !== undefined });
+        const taker = sellsSince(w.sc, d.from).find((s) => s.tx.nonce === w.stuckNonce);
+        expect(taker).toBeDefined();
+        expect(w.sc.node.statusOf(taker!.hash)).toBe('mined');
+        const takeoverAtRelay = (JSON.parse(atTakerRelay?.h ?? '[]') as Array<{ hash: string; takeover?: { by: string } }>).filter((x) => x.takeover !== undefined);
+        expect(takeoverAtRelay.map((x) => x.hash)).toEqual([taker!.hash]);
+        expect(intentRow()).toMatchObject({ state: 'not-landed', reason: `preempted-by-antirug: ${taker!.hash}` });
+        expect(deliberateOutcome(w)).toBe('NONCE_LOCK_PREEMPTED:nonce-takeover');
+        expect(w.buyResult()).toBe('threw');
+        expect(w.sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy' AND tx_hash != ?").get(w.heldBuyHash)).toEqual({ n: 0 });
+        expect(d.result()).toBe(true);
     });
 });
 

@@ -1,54 +1,47 @@
 // test/realpath/triage/AUD-BUY-001.test.ts
 // Phase 23 plan 23-06 Task 1 (AUDIT-02): AUD-BUY-001, the only S0 in the register. A landed
-// deliberate buy is armed for exit and anti-rug only inside the short-lived operator script
-// (scripts/deliberate-buy.ts), which calls process.exit(0) right after printing the result. The
+// deliberate buy was armed for exit and anti-rug only inside the short-lived operator script
+// (scripts/deliberate-buy.ts), which called process.exit(0) right after printing the result. The
 // exit monitor (a setInterval in the in-memory timer registry, src/utils/exitManager.ts) and the
 // anti-rug registration (the in-memory position registry and its WebSocket subscription,
-// src/anti-rug/detector.ts) die with that process. A main bot that is already running re-reads
-// open trades only at boot (resumeMultiChainMonitoring, resumeAntiRugMonitoring), so it never
-// picks the position up until it is restarted.
+// src/anti-rug/detector.ts) died with that process, and a main bot re-reads open trades only at
+// boot, so the position ran unmonitored until the next start.
 //
-// Proof on the real path with two real operating-system processes sharing one real SQLite file
-// and one simulated chain (plan 23-27 helpers):
-//   - The running bot is this test process: a base V2 graph on a temp-file database, its real
-//     dex listener, then the real resumeMultiChainMonitoring and resumeAntiRugMonitoring. Its
-//     readiness acknowledgement: both returned, nothing is monitored or registered for the
-//     token, and both resume queries are empty.
-//   - The operator's script is the real scripts/deliberate-buy.ts, run to its own end as a railed
-//     child (spawnRailedChildAsync: sentinel env and key, rails preload, loopback-only network)
-//     against serveLoopback(node), with node.autoMine({ confirmations: 3 }) so its public-route
-//     buy is mined on real time. Base is used (route passthrough, the public mempool) because the
-//     ETH relay URL is a fixed constant (src/chainRegistry.ts:202) a child cannot be pointed at;
-//     the finding is about process lifetime, not the route. Base V2 snipes are skipped by
-//     AUD-BUY-016, but a deliberate buy runs no lock check, so it lands.
-//   - The script's monitoring acknowledgement comes from its own output: exit status 0,
-//     "RESULT: BUY LANDED", and the exit.monitor.started, antirug.lp-baseline.snapshot and
-//     antirug.register log lines, plus its antirug.listener.subscribed line and an eth_subscribe on the
-//     loopback socket (plan 24-12: the pair's own logs subscribe may still be queued when the script exits).
-//     These are plain expects BEFORE any marker, so an arming failure in the child (a read the
-//     table lacks, antirug.baseline-snapshot-failed) is a real failure, never the finding.
-//   - Then, in the running bot: the row is visible through its own connection and in both
-//     resume queries. Its clock is first moved past the child's (review WR-18): the child runs on
-//     the real clock and writes trades.timestamp and the exit-state urgency start in real time,
-//     while the parent's fixed clock starts at 2026-01-01, so a hand-off fix with an age guard
-//     (adopt only rows older than N s) would see the child's row as months in the future and never
-//     adopt it. Then it is observed for up to five minutes of its clock, ending early once it both
-//     monitors the position and holds its anti-rug registration (a re-scan on a 60 s cadence had
-//     not run in the old 51 s window). Under the bug it still monitors nothing and holds no
-//     anti-rug registration for the pair after the five minutes. Each protection is its own claim.
+// Phase 24 plan 24-13 Task 1 (OD-26, D-24, D-12): converted. The deliberate buy now runs inside the
+// main bot: scripts/deliberate-buy.ts is a thin launcher that starts the main bot (src/main.ts) with
+// `--deliberate-buy --chain <chain> --token <token> --amount <amount>`; the bot takes its lock, boots,
+// resumes and arms every open position, buys through executeDeliberateBuy (nonce lock, D-12 intent
+// row) and keeps running, monitoring the new position.
 //
-// Fix signal (D-08), measured with fix-shaped src mutations: a fix that hands the position to the
-// running bot (it re-scans pending buys it does not monitor, card OD-26 option a) reads "looks
-// fixed" on each claim separately (an exit-monitor-only and an anti-rug-only re-scan were each
-// run; under the exit one the resumed monitor's later polls also read the token's allowance,
-// which this table does not answer, so a stray follows the looks-fixed error; extend the table
-// then). Two other fix shapes on the card are not this measure: a
-// script that refuses while the main bot runs (option b) exits 1 before buying, and a script
-// that stays alive (option c) never exits; both fail on the plain expects above with the child's
-// output, and this file must be rewritten with such a fix.
+// Proof on the real path (RESEARCH Pattern 13 / Pitfall 6: driven through scripts/deliberate-buy.ts,
+// which exists before and after the fix, with the same positional arguments as before, `base <token>
+// 0.01`, so the R2 reversal, which restores the self-signing script, fails on the labelled assertion
+// and never on a usage error):
+//   - This process serves one simulated base chain (createScenario on a temp-file database) on real
+//     loopback ports (serveLoopback), mines the buy at once (autoMine, three confirmations), and keeps
+//     the chain moving on the real clock (an empty block every 2 s with a real-time timestamp, as base
+//     produces them; the bot's preflight checks the head's age).
+//   - The launcher runs as a railed child (sentinel env and key, rails preload, loopback-only
+//     network) with VITEST unset (src/main.ts refuses a start under VITEST), inside the sentinel
+//     wallet's test mutex (the bot takes the machine-wide lock for the one sentinel wallet). Its
+//     output is the bot's (stdio inherited through the launcher).
+//   - Observed for a bounded real-time window (STAY_MS) after "--- RESULT: BUY LANDED ---": the
+//     process that bought is still running, it logged the exit-monitor start and the anti-rug
+//     registration for the position, and its anti-rug log subscription for the pair is live on the
+//     loopback socket (FakeNode drops a closed socket's subscriptions). The trades row is visible in
+//     the shared file through this process's own connection, and both resume queries return it.
+//     Each protection is its own claim and its own test.
+//   - The observation helper never throws before the claim (a child that ends early, or never lands,
+//     reads as its observed values), so under the reversal the RED run fails on the labelled
+//     assertion. The details (the landed transaction, the wallet, the rails ledger) follow the claim.
 //
-// Controls (same file): the same deliberate buy run inside the running bot's own process arms
-// both protections, and so does a normal base V3 snipe, read through the same two registries.
+// Plain correct-behavior cases (24-13 Task 1, committed inside the fix, RED runs in the SUMMARY), on
+// the in-process graph: the deliberate buy's intent row is 'signed' with its nonce and hash before
+// the node receives the first submission; and a landed deliberate buy whose post-buy bookkeeping fails
+// ends as one tracked, armed position.
+//
+// Controls (same file): the same deliberate buy run inside the in-process bot arms both protections,
+// and so does a normal base V3 snipe, read through the same two registries.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
@@ -58,25 +51,30 @@ import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { Wallet, parseEther } from 'ethers';
 import { REVERT_EMPTY, encodeResult, harnessState, type FakeNode } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
-import { runRailedChildToEnd, serveLoopback, type ChildRun } from '../harness/loopback';
+import { recordedAlerts, recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
+import { serveLoopback } from '../harness/loopback';
 import { withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { readSentinels } from '../../rails/spawnRailedChild';
-import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
+import { createScenario, createTempDbFile, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import { killProcessTree, readSentinels, spawnRailedChildAsync } from '../../rails/spawnRailedChild';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
 
-const CHILD_TIMEOUT_MS = 110_000;
-const TEST_TIMEOUT_MS = 150_000;
-/** The fixed drain after the restart's anti-rug re-subscribe (virtual time, review WR-19). */
-const RESUBSCRIBE_DRAIN_MS = 5_000;
-/** How long the running bot is observed after the script exits (virtual time, review WR-18). */
-const OBSERVE_MS = 5 * 60_000;
+/** The longest the bot may take to boot and land the buy (real time). */
+const BOOT_AND_BUY_MS = 180_000;
+/** The bounded window the buying process is observed for after BUY LANDED (real time). */
+const STAY_MS = 20_000;
+const TEST_TIMEOUT_MS = 420_000;
 const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 const DEAD = '0x000000000000000000000000000000000000dead';
-/** Runtime code for an allowlisted locker: these are deployed contracts on Base, so getCode is non-empty. */
-const LOCKER_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
+/** Runtime code for an allowlisted locker or the checker: deployed contracts, so getCode is non-empty. */
+const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
+const LANDED_MARKER = '--- RESULT: BUY LANDED ---';
+
+// Real timers, captured when this module loads (before the scenario installs the fake clock).
+const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
+const REAL_DATE_NOW: () => number = Date.now;
+const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, ms));
 
 type ChildLine = Record<string, unknown> & { op?: string; msg?: string };
 
@@ -92,10 +90,6 @@ function childLines(stdout: string): ChildLine[] {
         }
     }
     return out;
-}
-
-function describeRun(r: ChildRun): string {
-    return `status ${r.status} signal ${r.signal}\nstdout:\n${r.stdout.slice(-4000)}\nstderr:\n${r.stderr.slice(-3000)}`;
 }
 
 let caseCounter = 0;
@@ -118,6 +112,7 @@ interface LedgerEntry {
 function takeCaseLedger(runId: string): LedgerEntry[] {
     const dir = path.join(LEDGER_ROOT, runId);
     const entries: LedgerEntry[] = [];
+    if (!fs.existsSync(dir)) return entries;
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
         for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as LedgerEntry);
@@ -132,16 +127,12 @@ function liveMarket(sc: Scenario<'v2'> | Scenario<'v3'>): void {
     // The pair already exists (a deliberate buy is made on a live pair); the factory answers
     // getPair for it, as the real one does, for the record-and-arm step.
     if (sc.dex.dexType === 'v2') node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
-    // The scenario token answers no allowance read. The restarted bot's resumed exit monitor fires its stop-loss
-    // on its first poll (it did before this change as well) and its exit reads the token's allowance; before the
-    // public buy settled through the bounded settle helper (plan 24-12, AUD-TX-002) that exit had not reached the
-    // read inside this file's observation window (it stopped after its balanceOf read; why was not established),
-    // and now it does. The read is answered as it was answered unregistered
-    // (a revert with no data), now declared, so the exit fails exactly as before and signs nothing.
+    // The scenario token answers no allowance read: an exit the monitor starts fails at it and signs
+    // nothing (declared as a revert with no data).
     node.setRead(sc.token, 'allowance(address,address)', REVERT_EMPTY);
     // The anti-rug allowlist lockers are deployed contracts (verifyAllowlistAtStartup reads their code).
     for (const e of [...ctx.chain.antiRug.allowlistV2, ...ctx.chain.antiRug.allowlistV3]) {
-        if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, LOCKER_CODE);
+        if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, CONTRACT_CODE);
     }
 }
 
@@ -153,162 +144,271 @@ function subscribedTo(node: FakeNode, address: string): boolean {
     return node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(address.toLowerCase()));
 }
 
-describe('AUD-BUY-001: a landed deliberate buy is armed only in the short-lived script process', () => {
+/** What the launcher run showed, read without throwing (so the claims below are the first failure). */
+interface LauncherRun {
+    sc: Scenario<'v2'>;
+    out: string;
+    lines: ChildLine[];
+    ops: string[];
+    landed: boolean;
+    /** The buying process was still running at the end of the STAY_MS window after BUY LANDED. */
+    stillRunningAfterWindow: boolean;
+    exitStatus: number | null;
+    /** exit.poll.cycle lines the buying process wrote after BUY LANDED. */
+    exitPollsAfterLanding: number;
+    /** Its anti-rug log subscription for the pair was live on the loopback socket at the window's end. */
+    pairSubscriptionLive: boolean;
+    row: { id: number; status: string; tx_hash: string } | undefined;
+    rowInExitResume: boolean;
+    rowInAntiRugResume: boolean;
+    ledger: LedgerEntry[];
+    setupError: string | null;
+}
+
+/**
+ * Run scripts/deliberate-buy.ts base <token> 0.01 as a railed child against this process's chain and
+ * observe it (see the header). `input`, when given, is written to the child's stdin and ended.
+ */
+async function launcherRun(label: string, input?: string): Promise<LauncherRun> {
+    const file = createTempDbFile();
+    const sc = await createScenario({ chain: 'base', dexType: 'v2', db: { file } });
+    const { node, token, pair } = sc;
+    liveMarket(sc);
+    node.setCode(sc.checker, CONTRACT_CODE);
+    vi.setSystemTime(REAL_DATE_NOW());
+    const lb = await serveLoopback(node);
+    node.autoMine({ confirmations: 3 });
+    const ledgerRunId = newCaseId(label);
+    let out = '';
+    let running = false;
+    let exitStatus: number | null = null;
+    let landedAt: number | null = null;
+    let stillRunningAfterWindow = false;
+    let pairSubscriptionLive = false;
+    let setupError: string | null = null;
+    await withSentinelWalletMutex(async () => {
+        const child = spawnRailedChildAsync('node', [...TS_NODE, 'scripts/deliberate-buy.ts', 'base', token, '0.01'], {
+            envOverrides: {
+                DB_PATH: file,
+                ENABLED_CHAINS: 'base',
+                BASE_RPC_URL: lb.httpUrl,
+                BASE_WS_URL: lb.wsUrl,
+                BASE_HONEYPOT_CHECKER_ADDRESS: sc.checker,
+                // The bot's own preflight (cross-env rule) refuses a dashboard key under 16 characters;
+                // an inert test value (the dashboard binds 127.0.0.1 on a free port).
+                DASHBOARD_PORT: '0',
+                DASHBOARD_API_KEY: 'aud-buy-001-test-dashboard-key',
+            },
+            withVitestEnv: false,
+            timeoutMs: BOOT_AND_BUY_MS + STAY_MS + 60_000,
+            ledgerRunId,
+            input,
+        });
+        running = true;
+        child.stdout?.on('data', (c: Buffer) => (out += c.toString('utf8')));
+        child.stderr?.on('data', (c: Buffer) => (out += c.toString('utf8')));
+        const ended = new Promise<void>((resolve) => {
+            child.once('error', (e) => {
+                setupError = `the launcher could not run: ${e.message}`;
+                running = false;
+                resolve();
+            });
+            child.once('close', (status) => {
+                exitStatus = status;
+                running = false;
+                resolve();
+            });
+        });
+        harnessState().disposers.push(async () => {
+            if (running && child.pid !== undefined) killProcessTree(child.pid);
+            await ended;
+        });
+        // The chain moves on the real clock: an empty block every 2 s, stamped with the real time.
+        let lastBlockAt = REAL_DATE_NOW();
+        const tick = (): void => {
+            vi.setSystemTime(REAL_DATE_NOW());
+            if (REAL_DATE_NOW() - lastBlockAt >= 2_000) {
+                node.mine({ include: [] });
+                lastBlockAt = REAL_DATE_NOW();
+            }
+        };
+        const bootEnd = REAL_DATE_NOW() + BOOT_AND_BUY_MS;
+        while (running && landedAt === null && REAL_DATE_NOW() < bootEnd) {
+            tick();
+            if (out.includes(LANDED_MARKER)) landedAt = REAL_DATE_NOW();
+            await realSleep(200);
+        }
+        if (landedAt !== null) {
+            while (running && REAL_DATE_NOW() < landedAt + STAY_MS) {
+                tick();
+                await realSleep(200);
+            }
+            stillRunningAfterWindow = running;
+            pairSubscriptionLive = running && subscribedTo(node, pair);
+        } else if (running) {
+            setupError = `no ${LANDED_MARKER} within ${BOOT_AND_BUY_MS} real ms`;
+        }
+        if (running && child.pid !== undefined) killProcessTree(child.pid);
+        await ended;
+        await lb.whenSocketsClosed();
+    });
+    const row = sc.graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy'").get(token.toLowerCase()) as LauncherRun['row'];
+    const exitResume = sc.graph.dbModule.getResumeExitMonitorTrades.all() as Array<{ id: number }>;
+    const antiRugResume = sc.graph.dbModule.getResumeAntiRugTrades.all() as Array<{ id: number; pair_or_pool_address: string }>;
+    const lines = childLines(out);
+    const markerAt = out.indexOf(LANDED_MARKER);
+    return {
+        sc,
+        out,
+        lines,
+        ops: lines.map((l) => l.op).filter((o): o is string => typeof o === 'string'),
+        landed: landedAt !== null,
+        exitPollsAfterLanding: markerAt < 0 ? 0 : childLines(out.slice(markerAt)).filter((l) => l.op === 'exit.poll.cycle').length,
+        stillRunningAfterWindow,
+        exitStatus,
+        pairSubscriptionLive,
+        row,
+        rowInExitResume: row !== undefined && exitResume.some((t) => t.id === row.id),
+        rowInAntiRugResume: row !== undefined && antiRugResume.some((t) => t.id === row.id && t.pair_or_pool_address.toLowerCase() === pair.toLowerCase()),
+        ledger: takeCaseLedger(ledgerRunId),
+        setupError,
+    };
+}
+
+function describeRun(r: LauncherRun): string {
+    return `setupError ${r.setupError} exit ${r.exitStatus}\noutput:\n${r.out.slice(-6000)}`;
+}
+
+/** The details every launcher run must show once its claim holds (after the claim). */
+function expectLauncherDetails(r: LauncherRun): void {
+    const { sc } = r;
+    const sentinelAddress = new Wallet(readSentinels().PRIVATE_KEY).address;
+    expect(sc.wallet.address).toBe(sentinelAddress);
+    // The bot that bought printed the wallet it signed with: the sentinel key's, so no real key reached it.
+    const printed = r.out.match(/^\s*Wallet:\s+(0x[0-9a-fA-F]{40})\s*$/m);
+    expect(printed?.[1], describeRun(r)).toBe(sentinelAddress);
+    expect(r.ops, describeRun(r)).not.toContain('antirug.baseline-snapshot-failed');
+    expect(r.ops, describeRun(r)).not.toContain('antirug.register.no-baseline');
+    // One buy was mined on the shared chain, the one the trades row records.
+    const landed = sc.node.submitted.filter((s) => s.status === 'mined' && s.tx.from?.toLowerCase() === sentinelAddress.toLowerCase() && s.tx.to?.toLowerCase() === sc.dex.routerAddress.toLowerCase());
+    expect(landed, describeRun(r)).toHaveLength(1);
+    expect(r.row).toMatchObject({ status: 'pending', tx_hash: landed[0].hash });
+    // Its D-12 intent row is linked to that trades row.
+    const intent = sc.graph.db.prepare('SELECT state, trade_id AS tradeId, source FROM buy_intents WHERE token = ?').all(sc.token.toLowerCase());
+    expect(intent).toEqual([{ state: 'landed', tradeId: r.row!.id, source: 'deliberate' }]);
+    // The child ran railed: the sentinel env, loopback-only network (Telegram and every other
+    // non-loopback destination refused), the repo .env refused.
+    expect(r.ledger.some((e) => e.kind === 'worker-start')).toBe(true);
+    const allowed = r.ledger.filter((e) => e.kind === 'net-allow');
+    expect(allowed.length).toBeGreaterThan(0);
+    expect(allowed.filter((e) => (e.target as { class?: string } | null)?.class !== 'loopback')).toEqual([]);
+    expect(r.ledger.some((e) => e.kind === 'env-read-blocked')).toBe(true);
+    expect(sc.node.strays).toEqual([]);
+}
+
+describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot that bought it', () => {
     it(
-        'monitor-dies-with-script and anti-rug-dies-with-script: the real scripts/deliberate-buy.ts lands a buy and arms both protections in its own process, exits 0, and the running bot on the same database picks up neither',
+        'monitor-dies-with-script: the launcher starts the main bot, which buys, keeps running and holds the exit monitor of the position it bought',
         async (ctx) => {
-            // --- The running bot (this process) on a temp-file database ---
-            const file = createTempDbFile();
-            const sc = await createScenario({ chain: 'base', dexType: 'v2', db: { file } });
-            const { node, graph, dex, token, pair } = sc;
-            liveMarket(sc);
-            expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
-            const sentinelAddress = new Wallet(readSentinels().PRIVATE_KEY).address;
-            expect(sc.wallet.address).toBe(sentinelAddress);
-
-            await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
-            await stepUntilTrue(() => subscribedTo(node, dex.factoryAddress), { what: 'the running bot subscribing to PairCreated on the factory' });
-            graph.bot.resumeMultiChainMonitoring([sc.ctx]);
-            await stepUntil(graph.bot.resumeAntiRugMonitoring([sc.ctx]));
-            // Readiness acknowledgement: both resume paths returned, nothing is held for the token.
-            expect(opLogged('antirug.allowlist-verify-rpc-failed')).toBe(false);
-            expect(graph.exitManager.hasExitMonitorTimer('base', token)).toBe(false);
-            expect(graph.detector.getRegisteredPositions('base').filter((p) => p.pairOrPoolAddress === pair.toLowerCase())).toEqual([]);
-            expect(graph.dbModule.getResumeExitMonitorTrades.all()).toEqual([]);
-            expect(graph.dbModule.getResumeAntiRugTrades.all()).toEqual([]);
-            const tradesBefore = graph.db.prepare('SELECT count(*) AS n FROM trades').get();
-            expect(tradesBefore).toEqual({ n: 0 });
-
-            // --- The operator's script, a real second process, run to its own end ---
-            const lb = await serveLoopback(node);
-            node.autoMine({ confirmations: 3 });
-            const headBefore = node.head;
-            const ledgerRunId = newCaseId('deliberate');
-            // Plan 24-13 (D-07): the child runs inside the sentinel wallet's test mutex, so no other test
-            // child that takes the sentinel wallet's machine-wide process lock runs beside it.
-            const run = await withSentinelWalletMutex(() =>
-                runRailedChildToEnd('node', [...TS_NODE, 'scripts/deliberate-buy.ts', 'base', token, '0.01'], {
-                    envOverrides: {
-                        DB_PATH: file,
-                        ENABLED_CHAINS: 'base',
-                        BASE_RPC_URL: lb.httpUrl,
-                        BASE_WS_URL: lb.wsUrl,
-                        BASE_HONEYPOT_CHECKER_ADDRESS: sc.checker,
-                    },
-                    timeoutMs: CHILD_TIMEOUT_MS,
-                    ledgerRunId,
-                }),
-            );
-
-            // The script's monitoring acknowledgement, from its own output (plain expects: an
-            // arming failure in the child is a real failure, never the finding).
-            const lines = childLines(run.stdout);
-            const ops = lines.map((l) => l.op).filter((o): o is string => typeof o === 'string');
-            expect(run.status, describeRun(run)).toBe(0);
-            expect(run.stdout, describeRun(run)).toContain('--- RESULT: BUY LANDED ---');
-            expect(ops, describeRun(run)).toContain('exit.monitor.started');
-            expect(ops, describeRun(run)).toContain('antirug.lp-baseline.snapshot');
-            expect(ops, describeRun(run)).toContain('antirug.register');
-            expect(ops, describeRun(run)).not.toContain('antirug.baseline-snapshot-failed');
-            expect(ops, describeRun(run)).not.toContain('antirug.register.no-baseline');
-            // The wallet it signed with is the sentinel key's, so no real key reached it.
-            const printed = run.stdout.match(/^\s*Wallet:\s+(0x[0-9a-fA-F]{40})\s*$/m);
-            expect(printed?.[1], describeRun(run)).toBe(sentinelAddress);
-            // Its anti-rug WebSocket reached the real loopback socket, and it installed its anti-rug subscription
-            // for the bought position in its own process. Plan 24-12 (AUD-TX-002, OD-54, D-04): the public buy now
-            // settles at its first receipt (the bounded settle helper) instead of ethers' three-block tx.wait(3) on
-            // real time, so the script reaches its process.exit(0) right after the arming, before ethers flushes the
-            // queued logs eth_subscribe for the pair (was: that eth_subscribe reached the socket while the script still
-            // waited). That the script's protection never outlives it is this finding; the check stays a setup fact.
-            const childSubscribes = node.callLog.filter((c) => c.method === 'eth_subscribe' && c.url === lb.wsUrl);
-            expect(childSubscribes.length, describeRun(run)).toBeGreaterThan(0);
-            const installed = lines.filter((l) => l.op === 'antirug.listener.subscribed' && l.chain === 'base' && Number(l.addresses) >= 1);
-            expect(installed.length, describeRun(run)).toBeGreaterThan(0);
-            // Its buy was mined on the shared chain.
-            const landed = node.submitted.filter((s) => s.status === 'mined' && s.tx.from?.toLowerCase() === sentinelAddress.toLowerCase() && s.tx.to?.toLowerCase() === dex.routerAddress.toLowerCase());
-            expect(landed, describeRun(run)).toHaveLength(1);
-            expect(node.head).toBeGreaterThan(headBefore);
-            const armedInScript = ops.includes('exit.monitor.started');
-            const antiRugArmedInScript = ops.includes('antirug.lp-baseline.snapshot') && ops.includes('antirug.register');
-            const pollMs = Number(lines.find((l) => l.op === 'exit.monitor.started')?.pollMs);
-            expect(pollMs).toBeGreaterThan(0);
-
-            // The shared file, through the running bot's own connection: the row is there and
-            // pending, and both resume queries now return it (only a boot would read them).
-            const row = graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy'").get(token.toLowerCase()) as { id: number; status: string; tx_hash: string } | undefined;
-            expect(row).toMatchObject({ status: 'pending', tx_hash: landed[0].hash });
-            const exitResume = graph.dbModule.getResumeExitMonitorTrades.all() as Array<{ id: number }>;
-            const antiRugResume = graph.dbModule.getResumeAntiRugTrades.all() as Array<{ id: number; pair_or_pool_address: string }>;
-            expect(exitResume.map((t) => t.id)).toEqual([row!.id]);
-            expect(antiRugResume.map((t) => [t.id, t.pair_or_pool_address.toLowerCase()])).toEqual([[row!.id, pair.toLowerCase()]]);
-
-            // The two processes share one wall clock in production: move the running bot's clock past
-            // the child's latest log line (pino isoTime, the real clock), never backwards.
-            const childClockMs = Math.max(...lines.map((l) => Date.parse(String(l.time))).filter((t) => Number.isFinite(t)));
-            expect(Number.isFinite(childClockMs)).toBe(true);
-            vi.setSystemTime(Math.max(Date.now(), childClockMs) + 1_000);
-            // The running bot keeps running: up to five minutes of its own clock, ending early once it
-            // monitors the position and holds its anti-rug registration.
-            const heldByRunningProcess = (): boolean =>
-                graph.exitManager.hasExitMonitorTimer('base', token) && graph.detector.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase());
-            await stepUntilOrFor(heldByRunningProcess, OBSERVE_MS, 250);
-
-            const monitoredByRunningProcess = graph.exitManager.hasExitMonitorTimer('base', token);
-            const rowVisibleToRunningProcess = (graph.dbModule.getResumeExitMonitorTrades.all() as Array<{ id: number }>).some((t) => t.id === row!.id);
-            knownBug(ctx, 'AUD-BUY-001', {
+            const r = await launcherRun('monitor');
+            // Monitored: the exit monitor of the position started in the buying process, and that process
+            // was still running, and still polling it, at the end of the window.
+            const monitoredByRunningProcess = r.landed && r.stillRunningAfterWindow && r.ops.includes('exit.monitor.started') && r.exitPollsAfterLanding > 0;
+            // closes-finding: AUD-BUY-001
+            fixedBug(ctx, 'AUD-BUY-001', {
                 claim: 'monitor-dies-with-script',
-                correct: { monitoredByRunningProcess: true, rowVisibleToRunningProcess: true, scriptExitStatus: 0, armedInScript: true },
-                observed: { monitoredByRunningProcess: false, rowVisibleToRunningProcess: true, scriptExitStatus: 0, armedInScript: true },
-                actual: { monitoredByRunningProcess, rowVisibleToRunningProcess, scriptExitStatus: run.status, armedInScript },
-                expectedPlain: 'After a deliberate buy lands, the position stays under an exit monitor: the bot that keeps running watches it, so take-profit and stop-loss keep working after the operator script ends.',
-                actualPlain: 'The script armed the exit monitor in its own process and then exited; the main bot already running on the same database never started one, so the position has no exit monitor until the bot is restarted.',
+                correct: { buyLanded: true, monitoredByRunningProcess: true, buyingProcessStillRunning: true, rowVisibleToRunningProcess: true },
+                actual: { buyLanded: r.landed, monitoredByRunningProcess, buyingProcessStillRunning: r.stillRunningAfterWindow, rowVisibleToRunningProcess: r.rowInExitResume },
             });
-
-            const antiRugHeldByRunningProcess = graph.detector.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase());
-            const baselineVisibleToRunningProcess = (graph.dbModule.getResumeAntiRugTrades.all() as Array<{ id: number; pair_or_pool_address: string }>).some(
-                (t) => t.id === row!.id && t.pair_or_pool_address.toLowerCase() === pair.toLowerCase(),
-            );
-            knownBug(ctx, 'AUD-BUY-001', {
-                claim: 'anti-rug-dies-with-script',
-                correct: { antiRugHeldByRunningProcess: true, baselineVisibleToRunningProcess: true, scriptExitStatus: 0, antiRugArmedInScript: true },
-                observed: { antiRugHeldByRunningProcess: false, baselineVisibleToRunningProcess: true, scriptExitStatus: 0, antiRugArmedInScript: true },
-                actual: { antiRugHeldByRunningProcess, baselineVisibleToRunningProcess, scriptExitStatus: run.status, antiRugArmedInScript },
-                expectedPlain: 'After a deliberate buy lands, its pair stays under anti-rug watch: the bot that keeps running registers it and listens for liquidity removal.',
-                actualPlain: 'The script registered the pair for anti-rug in its own process and then exited; the main bot already running never registered it, so a rug pull on that pair goes unseen until the bot is restarted.',
-            });
-
-            // Bug details, after the markers. The running bot never logged arming for this trade.
-            expect(recordedLogs().some((l) => l.obj?.op === 'exit.monitor.started' || l.obj?.op === 'exit.monitor.resumed')).toBe(false);
-            expect(recordedLogs().some((l) => l.obj?.op === 'antirug.register')).toBe(false);
-            // Only a restart picks it up: the same bot, restarted on the same file, re-arms the exit
-            // monitor and re-registers the pair. (Its anti-rug WebSocket subscription for the pair
-            // does not survive that resume: AUD-ANTIRUG-025, proven in its own file. Here the
-            // restart's re-subscribe is only waited out, by a fixed drain that does not depend on how
-            // many times the listener re-subscribes, so teardown cancels nothing it queued and an
-            // AUD-ANTIRUG-025 fix leaves this test alone: review WR-19.)
-            await restartGraph(sc);
-            const fromLog = recordedLogs().length;
-            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
-            await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
-            await stepUntilTrue(() => opLogged('exit.monitor.resumed', fromLog) && sc.graph.exitManager.hasExitMonitorTimer('base', token), { what: 'the restarted bot resuming the exit monitor' });
-            expect(sc.graph.detector.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase() && p.tradeId === row!.id)).toBe(true);
-            expect(recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'antirug.listener.subscribed').length).toBeGreaterThanOrEqual(1);
-            await stepFor(RESUBSCRIBE_DRAIN_MS);
-
-            // The child ran railed: its own ledger shows the sentinel env, loopback-only network,
-            // and the script's own dotenv.config() refused by the rails (the repo .env).
-            const ledger = takeCaseLedger(ledgerRunId);
-            expect(ledger.some((e) => e.kind === 'worker-start')).toBe(true);
-            const allowed = ledger.filter((e) => e.kind === 'net-allow');
-            expect(allowed.length).toBeGreaterThan(0);
-            expect(allowed.filter((e) => (e.target as { class?: string } | null)?.class !== 'loopback')).toEqual([]);
-            const blocked = ledger.filter((e) => /deny|blocked|tripwire/.test(e.kind));
-            expect(blocked.map((e) => e.kind)).toEqual(['env-read-blocked']);
-            expect(JSON.stringify(blocked[0].target)).toMatch(/\.env/);
-            expect(node.strays).toEqual([]);
+            expectLauncherDetails(r);
+            const pollMs = Number(r.lines.find((l) => l.op === 'exit.monitor.started')?.pollMs);
+            expect(pollMs).toBeGreaterThan(0);
         },
         TEST_TIMEOUT_MS,
     );
+
+    it(
+        'anti-rug-dies-with-script: the launcher starts the main bot, which buys, keeps running and holds the anti-rug registration and the live log subscription of the pair it bought',
+        async (ctx) => {
+            const r = await launcherRun('antirug');
+            const antiRugHeldByRunningProcess = r.landed && r.stillRunningAfterWindow && r.ops.includes('antirug.register');
+            // closes-finding: AUD-BUY-001
+            fixedBug(ctx, 'AUD-BUY-001', {
+                claim: 'anti-rug-dies-with-script',
+                correct: { buyLanded: true, antiRugHeldByRunningProcess: true, pairSubscriptionLive: true, baselineVisibleToRunningProcess: true },
+                actual: { buyLanded: r.landed, antiRugHeldByRunningProcess, pairSubscriptionLive: r.pairSubscriptionLive, baselineVisibleToRunningProcess: r.rowInAntiRugResume },
+            });
+            expectLauncherDetails(r);
+            const installed = r.lines.filter((l) => l.op === 'antirug.listener.subscribed' && l.chain === 'base' && Number(l.addresses) >= 1);
+            expect(installed.length, describeRun(r)).toBeGreaterThan(0);
+        },
+        TEST_TIMEOUT_MS,
+    );
+
+    it('the deliberate buy writes its intent row, signed with its nonce and hash, before the node receives its first submission', async () => {
+        const sc = await createScenario({ chain: 'base', dexType: 'v2' });
+        const { node, wallet, dex, token } = sc;
+        liveMarket(sc);
+        node.autoMine({ confirmations: 3 });
+        const startNonce = node.minedCount(wallet.address);
+        const firstSend = node.hold('eth_sendRawTransaction');
+        const buy = sc.graph.bot.executeDeliberateBuy(sc.ctx, token, parseEther('0.01'), dex);
+        let settled = false;
+        buy.then(
+            () => (settled = true),
+            () => (settled = true),
+        );
+        await stepUntilTrue(() => firstSend.parkedNow === 1 || settled, { what: 'the first submission reaching the node (held)', maxSteps: 20_000 });
+        expect(firstSend.parkedNow).toBe(1);
+        // While the first submission is parked at the node (not yet received by its handler): the row.
+        const atSend = sc.graph.db.prepare('SELECT state, nonce, signed_hashes AS h, source FROM buy_intents WHERE token = ?').all(token.toLowerCase()) as Array<{ state: string; nonce: number | null; h: string; source: string }>;
+        firstSend.release();
+        const landedHash = await stepUntil(buy, { maxSteps: 20_000 });
+        expect(node.submitted.length).toBeGreaterThan(0);
+        const first = node.submitted[0];
+        expect(atSend).toHaveLength(1);
+        expect(atSend[0]).toMatchObject({ state: 'signed', nonce: startNonce, source: 'deliberate' });
+        expect((JSON.parse(atSend[0].h) as Array<{ hash: string }>).map((x) => x.hash)).toEqual([first.hash]);
+        expect(first.tx.nonce).toBe(startNonce);
+        expect(landedHash).toBe(first.hash);
+        const tradeRow = sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(token.toLowerCase()) as { id: number };
+        expect(sc.graph.db.prepare('SELECT state, trade_id AS tradeId FROM buy_intents WHERE token = ?').all(token.toLowerCase())).toEqual([{ state: 'landed', tradeId: tradeRow.id }]);
+        // The landed position's anti-rug subscribe settles before teardown.
+        await settleAntiRugArming(sc, 1);
+    });
+
+    it('a landed deliberate buy whose post-buy bookkeeping fails ends as one tracked, armed position (its trades row kept, the arming retried)', async () => {
+        const sc = await createScenario({ chain: 'base', dexType: 'v2' });
+        const { node, graph, dex, token, pair } = sc;
+        liveMarket(sc);
+        node.autoMine({ confirmations: 3 });
+        const tradeRows = (): number => (graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = 'buy'").get(token.toLowerCase()) as { n: number }).n;
+        // The post-buy balance read, after the trades row is written, fails once (a bookkeeping error of
+        // a landed, recorded buy).
+        const fault = node.failNext('eth_call', { to: token, selector: 'balanceOf(address)', after: () => tradeRows() > 0 });
+        const buy = graph.bot.executeDeliberateBuy(sc.ctx, token, parseEther('0.01'), dex);
+        let result: string | null | 'threw' | undefined;
+        buy.then(
+            (v) => (result = v),
+            () => (result = 'threw'),
+        );
+        await stepUntilTrue(() => result !== undefined, { what: 'the deliberate buy settling', maxSteps: 30_000 });
+        expect(fault.fired).toBe(1);
+        await stepUntilTrue(() => graph.exitManager.hasExitMonitorTimer('base', token) && graph.detector.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase()), {
+            what: 'the landed position armed despite the bookkeeping error',
+            maxSteps: 30_000,
+        });
+        const landed = node.submitted.filter((s) => node.statusOf(s.hash) === 'mined');
+        expect(landed).toHaveLength(1);
+        expect(result).toBe(landed[0].hash);
+        const rows = graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy'").all(token.toLowerCase()) as Array<{ id: number; status: string; tx_hash: string }>;
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ status: 'pending', tx_hash: landed[0].hash });
+        expect(graph.db.prepare('SELECT state, trade_id AS tradeId FROM buy_intents WHERE token = ?').all(token.toLowerCase())).toEqual([{ state: 'landed', tradeId: rows[0].id }]);
+        expect(opLogged('buy.outcome.bookkeeping-error')).toBe(true);
+        expect(recordedAlerts().some((a) => String(a.message).startsWith('*[DELIBERATE BUY LANDED — BOOKKEEPING ERROR]*'))).toBe(true);
+        await settleAntiRugArming(sc, 1);
+    });
 
     it('control: the same deliberate buy run inside the running bot process arms both protections, read through the same registries', async () => {
         const sc = await createScenario({ chain: 'base', dexType: 'v2' });

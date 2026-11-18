@@ -308,6 +308,8 @@ export interface PrivateBuyResult {
  * The deliberate buy uses NORMAL escalation (no gasMultiplier — the multiplier slot
  * stays undefined; that hook is the anti-rug exit's, not the buy's).
  *
+ * @param intentHooks plan 24-13 (D-12): the deliberate buy's intent hooks, `onSigned` (called by the
+ *                 strategy for each attempt's signed hash before any send) and `token`.
  * @param attempts the deliberate private-attempt BUDGET = the number of private
  *                 SUBMISSIONS to make before the public fallback
  *                 (DELIBERATE_BUY_PRIVATE_ATTEMPTS, default 2). WR-05 budget→maxRetries
@@ -322,6 +324,7 @@ export async function escalatePrivateBuy(
     ctx: ChainContext,
     attempts: number,
     onFinality?: FinalityHandler,
+    intentHooks: Pick<BroadcastHandle, 'onSigned' | 'token'> = {},
 ): Promise<PrivateBuyResult> {
     // The side-channel the strategy populates with the ACTUALLY-BROADCAST signed-
     // tx hash + submitted nonce of its LAST attempt — even when it throws (genuine
@@ -330,7 +333,9 @@ export async function escalatePrivateBuy(
     // caller's reorg repair (AUD-TX-031, OD-54, D-04: the deliberate buy's private leg). AUD-TX-003
     // (OD-17, D-02): it is a buy escalation, so it yields to a queued anti-rug exit once its
     // current attempt can no longer land.
-    const broadcast: BroadcastHandle = { onFinality, leg: 'buy' };
+    // Plan 24-13 Task 1 (AUD-BUY-001, D-12, D-24): the deliberate buy's write-ahead hooks (its intent
+    // row's onSigned, the token its settle names); unset for any other caller, which keeps today's send.
+    const broadcast: BroadcastHandle = { onFinality, leg: 'buy', ...intentHooks };
 
     // WR-05: budget (submissions) → maxRetries. The deliberate budget defaults to 2
     // → maxRetries 1 → 2 private submissions. A budget of 0 maps to -1, which the

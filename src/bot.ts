@@ -54,7 +54,7 @@ import { sendTelegramAlert } from "./utils/notifier";
 import { sendCtxAlert } from "./utils/notifier";
 import { db, insertTradeInTransaction, isTokenSniped, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
 import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from "./utils/db";
-import type { BroadcastHandle, FinalityHandler } from "./utils/mevStrategies/types";
+import type { BroadcastHandle, FinalityHandler, SignedAttempt } from "./utils/mevStrategies/types";
 import { BuyGasAboveMaxError } from "./utils/mevStrategies/types";
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
@@ -520,6 +520,39 @@ export class DeliberateBuyRefused extends Error {
         super(message);
         this.name = 'DeliberateBuyRefused';
     }
+}
+
+/**
+ * Plan 24-13 Task 1 (AUD-BUY-001, OD-26, D-24, D-12): what one deliberate buy has recorded so far, read
+ * by executeDeliberateBuy's outcome step: its intent row (null until it is inserted inside the private
+ * leg's nonce lock), the trades row its own insert returned, and the hash that row records.
+ */
+interface DeliberateRun {
+    intentId: number | null;
+    tradeId: number | null;
+    landedHash: string | null;
+}
+
+/**
+ * Plan 24-13 Task 1 (D-12, D-13): inside the nonce lock, in the same synchronous step as the deliberate
+ * buy's intent insert: a buy of the same chain and token whose outcome is still open (an unresolved buy
+ * intent, from this process or an earlier one; lowercase compare) refuses the deliberate buy (op
+ * deliberate.skip.held); nothing is sent, so one chain:token never has two buys in flight. A token the
+ * chain already holds in a recorded position (its trades row) is NOT refused here: a deliberate buy of a
+ * held token stays possible as before (21.3-06 WR-02; plan 24-10 keeps each such position's own exit
+ * monitor, AUD-EXIT-018, and links every write by its own row id, AUD-BUY-020). Refusing it too, as the
+ * snipes refuse a sniped token, is the operator decision this plan's SUMMARY returns.
+ */
+function refuseDeliberateIfHeld(ctx: ChainContext, token: string): void {
+    const t = token.toLowerCase();
+    const open = selectUnresolvedIntents.all().find((r) => r.chain === ctx.chain.name && r.token.toLowerCase() === t);
+    if (!open) return;
+    const detail = `the token ${t} has an unresolved buy intent (${open.id}, ${open.state}) on ${ctx.chain.name}`;
+    ctx.log.warn(
+        { op: 'deliberate.skip.held', token, chain: ctx.chain.name, reason: 'buy.skip.intent-unresolved', intentId: open.id, detail },
+        'Deliberate buy REFUSED inside the wallet lock: a buy of this token on this chain is still in flight (an unresolved buy intent); nothing was sent',
+    );
+    throw new DeliberateBuyRefused(`${detail}; no buy was sent`);
 }
 
 class BuySkipError extends Error {
@@ -1010,13 +1043,121 @@ function alertAntiRugNotArmed(ctx: ChainContext, tokenAddress: string, tradeId: 
 //
 // Returns the real on-chain tx hash on a landed buy (private or public), or null
 // when the buy was correctly NOT broadcast (fail-closed / private landed but already
-// recorded / nothing to do). The operator script renders the outcome.
+// recorded / nothing to do). The startup step renders the outcome.
+//
+// Phase 24 plan 24-13 Task 1 (AUD-BUY-001, OD-26, D-24, D-12; review L290@0b6e6a0): the buy runs inside
+// the main bot (startMultiChainBot's deliberate-buy step, never a separate script), and the D-12 intent
+// path lives HERE, so every caller (that startup step and the tests that call this directly) produces
+// the same records. Inside the private leg's nonce lock, right before the first signature, the in-lock
+// re-check refuses a token the chain already holds (op deliberate.skip.held) and the intent row is
+// inserted ('claimed'); every signed hash of both legs (each private attempt, the public send and each
+// same-nonce replacement of a stuck public send, and a D-57 takeover hash tagged takeover) is appended to
+// it before it is sent. A landed buy's trades row is written with the intent link in one transaction and
+// armed by the id that insert returned (AUD-BUY-020). A never-signed intent is resolved not-landed
+// (refused-before-sign, D-13); a throw after anything was signed, a D-57 takeover included, is decided
+// from chain truth (decideIntent: receipts, the nonce, the token balance), never as a clean zero-spend
+// failure; a run that signed but recorded no landing is decided the same way and, while still open,
+// re-checked each block, so a late landing is recorded and armed.
 // ---------------------------------------------------------------------------
 export async function executeDeliberateBuy(
     ctx: ChainContext,
     targetToken: string,
     amountInWei: bigint,
     dex: DexConfigV2,
+): Promise<string | null> {
+    const run: DeliberateRun = { intentId: null, tradeId: null, landedHash: null };
+    try {
+        const hash = await deliberateBuyBody(ctx, targetToken, amountInWei, dex, run);
+        if (hash === null && run.intentId !== null) await settleDeliberateIntent(ctx, run.intentId);
+        return hash;
+    } catch (e) {
+        if (run.intentId === null) throw e;
+        return await deliberateOutcomeAfterError(ctx, targetToken, run, e);
+    } finally {
+        // D-12: the buy stops counting as in flight once it is recorded and armed (or decided).
+        endInFlightBuy(run.intentId);
+    }
+}
+
+/**
+ * Plan 24-13 Task 1 (D-12, D-13): a deliberate run that returned without recording a landing. A never
+ * signed intent is resolved not-landed (refused-before-sign); a signed one is decided from chain truth
+ * now and, while it could still land or is unknown, re-checked each block (watchIntent).
+ */
+async function settleDeliberateIntent(ctx: ChainContext, id: number): Promise<void> {
+    const row = getBuyIntent.get(id);
+    if (!row || !(UNRESOLVED_INTENT_STATES as readonly string[]).includes(row.state)) return;
+    if (row.state === 'claimed') {
+        resolveBuyIntent.run({ id, state: 'not-landed', reason: 'refused-before-sign: the deliberate buy signed nothing' });
+        return;
+    }
+    const d = await decideIntent(ctx, row, true);
+    if (d.kind === 'open' || d.kind === 'held' || d.kind === 'intent') watchIntent(ctx, id);
+}
+
+/**
+ * Plan 24-13 Task 1 (D-12, D-13, D-57; AUD-BUY-002's rule for the snipes): the outcome of a deliberate
+ * buy that threw once its intent row existed. Nothing signed: the intent is resolved not-landed
+ * (refused-before-sign) and the error rethrown. A D-57 takeover (or any preemption): chain truth resolves
+ * the intent (decideIntent, the one owner: preempted-by-antirug: <takeover hash>) and the error is
+ * rethrown (not done, not retried). Landed and recorded: the position is kept and armed, retried each
+ * block (the hash is returned). Otherwise decided from chain truth: landed (recorded, or armed under its
+ * intent identity) returns the hash; still open is re-checked each block and the error rethrown; not
+ * landed rethrows.
+ */
+async function deliberateOutcomeAfterError(ctx: ChainContext, token: string, run: DeliberateRun, err: unknown): Promise<string | null> {
+    const id = run.intentId as number;
+    const row = getBuyIntent.get(id);
+    if (!row) throw err;
+    if (row.state === 'claimed') {
+        resolveBuyIntent.run({ id, state: 'not-landed', reason: `refused-before-sign: ${errText(err)}` });
+        throw err;
+    }
+    const unresolved = (UNRESOLVED_INTENT_STATES as readonly string[]).includes(row.state);
+    if (isBuyPreempted(err)) {
+        if (unresolved) {
+            const d = await decideIntent(ctx, row, true);
+            if (d.kind === 'open' || d.kind === 'held' || d.kind === 'intent') watchIntent(ctx, id);
+        }
+        throw err;
+    }
+    const reason = errText(err);
+    if (run.tradeId !== null) {
+        ctx.log.error(
+            { op: 'buy.outcome.bookkeeping-error', kind: 'deliberate', intentId: id, tradeId: run.tradeId, token, reason: err instanceof Error ? err.message : String(err) },
+            'The deliberate buy landed and is recorded; a bookkeeping step after it failed: the position is kept open and armed',
+        );
+        alertOnce(ctx, id, 'bookkeeping', `*[DELIBERATE BUY LANDED — BOOKKEEPING ERROR]* \`${token}\` on ${ctx.chain.name}: the buy landed (trade ${run.tradeId}); bookkeeping error: ${reason}. The position is kept open and armed (retried each block until armed).`);
+        await ensureArmedWithRetry(ctx, getBuyIntent.get(id) ?? row, run.tradeId, run.landedHash);
+        return run.landedHash;
+    }
+    if (!unresolved) throw err;
+    ctx.log.warn({ op: 'buy.outcome.deciding', kind: 'deliberate', intentId: id, token, reason: err instanceof Error ? err.message : String(err) }, 'A signed deliberate buy threw: deciding its outcome from chain truth');
+    const d = await decideIntent(ctx, row, true);
+    if (d.kind === 'recovered' || d.kind === 'held') {
+        if (d.kind === 'held') watchIntent(ctx, id);
+        alertOnce(ctx, id, 'bookkeeping', `*[DELIBERATE BUY LANDED — BOOKKEEPING ERROR]* \`${token}\` on ${ctx.chain.name}: the buy landed; bookkeeping error: ${reason}. It is recorded from chain truth (trade ${d.tradeId}) and armed.`);
+        const trade = getTradeById.get(d.tradeId) as { tx_hash: string | null } | undefined;
+        return trade?.tx_hash ?? null;
+    }
+    if (d.kind === 'intent') {
+        watchIntent(ctx, id);
+        const own = parseIntentHashes(getBuyIntent.get(id) ?? row).filter((h) => !h.takeover);
+        return own.length ? own[own.length - 1].hash : null;
+    }
+    if (d.kind === 'open') {
+        watchIntent(ctx, id);
+        alertOnce(ctx, id, 'outcome-open', `*[DELIBERATE BUY OUTCOME PENDING]* \`${token}\` on ${ctx.chain.name}: the buy threw (${reason}) after it was signed, and the chain does not show yet whether it landed (${d.why}); it is re-checked each block and tracked if it lands.`);
+    }
+    throw err;
+}
+
+async function deliberateBuyBody(
+    ctx: ChainContext,
+    targetToken: string,
+    amountInWei: bigint,
+    dex: DexConfigV2,
+    run: DeliberateRun,
 ): Promise<string | null> {
     // Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): both deliberate-buy settings through the one
     // strict parser, read before anything is quoted or signed, so a malformed value refuses the buy
@@ -1077,11 +1218,29 @@ export async function executeDeliberateBuy(
     }
     // AUD-BUY-018 (OD-32, D-16): each private attempt is rebuilt with its own fresh deadline.
     const privDeadline = freshSnipeDeadline();
+    // Plan 24-13 Task 1 (D-12): the validity window an appended hash carries (each private attempt's own
+    // swap deadline, then the public leg's), and the pair the intent records for a chain-truth recovery.
+    let hookDeadline = privDeadline;
+    const pairAddress = await resolveDeliberatePair(ctx, dex, targetToken, null);
+    const intentHook = (a: SignedAttempt): void => {
+        const id = run.intentId;
+        if (id === null) throw new Error('executeDeliberateBuy: a transaction was signed before the intent row existed; nothing is sent');
+        appendIntentHash.run(
+            id,
+            a.takeover !== undefined
+                ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
+                : a.lastTargetBlock !== undefined
+                  ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
+                  : { hash: a.hash, nonce: a.nonce, deadlineTs: hookDeadline },
+        );
+        inFlightBuys.add(id);
+    };
     // AUD-TX-027 (OD-72, D-18): the private leg's gas limit is capped at the chain maxGasLimit; above it
     // the deliberate buy is refused before anything is signed (no public leg).
     const privBuyTxBuilder = cappedBuyBuilder(ctx, () => {
         const attemptDeadline = freshSnipeDeadline();
         privWatch.setDeadline(attemptDeadline);
+        hookDeadline = attemptDeadline;
         return ctx.wallet.populateTransaction({
             to: dex.routerAddress,
             data: router.interface.encodeFunctionData('swapExactETHForTokens', [privMinOut, path, ctx.wallet.address, attemptDeadline]),
@@ -1103,7 +1262,33 @@ export async function executeDeliberateBuy(
     const privWatch = buyFinalityWatch(ctx, targetToken, privDeadline, heldBalanceBefore);
     let priv: Awaited<ReturnType<typeof escalatePrivateBuy>>;
     try {
-        priv = await withNonceLock(ctx.wallet.address, () => escalatePrivateBuy(privBuyTxBuilder, ctx, attempts, privWatch.broadcast.onFinality), { op: 'buy.deliberate.private' });
+        priv = await withNonceLock(
+            ctx.wallet.address,
+            async () => {
+                // D-12 (plan 24-13 Task 1): the write-ahead intent, inside the nonce lock and before the
+                // first signature. created_block is the head now (the lower bound of the reconciliation's
+                // nonce-identity scan). D-13: the in-lock re-check runs in the same synchronous step as the
+                // insert, so a token this chain already holds is never bought again.
+                const createdBlock = await ctx.httpProvider.getBlockNumber();
+                refuseDeliberateIfHeld(ctx, targetToken);
+                run.intentId = Number(
+                    insertBuyIntent.run({
+                        chain: ctx.chain.name,
+                        token: targetToken.toLowerCase(),
+                        wallet: ctx.wallet.address,
+                        source: 'deliberate',
+                        poolType: 'v2',
+                        dexName: dex.name,
+                        feeTier: null,
+                        pairOrPool: pairAddress || null,
+                        amountInWei: amountInWei.toString(),
+                        createdBlock,
+                    }).lastInsertRowid,
+                );
+                return escalatePrivateBuy(privBuyTxBuilder, ctx, attempts, privWatch.broadcast.onFinality, { onSigned: intentHook, token: targetToken.toLowerCase() });
+            },
+            { op: 'buy.deliberate.private' },
+        );
     } catch (e) {
         // AUD-TX-027 (OD-72, D-18): skipped before signing (capBuyGasLimit logged and alerted it).
         if (e instanceof BuyGasAboveMaxError) {
@@ -1112,8 +1297,8 @@ export async function executeDeliberateBuy(
         }
         // AUD-TX-003 (OD-17, D-02): the private leg yielded to an anti-rug exit once its attempt could
         // no longer land; the deliberate buy gives up (no public fallback, no retry).
-        if (!isBuyPreempted(e)) throw e;
         privWatch.unbind();
+        if (!isBuyPreempted(e)) throw e;
         await reportBuyPreempted(ctx, targetToken, 'deliberate', e);
         return null;
     }
@@ -1123,7 +1308,7 @@ export async function executeDeliberateBuy(
         // the real hash. No public buy.
         ctx.log.info({ token: targetToken, txHash: priv.txHash, op: 'buy.deliberate.private-landed' }, 'Deliberate buy: private bundle landed');
         // STOP-THE-LINE-06: record AND arm monitoring for the landed position.
-        const privTradeId = await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, priv.txHash);
+        const privTradeId = await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, priv.txHash, run, pairAddress);
         if (privTradeId !== null) privWatch.bind(privTradeId);
         else privWatch.unbind();
         return priv.txHash;
@@ -1157,7 +1342,7 @@ export async function executeDeliberateBuy(
                 `*[DELIBERATE BUY GUARD]* private buy landed late (reconciled) — public buy ABORTED to prevent a double-SPEND of ETH for \`${targetToken}\`.`,
             );
             // STOP-THE-LINE-06: record AND arm monitoring for the late-landed position.
-            const lateTradeId = await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, landedHash);
+            const lateTradeId = await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, landedHash, run, pairAddress);
             // AUD-TX-031: the late landing is provisional too; re-check it at the confirmation depth
             // with the same repair (its swap deadline bounds when it could land again).
             if (lateTradeId !== null) {
@@ -1328,6 +1513,7 @@ export async function executeDeliberateBuy(
         return null;
     }
     const deadline = Math.floor(Date.now() / 1000) + 600;
+    hookDeadline = deadline;
 
     // AUD-TX-027 (OD-72, D-18): the public leg's gas limit is the node's estimate capped at the chain
     // maxGasLimit (sent explicitly, so ethers does not estimate again); above it the public buy is
@@ -1364,17 +1550,33 @@ export async function executeDeliberateBuy(
             // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the buy's total gas-price
             // ceiling; above it the buy is not sent (alerted).
             const feeOverrides = await publicFeeOverrides(ctx, 'buy', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-            const stx = await router.swapExactETHForTokensSupportingFeeOnTransferTokens(
+            // Plan 24-13 Task 1 (D-12): signed, its hash appended to the intent row, then broadcast (the
+            // steps the wallet's own sendTransaction runs: populate, drop `from`, sign, broadcast), so a
+            // crash after the send can never lose the hash; a throw from the hook sends nothing.
+            const unsigned = await router.swapExactETHForTokensSupportingFeeOnTransferTokens.populateTransaction(
                 minOut, path, ctx.wallet.address, deadline, { value: amountInWei, gasLimit: publicGasLimit, ...feeOverrides },
             );
+            const pop = await ctx.wallet.populateTransaction(unsigned);
+            delete pop.from;
+            const signedRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(pop));
+            const signedPublic = ethers.Transaction.from(signedRaw);
+            intentHook({ hash: ethers.keccak256(signedRaw), nonce: signedPublic.nonce });
+            const stx = await ctx.httpProvider.broadcastTransaction(signedRaw);
             // AUD-BUY-025 (OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): the public leg settles inside this
             // wallet lock through the one settle helper, never through an unbounded wait(): bounded by
             // PUBLIC_TX_WAIT_MS per send, decided from chain truth, resent on the same nonce at a valid bump
             // capped by the buy leg's ceilings while still pending, the wallet quarantined (lock kept) when
             // the ceiling blocks a valid replacement, and its nonce taken over by a queued anti-rug (from
-            // 24-18, Emergency Sell All) op at any wait. The deliberate buy has no intent row before plan
-            // 24-13, so no onSigned hook here (24-13 Task 1 passes its intent hook to this call).
-            const outcome = await settleUnderLock(stx, ctx.wallet, ctx, 'buy', { kind: 'buy', token: targetToken, deadlineTs: deadline, what: 'deliberate buy' });
+            // 24-18, Emergency Sell All) op at any wait. Plan 24-13 Task 1 (D-12, D-05, D-57; review
+            // L290@0b6e6a0): the intent hook goes to the settle, so each same-nonce replacement hash, and a
+            // takeover hash tagged takeover, is in the intent row before it is broadcast.
+            const outcome = await settleUnderLock(stx, ctx.wallet, ctx, 'buy', {
+                kind: 'buy',
+                token: targetToken,
+                deadlineTs: deadline,
+                what: 'deliberate buy',
+                onSigned: (hash, nonce, validity) => intentHook(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce }),
+            });
             return { outcome, nonce: stx.nonce };
         }, { op: 'buy.deliberate.public' });
         const settledBuy = settled.outcome;
@@ -1422,12 +1624,14 @@ export async function executeDeliberateBuy(
     } catch (e) {
         if (!isBuyPreempted(e)) throw e;
         await reportBuyPreempted(ctx, targetToken, 'deliberate', e);
-        return null;
+        // Plan 24-13 Task 1 (D-57): reported not done and rethrown; executeDeliberateBuy resolves the
+        // intent from chain truth (preempted-by-antirug: <takeover hash>) and it is never retried.
+        throw e;
     }
     const txHash = mined.hash;
 
     // STOP-THE-LINE-06: record AND arm monitoring for the public-landed position.
-    const pubTradeId = await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, txHash);
+    const pubTradeId = await recordAndArmDeliberateBuy(ctx, targetToken, dex, amountInWei, txHash, run, pairAddress);
     // AUD-TX-031 (OD-54, D-04): the public leg's inclusion is provisional; re-check it at the
     // confirmation depth with the buy repair. A reorged-out public transaction returns to the pool
     // and could land until its 600 s swap deadline or until its nonce is taken, so the row stays
@@ -1466,9 +1670,11 @@ function recordDeliberateBuy(
     amountInWei: bigint,
     txHash: string,
     inputs: BuyRecordInputs,
+    intentId: number | null,
 ): number {
     recordSnipe(ctx.chain.name);
-    return writeLandedBuy(null, {
+    // Plan 24-13 Task 1 (D-12): the trades row and its intent link in one transaction.
+    return writeLandedBuy(intentId, {
         token: targetToken.toLowerCase(),
         chain: ctx.chain.name,
         action: 'buy',
@@ -1484,6 +1690,23 @@ function recordDeliberateBuy(
         feeTier: null,
         dexName: dex.name,
     }, inputs);
+}
+
+/**
+ * The deliberate buy's V2 pair through the dex factory (FACTORY_ABI getPair(weth, token), the codebase
+ * pattern, e.g. alphaDrop.ts / pairDiscovery.ts); '' when the read fails (logged).
+ */
+async function resolveDeliberatePair(ctx: ChainContext, dex: DexConfigV2, targetToken: string, txHash: string | null): Promise<string> {
+    try {
+        const factory = new Contract(dex.factoryAddress, FACTORY_ABI, ctx.httpProvider);
+        return await factory.getPair(ctx.chain.wethAddress, targetToken);
+    } catch (err) {
+        ctx.log.error(
+            { err, op: 'buy.deliberate.pair-resolve-failed', token: targetToken, hash: txHash },
+            'Deliberate buy: failed to resolve V2 pair for anti-rug; arming exit monitor, anti-rug baseline will be skipped',
+        );
+        return '';
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1522,30 +1745,23 @@ async function recordAndArmDeliberateBuy(
     dex: DexConfigV2,
     amountInWei: bigint,
     txHash: string,
+    run: DeliberateRun,
+    knownPair: string,
 ): Promise<number | null> {
-    // Resolve the V2 pair address via the dex factory (the codebase pattern —
-    // FACTORY_ABI getPair(weth, token), e.g. alphaDrop.ts / pairDiscovery.ts).
-    // The pair is an ANTI-RUG input (the LP baseline + registerAntiRugPosition
-    // need it); the exit monitor does NOT. If getPair throws (RPC blip), resolve to
-    // '' — the baseline read then fails, the row is written without a baseline,
-    // and armPositionMonitoring arms the exit monitor FIRST, then its snapshot
-    // fails inside its try/catch → logs op:'antirug.baseline-snapshot-failed' and
-    // SKIPS the register, leaving the exit monitor ARMED (the same posture as the
-    // snipe when the baseline RPC fails; T-21.3-05-05). We do NOT let a pair-resolve
-    // failure cost the exit monitor of a held position.
-    let pairAddress = '';
-    try {
-        const factory = new Contract(dex.factoryAddress, FACTORY_ABI, ctx.httpProvider);
-        pairAddress = await factory.getPair(ctx.chain.wethAddress, targetToken);
-    } catch (err) {
-        ctx.log.error(
-            { err, op: 'buy.deliberate.pair-resolve-failed', token: targetToken, hash: txHash },
-            'Deliberate buy: failed to resolve V2 pair for anti-rug; arming exit monitor, anti-rug baseline will be skipped',
-        );
-    }
+    // The V2 pair (an ANTI-RUG input: the LP baseline + registerAntiRugPosition need it; the exit
+    // monitor does NOT), read before the buy (plan 24-13 Task 1: the intent records it); read once more
+    // here when that read failed. Still '' after that: the baseline read fails, the row is written without
+    // a baseline, and armPositionMonitoring arms the exit monitor FIRST, then its snapshot fails inside
+    // its try/catch → logs op:'antirug.baseline-snapshot-failed' and SKIPS the register, leaving the exit
+    // monitor ARMED (T-21.3-05-05). A pair-resolve failure never costs the exit monitor of a held position.
+    const pairAddress = knownPair || (await resolveDeliberatePair(ctx, dex, targetToken, txHash));
 
     const record = await readBuyRecordInputs(ctx, dex, pairAddress, null, txHash);
-    const tradeId = recordDeliberateBuy(ctx, targetToken, dex, amountInWei, txHash, record);
+    const tradeId = recordDeliberateBuy(ctx, targetToken, dex, amountInWei, txHash, record, run.intentId);
+    // Plan 24-13 Task 1 (D-12, AUD-BUY-002's rule): from here a failure is a bookkeeping error of a
+    // recorded buy (kept open and armed), never a failed buy.
+    run.tradeId = tradeId;
+    run.landedHash = txHash;
     reportBuyRecordGaps(ctx, tradeId, txHash, pairAddress, record);
 
     // Post-buy token balance (D-07: original buy amount needed for partial sells).
@@ -2598,7 +2814,170 @@ async function startHttpPollingV3Listener(ctx: ChainContext, dex: DexConfigV3): 
 // Multi-chain bot orchestrator (replaces startBot)
 // ---------------------------------------------------------------------------
 
-export async function startMultiChainBot(): Promise<void> {
+// ---------------------------------------------------------------------------
+// The deliberate buy inside the main bot (Phase 24 plan 24-13, AUD-BUY-001, OD-26, D-24)
+//
+// The operator stops the bot, then starts it with a one-shot instruction on the command line
+// (`npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>`, parsed by src/main.ts,
+// or scripts/deliberate-buy.ts, a thin launcher of that command). It is never written to .env, config or
+// the database, so a later plain start can never buy. startMultiChainBot takes its locks, boots,
+// reconciles the buy intents, resumes and arms every open position and starts everything else, and
+// only then runs the instruction: the guard check (checkDeliberateBuyGuards), the banner and the
+// confirmation (confirmDeliberateBuy), the buy (executeDeliberateBuy, under its own nonce lock and the
+// D-12 intent path, which records and arms the landed position by the id its insert returned). It then
+// keeps running as the normal bot, monitoring the new position with the others (exit monitor and
+// anti-rug in this same long-lived process). A refused, failed or cancelled deliberate buy is logged
+// and alerted, never retried, and the bot keeps running; the step never throws into the start.
+// ---------------------------------------------------------------------------
+
+/** The operator's one-shot deliberate-buy instruction (command line only, never stored). */
+export interface DeliberateBuyInstruction {
+    /** An enabled chain's name (lowercase). */
+    chain: string;
+    /** The token to buy (checksummed). */
+    token: string;
+    /** The native amount to spend, in wei (above 0). */
+    amountWei: bigint;
+    /** The amount exactly as the operator typed it. */
+    amountText: string;
+}
+
+/** Where the deliberate-buy step talks to the operator. Default: stdout and stdin (a test seam through a function parameter only). */
+export interface DeliberateBuyIo {
+    write(text: string): void;
+    sleep(ms: number): Promise<void>;
+}
+
+/** The process's own stdout (and its timers) as the deliberate-buy step's channel. */
+export function stdioDeliberateBuyIo(): DeliberateBuyIo {
+    return {
+        write: (text) => void process.stdout.write(text),
+        sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+    };
+}
+
+/** The guard verdict for a deliberate buy (plan 24-13 Task 1: today there are no guards, so it passes). */
+export interface DeliberateBuyGuardVerdict {
+    passed: boolean;
+    refusals: string[];
+}
+
+/** Plan 24-13 Task 1 (D-24): the deliberate buy's guard check, today's behavior: there are no guards. */
+export function checkDeliberateBuyGuards(_ctx: ChainContext, _instruction: DeliberateBuyInstruction): DeliberateBuyGuardVerdict {
+    return { passed: true, refusals: [] };
+}
+
+/**
+ * Plan 24-13 Task 1 (D-24): the address/value banner and the 5-second Ctrl+C window, moved verbatim
+ * from scripts/deliberate-buy.ts (HIGH-STAKES OPS PROTOCOL: shown before any signing; no private key is
+ * ever printed). Returns true when the buy may go on.
+ */
+export async function confirmDeliberateBuy(io: DeliberateBuyIo, ctx: ChainContext, dex: DexConfigV2, instruction: DeliberateBuyInstruction): Promise<boolean> {
+    const chain = ctx.chain;
+    const net = await ctx.httpProvider.getNetwork();
+    const walletBalance = await ctx.httpProvider.getBalance(ctx.wallet.address);
+    io.write('\n');
+    io.write('=== DELIBERATE BUY (signs + broadcasts a REAL tx — no dry-run) ===\n');
+    io.write(`  Chain:         ${chain.name} (${chain.displayName}) chainId=${net.chainId}\n`);
+    io.write(`  Wallet:        ${ctx.wallet.address}\n`);
+    io.write(`  Wallet balance: ${ethers.formatEther(walletBalance)} ${chain.nativeCurrency}\n`);
+    io.write(`  Token:         ${instruction.token}\n`);
+    io.write(`  DEX:           ${dex.name} (router ${dex.routerAddress})\n`);
+    io.write(`  Spend (value): ${ethers.formatEther(instruction.amountWei)} ${chain.nativeCurrency}\n`);
+    io.write('  Path:          hardened-PRIVATE first → (no-double-buy guard) → public fee-on-transfer buy\n');
+    io.write('  Aborting in 5s — press Ctrl+C now to cancel.\n');
+    ctx.log.info(
+        {
+            op: 'deliberate-buy.banner',
+            chain: chain.name,
+            chainId: Number(net.chainId),
+            wallet: ctx.wallet.address,
+            token: instruction.token,
+            dex: dex.name,
+            valueWei: instruction.amountWei.toString(),
+        },
+        'Deliberate buy address/value banner (pre-signing)',
+    );
+    await io.sleep(5000);
+    return true;
+}
+
+/**
+ * Plan 24-13 Task 1 (D-24): run the operator's deliberate-buy instruction once the bot is fully started.
+ * Contained: it never throws into the start (the bot keeps running and monitoring whatever happens).
+ */
+async function runDeliberateBuyAtStartup(contexts: ChainContext[], instruction: DeliberateBuyInstruction, io: DeliberateBuyIo): Promise<void> {
+    const ctx = contexts.find((c) => c.chain.name === instruction.chain);
+    const refuse = (reason: string, alertCtx: ChainContext | undefined): void => {
+        log.warn({ op: 'deliberate.refused', chain: instruction.chain, token: instruction.token, reason }, `Deliberate buy REFUSED: ${reason}; nothing was sent. The bot keeps running.`);
+        io.write(`\n--- RESULT: DELIBERATE BUY REFUSED ---\n  ${reason}; nothing was sent. The bot keeps running and monitoring its open positions.\n`);
+        if (alertCtx) {
+            sendCtxAlert(alertCtx, `*[DELIBERATE BUY REFUSED]* \`${instruction.token}\`: ${reason}; nothing was sent.`).catch((e: unknown) => alertCtx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+        }
+    };
+    if (!ctx) {
+        refuse(`the chain ${instruction.chain} is not enabled in this bot`, contexts[0]);
+        return;
+    }
+    const dex = ctx.chain.dexes.find(isDexV2) as DexConfigV2 | undefined;
+    if (!dex) {
+        refuse(`the chain ${instruction.chain} has no V2 DEX configured for the deliberate public buy`, ctx);
+        return;
+    }
+    try {
+        const verdict = checkDeliberateBuyGuards(ctx, instruction);
+        if (!verdict.passed) {
+            refuse(`refused by ${verdict.refusals.join(', ')}`, ctx);
+            return;
+        }
+        if (!(await confirmDeliberateBuy(io, ctx, dex, instruction))) {
+            refuse('not confirmed', ctx);
+            return;
+        }
+        io.write('\nSubmitting deliberate buy (private-first)...\n');
+        const txHash = await executeDeliberateBuy(ctx, instruction.token, instruction.amountWei, dex);
+        if (txHash) {
+            const explorer = ctx.chain.explorerUrl ? `${ctx.chain.explorerUrl}/tx/${txHash}` : txHash;
+            io.write(`\n--- RESULT: BUY LANDED ---\n  tx hash: ${txHash}\n  explorer: ${explorer}\n  The bot keeps running and monitors this position (exit monitor and anti-rug) with the others.\n`);
+            ctx.log.info({ op: 'deliberate-buy.landed', chain: ctx.chain.name, token: instruction.token, txHash }, 'Deliberate buy landed; the running bot monitors the position');
+            return;
+        }
+        // null = the buy was correctly NOT broadcast (the affordability gate refused, or the no-double-buy
+        // guard failed closed, or a public-leg check refused); the structured logs and alerts inside
+        // executeDeliberateBuy explain which. Capital is safe (no double-spend).
+        io.write('\n--- RESULT: NO BUY BROADCAST (fail-clean / aborted) ---\n  The buy was NOT broadcast — see the op:buy.* structured logs + Telegram for the reason. The bot keeps running.\n');
+        ctx.log.warn({ op: 'deliberate-buy.no-broadcast', chain: ctx.chain.name, token: instruction.token }, 'Deliberate buy did not broadcast (fail-clean / aborted)');
+    } catch (err) {
+        if (err instanceof DeliberateBuyRefused) {
+            refuse(err.message, ctx);
+            return;
+        }
+        if (isBuyPreempted(err) && (err.cause as { via?: string } | undefined)?.via === 'nonce-takeover') {
+            // D-57: an anti-rug sell took the settling public buy's nonce over; the settle sent the ONE
+            // alert naming both transactions, so none here. Not retried (a new deliberate buy needs a new command).
+            ctx.log.warn({ op: 'deliberate.preempted-by-antirug', chain: ctx.chain.name, token: instruction.token, reason: err.message }, 'Deliberate buy cancelled: an anti-rug sell took its settling nonce over; nothing was bought, it is not retried, and the bot keeps running');
+            io.write('\n--- RESULT: DELIBERATE BUY CANCELLED (anti-rug takeover) ---\n  Nothing was bought and it is not retried. The bot keeps running.\n');
+            return;
+        }
+        if (isBuyPreempted(err)) {
+            ctx.log.warn({ op: 'deliberate.preempted', chain: ctx.chain.name, token: instruction.token, reason: err.message }, 'Deliberate buy gave the wallet up to an anti-rug exit; nothing was bought, it is not retried');
+            io.write('\n--- RESULT: DELIBERATE BUY CANCELLED (anti-rug exit) ---\n  Nothing was bought and it is not retried. The bot keeps running.\n');
+            return;
+        }
+        escalate(ctx, 'deliberate.failed', err, `DELIBERATE BUY FAILED for ${instruction.token}: its outcome is decided from chain truth and tracked if it landed; the bot keeps running`, { token: instruction.token });
+        io.write(`\n--- RESULT: DELIBERATE BUY FAILED ---\n  ${err instanceof Error ? err.message : String(err)}\n  A landed buy is tracked from chain truth. The bot keeps running.\n`);
+    }
+}
+
+/** What startMultiChainBot runs once the bot is fully started (plan 24-13, D-24). */
+export interface StartMultiChainBotOptions {
+    /** The operator's one-shot deliberate-buy instruction (src/main.ts --deliberate-buy). */
+    deliberateBuy?: DeliberateBuyInstruction;
+    /** Where the deliberate-buy step talks to the operator (default stdout/stdin). */
+    deliberateIo?: DeliberateBuyIo;
+}
+
+export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): Promise<void> {
     // Phase 24 plan 24-06 (D-01): the shutdown object and the unhandledRejection handler come first,
     // so a rejection at any later boot step (preflight, resume, arming) gets the alert and the
     // controlled shutdown; each step below registers what it creates, and the boot stops at the
@@ -2894,6 +3273,13 @@ export async function startMultiChainBot(): Promise<void> {
     initMultiChainShutdownHandler(shutdown, apiServer, telegramHandle);
 
     mainLog.info({ chains: contexts.map(c => c.chain.name) }, 'Multi-chain bot fully started');
+
+    // Plan 24-13 Task 1 (AUD-BUY-001, OD-26, D-24): the operator's one-shot deliberate buy, run only now
+    // that every open position is resumed and armed; the bot keeps running afterwards.
+    if (opts.deliberateBuy) {
+        if (stopped('deliberate buy')) return;
+        await runDeliberateBuyAtStartup(contexts, opts.deliberateBuy, opts.deliberateIo ?? stdioDeliberateBuyIo());
+    }
 }
 
 // ---------------------------------------------------------------------------

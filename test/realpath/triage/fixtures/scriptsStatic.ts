@@ -29,7 +29,9 @@
 //   such as addLiquidity's factory.getPair, counts as a site here; it changes no script's row).
 //   A script's signing points are its own sites, plus each call into a function declared in another
 //   program file that may reach a site (followed through in-program calls, cycle-safe): that is how
-//   deliberate-buy signs, through executeDeliberateBuy in src/bot.ts in its own process.
+//   deliberate-buy signed, through executeDeliberateBuy in src/bot.ts in its own process, until plan
+//   24-13 (AUD-BUY-001, D-24) made it a thin launcher of the main bot that signs nothing (no site and
+//   no delegated point: it only spawns src/main.ts).
 //   Lock lifetime, per signing point, with the type checker resolving each call to its declaration:
 //     holds-lock         a call to acquireProcessLock (declared in src/utils/processLock.ts) is
 //                        unconditionally reached before the point in the same function (or, for a

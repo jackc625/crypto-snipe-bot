@@ -276,6 +276,20 @@ Once all pre-requisites are met:
 
 **Expected, harmless post-buy auto-pause — do not mistake it for a fault.** After the ~0.003 ETH buy, the wallet balance dips below the 0.008 ETH preflight floor, so the Phase 20 mid-run wallet-undercut check flips the global pause flag with `paused_by='preflight'` and the red dashboard banner appears (Phase 21 D-NO-TOPUP accepts this). **Exit monitors keep running and the sell still completes** — pause stops *entries*, not the exit engine. This is expected behavior, not an error; see the **Mid-run wallet undercut recovery** section below for the full mechanics. After the capture, refund/raise the floor or lower `MAX_OPEN_POSITIONS`/`ETH_SNIPE_AMOUNT` and resume per that section.
 
+### Deliberate (manual) buy
+
+A deliberate buy runs **inside the main bot** (Phase 24 plan 24-13, AUD-BUY-001, ruling D-24). It is never a separate signing script: the bot that buys keeps running and monitors the new position (exit monitor and anti-rug) with every other open position.
+
+1. **Stop the bot first.** The machine-wide process lock refuses a second bot for the same wallet, so the deliberate-buy start is refused while the bot runs.
+2. **Start the bot with the one-shot instruction** (one line, in your own terminal; it broadcasts real transactions, there is no dry-run):
+   ```bash
+   npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>
+   ```
+   `npx ts-node scripts/deliberate-buy.ts eth <0x…> <eth>` is the same command (a thin launcher that starts the bot with those flags and signs nothing itself).
+3. The bot takes its lock, boots, resumes and arms every open position, then prints the address/value banner (chain, wallet, token, DEX, spend) before anything is signed, buys (hardened private first, then the no-double-buy-guarded public fallback) and prints `--- RESULT: BUY LANDED ---` (or why nothing was broadcast). It then **keeps running as the normal bot**; stop it as usual when you are done.
+
+The instruction is command-line only: it is never written to `.env`, config or the database, so a later plain `npm start` can never buy again. An unknown flag, a chain that is not enabled, an invalid token address or an amount that is not a positive decimal refuses the start. A refused, failed or cancelled deliberate buy is logged and alerted and never retried; the bot keeps running. The bot refuses a deliberate buy of a token this chain already holds (a trades row or an unresolved buy intent).
+
 ### Related docs
 
 - **§7 Pre-flight checks** and the **Preflight failure modes** section — the read-only `npm run preflight` go/no-go gate and per-check remediation.

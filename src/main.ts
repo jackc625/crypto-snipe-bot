@@ -8,10 +8,91 @@
 //
 // Run with `npx ts-node src/main.ts` or `npm start`. preflight, pause and resume do not take the
 // lock and work while it is held.
+//
+// Phase 24 plan 24-13 (AUD-BUY-001, OD-26, D-24): a deliberate buy is a one-shot instruction on the
+// command line, `npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>`, parsed here
+// with node:util parseArgs (strict: an unknown flag or a stray argument refuses), checked (the chain
+// enabled, the token a valid address, the amount a positive decimal), and handed to startMultiChainBot
+// after the lock. It is never written to .env, config or the database, so a later plain start can never
+// buy. scripts/deliberate-buy.ts is a thin launcher of this command.
 
 import * as dotenv from 'dotenv';
-import { computeAddress } from 'ethers';
+import { parseArgs } from 'node:util';
+import { computeAddress, getAddress, parseEther } from 'ethers';
 import { acquireProcessLock, defaultLockDir } from './utils/processLock';
+
+/** The deliberate-buy instruction parsed from the command line (the shape src/bot.ts DeliberateBuyInstruction takes). */
+export interface DeliberateBuyArgs {
+    chain: string;
+    token: string;
+    amountWei: bigint;
+    amountText: string;
+}
+
+function badArgs(message: string): Error & { code: string } {
+    const err = new Error(
+        `${message}. Usage: npm start -- --deliberate-buy --chain <enabled chain> --token <0x token address> --amount <native amount, e.g. 0.01>`,
+    ) as Error & { code: string };
+    err.code = 'MAIN_BAD_ARGS';
+    return err;
+}
+
+/**
+ * Plan 24-13 (D-24): the bot's command line. No argument: a plain start ({}). `--deliberate-buy` with
+ * `--chain`, `--token` and `--amount`: one deliberate buy after the boot. Anything else refuses
+ * (MAIN_BAD_ARGS): an unknown flag, a positional argument, a missing or repeated value, `--chain`,
+ * `--token` or `--amount` without `--deliberate-buy`, a chain that is not enabled (ENABLED_CHAINS, as
+ * src/chainRegistry.ts reads it: default eth), an invalid address (a mixed-case address must carry a
+ * valid checksum), or an amount that is not a positive decimal (at most 18 decimals).
+ */
+export function parseMainArgs(argv: readonly string[], env: NodeJS.ProcessEnv): { deliberateBuy?: DeliberateBuyArgs } {
+    let parsed: ReturnType<typeof parseDeliberateFlags>;
+    try {
+        parsed = parseDeliberateFlags(argv);
+    } catch (e) {
+        throw badArgs(`Refusing the command line: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const v = parsed.values;
+    const any = v.chain !== undefined || v.token !== undefined || v.amount !== undefined;
+    if (v['deliberate-buy'] !== true) {
+        if (any) throw badArgs('--chain, --token and --amount are only accepted with --deliberate-buy');
+        return {};
+    }
+    if (v.chain === undefined || v.token === undefined || v.amount === undefined) throw badArgs('--deliberate-buy needs --chain, --token and --amount');
+    const chain = v.chain.trim().toLowerCase();
+    const enabled = (env.ENABLED_CHAINS || 'eth').split(',').map((c) => c.trim().toLowerCase()).filter(Boolean);
+    if (!enabled.includes(chain)) throw badArgs(`--chain ${JSON.stringify(v.chain)} is not an enabled chain (ENABLED_CHAINS: ${enabled.join(', ')})`);
+    let token: string;
+    try {
+        token = getAddress(v.token.trim());
+    } catch {
+        throw badArgs(`--token ${JSON.stringify(v.token)} is not a valid address`);
+    }
+    const amountText = v.amount.trim();
+    if (!/^\d+(?:\.\d+)?$/.test(amountText)) throw badArgs(`--amount ${JSON.stringify(v.amount)} is not a positive decimal number`);
+    let amountWei: bigint;
+    try {
+        amountWei = parseEther(amountText);
+    } catch {
+        throw badArgs(`--amount ${JSON.stringify(v.amount)} has more than 18 decimals`);
+    }
+    if (amountWei <= 0n) throw badArgs(`--amount ${JSON.stringify(v.amount)} must be above 0`);
+    return { deliberateBuy: { chain, token, amountWei, amountText } };
+}
+
+function parseDeliberateFlags(argv: readonly string[]) {
+    return parseArgs({
+        args: [...argv],
+        options: {
+            'deliberate-buy': { type: 'boolean' },
+            chain: { type: 'string' },
+            token: { type: 'string' },
+            amount: { type: 'string' },
+        },
+        strict: true,
+        allowPositionals: false,
+    });
+}
 
 export interface RunMainOptions {
     env: NodeJS.ProcessEnv;
@@ -135,7 +216,7 @@ export function runMain(opts: RunMainOptions): { lockFile: string; address: stri
 function refusalText(err: unknown): string {
     const code = (err as { code?: unknown } | null | undefined)?.code;
     const message = err instanceof Error ? err.message : String(err);
-    if (code === 'PROCESS_LOCK_HELD' || code === 'PROCESS_LOCK_MECHANISM' || code === 'MAIN_NO_WALLET' || code === 'MAIN_VITEST_SET') {
+    if (code === 'PROCESS_LOCK_HELD' || code === 'PROCESS_LOCK_MECHANISM' || code === 'MAIN_NO_WALLET' || code === 'MAIN_VITEST_SET' || code === 'MAIN_BAD_ARGS') {
         return `Refusing to start [${code}]: ${message}\n`;
     }
     // Anything else is a failure while loading the bot, where the stack is what diagnoses it.
@@ -145,14 +226,18 @@ function refusalText(err: unknown): string {
 
 if (require.main === module) {
     try {
+        const env = readStartEnv();
+        // Plan 24-13 (D-24): the command line is checked before the lock is taken (a refused command
+        // starts nothing); the deliberate-buy instruction goes to the bot after the lock.
+        const { deliberateBuy } = parseMainArgs(process.argv.slice(2), env);
         runMain({
-            env: readStartEnv(),
+            env,
             lockDir: defaultLockDir(),
             startBot: () => {
                 // Loaded here, after the lock, so nothing stateful runs before it. Its promise is
                 // returned to runMain, which escalates a failed start (Phase 24 plan 24-06, D-01).
-                const bot = require('./bot') as { startMultiChainBot: () => unknown };
-                return bot.startMultiChainBot();
+                const bot = require('./bot') as { startMultiChainBot: (opts?: { deliberateBuy?: DeliberateBuyArgs }) => unknown };
+                return bot.startMultiChainBot(deliberateBuy ? { deliberateBuy } : {});
             },
         });
     } catch (err) {

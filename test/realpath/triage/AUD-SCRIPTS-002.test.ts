@@ -59,6 +59,15 @@
 // BUY-01 fix that makes deliberate-buy hold the lock moves its row too, because it is the same
 // defect. This entry feeds the census exception list in plan 23-17 (its 12 script sites).
 //
+// Phase 24 plan 24-13 (AUD-BUY-001, OD-26, D-24; C9, Pitfall 7): scripts/deliberate-buy.ts is now a
+// thin launcher of the main bot (src/main.ts --deliberate-buy), so it signs nothing: the buy runs inside
+// the main bot, under its process lock and nonce lock. It left the set of signing scripts: the pinned
+// live set is recover-sell-ladys alone, and the walk asserts, before the marker, that deliberate-buy is
+// still walked and has NO signing point (was: its row { lock: 'none', pauseRead: false } through the
+// delegated executeDeliberateBuy). The knownBug keeps reproducing for the other signing scripts. The
+// edit is recorded in .planning/audit/inputs/rails-test-edits.json (a recorded non-weakening edit
+// citing AUD-SCRIPTS-002 and AUD-BUY-001).
+//
 // Nothing here runs a script, loads its code, or mocks anything.
 
 import { describe, expect, it } from 'vitest';
@@ -77,11 +86,12 @@ const PROGRAM_TIMEOUT_MS = 60_000;
 
 const sortRows = (rows: ScriptRow[]): ScriptRow[] => [...rows].sort((a, b) => (a.script < b.script ? -1 : a.script > b.script ? 1 : 0));
 
-/** Today's rows for the two live signing scripts. */
+/** Today's rows for the live signing scripts (plan 24-13: deliberate-buy signs nothing any more). */
 const LIVE_OBSERVED: ScriptRow[] = [
-    { script: 'deliberate-buy', lock: 'none', pauseRead: false },
     { script: 'recover-sell-ladys', lock: 'none', pauseRead: false },
 ];
+/** Live operator scripts that must sign nothing: they start the main bot, which signs under its own locks (plan 24-13, D-24). */
+const LIVE_NON_SIGNING = ['deliberate-buy'];
 /** Today's rows for the two legacy scripts, expected only while their files exist (AUD-SCRIPTS-001). */
 const LEGACY_OBSERVED: ScriptRow[] = [
     { script: 'addLiquidity', lock: 'none', pauseRead: false },
@@ -103,6 +113,11 @@ describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet ho
         const points = analysis.scriptPoints();
         for (const r of LIVE_OBSERVED) expect(walked.has(r.script), `the live script ${r.script} is walked`).toBe(true);
         for (const name of expectedScripts) expect((points.get(name) ?? []).length, `${name} still has a detected signing point`).toBeGreaterThan(0);
+        // Plan 24-13 (D-24): the launcher is walked and signs nothing (no site, no delegated signer).
+        for (const name of LIVE_NON_SIGNING) {
+            expect(walked.has(name), `the live script ${name} is walked`).toBe(true);
+            expect(points.get(name) ?? [], `${name} has no signing point`).toEqual([]);
+        }
         const actual = analysis.scriptRows();
         knownBug(ctx, 'AUD-SCRIPTS-002', {
             claim: 'signing-scripts-outside-process-lock',
@@ -110,12 +125,12 @@ describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet ho
             observed: sortRows([...LIVE_OBSERVED, ...LEGACY_OBSERVED.filter((r) => walked.has(r.script))]),
             actual,
             expectedPlain: 'Every operator script that signs with the bot wallet takes and holds the wallet process lock for its whole run and checks the pause switch before it signs, so it refuses while the bot runs.',
-            actualPlain: 'deliberate-buy and recover-sell-ladys (and the two broken legacy scripts) sign with the bot wallet without holding the process lock or checking the pause switch, so they can run beside the bot on the same wallet.',
+            actualPlain: 'recover-sell-ladys (and the two broken legacy scripts) sign with the bot wallet without holding the process lock or checking the pause switch, so they can run beside the bot on the same wallet.',
         });
 
-        // Detail: what was identified as signing in the two live scripts (enclosing function and call).
+        // Detail: what was identified as signing in the live scripts (enclosing function and call).
         const summary = (s: string): string[] => (points.get(s) ?? []).map((p) => `${p.fn}:${p.kind}:${p.api}`);
-        expect(summary('deliberate-buy')).toEqual(['main:delegated:executeDeliberateBuy']);
+        expect(summary('deliberate-buy')).toEqual([]);
         expect(summary('recover-sell-ladys')).toEqual(['main:site:contract.approve', 'main:site:contract.swapExactTokensForETHSupportingFeeOnTransferTokens']);
         for (const r of LEGACY_OBSERVED.filter((x) => walked.has(x.script))) expect(summary(r.script).length, r.script).toBeGreaterThan(0);
     });
