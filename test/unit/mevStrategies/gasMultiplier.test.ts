@@ -85,6 +85,9 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
             }),
             send: vi.fn(async (method: string) => {
                 if (method === 'eth_gasPrice' && feeData.gasPrice !== undefined) return '0x' + feeData.gasPrice.toString(16);
+                // Plan 24-12 Task 12: each attempt's nonce is read past ethers' cache (a raw eth_getTransactionCount);
+                // the same nonce getTransactionCount answers.
+                if (method === 'eth_getTransactionCount') return '0x' + (42).toString(16);
                 throw new Error(`send(${method}) is not mocked`);
             }),
             getNetwork: vi.fn().mockResolvedValue({ chainId: 8453n }),
@@ -236,6 +239,9 @@ describe('Phase 19 Gap-1 closure — BloxrouteMevStrategy applies gasMultiplier'
             // Plan 24-12 (AUD-TX-007): BSC is a legacy fee market, priced from eth_gasPrice.
             send: vi.fn(async (method: string) => {
                 if (method === 'eth_gasPrice') return '0x' + gasPrice.toString(16);
+                // Plan 24-12 Task 12: each attempt's nonce is read past ethers' cache (a raw eth_getTransactionCount);
+                // the same nonce getTransactionCount answers.
+                if (method === 'eth_getTransactionCount') return '0x' + (7).toString(16);
                 throw new Error(`send(${method}) is not mocked`);
             }),
             // Phase 21.1: bloXroute now reads the balance (affordability bound) and

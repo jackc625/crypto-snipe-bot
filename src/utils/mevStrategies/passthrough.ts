@@ -16,7 +16,7 @@
 // signature is UNCHANGED.
 import { JsonRpcProvider, Wallet, TransactionRequest, Transaction, keccak256 } from 'ethers';
 import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types';
-import { applyGasMultiplier } from './types';
+import { applyGasMultiplier, TakeoverLostRaceError } from './types';
 import {
   submitWithReconciliation,
   buildReconcileConfig,
@@ -128,6 +128,8 @@ export class PassthroughMevStrategy implements MevStrategy {
         if (a.nonce > tk.nonce) {
           tk.settle({ status: 'lost-race' });
           log.warn({ op: 'tx.takeover.lost-race', nonce: tk.nonce, latest: a.nonce, prior: tk.priorHashes.map((hash) => ({ hash })) }, 'The nonce this exit was lent was consumed before it signed: selling on the next nonce at its normal bid');
+          // Plan 24-12 Task 12 (D-57, AC-40): an upgraded exit's own stuck transaction mined first: stop.
+          if (tk.stopOnLostRace) throw new TakeoverLostRaceError(tk.nonce, null);
         }
         tk = null;
       }
@@ -261,6 +263,8 @@ export class PassthroughMevStrategy implements MevStrategy {
         // D-57: the stuck transaction mined before this takeover; the exit must still sell, on the next nonce.
         tk?.settle({ status: 'lost-race' });
         log.warn({ op: 'tx.takeover.lost-race', nonce: settled.nonce, hash: tx.hash, minedPriorHash: settled.hash }, 'Takeover lost the race: the settling transaction mined first; re-signing on the next nonce at the normal bid');
+        // Plan 24-12 Task 12 (D-57, AC-40): an upgraded exit's own stuck transaction mined first: stop.
+        if (tk?.stopOnLostRace) throw new TakeoverLostRaceError(settled.nonce, settled.hash);
         const next = await provider.getTransactionCount(wallet.address, 'latest');
         return signAndSettle({ ...a, nonce: next, previousBid: undefined }, null);
       }

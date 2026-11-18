@@ -39,9 +39,12 @@ import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../
 // real path in test/realpath/txSettle.test.ts and test/realpath/triage/AUD-TX-002.test.ts.
 vi.mock('../../../src/utils/txSettle', async () => {
     const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
     return {
         ...actual,
-        settleUnderLock: async (sent: { nonce: number }) => ({ kind: 'nonce-consumed' as const, nonce: sent.nonce, hash: null, receipt: null }),
+        // Plan 24-12 Task 12 (AUD-EXIT-009): the exit approvals and the public fallback sell settle through the
+        // helper too; they are modelled by their stub wait() (test/helpers/exitSettleStub.ts).
+        settleUnderLock: exitSettleStub(async (sent) => ({ kind: 'nonce-consumed' as const, nonce: (sent as { nonce: number }).nonce, hash: null, receipt: null })),
     };
 });
 

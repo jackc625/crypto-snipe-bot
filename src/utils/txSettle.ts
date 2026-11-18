@@ -270,7 +270,11 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
   // D-58: an anti-rug (or, from 24-18, Emergency Sell All) settle is never lent (AC-24 arrival order).
   const lendable = leg !== 'antirug-sell' && scope !== null;
   const boundMs = publicTxWaitMs();
-  const pollMs = Math.max(500, Math.min(ctx.chain.blockTimeMs ?? 12_000, 12_000));
+  // Plan 24-12 Task 12 (AUD-EXIT-009; D-02's intent): the chain is re-read at most every 4 s (ethers'
+  // default polling cadence, what the replaced wait() calls polled at), at the block time on faster chains:
+  // an exit approval or fallback sell settled here notices its receipt no later than its old wait() did
+  // (on ETH a 12 s block-time poll would add up to 8 s to every exit, the anti-rug one included).
+  const pollMs = Math.max(500, Math.min(ctx.chain.blockTimeMs ?? 12_000, 4_000));
   const feeMarket: 'eip1559' | 'legacy' = ctx.chain.gas.type;
   const hashes: string[] = [sent.hash];
   const prior: readonly string[] = opts.priorHashes ?? [];

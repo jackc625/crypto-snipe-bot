@@ -1224,7 +1224,13 @@ export async function submitWithReconciliation(
 
   for (let attempt = 0; attempt <= cfg.maxRetries; attempt++) {
     // (1) Re-fetch 'latest' as THIS attempt's nonce (D-NONCE-SAFE-RETRY).
-    let nonce = resumeNonce ?? (await provider.getTransactionCount(wallet.address, 'latest'));
+    // Plan 24-12 Task 12 (D-57, D-04; the 24-05 step-aside rule widened to every attempt): read past ethers'
+    // 250 ms identical-request cache. The settle helper returns at a transaction's first receipt, so the next
+    // signing op can start within 250 ms of a nonce read taken just before that transaction mined (a
+    // takeover consumed the lent nonce, or our own previous send landed); a cached read would give back the
+    // consumed nonce and the attempt would be signed on it (a bundle that can never land, read as
+    // landed-not-ours, so an anti-rug exit would fail safe without selling).
+    let nonce = resumeNonce ?? (await freshNonce());
     resumeNonce = null;
 
     // If the nonce advanced past what we last submitted, something landed →

@@ -93,6 +93,12 @@ export interface BroadcastHandle {
    * the next attempt at the nonce keeps it); the bloXroute taker comes with plan 24-12 Task 12.
    */
   takeover?: TakeoverInput;
+  /**
+   * Plan 24-12 Task 12 (D-57; AUD-EXIT-009): send through the public route (the passthrough strategy) on
+   * every chain. Set by the exit engine for its own public transactions (an approval, the public fallback
+   * sell) taken over on a lent or due nonce: they are public sends on a Flashbots or bloXroute chain too.
+   */
+  publicRoute?: boolean;
 }
 
 /** What a strategy needs to take a settling nonce over (see {@link BroadcastHandle.takeover}). */
@@ -105,6 +111,27 @@ export interface TakeoverInput {
   token?: string;
   recordSigned(hash: string, nonce: number, info?: { token?: string }): void;
   settle(result: { status: 'taken'; hash: string } | { status: 'lost-race' }): void;
+  /**
+   * Plan 24-12 Task 12 (D-57, AC-40): set by an upgraded routine exit taking its OWN settling transaction
+   * over (settle outcome antirug-takeover-due). When the stuck transaction mined first, that transaction
+   * did what this one would (the approval is in place, or the routine sell happened), so the strategy
+   * throws {@link TakeoverLostRaceError} instead of re-signing on the next nonce, and the exit goes on
+   * from chain truth. Unset (a lent grant's taker, which must still sell): re-sign on the next nonce.
+   */
+  stopOnLostRace?: boolean;
+}
+
+/**
+ * Plan 24-12 Task 12 (D-57, AC-40): a takeover with {@link TakeoverInput.stopOnLostRace} found the settling
+ * transaction mined first (`minedHash`, null when it mined before this one was signed and the strategy did
+ * not look it up). Nothing further was signed.
+ */
+export class TakeoverLostRaceError extends Error {
+  readonly code = 'TAKEOVER_LOST_RACE';
+  constructor(readonly nonce: number, readonly minedHash: string | null) {
+    super(`takeover at nonce ${nonce} lost the race: the settling transaction ${minedHash ?? '(hash not read)'} mined first`);
+    this.name = 'TakeoverLostRaceError';
+  }
 }
 
 /** What a strategy reports to {@link BroadcastHandle.onSigned} before an attempt is sent. */

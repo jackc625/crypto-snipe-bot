@@ -111,7 +111,9 @@ export async function sendTxWithRetry(
     // BUY retry behavior is unchanged (4 attempts).
     const explicitRetries = typeof walletOrRetries === 'number' ? walletOrRetries : maxRetries;
     const retries = explicitRetries ?? 3;
-    const strategy = createMevStrategy(ctx.chain);
+    // Plan 24-12 Task 12 (D-57): an exit's public transaction taken over on a lent nonce goes through the
+    // public route (the passthrough strategy) on every chain (BroadcastHandle.publicRoute).
+    const strategy = createMevStrategy(broadcast?.publicRoute === true && ctx.chain.mevStrategy !== 'passthrough' ? { ...ctx.chain, mevStrategy: 'passthrough' } : ctx.chain);
 
     ctx.log.info({ chain: ctx.chain.name, strategy: strategy.name, gasMultiplier: gasMultiplier ?? 1.0 }, 'Dispatching TX via MEV strategy');
 

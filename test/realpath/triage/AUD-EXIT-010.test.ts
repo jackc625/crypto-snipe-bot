@@ -34,7 +34,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { getAddress, type Transaction } from 'ethers';
 import { encodeResult, revertReason, type Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, type Scenario } from '../harness/world';
 import { heldPosition, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
@@ -159,18 +159,19 @@ describe('AUD-EXIT-010: wait() errors on exit paths are not classified', () => {
         await blocksUntil(sc, settled);
         if (settled()) await exit;
 
-        knownBug(ctx, 'AUD-EXIT-010', {
+        // closes-finding: AUD-EXIT-010
+        fixedBug(ctx, 'AUD-EXIT-010', {
             claim: 'exit-repriced-replacement-unclassified',
             correct: { sellRecordedUnderHash: replacementHash, reportedAsFailure: false, exitEndedInWindow: true },
-            observed: { sellRecordedUnderHash: null, reportedAsFailure: false, exitEndedInWindow: false },
             actual: { sellRecordedUnderHash: sellRowHash(sc), reportedAsFailure: opLogged('exit.failed.but-closed', fromLog), exitEndedInWindow: settled() },
-            expectedPlain: 'When an exit\'s public sell is replaced by our own repriced copy of it (same sell, higher fee) and that copy mines, the exit reports the sell landed and records it under the replacement\'s transaction hash.',
-            actualPlain: 'The sell\'s wait never noticed the replacement: it kept polling the replaced hash\'s receipt for 4 minutes of fake time (20 blocks), wrote no sell row and never ended, although our repriced sell had mined.',
         });
-        // Bug detail, after the claim: only the replaced hash's receipt was polled; the nonce was never read.
+        // After the claim (each line replaces a pin of the buggy shape): the settle read the wallet nonce
+        // (was: never read), found it consumed by our own repriced copy (same target, calldata and value)
+        // and reported the sell mined under the replacement's hash (was: only the replaced hash polled).
         const calls = sc.node.callLog.slice(callFrom);
-        expect(calls.some((c) => c.method === 'eth_getTransactionCount')).toBe(false);
-        expect([...new Set(calls.filter((c) => c.method === 'eth_getTransactionReceipt').map((c) => String((c.params as unknown[])[0]).toLowerCase()))]).toEqual([sell.hash.toLowerCase()]);
+        expect(calls.some((c) => c.method === 'eth_getTransactionCount')).toBe(true);
+        expect(opEntries('tx.settle.repriced-landed', fromLog).map((o) => o.hash)).toEqual([replacementHash]);
+        expect(opEntries('exit.fallback.public.mined', fromLog).map((o) => o.txHash)).toEqual([replacementHash]);
     });
 
     it('exit-status0-receipt-unclassified: an exit\'s public fallback sell that mines with status 0 falls into the generic catch with nothing naming the reverted transaction', { timeout: 120_000 }, async (ctx) => {
@@ -189,15 +190,14 @@ describe('AUD-EXIT-010: wait() errors on exit paths are not classified', () => {
         expect(await exit).toBe(false);
         const reverted = opEntries('exit.fallback.public.reverted', fromLog);
 
-        knownBug(ctx, 'AUD-EXIT-010', {
+        // closes-finding: AUD-EXIT-010
+        fixedBug(ctx, 'AUD-EXIT-010', {
             claim: 'exit-status0-receipt-unclassified',
             correct: { revertRecorded: true, revertedHash: sell.hash },
-            observed: { revertRecorded: false, revertedHash: null },
             actual: { revertRecorded: reverted.length === 1, revertedHash: (reverted[0]?.txHash as string | undefined) ?? null },
-            expectedPlain: 'When an exit\'s public sell mines with status 0 (reverted), the exit records a reverted sell naming that transaction, and the position stays held and monitored.',
-            actualPlain: 'The sell\'s wait threw a call exception for the status-0 receipt, the exit\'s generic catch logged "Exit sell failed" and alerted the raw error text, and nothing recorded which transaction reverted.',
         });
-        // Bug detail, after the claim: the generic catch ran and the position is kept held (balance-is-truth).
+        // After the claim: the reverted sell is then a failed exit on a still-held position, kept held and
+        // monitored (balance-is-truth), as the expected behavior states.
         expect(recordedLogs().slice(fromLog).some((l) => l.obj?.op === 'exit.full.failed')).toBe(true);
         expect(opLogged('exit.failed.held', fromLog)).toBe(true);
     });
