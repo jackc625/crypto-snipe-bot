@@ -25,6 +25,8 @@ import {
   enforceGasPriceCeiling,
   capFeeToCeiling,
   exitL1FeeWei,
+  gasPriceCeiling,
+  attemptBid,
   type AttemptContext,
   type SubmitResult,
 } from './reconciliation';
@@ -130,6 +132,8 @@ export class BloxrouteMevStrategy implements MevStrategy {
     // AUD-TX-016 (OD-55, D-17): and by this chain's own tip floor and step.
     const cfg = buildReconcileConfig(process.env, sellGasLimit, maxRetries, broadcast?.leg ?? 'buy', this.chain);
 
+    // AUD-TX-018: the key of the leg's total ceiling, named if it blocks a same-nonce replacement.
+    const gasCeilingKnob = gasPriceCeiling(this.chain, broadcast?.leg ?? 'buy').knob;
     const submit = async (a: AttemptContext): Promise<SubmitResult> => {
       // CR-01: clamp-is-final on the legacy gasPrice path. a.priorityFeeWei is the
       // helper's affordability/ceiling-clamped fee, with the multiplier-scaled
@@ -140,7 +144,15 @@ export class BloxrouteMevStrategy implements MevStrategy {
       // the reserved sell gas on BSC). If the going rate genuinely cannot be
       // afforded under the sell reserve, the helper rejects cleanly (Pitfall 7).
       // AUD-TX-019 (OD-55, D-17): clamped to the leg's total gas-price ceiling (unchanged below it).
-      const gasPrice = capFeeToCeiling({ gasPrice: baseFeeWei + a.priorityFeeWei }, gasCeilingWei).gasPrice;
+      // AUD-TX-018 (OD-55, D-17): a retry at the nonce the last attempt signed at is a pool replacement
+      // (validators apply geth's rule to a second transaction at one nonce): its gas price rises at least
+      // 12.5% over the last one (replacementBid), capped by the leg's total ceiling, or nothing is signed.
+      const { gasPrice } = attemptBid(
+        a,
+        capFeeToCeiling({ gasPrice: baseFeeWei + a.priorityFeeWei }, gasCeilingWei),
+        { wei: gasCeilingWei, knob: gasCeilingKnob },
+        'legacy'
+      ) as { gasPrice: bigint };
 
       const populatedTx: TransactionRequest = {
         ...txRequest,
@@ -232,7 +244,7 @@ export class BloxrouteMevStrategy implements MevStrategy {
 
       // nativeConfirmed:false ALWAYS — relay-accept is not inclusion proof, so the
       // helper ALWAYS reconciles against chain state (the gap this closes).
-      return { signedTxHash, submittedNonce: a.nonce, nativeConfirmed: false };
+      return { signedTxHash, submittedNonce: a.nonce, nativeConfirmed: false, bid: { gasPrice } };
     };
 
     return submitWithReconciliation(

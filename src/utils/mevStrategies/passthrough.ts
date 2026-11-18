@@ -26,7 +26,10 @@ import {
   enforceGasPriceCeiling,
   capFeeToCeiling,
   exitL1FeeWei,
+  gasPriceCeiling,
+  attemptBid,
   type AttemptContext,
+  type FeeBid,
   type SubmitResult,
 } from './reconciliation';
 import { logger } from '../logger';
@@ -109,7 +112,10 @@ export class PassthroughMevStrategy implements MevStrategy {
     // AUD-TX-016 (OD-55, D-17): and by this chain's own tip floor and step.
     const cfg = buildReconcileConfig(process.env, sellGasLimit, maxRetries, broadcast?.leg ?? 'buy', this.chain);
 
+    // AUD-TX-018: the key of the leg's total ceiling, named if it blocks a same-nonce replacement.
+    const gasCeilingKnob = gasPriceCeiling(this.chain, broadcast?.leg ?? 'buy').knob;
     const submit = async (a: AttemptContext): Promise<SubmitResult> => {
+      let signedBid: FeeBid;
       const populatedTx: TransactionRequest = {
         ...txRequest,
         gasLimit: txRequest.gasLimit || this.chain.gas.maxGasLimit,
@@ -130,8 +136,12 @@ export class PassthroughMevStrategy implements MevStrategy {
         // construction (baseFee >= 0).
         // AUD-TX-019: clamped to the leg's total gas-price ceiling (unchanged below it).
         const capped = capFeeToCeiling({ maxFeePerGas: maxFeeBaseWei + a.priorityFeeWei, maxPriorityFeePerGas: a.priorityFeeWei }, gasCeilingWei);
-        populatedTx.maxPriorityFeePerGas = capped.maxPriorityFeePerGas;
-        populatedTx.maxFeePerGas = capped.maxFeePerGas;
+        // AUD-TX-018 (OD-55, D-17): a retry at the nonce the last attempt signed at bids at least 12.5%
+        // above that bid on both fields (replacementBid), capped by the leg's ceilings, or signs nothing.
+        const b = attemptBid(a, capped, { wei: gasCeilingWei, knob: gasCeilingKnob }, 'eip1559') as { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
+        populatedTx.maxPriorityFeePerGas = b.maxPriorityFeePerGas;
+        populatedTx.maxFeePerGas = b.maxFeePerGas;
+        signedBid = b;
       } else {
         // Legacy fallback (no EIP-1559 field): clamp-is-final here too — the
         // submitted gasPrice is baseFee + the clamped priority (the scaled chain
@@ -139,7 +149,11 @@ export class PassthroughMevStrategy implements MevStrategy {
         // the clamp). NOT an unclamped applyGasMultiplier(gasPrice) that would
         // escape the affordability/ceiling bound.
         // AUD-TX-019: clamped to the leg's total gas-price ceiling (unchanged below it).
-        populatedTx.gasPrice = capFeeToCeiling({ gasPrice: baseFeeWei + a.priorityFeeWei }, gasCeilingWei).gasPrice;
+        const capped = capFeeToCeiling({ gasPrice: baseFeeWei + a.priorityFeeWei }, gasCeilingWei);
+        // AUD-TX-018: on a legacy market the one gas price rises at least 12.5% at a same-nonce retry.
+        const b = attemptBid(a, capped, { wei: gasCeilingWei, knob: gasCeilingKnob }, 'legacy') as { gasPrice: bigint };
+        populatedTx.gasPrice = b.gasPrice;
+        signedBid = b;
       }
 
       // D-SIMULATE-BEFORE-SUBMIT: simulate the exact populated tx before broadcast
@@ -202,14 +216,14 @@ export class PassthroughMevStrategy implements MevStrategy {
             { op: 'passthrough.wait.repriced-landed', attempt: a.attempt, txHash: tx.hash, replacementHash: c.hash, block: c.receipt.blockNumber },
             'Our transaction was repriced (same swap, higher fee) and the replacement mined — reporting it landed under the replacement hash'
           );
-          return { signedTxHash: c.hash, submittedNonce: a.nonce, nativeConfirmed: true };
+          return { signedTxHash: c.hash, submittedNonce: a.nonce, nativeConfirmed: true, bid: signedBid };
         }
         if (c.kind === 'reverted') {
           log.warn(
             { op: 'passthrough.wait.reverted', attempt: a.attempt, txHash: tx.hash, minedTxHash: c.hash, err: waitErr },
             'tx.wait read a status-0 receipt for our transaction — reporting it reverted'
           );
-          return { signedTxHash: tx.hash, submittedNonce: a.nonce, nativeConfirmed: false, revertedHash: c.hash ?? tx.hash };
+          return { signedTxHash: tx.hash, submittedNonce: a.nonce, nativeConfirmed: false, revertedHash: c.hash ?? tx.hash, bid: signedBid };
         }
         log.warn(
           { op: 'passthrough.wait.timeout', attempt: a.attempt, txHash: tx.hash, err: waitErr },
@@ -217,7 +231,7 @@ export class PassthroughMevStrategy implements MevStrategy {
         );
       }
 
-      return { signedTxHash: tx.hash, submittedNonce: a.nonce, nativeConfirmed };
+      return { signedTxHash: tx.hash, submittedNonce: a.nonce, nativeConfirmed, bid: signedBid };
     };
 
     return submitWithReconciliation(

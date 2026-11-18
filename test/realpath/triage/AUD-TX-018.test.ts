@@ -35,14 +35,21 @@
 // BSC's own (BSC_PRIORITY_FEE_FLOOR_GWEI and BSC_PRIORITY_FEE_STEP_GWEI, 0.1 gwei each): 10.1 gwei
 // then 10.2 gwei, a 0.99 percent bump, refused the same way.
 //
+// Plan 24-12 Task 7 fixed it (OD-55, D-17): every same-nonce retry of a public or relayed strategy is
+// priced by ONE rule, replacementBid in src/utils/mevStrategies/reconciliation.ts: each fee field is
+// max(market, previous x 1.125) rounded up (legacy: the one gasPrice; EIP-1559: maxFeePerGas and
+// maxPriorityFeePerGas), capped by the leg's ceilings; a cap that leaves the bid under the bump signs
+// nothing, logs mev.replacement.below-bump and alerts. The claim is converted to fixedBug (correct
+// byte for byte); a second, plain case shows the ceiling refusal on the same BSC route.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { Transaction } from 'ethers';
 import type { TimelineEntry } from '../harness/capture';
-import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, stepUntilTrue } from '../harness/world';
+import { recordedAlerts, recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
 import { listen, opEntries } from './fixtures/AUD-EXIT-002-position';
 
 const GWEI = 1_000_000_000n;
@@ -72,19 +79,55 @@ describe('AUD-TX-018: an escalation retry is not a valid replacement bid', () =>
         expect([a0.type, a1.type]).toEqual([0, 0]);
         expect(opEntries('mev.reconcile.not-landed', fromLog).length).toBeGreaterThanOrEqual(1);
 
-        knownBug(ctx, 'AUD-TX-018', {
+        // closes-finding: AUD-TX-018
+        fixedBug(ctx, 'AUD-TX-018', {
             claim: 'retry-bid-not-valid-replacement',
             correct: { retryRaisesFeeByReplacementBump: true },
-            observed: { retryRaisesFeeByReplacementBump: false },
             actual: { retryRaisesFeeByReplacementBump: a1.gasPrice! * 100n >= a0.gasPrice! * 110n },
-            expectedPlain: 'Each retry of a private transaction at the same nonce raises its fee by at least the 10 percent a node needs to accept a replacement, so the higher bid can actually replace the stuck one.',
-            actualPlain: 'With the BSC market gas price at 10 gwei the bloXroute buy retried at the same nonce at 10.2 gwei after 10.1 gwei, a 0.99 percent bump that a validator pool refuses as an underpriced replacement.',
         });
-        // Bug detail, after the marker: the two bids, one step apart on top of the market price (BSC's
-        // own floor and step since AUD-TX-016's fix, 0.1 gwei each; before it, the 1 gwei global step).
-        expect([a0.gasPrice, a1.gasPrice]).toEqual([MARKET_GAS_PRICE + GWEI / 10n, MARKET_GAS_PRICE + (2n * GWEI) / 10n]);
+        // Counterpart (old -> new, plan 24-12 Task 7): "the two bids one step apart on top of the market
+        // price (10.1 then 10.2 gwei)" -> attempt 0 bids the market plus BSC's floor, and the retry at the
+        // same nonce bids exactly 12.5% above it, rounded up (the replacementBid rule).
+        expect(a0.gasPrice).toBe(MARKET_GAS_PRICE + GWEI / 10n);
+        expect(a1.gasPrice).toBe((a0.gasPrice! * 9n + 7n) / 8n);
         // Let the escalation end (its later attempts pass the swap's 60 s deadline and the
         // pre-submit simulation refuses them), so nothing is in flight at teardown.
         await stepUntilTrue(() => opEntries('bloxroute.simulate.revert', fromLog).length >= 1 || opEntries('mev.escalation.ceiling-hit', fromLog).length >= 1, { what: 'the escalation ending', stepMs: 50, maxSteps: 8_000 });
+    });
+
+    // Plain case (plan 24-12 Task 7, the legacy-chain ceiling refusal; its RED under a named mutation is
+    // in the 24-12 SUMMARY). The BSC market gas price is 18 gwei under the 20 gwei routine ceiling
+    // (BSC_MAX_GAS_PRICE_GWEI default): attempt 0 bids 18.1 gwei; the retry at the same nonce would need
+    // 20.3625 gwei (12.5% more), above the ceiling, so it is refused below-bump: nothing more is signed or
+    // relayed, mev.replacement.below-bump is logged naming the ceiling key, and the operator is alerted.
+    it('a bloXroute same-nonce retry that the 12.5% bump would lift above the leg ceiling is not sent: mev.replacement.below-bump, alerted, nothing more relayed', { timeout: 30_000 }, async () => {
+        const NEAR_CEILING = 18n * GWEI;
+        const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
+        const { node } = sc;
+        node.setFees({ gasPrice: NEAR_CEILING });
+        await listen(sc);
+        await sc.fireNewPair();
+        const fromLog = recordedLogs().length;
+        const relayed = (): string[] =>
+            sc.timeline.entries
+                .filter((e: TimelineEntry) => e.kind === 'relay' && e.relay === 'bloxroute' && e.method === 'bsc_private_tx')
+                .map((e) => String(((e as { params?: { transaction?: string } }).params ?? {}).transaction))
+                .map((r) => (r.startsWith('0x') ? r : `0x${r}`));
+        await stepUntilTrue(() => opEntries('mev.replacement.below-bump', fromLog).length >= 1 || relayed().length >= 2, { what: 'the retry being priced', stepMs: 50, maxSteps: 4_000 });
+        const refused = opEntries('mev.replacement.below-bump', fromLog);
+        expect(refused).toHaveLength(1);
+        expect(refused[0]).toEqual(expect.objectContaining({ field: 'gasPrice', knob: 'BSC_MAX_GAS_PRICE_GWEI', capWei: (20n * GWEI).toString() }));
+        const a0 = Transaction.from(relayed()[0]);
+        expect(a0.gasPrice).toBe(NEAR_CEILING + GWEI / 10n);
+        expect(refused[0].neededWei).toBe(((a0.gasPrice! * 9n + 7n) / 8n).toString());
+        expect(relayed()).toHaveLength(1);
+        // One alert names the refusal and the ceiling key; the escalation ended (5 s later nothing more
+        // was relayed and no second alert came).
+        await stepFor(5_000);
+        expect(relayed()).toHaveLength(1);
+        const belowBump = recordedAlerts().filter((a) => typeof a.message === 'string' && a.message.startsWith('MEV retry NOT SENT'));
+        expect(belowBump).toHaveLength(1);
+        expect(String(belowBump[0].message)).toContain('BSC_MAX_GAS_PRICE_GWEI');
+        expect(String(belowBump[0].message)).toContain('may still land');
     });
 });

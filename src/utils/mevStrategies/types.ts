@@ -80,6 +80,26 @@ export interface SignedAttempt {
   lastTargetBlock?: number;
 }
 
+/**
+ * Plan 24-12 Task 7 (AUD-TX-018, OD-55, D-17): a same-nonce retry was NOT signed because, capped by
+ * the leg's ceilings (and the affordability bound), it cannot bid the 12.5% replacement bump over the
+ * previous bid at that nonce (replacementBid in reconciliation.ts). Nothing was signed or sent; the
+ * previous transaction stays pending at that nonce. The escalation helper logs
+ * mev.replacement.below-bump, alerts and ends the escalation.
+ */
+export class ReplacementBelowBumpError extends Error {
+  readonly code = 'REPLACEMENT_BELOW_BUMP';
+  constructor(
+    readonly nonce: number,
+    /** The fee field that could not reach the bump, and the key (or bound) that capped it. */
+    readonly blockedBy: { field: 'maxFeePerGas' | 'maxPriorityFeePerGas' | 'gasPrice'; neededWei: bigint; capWei: bigint; knob: string },
+    message: string
+  ) {
+    super(message);
+    this.name = 'ReplacementBelowBumpError';
+  }
+}
+
 /** The escalation ended at an attempt boundary because an anti-rug exit upgraded it (AUD-EXIT-014). */
 export class EscalationUpgradedError extends Error {
   readonly code = 'ESCALATION_UPGRADED';

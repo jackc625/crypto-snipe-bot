@@ -35,7 +35,7 @@
 // contract.method.staticCall(...), native bigint, and top-level ethers exports.
 import type { JsonRpcProvider, Wallet, TransactionReceipt } from 'ethers';
 import { Interface, Transaction, isError, parseUnits, formatUnits } from 'ethers';
-import { EscalationUpgradedError, applyGasMultiplier } from './types';
+import { EscalationUpgradedError, ReplacementBelowBumpError, applyGasMultiplier } from './types';
 import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo, StrategyChainConfig, FeeLeg } from './types';
 import { logger } from '../logger';
 import { NonceLockError, currentNonceLockScope } from '../nonceAuthority';
@@ -368,6 +368,12 @@ export interface SubmitResult {
    * public strategies supply none and a buy on them never yields mid-escalation.
    */
   waitUntilCannotLand?: () => Promise<'passed' | 'bound'>;
+  /**
+   * AUD-TX-018 (OD-55, D-17): the fee fields this attempt signed (public and relayed strategies), so a
+   * retry at the same nonce bids at least 12.5% above them (replacementBid). Unset: no replacement rule
+   * (a Flashbots bundle is a new bundle, not a mempool replacement).
+   */
+  bid?: FeeBid;
 }
 
 /** The longest the re-check follows a relanded inclusion before it stops (rounds of depth blocks). */
@@ -522,6 +528,97 @@ export interface AttemptContext {
   attempt: number;
   nonce: number; // re-fetched 'latest' this attempt
   priorityFeeWei: bigint; // escalated this attempt, post-clamp
+  /**
+   * AUD-TX-018 (OD-55, D-17): the fee fields the last attempt signed at THIS nonce, when one did (a
+   * same-nonce retry): a public or relayed strategy prices this attempt through replacementBid, so it
+   * bids at least 12.5% above them (or signs nothing). Unset for a fresh nonce.
+   */
+  previousBid?: FeeBid;
+  /**
+   * AUD-TX-018: the highest priority fee this attempt may bid (the leg's tip ceiling or, below it, the
+   * affordability bound), which caps a replacement's raised tip as it caps the escalated one.
+   */
+  tipCapWei?: bigint;
+  /** The key (or 'affordability bound') tipCapWei comes from, named when it blocks a replacement. */
+  tipCapKnob?: string;
+}
+
+/** One transaction's fee fields: EIP-1559 the fee cap and the tip; legacy the one gas price. */
+export type FeeBid = { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { gasPrice: bigint };
+
+/** The caps a replacement bid is held under: the tip (EIP-1559) and the total (maxFeePerGas, or gasPrice). */
+export interface BidCeilings {
+  tipWei: bigint;
+  totalWei: bigint;
+}
+
+export type ReplacementBidResult =
+  | { kind: 'bid'; bid: FeeBid }
+  | { kind: 'below-bump'; field: 'maxFeePerGas' | 'maxPriorityFeePerGas' | 'gasPrice'; neededWei: bigint; capWei: bigint };
+
+/**
+ * The replacement bump, as a fraction: +12.5% (9/8). geth's pool (and BSC's and op-geth's) refuses a
+ * same-nonce replacement whose fee fields do not rise by at least 10% (txpool PriceBump); 12.5% clears
+ * it with a margin. The ONE place the factor lives (24-FIX-PROTOCOL.md section 11): every same-nonce
+ * replacement and every takeover bid is computed by replacementBid.
+ */
+const REPLACEMENT_BUMP_NUM = 9n;
+const REPLACEMENT_BUMP_DEN = 8n;
+
+/** x raised by the replacement bump, rounded up (integer wei). */
+function bumped(x: bigint): bigint {
+  return (x * REPLACEMENT_BUMP_NUM + REPLACEMENT_BUMP_DEN - 1n) / REPLACEMENT_BUMP_DEN;
+}
+
+const minBig = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+const maxBig = (a: bigint, b: bigint): bigint => (a > b ? a : b);
+
+/**
+ * Plan 24-12 Task 7 (AUD-TX-018, OD-55, D-17): the bid of a same-nonce retry, the one rule every
+ * replacement uses. Each fee field is next = max(market, previous x 1.125) (integer, rounded up), then
+ * capped: on an EIP-1559 market maxFeePerGas by ceilings.totalWei and maxPriorityFeePerGas by
+ * ceilings.tipWei (and never above maxFeePerGas); on a legacy market (BSC: one gasPrice field, geth's
+ * replacement rule compares it) the gas price by ceilings.totalWei. If a cap leaves any field under the
+ * bump, the result is 'below-bump' (the field, the bid it needed and the cap): the caller signs nothing
+ * at that nonce. `market` is the bid this attempt would make with no previous one (the escalated,
+ * clamped fee).
+ */
+export function replacementBid(previous: FeeBid, market: FeeBid, ceilings: BidCeilings, feeMarket: 'eip1559' | 'legacy'): ReplacementBidResult {
+  if (feeMarket === 'legacy') {
+    if (!('gasPrice' in previous) || !('gasPrice' in market)) throw new Error('replacementBid: a legacy fee market bids gasPrice only');
+    const neededWei = bumped(previous.gasPrice);
+    const gasPrice = minBig(maxBig(market.gasPrice, neededWei), ceilings.totalWei);
+    if (gasPrice < neededWei) return { kind: 'below-bump', field: 'gasPrice', neededWei, capWei: ceilings.totalWei };
+    return { kind: 'bid', bid: { gasPrice } };
+  }
+  if ('gasPrice' in previous || 'gasPrice' in market) throw new Error('replacementBid: an EIP-1559 fee market bids maxFeePerGas and maxPriorityFeePerGas');
+  const neededMax = bumped(previous.maxFeePerGas);
+  const neededTip = bumped(previous.maxPriorityFeePerGas);
+  const maxFeePerGas = minBig(maxBig(market.maxFeePerGas, neededMax), ceilings.totalWei);
+  if (maxFeePerGas < neededMax) return { kind: 'below-bump', field: 'maxFeePerGas', neededWei: neededMax, capWei: ceilings.totalWei };
+  const tipCap = minBig(ceilings.tipWei, maxFeePerGas);
+  const maxPriorityFeePerGas = minBig(maxBig(market.maxPriorityFeePerGas, neededTip), tipCap);
+  if (maxPriorityFeePerGas < neededTip) return { kind: 'below-bump', field: 'maxPriorityFeePerGas', neededWei: neededTip, capWei: tipCap };
+  return { kind: 'bid', bid: { maxFeePerGas, maxPriorityFeePerGas } };
+}
+
+/**
+ * The bid of one strategy attempt: its own `market` fields when the nonce is fresh, else the
+ * replacementBid over the previous bid at this nonce, or a ReplacementBelowBumpError (nothing signed)
+ * naming the field and the key that capped it.
+ */
+export function attemptBid(a: AttemptContext, market: FeeBid, totalCeiling: { wei: bigint; knob: string }, feeMarket: 'eip1559' | 'legacy'): FeeBid {
+  if (!a.previousBid) return market;
+  const tipCapWei = a.tipCapWei ?? ('maxPriorityFeePerGas' in market ? market.maxPriorityFeePerGas : 0n);
+  const r = replacementBid(a.previousBid, market, { tipWei: tipCapWei, totalWei: totalCeiling.wei }, feeMarket);
+  if (r.kind === 'bid') return r.bid;
+  const knob = r.field === 'maxPriorityFeePerGas' ? a.tipCapKnob ?? 'the tip ceiling' : totalCeiling.knob;
+  throw new ReplacementBelowBumpError(
+    a.nonce,
+    { field: r.field, neededWei: r.neededWei, capWei: r.capWei, knob },
+    `a same-nonce replacement at nonce ${a.nonce} needs ${r.field} at least ${formatUnits(r.neededWei, 'gwei')} gwei (12.5% above the previous bid), ` +
+      `but ${knob} caps it at ${formatUnits(r.capWei, 'gwei')} gwei`
+  );
 }
 
 /** The minimal pino-like sink the helper logs through. */
@@ -946,6 +1043,8 @@ export async function submitWithReconciliation(
   // The nonce the PREVIOUS attempt submitted (so we can detect advancement).
   let prevSubmittedNonce: number | null = null;
   let prevSignedTxHash: string | null = null;
+  /** AUD-TX-018: the fee fields of the last attempt the strategy signed, and its nonce (kept across a step-aside). */
+  let lastSignedBid: { nonce: number; bid: FeeBid } | null = null;
   let prevLastTargetBlock: number | null = null;
   // AUD-TX-012 (OD-54, D-04): every inclusion this helper reports is provisional; when the caller's
   // handle carries the chain's finality config (src/utils/txManager.ts), it is re-checked at depth
@@ -1213,8 +1312,52 @@ export async function submitWithReconciliation(
       aff.priorityFeeWei >= aff.affordabilityBoundWei;
 
     // (3) Submit this attempt via the per-strategy closure.
-    const a: AttemptContext = { attempt, nonce, priorityFeeWei: aff.priorityFeeWei };
-    const result = await submit(a);
+    // AUD-TX-018 (OD-55, D-17): a retry at the nonce the last attempt signed at is a replacement; the
+    // strategy prices it through replacementBid (at least 12.5% over that bid, capped by the leg's tip
+    // ceiling or the affordability bound below it, and the total ceiling), or signs nothing.
+    const tipCapBoundByWallet = aff.affordabilityBoundWei < cfg.maxPriorityFeeCeilingWei;
+    const a: AttemptContext = {
+      attempt,
+      nonce,
+      priorityFeeWei: aff.priorityFeeWei,
+      previousBid: lastSignedBid !== null && lastSignedBid.nonce === nonce ? lastSignedBid.bid : undefined,
+      tipCapWei: tipCapBoundByWallet ? aff.affordabilityBoundWei : cfg.maxPriorityFeeCeilingWei,
+      tipCapKnob: tipCapBoundByWallet ? 'the affordability bound (wallet balance)' : feeLeg === 'buy' ? 'MEV_BUY_MAX_PRIORITY_FEE_GWEI' : 'MEV_SELL_MAX_PRIORITY_FEE_GWEI',
+    };
+    let result: SubmitResult;
+    try {
+      result = await submit(a);
+    } catch (err) {
+      if (!(err instanceof ReplacementBelowBumpError)) throw err;
+      const msg =
+        `MEV retry NOT SENT on attempt ${attempt}: ${err.message}. The previous transaction at nonce ${err.nonce} stays pending and may still land; ` +
+        `nothing else was signed. Raise ${err.blockedBy.knob} only if a higher bid is worth paying, or wait for it to settle.`;
+      logSink.error(
+        {
+          op: 'mev.replacement.below-bump',
+          attempt,
+          nonce: err.nonce,
+          leg: feeLeg,
+          field: err.blockedBy.field,
+          neededWei: err.blockedBy.neededWei.toString(),
+          capWei: err.blockedBy.capWei.toString(),
+          knob: err.blockedBy.knob,
+          previousHash: prevSignedTxHash,
+        },
+        msg
+      );
+      // The operator alert goes through the send's own alert channel (the strategies pass no helper
+      // alert; the caller's finality alert is the one that reaches the operator), as the fee-read and
+      // ceiling refusals do.
+      const sendAlert = broadcast?.finality?.alert ?? alert;
+      try {
+        await sendAlert(msg);
+      } catch (alertErr) {
+        logSink.error({ op: 'mev.replacement.below-bump', attempt, err: alertErr }, 'Below-bump alert could not be sent');
+      }
+      throw new Error(msg);
+    }
+    if (result.bid) lastSignedBid = { nonce: result.submittedNonce, bid: result.bid };
     prevSubmittedNonce = result.submittedNonce;
     prevSignedTxHash = result.signedTxHash;
     prevLastTargetBlock = result.lastTargetBlock ?? null;
