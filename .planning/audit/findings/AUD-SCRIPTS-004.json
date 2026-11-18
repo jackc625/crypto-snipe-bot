@@ -85,5 +85,11 @@
       ],
       "status": "unverified: environment behaviour; prove in Phase 23 without signing (for example with a stub that only sleeps)"
     }
-  ]
+  ],
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "24-13 Task 2 RED: four knownBug claims (no-buy-guards, no-typed-confirmation, guard-changed-during-confirmation through the launcher; guard-changed-during-confirmation-breaker in process) reproduce: the deliberate buy runs no guard and needs no typed confirmation",
+    "test_id": "AUD-SCRIPTS-004"
+  }
 }
