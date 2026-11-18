@@ -56,6 +56,7 @@ import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-das
 import { buyAndMine, buyRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { approvalsSubmitted, installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
 import { secondV2Launch, type SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
+import { secondLaunch, type SecondLaunch } from './fixtures/AUD-TX-003-second-launch';
 import { exitFiredSince } from './fixtures/AUD-ANTIRUG-003-live';
 import { missBundlesUntil, pendingWindow, probeWalletLock, settleAntiRugArming, type LockProbe } from './fixtures/AUD-TX-002-lock';
 
@@ -88,11 +89,33 @@ async function baseSnipeSent(sc: Scenario<'v3'>): Promise<Submitted> {
 }
 
 /** A deliberate ETH V2 buy whose two private attempts are not included, run up to its public send. */
-async function deliberatePublicSent(sc: Scenario<'v2'>): Promise<{ buy: Promise<string | null>; publicSend: Submitted; settled(): boolean }> {
+/**
+ * Plan 24-13 continuation (operator ruling D-70): a deliberate buy of a token the chain still holds is
+ * refused, so a case that holds T and makes a deliberate buy buys a second token B (secondLaunch: B on the
+ * other ETH V2 DEX than the scenario's), whose factory answers getPair for its pair and whose router
+ * answers the public leg's fee-on-transfer swap (constant product, as the fixture's swapExactETHForTokens).
+ */
+function deliberateTokenB(sc: Scenario<'v2'>): SecondLaunch {
+    const b = secondLaunch(sc);
+    sc.node.setRead(b.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [b.pair]));
+    sc.node.setRead(b.dex.routerAddress, 'swapExactETHForTokensSupportingFeeOnTransferTokens(uint256,address[],address,uint256)', ({ args, value }) => {
+        const p = args[1] as string[];
+        if (p.length !== 2 || p[0].toLowerCase() !== sc.weth.toLowerCase() || p[1].toLowerCase() !== b.token.toLowerCase()) return revertReason('UniswapV2Router: INVALID_PATH');
+        if ((args[3] as bigint) < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
+        const out = (value * 997n * b.reserves.token) / (b.reserves.weth * 1000n + value * 997n);
+        if (out < (args[0] as bigint)) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
+        return '0x';
+    });
+    return b;
+}
+
+async function deliberatePublicSent(sc: Scenario<'v2'>, target?: SecondLaunch): Promise<{ buy: Promise<string | null>; publicSend: Submitted; settled(): boolean }> {
     // The pair already exists (a deliberate buy is made on a live pair); the factory answers getPair
-    // for it, as the real one does, for the record-and-arm step.
-    sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
-    const buy = sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther(sc.ctx.chain.snipeAmount), sc.dex);
+    // for it, as the real one does, for the record-and-arm step (deliberateTokenB sets B's).
+    if (!target) sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+    const buy = target
+        ? sc.graph.bot.executeDeliberateBuy(sc.ctx, target.token, parseEther(sc.ctx.chain.snipeAmount), target.dex)
+        : sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther(sc.ctx.chain.snipeAmount), sc.dex);
     let settled = false;
     buy.then(
         () => (settled = true),
@@ -946,7 +969,14 @@ interface DeliberateWorld {
     held: Set<string>;
 }
 
-/** A held, armed ETH V2 position of T (allowance in place), then a deliberate buy of T up to its public send, held unmined. */
+/**
+ * A held, armed ETH V2 position of T (allowance in place), then a deliberate buy of a second token B up to
+ * its public send, held unmined. Plan 24-13 continuation (operator ruling D-70): this deliberate buy was of
+ * T itself; D-70 refuses a deliberate buy of a token the chain still holds, so it buys B (on sushiswap-v2,
+ * deliberateTokenB). What every case here needs is unchanged: one wallet, so the deliberate public send
+ * holds the wallet's next nonce and T's anti-rug exit queues behind it (the takeover is per wallet nonce,
+ * never per token).
+ */
 async function heldTAndDeliberatePublic(overrides: Record<string, string> = {}, opts: { allowanceInPlace?: boolean } = {}): Promise<DeliberateWorld> {
     seenAt.clear();
     const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ...overrides } });
@@ -959,7 +989,7 @@ async function heldTAndDeliberatePublic(overrides: Record<string, string> = {}, 
     // Plan 24-13 Task 2 (AUD-SCRIPTS-004, D-26): the deliberate buy runs the bot's buy guards, the snipe
     // cooldown among them; past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since T's buy (setup only).
     await driveEth(sc, { forMs: 31_000, held: new Set(), mode: 'land' });
-    const { buy, publicSend } = await deliberatePublicSent(sc);
+    const { buy, publicSend } = await deliberatePublicSent(sc, deliberateTokenB(sc));
     let buyResult: string | null | 'threw' | undefined;
     buy.then(
         (v) => (buyResult = v),
@@ -1190,17 +1220,24 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
     // after a takeover" is in the 24-13 SUMMARY). The confirmed deliberate buy runs through the startup step
     // itself (runDeliberateBuy, the function startMultiChainBot calls after its boot), in process: the
     // takeover needs an anti-rug exit in the process that holds the position.
+    // Plan 24-13 continuation (operator ruling D-70): this case made the confirmed deliberate buy of the held
+    // token T; D-70 refuses that before the confirmation, so the deliberate buy is of a second token B. The
+    // startup step buys on the chain's first V2 DEX (uniswap-v2), so T is held on sushiswap-v2 and B is
+    // launched on uniswap-v2 (secondLaunch). The claim probe moves with the claim: the step's own claim
+    // check (checkDeliberateBuyGuards, the same chain:token claim set a detection's claimBuy reads) for B,
+    // where the old probe was a detection of T (which then held the claim).
     it('a confirmed deliberate buy taken over by an anti-rug exit: the startup step logs deliberate.preempted-by-antirug, does not retry, and releases its chain:token claim and its forced reservation', async () => {
         seenAt.clear();
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ETH_MAX_GAS_PRICE_GWEI: '15' } })) as Scenario<'v2'>;
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', dexName: 'sushiswap-v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ETH_MAX_GAS_PRICE_GWEI: '15' } })) as Scenario<'v2'>;
         const pos = await heldPosition(sc);
         sc.node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
         // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since T's buy: the deliberate buy runs the bot's guards.
         await driveEth(sc, { forMs: 31_000, held: new Set(), mode: 'land' });
-        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+        const b = deliberateTokenB(sc);
+        expect(b.dex.name).toBe('uniswap-v2');
         const amount = sc.ctx.chain.snipeAmount;
-        const instruction = { chain: 'eth', token: sc.token, amountWei: parseEther(amount), amountText: amount };
-        const lines = [`BUY ${amount} eth ${sc.token}`];
+        const instruction = { chain: 'eth', token: b.token, amountWei: parseEther(amount), amountText: amount };
+        const lines = [`BUY ${amount} eth ${b.token}`];
         const io = { write: (_t: string): void => undefined, readLine: (): Promise<string | null> => Promise.resolve(lines.shift() ?? null) };
         let stepDone = false;
         sc.graph.bot.runDeliberateBuy([sc.ctx], instruction, io as never).then(
@@ -1220,15 +1257,18 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
         expect(stepDone).toBe(true);
         expect(opEntries('deliberate.preempted-by-antirug')).toHaveLength(1);
         // Not retried: the one deliberate public send at its nonce, nothing after it.
-        expect(walletPublicSends(sc).filter((s) => s.tx.to?.toLowerCase() === sc.dex.routerAddress.toLowerCase())).toHaveLength(1);
+        expect(walletPublicSends(sc).filter((s) => s.tx.to?.toLowerCase() === b.dex.routerAddress.toLowerCase())).toHaveLength(1);
         // The forced reservation is released: the in-flight count is the open trades rows alone.
         const { riskCountedInputs } = await import('../../../src/riskManager');
         const openRows = (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy' AND status = 'pending'").get() as { n: number }).n;
         expect(riskCountedInputs('eth').openPositions).toBe(openRows);
-        // The chain:token claim is released: a later detection of the token is not skipped as claimed.
+        // The chain:token claim is released: B's claim is free again (a claim the step still held refuses
+        // here with 'claimed', op deliberate.skip.claimed); the probe's own claim and reservation are then released.
         const from = recordedLogs().length;
-        await stepUntil(sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, sc.weth, sc.token, sc.pair), { maxSteps: 20_000 });
-        expect(opEntries('buy.skip.claimed', from).filter((e) => String(e.token).toLowerCase() === sc.token.toLowerCase())).toEqual([]);
+        const probe = sc.graph.bot.checkDeliberateBuyGuards(sc.ctx, instruction);
+        sc.graph.bot.releaseDeliberateHold(probe);
+        expect(probe.refusals).not.toContain('claimed');
+        expect(opEntries('deliberate.skip.claimed', from)).toEqual([]);
         expect(d.result()).toBe(true);
     });
 });

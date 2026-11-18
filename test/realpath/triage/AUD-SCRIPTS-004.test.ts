@@ -325,15 +325,19 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
     });
 
     it('full cap: with MAX_OPEN_POSITIONS full, the deliberate buy is offered OVERRIDE max-open-positions; refused without it (its forced reservation released), and with it exactly that one buy goes through while the cap keeps snipes refused', { timeout: 180_000 }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MAX_OPEN_POSITIONS: '1' } })) as Scenario<'v2'>;
+        // Plan 24-13 continuation (operator ruling D-70): this case bought more of the held token T; D-70 refuses
+        // a deliberate buy of a token the chain still holds (before the confirmation), so it buys a second
+        // token B. The startup step buys on the chain's first V2 DEX (uniswap-v2), so T is held on
+        // sushiswap-v2 and B is launched on uniswap-v2 (secondLaunch).
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', dexName: 'sushiswap-v2', overrides: { MAX_OPEN_POSITIONS: '1' } })) as Scenario<'v2'>;
         // The one open position the cap allows: a held position of the scenario token T.
         await heldPosition(sc);
         // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since the held position's buy.
         await driveChain(sc, { mode: 'land', until: () => false, what: 'past the cooldown', maxVirtualMs: 31_000 }).catch(() => undefined);
-        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
-        // The startup step buys on the chain's first V2 DEX (as the script did): a deliberate buy of more T
-        // (a token already held is not refused).
-        const instruction = { chain: 'eth', token: getAddress(sc.token), amountWei: parseEther('0.01'), amountText: '0.01' };
+        const b = secondLaunch(sc);
+        expect(b.dex.name).toBe('uniswap-v2');
+        sc.node.setRead(b.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [b.pair]));
+        const instruction = { chain: 'eth', token: getAddress(b.token), amountWei: parseEther('0.01'), amountText: '0.01' };
         const { riskCountedInputs, canSnipe } = await import('../../../src/riskManager');
         const openBefore = riskCountedInputs('eth').openPositions;
         expect(openBefore).toBe(1);
@@ -354,11 +358,11 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
         });
         let step2 = false;
         const wallet = sc.wallet.address.toLowerCase();
-        const landed = (): number => sc.node.submitted.filter((s) => s.status === 'mined' && (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === sc.dex.routerAddress.toLowerCase()).length;
+        const landed = (): number => sc.node.submitted.filter((s) => s.status === 'mined' && (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === b.dex.routerAddress.toLowerCase()).length;
         const landedBefore = landed();
         sc.graph.bot.runDeliberateBuy([sc.ctx], instruction, okIo.io as never).then(() => (step2 = true));
         await driveChain(sc, { mode: 'land', until: () => okIo.reads() >= 2, what: 'the BUY prompt', maxVirtualMs: 60_000 });
-        okIo.feed(`BUY 0.01 eth ${sc.token}`);
+        okIo.feed(`BUY 0.01 eth ${b.token}`);
         await driveChain(sc, { mode: 'land', until: () => step2, what: 'the overridden deliberate buy', maxVirtualMs: 300_000 });
         expect(opEntries('deliberate.override').map((e) => e.guard)).toEqual(['max-open-positions']);
         expect(atPrompt).toEqual({ open: 2, snipeAllowed: false });
@@ -395,11 +399,15 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
         await settleAntiRugArming(sc, 1);
         // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so only the position-size guard refuses the second.
         await driveChain(sc, { mode: 'land', until: () => false, what: 'past the cooldown', maxVirtualMs: 31_000 }).catch(() => undefined);
-        // The same instruction again, the operator typing the BUY phrase only: the position-size guard asks
-        // again (nothing kept the override), and the phrase is not OVERRIDE max-position-size.
-        const io2 = scriptedIo([`BUY 0.01 eth ${sc.token}`]);
+        // A second deliberate buy of the same size, the operator typing the BUY phrase only: the position-size
+        // guard asks again (nothing kept the override), and the phrase is not OVERRIDE max-position-size.
+        // Plan 24-13 continuation (operator ruling D-70): it was the same instruction (more T); D-70 now refuses a
+        // deliberate buy of the held T before its guards, so the second buy is of a token C the chain never
+        // traded. It is refused at its guard prompt, before the banner, so C needs no pair.
+        const tokenC = getAddress('0x00000000000000000000000000000000000000cc');
+        const io2 = scriptedIo([`BUY 0.01 eth ${tokenC}`]);
         let step2 = false;
-        sc.graph.bot.runDeliberateBuy([sc.ctx], instruction, io2.io as never).then(() => (step2 = true));
+        sc.graph.bot.runDeliberateBuy([sc.ctx], { ...instruction, token: tokenC }, io2.io as never).then(() => (step2 = true));
         await driveChain(sc, { mode: 'land', until: () => step2, what: 'the second deliberate buy', maxVirtualMs: 120_000 });
         const wallet = sc.wallet.address.toLowerCase();
         const landed = sc.node.submitted.filter((s) => s.status === 'mined' && (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === sc.dex.routerAddress.toLowerCase());
