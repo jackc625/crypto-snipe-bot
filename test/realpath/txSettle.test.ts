@@ -330,13 +330,19 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
         const recorded: Array<{ hash: string; takeover?: { by: string } }> = [];
         const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, { onSigned: (hash, _n, v) => recorded.push({ hash, takeover: v.takeover }), token: labelAddress('tx-settle.token-u'), kind: 'buy' });
         sc.node.neverMine(run.sent.hash);
+        // The settle has made its first chain read and is asleep in its per-block wait (next re-check
+        // at 12 s) before the waiter queues, so only the wake can lend within the bound below.
+        await blocksUntil(sc, () => false, 3_000);
+        expect(run.done()).toBe(false);
         const queuedAt = Date.now();
         const seen: { grantNonce?: number; hash?: string; recordedBeforeNode?: boolean } = {};
         const taker = await queueWaiter(sc, 'antirug.sell', takerBody(sc, seen));
         await blocksUntil(sc, taker.done, 30_000);
         expect(taker.value()).toBe('taken');
-        // Within one wake: well before the buy's 60 s wait bound; no replacement of the buy was signed.
-        expect(Date.now() - queuedAt).toBeLessThan(15_000);
+        // Within one wake: under 2 s of fake time, so the queueing itself woke the settle (one eth
+        // per-block re-check is 12 s; a settle that saw the waiter only at its next re-check fails
+        // here), and well before the buy's 60 s wait bound; no replacement of the buy was signed.
+        expect(Date.now() - queuedAt).toBeLessThan(2_000);
         expect(seen.grantNonce).toBe(run.sent.nonce);
         const [, takeover] = walletSends(sc);
         expect(walletSends(sc)).toHaveLength(2);
@@ -364,6 +370,24 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
         expect(seen.lostRace).toBe(true);
         expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
         expect(alertsMatching(/TAKEN OVER BY ANTI-RUG/)).toHaveLength(0);
+    });
+
+    it('lost race after signing: a taker whose prior hash (the settling transaction it took over) mines after the taker signed settles lost-race with that hash, never mined: that receipt is not the taker\'s landing', { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const priorNonce = sc.node.minedCount(sc.ctx.wallet.address);
+        // The lender's transaction reaches this node after the taker's, priced above it so the node
+        // admits it (a mempool that kept the lender's copy and mined it); the settle sees what it would
+        // on any node: a receipt for the prior hash and none for its own.
+        const priorRaw = await sc.wallet.signTransaction({ type: 2, chainId: 1n, nonce: priorNonce, to: labelAddress('tx-settle.lender'), data: '0x', value: 1n, gasLimit: 21_000n, maxFeePerGas: 60n * GWEI, maxPriorityFeePerGas: 6n * GWEI });
+        const priorHash = Transaction.from(priorRaw).hash!;
+        const run = await sendAndSettle(sc, { maxFee: 40n, tip: 3n }, { priorHashes: [priorHash] }, 'antirug-sell');
+        expect(run.sent.nonce).toBe(priorNonce);
+        sc.node.neverMine(run.sent.hash);
+        expect(sc.node.addForeignTransaction(priorRaw)).toBe(priorHash);
+        sc.node.mine({ include: [priorHash] });
+        await blocksUntil(sc, run.done, 30_000);
+        expect(run.value()).toMatchObject({ kind: 'lost-race', nonce: priorNonce, hash: priorHash });
+        expect(sc.node.statusOf(run.sent.hash)).not.toBe('mined');
     });
 
     it('unused grant: a taker that signs nothing hands the nonce back; the settle keeps holding the lock and settles its own transaction', { timeout: 60_000 }, async () => {
