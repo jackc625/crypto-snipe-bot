@@ -56,5 +56,11 @@
     "claude (22-20 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "base buy tips 1 gwei on its first attempt: the global Ethereum step x (attempt+1)",
+    "test_id": "AUD-TX-016"
+  }
 }
