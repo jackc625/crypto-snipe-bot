@@ -1636,7 +1636,7 @@
   },
   {
     "path": "test/.env.test",
-    "audited_sha": "9ba6384e7a01fd68bc6aadb05068a09ee0751cde",
+    "audited_sha": "ebb802edeca38dcd555fe2389c033e6ed6f9e884",
     "findings": "none",
     "fixture_provenance": "synthetic",
     "re_audit": [
@@ -1705,6 +1705,12 @@
         "to_sha": "9ba6384e7a01fd68bc6aadb05068a09ee0751cde",
         "findings": "none",
         "note": "Plan 24-12 (9ba6384, AUD-TX-016, OD-55, D-17), reviewed in full by the 24-12 executor 3: eight lines added, ETH/BSC/BASE/ARB _PRIORITY_FEE_FLOOR_GWEI and _PRIORITY_FEE_STEP_GWEI at 1/1, 0.1/0.1, 0.01/0.01 and 0.01/0.01, the documented defaults of the new per-chain tip floor and step, and one line removed, MEV_PRIORITY_FEE_STEP_GWEI=1, the global step the per-chain keys replace (no alias, AC-69); mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "9ba6384e7a01fd68bc6aadb05068a09ee0751cde",
+        "to_sha": "ebb802edeca38dcd555fe2389c033e6ed6f9e884",
+        "findings": "none",
+        "note": "Plan 24-12 (ebb802e, the settle-helper refactor, D-04, D-05, OD-54), reviewed in full by the 24-12 executor 3: one line added, PUBLIC_TX_WAIT_MS=60000, the documented default of the new public-transaction settle bound, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
       }
     ]
   },
