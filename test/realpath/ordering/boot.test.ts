@@ -672,9 +672,11 @@ describe('arm ordering: armPositionMonitoring and its V3 twin, per caller, on th
             sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
             sc.node.autoMine({ confirmations: 3 });
             const at = { t: sc.timeline.entries.length, l: recordedLogs().length, c: sc.node.callLog.length };
+            // Plan 24-12 (AUD-TX-002): the head before the buy is sent, the block the arming's backfill cursor reaches at least.
+            const headBeforeBuy = sc.node.head;
             const landed = await stepUntil(sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex), { maxSteps: 20_000 });
             expect(landed).toMatch(/^0x[0-9a-f]{64}$/);
-            await waitAntiRugArmed(sc);
+            await waitAntiRugArmed(sc, { cursorAtLeast: headBeforeBuy });
             expectArmOrder(sc, at.t, at.l, at.c);
             await settleSubscriptionTraffic(sc, 'after the arming');
         },

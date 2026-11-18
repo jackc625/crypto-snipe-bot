@@ -11,6 +11,7 @@ import { getOpenPositionCount, getPnL } from '../../utils/db';
 import { getPortfolioExposure } from '../../riskManager';
 import { readAntiRugHealth } from '../../anti-rug/health';
 import { asyncHandler } from '../middleware/errorHandler';
+import { getStuckWallets } from '../../utils/nonceAuthority';
 
 const startTime = Date.now();
 const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'));
@@ -95,6 +96,9 @@ export function healthRoutes(
                 },
                 telegramConnected: telegramStatus.connected,    // D-19
                 telegramError: telegramStatus.error,             // D-19
+                // Plan 24-12 (AUD-TX-002, D-05; review L289@0b6e6a0): wallets whose lock holder keeps the
+                // lock behind a public nonce the fee ceiling blocks from being replaced (the quarantine).
+                stuckWallets: getStuckWallets(),
             });
         }),
     );

@@ -25,6 +25,24 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../../helpers/strategyChain';
 
+// Plan 24-12 (AUD-TX-002, OD-54, D-04, D-05): the passthrough strategy no longer reads tx.wait(3); it settles
+// the send through the bounded settle helper (src/utils/txSettle.ts), which returns only once the nonce is
+// settled (a receipt of one of its hashes, or the nonce consumed) and otherwise keeps the wallet lock and
+// replaces the send at the bound. This file's stub chain never mines its send and never advances the nonce
+// for it, the state in which the real helper (correctly) keeps waiting, so the old "wait() rejected, defer to
+// the reconcile" step is modelled here by the helper's one outcome that defers to the reconcile: the nonce
+// settled with no receipt for our hash ('nonce-consumed', hash null), which the passthrough reports
+// nativeConfirmed false, exactly what the rejected wait() reported before. What this file tests (the decision
+// after the reconcile, and the hash and nonce it reconciles) is unchanged; the helper itself is proven on the
+// real path in test/realpath/txSettle.test.ts and test/realpath/triage/AUD-TX-002.test.ts.
+vi.mock('../../../src/utils/txSettle', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    return {
+        ...actual,
+        settleUnderLock: async (sent: { nonce: number }) => ({ kind: 'nonce-consumed' as const, nonce: sent.nonce, hash: null, receipt: null }),
+    };
+});
+
 // -----------------------------------------------------------------------------
 // External-boundary mocks ONLY. We do NOT mock txManager (escalatePrivateBuy /
 // sendTxWithRetry are REAL), nor the MEV strategy, nor submitWithReconciliation.

@@ -18,8 +18,9 @@
 //     10 x PUBLIC_TX_WAIT_MS, re-checked every block with a replacement retried whenever one fits, and
 //     on settling the mark is cleared and a recovery alert sent.
 // It never returns while the nonce is unsettled, so the caller never releases the lock on an unsettled
-// nonce. It signs only with ctx.wallet, the signer of the caller's own lock (the caller awaits it
-// inside withNonceLock(ctx.wallet.address, ...)), and refuses to sign when that lock is not held.
+// nonce. It signs only with `signer`, an explicit parameter: the signer of the caller's own lock (the
+// caller awaits it inside withNonceLock(<that signer>.address, ...)), passed as a parameter so the signing
+// census can tie the replacement site to the caller's lock key; it refuses to sign when that lock is not held.
 
 import type { JsonRpcProvider, TransactionReceipt, Wallet } from 'ethers';
 import { formatUnits, keccak256 } from 'ethers';
@@ -40,7 +41,7 @@ import { clearWalletStuck, currentNonceLockScope, markWalletStuck } from './nonc
 import { readEnvNumber } from './envNumber';
 import { rpcTimeoutMs } from './boundedRequest';
 import { withTimeout } from './withTimeout';
-import { sendCtxAlert } from './notifier';
+import { sendChainAlert, sendCtxAlert } from './notifier';
 import { logger } from './logger';
 
 const log = logger.child({ module: 'tx-settle' });
@@ -48,7 +49,6 @@ const log = logger.child({ module: 'tx-settle' });
 /** What settleUnderLock needs of the caller's chain context (a ChainContext satisfies it). */
 export interface SettleContext {
   chain: StrategyChainConfig & { displayName?: string; blockTimeMs?: number };
-  wallet: Wallet;
   httpProvider: JsonRpcProvider;
   log?: ReconcileLogger;
 }
@@ -77,7 +77,7 @@ export interface SettleOptions {
   onSigned?: (hash: string, nonce: number, validity: { deadlineTs?: number }) => void;
   /** The swap deadline the transaction carries (a replacement keeps the same calldata), if any. */
   deadlineTs?: number;
-  /** The operator alert channel (default: the chain's Telegram alert, sendCtxAlert). */
+  /** The operator alert channel (default: the chain's Telegram alert, sendCtxAlert or sendChainAlert). */
   alert?: (msg: string) => Promise<void>;
   /** A short name of what is settling, for logs and alerts (default 'transaction'). */
   what?: string;
@@ -146,18 +146,20 @@ async function marketBid(ctx: SettleContext, sink: ReconcileLogger, market: FeeM
 }
 
 /**
- * Settle a public transaction sent inside the caller's wallet lock (see the file header). `leg` prices
+ * Settle a public transaction sent by `signer` inside its wallet lock (see the file header). `leg` prices
  * any replacement (its total ceiling <PREFIX>_MAX_GAS_PRICE_GWEI, or the anti-rug one; its tip
  * ceiling). Returns only once the nonce is settled.
  */
-export async function settleUnderLock(sent: SentTransaction, ctx: SettleContext, leg: FeeLeg, opts: SettleOptions = {}): Promise<SettleOutcome> {
+export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx: SettleContext, leg: FeeLeg, opts: SettleOptions = {}): Promise<SettleOutcome> {
   const sink: ReconcileLogger = ctx.log ?? log;
-  const wallet = ctx.wallet.address;
+  const wallet = signer.address;
   const nonce = sent.nonce;
   const what = opts.what ?? 'transaction';
   const alert = async (msg: string): Promise<void> => {
     try {
-      await (opts.alert ?? ((m: string) => sendCtxAlert(ctx as unknown as ChainContext, m)))(msg);
+      if (opts.alert) await opts.alert(msg);
+      else if (ctx.chain.displayName) await sendCtxAlert(ctx as unknown as ChainContext, msg);
+      else await sendChainAlert(`[${ctx.chain.name.toUpperCase()}]`, msg);
     } catch (err) {
       sink.warn({ op: 'tx.settle.alert-failed', err }, 'Settle alert could not be sent');
     }
@@ -174,6 +176,8 @@ export async function settleUnderLock(sent: SentTransaction, ctx: SettleContext,
   let blocked = false;
   let lastStuckAlertAt: number | null = null;
   let emptyScans = 0;
+  /** The hashes signed at this nonce, for log lines (each element under a named hash field). */
+  const signedList = (): Array<{ hash: string }> => hashes.map((hash) => ({ hash }));
 
   const finish = async (outcome: SettleOutcome): Promise<SettleOutcome> => {
     if (stuckSince !== null) {
@@ -184,7 +188,7 @@ export async function settleUnderLock(sent: SentTransaction, ctx: SettleContext,
       sink.info({ op: 'tx.stuck.recovered', chain: ctx.chain.name, wallet, nonce, outcome: outcome.kind, stuckMs: Date.now() - stuckSince }, msg);
       await alert(msg);
     }
-    sink.info({ op: 'tx.settle.settled', chain: ctx.chain.name, wallet, nonce, outcome: outcome.kind, hash: 'hash' in outcome ? outcome.hash : null, hashes: [...hashes], what }, `Settled ${what} at nonce ${nonce}: ${outcome.kind}`);
+    sink.info({ op: 'tx.settle.settled', chain: ctx.chain.name, wallet, nonce, outcome: outcome.kind, hash: 'hash' in outcome ? outcome.hash : null, signed: signedList(), what }, `Settled ${what} at nonce ${nonce}: ${outcome.kind}`);
     return outcome;
   };
 
@@ -209,7 +213,7 @@ export async function settleUnderLock(sent: SentTransaction, ctx: SettleContext,
     if (scope === null || !scope.isActive()) {
       throw new Error(`settleUnderLock: the wallet lock of ${wallet} is not held by this settle; a replacement at nonce ${nonce} is never signed outside it`);
     }
-    const raw = await ctx.wallet.signTransaction({
+    const raw = await signer.signTransaction({
       type: 'gasPrice' in bid ? 0 : 2,
       chainId: sent.chainId,
       nonce,
@@ -237,7 +241,7 @@ export async function settleUnderLock(sent: SentTransaction, ctx: SettleContext,
       `*[TX REPLACED]* ${ctx.chain.name}: the ${what} at nonce ${nonce} was unmined after ${Math.round((Date.now() - waitStart) / 1000)} s; ` +
       `resent on the same nonce as ${hash} at ${bidText(bid)} (was ${bidText(prev)}). The wallet lock is kept until the nonce settles.`;
     blocked = false;
-    sink.warn({ op: 'tx.replaced.stuck', chain: ctx.chain.name, wallet, nonce, hash, previousHash: hashes[hashes.length - 2], bid: bidText(bid), previousBid: bidText(prev), leg }, msg);
+    sink.warn({ op: 'tx.replaced.stuck', chain: ctx.chain.name, wallet, nonce, hash, prevSignedTxHash: hashes[hashes.length - 2], bid: bidText(bid), previousBid: bidText(prev), leg }, msg);
     await alert(msg);
     waitStart = Date.now();
     return true;
@@ -257,17 +261,17 @@ export async function settleUnderLock(sent: SentTransaction, ctx: SettleContext,
         const r = await bounded(sink, `receipt ${found.hash}`, () => ctx.httpProvider.getTransactionReceipt(found.hash));
         if (r && found.ours) {
           hashes.push(found.hash);
-          sink.info({ op: 'tx.settle.repriced-landed', chain: ctx.chain.name, wallet, nonce, hash: found.hash, original: sent.hash }, `Our ${what} at nonce ${nonce} landed under a repriced copy ${found.hash} (same target, calldata and value)`);
+          sink.info({ op: 'tx.settle.repriced-landed', chain: ctx.chain.name, wallet, nonce, hash: found.hash, signedTxHash: sent.hash }, `Our ${what} at nonce ${nonce} landed under a repriced copy ${found.hash} (same target, calldata and value)`);
           return finish(r.status === 1 ? { kind: 'mined', hash: found.hash, receipt: r, replaced: true } : { kind: 'reverted', hash: found.hash, receipt: r });
         }
         if (r) {
-          sink.warn({ op: 'tx.settle.nonce-consumed', chain: ctx.chain.name, wallet, nonce, hash: found.hash, ours: hashes }, `Nonce ${nonce} was consumed by ${found.hash}, which is not our ${what}`);
+          sink.warn({ op: 'tx.settle.nonce-consumed', chain: ctx.chain.name, wallet, nonce, hash: found.hash, signed: signedList() }, `Nonce ${nonce} was consumed by ${found.hash}, which is not our ${what}`);
           return finish({ kind: 'nonce-consumed', nonce, hash: found.hash, receipt: r });
         }
       } else if (head !== undefined) {
         emptyScans += 1;
         if (emptyScans >= MAX_EMPTY_SCANS) {
-          sink.warn({ op: 'tx.settle.nonce-consumed', chain: ctx.chain.name, wallet, nonce, hash: null, ours: hashes }, `Nonce ${nonce} was consumed, and no transaction at it was found in the last ${MAX_SCAN_BLOCKS} blocks`);
+          sink.warn({ op: 'tx.settle.nonce-consumed', chain: ctx.chain.name, wallet, nonce, hash: null, signed: signedList() }, `Nonce ${nonce} was consumed, and no transaction at it was found in the last ${MAX_SCAN_BLOCKS} blocks`);
           return finish({ kind: 'nonce-consumed', nonce, hash: null, receipt: null });
         }
       }

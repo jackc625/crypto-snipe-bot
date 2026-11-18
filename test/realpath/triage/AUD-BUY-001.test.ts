@@ -23,7 +23,8 @@
 //     AUD-BUY-016, but a deliberate buy runs no lock check, so it lands.
 //   - The script's monitoring acknowledgement comes from its own output: exit status 0,
 //     "RESULT: BUY LANDED", and the exit.monitor.started, antirug.lp-baseline.snapshot and
-//     antirug.register log lines, plus its eth_subscribe for the pair on the loopback socket.
+//     antirug.register log lines, plus its antirug.listener.subscribed line and an eth_subscribe on the
+//     loopback socket (plan 24-12: the pair's own logs subscribe may still be queued when the script exits).
 //     These are plain expects BEFORE any marker, so an arming failure in the child (a read the
 //     table lacks, antirug.baseline-snapshot-failed) is a real failure, never the finding.
 //   - Then, in the running bot: the row is visible through its own connection and in both
@@ -56,7 +57,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { Wallet, parseEther } from 'ethers';
-import { encodeResult, harnessState, type FakeNode } from '../harness/chain';
+import { REVERT_EMPTY, encodeResult, harnessState, type FakeNode } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { knownBug } from '../harness/knownBug';
 import { runRailedChildToEnd, serveLoopback, type ChildRun } from '../harness/loopback';
@@ -130,6 +131,13 @@ function liveMarket(sc: Scenario<'v2'> | Scenario<'v3'>): void {
     // The pair already exists (a deliberate buy is made on a live pair); the factory answers
     // getPair for it, as the real one does, for the record-and-arm step.
     if (sc.dex.dexType === 'v2') node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+    // The scenario token answers no allowance read. The restarted bot's resumed exit monitor fires its stop-loss
+    // on its first poll (it did before this change as well) and its exit reads the token's allowance; before the
+    // public buy settled through the bounded settle helper (plan 24-12, AUD-TX-002) that exit had not reached the
+    // read inside this file's observation window (it stopped after its balanceOf read; why was not established),
+    // and now it does. The read is answered as it was answered unregistered
+    // (a revert with no data), now declared, so the exit fails exactly as before and signs nothing.
+    node.setRead(sc.token, 'allowance(address,address)', REVERT_EMPTY);
     // The anti-rug allowlist lockers are deployed contracts (verifyAllowlistAtStartup reads their code).
     for (const e of [...ctx.chain.antiRug.allowlistV2, ...ctx.chain.antiRug.allowlistV3]) {
         if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, LOCKER_CODE);
@@ -201,9 +209,16 @@ describe('AUD-BUY-001: a landed deliberate buy is armed only in the short-lived 
             // The wallet it signed with is the sentinel key's, so no real key reached it.
             const printed = run.stdout.match(/^\s*Wallet:\s+(0x[0-9a-fA-F]{40})\s*$/m);
             expect(printed?.[1], describeRun(run)).toBe(sentinelAddress);
-            // Its anti-rug subscription for the pair reached the real loopback socket.
+            // Its anti-rug WebSocket reached the real loopback socket, and it installed its anti-rug subscription
+            // for the bought position in its own process. Plan 24-12 (AUD-TX-002, OD-54, D-04): the public buy now
+            // settles at its first receipt (the bounded settle helper) instead of ethers' three-block tx.wait(3) on
+            // real time, so the script reaches its process.exit(0) right after the arming, before ethers flushes the
+            // queued logs eth_subscribe for the pair (was: that eth_subscribe reached the socket while the script still
+            // waited). That the script's protection never outlives it is this finding; the check stays a setup fact.
             const childSubscribes = node.callLog.filter((c) => c.method === 'eth_subscribe' && c.url === lb.wsUrl);
-            expect(childSubscribes.some((c) => JSON.stringify(c.params).toLowerCase().includes(pair.toLowerCase())), describeRun(run)).toBe(true);
+            expect(childSubscribes.length, describeRun(run)).toBeGreaterThan(0);
+            const installed = lines.filter((l) => l.op === 'antirug.listener.subscribed' && l.chain === 'base' && Number(l.addresses) >= 1);
+            expect(installed.length, describeRun(run)).toBeGreaterThan(0);
             // Its buy was mined on the shared chain.
             const landed = node.submitted.filter((s) => s.status === 'mined' && s.tx.from?.toLowerCase() === sentinelAddress.toLowerCase() && s.tx.to?.toLowerCase() === dex.routerAddress.toLowerCase());
             expect(landed, describeRun(run)).toHaveLength(1);

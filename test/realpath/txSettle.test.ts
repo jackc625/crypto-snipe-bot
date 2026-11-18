@@ -9,7 +9,8 @@
 //   (6) stuck at the ceiling (the base fee above ETH_MAX_GAS_PRICE_GWEI) then replaced and recovered
 //   when the fee falls; (7) a replacement's hash reaches onSigned before the node sees it; (8) a
 //   throwing onSigned sends nothing and the lock is kept; (9) getStuckWallets() lists the stuck wallet
-//   (and a lock-wait timeout on it names the stuck nonce), and drops it on recovery.
+//   (and a lock-wait timeout on it names the stuck nonce), GET /health reports it as stuckWallets, and
+//   both drop it on recovery.
 // Fake time: a block every 12 s, each mined with an explicit include list (an unnamed pending
 // transaction stays pending); each case reads its result within a stated bound.
 //
@@ -19,7 +20,8 @@ import { describe, expect, it } from 'vitest';
 import { Transaction, parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from './harness/chain';
 import { recordedAlerts, recordedLogs } from './harness/capture';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from './harness/world';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
+import { dashboardOverrides, openDashboard } from './triage/fixtures/AUD-API-001-dashboard-sell';
 
 type TxSettleModule = typeof import('../../src/utils/txSettle');
 type NonceAuthorityModule = typeof import('../../src/utils/nonceAuthority');
@@ -43,7 +45,7 @@ interface Run {
  * Send one public transaction from the bot wallet inside its real wallet lock and settle it there.
  * `fees`: EIP-1559 maxFee/tip in gwei, or a legacy gasPrice.
  */
-async function sendAndSettle(sc: Scenario, fees: { maxFee: bigint; tip: bigint } | { gasPrice: bigint }, opts: Parameters<TxSettleModule['settleUnderLock']>[3] = {}): Promise<Run> {
+async function sendAndSettle(sc: Scenario, fees: { maxFee: bigint; tip: bigint } | { gasPrice: bigint }, opts: Parameters<TxSettleModule['settleUnderLock']>[4] = {}): Promise<Run> {
     const { settle, lock } = await graphModules();
     let sentResolve!: (tx: TransactionResponse) => void;
     const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));
@@ -53,7 +55,7 @@ async function sendAndSettle(sc: Scenario, fees: { maxFee: bigint; tip: bigint }
         const fee = 'gasPrice' in fees ? { type: 0, gasPrice: fees.gasPrice * GWEI } : { type: 2, maxFeePerGas: fees.maxFee * GWEI, maxPriorityFeePerGas: fees.tip * GWEI };
         const tx = await sc.ctx.wallet.sendTransaction({ to: TARGET, value: parseEther('0.001'), gasLimit: 21_000n, ...fee });
         sentResolve(tx);
-        return settle.settleUnderLock(tx, sc.ctx, 'buy', opts);
+        return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, 'buy', opts);
     });
     result.then(
         (v) => {
@@ -232,8 +234,11 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
     });
 
-    it('(9) getStuckWallets lists the stuck wallet with its nonce and hash, a lock-wait timeout on it names the stuck nonce, and the mark is dropped on recovery', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { NONCE_LOCK_WAIT_MS: '5000' } });
+    it('(9) getStuckWallets and GET /health list the stuck wallet with its nonce and hash, a lock-wait timeout on it names the stuck nonce, and the mark is dropped on recovery', { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { NONCE_LOCK_WAIT_MS: '5000', ...(await dashboardOverrides()) } });
+        const { dash } = await openDashboard(sc);
+        const health = async (): Promise<unknown> => ((await stepUntil(dash.request('GET', '/health', {}))).body as { stuckWallets: unknown }).stuckWallets;
+        expect(await health()).toEqual([]);
         const { lock } = await graphModules();
         const run = await sendAndSettle(sc, { maxFee: 60n, tip: 2n });
         sc.node.mine({ include: [], baseFeePerGas: 150n * GWEI });
@@ -241,6 +246,7 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         const [mark] = lock.getStuckWallets();
         expect(mark).toMatchObject({ chain: 'eth', wallet: sc.ctx.wallet.address.toLowerCase(), nonce: run.sent.nonce, hash: run.sent.hash });
         expect(mark.reason).toContain('ETH_MAX_GAS_PRICE_GWEI');
+        expect(await health()).toEqual([mark]);
         // A later op for the wallet waits its bound and is dropped; its alert names the stuck nonce.
         const probe = lock.withNonceLock(sc.ctx.wallet.address, async () => 'ran');
         let probeErr: unknown;
@@ -253,5 +259,6 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         await blocksUntil(sc, run.done, 60_000, 20n);
         expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
         expect(lock.getStuckWallets()).toEqual([]);
+        expect(await health()).toEqual([]);
     });
 });

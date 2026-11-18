@@ -970,7 +970,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
     });
 
     for (const [chain, chainId] of [['base', 8453n], ['arb', 42161n]] as const) {
-        it(`route public: a ${chain} V3 buy goes through eth_sendRawTransaction, the scenario checker ran, and tx.wait(3) needs three blocks`, async () => {
+        it(`route public: a ${chain} V3 buy goes through eth_sendRawTransaction, the scenario checker ran, and the trades row comes at its first receipt`, async () => {
             const sc = await createScenario({ chain, dexType: 'v3' });
             const { node, ctx, dex, token, weth, wallet } = sc;
             expect(ctx.chain.mevStrategy).toBe('passthrough');
@@ -984,13 +984,14 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             const checks = checkerReads(sc, 'checkV3');
             expect(checks.length).toBeGreaterThan(0);
             expect(checks.every((r) => getAddress(r.args.token as string) === getAddress(token) && getAddress(r.args.router as string) === getAddress(dex.swapRouterAddress))).toBe(true);
-            // Accepted is not mined: no trades row until the receipt has three confirmations.
-            expect(node.mine()).toBe(launch.block + 1);
-            expect(node.isMined(buy.hash)).toBe(true);
+            // Accepted is not mined: no trades row while the buy is unmined. Plan 24-12 (AUD-TX-002, OD-54, D-04):
+            // the public buy settles through the bounded settle helper, which reports it landed at its first
+            // receipt (its depth is re-checked afterwards, AUD-TX-012), no longer after ethers' three-block
+            // tx.wait(3) (was: still no trades row 8 s after the first block, the row only after two more).
             await stepFor(8_000);
             expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
-            node.mine();
-            node.mine();
+            expect(node.mine()).toBe(launch.block + 1);
+            expect(node.isMined(buy.hash)).toBe(true);
             const row = await armed(sc);
             const tx = Transaction.from(buy.raw);
             expect(tx.chainId).toBe(chainId);
@@ -1020,7 +1021,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
     // The labelled assertion (the bank's decision and what GoPlus was asked) runs before any
     // assertion of the buy, so a reversed fix fails on the label first.
     for (const [chain, chainId] of [['base', 8453n], ['arb', 42161n]] as const) {
-        it(`route public: a ${chain} V2 buy passes the GoPlus lock check asked about the token, goes through eth_sendRawTransaction, the scenario checker ran, and tx.wait(3) needs three blocks`, async (ctx) => {
+        it(`route public: a ${chain} V2 buy passes the GoPlus lock check asked about the token, goes through eth_sendRawTransaction, the scenario checker ran, and the trades row comes at its first receipt`, async (ctx) => {
             const sc = await createScenario({ chain, dexType: 'v2' });
             const { node, ctx: chainCtx, dex, token, pair, weth, wallet } = sc;
             expect(chainCtx.chain.mevStrategy).toBe('passthrough');
@@ -1054,13 +1055,14 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             expect(checks.every((r) => getAddress(r.args.token as string) === getAddress(token) && getAddress(r.args.router as string) === getAddress(dex.routerAddress))).toBe(true);
             // The real alert reads the lock as found.
             expect(recordedAlerts().some((a) => a.via === 'ctx' && a.chain === chain && typeof a.message === 'string' && a.message.includes('Locked: `Yes`'))).toBe(true);
-            // Accepted is not mined: no trades row until the receipt has three confirmations.
-            expect(node.mine()).toBe(launch.block + 1);
-            expect(node.isMined(buy.hash)).toBe(true);
+            // Accepted is not mined: no trades row while the buy is unmined. Plan 24-12 (AUD-TX-002, OD-54, D-04):
+            // the public buy settles through the bounded settle helper, which reports it landed at its first
+            // receipt (its depth is re-checked afterwards, AUD-TX-012), no longer after ethers' three-block
+            // tx.wait(3) (was: still no trades row 8 s after the first block, the row only after two more).
             await stepFor(8_000);
             expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
-            node.mine();
-            node.mine();
+            expect(node.mine()).toBe(launch.block + 1);
+            expect(node.isMined(buy.hash)).toBe(true);
             const row = await armed(sc);
             const tx = Transaction.from(buy.raw);
             expect(tx.chainId).toBe(chainId);

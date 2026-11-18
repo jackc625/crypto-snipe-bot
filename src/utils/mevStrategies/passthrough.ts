@@ -20,7 +20,6 @@ import { applyGasMultiplier } from './types';
 import {
   submitWithReconciliation,
   buildReconcileConfig,
-  classifyWaitError,
   latestFeeMarket,
   feeMarketBaseWei,
   enforceGasPriceCeiling,
@@ -34,6 +33,7 @@ import {
   type SubmitResult,
 } from './reconciliation';
 import { logger } from '../logger';
+import { settleUnderLock } from '../txSettle';
 
 const log = logger.child({ module: 'mev-passthrough' });
 
@@ -196,45 +196,44 @@ export class PassthroughMevStrategy implements MevStrategy {
       }
       log.info({ txHash: tx.hash, attempt: a.attempt + 1 }, 'TX sent (passthrough)');
 
-      // Native confirm: tx.wait(3) may TIME OUT / reject under RPC lag even though
-      // the tx landed (the Base/Arb LADYS class). A thrown wait or a null/!=1
-      // receipt yields nativeConfirmed:false so the helper reconciles against chain
-      // state (receipt + nonce) rather than declaring failure. The deterministic
-      // tx.hash is what the reconciler probes.
-      let nativeConfirmed = false;
-      try {
-        const receipt = await tx.wait(3);
-        if (receipt && receipt.status === 1) {
-          log.info({ block: receipt.blockNumber, txHash: tx.hash }, 'TX confirmed');
-          nativeConfirmed = true;
+      // AUD-TX-002 (OD-54, OD-17, D-04, D-05): the public transaction settles inside the caller's wallet
+      // lock through the one settle helper (src/utils/txSettle.ts), never through an unbounded
+      // tx.wait(3): bounded by PUBLIC_TX_WAIT_MS per send, decided from chain truth (receipts of every
+      // hash at the nonce, the latest nonce, our own repriced copy found by a block scan: the AUD-TX-011
+      // classification, without relying on ethers' wait errors), resent on the same nonce at a valid
+      // bump while still pending (each replacement hash through the buy's onSigned hook before it is
+      // broadcast), and quarantined, with the lock kept, when the ceiling blocks a valid replacement.
+      // The settled outcome is reported to the shared reconciliation: mined (status 1) as confirmed
+      // under the hash that mined (its depth re-check follows, AUD-TX-012), reverted as reverted, and a
+      // nonce consumed by another transaction as unconfirmed, decided by the reconcile.
+      const leg = broadcast?.leg ?? 'buy';
+      const settled = await settleUnderLock(
+        tx,
+        wallet,
+        { chain: { ...this.chain, blockTimeMs: broadcast?.finality?.blockTimeMs }, httpProvider: provider, log },
+        leg,
+        {
+          onSigned: broadcast?.onSigned ? (hash, nonce) => broadcast.onSigned!({ hash, nonce }) : undefined,
+          alert: broadcast?.finality?.alert,
+          what: leg === 'buy' ? 'buy' : 'sell',
         }
-      } catch (waitErr) {
-        // AUD-TX-011 (OD-54, D-04): the wait error is classified, so a replacement receipt is used.
-        // Our own repriced replacement (same to, data, value) that mined with status 1 is our swap,
-        // landed under the replacement's hash; a CALL_EXCEPTION (or our repriced replacement with
-        // status 0) is a revert; anything else is decided from receipt and nonce.
-        const c = classifyWaitError(waitErr);
-        if (c.kind === 'landed') {
+      );
+      if (settled.kind === 'mined') {
+        if (settled.replaced) {
           log.info(
-            { op: 'passthrough.wait.repriced-landed', attempt: a.attempt, txHash: tx.hash, replacementHash: c.hash, block: c.receipt.blockNumber },
+            { op: 'passthrough.wait.repriced-landed', attempt: a.attempt, txHash: tx.hash, replacementHash: settled.hash, block: settled.receipt.blockNumber },
             'Our transaction was repriced (same swap, higher fee) and the replacement mined — reporting it landed under the replacement hash'
           );
-          return { signedTxHash: c.hash, submittedNonce: a.nonce, nativeConfirmed: true, bid: signedBid };
         }
-        if (c.kind === 'reverted') {
-          log.warn(
-            { op: 'passthrough.wait.reverted', attempt: a.attempt, txHash: tx.hash, minedTxHash: c.hash, err: waitErr },
-            'tx.wait read a status-0 receipt for our transaction — reporting it reverted'
-          );
-          return { signedTxHash: tx.hash, submittedNonce: a.nonce, nativeConfirmed: false, revertedHash: c.hash ?? tx.hash, bid: signedBid };
-        }
-        log.warn(
-          { op: 'passthrough.wait.timeout', attempt: a.attempt, txHash: tx.hash, err: waitErr },
-          'tx.wait timed out / rejected — deferring to chain-state reconciliation (not a failure)'
-        );
+        log.info({ block: settled.receipt.blockNumber, txHash: settled.hash }, 'TX confirmed');
+        return { signedTxHash: settled.hash, submittedNonce: a.nonce, nativeConfirmed: true, bid: signedBid };
       }
-
-      return { signedTxHash: tx.hash, submittedNonce: a.nonce, nativeConfirmed, bid: signedBid };
+      if (settled.kind === 'reverted') {
+        log.warn({ op: 'passthrough.wait.reverted', attempt: a.attempt, txHash: tx.hash, minedTxHash: settled.hash }, 'Our transaction mined with status 0 — reporting it reverted');
+        return { signedTxHash: settled.hash, submittedNonce: a.nonce, nativeConfirmed: false, revertedHash: settled.hash, bid: signedBid };
+      }
+      log.warn({ op: 'passthrough.nonce-consumed', attempt: a.attempt, txHash: tx.hash, consumedBy: settled.hash }, 'The nonce was consumed by another transaction — deferring to chain-state reconciliation');
+      return { signedTxHash: tx.hash, submittedNonce: a.nonce, nativeConfirmed: false, bid: signedBid };
     };
 
     return submitWithReconciliation(

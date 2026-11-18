@@ -35,8 +35,8 @@
 // depth differ): the signed transaction the route sent, parsed with real Transaction.from, has the
 // hash the route returned and the bot stored; node.history shows that hash mined; the receipt the
 // node returns for it is real (status 1, its logs decoded with real ethers) and the bot read it;
-// on the public route the trades row was written only once the scenario had mined the three
-// confirmations passthrough.ts waits for. The bot decodes receipt logs itself only on the sell
+// on the public route the trades row was written only once the scenario had mined the inclusion
+// block (plan 24-12: the bounded settle helper reports a public send at its first receipt). The bot decodes receipt logs itself only on the sell
 // path (exit.receipt.decoded); a buy's receipt is read by the bot for its status, and its logs are
 // decoded here.
 //
@@ -64,8 +64,6 @@ type Route = 'bloxroute' | 'public';
 const BLOCK_MS: Record<RouteChain, number> = { bsc: 750, base: 2_000 };
 /** The route each chain's template names (src/chainRegistry.ts mevStrategy). */
 const ROUTE_OF: Record<RouteChain, Route> = { bsc: 'bloxroute', base: 'public' };
-/** Confirmations passthrough.ts waits for (tx.wait(3)): the inclusion block and two more. */
-const PUBLIC_CONFIRMATIONS = 3;
 
 const CHECKER = new Interface(['function checkV2(address router, address token, uint256 amountIn)', 'function checkV3(address router, address quoter, address token, uint256 amountIn, uint24 fee)']);
 const ERC20_EVENTS = new Interface(['event Transfer(address indexed from, address indexed to, uint256 value)']);
@@ -328,7 +326,7 @@ async function nodeReceipt(sc: Scenario, hash: string): Promise<{ status: string
  * The route finished for `hash`, in the order the review asked: the signed transaction the route
  * sent has the hash the route answered and the bot stored; it is mined in node.history; its real
  * receipt (status 1) was read by the bot; and on the public route the stored row came only after
- * the three confirmations passthrough.ts waits for were mined. Returns the receipt.
+ * the inclusion block was mined (plan 24-12: the settle helper's first receipt). Returns the receipt.
  */
 async function assertRouteLanded(sc: Scenario, clock: BlockClock, hash: string, rowTable: 'trades'): Promise<{ logs: Array<{ address: string; topics: string[]; data: string }> }> {
     const route = ROUTE_OF[sc.chain as RouteChain];
@@ -349,11 +347,13 @@ async function assertRouteLanded(sc: Scenario, clock: BlockClock, hash: string, 
     expect(Number(receipt.blockNumber)).toBe(block);
     expect(sc.node.callLog.some((c) => c.method === 'eth_getTransactionReceipt' && String((c.params as unknown[])[0]) === hash)).toBe(true);
     if (route === 'public') {
-        // tx.wait(3): the bot confirmed at the inclusion block, and its row came only once the
-        // inclusion block and two more had been mined.
+        // Plan 24-12 (AUD-TX-002, OD-54, D-04): the bounded settle helper (src/utils/txSettle.ts) reports the
+        // send landed at its first receipt (its depth is re-checked afterwards, AUD-TX-012): the bot confirmed
+        // at the inclusion block, and its row came only once the inclusion block had been mined (was: ethers'
+        // tx.wait(3), the row only once the inclusion block and two more had been mined).
         expect(recordedLogs().filter((l) => l.msg === 'TX confirmed' && l.obj?.txHash === hash).map((l) => l.obj!.block)).toEqual([block]);
-        const depthAt = clock.minedAt.get(block + PUBLIC_CONFIRMATIONS - 1);
-        expect(depthAt, `block ${block + PUBLIC_CONFIRMATIONS - 1} was mined`).toBeDefined();
+        const depthAt = clock.minedAt.get(block);
+        expect(depthAt, `block ${block} was mined`).toBeDefined();
         const rowAt = insertAt(sc, rowTable, hash);
         expect(rowAt).toBeDefined();
         expect(rowAt!).toBeGreaterThanOrEqual(depthAt!);
@@ -569,7 +569,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
     // the public route. The labelled assertion (the bank's decision and what GoPlus was asked) runs
     // inside steps, right after the bank decides and before the buy is awaited and before the
     // recording comparison, so a reversed fix fails on the label first.
-    it('public-v2-buy: a base V2 launch passes the safety bank, the GoPlus lock check asked about the token reads the LP lock, and the bot buys through the public route; the trades row comes after three confirmations', async (ctx) => {
+    it('public-v2-buy: a base V2 launch passes the safety bank, the GoPlus lock check asked about the token reads the LP lock, and the bot buys through the public route; the trades row comes at its first receipt', async (ctx) => {
         let clock!: BlockClock;
         let held!: Bought;
         await runScenario({
@@ -605,7 +605,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         });
     });
 
-    it('public-v3-buy: a base V3 launch passes the V3 safety bank and the bot buys through the public route; the trades row comes after three confirmations', async () => {
+    it('public-v3-buy: a base V3 launch passes the V3 safety bank and the bot buys through the public route; the trades row comes at its first receipt', async () => {
         let clock!: BlockClock;
         let held!: Bought;
         await runScenario({

@@ -394,9 +394,12 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         expect(result).toBe(STUB_MINED_HASH);
         // submit primitive (wallet.sendTransaction) fired exactly once (no double-spend).
         expect(sendTxMock).toHaveBeenCalledTimes(1);
-        // The wait-timeout was logged as a deferral, NOT a failure.
-        expect(logWarn).toHaveBeenCalledWith(
-            expect.objectContaining({ op: 'passthrough.wait.timeout' }),
+        // Plan 24-12 (AUD-TX-002, OD-54, D-04): the passthrough send settles through the bounded settle
+        // helper (src/utils/txSettle.ts), which never reads ethers' wait(): it reads the receipt itself,
+        // so the rejecting wait() is never consulted and the landed tx is reported settled 'mined' under
+        // its own hash (was: the rejected wait logged as 'passthrough.wait.timeout', then the reconcile).
+        expect(logInfo).toHaveBeenCalledWith(
+            expect.objectContaining({ op: 'tx.settle.settled', outcome: 'mined', hash: STUB_MINED_HASH }),
             expect.any(String),
         );
     });

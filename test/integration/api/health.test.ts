@@ -21,6 +21,7 @@ vi.mock('../../../src/riskManager', () => ({
 
 // Dynamic import after mocks
 const { healthRoutes } = await import('../../../src/api/routes/health');
+const nonceAuthority = await import('../../../src/utils/nonceAuthority');
 
 /**
  * Helper: create an Express app with healthRoutes mounted,
@@ -163,5 +164,21 @@ describe('Phase 8 harm-prevention: DASH/MON /health emits version from package.j
         expect(body.version).toBe(pkg.version);
         // D-04 observable effect 4: still semver-shaped (regression guard against non-semver string sneaking in)
         expect(body.version).toMatch(/^\d+\.\d+\.\d+/);
+    });
+
+    // Plan 24-12 (AUD-TX-002, D-05; review L289@0b6e6a0): the quarantine of a ceiling-blocked wallet is visible.
+    it('reports stuckWallets: [] when no wallet is stuck, and a marked wallet until its mark is cleared', async () => {
+        const app = express();
+        app.use('/health', healthRoutes([createMockChainContext()]));
+        expect((await requestHealth(app)).body.stuckWallets).toEqual([]);
+        nonceAuthority.markWalletStuck('0xAbC0000000000000000000000000000000000001', { chain: 'eth', nonce: 7, hash: '0x' + '11'.repeat(32), since: 1_700_000_000_000, reason: 'test' });
+        try {
+            expect((await requestHealth(app)).body.stuckWallets).toEqual([
+                { chain: 'eth', wallet: '0xabc0000000000000000000000000000000000001', nonce: 7, hash: '0x' + '11'.repeat(32), since: 1_700_000_000_000, reason: 'test' },
+            ]);
+        } finally {
+            nonceAuthority.clearWalletStuck('0xabc0000000000000000000000000000000000001');
+        }
+        expect((await requestHealth(app)).body.stuckWallets).toEqual([]);
     });
 });

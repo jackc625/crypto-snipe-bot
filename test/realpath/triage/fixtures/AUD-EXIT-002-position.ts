@@ -88,10 +88,16 @@ function cursor(sc: Scenario): number | undefined {
  * bot's wallet is mined in the next block, as the network would (today's arming sends none; a fix
  * that approves at buy time does; the cursor may then trail the head by the block ethers' 250 ms
  * request cache answered, which plan 23-05 recorded as benign).
+ * `cursorAtLeast` (default: the head when the wait began) is the block the cursor must reach. Plan
+ * 24-12 (AUD-TX-002, OD-54, D-04): a public buy now settles at its first receipt instead of ethers' three-block
+ * tx.wait(3), so under autoMine the whole buy and its arming run inside one 250 ms window of virtual time and
+ * the backfill can seed its cursor from the block number ethers cached before the send (the same benign trail as
+ * above); a caller in that case passes the head it saw before the buy was sent, which a fresh database's
+ * cursor (0) is below, so the wait still holds only once the arming's backfill wrote it.
  */
-export async function waitAntiRugArmed(sc: Scenario): Promise<void> {
+export async function waitAntiRugArmed(sc: Scenario, opts: { cursorAtLeast?: number } = {}): Promise<void> {
     const wallet = sc.wallet.address.toLowerCase();
-    const atStart = sc.node.head;
+    const atStart = opts.cursorAtLeast ?? sc.node.head;
     await stepUntilTrue(
         () => {
             const pending = sc.node.submitted.filter((s) => s.route === 'public' && s.status === 'accepted' && s.tx.from?.toLowerCase() === wallet).map((s) => s.hash);

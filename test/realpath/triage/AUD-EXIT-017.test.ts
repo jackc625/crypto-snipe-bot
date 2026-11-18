@@ -140,11 +140,13 @@ async function baseV3Position(overrides: Record<string, string>): Promise<{ sc: 
     vi.setSystemTime(realNowMs());
     sc.node.autoMine({ confirmations: 3 });
     await listen(sc);
+    // Plan 24-12 (AUD-TX-002): the head before the buy is sent, the block the arming's backfill cursor reaches at least.
+    const headBeforeBuy = sc.node.head;
     await sc.fireNewPool();
     await stepUntilTrue(() => sc.node.submitted.length >= 1, { what: 'the base V3 buy being sent', maxSteps: 20_000 });
     const buy = sc.node.submitted[0];
     await stepUntilTrue(() => buyRow(sc) !== undefined && opLogged('exit.monitor.started'), { what: 'the base V3 buy recorded and its exit monitor started', maxSteps: 20_000 });
-    await waitAntiRugArmed(sc);
+    await waitAntiRugArmed(sc, { cursorAtLeast: headBeforeBuy });
     const bought = v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
     installSellPath(sc, { bought });
     const tradeId = buyRow(sc)!.id;

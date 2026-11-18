@@ -50,6 +50,7 @@ import { describe, expect, it } from 'vitest';
 import { Transaction, parseEther } from 'ethers';
 import { encodeResult, type Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, expectStillPending, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
@@ -144,27 +145,41 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         const probe = await probeWalletLock(sc);
         const result = await pendingWindow(sc, probe, { windowMs: WINDOW_MS, what: 'the later operation for the wallet (AUD-TX-002 site)' });
 
-        knownBug(ctx, 'AUD-TX-002', {
+        // closes-finding: AUD-TX-002
+        fixedBug(ctx, 'AUD-TX-002', {
             claim: 'passthrough-wait-holds-wallet-lock',
             correct: { laterOperationStartedInWindow: true, stuckNonceSettledBeforeRelease: true },
-            observed: { laterOperationStartedInWindow: false, stuckNonceSettledBeforeRelease: false },
             actual: { laterOperationStartedInWindow: result.settledAfterMs !== null, stuckNonceSettledBeforeRelease: stuckNonceSettled(probe, stuckNonce) },
-            expectedPlain: 'On Base and Arbitrum a buy whose transaction is never mined gives up waiting after a bounded time, settles the stuck nonce (a same-nonce replacement or cancel is mined) and only then releases the wallet lock, so the wallet can buy and sell again without signing that nonce twice.',
-            actualPlain: `The Base buy waited for 3 confirmations with no time limit while holding the wallet lock; the transaction was never mined and, over 30 minutes of fake time (150 new blocks), a later operation for the same wallet never started.`,
         });
 
-        // The window, and what the bot did in it: it kept polling the receipt (a valid null) as
-        // blocks mined, never logged a wait timeout or a confirmation, and wrote no trades row.
-        expect(result).toEqual({ settledAfterMs: null, blocksMined: 150, windowMs: WINDOW_MS });
-        expect(sc.node.statusOf(buy.hash)).toBe('accepted');
-        expect(sc.node.minedCount(sc.wallet.address)).toBe(Transaction.from(buy.raw).nonce);
-        expect(receiptPolls(sc, buy.hash)).toBeGreaterThan(100);
+        // The window, and what the bot did in it (each line replaces a pin of the buggy shape): the
+        // settle gave up waiting at PUBLIC_TX_WAIT_MS, resent the buy on the same nonce with both fee
+        // fields at least 12.5% higher (one tx.replaced.stuck), and the replacement mined in the next
+        // block; only then was the lock released. The replacement carries the same calldata, whose 60 s
+        // swap deadline (src/bot.ts SNIPE_DEADLINE_SEC) has passed by the 60 s settle bound, so it
+        // executes as a revert ("Transaction too old"): the nonce is settled like a cancel and the buy
+        // never lands late (no trades row; the buy intent resolves reverted, 24-10's outcome rule).
+        expect(result.settledAfterMs).not.toBeNull();
+        expect(result.settledAfterMs!).toBeLessThanOrEqual(2 * 60_000);
+        const [, replacement] = sc.node.submitted;
+        expect(sc.node.submitted).toHaveLength(2);
+        expect(replacement.tx.nonce).toBe(stuckNonce);
+        expect(replacement.tx.data).toBe(buy.tx.data);
+        expect(replacement.tx.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(buy.tx.maxFeePerGas! * 9n);
+        expect(replacement.tx.maxPriorityFeePerGas! * 8n).toBeGreaterThanOrEqual(buy.tx.maxPriorityFeePerGas! * 9n);
+        expect(opEntries('tx.replaced.stuck').map((o) => o.hash)).toEqual([replacement.hash]);
+        expect(sc.node.statusOf(buy.hash)).toBe('replaced');
+        expect(sc.node.statusOf(replacement.hash)).toBe('mined');
+        expect(sc.node.succeeded(replacement.hash)).toBe(false);
+        expect(sc.node.minedCount(sc.wallet.address)).toBe(Transaction.from(buy.raw).nonce + 1);
         expect(msgLogged('TX sent (passthrough)')).toBe(true);
+        expect(opEntries('passthrough.wait.reverted').map((o) => o.minedTxHash)).toEqual([replacement.hash]);
         expect(msgLogged('TX confirmed')).toBe(false);
         expect(opLogged('passthrough.wait.timeout')).toBe(false);
+        expect(await probe.promise).toBe('probe-ran');
+        await stepUntilTrue(() => opLogged('buy.intent.reverted'), { what: 'the buy intent resolving reverted', maxSteps: 20_000 });
+        expect(opLogged('mev.reconcile.mined-but-reverted')).toBe(true);
         expect(sc.graph.db.prepare('SELECT COUNT(*) AS n FROM trades').get()).toEqual({ n: 0 });
-        expect(sc.node.submitted).toHaveLength(1);
-        await expectStillPending(probe.promise, 12_000, { what: 'the later operation for the wallet (AUD-TX-002 site), one more block' });
     });
 
     it('control (AUD-TX-002 site): the same base V3 snipe, mined with three confirmations, frees the wallet lock and the later operation starts', async () => {
@@ -511,7 +526,7 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         knownBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-takes-settling-buy-below-ceiling',
             correct: { antiRugSignedOnBuyNonce: true, signedWithinOneWake: true, buyReplacementsSignedAfterQueue: 0, maxFeeAtLeast1125: true, tipAtLeast1125: true, maxFeeWithinAntirugCeiling: true, buyOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover', intentState: 'not-landed', claimReleased: true, alertsNamingBoth: 1 },
-            observed: { antiRugSignedOnBuyNonce: false, signedWithinOneWake: false, buyReplacementsSignedAfterQueue: 0, maxFeeAtLeast1125: false, tipAtLeast1125: false, maxFeeWithinAntirugCeiling: false, buyOutcome: 'unsettled', intentState: 'signed', claimReleased: false, alertsNamingBoth: 0 },
+            observed: { antiRugSignedOnBuyNonce: false, signedWithinOneWake: false, buyReplacementsSignedAfterQueue: 1, maxFeeAtLeast1125: false, tipAtLeast1125: false, maxFeeWithinAntirugCeiling: false, buyOutcome: 'unsettled', intentState: 'reverted', claimReleased: true, alertsNamingBoth: 0 },
             actual: {
                 antiRugSignedOnBuyNonce: r.taker !== undefined,
                 signedWithinOneWake: r.takerSeenAt !== null && r.takerSeenAt <= w.sentAt + SETTLE_WAIT_MS,
@@ -525,7 +540,7 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
                 alertsNamingBoth: r.alertsNamingBoth,
             },
             expectedPlain: 'An anti-rug sell queued behind a public buy that is still settling (well under its gas ceiling) takes the buy nonce at once: its first transaction is signed on that nonce, every fee field at least 12.5% above the buy and within the anti-rug ceiling, the buy is cancelled (NONCE_LOCK_PREEMPTED via nonce-takeover, intent not-landed, claim released) and one alert names both transactions.',
-            actualPlain: 'The anti-rug exit waited behind the buy unbounded 3-confirmation wait inside the wallet lock: within 5 minutes of fake time it signed nothing on the buy nonce, the buy stayed unsettled with its intent open and its claim held.',
+            actualPlain: 'The anti-rug exit waited behind the buy settle inside the wallet lock: at the 60 s wait bound the settle replaced the buy on its own nonce (the same calldata, past its swap deadline, so it reverted and the intent resolved reverted) instead of handing the nonce to the anti-rug sell, and nothing of T was signed on the buy nonce.',
         });
     });
     it('antirug-takes-settling-buy-below-ceiling-legacy: the same on a legacy-fee chain (BSC config, passthrough): the anti-rug exit takes the settling buy nonce within one wake with a gas price at least 12.5% higher', async (ctx) => {
@@ -543,7 +558,7 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         knownBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-takes-settling-buy-below-ceiling-legacy',
             correct: { antiRugSignedOnBuyNonce: true, signedWithinOneWake: true, buyReplacementsSignedAfterQueue: 0, gasPriceAtLeast1125: true, gasPriceWithinAntirugCeiling: true, intentState: 'not-landed', claimReleased: true },
-            observed: { antiRugSignedOnBuyNonce: false, signedWithinOneWake: false, buyReplacementsSignedAfterQueue: 0, gasPriceAtLeast1125: false, gasPriceWithinAntirugCeiling: false, intentState: 'signed', claimReleased: false },
+            observed: { antiRugSignedOnBuyNonce: false, signedWithinOneWake: false, buyReplacementsSignedAfterQueue: 1, gasPriceAtLeast1125: false, gasPriceWithinAntirugCeiling: false, intentState: 'reverted', claimReleased: true },
             actual: {
                 antiRugSignedOnBuyNonce: r.taker !== undefined,
                 signedWithinOneWake: r.takerSeenAt !== null && r.takerSeenAt <= w.sentAt + SETTLE_WAIT_MS,
@@ -554,7 +569,7 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
                 claimReleased: r.claimReleased,
             },
             expectedPlain: 'On a legacy-fee chain, an anti-rug sell queued behind a public buy that is still settling takes the buy nonce at once, with a gas price at least 12.5% above the buy and within the anti-rug ceiling; the buy intent resolves not-landed and its claim is released.',
-            actualPlain: 'The anti-rug exit waited behind the buy unbounded 3-confirmation wait inside the wallet lock: within 5 minutes of fake time it signed nothing on the buy nonce, and the buy intent stayed open with its claim held.',
+            actualPlain: 'The anti-rug exit waited behind the buy settle inside the wallet lock: at the 60 s wait bound the settle replaced the buy on its own nonce (a revert past the swap deadline, intent reverted) instead of handing the nonce to the anti-rug sell, and nothing of T was signed on the buy nonce.',
         });
     });
 
