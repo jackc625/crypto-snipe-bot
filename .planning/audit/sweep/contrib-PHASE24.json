@@ -120,6 +120,22 @@
         "AUD-BUY-041"
       ],
       "search": "24-11 continuation executor: read of src/bot.ts startDexListener, dexWsSubscriber (attach and the reconnect backfill), rescanFactoryLogs and both HTTP pollers at 53572d6 (git grep -n 'rescanFactoryLogs\\|factory.on(eventName' -- src/bot.ts), and of the register for an existing entry (AUD-BUY-019, AUD-BUY-008, AUD-ANTIRUG-001)"
+    },
+    {
+      "class": "C07",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-035"
+      ],
+      "search": "24-12 executor 3 (orchestrator item (a)): read of test/unit/rails/dotenvSrcSkip.test.ts case (f) (209-241) and test/rails/probes/notifierProdPathProbe.ts (40-104) and grep setTimeout|retry|rate|queue over src/utils/notifier.ts at 2c733da, with 60 runs of case (f) (30 alone, 30 five at a time), all passed, and the failing run's ledger run-20261118T013503-13096-928e1f"
+    },
+    {
+      "class": "C07",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-036"
+      ],
+      "search": "24-12 executor 7: read of src/exitEngine.ts 1456-1491 and ensureApproval 441-447 at 58264ff and git diff 58264ff ff0bd35 -- src/utils/nonceAuthority.ts, with executor 4's AUD-BUY-001.test.ts runs at 58264ff and with the bounded passthrough settle (p12/c3-b001*.log)"
     }
   ]
 }
