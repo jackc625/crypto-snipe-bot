@@ -254,7 +254,16 @@ export class FlashbotsMevStrategy implements MevStrategy {
     // helper's affordability/ceiling clamp (the clamp is the final authority), so
     // the submit closure can use a.priorityFeeWei DIRECTLY — no second max() that
     // would re-introduce the unclamped chain rate and defeat the ceiling.
-    const chainPriorityWei = (applyGasMultiplier(feeData.maxPriorityFeePerGas, gasMultiplier) ?? 0n) as bigint;
+    // On a legacy fee market (no EIP-1559 priority field) the competitive floor is the multiplier-scaled
+    // gas price ABOVE the market gas price, clamped to >= 0, exactly as the passthrough and bloXroute
+    // legacy branches fold it in (AUD-TX-030, 24-12 Task 8).
+    let chainPriorityWei: bigint;
+    if (market.kind === 'eip1559') {
+      chainPriorityWei = (applyGasMultiplier(feeData.maxPriorityFeePerGas, gasMultiplier) ?? 0n) as bigint;
+    } else {
+      const scaledGasPrice = (applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n) as bigint;
+      chainPriorityWei = scaledGasPrice > baseFeeWei ? scaledGasPrice - baseFeeWei : 0n;
+    }
 
     // ReconcileConfig from the 5 MEV env vars (generous defaults from 21.1-02) +
     // the per-chain sell gas limit + the strategy's retry budget.
@@ -295,11 +304,13 @@ export class FlashbotsMevStrategy implements MevStrategy {
         populatedTx.maxFeePerGas = capped.maxFeePerGas;
         populatedTx.type = 2;
       } else {
-        // AUD-TX-019: clamped to the leg's total gas-price ceiling; the market's own gas price when the
-        // fee data has none (never left for the signer to fill unclamped). (AUD-TX-030, 24-12 Task 8,
-        // replaces this multiplied gas price with the escalation's clamped fee.)
-        const legacyPrice = (applyGasMultiplier(feeData.gasPrice, gasMultiplier) ?? market.gasPriceWei) as bigint;
-        populatedTx.gasPrice = capFeeToCeiling({ gasPrice: legacyPrice }, gasCeilingWei).gasPrice;
+        // AUD-TX-030 (D-52): clamp-is-final on the legacy path too. The submitted gasPrice is the market
+        // gas price + a.priorityFeeWei, the helper's escalated (per attempt), tip-ceiling- and
+        // affordability-clamped fee (the multiplier-scaled gas price is folded into chainPriorityWei as
+        // the competitive floor BEFORE that clamp), held under the leg's total gas-price ceiling
+        // (AUD-TX-019). It is never the raw applyGasMultiplier(gasPrice), which escaped the escalation,
+        // the tip ceiling and the affordability clamp (the CR-01 bypass the other legacy branches removed).
+        populatedTx.gasPrice = capFeeToCeiling({ gasPrice: baseFeeWei + a.priorityFeeWei }, gasCeilingWei).gasPrice;
       }
 
       const targetBlock = (await provider.getBlockNumber()) + 1;

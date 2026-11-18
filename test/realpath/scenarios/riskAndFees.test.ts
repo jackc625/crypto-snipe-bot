@@ -60,6 +60,7 @@ import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, Wallet, ethers, getAddress, parseEther } from 'ethers';
 import type { Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs, type TimelineEntry } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { serializeTimeline } from '../harness/serializer';
 import type { Scenario } from '../harness/world';
 import { stepFor, stepUntil, stepUntilTrue } from '../harness/world';
@@ -494,11 +495,11 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
         await reserveScenario('above', 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003)');
     });
 
-    it('fee-gas-eth-v2-legacy: on a legacy-fee node the ETH V2 Flashbots buy is a type-0 transaction priced by gasPrice, with no EIP-1559 fee field', async () => {
+    it('fee-gas-eth-v2-legacy: on a legacy-fee node the ETH V2 Flashbots buy is a type-0 transaction priced by gasPrice, with no EIP-1559 fee field', async (ctx) => {
         let held!: Bought;
         await runScenario({
             name: 'fee-gas-eth-v2-legacy',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003,AUD-TX-030)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003)',
             chain: 'eth',
             dexType: 'v2',
             async steps(sc) {
@@ -535,23 +536,28 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                     l1ExitFeeWei: 0n,
                 });
                 expect(clamped.priorityFeeWei).toBe(GWEI);
-                // AUD-TX-030 (registered by plan 23-22): the Flashbots legacy branch sends the node's
-                // gasPrice (times the gas multiplier, none on a buy) and drops that clamped fee, where
-                // the bloXroute and passthrough legacy branches send base + the clamped fee (26 gwei here).
-                if (tx.gasPrice !== LEGACY_GAS_PRICE) {
-                    throw new Error(
-                        `AUD-TX-030 looks fixed: the legacy Flashbots buy is priced ${String(tx.gasPrice)} wei, not the node's gasPrice ${LEGACY_GAS_PRICE} ` +
-                            `(base + the clamped fee would be ${LEGACY_GAS_PRICE + clamped.priorityFeeWei}). Re-record fee-gas-eth-v2-legacy in a behavior: commit citing AUD-TX-030.`,
-                    );
-                }
+                // AUD-TX-030 (registered by plan 23-22; fixed by plan 24-12 Task 8, D-52): the Flashbots
+                // legacy branch sent the node's gasPrice (times the gas multiplier, none on a buy) and
+                // dropped that clamped fee; it now sends base + the clamped fee (26 gwei here), as the
+                // bloXroute and passthrough legacy branches do. The claim runs before the recording
+                // comparison (runScenario compares after assertComplete), so a reversed fix fails on it.
+                // Old -> new: the scenario's throw-if-fixed pin (the bid is the raw gasPrice) -> this claim.
+                // closes-finding: AUD-TX-030
+                fixedBug(ctx, 'AUD-TX-030', {
+                    claim: 'legacy-branch-raw-gasprice',
+                    correct: { gasPriceWei: (LEGACY_GAS_PRICE + clamped.priorityFeeWei).toString() },
+                    actual: { gasPriceWei: tx.gasPrice === null ? null : String(tx.gasPrice) },
+                });
                 expect(tx.maxFeePerGas).toBeNull();
                 expect(tx.maxPriorityFeePerGas).toBeNull();
-                expect(landed.effectiveGasPrice).toBe(LEGACY_GAS_PRICE);
+                // Counterparts (old -> new): the receipt's effective gas price and the recorded request
+                // carry the clamped bid, 26 gwei (was the raw 25 gwei).
+                expect(landed.effectiveGasPrice).toBe(LEGACY_GAS_PRICE + clamped.priorityFeeWei);
                 // No block and no recorded line carries an EIP-1559 fee field.
                 const head = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: ['latest', false] })) as { result: Record<string, unknown> };
                 expect('baseFeePerGas' in head.result).toBe(false);
                 const text = serializeTimeline(sc.timeline.entries.slice(), { scenario: 'fee-gas-eth-v2-legacy', tag: 'KEEP' });
-                expect(text).toContain('"gasPrice":"25000000000"');
+                expect(text).toContain('"gasPrice":"26000000000"');
                 expect(text).not.toMatch(/maxFeePerGas|maxPriorityFeePerGas|baseFeePerGas/);
             },
         });
