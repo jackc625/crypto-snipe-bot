@@ -27,6 +27,7 @@ import {
   exitL1FeeWei,
   gasPriceCeiling,
   attemptBid,
+  attemptRequest,
   type AttemptContext,
   type SubmitResult,
 } from './reconciliation';
@@ -154,8 +155,10 @@ export class BloxrouteMevStrategy implements MevStrategy {
         'legacy'
       ) as { gasPrice: bigint };
 
+      // AUD-BUY-018 (OD-32, D-16): a later attempt of a buy signs a fresh build (its own deadline).
+      const attemptTx = await attemptRequest(a, txRequest, broadcast);
       const populatedTx: TransactionRequest = {
-        ...txRequest,
+        ...attemptTx,
         gasLimit: txRequest.gasLimit || this.chain.gas.maxGasLimit,
         gasPrice,
         nonce: a.nonce, // helper-supplied re-fetched 'latest' (D-NONCE-SAFE-RETRY)

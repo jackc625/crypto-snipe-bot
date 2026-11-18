@@ -543,6 +543,27 @@ export interface AttemptContext {
   tipCapKnob?: string;
 }
 
+/**
+ * Plan 24-12 Task 9 (AUD-BUY-018, OD-32, D-16): the transaction one attempt signs. Attempt 0 signs the
+ * first build; a later attempt of an escalation whose handle carries `rebuild` (a buy) calls it and
+ * signs the fresh calldata (its own swap deadline), keeping everything else of the first build (the
+ * capped gas limit, the target and the value). A rebuild that changes the target or the value throws
+ * (fail closed: a retry never becomes a different transaction).
+ */
+export async function attemptRequest<T extends { to?: unknown; value?: unknown; data?: unknown }>(
+  a: { attempt: number },
+  first: T,
+  broadcast?: { rebuild?: () => Promise<{ to?: unknown; value?: unknown; data?: unknown }> }
+): Promise<T> {
+  if (a.attempt === 0 || !broadcast?.rebuild) return first;
+  const fresh = await broadcast.rebuild();
+  const same = (x: unknown, y: unknown): boolean => String(x ?? '').toLowerCase() === String(y ?? '').toLowerCase();
+  if (!same(fresh.to, first.to) || BigInt(String(fresh.value ?? 0)) !== BigInt(String(first.value ?? 0))) {
+    throw new Error(`attemptRequest: the rebuilt transaction of attempt ${a.attempt} changed its target or value; not signed`);
+  }
+  return { ...first, data: fresh.data };
+}
+
 /** One transaction's fee fields: EIP-1559 the fee cap and the tip; legacy the one gas price. */
 export type FeeBid = { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { gasPrice: bigint };
 

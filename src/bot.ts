@@ -585,6 +585,11 @@ const BUY_REORG_WATCH_MAX_MS = 60 * 60_000;
 
 interface BuyFinalityWatch {
     broadcast: BroadcastHandle;
+    /**
+     * AUD-BUY-018 (OD-32, D-16): each attempt is rebuilt with its own swap deadline; the builder moves
+     * the repair's validity window to the latest one.
+     */
+    setDeadline(sec: number): void;
     /** The buy's trades row, once written (the repair waits for it). */
     bind(tradeId: number): void;
     /** The buy wrote no row (it threw): the repair has nothing to repair. */
@@ -685,9 +690,18 @@ function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadlineSec: 
     };
     return {
         broadcast: { onFinality },
+        setDeadline: (sec: number) => {
+            if (sec > deadlineSec) deadlineSec = sec;
+        },
         bind: (tradeId: number) => settle(tradeId),
         unbind: () => settle(null),
     };
+}
+
+/** AUD-BUY-018 (OD-32, D-16): a snipe's swap deadline window (s); every build takes now + this. */
+const SNIPE_DEADLINE_SEC = 60;
+function freshSnipeDeadline(): number {
+    return Math.floor(Date.now() / 1000) + SNIPE_DEADLINE_SEC;
 }
 
 // ---------------------------------------------------------------------------
@@ -1038,14 +1052,19 @@ export async function executeDeliberateBuy(
         );
         throw new DeliberateBuyRefused(`quote failed: ${reason}; no buy was sent`);
     }
-    const privDeadline = Math.floor(Date.now() / 1000) + 60;
+    // AUD-BUY-018 (OD-32, D-16): each private attempt is rebuilt with its own fresh deadline.
+    const privDeadline = freshSnipeDeadline();
     // AUD-TX-027 (OD-72, D-18): the private leg's gas limit is capped at the chain maxGasLimit; above it
     // the deliberate buy is refused before anything is signed (no public leg).
-    const privBuyTxBuilder = cappedBuyBuilder(ctx, () => ctx.wallet.populateTransaction({
-        to: dex.routerAddress,
-        data: router.interface.encodeFunctionData('swapExactETHForTokens', [privMinOut, path, ctx.wallet.address, privDeadline]),
-        value: amountInWei,
-    }), targetToken, 'deliberate-private');
+    const privBuyTxBuilder = cappedBuyBuilder(ctx, () => {
+        const attemptDeadline = freshSnipeDeadline();
+        privWatch.setDeadline(attemptDeadline);
+        return ctx.wallet.populateTransaction({
+            to: dex.routerAddress,
+            data: router.interface.encodeFunctionData('swapExactETHForTokens', [privMinOut, path, ctx.wallet.address, attemptDeadline]),
+            value: amountInWei,
+        });
+    }, targetToken, 'deliberate-private');
 
     // (1) HARDENED-PRIVATE FIRST (D-DELIBERATE-PRIVATE-FIRST). escalatePrivateBuy
     // normalizes not-landed into a structured result (it does NOT throw) so the
@@ -1686,7 +1705,9 @@ async function snipeNewPair(
     }
 
     const path = [ctx.chain.wethAddress, targetToken];
-    const deadline = Math.floor(Date.now() / 1000) + 60;
+    // AUD-BUY-018 (OD-32, D-16): the first build's deadline; every build (each escalation attempt)
+    // takes its own fresh one, recorded on the intent and the reorg repair before it is signed.
+    const deadline = freshSnipeDeadline();
     // AUD-TX-012: the reorg repair of this buy (its validity window ends at the swap deadline).
     const finality = buyFinalityWatch(ctx, targetToken, deadline);
     const amountIn = ethers.parseEther(ctx.chain.snipeAmount);
@@ -1756,16 +1777,23 @@ async function snipeNewPair(
         // row, zero spend) + a structured op:'buy.snipe.fail-clean' alert.
         const realHash = await submitBuyTx(
             ctx,
-            () => ctx.wallet.populateTransaction({
-                to: dex.routerAddress,
-                data: dexRouter.interface.encodeFunctionData("swapExactETHForTokens", [
-                    minOut,
-                    path,
-                    ctx.wallet.address,
-                    deadline
-                ]),
-                value: amountIn,
-            }),
+            () => {
+                // AUD-BUY-018 (OD-32, D-16): a fresh deadline for this build (attempt), on the intent
+                // (each signed hash's validity window) and the reorg repair.
+                const attemptDeadline = freshSnipeDeadline();
+                intent.deadlineTs = attemptDeadline;
+                finality.setDeadline(attemptDeadline);
+                return ctx.wallet.populateTransaction({
+                    to: dex.routerAddress,
+                    data: dexRouter.interface.encodeFunctionData("swapExactETHForTokens", [
+                        minOut,
+                        path,
+                        ctx.wallet.address,
+                        attemptDeadline
+                    ]),
+                    value: amountIn,
+                });
+            },
             finality.broadcast,
             intent,
         );
@@ -2081,7 +2109,7 @@ async function snipeNewV3Pool(
 
     // AUD-TX-012: the reorg repair of this buy (its validity window ends at the swap deadline set
     // below, now + 60 s).
-    const finality = buyFinalityWatch(ctx, targetToken, Math.floor(Date.now() / 1000) + 60);
+    const finality = buyFinalityWatch(ctx, targetToken, freshSnipeDeadline());
     let intent: BuyIntentHandle | null = null;
     // AUD-BUY-002 (OD-27, OD-6, D-12): what the catch needs to decide the outcome from chain truth.
     let insertedTradeId: number | null = null;
@@ -2089,7 +2117,8 @@ async function snipeNewV3Pool(
     try {
         // V3-03: Buy via SwapRouter02 exactInputSingle with multicall deadline wrapper
         const v3Router = new Contract(dex.swapRouterAddress, V3_SWAP_ROUTER_ABI, ctx.wallet);
-        const deadline = Math.floor(Date.now() / 1000) + 60;
+        // AUD-BUY-018 (OD-32, D-16): the first build's deadline; every build takes its own fresh one.
+        const deadline = freshSnipeDeadline();
 
         const swapParams = {
             tokenIn: ctx.chain.wethAddress,
@@ -2148,11 +2177,17 @@ async function snipeNewV3Pool(
         intent = v3Intent;
         const realHash = await submitBuyTx(
             ctx,
-            () => ctx.wallet.populateTransaction({
-                to: dex.swapRouterAddress,
-                data: v3Router.interface.encodeFunctionData('multicall', [deadline, [swapData, refundData]]),
-                value: amountIn,  // Pitfall 5: send ETH value since tokenIn is WETH
-            }),
+            () => {
+                // AUD-BUY-018 (OD-32, D-16): a fresh deadline for this build (attempt).
+                const attemptDeadline = freshSnipeDeadline();
+                v3Intent.deadlineTs = attemptDeadline;
+                finality.setDeadline(attemptDeadline);
+                return ctx.wallet.populateTransaction({
+                    to: dex.swapRouterAddress,
+                    data: v3Router.interface.encodeFunctionData('multicall', [attemptDeadline, [swapData, refundData]]),
+                    value: amountIn,  // Pitfall 5: send ETH value since tokenIn is WETH
+                });
+            },
             finality.broadcast,
             v3Intent,
         );

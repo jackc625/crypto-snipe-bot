@@ -15,6 +15,14 @@ export interface BroadcastHandle {
   signedTxHash?: string;
   submittedNonce?: number;
   /**
+   * AUD-BUY-018 (OD-32, D-16): rebuilds the transaction for each later attempt of the escalation, so
+   * every attempt signs calldata with its own fresh swap deadline (now + the window at that build).
+   * src/utils/txManager.ts sendTxWithRetry sets it to the caller's builder on a buy (leg 'buy'); the
+   * strategies call it (attemptRequest in reconciliation.ts) for every attempt after the first. Unset:
+   * every attempt signs the first build.
+   */
+  rebuild?: () => Promise<TransactionRequest>;
+  /**
    * AUD-TX-012 (OD-54, D-04): the per-chain inclusion re-check. src/utils/txManager.ts
    * sendTxWithRetry fills it from the chain (`<PREFIX>_CONFIRM_DEPTH`, the template block time and
    * the chain's alert), so every inclusion the shared reconciliation reports is re-checked at depth.

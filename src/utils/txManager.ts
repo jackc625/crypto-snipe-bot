@@ -120,6 +120,9 @@ export async function sendTxWithRetry(
     // confirmation depth (<PREFIX>_CONFIRM_DEPTH, the template block time), alerting through the
     // chain's notifier; the caller's onFinality (on the same handle) repairs its own state.
     const handle: BroadcastHandle = broadcast ?? {};
+    // AUD-BUY-018 (OD-32, D-16): a buy's later attempts are rebuilt by the caller's builder, so each
+    // signs its own fresh swap deadline (the strategies' attemptRequest). Sells keep their one build.
+    if (handle.leg === 'buy') handle.rebuild = txBuilder;
     handle.finality = {
         depth: ctx.chain.confirmDepth ?? 3,
         blockTimeMs: ctx.chain.blockTimeMs ?? 12_000,

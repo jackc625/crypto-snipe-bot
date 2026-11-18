@@ -27,6 +27,7 @@ import {
   enforceGasPriceCeiling,
   capFeeToCeiling,
   exitL1FeeWei,
+  attemptRequest,
   type AttemptContext,
   type ReconcileOutcome,
   type SubmitResult,
@@ -279,8 +280,10 @@ export class FlashbotsMevStrategy implements MevStrategy {
       // CR-02: ETH chain template declares `gas: { type: 'eip1559', ... }`, so the
       // multiplier MUST flow into maxFeePerGas / maxPriorityFeePerGas — applying it
       // only to legacy `gasPrice` silently fails to outbid on EIP-1559 chains.
+      // AUD-BUY-018 (OD-32, D-16): a later attempt of a buy signs a fresh build (its own deadline).
+      const attemptTx = await attemptRequest(a, txRequest, broadcast);
       const populatedTx: TransactionRequest = {
-        ...txRequest,
+        ...attemptTx,
         gasLimit: txRequest.gasLimit || this.chain.gas.maxGasLimit,
         nonce: a.nonce, // helper-supplied re-fetched 'latest' (D-NONCE-SAFE-RETRY)
         chainId,

@@ -20,13 +20,19 @@
 // Correct: attempt 1's calldata carries its own deadline, later than attempt 0's and a full window
 // (60 s, within one second of rounding) ahead of attempt 1's own send time. Today: the same deadline.
 //
+// Plan 24-12 Task 9 fixed it (OD-32, D-16): sendTxWithRetry hands a buy's own builder to the strategy
+// (BroadcastHandle.rebuild), and every attempt after the first signs a fresh build
+// (reconciliation.ts attemptRequest: only the calldata changes, a changed target or value refuses);
+// the snipe and deliberate-private builders take now + 60 s at each build and move the intent's and
+// the reorg repair's validity window to it. The claim is converted to fixedBug.
+//
 // Hold points (AUD-TX-028): nothing here holds a call. Only the harness mocks are in use.
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction } from 'ethers';
 import type { TimelineEntry } from '../harness/capture';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, type Scenario } from '../harness/world';
 import { listen, opEntries } from './fixtures/AUD-EXIT-002-position';
 
@@ -35,17 +41,17 @@ const WINDOW_SEC = 60n;
 const V2_BUY = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
 
 /**
- * Step the fake clock 50 ms at a time until `until()` holds. Each of the wallet's bundle transactions
+ * Step the fake clock stepMs (default 50 ms) at a time until `until()` holds. Each of the wallet's bundle transactions
  * gets its first block 2 s after it was first seen, then one every 12 s (its later target blocks), none
  * of which holds it (the AUD-TX-029.test.ts driver, for a buy).
  */
-async function missBundlesEarly(sc: Scenario, until: () => boolean, what: string, maxVirtualMs = 200_000): Promise<void> {
+async function missBundlesEarly(sc: Scenario, until: () => boolean, what: string, maxVirtualMs = 200_000, stepMs = 50): Promise<void> {
     const wallet = sc.wallet.address.toLowerCase();
     const seen = new Map<string, number>();
     const end = Date.now() + maxVirtualMs;
     while (!until()) {
         if (Date.now() >= end) throw new Error(`missBundlesEarly: ${what} did not happen within ${maxVirtualMs} virtual ms`);
-        await stepFor(50);
+        await stepFor(stepMs);
         const bundled = sc.node.submitted.filter((s) => s.route === 'bundle' && s.status === 'accepted' && (s.tx.from ?? '').toLowerCase() === wallet);
         for (const s of bundled) if (!seen.has(s.hash)) seen.set(s.hash, Date.now());
         const due = bundled.filter((s) => Date.now() - seen.get(s.hash)! >= 2_000);
@@ -55,8 +61,10 @@ async function missBundlesEarly(sc: Scenario, until: () => boolean, what: string
     }
 }
 
+// Timing: the fixed escalation runs all four attempts (about 50 s of fake time each) before it ends;
+// measured 12.8 s alone (Node 22.16.0), so the test has its own 60 s limit.
 describe('AUD-BUY-018: later escalation attempts of a snipe reuse the first attempt\'s deadline (OD-32, D-16)', () => {
-    it('stale-deadline-reused: a Flashbots buy whose first attempt misses signs its second attempt with the same swap deadline, seconds from expiry', { timeout: 30_000 }, async (ctx) => {
+    it('stale-deadline-reused: a Flashbots buy whose first attempt misses signs its second attempt with the same swap deadline, seconds from expiry', { timeout: 60_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
         await listen(sc);
@@ -78,17 +86,22 @@ describe('AUD-BUY-018: later escalation attempts of a snipe reuse the first atte
         const sentAt1 = sc.timeline.entries.find((e: TimelineEntry) => e.kind === 'submit' && (e as { hash?: string }).hash === s1.hash)!.at;
         const sentSec1 = BigInt(Math.floor(sentAt1 / 1000));
 
-        knownBug(ctx, 'AUD-BUY-018', {
+        // closes-finding: AUD-BUY-018
+        fixedBug(ctx, 'AUD-BUY-018', {
             claim: 'stale-deadline-reused',
             correct: { secondDeadlineLater: true, secondDeadlineFullWindowAhead: true },
-            observed: { secondDeadlineLater: false, secondDeadlineFullWindowAhead: false },
             actual: { secondDeadlineLater: d1 > d0, secondDeadlineFullWindowAhead: d1 - sentSec1 >= WINDOW_SEC - 1n },
-            expectedPlain: 'Each escalation attempt is rebuilt with a fresh swap deadline, a full 60 s ahead of its own send.',
-            actualPlain: 'The second attempt reuses the first attempt\'s deadline, sent most of a minute later with only seconds of it left.',
         });
-        // Bug detail, after the marker: the one deadline, and how little of it the second attempt has.
-        expect(d1).toBe(d0);
-        expect(d1 - sentSec1 < WINDOW_SEC - 30n).toBe(true);
+        // Counterparts (old -> new, plan 24-12 Task 9): "the one deadline, seconds from expiry" -> the
+        // second attempt's deadline is its own build time + 60 s, and only its calldata changed: the
+        // same router, value, path and minimum output as attempt 0.
+        expect(d1 - sentSec1 <= WINDOW_SEC).toBe(true);
+        expect(t1.to).toBe(t0.to);
+        expect(t1.value).toBe(t0.value);
+        const args0 = V2_BUY.decodeFunctionData('swapExactETHForTokens', t0.data);
+        const args1 = V2_BUY.decodeFunctionData('swapExactETHForTokens', t1.data);
+        expect(args1[0]).toBe(args0[0]);
+        expect(args1[2]).toBe(args0[2]);
         // Let the escalation end (its later attempts pass the deadline and the pre-submit simulation
         // refuses them, or the budget runs out), so nothing is in flight at teardown.
         await missBundlesEarly(
@@ -99,6 +112,7 @@ describe('AUD-BUY-018: later escalation attempts of a snipe reuse the first atte
                 opEntries('mev.escalation.budget-exhausted', fromLog).length >= 1,
             'the escalation ending',
             400_000,
+            250,
         );
     });
 });

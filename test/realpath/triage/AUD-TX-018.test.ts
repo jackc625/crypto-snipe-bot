@@ -45,7 +45,7 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { Transaction } from 'ethers';
+import { Interface, Transaction } from 'ethers';
 import type { TimelineEntry } from '../harness/capture';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
@@ -54,6 +54,7 @@ import { listen, opEntries } from './fixtures/AUD-EXIT-002-position';
 
 const GWEI = 1_000_000_000n;
 const MARKET_GAS_PRICE = 10n * GWEI;
+const V2_BUY = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
 
 describe('AUD-TX-018: an escalation retry is not a valid replacement bid', () => {
     it('retry-bid-not-valid-replacement: a bloXroute buy whose first attempt did not land retries at the same nonce with a fee under the 10 percent replacement bump', { timeout: 30_000 }, async (ctx) => {
@@ -75,7 +76,13 @@ describe('AUD-TX-018: an escalation retry is not a valid replacement bid', () =>
         expect(a0.from).toBe(sc.wallet.address);
         expect(a1.from).toBe(sc.wallet.address);
         expect(a1.nonce).toBe(a0.nonce);
-        expect(a1.data).toBe(a0.data);
+        // The same swap (router, amount, path, recipient); since plan 24-12 Task 9 (AUD-BUY-018, OD-32,
+        // D-16) each attempt is rebuilt with its own fresh swap deadline, so only the deadline differs.
+        expect(a1.to).toBe(a0.to);
+        expect(a1.value).toBe(a0.value);
+        const [b0, b1] = [a0, a1].map((t) => V2_BUY.decodeFunctionData('swapExactETHForTokens', t.data));
+        expect([b1[0], b1[1], b1[2]]).toEqual([b0[0], b0[1], b0[2]]);
+        expect(b1[3] as bigint).toBeGreaterThanOrEqual(b0[3] as bigint);
         expect([a0.type, a1.type]).toEqual([0, 0]);
         expect(opEntries('mev.reconcile.not-landed', fromLog).length).toBeGreaterThanOrEqual(1);
 
@@ -90,9 +97,17 @@ describe('AUD-TX-018: an escalation retry is not a valid replacement bid', () =>
         // same nonce bids exactly 12.5% above it, rounded up (the replacementBid rule).
         expect(a0.gasPrice).toBe(MARKET_GAS_PRICE + GWEI / 10n);
         expect(a1.gasPrice).toBe((a0.gasPrice! * 9n + 7n) / 8n);
-        // Let the escalation end (its later attempts pass the swap's 60 s deadline and the
-        // pre-submit simulation refuses them), so nothing is in flight at teardown.
-        await stepUntilTrue(() => opEntries('bloxroute.simulate.revert', fromLog).length >= 1 || opEntries('mev.escalation.ceiling-hit', fromLog).length >= 1, { what: 'the escalation ending', stepMs: 50, maxSteps: 8_000 });
+        // Let the escalation end, so nothing is in flight at teardown: since AUD-BUY-018's fix (plan 24-12
+        // Task 9) every attempt carries a fresh deadline, so the attempt budget ends it
+        // (mev.escalation.budget-exhausted); before it, later attempts passed the swap's 60 s deadline and
+        // the pre-submit simulation refused them.
+        await stepUntilTrue(
+            () =>
+                opEntries('bloxroute.simulate.revert', fromLog).length >= 1 ||
+                opEntries('mev.escalation.ceiling-hit', fromLog).length >= 1 ||
+                opEntries('mev.escalation.budget-exhausted', fromLog).length >= 1,
+            { what: 'the escalation ending', stepMs: 50, maxSteps: 8_000 },
+        );
     });
 
     // Plain case (plan 24-12 Task 7, the legacy-chain ceiling refusal; its RED under a named mutation is
