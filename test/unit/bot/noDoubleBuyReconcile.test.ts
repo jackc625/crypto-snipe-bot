@@ -35,11 +35,24 @@ import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../
 // nativeConfirmed false, exactly what the rejected wait() reported before. What this file tests (the decision
 // after the reconcile, and the hash and nonce it reconciles) is unchanged; the helper itself is proven on the
 // real path in test/realpath/txSettle.test.ts and test/realpath/triage/AUD-TX-002.test.ts.
+// Plan 24-12 Task 11 (AUD-BUY-025, OD-54, D-04, D-05): the deliberate public buy no longer reads stx.wait()
+// either; its public leg settles through the same helper. This file's public-buy stub (the router swap, hash
+// 0xpublicbuyhash) resolves its wait() with the receipt the old `await stx.wait()` read, so that send's settle
+// is modelled by that receipt: status 1 is 'mined' under the send's own hash (recorded exactly as the
+// resolved wait() was), status 0 'reverted'.
+type PublicBuyStub = { hash: string; nonce: number; wait?: () => Promise<{ status?: number } | null> };
+async function settlePublicBuyStub(sent: PublicBuyStub) {
+    const receipt = (await sent.wait?.()) as unknown as import('ethers').TransactionReceipt;
+    return receipt.status === 1
+        ? { kind: 'mined' as const, hash: sent.hash, receipt, replaced: false }
+        : { kind: 'reverted' as const, hash: sent.hash, receipt };
+}
 vi.mock('../../../src/utils/txSettle', async () => {
     const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
     return {
         ...actual,
-        settleUnderLock: async (sent: { nonce: number }) => ({ kind: 'nonce-consumed' as const, nonce: sent.nonce, hash: null, receipt: null }),
+        settleUnderLock: async (sent: PublicBuyStub) =>
+            sent.hash === '0xpublicbuyhash' ? settlePublicBuyStub(sent) : { kind: 'nonce-consumed' as const, nonce: sent.nonce, hash: null, receipt: null },
     };
 });
 

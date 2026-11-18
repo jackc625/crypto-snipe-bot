@@ -34,6 +34,27 @@ const insertTradeRun = vi.fn();
 const updateTradeStatusRun = vi.fn();
 const recordSnipeMock = vi.fn();
 
+// Plan 24-12 Task 11 (AUD-BUY-025, OD-54, D-04, D-05): the deliberate public buy no longer reads stx.wait();
+// its public leg settles through the bounded settle helper (src/utils/txSettle.ts). This file's public-buy
+// stub (the router swap, hash 0xpublicbuyhash) resolves its wait() with the receipt the old `await stx.wait()`
+// read, so that send's settle is modelled by that receipt: status 1 is 'mined' under the send's own hash
+// (recorded exactly as the resolved wait() was), status 0 'reverted'. The helper itself is proven on the real
+// path (test/realpath/txSettle.test.ts, test/realpath/triage/AUD-TX-002.test.ts).
+type PublicBuyStub = { hash: string; nonce: number; wait?: () => Promise<{ status?: number } | null> };
+vi.mock('../../../src/utils/txSettle', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    return {
+        ...actual,
+        settleUnderLock: async (sent: PublicBuyStub, ...rest: unknown[]) => {
+            if (sent.hash !== '0xpublicbuyhash') return (actual.settleUnderLock as (...a: unknown[]) => unknown)(sent, ...rest);
+            const receipt = (await sent.wait?.()) as unknown as import('ethers').TransactionReceipt;
+            return receipt.status === 1
+                ? { kind: 'mined' as const, hash: sent.hash, receipt, replaced: false }
+                : { kind: 'reverted' as const, hash: sent.hash, receipt };
+        },
+    };
+});
+
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },

@@ -16,7 +16,7 @@
 // implementation detail behind it.
 import { JsonRpcProvider, Wallet, TransactionRequest, id, isError, keccak256 } from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
-import type { MevStrategy, BroadcastHandle, StrategyChainConfig } from './types';
+import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types';
 import { applyGasMultiplier } from './types';
 import {
   submitWithReconciliation,
@@ -28,7 +28,9 @@ import {
   capFeeToCeiling,
   exitL1FeeWei,
   attemptRequest,
+  replacementBid,
   type AttemptContext,
+  type FeeBid,
   type ReconcileOutcome,
   type SubmitResult,
 } from './reconciliation';
@@ -273,10 +275,75 @@ export class FlashbotsMevStrategy implements MevStrategy {
     // AUD-TX-016 (OD-55, D-17): and by this chain's own tip floor and step.
     const cfg = buildReconcileConfig(process.env, sellGasLimit, maxRetries, broadcast?.leg ?? 'buy', this.chain);
 
+    // Plan 24-12 Task 11 (D-57, D-58; OD-17, OD-54; AUD-BUY-025's Flashbots taker): an exit acquisition
+    // handed a takeover grant (BroadcastHandle.takeover) signs its bundle transaction on the lent nonce,
+    // the settling PUBLIC transaction's, with every fee field at least the replacement bump over that
+    // transaction's bid (replacementBid in takeover mode, under the anti-rug ceilings), and records its
+    // hash through the grant before the bundle reaches the relay. A bundle is not a mempool replacement:
+    // one that misses its target blocks leaves the nonce with the settling transaction, so the grant
+    // stays unsettled and every later attempt at that nonce keeps the pinned nonce and the bid floor;
+    // the grant is settled 'taken' only when this bundle's transaction is in a block, and 'lost-race'
+    // when one of the lender's hashes mined first (the exit then re-signs on the next nonce, inside the
+    // same acquisition, at its normal bid: a lost race is never read as landed-not-ours).
+    let takeoverOpen: TakeoverInput | null = broadcast?.takeover ?? null;
+
+    /** D-57: the takeover bid over the settling transaction, or nothing signed (tx.takeover.below-bump). */
+    const takeoverBid = (tk: TakeoverInput, market: FeeBid, feeMarket: 'eip1559' | 'legacy'): FeeBid => {
+      const r = replacementBid(tk.previousBid, market, tk.ceilings, feeMarket, { takeover: true });
+      if (r.kind === 'bid') return r.bid;
+      const msg = `Anti-rug takeover NOT SENT at nonce ${tk.nonce}: the replacement bump needs ${r.field} at least ${r.neededWei} wei, above the anti-rug cap ${r.capWei} wei; nothing was signed`;
+      log.error({ op: 'tx.takeover.below-bump', nonce: tk.nonce, field: r.field, neededWei: r.neededWei.toString(), capWei: r.capWei.toString() }, msg);
+      throw new Error(msg);
+    };
+
+    /** D-57: the lender's hash that mined at the lent nonce (the settling transaction won the race), else null. */
+    const priorHashMined = async (tk: TakeoverInput): Promise<string | null> => {
+      for (const h of tk.priorHashes) {
+        try {
+          if (await provider.getTransactionReceipt(h)) return h;
+        } catch (err) {
+          log.warn({ op: 'tx.takeover.prior-read-failed', nonce: tk.nonce, hash: h, err }, 'Takeover: a receipt read of the settling transaction failed; the grant stays unsettled');
+        }
+      }
+      return null;
+    };
+
     // The per-attempt submit closure: simulate-before-submit, then sendBundle at
     // the helper-supplied nonce + escalated/clamped priority fee. It MUST NOT
     // itself retry — the helper owns the loop.
     const submit = async (a: AttemptContext): Promise<SubmitResult> => {
+      let tk = takeoverOpen;
+      if (tk !== null && a.nonce !== tk.nonce) {
+        // The lent nonce was consumed before this attempt signed (the settling transaction mined).
+        if (a.nonce > tk.nonce) {
+          tk.settle({ status: 'lost-race' });
+          log.warn({ op: 'tx.takeover.lost-race', nonce: tk.nonce, latest: a.nonce, prior: tk.priorHashes.map((hash) => ({ hash })) }, 'The nonce this exit was lent was consumed before it signed: selling on the next nonce at its normal bid');
+        }
+        takeoverOpen = null;
+        tk = null;
+      }
+      const result = await signAndSubmit(a, tk);
+      if (tk === null) return result;
+      if (result.nativeConfirmed) {
+        // This bundle's transaction is in a block at the lent nonce: the takeover happened.
+        tk.settle({ status: 'taken', hash: result.signedTxHash });
+        takeoverOpen = null;
+        return result;
+      }
+      const minedPrior = await priorHashMined(tk);
+      if (minedPrior !== null) {
+        tk.settle({ status: 'lost-race' });
+        takeoverOpen = null;
+        log.warn({ op: 'tx.takeover.lost-race', nonce: tk.nonce, hash: result.signedTxHash, minedPriorHash: minedPrior }, 'Takeover lost the race: the settling transaction mined first; re-signing on the next nonce at the normal bid');
+        const next = await provider.getTransactionCount(wallet.address, 'latest');
+        return signAndSubmit({ ...a, nonce: next, previousBid: undefined }, null);
+      }
+      // Not landed and the nonce still the settling transaction's: the grant stays unsettled.
+      log.info({ op: 'tx.takeover.not-landed', nonce: tk.nonce, hash: result.signedTxHash }, 'Takeover bundle did not land; the lent nonce is still the settling transaction\'s and the grant stays unsettled');
+      return result;
+    };
+
+    const signAndSubmit = async (a: AttemptContext, tk: TakeoverInput | null): Promise<SubmitResult> => {
       // CR-02: ETH chain template declares `gas: { type: 'eip1559', ... }`, so the
       // multiplier MUST flow into maxFeePerGas / maxPriorityFeePerGas — applying it
       // only to legacy `gasPrice` silently fails to outbid on EIP-1559 chains.
@@ -302,9 +369,12 @@ export class FlashbotsMevStrategy implements MevStrategy {
         // is never max()'d against an unclamped chainMaxFee that would re-introduce
         // overspend. priority <= maxFee holds by construction (baseFee >= 0).
         // AUD-TX-019: clamped to the leg's total gas-price ceiling (unchanged below it).
-        const capped = capFeeToCeiling({ maxFeePerGas: maxFeeBaseWei + a.priorityFeeWei, maxPriorityFeePerGas: a.priorityFeeWei }, gasCeilingWei);
-        populatedTx.maxPriorityFeePerGas = capped.maxPriorityFeePerGas;
-        populatedTx.maxFeePerGas = capped.maxFeePerGas;
+        const capped = capFeeToCeiling({ maxFeePerGas: maxFeeBaseWei + a.priorityFeeWei, maxPriorityFeePerGas: a.priorityFeeWei }, tk !== null ? tk.ceilings.totalWei : gasCeilingWei);
+        // D-57: a takeover bids at least the replacement bump over the settling transaction on both
+        // fields, under the anti-rug ceilings (re-evaluated at every attempt at the lent nonce).
+        const b = (tk !== null ? takeoverBid(tk, capped, 'eip1559') : capped) as { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
+        populatedTx.maxPriorityFeePerGas = b.maxPriorityFeePerGas;
+        populatedTx.maxFeePerGas = b.maxFeePerGas;
         populatedTx.type = 2;
       } else {
         // AUD-TX-030 (D-52): clamp-is-final on the legacy path too. The submitted gasPrice is the market
@@ -313,7 +383,9 @@ export class FlashbotsMevStrategy implements MevStrategy {
         // the competitive floor BEFORE that clamp), held under the leg's total gas-price ceiling
         // (AUD-TX-019). It is never the raw applyGasMultiplier(gasPrice), which escaped the escalation,
         // the tip ceiling and the affordability clamp (the CR-01 bypass the other legacy branches removed).
-        populatedTx.gasPrice = capFeeToCeiling({ gasPrice: baseFeeWei + a.priorityFeeWei }, gasCeilingWei).gasPrice;
+        const capped = capFeeToCeiling({ gasPrice: baseFeeWei + a.priorityFeeWei }, tk !== null ? tk.ceilings.totalWei : gasCeilingWei);
+        // D-57: on a legacy market the one gas price rises at least the replacement bump for a takeover.
+        populatedTx.gasPrice = (tk !== null ? (takeoverBid(tk, capped, 'legacy') as { gasPrice: bigint }) : capped).gasPrice;
       }
 
       const targetBlock = (await provider.getBlockNumber()) + 1;
@@ -351,6 +423,16 @@ export class FlashbotsMevStrategy implements MevStrategy {
       // record holds it before any send. The signature is deterministic, so sendBundle's own signing
       // of the same transaction yields this same hash. A throw from the hook sends nothing.
       if (broadcast?.onSigned) broadcast.onSigned({ hash: keccak256(signedBundle[0]), nonce: a.nonce, lastTargetBlock });
+      if (tk !== null) {
+        // D-57: the takeover transaction's hash reaches the lender's write-ahead record before the
+        // bundle reaches the relay; a throw sends nothing and leaves the grant unsettled.
+        const takeoverHash = keccak256(signedBundle[0]);
+        tk.recordSigned(takeoverHash, a.nonce, { token: tk.token });
+        log.warn(
+          { op: 'tx.takeover.signed', route: 'flashbots', nonce: a.nonce, hash: takeoverHash, cancelled: tk.priorHashes.map((hash) => ({ hash })), maxFeePerGas: populatedTx.maxFeePerGas?.toString() ?? null, maxPriorityFeePerGas: populatedTx.maxPriorityFeePerGas?.toString() ?? null, gasPrice: populatedTx.gasPrice?.toString() ?? null },
+          'Anti-rug takeover: bundle transaction signed on the settling nonce at the replacement bump, before any relay send',
+        );
+      }
       try {
         const sim = await flashbotsProvider.simulate(signedBundle, targetBlock);
         if ('error' in sim) {

@@ -68,7 +68,7 @@ import { getProvider, getWallet, type WsSubscriber } from "./utils/provider";
 import { getLogsChunked } from "./utils/logRange";
 import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from "./utils/abis";
 import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from "./utils/txManager";
-import type { TransactionRequest } from "ethers";
+import type { TransactionReceipt, TransactionRequest } from "ethers";
 // Phase 21.3 / Plan 21.3-03 (STOP-THE-LINE-05-B/C): the deliberate buy's
 // no-double-buy guard reconciles the REAL broadcast hash via reconcileInclusion +
 // buildReconcileConfig('buy') (the independent higher buy ceiling + confirm window
@@ -81,6 +81,7 @@ import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, public
 // withNonceLock so a buy and a concurrent same-wallet sell/anti-rug can never
 // fetch getTransactionCount('latest') and sign against the SAME nonce.
 import { NonceLockError, assertNonceLockBounds, withNonceLock } from "./utils/nonceAuthority";
+import { settleUnderLock } from "./utils/txSettle";
 import {
     clearAllTimers,
     hasExitMonitorTimer,
@@ -1357,20 +1358,72 @@ export async function executeDeliberateBuy(
         `*[DELIBERATE BUY → PUBLIC]* private inclusion did not land — buying \`${targetToken}\` on the public mempool (slippage ${slippagePct}%).`,
     );
 
-    const mined = await withNonceLock(ctx.wallet.address, async () => {
-        // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the buy's total gas-price
-        // ceiling; above it the buy is not sent (alerted).
-        const feeOverrides = await publicFeeOverrides(ctx, 'buy', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-        const stx = await router.swapExactETHForTokensSupportingFeeOnTransferTokens(
-            minOut, path, ctx.wallet.address, deadline, { value: amountInWei, gasLimit: publicGasLimit, ...feeOverrides },
-        );
-        const rec = await stx.wait();
+    let mined: { hash: string; nonce: number; receipt: TransactionReceipt };
+    try {
+        const settled = await withNonceLock(ctx.wallet.address, async () => {
+            // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the buy's total gas-price
+            // ceiling; above it the buy is not sent (alerted).
+            const feeOverrides = await publicFeeOverrides(ctx, 'buy', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+            const stx = await router.swapExactETHForTokensSupportingFeeOnTransferTokens(
+                minOut, path, ctx.wallet.address, deadline, { value: amountInWei, gasLimit: publicGasLimit, ...feeOverrides },
+            );
+            // AUD-BUY-025 (OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): the public leg settles inside this
+            // wallet lock through the one settle helper, never through an unbounded wait(): bounded by
+            // PUBLIC_TX_WAIT_MS per send, decided from chain truth, resent on the same nonce at a valid bump
+            // capped by the buy leg's ceilings while still pending, the wallet quarantined (lock kept) when
+            // the ceiling blocks a valid replacement, and its nonce taken over by a queued anti-rug (from
+            // 24-18, Emergency Sell All) op at any wait. The deliberate buy has no intent row before plan
+            // 24-13, so no onSigned hook here (24-13 Task 1 passes its intent hook to this call).
+            const outcome = await settleUnderLock(stx, ctx.wallet, ctx, 'buy', { kind: 'buy', token: targetToken, deadlineTs: deadline, what: 'deliberate buy' });
+            return { outcome, nonce: stx.nonce };
+        }, { op: 'buy.deliberate.public' });
+        const settledBuy = settled.outcome;
+        if (settledBuy.kind === 'preempted-by-antirug') {
+            // D-57: an anti-rug sell took the settling nonce over (the settle sent the ONE alert naming
+            // both transactions); nothing of the deliberate buy executed and it is not retried.
+            throw new NonceLockError(
+                'NONCE_LOCK_PREEMPTED',
+                `The deliberate public buy at nonce ${settledBuy.nonce} was taken over by ${settledBuy.takenBy} (${settledBuy.takeoverHash}); nothing of it executed`,
+                { wallet: ctx.wallet.address.toLowerCase(), heldBy: settledBuy.takenBy, requestedBy: 'buy.deliberate.public' },
+                { via: 'nonce-takeover', nonce: settledBuy.nonce, cancelledHashes: settledBuy.cancelledHashes, takeoverHash: settledBuy.takeoverHash },
+            );
+        }
+        if (settledBuy.kind === 'reverted') {
+            // Mined with status 0: gas paid, no tokens bought. The unbounded wait() threw here (ethers'
+            // CALL_EXCEPTION); the settle reports it and the deliberate buy fails the same way.
+            ctx.log.error(
+                { token: targetToken, txHash: settledBuy.hash, blockNumber: settledBuy.receipt.blockNumber, op: 'buy.fallback.public.reverted' },
+                'Deliberate public-mempool buy mined but REVERTED (status 0): nothing was bought',
+            );
+            throw new Error(`deliberate public buy ${settledBuy.hash} reverted (status 0): nothing was bought`);
+        }
+        if (settledBuy.kind === 'nonce-consumed') {
+            // The nonce was taken by a transaction that is not this buy (no receipt for any of its hashes,
+            // and no repriced copy of it at the nonce): fail closed, no trades row, and tell the operator.
+            ctx.log.warn(
+                { token: targetToken, nonce: settledBuy.nonce, consumedBy: settledBuy.hash, op: 'buy.fallback.public.nonce-consumed' },
+                'Deliberate public buy: its nonce was consumed by another transaction; nothing is recorded (fail-closed)',
+            );
+            await sendCtxAlert(
+                ctx,
+                `*[DELIBERATE BUY → PUBLIC NOT CONFIRMED]* the public buy of \`${targetToken}\` did not mine: its nonce ${settledBuy.nonce} was consumed by ` +
+                `${settledBuy.hash ?? 'a transaction the bot could not find'}, which is not this buy. Nothing is recorded; inspect the wallet before buying again.`,
+            );
+            return null;
+        }
+        if (settledBuy.kind !== 'mined') {
+            throw new Error(`executeDeliberateBuy: unexpected settle outcome ${settledBuy.kind} (no lender hashes or upgrade signal were passed)`);
+        }
         ctx.log.info(
-            { token: targetToken, txHash: stx.hash, blockNumber: rec?.blockNumber, op: 'buy.fallback.public.mined' },
+            { token: targetToken, txHash: settledBuy.hash, blockNumber: settledBuy.receipt.blockNumber, replaced: settledBuy.replaced, op: 'buy.fallback.public.mined' },
             'Deliberate public-mempool buy mined',
         );
-        return { hash: stx.hash as string, nonce: stx.nonce as number, receipt: rec };
-    }, { op: 'buy.deliberate.public' });
+        mined = { hash: settledBuy.hash, nonce: settled.nonce, receipt: settledBuy.receipt };
+    } catch (e) {
+        if (!isBuyPreempted(e)) throw e;
+        await reportBuyPreempted(ctx, targetToken, 'deliberate', e);
+        return null;
+    }
     const txHash = mined.hash;
 
     // STOP-THE-LINE-06: record AND arm monitoring for the public-landed position.

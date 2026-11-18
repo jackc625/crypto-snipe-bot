@@ -47,13 +47,13 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { Transaction, parseEther } from 'ethers';
+import { MaxUint256, Transaction, parseEther } from 'ethers';
 import { encodeResult, harnessState, type Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, expectStillPending, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
+import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { buyAndMine, buyRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { approvalsSubmitted, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
 import { secondV2Launch, type SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
@@ -207,24 +207,38 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         const probe = await probeWalletLock(sc);
         const result = await pendingWindow(sc, probe, { windowMs: WINDOW_MS, what: 'the later operation for the wallet (AUD-BUY-025 site)' });
 
-        knownBug(ctx, 'AUD-BUY-025', {
+        // closes-finding: AUD-BUY-025
+        fixedBug(ctx, 'AUD-BUY-025', {
             claim: 'deliberate-public-wait-holds-wallet-lock',
             correct: { laterOperationStartedInWindow: true, stuckNonceSettledBeforeRelease: true },
-            observed: { laterOperationStartedInWindow: false, stuckNonceSettledBeforeRelease: false },
             actual: { laterOperationStartedInWindow: result.settledAfterMs !== null, stuckNonceSettledBeforeRelease: stuckNonceSettled(probe, stuckNonce) },
-            expectedPlain: 'A deliberate public buy whose transaction is never mined gives up waiting after a bounded time, settles the stuck nonce (a same-nonce replacement or cancel is mined) and only then releases the wallet lock.',
-            actualPlain: 'The deliberate buy\'s public leg waited for its receipt with no time limit while holding the wallet lock; the transaction was never mined and, over 30 minutes of fake time (150 new blocks), a later operation for the same wallet never started.',
         });
 
-        expect(result).toEqual({ settledAfterMs: null, blocksMined: 150, windowMs: WINDOW_MS });
+        // The window, and what the bot did in it (each line replaces a pin of the buggy shape): the
+        // settle gave up waiting at PUBLIC_TX_WAIT_MS, resent the public buy on the same nonce with both
+        // fee fields at least 12.5% higher (one tx.replaced.stuck), and the replacement mined in the next
+        // block; only then was the lock released. The public leg's swap deadline is 600 s, so the
+        // replacement executes: the deliberate buy lands under the replacement hash, and its trades row
+        // records that hash.
+        expect(result.settledAfterMs).not.toBeNull();
+        expect(result.settledAfterMs!).toBeLessThanOrEqual(2 * 60_000);
         expect(opLogged('buy.private.not-landed')).toBe(true);
         expect(opLogged('buy.fallback.public.submit')).toBe(true);
-        expect(opLogged('buy.fallback.public.mined')).toBe(false);
-        expect(sc.node.statusOf(publicSend.hash)).toBe('accepted');
-        expect(receiptPolls(sc, publicSend.hash)).toBeGreaterThan(100);
-        expect(settled()).toBe(false);
-        expect(sc.graph.db.prepare('SELECT COUNT(*) AS n FROM trades').get()).toEqual({ n: 0 });
-        await expectStillPending(buy, 12_000, { what: 'the deliberate buy, one more block' });
+        const replacements = walletPublicSends(sc).filter((s) => s.hash !== publicSend.hash);
+        expect(replacements).toHaveLength(1);
+        const [replacement] = replacements;
+        expect(replacement.tx.nonce).toBe(stuckNonce);
+        expect(replacement.tx.data).toBe(publicSend.tx.data);
+        expect(replacement.tx.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(publicSend.tx.maxFeePerGas! * 9n);
+        expect(replacement.tx.maxPriorityFeePerGas! * 8n).toBeGreaterThanOrEqual(publicSend.tx.maxPriorityFeePerGas! * 9n);
+        expect(opEntries('tx.replaced.stuck').map((o) => o.hash)).toEqual([replacement.hash]);
+        expect(sc.node.statusOf(publicSend.hash)).toBe('replaced');
+        expect(sc.node.statusOf(replacement.hash)).toBe('mined');
+        expect(await probe.promise).toBe('probe-ran');
+        expect(await stepUntil(buy, { maxSteps: 30_000 })).toBe(replacement.hash);
+        expect(settled()).toBe(true);
+        expect(opEntries('buy.fallback.public.mined').map((o) => o.txHash)).toEqual([replacement.hash]);
+        expect(sc.graph.db.prepare('SELECT tx_hash AS h FROM trades').all()).toEqual([{ h: replacement.hash }]);
     });
 
     it('control (AUD-BUY-025 site): the same deliberate public buy, mined with three confirmations, frees the wallet lock and the later operation starts', async () => {
@@ -839,5 +853,249 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         expect(r.intentState).toBe('not-landed');
         expect(routine).toBe(true);
         expect(exitFiredSince(fromBroadcast, w.tradeId).map((e) => e.success)).toEqual([true]);
+    });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Phase 24 plan 24-12 Task 11 (AUD-BUY-025; OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): the
+// deliberate public buy settles through the one settle helper (bounded wait, same-nonce replacement
+// capped by the buy leg's ceilings, the lock kept until the nonce settles), and on the ETH chain,
+// whose anti-rug sells go through the Flashbots strategy, a queued anti-rug exit takes its settling
+// nonce over with a bundle transaction signed on it (plan check round 2: every other D-57/D-58 claim
+// runs on a passthrough chain). One ETH V2 token T on one wallet: a held, armed position of T, and a
+// deliberate buy of more T (an operator adding to a position) whose two private attempts miss and
+// whose public leg is held unmined. T's router allowance is already in place (as after an earlier
+// approval, or 24-16's approve-at-buy), so the anti-rug exit's first transaction is its sell bundle
+// (its approval acquisition signs nothing and leaves the grant unsettled for the sell acquisition).
+// Every outcome is read within a bounded fake-time window.
+// ---------------------------------------------------------------------------------------------
+
+const ETH_BLOCK_MS = 12_000;
+
+// A Transaction recovers its sender from the signature on every read of `from` (slow over a long
+// drive): each submission's sender is read once.
+const SENDER_OF = new WeakMap<Submitted, string>();
+function senderOf(s: Submitted): string {
+    let from = SENDER_OF.get(s);
+    if (from === undefined) {
+        from = (s.tx.from ?? '').toLowerCase();
+        SENDER_OF.set(s, from);
+    }
+    return from;
+}
+
+/**
+ * Drive an ETH scenario one 50 ms fake step at a time for `forMs` (or until `until`): the wallet's
+ * accepted public transactions but the `held` ones are mined in the next block, as the network
+ * would; each bundle transaction gets one slot (12 s) from when it was first seen, then a block is
+ * mined that holds the newest bundle transaction per nonce targeting it ('land') or none ('miss');
+ * with nothing pending, an empty block every 12 s keeps the chain moving.
+ */
+async function driveEth(sc: Scenario, opts: { forMs: number; held: ReadonlySet<string>; mode: 'land' | 'miss'; until?: () => boolean }): Promise<boolean> {
+    const { node } = sc;
+    const wallet = sc.wallet.address.toLowerCase();
+    const slotStart = new Map<string, number>();
+    const end = Date.now() + opts.forMs;
+    let lastBlockAt = Date.now();
+    while (Date.now() < end) {
+        if (opts.until?.()) return true;
+        await stepFor(50, 50);
+        const waiting = node.submitted.filter((s) => s.status === 'accepted' && senderOf(s) === wallet);
+        for (const s of waiting) if (!seenAt.has(s.hash)) seenAt.set(s.hash, Date.now());
+        const publicTxs = waiting.filter((s) => s.route === 'public' && !opts.held.has(s.hash)).map((s) => s.hash);
+        const bundled = waiting.filter((s) => s.route === 'bundle');
+        for (const s of bundled) if (!slotStart.has(s.hash)) slotStart.set(s.hash, Date.now());
+        const due = bundled.filter((s) => Date.now() - slotStart.get(s.hash)! >= ETH_BLOCK_MS);
+        if (publicTxs.length > 0) {
+            node.mine({ include: publicTxs });
+            lastBlockAt = Date.now();
+        } else if (due.length > 0) {
+            const next = node.head + 1;
+            const byNonce = new Map<number, Submitted>();
+            if (opts.mode === 'land') for (const s of bundled) if (s.targetBlocks.includes(next)) byNonce.set(s.tx.nonce, s);
+            node.mine({ include: [...byNonce.values()].sort((a, b) => a.tx.nonce - b.tx.nonce).map((s) => s.hash) });
+            for (const s of due) slotStart.set(s.hash, Date.now());
+            lastBlockAt = Date.now();
+        } else if (bundled.length === 0 && Date.now() - lastBlockAt >= ETH_BLOCK_MS) {
+            node.mine({ include: [] });
+            lastBlockAt = Date.now();
+        }
+    }
+    return opts.until?.() ?? false;
+}
+
+interface DeliberateWorld {
+    sc: Scenario<'v2'>;
+    tradeId: number;
+    heldBuyHash: string;
+    buy: Promise<string | null>;
+    buyResult(): string | null | 'threw' | undefined;
+    publicSend: Submitted;
+    stuckNonce: number;
+    held: Set<string>;
+}
+
+/** A held, armed ETH V2 position of T (allowance in place), then a deliberate buy of T up to its public send, held unmined. */
+async function heldTAndDeliberatePublic(overrides: Record<string, string> = {}): Promise<DeliberateWorld> {
+    seenAt.clear();
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ...overrides } });
+    expect(sc.ctx.chain.mevStrategy).toBe('flashbots');
+    expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
+    const pos = await heldPosition(sc);
+    const heldBuyHash = (sc.graph.db.prepare("SELECT tx_hash AS h FROM trades WHERE id = ?").get(pos.tradeId) as { h: string }).h;
+    // T's router allowance is in place (see the block header).
+    sc.node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+    const { buy, publicSend } = await deliberatePublicSent(sc);
+    let buyResult: string | null | 'threw' | undefined;
+    buy.then(
+        (v) => (buyResult = v),
+        () => (buyResult = 'threw'),
+    );
+    expect(publicSend.route).toBe('public');
+    // Setup fact, true under the bug and every fix: the held public buy holds the wallet's next nonce.
+    expect(sc.node.minedCount(sc.wallet.address)).toBe(publicSend.tx.nonce);
+    seenAt.set(publicSend.hash, Date.now());
+    return { sc, tradeId: pos.tradeId, heldBuyHash, buy, buyResult: () => buyResult, publicSend, stuckNonce: publicSend.tx.nonce, held: new Set([publicSend.hash]) };
+}
+
+/** T's anti-rug exit through the real src/anti-rug/exitTrigger.ts dispatch. */
+async function dispatchEthAntiRug(w: DeliberateWorld): Promise<Dispatch> {
+    const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+    const from = w.sc.node.submitted.length;
+    const at = Date.now();
+    const alertFrom = recordedAlerts().length;
+    let result: boolean | 'threw' | undefined;
+    triggerAntiRugExit(w.sc.ctx, w.sc.dex, w.sc.token, null, { kind: 'trade', tradeId: w.tradeId }, RUG).then(
+        (v) => (result = v),
+        () => (result = 'threw'),
+    );
+    return { from, at, alertFrom, settled: () => result !== undefined, result: () => result };
+}
+
+/** The deliberate buy's outcome, from its log line (a preemption) or its result. */
+function deliberateOutcome(w: DeliberateWorld): string {
+    const preempted = opEntries('buy.preempted-by-antirug').find((e) => e.kind === 'deliberate');
+    if (preempted) return `NONCE_LOCK_PREEMPTED:${String(preempted.via ?? 'other')}`;
+    const r = w.buyResult();
+    return r === undefined ? 'unsettled' : r === null ? 'null' : r === 'threw' ? 'threw' : 'landed';
+}
+
+describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settles through the helper; on the Flashbots-strategy ETH chain an anti-rug bundle takes its settling nonce over', () => {
+    it('stuck-then-replaced deliberate public buy: unmined at PUBLIC_TX_WAIT_MS, it is resent on the same nonce at least 12.5% higher on both fee fields, capped by the buy leg ceiling, and the wallet lock is held until that nonce settles', async () => {
+        // The buy ceiling sits above the 12.5% bump of the first bid (21 gwei: 2 x the 10 gwei base fee
+        // + the 1 gwei tip), and the market at the bound is above the ceiling, so the replacement is capped at it.
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_MAX_GAS_PRICE_GWEI: '24' } });
+        const ceiling = gweiWei('24');
+        seenAt.clear();
+        const { buy, publicSend } = await deliberatePublicSent(sc);
+        let result: string | null | 'threw' | undefined;
+        buy.then(
+            (v) => (result = v),
+            () => (result = 'threw'),
+        );
+        const stuckNonce = publicSend.tx.nonce;
+        expect(publicSend.tx.maxFeePerGas).toBe(gweiWei('21'));
+        const held = new Set([publicSend.hash]);
+        const probe = await probeWalletLock(sc);
+        await driveEth(sc, { forMs: 40_000, held, mode: 'miss' });
+        // The base fee rises to 12.5 gwei: the market bid (2 x base + tip, 26 gwei) is above the ceiling.
+        sc.node.mine({ include: [], baseFeePerGas: gweiWei('12.5') });
+        expect(probe.started()).toBe(false);
+        await driveEth(sc, { forMs: 3 * 60_000, held, mode: 'miss', until: () => result !== undefined && probe.started() });
+
+        const replacements = walletPublicSends(sc).filter((s) => s.tx.nonce === stuckNonce && s.hash !== publicSend.hash);
+        expect(replacements).toHaveLength(1);
+        const [replacement] = replacements;
+        expect(replacement.tx.data).toBe(publicSend.tx.data);
+        expect(replacement.tx.value).toBe(publicSend.tx.value);
+        expect(bumped(publicSend.tx.maxFeePerGas, replacement.tx.maxFeePerGas)).toBe(true);
+        expect(bumped(publicSend.tx.maxPriorityFeePerGas, replacement.tx.maxPriorityFeePerGas)).toBe(true);
+        expect(replacement.tx.maxFeePerGas).toBe(ceiling);
+        expect(seenAt.get(replacement.hash)! - seenAt.get(publicSend.hash)!).toBeGreaterThanOrEqual(SETTLE_WAIT_MS);
+        expect(opEntries('tx.replaced.stuck').map((o) => o.hash)).toEqual([replacement.hash]);
+        expect(sc.node.statusOf(publicSend.hash)).toBe('replaced');
+        expect(sc.node.statusOf(replacement.hash)).toBe('mined');
+        expect(sc.node.succeeded(replacement.hash)).toBe(true);
+        // The lock was held until the nonce settled: the later operation started with the nonce mined.
+        expect(await stepUntil(probe.promise, { maxSteps: 20_000 })).toBe('probe-ran');
+        expect(stuckNonceSettled(probe, stuckNonce)).toBe(true);
+        expect(result).toBe(replacement.hash);
+        expect(sc.graph.db.prepare("SELECT tx_hash AS h FROM trades WHERE action = 'buy'").all()).toEqual([{ h: replacement.hash }]);
+    });
+
+    it('antirug-waits-behind-ceiling-stuck-deliberate-buy: an anti-rug exit of a held position queued behind a deliberate public buy stuck at ETH_MAX_GAS_PRICE_GWEI takes the stuck nonce with a Flashbots bundle transaction signed on it', async (ctx) => {
+        // The routine ceiling sits under the public leg's normal bid (21 gwei), so it is sent clamped at
+        // 15 gwei and no 12.5% replacement fits under it.
+        const w = await heldTAndDeliberatePublic({ ETH_MAX_GAS_PRICE_GWEI: '15' });
+        const antiRugCeiling = gweiWei(process.env.ETH_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+        // Setup facts: the public leg bids exactly the routine ceiling, and its wait bound elapses unmined.
+        expect(w.publicSend.tx.maxFeePerGas).toBe(gweiWei('15'));
+        await driveEth(w.sc, { forMs: SETTLE_WAIT_MS + 13_000, held: w.held, mode: 'miss' });
+        expect(w.sc.node.minedCount(w.sc.wallet.address)).toBe(w.stuckNonce);
+        const d = await dispatchEthAntiRug(w);
+        await driveEth(w.sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, mode: 'land', until: () => d.settled() && w.buyResult() !== undefined });
+        // Reachability (true under the bug and every fix): the anti-rug exit of T was dispatched live.
+        expect(opEntries('antirug.exit.dispatch').length).toBe(1);
+        const taker = sellsSince(w.sc, d.from).find((s) => s.tx.nonce === w.stuckNonce);
+        const alertsNamingBoth = taker ? recordedAlerts().slice(d.alertFrom).filter((a) => a.message.includes(w.publicSend.hash) && a.message.includes(taker.hash)).length : 0;
+        const tradesRows = (w.sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy' AND tx_hash != ?").get(w.heldBuyHash) as { n: number }).n;
+
+        // closes-finding: AUD-BUY-025
+        fixedBug(ctx, 'AUD-BUY-025', {
+            claim: 'antirug-waits-behind-ceiling-stuck-deliberate-buy',
+            correct: { takerRoute: 'flashbots', bundleTxNonce: w.stuckNonce, antiRugSignedOnStuckNonce: true, maxFeeAtLeast1125: true, tipAtLeast1125: true, maxFeeWithinAntirugCeiling: true, deliberateOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover', tradesRows: 0, alertsNamingBoth: 1 },
+            actual: {
+                takerRoute: taker === undefined ? null : taker.route === 'bundle' ? 'flashbots' : taker.route,
+                bundleTxNonce: taker?.route === 'bundle' ? taker.tx.nonce : null,
+                antiRugSignedOnStuckNonce: taker !== undefined,
+                maxFeeAtLeast1125: bumped(w.publicSend.tx.maxFeePerGas, taker?.tx.maxFeePerGas),
+                tipAtLeast1125: bumped(w.publicSend.tx.maxPriorityFeePerGas, taker?.tx.maxPriorityFeePerGas),
+                maxFeeWithinAntirugCeiling: atMost(taker?.tx.maxFeePerGas, antiRugCeiling),
+                deliberateOutcome: deliberateOutcome(w),
+                tradesRows,
+                alertsNamingBoth,
+            },
+        });
+    });
+
+    it('missed takeover bundle: the anti-rug bundle on the settling deliberate nonce misses its target blocks; the grant stays unsettled (back to the settle, the lock kept), and the next anti-rug attempt keeps the pinned nonce and the bid floor', async () => {
+        const w = await heldTAndDeliberatePublic({ ETH_MAX_GAS_PRICE_GWEI: '15' });
+        const antiRugCeiling = gweiWei(process.env.ETH_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+        const { getStuckWallets } = await import('../../../src/utils/nonceAuthority');
+        await driveEth(w.sc, { forMs: SETTLE_WAIT_MS + 13_000, held: w.held, mode: 'miss' });
+        const d1 = await dispatchEthAntiRug(w);
+        // Every bundle misses while the first dispatch runs: its watchdog ends the dispatch at
+        // WATCHDOG_BUDGET_MS, and the exit body it started runs on to its end (the private attempt is
+        // decided, then its aborted public fallback leaves the position held: exit.failed.held).
+        await driveEth(w.sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, mode: 'miss', until: () => d1.settled() && opLogged('exit.failed.held') });
+        expect(d1.result()).toBe(false);
+        expect(opLogged('antirug.exit.bounded-abort')).toBe(true);
+        const first = sellsSince(w.sc, d1.from);
+        expect(first.length).toBeGreaterThan(0);
+        expect(first.every((s) => s.route === 'bundle' && s.tx.nonce === w.stuckNonce && w.sc.node.statusOf(s.hash) !== 'mined')).toBe(true);
+        expect(opLogged('tx.takeover.not-landed')).toBe(true);
+        // The grant came back to the settling deliberate buy unsettled; nothing settled it taken.
+        const returned = opEntries('tx.takeover.returned').map((e) => e.status);
+        expect(returned.length).toBeGreaterThan(0);
+        expect(returned.every((s) => s === 'unused')).toBe(true);
+        expect(w.sc.node.minedCount(w.sc.wallet.address)).toBe(w.stuckNonce);
+        expect(w.sc.node.statusOf(w.publicSend.hash)).toBe('accepted');
+        expect(w.buyResult()).toBeUndefined();
+        expect(getStuckWallets().map((s) => s.nonce)).toEqual([w.stuckNonce]);
+        // The next anti-rug attempt (a second dispatch, standing in for 24-19's D-40 per-block retry).
+        const d2 = await dispatchEthAntiRug(w);
+        await driveEth(w.sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, mode: 'land', until: () => d2.settled() && w.buyResult() !== undefined });
+        const second = sellsSince(w.sc, d2.from);
+        expect(second.length).toBeGreaterThan(0);
+        const [next] = second;
+        expect(next.route).toBe('bundle');
+        expect(next.tx.nonce).toBe(w.stuckNonce);
+        expect(bumped(w.publicSend.tx.maxFeePerGas, next.tx.maxFeePerGas)).toBe(true);
+        expect(bumped(w.publicSend.tx.maxPriorityFeePerGas, next.tx.maxPriorityFeePerGas)).toBe(true);
+        expect(atMost(next.tx.maxFeePerGas, antiRugCeiling)).toBe(true);
+        expect(w.sc.node.statusOf(next.hash)).toBe('mined');
+        expect(d2.result()).toBe(true);
+        expect(deliberateOutcome(w)).toBe('NONCE_LOCK_PREEMPTED:nonce-takeover');
+        expect(getStuckWallets()).toEqual([]);
     });
 });

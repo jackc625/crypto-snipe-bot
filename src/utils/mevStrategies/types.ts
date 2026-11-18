@@ -89,7 +89,8 @@ export interface BroadcastHandle {
    * (replacementBid in takeover mode, under `ceilings`), records its hash through recordSigned before
    * any send, and settles the grant: 'taken' on its own receipt, 'lost-race' when a prior hash mined
    * first (it then re-signs on the next nonce at its normal bid). Wired in the passthrough strategy
-   * here; the Flashbots and bloXroute takers come with plan 24-12 Tasks 11 and 12.
+   * (Task 10) and the Flashbots strategy (Task 11: a bundle that misses leaves the grant unsettled and
+   * the next attempt at the nonce keeps it); the bloXroute taker comes with plan 24-12 Task 12.
    */
   takeover?: TakeoverInput;
 }
