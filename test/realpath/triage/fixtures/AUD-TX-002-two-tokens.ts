@@ -18,7 +18,8 @@
 //     lock custodian, plan 24-11);
 //   - U's router: getAmountsOut and swapExactETHForTokens, constant product on U's reserves;
 //   - a minimal sell side, for a test that exits a position of U: allowance(wallet, spender) from the
-//     wallet's last mined approve of U, and the router's two sell simulations;
+//     wallet's last mined approve of U, the wallet's balance less its mined sells, the router's two sell
+//     simulations, and each mined sell's receipt WETH Withdrawal(router, out) log;
 //   - the HoneypotChecker (read on chains whose honeypot method is the on-chain contract): checkV2 answers U's clean round trip
 //     (RoundtripResult status 0x07, 0 bps) and BuyFailed for any other token;
 //   - the safety APIs the chain template names: the scenario's own GoPlus, Mudra and Unicrypt route
@@ -34,6 +35,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, revertReason, revertWith, type FakeLog, type HttpHandler } from '../../harness/chain';
 import { stepUntilTrue, v2AmountOut, type Scenario } from '../../harness/world';
+import { decodeSellRaw } from './AUD-EXIT-001-sell-path';
 import { subscribedTo } from './AUD-EXIT-002-position';
 
 const V2_ROUTER = new Interface(['function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)']);
@@ -124,10 +126,18 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
         node.submitted
             .filter((s) => s.status === 'mined' && s.tx.to?.toLowerCase() === router.toLowerCase() && (s.tx.from ?? '').toLowerCase() === wallet && s.tx.value > 0n)
             .reduce((a, s) => a + (quote(s.tx.value, weth, token) ?? 0n), 0n);
+    const sold = (): bigint =>
+        node.submitted
+            .filter((s) => s.status === 'mined' && (s.tx.from ?? '').toLowerCase() === wallet)
+            .map((s) => decodeSellRaw(s.raw, router, token))
+            .reduce((a, d) => a + (d?.amountIn ?? 0n), 0n);
     node.setRead(token, 'balanceOf(address)', ({ args }) => {
         const who = String(args[0]).toLowerCase();
         if (who === pair.toLowerCase()) return encodeResult(['uint256'], [reserves.token]);
-        if (who === wallet) return encodeResult(['uint256'], [bought()]);
+        if (who === wallet) {
+            const left = bought() - sold();
+            return encodeResult(['uint256'], [left > 0n ? left : 0n]);
+        }
         return encodeResult(['uint256'], [0n]);
     });
     node.setRead(pair, 'token0()', encodeResult(['address'], [token0]));
@@ -168,6 +178,18 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
         return encodeResult(['uint256'], [allowance]);
     });
     node.setRead(router, 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)', '0x');
+    // A mined sell's receipt carries the WETH Withdrawal(router, out) log the real router emits
+    // (src/utils/receiptDecoder.ts reads it), out from the constant product on U's reserves.
+    const weth9 = new Interface(['event Withdrawal(address indexed src, uint256 wad)']);
+    const sellIface = new Interface(['function swapExactTokensForETH(uint256,uint256,address[],address,uint256)', 'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)']);
+    for (const name of ['swapExactTokensForETH', 'swapExactTokensForETHSupportingFeeOnTransferTokens']) {
+        node.setReceiptLogs({ to: router, selector: sellIface.getFunction(name)!.selector }, (tx) => {
+            const d = decodeSellRaw(tx.serialized, router, token);
+            if (!d) return [];
+            const e = weth9.encodeEventLog('Withdrawal', [router, quote(d.amountIn, token, weth) ?? 0n]);
+            return [{ address: weth, topics: e.topics, data: e.data }];
+        });
+    }
     node.setRead(router, 'swapExactTokensForETH(uint256,uint256,address[],address,uint256)', ({ args }) => {
         const out = quote(args[0] as bigint, token, weth) ?? 0n;
         return encodeResult(['uint256[]'], [[args[0] as bigint, out]]);

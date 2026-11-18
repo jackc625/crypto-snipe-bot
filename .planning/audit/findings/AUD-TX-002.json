@@ -113,7 +113,7 @@
     }
   ],
   "sibling_sites_checked": "Every .wait( under src at the base SHA (git grep): passthrough.ts:140 (this slice, under the lock via submitBuyTx / submitPrivateSell / partial sell), flashbots.ts:317 (library bundle.wait, bounded at 5 min), bot.ts:750, exitEngine.ts:422 (via :871, :874, :1509, :1512), :545, :556. bloxroute.ts has no wait (it always reconciles, bounded by MEV_CONFIRM_WINDOW_MS). Out-of-process scripts (scripts/recover-sell-ladys.ts:72, :82, scripts/addLiquidity.ts, scripts/deploySepoliaTest.ts) take no in-process lock and belong to the SCRIPTS slice. The BUY rediscovery is AUD-BUY-025 and the EXIT rediscovery is AUD-EXIT-009; this entry is the canonical never-settling sub-finding the EXIT entry pointed to with rc:RC-10. Re-entrancy is the separate sub-finding AUD-TX-001.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [
     "RC-10"
@@ -171,9 +171,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Phase 23 (plan 23-09) reproduced passthrough-wait-holds-wallet-lock on the real path (a base V3 snipe awaiting tx.wait(3) inside the wallet lock keeps a later operation out for a 30-minute window). 24-12 Task 10 (D-57, D-58) adds five takeover claims, RED at d472c5c on a two-token passthrough chain (base EIP-1559 and a BSC legacy config): an anti-rug exit queued behind a settling or ceiling-stuck public buy signs nothing on its nonce (the buy intent stays signed, its claim held, its reservation counted), and one queued behind another position's anti-rug sell stuck at the anti-rug ceiling fails at its watchdog with no alert naming the stuck nonce",
-    "test_id": "AUD-TX-002"
+    "note": "24-12 Task 10 (D-04, D-05, D-57, D-58): the passthrough strategy settles through settleUnderLock (bounded wait, keep-lock reconcile, capped same-nonce replacement, stuck quarantine; 57cb7bb), and an anti-rug sell queued behind a settling public transaction takes its nonce over below the ceiling or at it, the cancelled buy resolving not-landed (preempted-by-antirug) with one alert naming both; an anti-rug settle is never taken over and a blocked one alerts (second fix commit). Six fixedBug claims in AUD-TX-002.test.ts",
+    "test_id": "AUD-TX-002",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-TX-002.json"
   }
 }

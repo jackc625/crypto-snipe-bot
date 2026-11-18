@@ -77,6 +77,33 @@ export interface BroadcastHandle {
    * throws; while it is unset, a signed hash was never handed to anyone and cannot land.
    */
   sendStarted?: boolean;
+  /**
+   * Plan 24-12 Task 10 (D-57, D-58; OD-17, OD-54): the token a buy trades (named in its settle's
+   * takeover grant and alerts). Set by src/bot.ts submitBuyTx.
+   */
+  token?: string;
+  /**
+   * Plan 24-12 Task 10 (D-57, D-58): set by an exit acquisition body that was handed a takeover grant
+   * (src/utils/txSettle.ts currentTakeover): the first attempt signs on `nonce`, the settling
+   * transaction's, with every fee field at least the replacement bump over `previousBid`
+   * (replacementBid in takeover mode, under `ceilings`), records its hash through recordSigned before
+   * any send, and settles the grant: 'taken' on its own receipt, 'lost-race' when a prior hash mined
+   * first (it then re-signs on the next nonce at its normal bid). Wired in the passthrough strategy
+   * here; the Flashbots and bloXroute takers come with plan 24-12 Tasks 11 and 12.
+   */
+  takeover?: TakeoverInput;
+}
+
+/** What a strategy needs to take a settling nonce over (see {@link BroadcastHandle.takeover}). */
+export interface TakeoverInput {
+  nonce: number;
+  previousBid: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { gasPrice: bigint };
+  ceilings: { tipWei: bigint; totalWei: bigint };
+  priorHashes: readonly string[];
+  /** The taker's token (named in the lender's alert). */
+  token?: string;
+  recordSigned(hash: string, nonce: number, info?: { token?: string }): void;
+  settle(result: { status: 'taken'; hash: string } | { status: 'lost-race' }): void;
 }
 
 /** What a strategy reports to {@link BroadcastHandle.onSigned} before an attempt is sent. */
@@ -86,6 +113,8 @@ export interface SignedAttempt {
   nonce: number;
   /** A Flashbots bundle's last target block (it cannot land after it); unset on other routes. */
   lastTargetBlock?: number;
+  /** Plan 24-12 Task 10 (D-57): an anti-rug transaction that took this buy's settling nonce over (extends no window). */
+  takeover?: { by: string };
 }
 
 /**

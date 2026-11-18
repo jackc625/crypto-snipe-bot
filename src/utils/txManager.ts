@@ -9,7 +9,7 @@
 // zero live callers, so per D-ROLLBACK (no legacy fallback paths) it was a
 // re-introduction hazard and removed entirely.
 import type { TransactionRequest, JsonRpcProvider, Wallet } from "ethers";
-import type { MevStrategy, BroadcastHandle, FinalityHandler } from './mevStrategies/types';
+import type { MevStrategy, BroadcastHandle, FinalityHandler, TakeoverInput } from './mevStrategies/types';
 import { BuyGasAboveMaxError, EscalationUpgradedError } from './mevStrategies/types';
 import { sendCtxAlert } from './notifier';
 import { NonceLockError } from './nonceAuthority';
@@ -203,6 +203,7 @@ export async function escalatePrivateSell(
     onFinality?: FinalityHandler,
     upgradeRequested?: () => boolean,
     leg: 'sell' | 'antirug-sell' = 'sell',
+    takeover?: TakeoverInput,
 ): Promise<PrivateSellResult> {
     // The side-channel the strategy populates with the ACTUALLY-BROADCAST signed-
     // tx hash + submitted nonce of its LAST attempt — even when it throws (genuine
@@ -213,7 +214,9 @@ export async function escalatePrivateSell(
     // attempts for a queued priority waiter, and upgradeRequested ends it at an attempt boundary
     // once an anti-rug exit of the same token took it over. AUD-TX-010 (OD-55, D-17): the leg prices
     // the sell (the sell tip ceiling, no further sell reserved; 'antirug-sell' for an anti-rug exit).
-    const broadcast: BroadcastHandle = { onFinality, leg, sellEscalation: true, upgradeRequested };
+    // Plan 24-12 Task 10 (D-57, D-58): a sell acquisition handed a takeover grant signs its first attempt on
+    // the lent nonce (BroadcastHandle.takeover).
+    const broadcast: BroadcastHandle = { onFinality, leg, sellEscalation: true, upgradeRequested, ...(takeover ? { takeover } : {}) };
 
     // WR-05: budget (submissions) → maxRetries. A budget of 0 maps to -1, which
     // the WR-04-fixed sendTxWithRetry honors verbatim (NOT promoted to 3): the

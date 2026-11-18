@@ -45,7 +45,7 @@ interface Run {
  * Send one public transaction from the bot wallet inside its real wallet lock and settle it there.
  * `fees`: EIP-1559 maxFee/tip in gwei, or a legacy gasPrice.
  */
-async function sendAndSettle(sc: Scenario, fees: { maxFee: bigint; tip: bigint } | { gasPrice: bigint }, opts: Parameters<TxSettleModule['settleUnderLock']>[4] = {}): Promise<Run> {
+async function sendAndSettle(sc: Scenario, fees: { maxFee: bigint; tip: bigint } | { gasPrice: bigint }, opts: Parameters<TxSettleModule['settleUnderLock']>[4] = {}, leg: 'buy' | 'sell' | 'antirug-sell' = 'buy'): Promise<Run> {
     const { settle, lock } = await graphModules();
     let sentResolve!: (tx: TransactionResponse) => void;
     const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));
@@ -55,7 +55,7 @@ async function sendAndSettle(sc: Scenario, fees: { maxFee: bigint; tip: bigint }
         const fee = 'gasPrice' in fees ? { type: 0, gasPrice: fees.gasPrice * GWEI } : { type: 2, maxFeePerGas: fees.maxFee * GWEI, maxPriorityFeePerGas: fees.tip * GWEI };
         const tx = await sc.ctx.wallet.sendTransaction({ to: TARGET, value: parseEther('0.001'), gasLimit: 21_000n, ...fee });
         sentResolve(tx);
-        return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, 'buy', opts);
+        return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, leg, opts);
     });
     result.then(
         (v) => {
@@ -260,5 +260,207 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
         expect(lock.getStuckWallets()).toEqual([]);
         expect(await health()).toEqual([]);
+    });
+});
+
+/**
+ * A priority waiter on the bot wallet, queued now through the graph's real withNonceLock with `op`.
+ * `body` runs inside its turn (it reads the takeover grant there, as every exit acquisition body does).
+ */
+async function queueWaiter(sc: Scenario, op: string, body: () => Promise<unknown> = async () => 'ran'): Promise<{ started(): boolean; done(): boolean; value(): unknown }> {
+    const { lock } = await graphModules();
+    let started = false;
+    let done = false;
+    let value: unknown;
+    lock.withNonceLock(sc.ctx.wallet.address, async () => {
+        started = true;
+        return body();
+    }, { lane: 'priority', op }).then(
+        (v) => {
+            done = true;
+            value = v;
+        },
+        (e) => {
+            done = true;
+            value = e;
+        },
+    );
+    await stepFor(0, 1);
+    return { started: () => started, done: () => done, value: () => value };
+}
+
+/**
+ * A taker body (D-57): reads the grant, signs on the lent nonce with both fee fields raised 12.5% over
+ * the lender's bid through replacementBid's takeover mode, records the hash before the broadcast,
+ * broadcasts it, and returns what it did. `before` runs first (to mine the stuck hash for a lost race).
+ */
+function takerBody(sc: Scenario, seen: { grantNonce?: number; hash?: string; lostRace?: boolean; recordedBeforeNode?: boolean }, before?: () => void): () => Promise<unknown> {
+    return async () => {
+        const { settle } = await graphModules();
+        const rec = await import('../../src/utils/mevStrategies/reconciliation');
+        before?.();
+        const t = settle.currentTakeover(sc.ctx.wallet.address);
+        if (t === null) return 'no-grant';
+        seen.grantNonce = t.grant.nonce;
+        // The node's own count (an ethers read could be answered from its 250 ms request cache).
+        const latest = sc.node.minedCount(sc.ctx.wallet.address);
+        if (latest > t.grant.nonce) {
+            seen.lostRace = true;
+            t.grant.settle({ status: 'lost-race' });
+            return 'lost-race';
+        }
+        const r = rec.replacementBid(t.payload.previousBid, t.payload.previousBid, t.payload.ceilings, t.payload.feeMarket, { takeover: true });
+        if (r.kind !== 'bid') throw new Error(`takerBody: no valid takeover bid (${r.field})`);
+        const raw = await sc.ctx.wallet.signTransaction({ type: 2, chainId: 1n, nonce: t.grant.nonce, to: labelAddress('tx-settle.antirug'), data: '0x', value: 0n, gasLimit: 21_000n, ...(r.bid as { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint }) });
+        const hash = Transaction.from(raw).hash!;
+        t.payload.recordSigned(hash, t.grant.nonce, { token: labelAddress('tx-settle.token-t') });
+        seen.recordedBeforeNode = sc.node.statusOf(hash) === undefined;
+        await sc.ctx.httpProvider.broadcastTransaction(raw);
+        seen.hash = hash;
+        sc.node.mine({ include: [hash] });
+        t.grant.settle({ status: 'taken', hash });
+        return 'taken';
+    };
+}
+
+describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
+    // Each case: limit 60 s (same basis as above).
+    it('lend: an anti-rug waiter queued behind a settling buy is lent the nonce within one wake, below the ceiling, with no replacement of the buy; the taken hash mining returns preempted-by-antirug with one alert naming both', { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const recorded: Array<{ hash: string; takeover?: { by: string } }> = [];
+        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, { onSigned: (hash, _n, v) => recorded.push({ hash, takeover: v.takeover }), token: labelAddress('tx-settle.token-u'), kind: 'buy' });
+        sc.node.neverMine(run.sent.hash);
+        const queuedAt = Date.now();
+        const seen: { grantNonce?: number; hash?: string; recordedBeforeNode?: boolean } = {};
+        const taker = await queueWaiter(sc, 'antirug.sell', takerBody(sc, seen));
+        await blocksUntil(sc, taker.done, 30_000);
+        expect(taker.value()).toBe('taken');
+        // Within one wake: well before the buy's 60 s wait bound; no replacement of the buy was signed.
+        expect(Date.now() - queuedAt).toBeLessThan(15_000);
+        expect(seen.grantNonce).toBe(run.sent.nonce);
+        const [, takeover] = walletSends(sc);
+        expect(walletSends(sc)).toHaveLength(2);
+        expect(takeover.hash).toBe(seen.hash);
+        expect(takeover.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(run.sent.maxFeePerGas! * 9n);
+        expect(takeover.maxPriorityFeePerGas! * 8n).toBeGreaterThanOrEqual(run.sent.maxPriorityFeePerGas! * 9n);
+        expect(seen.recordedBeforeNode).toBe(true);
+        expect(recorded).toEqual([{ hash: seen.hash, takeover: { by: 'antirug.sell' } }]);
+        await blocksUntil(sc, run.done, 30_000);
+        expect(run.value()).toMatchObject({ kind: 'preempted-by-antirug', nonce: run.sent.nonce, cancelledHashes: [run.sent.hash], takeoverHash: seen.hash, takenBy: 'antirug.sell' });
+        expect(opCount('tx.replaced.stuck')).toBe(0);
+        const both = alertsMatching(/TAKEN OVER BY ANTI-RUG/);
+        expect(both).toHaveLength(1);
+        expect(both[0]).toContain(run.sent.hash);
+        expect(both[0]).toContain(seen.hash!);
+    });
+
+    it('lost race: the stuck hash mines before the taker signs; the taker settles lost-race and the lender returns its own mined outcome', { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
+        const seen: { lostRace?: boolean } = {};
+        const taker = await queueWaiter(sc, 'antirug.sell', takerBody(sc, seen, () => sc.node.mine({ include: [run.sent.hash] })));
+        await blocksUntil(sc, () => taker.done() && run.done(), 30_000);
+        expect(taker.value()).toBe('lost-race');
+        expect(seen.lostRace).toBe(true);
+        expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
+        expect(alertsMatching(/TAKEN OVER BY ANTI-RUG/)).toHaveLength(0);
+    });
+
+    it('unused grant: a taker that signs nothing hands the nonce back; the settle keeps holding the lock and settles its own transaction', { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
+        const taker = await queueWaiter(sc, 'antirug.approve', async () => 'allowance-sufficient');
+        await blocksUntil(sc, taker.done, 30_000);
+        expect(taker.value()).toBe('allowance-sufficient');
+        expect(recordedLogs().filter((l) => l.obj?.op === 'tx.takeover.returned').map((l) => l.obj?.status)).toEqual(['unused']);
+        const routine = (await graphModules()).lock.withNonceLock(sc.ctx.wallet.address, async () => 'routine-ran');
+        let routineDone = false;
+        routine.then(() => (routineDone = true), () => (routineDone = true));
+        await blocksUntil(sc, () => false, 24_000);
+        expect(run.done()).toBe(false);
+        expect(routineDone).toBe(false);
+        expect(walletSends(sc)).toHaveLength(1);
+        sc.node.mine({ include: [run.sent.hash] });
+        await blocksUntil(sc, () => run.done() && routineDone, 30_000);
+        expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
+    });
+
+    it('a priority waiter outside TAKEOVER_ELIGIBLE_OPS (test.priority-other) is never lent the nonce and does not wake the settle', { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
+        const other = await queueWaiter(sc, 'test.priority-other');
+        await blocksUntil(sc, () => false, 30_000);
+        expect(other.started()).toBe(false);
+        expect(opCount('tx.takeover.lend')).toBe(0);
+        sc.node.mine({ include: [run.sent.hash] });
+        await blocksUntil(sc, () => run.done() && other.done(), 30_000);
+        expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
+        expect(other.value()).toBe('ran');
+    });
+
+    it('a settle on the antirug-sell leg is never lent to a later anti-rug waiter (AC-24 arrival order)', { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, {}, 'antirug-sell');
+        const waiter = await queueWaiter(sc, 'antirug.sell');
+        await blocksUntil(sc, () => false, 30_000);
+        expect(waiter.started()).toBe(false);
+        expect(opCount('tx.takeover.lend')).toBe(0);
+        sc.node.mine({ include: [run.sent.hash] });
+        await blocksUntil(sc, () => run.done() && waiter.done(), 30_000);
+        expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
+        expect(waiter.value()).toBe('ran');
+    });
+
+    it('a healthy antirug-sell settle with an eligible waiter queued sets no stuck mark through its first wait and after a valid self-replacement; only once a later bound elapses with the anti-rug ceiling blocking it is it takeoverBlocked (one blocked alert), and false again after a valid replacement', { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { NONCE_LOCK_PRIORITY_WAIT_MS: '600000' } });
+        const { lock } = await graphModules();
+        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, {}, 'antirug-sell');
+        sc.node.neverMine(run.sent.hash);
+        const waiter = await queueWaiter(sc, 'antirug.sell');
+        await blocksUntil(sc, () => false, 50_000);
+        expect(lock.getStuckWallets()).toEqual([]);
+        expect(alertsMatching(/WALLET STUCK|ANTI-RUG BLOCKED/)).toHaveLength(0);
+        await blocksUntil(sc, () => walletSends(sc).length === 2, 30_000);
+        expect(lock.getStuckWallets()).toEqual([]);
+        expect(waiter.started()).toBe(false);
+        const repl = walletSends(sc)[1];
+        sc.node.neverMine(repl.hash!);
+        await blocksUntil(sc, () => lock.getStuckWallets().length > 0, 120_000, 400n);
+        expect(lock.getStuckWallets()[0]).toMatchObject({ nonce: run.sent.nonce, takeoverBlocked: true, ownerOp: 'unnamed' });
+        expect(opCount('tx.stuck.antirug-blocked')).toBe(1);
+        await blocksUntil(sc, () => walletSends(sc).length === 3, 60_000, 20n);
+        expect(lock.getStuckWallets()[0]).toMatchObject({ takeoverBlocked: false });
+        sc.node.mine({ include: [walletSends(sc)[2].hash!] });
+        await blocksUntil(sc, () => run.done() && waiter.done(), 60_000, 20n);
+        expect(lock.getStuckWallets()).toEqual([]);
+        expect(waiter.value()).toBe('ran');
+    });
+
+    it('antiRugUpgraded.requested() turning true at a below-ceiling wait returns antirug-takeover-due with the anti-rug ceilings, woken by whenRequested()', { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        let flag = false;
+        let wake!: () => void;
+        const woken = new Promise<void>((r) => (wake = r));
+        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, { antiRugUpgraded: { requested: () => flag, whenRequested: () => woken } }, 'sell');
+        await blocksUntil(sc, () => false, 5_000);
+        expect(run.done()).toBe(false);
+        flag = true;
+        wake();
+        const at = Date.now();
+        await blocksUntil(sc, run.done, 30_000);
+        expect(Date.now() - at).toBeLessThan(2_000);
+        const v = run.value() as { kind: string; nonce: number; grant: { ceilings: { totalWei: bigint } } };
+        expect(v.kind).toBe('antirug-takeover-due');
+        expect(v.nonce).toBe(run.sent.nonce);
+        expect(v.grant.ceilings.totalWei).toBe(sc.ctx.chain.gas.antiRugMaxGasPriceWei);
+    });
+
+    it('TAKEOVER_ELIGIBLE_OPS equals the ops nonceLockOptsForExit gives the anti-rug reason on the priority lane, both steps', { timeout: 60_000 }, async () => {
+        await createScenario({ chain: 'eth', dexType: 'v2' });
+        const { settle } = await graphModules();
+        const exit = await import('../../src/exitEngine');
+        const ops = (['approve', 'sell'] as const).map((step) => exit.nonceLockOptsForExit('anti-rug', step));
+        expect(ops.every((o) => o.lane === 'priority')).toBe(true);
+        expect(new Set(ops.map((o) => o.op))).toEqual(new Set(settle.TAKEOVER_ELIGIBLE_OPS));
     });
 });

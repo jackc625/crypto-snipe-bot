@@ -336,6 +336,8 @@ export async function submitBuyTx(
     // the lock's priority lane once its current attempt can no longer land (NONCE_LOCK_PREEMPTED).
     const handle: BroadcastHandle = broadcast ?? {};
     handle.leg = 'buy';
+    // Plan 24-12 Task 10 (D-57): the token is named in the buy settle's takeover grant and alerts.
+    if (intent) handle.token = intent.token;
     if (!intent) return withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle), { op: 'buy.snipe' });
     return withNonceLock(ctx.wallet.address, async () => {
         // D-12 (plan 24-10, AUD-DB-004; OD-18): the write-ahead intent, inside the nonce lock and before
@@ -372,8 +374,17 @@ export async function submitBuyTx(
         releaseRiskBudget(intent.reservation);
         // Each attempt's signed hash, nonce and validity window are appended BEFORE its send (the
         // strategies' onSigned hook): a Flashbots bundle's last target block, else the swap deadline.
+        // Plan 24-12 Task 10 (D-57): an anti-rug transaction that takes this buy's settling nonce over is
+        // appended too, tagged takeover (it extends no window), before it is broadcast.
         handle.onSigned = (a) => {
-            appendIntentHash.run(id, a.lastTargetBlock !== undefined ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock } : { hash: a.hash, nonce: a.nonce, deadlineTs: intent.deadlineTs });
+            appendIntentHash.run(
+                id,
+                a.takeover !== undefined
+                    ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
+                    : a.lastTargetBlock !== undefined
+                      ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
+                      : { hash: a.hash, nonce: a.nonce, deadlineTs: intent.deadlineTs },
+            );
             inFlightBuys.add(id);
         };
         try {
@@ -541,6 +552,17 @@ function isBuyPreempted(e: unknown): e is NonceLockError {
  * public values. (24-10 releases the D-13 claim and reservation on this error.)
  */
 async function reportBuyPreempted(ctx: ChainContext, token: string, kind: 'snipe' | 'deliberate', err: NonceLockError): Promise<void> {
+    // Plan 24-12 Task 10 (D-57; plan check round 2): a buy whose settling nonce an anti-rug sell took over
+    // (cause via 'nonce-takeover'). The settle already sent the ONE alert naming both transactions
+    // (tx.preempted.antirug), so this sends none of its own.
+    const cause = err.cause as { via?: string; takeoverHash?: string } | undefined;
+    if (cause?.via === 'nonce-takeover') {
+        ctx.log.warn(
+            { op: 'buy.preempted-by-antirug', token, chain: ctx.chain.name, kind, via: 'nonce-takeover', takeoverHash: cause.takeoverHash ?? null, reason: err.message },
+            'Buy gave up for an anti-rug exit that took its settling nonce over: nothing was bought, and it is not retried',
+        );
+        return;
+    }
     ctx.log.warn(
         { op: 'buy.preempted-by-antirug', token, chain: ctx.chain.name, kind, reason: err.message },
         'Buy gave up for an anti-rug exit: its attempt could no longer land, nothing was bought, and it is not retried',
@@ -2959,8 +2981,10 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
         return { kind: 'resolved', state: 'not-landed' };
     }
     let hashes: IntentSignedHash[];
+    let takeovers: IntentSignedHash[];
     try {
         hashes = parseIntentHashes(row).filter((h) => !h.takeover);
+        takeovers = parseIntentHashes(row).filter((h) => h.takeover);
     } catch (err) {
         escalate(ctx, 'buy.intent.unreadable', err, `BUY INTENT ${row.id} UNREADABLE for ${row.token}: its signed hashes cannot be parsed; check the wallet by hand`, { intentId: row.id });
         return { kind: 'open', why: 'unreadable' };
@@ -2982,6 +3006,17 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
             ctx.log.warn({ op: 'buy.intent.reverted', intentId: row.id, token: row.token, hash: h.hash, block: receipt.blockNumber }, 'The buy reverted on-chain: intent resolved reverted');
             alertOnce(ctx, row.id, 'reverted', `*[BUY REVERTED]* \`${row.token}\` on ${ctx.chain.name}: the buy ${h.hash} was mined with status 0 (reverted); nothing was bought.`);
             return { kind: 'resolved', state: 'reverted' };
+        }
+        // Plan 24-12 Task 10 (D-57 durability): a receipt (any status) for an anti-rug transaction that
+        // took the buy's settling nonce over, with none for the buy's own hashes: nothing of the buy
+        // executed. Resolved not-landed (preempted-by-antirug), never a trades row from that receipt and
+        // never landed-not-ours. Live and at boot (reconcileBuyIntents) alike.
+        for (const t of takeovers) {
+            const receipt = await ctx.httpProvider.getTransactionReceipt(t.hash);
+            if (!receipt) continue;
+            resolveBuyIntent.run({ id: row.id, state: 'not-landed', reason: `preempted-by-antirug: ${t.hash}` });
+            ctx.log.info({ op: 'buy.intent.preempted-by-antirug', intentId: row.id, token: row.token, nonce: row.nonce, takeoverHash: t.hash, takenBy: t.takeover?.by ?? null, block: receipt.blockNumber }, 'An anti-rug sell took the buy\'s nonce over: intent resolved not-landed, nothing was bought');
+            return { kind: 'resolved', state: 'not-landed' };
         }
         if (row.state === 'held-receipt-pending') return { kind: 'open', why: 'held, receipt not yet visible' };
         const intentNonce = row.nonce;

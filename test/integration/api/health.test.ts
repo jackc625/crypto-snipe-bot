@@ -171,10 +171,10 @@ describe('Phase 8 harm-prevention: DASH/MON /health emits version from package.j
         const app = express();
         app.use('/health', healthRoutes([createMockChainContext()]));
         expect((await requestHealth(app)).body.stuckWallets).toEqual([]);
-        nonceAuthority.markWalletStuck('0xAbC0000000000000000000000000000000000001', { chain: 'eth', nonce: 7, hash: '0x' + '11'.repeat(32), since: 1_700_000_000_000, reason: 'test' });
+        nonceAuthority.markWalletStuck('0xAbC0000000000000000000000000000000000001', { chain: 'eth', nonce: 7, hash: '0x' + '11'.repeat(32), since: 1_700_000_000_000, reason: 'test', ownerOp: 'test', takeoverBlocked: false });
         try {
             expect((await requestHealth(app)).body.stuckWallets).toEqual([
-                { chain: 'eth', wallet: '0xabc0000000000000000000000000000000000001', nonce: 7, hash: '0x' + '11'.repeat(32), since: 1_700_000_000_000, reason: 'test' },
+                { chain: 'eth', wallet: '0xabc0000000000000000000000000000000000001', nonce: 7, hash: '0x' + '11'.repeat(32), since: 1_700_000_000_000, reason: 'test', ownerOp: 'test', takeoverBlocked: false },
             ]);
         } finally {
             nonceAuthority.clearWalletStuck('0xabc0000000000000000000000000000000000001');

@@ -15,7 +15,7 @@
 // path (a local fork has no Flashbots relay). The `MevStrategy.sendTransaction`
 // signature is UNCHANGED.
 import { JsonRpcProvider, Wallet, TransactionRequest, Transaction, keccak256 } from 'ethers';
-import type { MevStrategy, BroadcastHandle, StrategyChainConfig } from './types';
+import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types';
 import { applyGasMultiplier } from './types';
 import {
   submitWithReconciliation,
@@ -28,12 +28,14 @@ import {
   gasPriceCeiling,
   attemptBid,
   attemptRequest,
+  replacementBid,
   type AttemptContext,
   type FeeBid,
   type SubmitResult,
 } from './reconciliation';
 import { logger } from '../logger';
 import { settleUnderLock } from '../txSettle';
+import { NonceLockError } from '../nonceAuthority';
 
 const log = logger.child({ module: 'mev-passthrough' });
 
@@ -115,7 +117,23 @@ export class PassthroughMevStrategy implements MevStrategy {
 
     // AUD-TX-018: the key of the leg's total ceiling, named if it blocks a same-nonce replacement.
     const gasCeilingKnob = gasPriceCeiling(this.chain, broadcast?.leg ?? 'buy').knob;
+    // Plan 24-12 Task 10 (D-57, D-58): an exit acquisition handed a takeover grant signs its first
+    // attempt on the settling nonce (used once; see BroadcastHandle.takeover).
+    let takeoverOpen: TakeoverInput | null = broadcast?.takeover ?? null;
     const submit = async (a: AttemptContext): Promise<SubmitResult> => {
+      let tk = takeoverOpen;
+      takeoverOpen = null;
+      if (tk !== null && a.nonce !== tk.nonce) {
+        // The settling nonce was consumed before this attempt signed (the stuck transaction mined).
+        if (a.nonce > tk.nonce) {
+          tk.settle({ status: 'lost-race' });
+          log.warn({ op: 'tx.takeover.lost-race', nonce: tk.nonce, latest: a.nonce, prior: tk.priorHashes.map((hash) => ({ hash })) }, 'The nonce this exit was lent was consumed before it signed: selling on the next nonce at its normal bid');
+        }
+        tk = null;
+      }
+      return signAndSettle(a, tk);
+    };
+    const signAndSettle = async (a: AttemptContext, tk: TakeoverInput | null): Promise<SubmitResult> => {
       let signedBid: FeeBid;
       // AUD-BUY-018 (OD-32, D-16): a later attempt of a buy signs a fresh build (its own deadline).
       const attemptTx = await attemptRequest(a, txRequest, broadcast);
@@ -138,10 +156,11 @@ export class PassthroughMevStrategy implements MevStrategy {
         // affordability reserve model; closes WR-03). priority <= maxFee by
         // construction (baseFee >= 0).
         // AUD-TX-019: clamped to the leg's total gas-price ceiling (unchanged below it).
-        const capped = capFeeToCeiling({ maxFeePerGas: maxFeeBaseWei + a.priorityFeeWei, maxPriorityFeePerGas: a.priorityFeeWei }, gasCeilingWei);
+        const capped = capFeeToCeiling({ maxFeePerGas: maxFeeBaseWei + a.priorityFeeWei, maxPriorityFeePerGas: a.priorityFeeWei }, tk !== null ? tk.ceilings.totalWei : gasCeilingWei);
         // AUD-TX-018 (OD-55, D-17): a retry at the nonce the last attempt signed at bids at least 12.5%
         // above that bid on both fields (replacementBid), capped by the leg's ceilings, or signs nothing.
-        const b = attemptBid(a, capped, { wei: gasCeilingWei, knob: gasCeilingKnob }, 'eip1559') as { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
+        // D-57: a takeover bids the same bump over the settling transaction, under the anti-rug ceilings.
+        const b = (tk !== null ? takeoverBid(tk, capped, 'eip1559') : attemptBid(a, capped, { wei: gasCeilingWei, knob: gasCeilingKnob }, 'eip1559')) as { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
         populatedTx.maxPriorityFeePerGas = b.maxPriorityFeePerGas;
         populatedTx.maxFeePerGas = b.maxFeePerGas;
         signedBid = b;
@@ -152,9 +171,9 @@ export class PassthroughMevStrategy implements MevStrategy {
         // the clamp). NOT an unclamped applyGasMultiplier(gasPrice) that would
         // escape the affordability/ceiling bound.
         // AUD-TX-019: clamped to the leg's total gas-price ceiling (unchanged below it).
-        const capped = capFeeToCeiling({ gasPrice: baseFeeWei + a.priorityFeeWei }, gasCeilingWei);
+        const capped = capFeeToCeiling({ gasPrice: baseFeeWei + a.priorityFeeWei }, tk !== null ? tk.ceilings.totalWei : gasCeilingWei);
         // AUD-TX-018: on a legacy market the one gas price rises at least 12.5% at a same-nonce retry.
-        const b = attemptBid(a, capped, { wei: gasCeilingWei, knob: gasCeilingKnob }, 'legacy') as { gasPrice: bigint };
+        const b = (tk !== null ? takeoverBid(tk, capped, 'legacy') : attemptBid(a, capped, { wei: gasCeilingWei, knob: gasCeilingKnob }, 'legacy')) as { gasPrice: bigint };
         populatedTx.gasPrice = b.gasPrice;
         signedBid = b;
       }
@@ -180,14 +199,21 @@ export class PassthroughMevStrategy implements MevStrategy {
       // drop `from`, sign, broadcast through the wallet's provider), so the signed bytes and the RPC
       // calls are the same; a throw from the hook broadcasts nothing. Every other caller keeps the
       // wallet's sendTransaction as it is.
+      // D-57: a takeover transaction's hash reaches the lender's write-ahead record (recordSigned) the
+      // same way, before any send; a throw sends nothing and leaves the grant unsettled.
       let tx: Awaited<ReturnType<Wallet['sendTransaction']>>;
-      if (broadcast?.onSigned) {
+      if (broadcast?.onSigned || (broadcast && tk !== null)) {
         const sendProvider = wallet.provider;
         if (!sendProvider) throw new Error('passthrough: the wallet has no provider to broadcast through');
         const pop = await wallet.populateTransaction(populatedTx);
         delete pop.from;
         const signedRaw = await wallet.signTransaction(Transaction.from(pop));
-        broadcast.onSigned({ hash: keccak256(signedRaw), nonce: a.nonce });
+        const signedHash = keccak256(signedRaw);
+        broadcast.onSigned?.({ hash: signedHash, nonce: a.nonce });
+        if (tk !== null) {
+          tk.recordSigned(signedHash, a.nonce, { token: tk.token });
+          log.warn({ op: 'tx.takeover.signed', nonce: a.nonce, hash: signedHash, cancelled: tk.priorHashes.map((hash) => ({ hash })), bid: signedBid }, 'Anti-rug takeover: signed on the settling nonce at the replacement bump, before any send');
+        }
         // Plan 24-10 Task 4 (AUD-BUY-002, D-12): from here the transaction may reach the node.
         broadcast.sendStarted = true;
         tx = await sendProvider.broadcastTransaction(signedRaw);
@@ -213,11 +239,35 @@ export class PassthroughMevStrategy implements MevStrategy {
         { chain: { ...this.chain, blockTimeMs: broadcast?.finality?.blockTimeMs }, httpProvider: provider, log },
         leg,
         {
-          onSigned: broadcast?.onSigned ? (hash, nonce) => broadcast.onSigned!({ hash, nonce }) : undefined,
+          onSigned: broadcast?.onSigned ? (hash, nonce, validity) => broadcast.onSigned!(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce }) : undefined,
           alert: broadcast?.finality?.alert,
           what: leg === 'buy' ? 'buy' : 'sell',
+          kind: leg === 'buy' ? 'buy' : 'sell',
+          token: broadcast?.token,
+          priorHashes: tk?.priorHashes,
         }
       );
+      // D-57: this buy's nonce was taken over by an anti-rug sell (the settle sent the one alert): the
+      // buy gives up with NONCE_LOCK_PREEMPTED (cause via nonce-takeover); nothing of it executed.
+      if (settled.kind === 'preempted-by-antirug') {
+        throw new NonceLockError(
+          'NONCE_LOCK_PREEMPTED',
+          `The ${leg} at nonce ${settled.nonce} was taken over by ${settled.takenBy} (${settled.takeoverHash}); nothing of it executed`,
+          { wallet: wallet.address.toLowerCase(), heldBy: settled.takenBy, requestedBy: leg === 'buy' ? 'buy.snipe' : 'sell' },
+          { via: 'nonce-takeover', nonce: settled.nonce, cancelledHashes: settled.cancelledHashes, takeoverHash: settled.takeoverHash },
+        );
+      }
+      if (settled.kind === 'lost-race') {
+        // D-57: the stuck transaction mined before this takeover; the exit must still sell, on the next nonce.
+        tk?.settle({ status: 'lost-race' });
+        log.warn({ op: 'tx.takeover.lost-race', nonce: settled.nonce, hash: tx.hash, minedPriorHash: settled.hash }, 'Takeover lost the race: the settling transaction mined first; re-signing on the next nonce at the normal bid');
+        const next = await provider.getTransactionCount(wallet.address, 'latest');
+        return signAndSettle({ ...a, nonce: next, previousBid: undefined }, null);
+      }
+      if (settled.kind === 'antirug-takeover-due') {
+        throw new Error(`passthrough: settle returned antirug-takeover-due at nonce ${settled.nonce} without an upgrade signal (programming error)`);
+      }
+      if (tk !== null && (settled.kind === 'mined' || settled.kind === 'reverted')) tk.settle({ status: 'taken', hash: settled.hash });
       if (settled.kind === 'mined') {
         if (settled.replaced) {
           log.info(
@@ -234,6 +284,15 @@ export class PassthroughMevStrategy implements MevStrategy {
       }
       log.warn({ op: 'passthrough.nonce-consumed', attempt: a.attempt, txHash: tx.hash, consumedBy: settled.hash }, 'The nonce was consumed by another transaction — deferring to chain-state reconciliation');
       return { signedTxHash: tx.hash, submittedNonce: a.nonce, nativeConfirmed: false, bid: signedBid };
+    };
+
+    /** D-57: the takeover bid over the settling transaction (replacementBid in takeover mode), or not sent. */
+    const takeoverBid = (tk: TakeoverInput, market: FeeBid, feeMarket: 'eip1559' | 'legacy'): FeeBid => {
+      const r = replacementBid(tk.previousBid, market, tk.ceilings, feeMarket, { takeover: true });
+      if (r.kind === 'bid') return r.bid;
+      const msg = `Anti-rug takeover NOT SENT at nonce ${tk.nonce}: the replacement bump needs ${r.field} at least ${r.neededWei} wei, above the anti-rug cap ${r.capWei} wei; nothing was signed`;
+      log.error({ op: 'tx.takeover.below-bump', nonce: tk.nonce, field: r.field, neededWei: r.neededWei.toString(), capWei: r.capWei.toString() }, msg);
+      throw new Error(msg);
     };
 
     return submitWithReconciliation(

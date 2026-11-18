@@ -48,7 +48,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { Transaction, parseEther } from 'ethers';
-import { encodeResult, type Submitted } from '../harness/chain';
+import { encodeResult, harnessState, type Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { knownBug } from '../harness/knownBug';
@@ -57,6 +57,7 @@ import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell'
 import { buyAndMine, buyRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { approvalsSubmitted, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
 import { secondV2Launch, type SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
+import { exitFiredSince } from './fixtures/AUD-ANTIRUG-003-live';
 import { missBundlesUntil, pendingWindow, probeWalletLock, type LockProbe } from './fixtures/AUD-TX-002-lock';
 
 /** The stated window: 30 minutes of fake time, a block every 12 s (150 blocks). */
@@ -134,7 +135,7 @@ function mineWithThreeConfirmations(sc: Scenario, hash: string): void {
 }
 
 describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside the real withNonceLock (RC-10 never-settling wait)', () => {
-    it(`passthrough-wait-holds-wallet-lock: a base V3 snipe whose transaction is never mined keeps the wallet lock, and a later operation for the wallet does not start within ${WINDOW_TEXT}`, async (ctx) => {
+    it('passthrough-wait-holds-wallet-lock: a base V3 snipe whose transaction is never mined keeps the wallet lock, and a later operation for the wallet does not start within a 30-minute fake-time window (150 blocks)', async (ctx) => {
         const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: PROBE_BOUND });
         expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
         const buy = await baseSnipeSent(sc);
@@ -410,6 +411,9 @@ async function heldTAndSettlingU(chain: TakeoverChain, overrides: Record<string,
     const row = buyRow(sc);
     if (!row || row.status !== 'pending') throw new Error(`heldTAndSettlingU: no pending buy row for T (${JSON.stringify(row)})`);
     installSellPath(sc, { bought: v3AmountOut(tBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+    // T's approve(spender, amount) answers true to an eth_call, as a real ERC-20 does (a takeover
+    // approval is simulated through the chain strategy before it is signed).
+    sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
     const u = secondV2Launch(sc);
     await u.listen();
     // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so U's snipe is not refused by the cooldown.
@@ -523,10 +527,10 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         // Reachability (true under the bug and every fix): the anti-rug exit of T was dispatched live.
         expect(opEntries('antirug.exit.dispatch').length).toBe(1);
 
-        knownBug(ctx, 'AUD-TX-002', {
+        // closes-finding: AUD-TX-002
+        fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-takes-settling-buy-below-ceiling',
             correct: { antiRugSignedOnBuyNonce: true, signedWithinOneWake: true, buyReplacementsSignedAfterQueue: 0, maxFeeAtLeast1125: true, tipAtLeast1125: true, maxFeeWithinAntirugCeiling: true, buyOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover', intentState: 'not-landed', claimReleased: true, alertsNamingBoth: 1 },
-            observed: { antiRugSignedOnBuyNonce: false, signedWithinOneWake: false, buyReplacementsSignedAfterQueue: 1, maxFeeAtLeast1125: false, tipAtLeast1125: false, maxFeeWithinAntirugCeiling: false, buyOutcome: 'unsettled', intentState: 'reverted', claimReleased: true, alertsNamingBoth: 0 },
             actual: {
                 antiRugSignedOnBuyNonce: r.taker !== undefined,
                 signedWithinOneWake: r.takerSeenAt !== null && r.takerSeenAt <= w.sentAt + SETTLE_WAIT_MS,
@@ -539,8 +543,6 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
                 claimReleased: r.claimReleased,
                 alertsNamingBoth: r.alertsNamingBoth,
             },
-            expectedPlain: 'An anti-rug sell queued behind a public buy that is still settling (well under its gas ceiling) takes the buy nonce at once: its first transaction is signed on that nonce, every fee field at least 12.5% above the buy and within the anti-rug ceiling, the buy is cancelled (NONCE_LOCK_PREEMPTED via nonce-takeover, intent not-landed, claim released) and one alert names both transactions.',
-            actualPlain: 'The anti-rug exit waited behind the buy settle inside the wallet lock: at the 60 s wait bound the settle replaced the buy on its own nonce (the same calldata, past its swap deadline, so it reverted and the intent resolved reverted) instead of handing the nonce to the anti-rug sell, and nothing of T was signed on the buy nonce.',
         });
     });
     it('antirug-takes-settling-buy-below-ceiling-legacy: the same on a legacy-fee chain (BSC config, passthrough): the anti-rug exit takes the settling buy nonce within one wake with a gas price at least 12.5% higher', async (ctx) => {
@@ -555,10 +557,10 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         const r = await takeoverReadout(w, d);
         expect(opEntries('antirug.exit.dispatch').length).toBe(1);
 
-        knownBug(ctx, 'AUD-TX-002', {
+        // closes-finding: AUD-TX-002
+        fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-takes-settling-buy-below-ceiling-legacy',
             correct: { antiRugSignedOnBuyNonce: true, signedWithinOneWake: true, buyReplacementsSignedAfterQueue: 0, gasPriceAtLeast1125: true, gasPriceWithinAntirugCeiling: true, intentState: 'not-landed', claimReleased: true },
-            observed: { antiRugSignedOnBuyNonce: false, signedWithinOneWake: false, buyReplacementsSignedAfterQueue: 1, gasPriceAtLeast1125: false, gasPriceWithinAntirugCeiling: false, intentState: 'reverted', claimReleased: true },
             actual: {
                 antiRugSignedOnBuyNonce: r.taker !== undefined,
                 signedWithinOneWake: r.takerSeenAt !== null && r.takerSeenAt <= w.sentAt + SETTLE_WAIT_MS,
@@ -568,8 +570,6 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
                 intentState: r.intentState,
                 claimReleased: r.claimReleased,
             },
-            expectedPlain: 'On a legacy-fee chain, an anti-rug sell queued behind a public buy that is still settling takes the buy nonce at once, with a gas price at least 12.5% above the buy and within the anti-rug ceiling; the buy intent resolves not-landed and its claim is released.',
-            actualPlain: 'The anti-rug exit waited behind the buy settle inside the wallet lock: at the 60 s wait bound the settle replaced the buy on its own nonce (a revert past the swap deadline, intent reverted) instead of handing the nonce to the anti-rug sell, and nothing of T was signed on the buy nonce.',
         });
     });
 
@@ -588,10 +588,10 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         const r = await takeoverReadout(w, d);
         expect(opEntries('antirug.exit.dispatch').length).toBe(1);
 
-        knownBug(ctx, 'AUD-TX-002', {
+        // closes-finding: AUD-TX-002
+        fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-waits-behind-ceiling-stuck-buy',
             correct: { antiRugSignedOnStuckNonce: true, maxFeeAtLeast1125: true, tipAtLeast1125: true, maxFeeWithinAntirugCeiling: true, buyOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover', intentState: 'not-landed', intentReasonIsTakeover: true, claimReleased: true, reservationCounted: false, alertsNamingBoth: 1 },
-            observed: { antiRugSignedOnStuckNonce: false, maxFeeAtLeast1125: false, tipAtLeast1125: false, maxFeeWithinAntirugCeiling: false, buyOutcome: 'unsettled', intentState: 'signed', intentReasonIsTakeover: false, claimReleased: false, reservationCounted: true, alertsNamingBoth: 0 },
             actual: {
                 antiRugSignedOnStuckNonce: r.taker !== undefined,
                 maxFeeAtLeast1125: bumped(w.buy.tx.maxFeePerGas, r.taker?.tx.maxFeePerGas),
@@ -604,8 +604,6 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
                 reservationCounted: r.reservationCounted,
                 alertsNamingBoth: r.alertsNamingBoth,
             },
-            expectedPlain: 'An anti-rug sell queued behind a public buy stuck at its routine gas ceiling takes the stuck nonce: it is signed on that nonce with both fee fields at least 12.5% above the buy and within the anti-rug ceiling; the buy is cancelled (NONCE_LOCK_PREEMPTED via nonce-takeover), its intent resolves not-landed naming the takeover hash, its claim and reservation are released, and one alert names both transactions.',
-            actualPlain: 'The anti-rug exit waited behind the stuck buy unbounded wait inside the wallet lock: within 5 minutes of fake time nothing was signed on the stuck nonce, the buy stayed unsettled, its intent open, its claim held and its reservation still counted.',
         });
     });
 
@@ -622,10 +620,10 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         const r = await takeoverReadout(w, d);
         expect(opEntries('antirug.exit.dispatch').length).toBe(1);
 
-        knownBug(ctx, 'AUD-TX-002', {
+        // closes-finding: AUD-TX-002
+        fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-waits-behind-ceiling-stuck-buy-legacy',
             correct: { antiRugSignedOnStuckNonce: true, gasPriceAtLeast1125: true, gasPriceWithinAntirugCeiling: true, intentState: 'not-landed', claimReleased: true },
-            observed: { antiRugSignedOnStuckNonce: false, gasPriceAtLeast1125: false, gasPriceWithinAntirugCeiling: false, intentState: 'signed', claimReleased: false },
             actual: {
                 antiRugSignedOnStuckNonce: r.taker !== undefined,
                 gasPriceAtLeast1125: bumped(w.buy.tx.gasPrice, r.taker?.tx.gasPrice),
@@ -633,8 +631,6 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
                 intentState: r.intentState,
                 claimReleased: r.claimReleased,
             },
-            expectedPlain: 'On a legacy-fee chain, an anti-rug sell queued behind a public buy stuck at its routine ceiling takes the stuck nonce with a gas price at least 12.5% higher and within the anti-rug ceiling; the buy intent resolves not-landed and its claim is released.',
-            actualPlain: 'The anti-rug exit waited behind the stuck buy unbounded wait inside the wallet lock: within 5 minutes of fake time nothing was signed on the stuck nonce, and the buy intent stayed open with its claim held.',
         });
     });
 
@@ -705,10 +701,10 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held, until: () => second !== undefined });
         const tSecond = sc.node.submitted.slice(fromT2).find((s) => (s.tx.from ?? '').toLowerCase() === wallet);
 
-        knownBug(ctx, 'AUD-TX-002', {
+        // closes-finding: AUD-TX-002
+        fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-behind-unreplaceable-stuck-nonce-silent',
             correct: { takeover: false, stuckOpHeldLock: true, blockedAlerts: 1, blockedAlertNamesNonce: true, firstDispatch: 'watchdog-aborted', secondDispatchSignedOnNonce: stuckNonce + 1 },
-            observed: { takeover: false, stuckOpHeldLock: true, blockedAlerts: 0, blockedAlertNamesNonce: false, firstDispatch: 'watchdog-aborted', secondDispatchSignedOnNonce: stuckNonce + 1 },
             actual: {
                 takeover: tFirst.some((s) => s.tx.nonce === stuckNonce),
                 stuckOpHeldLock,
@@ -717,8 +713,132 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
                 firstDispatch: watchdogAborted ? 'watchdog-aborted' : String(first),
                 secondDispatchSignedOnNonce: tSecond?.tx.nonce ?? null,
             },
-            expectedPlain: 'When the transaction holding the nonce is itself an anti-rug sell stuck at the anti-rug ceiling, a later anti-rug exit takes nothing over (arrival order): the stuck sell keeps the lock, one alert names the stuck nonce and hash and why it is blocked, the waiting exit fails at its watchdog, and once the stuck sell mines the next dispatch signs on the next nonce.',
-            actualPlain: 'The waiting anti-rug exit failed at its watchdog with no alert explaining the stuck nonce: nobody was told which transaction blocked it.',
         });
+    });
+    // Plain cases (24-FIX-PROTOCOL.md section 3 step 4: they guard mechanisms the takeover commit
+    // creates; each one's RED under its named mutation is recorded in the 24-12 SUMMARY).
+
+    it('lost race through the real exit path: the settling buy of U mines before the lent nonce is signed; the buy lands with its trades row, T\'s anti-rug exit signs on the next nonce and succeeds, and no preemption or landed-not-ours alert is sent', async () => {
+        const w = await heldTAndSettlingU('base');
+        const { sc } = w;
+        await driveBlocks(sc, { forMs: 5_000, held: w.held });
+        // The taker's first chain read after the lend (its uncached `latest` nonce) is parked; while it
+        // is parked the buy's own transaction is mined, then the read is answered.
+        const hold = sc.node.hold('eth_getTransactionCount', { to: sc.wallet.address, after: () => opLogged('tx.takeover.lend') });
+        const fromBroadcast = harnessState().broadcasts.length;
+        const d = await dispatchAntiRug(w);
+        await stepUntilTrue(() => hold.parkedNow > 0, { what: 'the lent taker reading the wallet nonce', maxSteps: 20_000 });
+        sc.node.mine({ include: [w.buy.hash] });
+        hold.release();
+        w.held.clear();
+        await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, until: () => d.settled() && walletAccepted(sc, w.held).length === 0 && exitFiredSince(fromBroadcast, w.tradeId).length > 0 });
+
+        expect(opEntries('tx.takeover.lend').length).toBe(1);
+        expect(opEntries('tx.takeover.lost-race').length).toBe(1);
+        expect(sc.node.statusOf(w.buy.hash)).toBe('mined');
+        const uTrade = sc.graph.db.prepare("SELECT status FROM trades WHERE token = ? AND action = 'buy'").get(w.u.token) as { status: string } | undefined;
+        expect(uTrade?.status).toBe('pending');
+        await stepUntilTrue(() => subscribedTo(sc, w.u.pair), { what: 'U\'s position being armed', maxSteps: 20_000 });
+        const sends = tSends(w, d);
+        expect(sends.length).toBeGreaterThan(0);
+        expect(sends.every((s) => s.tx.nonce > w.stuckNonce)).toBe(true);
+        expect(sends.every((s) => sc.node.statusOf(s.hash) === 'mined')).toBe(true);
+        expect(d.result()).toBe(true);
+        expect(exitFiredSince(fromBroadcast, w.tradeId).map((e) => e.success)).toEqual([true]);
+        expect(recordedAlerts().slice(d.alertFrom).filter((a) => /TAKEN OVER BY ANTI-RUG|BUY PREEMPTED|landed-not-ours|LANDED NOT OURS/i.test(a.message))).toEqual([]);
+        expect(opLogged('buy.preempted-by-antirug')).toBe(false);
+    });
+
+    it('healthy-antirug-settle-not-blocked: an anti-rug sell of U still settling under the anti-rug ceiling, with an anti-rug exit of T queued behind it, sets no stuck mark and sends no blocked alert; T signs on the next nonce once U\'s sell mines', async () => {
+        // Roles: U is the second token (a mined V2 snipe) whose anti-rug sell settles; T is the
+        // scenario's V3 token (its sell side fully answered) whose anti-rug exit queues behind it.
+        const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true' } });
+        seenAt.clear();
+        await listen(sc);
+        const { buy: tBuy } = await buyAndMine(sc);
+        await waitAntiRugArmed(sc);
+        const tRow = buyRow(sc);
+        if (!tRow || tRow.status !== 'pending') throw new Error(`no pending buy row for T (${JSON.stringify(tRow)})`);
+        installSellPath(sc, { bought: v3AmountOut(tBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+        const u = secondV2Launch(sc);
+        await u.listen();
+        await driveBlocks(sc, { forMs: 31_000, held: new Set() });
+        const fromU = sc.node.submitted.length;
+        await u.fire();
+        await stepUntilTrue(() => uBuySends(sc, u, fromU).length === 1, { what: 'the bot sending its snipe buy of U', maxSteps: 20_000 });
+        const uRowOf = (): { id: number; status: string } | undefined => sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { id: number; status: string } | undefined;
+        await driveBlocks(sc, { forMs: 60_000, held: new Set(), until: () => uRowOf() !== undefined });
+        const uRow = uRowOf();
+        if (!uRow || uRow.status !== 'pending') throw new Error(`no pending buy row for U (${JSON.stringify(uRow)})`);
+        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+        const { getStuckWallets } = await import('../../../src/utils/nonceAuthority');
+        const wallet = sc.wallet.address.toLowerCase();
+        const held = new Set<string>();
+        const fromSell = sc.node.submitted.length;
+        const uSellOf = (): Submitted | undefined => sc.node.submitted.slice(fromSell).find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase());
+        let uDone: boolean | 'threw' | undefined;
+        triggerAntiRugExit(sc.ctx, u.dex, u.token, null, { kind: 'trade', tradeId: uRow.id }, RUG).then((v) => (uDone = v), () => (uDone = 'threw'));
+        await driveBlocks(sc, { forMs: 60_000, held, until: () => uSellOf() !== undefined, holdIf: (s) => s === uSellOf() });
+        const uSell = uSellOf();
+        if (!uSell) throw new Error('U\'s anti-rug sell was not sent');
+        const uNonce = uSell.tx.nonce;
+        // Setup fact: U's sell bids under the anti-rug ceiling (a valid self-replacement would fit).
+        expect(uSell.tx.maxFeePerGas! * 2n).toBeLessThan(gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!));
+        const fromBroadcast = harnessState().broadcasts.length;
+        const alertFrom = recordedAlerts().length;
+        const fromT = sc.node.submitted.length;
+        let tDone: boolean | 'threw' | undefined;
+        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, sc.feeTier, { kind: 'trade', tradeId: tRow.id }, RUG).then((v) => (tDone = v), () => (tDone = 'threw'));
+        // U's sell settles for 30 s (inside its 60 s wait bound) with T's exit queued behind it.
+        let stuckSeen = 0;
+        await driveBlocks(sc, { forMs: 30_000, held, until: () => {
+            stuckSeen += getStuckWallets().length;
+            return false;
+        } });
+        const tOnUNonce = sc.node.submitted.slice(fromT).filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.nonce === uNonce && s.hash !== uSell.hash);
+        // Then the node mines U's sell, before its wait bound.
+        held.delete(uSell.hash);
+        await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held, until: () => uDone !== undefined && tDone !== undefined && walletAccepted(sc, held).length === 0 });
+
+        expect(stuckSeen).toBe(0);
+        expect(getStuckWallets()).toEqual([]);
+        expect(opLogged('tx.stuck.antirug-blocked')).toBe(false);
+        expect(opLogged('tx.stuck.ceiling')).toBe(false);
+        expect(recordedAlerts().slice(alertFrom).filter((a) => /ANTI-RUG BLOCKED BY STUCK NONCE|STUCK/i.test(a.message))).toEqual([]);
+        expect(opLogged('tx.takeover.lend')).toBe(false);
+        expect(tOnUNonce).toEqual([]);
+        expect(sc.node.statusOf(uSell.hash)).toBe('mined');
+        const tFirst = sc.node.submitted.slice(fromT).filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.hash !== uSell.hash).sort((a, b) => a.tx.nonce - b.tx.nonce)[0];
+        expect(tFirst?.tx.nonce).toBe(uNonce + 1);
+        expect(tDone).toBe(true);
+        expect(exitFiredSince(fromBroadcast, tRow.id).map((e) => e.success)).toEqual([true]);
+    });
+
+    it('promoted-routine-exit-takes-settling-buy: a routine exit of T queued behind a settling snipe buy of U, promoted when anti-rug fires on T, is lent the nonce and signs T\'s first transaction on it at the takeover bid', async () => {
+        const w = await heldTAndSettlingU('base');
+        const { sc } = w;
+        const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+        await driveBlocks(sc, { forMs: 3_000, held: w.held });
+        // A routine full exit of T (stop-loss) queues for the wallet lock behind the settling buy.
+        const fromBroadcast = harnessState().broadcasts.length;
+        let routine: boolean | 'threw' | undefined;
+        sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId: w.tradeId }, 'triage AUD-TX-002 promoted routine exit').then((v) => (routine = v), () => (routine = 'threw'));
+        await driveBlocks(sc, { forMs: 4_000, held: w.held });
+        expect(tSends(w, { from: 0, at: 0, alertFrom: 0, settled: () => false, result: () => undefined }).filter((s) => s.tx.nonce >= w.stuckNonce)).toEqual([]);
+        const d = await dispatchAntiRug(w);
+        await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, until: () => d.settled() && routine !== undefined && walletAccepted(sc, w.held).length === 0 });
+        const r = await takeoverReadout(w, d);
+        const tAll = tSends(w, { from: 0, at: 0, alertFrom: 0, settled: () => false, result: () => undefined }).filter((s) => s.tx.nonce >= w.stuckNonce).sort((a, b) => a.tx.nonce - b.tx.nonce);
+
+        expect(opEntries('tx.takeover.lend').map((e) => e.takenBy)).toEqual(['antirug.approve']);
+        expect(r.taker).toBeDefined();
+        expect(tAll[0]?.hash).toBe(r.taker!.hash);
+        expect(bumped(w.buy.tx.maxFeePerGas, r.taker!.tx.maxFeePerGas)).toBe(true);
+        expect(bumped(w.buy.tx.maxPriorityFeePerGas, r.taker!.tx.maxPriorityFeePerGas)).toBe(true);
+        expect(atMost(r.taker!.tx.maxFeePerGas, antiRugCeiling)).toBe(true);
+        expect(r.buyOutcome).toBe('NONCE_LOCK_PREEMPTED:nonce-takeover');
+        expect(r.intentState).toBe('not-landed');
+        expect(routine).toBe(true);
+        expect(exitFiredSince(fromBroadcast, w.tradeId).map((e) => e.success)).toEqual([true]);
     });
 });

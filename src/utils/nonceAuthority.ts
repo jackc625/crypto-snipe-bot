@@ -161,6 +161,11 @@ export type NonceTakeoverResult = { status: 'taken'; hash: string } | { status: 
 export interface NonceLockScope {
     /** The lane this holder was granted from. */
     readonly lane: NonceLockLane;
+    /**
+     * Plan 24-12 Task 10 (D-57): this holder's op name (a promoted waiter's is its anti-rug name). The
+     * settle helper names it as the owner of a settling nonce in its takeover grant and stuck mark.
+     */
+    readonly op: string;
     /** True while another op waits for this wallet and wants this holder to make room. */
     yieldRequested(): boolean;
     /**
@@ -318,6 +323,17 @@ export interface StuckWalletMark {
     /** Epoch ms the settle first found no valid replacement under the ceiling. */
     since: number;
     reason: string;
+    /** Plan 24-12 Task 10 (D-57): the op holding the lock on that nonce (its settle's owner). */
+    ownerOp: string;
+    /**
+     * Plan 24-12 Task 10 (D-57, D-58; plan check round 3): true only while the settling transaction is
+     * actually stuck with no takeover possible: its wait bound elapsed with no receipt, the nonce
+     * unconsumed and no valid replacement under the anti-rug ceiling (an anti-rug or Emergency Sell All
+     * transaction stuck at that ceiling, or a takeover bid that does not fit it). False for a stuck buy,
+     * approval or fallback sell that a queued anti-rug op can still take over, and again once a valid
+     * replacement is signed.
+     */
+    takeoverBlocked: boolean;
 }
 
 // Stuck marks per wallet address (lowercased).
@@ -717,6 +733,7 @@ export function currentNonceLockScope(walletAddress: string): NonceLockScope | n
     if (!holder || !holder.active) return null;
     return {
         lane: holder.lane,
+        op: holder.op,
         yieldRequested: () => {
             if (!holder.active) return false;
             const lock = locks.get(key);

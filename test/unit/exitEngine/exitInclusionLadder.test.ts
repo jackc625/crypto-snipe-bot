@@ -143,6 +143,9 @@ const withNonceLockCalls: string[] = [];
 vi.mock('../../../src/utils/nonceAuthority', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
     createNonceLockTicket: () => ({ promoted: false, promote: () => {} }),
+    // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
+    // scope first; this mocked lock has no scope, so there is no grant (the path these cases test).
+    currentNonceLockScope: () => null,
     withNonceLock: vi.fn(async (addr: string, op: () => Promise<unknown>) => {
         withNonceLockCalls.push(addr);
         return op();

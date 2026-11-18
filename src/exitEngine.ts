@@ -11,8 +11,10 @@ import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainR
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
 import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue, requestAntiRugUpgrade, markAntiRugAttempt, type SellLockHandoff, type SellLockRelease } from './utils/exitManager';
 import { withNonceLock, createNonceLockTicket, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
+import { currentTakeover, settleTakeover, type TakeoverPayload } from './utils/txSettle';
+import type { NonceTakeoverGrant } from './utils/nonceAuthority';
 import { insertTrade, updateTradeStatus, upsertExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById } from './utils/db';
-import type { FinalityHandler, FinalityOutcome, InclusionInfo } from './utils/mevStrategies/types';
+import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
 import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation';
@@ -434,18 +436,73 @@ function buildV3SellTx(
     };
 }
 
+/** A takeover grant handed to the calling exit acquisition, with its payload (src/utils/txSettle.ts). */
+type ExitTakeover = { grant: NonceTakeoverGrant; payload: TakeoverPayload };
+
+/** The strategy input of a takeover (BroadcastHandle.takeover) from a grant. */
+function takeoverInput(t: ExitTakeover, token?: string): TakeoverInput {
+    return {
+        nonce: t.grant.nonce,
+        previousBid: t.payload.previousBid,
+        ceilings: t.payload.ceilings,
+        priorHashes: t.payload.hashes,
+        token,
+        recordSigned: (hash, nonce, info) => t.payload.recordSigned(hash, nonce, info),
+        settle: (r) => t.grant.settle(r),
+    };
+}
+
+/**
+ * Plan 24-12 Task 10 (D-57, D-58; OD-17, OD-54): send `build()`'s transaction as the takeover of the lent
+ * nonce, through the chain's strategy with the takeover input (its first attempt signs on the nonce at the
+ * replacement bump over the settling transaction, records its hash before any send, and settles the
+ * grant). Returns its hash, or null when this exit signs normally instead: no grant; the nonce already
+ * consumed (the settling transaction mined: the grant is settled lost-race); or a strategy that cannot
+ * take a nonce over yet (Flashbots and bloXroute come with plan 24-12 Tasks 11 and 12: the grant is left
+ * unsettled and goes back to its lender, which keeps settling with the lock held).
+ */
+async function sendAsTakeover(ctx: ChainContext, t: ExitTakeover | null, build: () => Promise<TransactionRequest>, token: string, what: 'approval' | 'sell'): Promise<string | null> {
+    if (t === null) return null;
+    // Read past ethers' 250 ms identical-request cache (the lender's own reads of the same nonce may be cached).
+    const latest = Number(BigInt(String(await ctx.httpProvider.send('eth_getTransactionCount', [ctx.wallet.address, 'latest']))));
+    if (latest > t.grant.nonce) {
+        settleTakeover(t, { status: 'lost-race' });
+        ctx.log.warn({ op: 'tx.takeover.lost-race', token, nonce: t.grant.nonce, latest, what }, 'The lent nonce was consumed before this exit signed (the settling transaction mined): signing on the next nonce at the normal bid');
+        return null;
+    }
+    if (ctx.chain.mevStrategy !== 'passthrough') {
+        ctx.log.warn({ op: 'tx.takeover.not-wired', token, nonce: t.grant.nonce, strategy: ctx.chain.mevStrategy, what }, 'This chain\'s strategy cannot take a settling nonce over yet: the grant goes back to its lender');
+        return null;
+    }
+    const handle: BroadcastHandle = { leg: 'antirug-sell', takeover: takeoverInput(t, token) };
+    return sendTxWithRetry(build, ctx, 0, undefined, undefined, undefined, handle);
+}
+
 /**
  * Approve token spend if current allowance is insufficient.
  * Approval does not need MEV protection -- sent directly.
+ *
+ * Plan 24-12 Task 10 (D-57): `takeover` is the grant the calling acquisition was handed (read as the
+ * body's first statement). A short allowance is then approved as the takeover of the lent nonce (the
+ * same-token case: when the settling transaction is this very approval, it is re-sent at the anti-rug
+ * fee); a sufficient allowance signs nothing and leaves the grant unsettled (it returns to its lender
+ * and is lent again when the exit's sell acquisition queues).
  */
 async function ensureApproval(
     token: Contract,
     spender: string,
     amount: bigint,
     ownerAddress: string,
+    ctx?: ChainContext,
+    takeover?: ExitTakeover | null,
+    tokenAddress?: string,
 ): Promise<void> {
     const currentAllowance: bigint = await token.allowance(ownerAddress, spender);
     if (currentAllowance < amount) {
+        if (ctx !== undefined && takeover) {
+            const hash = await sendAsTakeover(ctx, takeover, async () => ({ ...(await token.approve.populateTransaction(spender, amount)), from: undefined }), tokenAddress ?? 'unknown', 'approval');
+            if (hash !== null) return;
+        }
         const approveTx = await token.approve(spender, amount);
         await approveTx.wait();
     }
@@ -582,6 +639,10 @@ async function executePublicFallbackSell(
     const currentAllowance: bigint = await token.allowance(ctx.wallet.address, dex.routerAddress);
     if (currentAllowance < heldBalance) {
         await withNonceLock(ctx.wallet.address, async () => {
+            // Plan 24-12 Task 10 (D-57; plan check round 3): every exit acquisition body reads its
+            // takeover grant first, whatever its call-time reason (a promoted waiter can hold one).
+            const takeover = currentTakeover(ctx.wallet.address);
+            if (takeover !== null && (await sendAsTakeover(ctx, takeover, async () => ({ ...(await token.approve.populateTransaction(dex.routerAddress, heldBalance)), from: undefined }), tokenAddress, 'approval')) !== null) return;
             const approveTx = await token.approve(dex.routerAddress, heldBalance);
             await approveTx.wait();
         }, { ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket), ...lockOpts });
@@ -591,6 +652,15 @@ async function executePublicFallbackSell(
     // (promoted from recover-sell-ladys.ts:76-80).
     const deadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
     const txHash = await withNonceLock(ctx.wallet.address, async () => {
+        // Plan 24-12 Task 10 (D-57): the takeover grant first (see the approval body above).
+        const takeover = currentTakeover(ctx.wallet.address);
+        if (takeover !== null) {
+            const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(heldBalance, minOut, path, ctx.wallet.address, deadline)), from: undefined }), tokenAddress, 'sell');
+            if (taken !== null) {
+                ctx.log.info({ token: tokenAddress, reason, txHash: taken, op: 'exit.fallback.public.mined' }, 'Public-mempool fallback sell mined (on the lent nonce)');
+                return taken;
+            }
+        }
         // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the leg's total gas-price
         // ceiling (the anti-rug one for an anti-rug exit); above it the sell is not sent (alerted).
         const feeOverrides = await publicFeeOverrides(ctx, reason === 'anti-rug' ? 'antirug-sell' : 'sell', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
@@ -1186,6 +1256,11 @@ export function submitPrivateSell(
     leg: 'sell' | 'antirug-sell' = 'sell',
 ): Promise<PrivateSellResult> {
     return withNonceLock(ctx.wallet.address, async () => {
+        // Plan 24-12 Task 10 (D-57, D-58; plan check round 3): the takeover grant first, whatever the
+        // call-time reason (24-05's ticket.promote() can rename this queued routine waiter antirug.sell):
+        // the first attempt then signs on the lent nonce at the takeover bid.
+        const takeover = currentTakeover(ctx.wallet.address);
+        let takeoverFirst: TakeoverInput | undefined = takeover !== null ? takeoverInput(takeover) : undefined;
         // AUD-EXIT-014 (OD-45, D-03): a routine exit upgraded by an anti-rug exit of the same token
         // switches to the anti-rug attempt budget and gas multiplier: at once when the upgrade came
         // before this body's first attempt, else at the attempt boundary where the escalation ends
@@ -1200,8 +1275,11 @@ export function submitPrivateSell(
                 onFinality,
                 upgrade && !antiRug ? () => upgrade.ticket.promoted : undefined,
                 // AUD-TX-010 (OD-55, D-17): an upgraded routine exit sells on the anti-rug leg.
-                antiRug && upgrade ? 'antirug-sell' : leg,
+                // D-57: a takeover sells on the anti-rug leg (its bid is held under the anti-rug ceilings).
+                antiRug && upgrade ? 'antirug-sell' : takeoverFirst !== undefined ? 'antirug-sell' : leg,
+                takeoverFirst,
             );
+            takeoverFirst = undefined;
             if (!result.upgraded || antiRug) return result;
             antiRug = true;
         }
@@ -1485,10 +1563,17 @@ async function fullSellLocked(
         // — EVERY signing site, including approvals).
         let txBuilder: () => Promise<TransactionRequest>;
         if (dex.dexType === 'v3' && feeTier != null) {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address), { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
+            // Plan 24-12 Task 10 (D-57): the takeover grant is read first, whatever the call-time reason.
+            await withNonceLock(ctx.wallet.address, async () => {
+                const takeover = currentTakeover(ctx.wallet.address);
+                await ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress);
+            }, { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, feeTier, gasLimit);
         } else if (dex.dexType === 'v2') {
-            await withNonceLock(ctx.wallet.address, () => ensureApproval(token, dex.routerAddress, balance, ctx.wallet.address), { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
+            await withNonceLock(ctx.wallet.address, async () => {
+                const takeover = currentTakeover(ctx.wallet.address);
+                await ensureApproval(token, dex.routerAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress);
+            }, { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
             txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, gasLimit);
         } else {
             ctx.log.error({ token: tokenAddress, dexType: dex.dexType }, 'Unknown DEX type for sell');
@@ -2275,20 +2360,24 @@ export async function executePartialSell(
         let txBuilder: () => Promise<TransactionRequest>;
         if (dex.dexType === 'v3' && feeTier != null) {
             await withNonceLock(ctx.wallet.address, async () => {
+                // Plan 24-12 Task 10 (D-57): the grant first; a promoted body returns without signing and
+                // leaves it unsettled (finishTakerTurn hands it on).
+                const takeover = currentTakeover(ctx.wallet.address);
                 if (ticket.promoted) {
                     yielded = true;
                     return;
                 }
-                await ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address);
+                await ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress);
             }, nonceLockOptsForExit('partial-sell', 'approve', ticket));
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, feeTier, gasLimit);
         } else if (dex.dexType === 'v2') {
             await withNonceLock(ctx.wallet.address, async () => {
+                const takeover = currentTakeover(ctx.wallet.address);
                 if (ticket.promoted) {
                     yielded = true;
                     return;
                 }
-                await ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address);
+                await ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress);
             }, nonceLockOptsForExit('partial-sell', 'approve', ticket));
             txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, gasLimit);
         } else {
@@ -2310,12 +2399,15 @@ export async function executePartialSell(
         // re-fetched balance prevents selling more than is held). Verified by
         // antiRugReason.test.ts Test 7 (source) + Test 8 (runtime).
         const txHash = await withNonceLock(ctx.wallet.address, async () => {
+            // Plan 24-12 Task 10 (D-57): the grant first (a partial sell holds one only once promoted, and
+            // a promoted body returns here without signing, leaving it unsettled).
+            const takeover = currentTakeover(ctx.wallet.address);
             if (ticket.promoted) {
                 yielded = true;
                 return null;
             }
             // AUD-TX-010 (OD-55, D-17): a partial sell is a sell: the sell tip ceiling, no further sell reserved.
-            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality, leg: 'sell' });
+            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality, leg: takeover !== null ? 'antirug-sell' : 'sell', ...(takeover !== null ? { takeover: takeoverInput(takeover, tokenAddress) } : {}) });
         }, nonceLockOptsForExit('partial-sell', 'sell', ticket));
         if (yielded || txHash === null) return yieldToAntiRug('sell');
         partialDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;

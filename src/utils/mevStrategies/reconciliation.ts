@@ -603,8 +603,15 @@ const maxBig = (a: bigint, b: bigint): bigint => (a > b ? a : b);
  * bump, the result is 'below-bump' (the field, the bid it needed and the cap): the caller signs nothing
  * at that nonce. `market` is the bid this attempt would make with no previous one (the escalated,
  * clamped fee).
+ *
+ * Plan 24-12 Task 10 (D-57, D-58; OD-17, OD-54): `mode.takeover` prices the anti-rug transaction that
+ * takes a settling public transaction's nonce over. `ceilings` are then the anti-rug ones (totalWei
+ * <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI, tipWei the sell tip ceiling), and the tip ceiling is lifted only
+ * as far as the bump over the settling transaction's tip requires (never above maxFeePerGas): a tip that
+ * the bump needs above the sell tip ceiling is not a reason to leave the nonce stuck. The total ceiling
+ * is never lifted.
  */
-export function replacementBid(previous: FeeBid, market: FeeBid, ceilings: BidCeilings, feeMarket: 'eip1559' | 'legacy'): ReplacementBidResult {
+export function replacementBid(previous: FeeBid, market: FeeBid, ceilings: BidCeilings, feeMarket: 'eip1559' | 'legacy', mode: { takeover?: boolean } = {}): ReplacementBidResult {
   if (feeMarket === 'legacy') {
     if (!('gasPrice' in previous) || !('gasPrice' in market)) throw new Error('replacementBid: a legacy fee market bids gasPrice only');
     const neededWei = bumped(previous.gasPrice);
@@ -617,7 +624,7 @@ export function replacementBid(previous: FeeBid, market: FeeBid, ceilings: BidCe
   const neededTip = bumped(previous.maxPriorityFeePerGas);
   const maxFeePerGas = minBig(maxBig(market.maxFeePerGas, neededMax), ceilings.totalWei);
   if (maxFeePerGas < neededMax) return { kind: 'below-bump', field: 'maxFeePerGas', neededWei: neededMax, capWei: ceilings.totalWei };
-  const tipCap = minBig(ceilings.tipWei, maxFeePerGas);
+  const tipCap = minBig(mode.takeover === true ? maxBig(ceilings.tipWei, neededTip) : ceilings.tipWei, maxFeePerGas);
   const maxPriorityFeePerGas = minBig(maxBig(market.maxPriorityFeePerGas, neededTip), tipCap);
   if (maxPriorityFeePerGas < neededTip) return { kind: 'below-bump', field: 'maxPriorityFeePerGas', neededWei: neededTip, capWei: tipCap };
   return { kind: 'bid', bid: { maxFeePerGas, maxPriorityFeePerGas } };

@@ -131,6 +131,9 @@ const withNonceLockMock = vi.fn(async (_addr: string, op: () => Promise<unknown>
 vi.mock('../../../src/utils/nonceAuthority', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
     createNonceLockTicket: () => ({ promoted: false, promote: () => {} }),
+    // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
+    // scope first; this mocked lock has no scope, so there is no grant (the path these cases test).
+    currentNonceLockScope: () => null,
     withNonceLock: withNonceLockMock,
 }));
 vi.mock('../../../src/utils/mevStrategies/reconciliation', () => ({
@@ -430,10 +433,13 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // Phase 24 plan 24-05 (AUD-TX-012, D-04): a fifth argument, the sell's reorg repair
             // (onFinality), follows the multiplier. AUD-EXIT-014 (OD-45, D-03): a sixth, the upgrade
             // hook, which an anti-rug exit never gets (it cannot be upgraded). Plan 24-12 (AUD-TX-010,
-            // OD-55, D-17): a seventh, the sell's leg, 'antirug-sell' for an anti-rug exit.
-            expect(call).toHaveLength(7);
+            // OD-55, D-17): a seventh, the sell's leg, 'antirug-sell' for an anti-rug exit. Plan 24-12
+            // Task 10 (D-57): an eighth, the takeover input, unset with no takeover grant (this exit was
+            // not lent a settling nonce).
+            expect(call).toHaveLength(8);
             expect(call[5]).toBeUndefined();
             expect(call[6]).toBe('antirug-sell');
+            expect(call[7]).toBeUndefined();
             expect(typeof call[0]).toBe('function');
             expect(call[1]).toBe(ctx);
             expect(typeof call[2]).toBe('number');
