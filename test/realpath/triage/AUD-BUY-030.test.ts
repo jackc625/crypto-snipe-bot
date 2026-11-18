@@ -70,7 +70,9 @@ function decode(raw: string): { nonce: number; name: string; to: string; value: 
 }
 
 describe('AUD-BUY-030: the deliberate public buy is pinned to the private attempt nonce', () => {
-    it('public-buy-not-pinned-to-private-nonce: the last private attempt lands after the guard read the nonce, and the public buy cannot become a second buy', async (ctx) => {
+    // Measured (plan 24-13): about 1.6 s alone and 9.4 s under the full railed run (the realpath limit is
+    // 15 s, more than half of it used under load), so it has its own limit.
+    it('public-buy-not-pinned-to-private-nonce: the last private attempt lands after the guard read the nonce, and the public buy cannot become a second buy', { timeout: 60_000 }, async (ctx) => {
         // Plan 24-13 Task 3: the reconcile windows are 5 s (MEV_CONFIRM_WINDOW_MS), so the late landing comes
         // within the private attempt's own 60 s swap deadline and buys (status 1). With the default 45 s
         // windows the attempt's deadline had passed by then and its landing reverted, buying nothing.
