@@ -176,7 +176,7 @@
   },
   {
     "path": "src/main.ts",
-    "audited_sha": "de3e87aee38fa6d1b553d52ecadfafad99aeb4d3",
+    "audited_sha": "a833e59ac8063034f4438cafacdf8188511eff2e",
     "findings": [
       "AUD-BUY-034",
       "AUD-BUY-035"
@@ -196,6 +196,12 @@
         "to_sha": "de3e87aee38fa6d1b553d52ecadfafad99aeb4d3",
         "findings": "none",
         "note": "Plan 24-06 (de3e87a, D-01, OD-6), reviewed in full by its author: runMain still takes the lock first and calls startBot synchronously on the next line, now through the new exported observeStart, which turns a synchronous throw or an asynchronous rejection of the start into one call of the startup-failure escalation (RunMainOptions.onStartupFailure, default the new exported escalateStartupFailure: stderr line \"The bot could not start: <stack or message>\" and exit 1) and returns the observed promise as started. The require.main block keeps its try/catch for the synchronous refusals and returns startMultiChainBot()s promise. Imports unchanged (dotenv, ethers computeAddress, processLock); nothing stateful before the lock; lock behavior and refusal codes unchanged. No secret, no new finding."
+      },
+      {
+        "from_sha": "de3e87aee38fa6d1b553d52ecadfafad99aeb4d3",
+        "to_sha": "a833e59ac8063034f4438cafacdf8188511eff2e",
+        "findings": "none",
+        "note": "Plan 24-13 Task 1 (a833e59, AUD-BUY-001, OD-26, D-24), reviewed in full by its author: the one new import is node:util (parseArgs) plus getAddress and parseEther from ethers, so nothing stateful loads before the lock (the boot entry still brings in only the lock module; its one require() is still inside startBot). The new exported parseMainArgs parses the command line strictly (parseArgs strict, no positionals): no argument is a plain start; --deliberate-buy needs --chain (an ENABLED_CHAINS chain, read as src/chainRegistry.ts reads it), --token (getAddress: a mixed-case address must carry a valid checksum) and --amount (a positive decimal, at most 18 decimals); anything else throws MAIN_BAD_ARGS with fixed usage text that quotes only the operator-typed flag values, never a key. The require.main block reads the start env, parses the command line before the lock (a refused command starts nothing), then runMain unchanged; startBot passes { deliberateBuy } to startMultiChainBot after the lock. The instruction is never written to .env, config or the database. Lock behavior, refusal codes (MAIN_BAD_ARGS added to the refusal list) and the startup-failure escalation are unchanged. No secret, no new finding."
       }
     ]
   }
