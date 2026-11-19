@@ -116,7 +116,7 @@
   },
   {
     "path": "src/utils/dbPath.ts",
-    "audited_sha": "c3b48014e72626e1e770d67098de46999b939664",
+    "audited_sha": "cb8c8921a0e5ee05863ddfef58c7d2d13891f975",
     "findings": [
       "AUD-DB-023",
       "AUD-DB-024"
@@ -136,12 +136,18 @@
         "to_sha": "c3b48014e72626e1e770d67098de46999b939664",
         "findings": "none",
         "note": "Plan 24-06 (c3b4801, D-51, OD-73), reviewed in full by its author: fixes AUD-DB-025. readSchemaFactsNoTouch now copies a WAL database into mkdtempSync(<database folder>/.csb-db-probe-<pid>-) instead of os.tmpdir(), after sweepLeftoverProbes removes .csb-db-probe-* directories beside the database whose owner pid is not running (process.kill(pid,0) ESRCH; EPERM alive) or whose mtime is over 10 minutes old; this process's own folders and live owners' folders are never swept; lstat directories only; removal errors are left for the next start. The live files are still only read; the fallback and finally cleanup are unchanged; resolveDbPath (E10 Vitest default under os.tmpdir()) is byte-identical. No secret, no new finding."
+      },
+      {
+        "from_sha": "c3b48014e72626e1e770d67098de46999b939664",
+        "to_sha": "cb8c8921a0e5ee05863ddfef58c7d2d13891f975",
+        "findings": "none",
+        "note": "Plan 24-14 (a371008 AUD-DB-026 and cb8c892 AUD-DB-006; OD-74, D-54, D-51), reviewed in full by its author (git diff c3b4801 cb8c892 -- src/utils/dbPath.ts). Additive only; every existing function is byte-identical. readPreflightDbFacts(dbPath, { staleCutoffSec, chains, cwd }) reads what the operator's preflight needs without opening the database: a missing file returns exists false with no SQLite call, a 0-byte file exists true with userVersion null (preflight then refuses it with DB_REFUSED_EMPTY through assertDbOpenable); otherwise it sweeps leftover probe folders (the same sweepLeftoverProbes rule), copies the main file and any -wal and -journal into mkdtempSync(<database folder>/.csb-db-probe-<pid>-), opens only the copy read-only, reads user_version, the sqlite_master count, the stale pending buys (the same SQL as db.ts getStaleTradesQuery), the 'mainnet' row count, the legacy-JSON condition (an empty trades table and a .bot-state.json in cwd) and the chain_state dry-run starts (the same SQL as getAntirugDryRunStarted, guarded by table and column checks for older schemas), and removes the folder in finally (a removal error leaves it for the next sweep). A copy that cannot be read (torn by a live writer, or a hot journal a read-only open cannot roll back) throws, and preflight fails closed. assertCurrentAndNoPendingUpgrade throws DB_REFUSED_OLDER_SCHEMA (version below current) or DB_REFUSED_PENDING_UPGRADE (pending items), each naming the absolute path and npm run db:upgrade; db.ts calls it before any pragma. No secret, no new finding."
       }
     ]
   },
   {
     "path": "src/utils/dbSchema.ts",
-    "audited_sha": "2727fdede10f4e4c32cf46091790ad8afa9c23b7",
+    "audited_sha": "a57eb948fbe4a598f7f9f1999984721156358e38",
     "findings": "none",
     "re_audit": [
       {
@@ -179,6 +185,12 @@
         "to_sha": "2727fdede10f4e4c32cf46091790ad8afa9c23b7",
         "findings": "none",
         "note": "plan 24-10 Task 2 (D-12, OD-18): diff reviewed (git diff d72b2dc 2727fde -- src/utils/dbSchema.ts). CURRENT_SCHEMA_VERSION 12; the version 12 step, in one transaction, creates buy_intents (token, wallet and pair COLLATE NOCASE; pool_type v2|v3; state CHECK over the seven states claimed, signed, held-receipt-pending, landed, not-landed, reverted, landed-not-ours; signed_hashes JSON default []; trade_id REFERENCES trades(id); created_block NOT NULL; valid_until_block and valid_until_ts) with indexes on state and (chain, token); no existing table touched. Proven by migrations.golden.test.ts (schema-v12.json) and R9 (r9/schema-v12.json, 21b4cf7). No finding."
+      },
+      {
+        "from_sha": "2727fdede10f4e4c32cf46091790ad8afa9c23b7",
+        "to_sha": "a57eb948fbe4a598f7f9f1999984721156358e38",
+        "findings": "none",
+        "note": "Plan 24-14 (cb8c892 AUD-DB-006, a57eb94 db:upgrade; OD-74, D-54), reviewed in full by its author (git diff 2727fde a57eb94 -- src/utils/dbSchema.ts). migrateSchema's steps are byte-identical; its final user_version write now runs only when the value differs (a run on a current database commits nothing). New, opening no database: pendingLegacyItems (read-only: trades rows stamped 'mainnet', and a .bot-state.json in cwd while the trades table is empty); runLegacyDataUpgrade (the JSON import, only into an empty trades table as before, then the 'mainnet' -> 'eth' UPDATE, in one transaction on the given connection; the file renamed to .bak after the commit, or, inside a caller's open transaction, left to the caller through jsonRenamePending and finishLegacyJsonRename; an unparseable JSON throws DB_UPGRADE_LEGACY_JSON_UNREADABLE before any write, where the old import-time code warned and skipped); normalizeLegacyMainnetRowsOn (the same UPDATE db.ts ran). The rename overwrites an existing .bot-state.json.bak, as the import-time code did; db:upgrade takes its verified backup first, so the old .bak is in that backup. No secret, no new finding."
       }
     ]
   },

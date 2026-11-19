@@ -1948,7 +1948,7 @@
   },
   {
     "path": "test/integration/dbGuards.test.ts",
-    "audited_sha": "1120ee35364f715409f748e576902e55164c89de",
+    "audited_sha": "cb8c8921a0e5ee05863ddfef58c7d2d13891f975",
     "findings": "none",
     "quality_label": {
       "claims": "Real file databases: the version guard, refuse-to-create, write-boundary races, repo-root anchoring and the no-trace probe, through the production path.",
@@ -1995,6 +1995,12 @@
         "to_sha": "1120ee35364f715409f748e576902e55164c89de",
         "findings": "none",
         "note": "Plan 24-09 Task 8 (D-21): diff reviewed (git diff 4355e1b 1120ee3). The newer-schema case's title and refusal pattern are derived from CURRENT_SCHEMA_VERSION ('a CURRENT+1 database refuses ...', 'schema version CURRENT+1 ... up to CURRENT') instead of written per version; same seeded database, same refusal, same unchanged-bytes check. No finding."
+      },
+      {
+        "from_sha": "1120ee35364f715409f748e576902e55164c89de",
+        "to_sha": "cb8c8921a0e5ee05863ddfef58c7d2d13891f975",
+        "findings": "none",
+        "note": "Plan 24-14 Task 5 (cb8c892, AUD-DB-006, OD-74, D-54): diff reviewed (git diff 1120ee3 cb8c892 -- test/integration/dbGuards.test.ts). Additive only: one describe of five cases, each on temp files through the real src/utils/db in a railed child (VITEST unset; the creation case with VITEST set), measuring a committed write where it lands (PRAGMA data_version on a connection the test holds across the child, and SHA-256 over the main file then the -wal): an older (frozen version 4) database refused with the exact DB_REFUSED_OLDER_SCHEMA text and bytes unchanged; a current database with a 'mainnet' row refused (DB_REFUSED_PENDING_UPGRADE), bytes unchanged, the row still 'mainnet'; an empty trades table with a legacy .bot-state.json in the child's working folder refused, the JSON neither imported nor renamed; a clean current database opened with no committed write; the Vitest creation path still creates and migrates. Existing cases untouched. No mocks; cannot reach real state (temp folders only). No finding."
       }
     ]
   },
