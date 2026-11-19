@@ -1,0 +1,84 @@
+{
+  "id": "AUD-TX-032",
+  "title": "A routine private sell escalation that steps aside for an anti-rug exit serves only that exit's approval acquisition: the routine escalation resumes before the anti-rug sell's own acquisition queues and signs its next attempt, so the anti-rug sell waits another attempt window and the exit can end at its 60 s watchdog unsold",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S1",
+  "capital_impact": "EXPOSURE",
+  "classes": [
+    "C07",
+    "C14"
+  ],
+  "files": [
+    "src/utils/nonceAuthority.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/exitEngine.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/nonceAuthority.ts:632-645@be9ea85485585a4e5fec4ccef3fc14d30d286e4a",
+      "note": "stepAsideFor hands the lock to the head of the priority queue and re-queues the routine holder at the HEAD of the routine queue; once that priority op releases, the lock goes to the next priority waiter if one is already queued, otherwise straight back to the stepped-aside routine holder"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/mevStrategies/reconciliation.ts:1152-1191@be9ea85485585a4e5fec4ccef3fc14d30d286e4a",
+      "note": "sellBoundary: a routine sell escalation (sellEscalation) steps aside once its current attempt can no longer land, then resumes and signs its next attempt on a re-read nonce"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:1973-1980@be9ea85485585a4e5fec4ccef3fc14d30d286e4a",
+      "note": "executeFullSell's approval wraps (nonceLockOptsForExit(reason, 'approve')): an exit's first acquisition, which signs nothing when the allowance is in place, and releases"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:2021@be9ea85485585a4e5fec4ccef3fc14d30d286e4a",
+      "note": "fullSellLocked's private sell takes its own acquisition (nonceLockOptsForExit(reason, 'sell')), queued only after the approval wrap released and the exit built its sell"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-032.test.ts (24-16, Node 22.16.0, the realpath harness at be9ea85)",
+      "note": "A (the scenario token) held with its allowance in place; B sniped, landed and armed; B's routine stop-loss escalation's bundles are never included; A's anti-rug exit dispatched through exitTrigger.ts after B's first attempt: mev.escalation.step-aside, then mev.escalation.resumed and B's next attempt signed, A's exit ended antirug.exit.bounded-abort with no sell signed (knownBug antirug-sell-waits-routine-next-attempt reproduces)"
+    },
+    {
+      "type": "command",
+      "ref": "plan 24-16 Task 4 work in progress (.planning/phases/24-capital-safety-fixes/orchestrator/handoffs/24-16/task4-wip-c1.patch), the plain case antirug-sell-behind-approve-at-buy",
+      "note": "the same mechanism behind approve-at-buy's private settle (a routine 'sell'-leg escalation that steps aside): trail antirug.exit.dispatch > mev.escalation.step-aside > nonce.lock.step-aside > nonce.lock.step-aside.resumed > exit.full.submitted > mev.escalation.resumed > mev.reconcile.not-landed > nonce.lock.wait-aborted > exit.full.failed > antirug.exit.bounded-abort"
+    }
+  ],
+  "sibling_sites_checked": "Every holder that steps aside (git grep -n \"stepAside\" -- src at be9ea85): only the routine sell escalation (reconciliation.ts sellBoundary, sellEscalation true), which plan 24-16's approve-at-buy would reuse. A buy escalation yields instead (NONCE_LOCK_PREEMPTED, preemptIfCannotLand): the buy gives the lock up and does not resume, so an anti-rug exit's approval wrap and sell both run before any further buy attempt (test/realpath/nonceLock.test.ts AC-24 cases). A D-57/D-58 takeover keeps an unsettled grant with the lender and lends it again when the exit's sell acquisition queues, so the lent case is not affected. 24-05's step-aside tests (test/realpath/nonceLock.test.ts) model the priority side as one test acquisition ('antirug.sell'), never a real two-acquisition anti-rug exit.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, graded by the second 24-16 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: an anti-rug exit of one position queued behind another position's routine private sell escalation (or, with plan 24-16's approve-at-buy, behind a post-buy approval) is not signed at the routine attempt boundary as D-02/D-03 intend; it waits a further attempt window (about 3 target blocks x 12 s plus the RPC bound, about 51 s) and its 60 s watchdog can end it with no sell signed, so the rugged position is not sold while the pool drains; with AUD-ANTIRUG-004 open (a failed escape is not retried until 24-19) nothing sells it after that. Condition: two open positions, one in a routine private exit (or approve-at-buy) whose bundle misses its slots, when the other is rugged; the anti-rug exit's allowance already in place (its approval wrap signs nothing), which approve-at-buy makes the normal case. Not S0: the exit is not double-spent or mis-recorded, and a later dispatch can still sell.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-014",
+    "AUD-TX-003",
+    "AUD-ANTIRUG-004",
+    "AUD-EXIT-004"
+  ],
+  "tags": [
+    "capital",
+    "found-by-realpath-harness",
+    "phase-24"
+  ],
+  "escalation_ref": "ESC-TX-02",
+  "od_ref": "OD-45",
+  "recommendation": "Keep the wallet for the anti-rug exit across both of its acquisitions: for example, an exit whose allowance is in place takes no approval acquisition at all (the allowance read is a plain read), or a routine holder that stepped aside resumes only after the priority exit it yielded to has finished both acquisitions (or once no priority work of that exit is pending). D-STOP-THE-LINE: registered mid-phase, not fixed in flight; the operator rules on its owner and on how plan 24-16's approve-at-buy step-aside bound is kept.",
+  "reported_by": [
+    "claude (24-16 executor, continuation 1)"
+  ],
+  "found_date": "2026-11-19",
+  "audited_sha": "be9ea85485585a4e5fec4ccef3fc14d30d286e4a",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered by 24-16 (D-STOP-THE-LINE, ESC-TX-02): B's routine private sell escalation steps aside for A's anti-rug approval wrap only; B resumes and signs its next attempt before A's sell acquisition queues, and A's anti-rug exit ends at its 60 s watchdog with no sell signed",
+    "test_id": "AUD-TX-032"
+  }
+}

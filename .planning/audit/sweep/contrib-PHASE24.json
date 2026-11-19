@@ -144,6 +144,22 @@
         "AUD-TESTI-037"
       ],
       "search": "24-15 Wave B gate executor: grep -rn withSentinelWalletMutex test at d10778b (three users: test/integration/dbUpgrade.test.ts, test/realpath/triage/AUD-BUY-001.test.ts, test/realpath/triage/fixtures/deliberateLauncher.ts), read of test/realpath/harness/sentinelWalletMutex.ts 34-35 and 87-90, dbUpgrade.test.ts 33-34, 99-129 and 246-267, deliberateLauncher.ts 136-152, and the per-test durations of the three files in the gate run vpu-20261119T042513-11628-d59194 and in three AC-10 runs"
+    },
+    {
+      "class": "C07",
+      "area": "src",
+      "ids": [
+        "AUD-TX-032"
+      ],
+      "search": "24-16 executor (continuation 1) while proving approve-at-buy's step-aside (plan 24-16 Task 4): read of every stepAside caller and of the lock's release and re-queue order (git grep -n \"stepAside\" -- src; src/utils/nonceAuthority.ts stepAsideFor and release; src/utils/mevStrategies/reconciliation.ts sellBoundary and preemptIfCannotLand) and of the exit engine's approval and sell acquisitions (src/exitEngine.ts nonceLockOptsForExit call sites), at be9ea85"
+    },
+    {
+      "class": "C14",
+      "area": "src",
+      "ids": [
+        "AUD-TX-032"
+      ],
+      "search": "24-16 executor (continuation 1) while proving approve-at-buy's step-aside (plan 24-16 Task 4): read of every stepAside caller and of the lock's release and re-queue order (git grep -n \"stepAside\" -- src; src/utils/nonceAuthority.ts stepAsideFor and release; src/utils/mevStrategies/reconciliation.ts sellBoundary and preemptIfCannotLand) and of the exit engine's approval and sell acquisitions (src/exitEngine.ts nonceLockOptsForExit call sites), at be9ea85"
     }
   ]
 }

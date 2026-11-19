@@ -1,0 +1,24 @@
+{
+  "id": "ESC-TX-02",
+  "date": "2026-11-19",
+  "tier": "area-batch",
+  "tags": [
+    "phase-24",
+    "new-finding",
+    "d-stop-the-line",
+    "capital",
+    "24-16-task-4"
+  ],
+  "items": [
+    "AUD-TX-032"
+  ],
+  "resolved_items": [],
+  "summary": "New S1 found by the second 24-16 executor while proving the plan's approve-at-buy step-aside bound (plan 24-16 Task 4, the plain case antirug-sell-behind-approve-at-buy): a routine private sell escalation steps aside at its attempt boundary for a queued anti-rug exit (24-05, D-03), but an anti-rug exit takes the wallet lock twice, its approval wrap first and its sell second (src/exitEngine.ts, the two-acquisition structure the plan keeps). The step-aside serves only the approval wrap; when it releases (signing nothing, the allowance in place), the anti-rug sell's acquisition is not queued yet, so the lock goes back to the stepped-aside routine escalation (src/utils/nonceAuthority.ts stepAsideFor re-queues it at the head of the routine queue), which signs its next attempt; the anti-rug sell waits that attempt too and the exit's 60 s watchdog ends it with no sell signed (antirug.exit.bounded-abort). Proven at HEAD be9ea85 by test/realpath/triage/AUD-TX-032.test.ts (one knownBug claim, antirug-sell-waits-routine-next-attempt: another position's routine stop-loss escalation, its bundles never included, and a real anti-rug dispatch of the first position). The same mechanism defeats the plan's premise that approve-at-buy's private settle, stepping aside like a routine sell, holds an anti-rug sell for at most one attempt window (measured in the Task 4 work in progress). Graded S1 EXPOSURE by the executor under the standing instruction. Not fixed in flight (D-STOP-THE-LINE): the executor stopped at a clean boundary for the operator's ruling on its owner and on how Task 4 keeps its bound.",
+  "presented_at": "2026-11-19: in the second 24-16 executor's checkpoint return to the execute-phase orchestrator (D-STOP-THE-LINE notice and Task 4 premise checkpoint), to be put to the operator before 24-16 Task 4 continues",
+  "operator_response": null,
+  "operator_response_recorded_at": null,
+  "operator_response_channel": null,
+  "acknowledgement_evidence": "No operator words exist for this item yet, and none are invented here. The operator's standing instruction of 2026-11-11 (STATE.md Decisions, verbatim: \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\") covers the grade; D-STOP-THE-LINE (24-SPEC AC-08, 24-FIX-PROTOCOL.md section 5) requires the notice and the operator's ruling on who fixes it (a decimal phase 24.x unless the operator rules otherwise) and on how plan 24-16 Task 4 keeps its step-aside bound.",
+  "ruling": "none",
+  "phase_continued": true
+}
