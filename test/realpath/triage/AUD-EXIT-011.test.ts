@@ -45,7 +45,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Interface, getAddress } from 'ethers';
 import { encodeResult, revertReason, type HoldHandle, type Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, v2AmountOut, type Scenario } from '../harness/world';
 import { heldPosition, incomingHolder } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
@@ -158,23 +158,22 @@ describe('AUD-EXIT-011: the public fallback floor', () => {
         expect(firstSwapEstimate.amountIn).toBe(pos.bought + pos.bought / 10n);
         expect(BigInt(String(submit[0].amountIn))).toBe(firstSwapEstimate.amountIn);
 
-        knownBug(ctx, 'AUD-EXIT-011', {
+        // closes-finding: AUD-EXIT-011
+        fixedBug(ctx, 'AUD-EXIT-011', {
             claim: 'fallback-floor-from-pre-approve-quote',
             correct: { floorWithinPostApproveQuote: true },
-            observed: { floorWithinPostApproveQuote: false },
             actual: { floorWithinPostApproveQuote: firstSwapEstimate.minOut > 0n && firstSwapEstimate.minOut <= firstSwapEstimate.quote },
-            expectedPlain: 'A public fallback sell that first waits for an approval computes its minimum output from a quote taken after the approval landed, so the swap does not revert on a pool that moved meanwhile.',
-            actualPlain: 'The fallback quoted, then waited for its approve while the pool fell about 20 percent, then built its swap with the pre-approve floor (quote less 5 percent), above what the pool now paid: the router refused it and the exit failed.',
         });
-        // Bug detail, after the marker: the swap carried the pre-approve floor (quote x 95 / 100), the
-        // router refused it at the gas estimate, and that exit failed with the position still held.
-        expect(firstSwapEstimate.minOut).toBe((BigInt(String(submit[0].expectedOut)) * 95n) / 100n);
-        const failUntil = Date.now() + 30_000;
-        while (!opLogged('exit.failed.held', fromLog) && Date.now() < failUntil) await step();
-        expect(recordedLogs().slice(fromLog).some((l) => l.obj?.op === 'exit.full.failed' && /INSUFFICIENT_OUTPUT_AMOUNT/.test(String((l.obj.err as Error | undefined)?.message ?? l.obj.err)))).toBe(true);
-        // The next poll retries the exit (with a fresh quote, the allowance now in place); let it sell
-        // and the position close (teardown deletes its exit_state row). The buy row itself stays
-        // 'failed' from the failed exit's catch, the status lifecycle AUD-API-001 proves.
+        // Correct-behavior details (were: the swap carried the pre-approve floor, quote x 95 / 100, the
+        // router refused it at the gas estimate and that exit failed): the fallback took its quote again
+        // after the approval settled (exit.fallback.public.requoted) and the swap carries that floor
+        // (fresh quote x 95 / 100, below the pre-approve one); no exit failed on INSUFFICIENT_OUTPUT_AMOUNT.
+        const requoted = opEntries('exit.fallback.public.requoted', fromLog);
+        expect(requoted.length).toBeGreaterThanOrEqual(1);
+        expect(firstSwapEstimate.minOut).toBe((BigInt(String(requoted[0].quote)) * 95n) / 100n);
+        expect(firstSwapEstimate.minOut).toBeLessThan((BigInt(String(submit[0].expectedOut)) * 95n) / 100n);
+        expect(recordedLogs().slice(fromLog).some((l) => l.obj?.op === 'exit.full.failed' && /INSUFFICIENT_OUTPUT_AMOUNT/.test(String((l.obj.err as Error | undefined)?.message ?? l.obj.err)))).toBe(false);
+        // The fallback sell executes and the position closes (teardown deletes its exit_state row).
         // Since plan 24-05 (AUD-EXIT-020, OD-42, D-36) the exit_state row is deleted only once the
         // sell is final at the confirmation depth, so once the sell has mined the chain goes on, one
         // block per 12 s.

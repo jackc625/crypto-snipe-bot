@@ -508,4 +508,26 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         expect(sendTxWithRetryMock).toHaveBeenCalledTimes(2);
         expect(swapFeeOnTransferMock).toHaveBeenCalledTimes(1);
     });
+
+    // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): an exit-time approval can take blocks to settle, so
+    // the private routine sell's floor is taken again from a fresh sell quote after it, right before the
+    // sell. Here the pool pays 1,000,000 at the first quote and 800,000 after the approval. RED under the
+    // named mutation "the private path keeps its pre-approval floor": 24-16 SUMMARY.
+    it('AUD-EXIT-011: after the private leg\'s exit-time approval the routine floor is taken again from a fresh quote, right before the sell (D-32)', async () => {
+        const { executeFullSell } = await import('../../../src/exitEngine');
+        getAmountsOutMock.mockReset().mockResolvedValueOnce([0n, 1_000_000n]).mockResolvedValue([0n, 800_000n]);
+        const ctx = buildCtx();
+        await executeFullSell(
+            ctx,
+            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
+            TOKEN, null, 'stop-loss', 109, 'stop loss',
+        );
+        const infos = (ctx.log.info as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => c[0] as { op?: string; quote?: string; floor?: string });
+        const first = infos.filter((o) => o?.op === 'exit.sell.floor');
+        const again = infos.filter((o) => o?.op === 'exit.sell.floor-requoted');
+        expect(first.map((o) => o.quote)).toEqual(['1000000']);
+        expect(again.map((o) => o.quote)).toEqual(['800000']);
+        expect(BigInt(again[0].floor!)).toBeLessThan(800_000n);
+        expect(BigInt(again[0].floor!)).toBeLessThan(BigInt(first[0].floor!));
+    });
 });

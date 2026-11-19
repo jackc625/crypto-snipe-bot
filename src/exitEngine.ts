@@ -669,14 +669,16 @@ async function ensureApproval(
     _takeover: ExitTakeover | null,
     tokenAddress: string,
     settle: ExitSettleOpts,
-): Promise<void> {
+): Promise<boolean> {
     const currentAllowance: bigint = await token.allowance(ownerAddress, spender);
-    if (currentAllowance < amount) {
+    if (currentAllowance >= amount) return false;
+    {
         const r = await approvePrivatelyLocked(ctx, tokenAddress, spender, amount, exitSettleLeg(settle), { caller: 'exitEngine.ensureApproval', publicSettle: 'caller', currentAllowance });
         // Plan 24-12 Task 12 (AUD-EXIT-009; OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): on a public-only
         // chain the approval settles inside the caller's wallet lock through the settle helper.
         if (r.kind === 'sent-public') await settleExitSend(ctx, r.sent, { ...settle, what: 'approval', tokenAddress, spender, rebuild: r.rebuild });
     }
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -985,7 +987,7 @@ async function executePublicFallbackSell(
     const amounts: bigint[] = await router.getAmountsOut(heldBalance, path);
     const expectedOut = amounts[1];
     const slippagePct = fallbackSlippagePct(reason);
-    const minOut = computePublicMinOut(expectedOut, slippagePct);
+    let minOut = computePublicMinOut(expectedOut, slippagePct);
 
     ctx.log.info(
         {
@@ -1036,6 +1038,14 @@ async function executePublicFallbackSell(
             // Plan 24-12 Task 12 (AUD-EXIT-009; D-04, D-05, D-57, D-58): settled through the settle helper.
             await settleExitSend(ctx, approveTx, { reason, ticket: lockOpts.ticket, what: 'approval', tokenAddress, spender: dex.routerAddress, rebuild: buildApprove });
         }, { ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket), ...lockOpts });
+        // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): the approval waited (a bounded settle) while the
+        // pool may have moved, so the floor's quote is taken again now, right before the swap.
+        const fresh: bigint[] = await router.getAmountsOut(heldBalance, path);
+        minOut = computePublicMinOut(fresh[1], slippagePct);
+        ctx.log.info(
+            { token: tokenAddress, reason, amountIn: heldBalance.toString(), preApproveQuote: expectedOut.toString(), quote: fresh[1].toString(), minOut: minOut.toString(), slippagePct, op: 'exit.fallback.public.requoted' },
+            'Public fallback floor taken again after its approval settled (D-32)',
+        );
     }
 
     // The swap (nonce-locked). Fee-on-transfer-safe variant + a generous deadline
@@ -2029,20 +2039,38 @@ async function fullSellLocked(
         // signs a tx, so it routes through withNonceLock too (D-NONCE-AUTHORITY-ALL
         // — EVERY signing site, including approvals).
         let txBuilder: () => Promise<TransactionRequest>;
+        let approvedAtExit = false;
         if (dex.dexType === 'v3' && feeTier != null) {
             // Plan 24-12 Task 10 (D-57): the takeover grant is read first, whatever the call-time reason.
             await withNonceLock(ctx.wallet.address, async () => {
                 const takeover = currentTakeover(ctx.wallet.address);
-                await ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress, { reason, ticket });
+                approvedAtExit = await ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress, { reason, ticket });
             }, { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, feeTier, gasLimit, privateSellMinOut);
         } else {
             const v2 = dex as DexConfigV2;
             await withNonceLock(ctx.wallet.address, async () => {
                 const takeover = currentTakeover(ctx.wallet.address);
-                await ensureApproval(token, v2.routerAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress, { reason, ticket });
+                approvedAtExit = await ensureApproval(token, v2.routerAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress, { reason, ticket });
             }, { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
             txBuilder = buildV2SellTx(v2, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, gasLimit, privateSellMinOut);
+        }
+        // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): an exit-time approval can take blocks to settle,
+        // so a routine floor taken before it is stale; it is taken again from a fresh sell quote after
+        // the approval settled, right before the sell. With no usable floor then, nothing is sent (the
+        // same no-floor rule as above, D-28: not a failed exit, the next poll tries again).
+        if (approvedAtExit && routineFloor !== null && !(reason === 'anti-rug' || ticket?.promoted === true)) {
+            const g = await routineSellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance);
+            if (!g.ok) {
+                await routineSellNotSent(ctx, tokenAddress, ref, reason, balance, g.cause);
+                await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
+                return false;
+            }
+            routineFloor = g.floor;
+            ctx.log.info(
+                { token: tokenAddress, reason, ...positionLogFields(ref), amountIn: balance.toString(), quote: g.quote.toString(), floor: g.floor.toString(), slippageBps: g.slippageBps, op: 'exit.sell.floor-requoted' },
+                'Routine sell floor taken again after the exit-time approval settled (D-32)',
+            );
         }
 
         // ---------------------------------------------------------------------
@@ -2846,7 +2874,8 @@ export async function executePartialSell(
             return false;
         }
         sellQuoteUsable(ctx, tokenAddress, ref);
-        const partialFloor = f.floor;
+        let partialFloor = f.floor;
+        let partialApproved = false;
         ctx.log.info(
             { token: tokenAddress, reason: 'partial-sell', ...positionLogFields(ref), amountIn: actualSellAmount.toString(), quote: f.quote.toString(), floor: partialFloor.toString(), slippageBps: f.slippageBps, op: 'exit.sell.floor' },
             'Routine sell floor from a fresh sell quote of the amount sold',
@@ -2867,7 +2896,7 @@ export async function executePartialSell(
                     yielded = true;
                     return;
                 }
-                await ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, { reason: 'partial-sell', ticket });
+                partialApproved = await ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, { reason: 'partial-sell', ticket });
             }, nonceLockOptsForExit('partial-sell', 'approve', ticket));
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, feeTier, gasLimit, () => partialFloor);
         } else if (dex.dexType === 'v2') {
@@ -2877,7 +2906,7 @@ export async function executePartialSell(
                     yielded = true;
                     return;
                 }
-                await ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, { reason: 'partial-sell', ticket });
+                partialApproved = await ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, { reason: 'partial-sell', ticket });
             }, nonceLockOptsForExit('partial-sell', 'approve', ticket));
             txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, gasLimit, () => partialFloor);
         } else {
@@ -2886,6 +2915,20 @@ export async function executePartialSell(
         }
 
         if (yielded || ticket.promoted) return yieldToAntiRug('approve');
+        // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): after an exit-time approval the floor is taken
+        // again from a fresh sell quote, right before the sell; with none usable nothing is sent.
+        if (partialApproved) {
+            const g = await routineSellFloor(ctx, { dex, tokenAddress, feeTier, ref, sellTaxBps: state.sellTaxBps }, actualSellAmount);
+            if (!g.ok) {
+                await routineSellNotSent(ctx, tokenAddress, ref, 'partial-sell', actualSellAmount, g.cause);
+                return false;
+            }
+            partialFloor = g.floor;
+            ctx.log.info(
+                { token: tokenAddress, reason: 'partial-sell', ...positionLogFields(ref), amountIn: actualSellAmount.toString(), quote: g.quote.toString(), floor: g.floor.toString(), slippageBps: g.slippageBps, op: 'exit.sell.floor-requoted' },
+                'Routine sell floor taken again after the exit-time approval settled (D-32)',
+            );
+        }
         const tierLabels = tiers.map(t => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
         ctx.log.info({ token: tokenAddress, tiers: tierLabels, op: 'exit.partial.submitted' }, 'Submitting partial sell via MEV-protected path');
         await sendCtxAlert(ctx, `*Partial sell:* ${tierLabels} at ${currentMultiple.toFixed(2)}x`);
