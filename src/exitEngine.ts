@@ -395,8 +395,11 @@ export async function queryPrice(
  *
  * Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28): `minOut` gives the sell's amountOutMin at build time:
  * a routine sell's floor from a fresh sell quote, or 0 for an anti-rug exit (privateSellMinOut).
+ *
+ * Plan 24-16 Task 7: exported, unchanged, for the post-fix production sell replay on the fork
+ * (test/fork/phase24/production-sell-replay.fork.test.ts).
  */
-function buildV2SellTx(
+export function buildV2SellTx(
     dex: DexConfigV2,
     tokenAddress: string,
     wethAddress: string,
@@ -425,9 +428,9 @@ function buildV2SellTx(
  * Used as txBuilder argument to sendTxWithRetry.
  *
  * Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28): `minOut` gives amountOutMinimum at build time (see
- * buildV2SellTx).
+ * buildV2SellTx). Exported for the fork replay (Plan 24-16 Task 7), unchanged.
  */
-function buildV3SellTx(
+export function buildV3SellTx(
     dex: DexConfigV3,
     tokenAddress: string,
     wethAddress: string,
@@ -518,7 +521,7 @@ export class ExitPreemptedByAntiRug extends Error {
 }
 
 /** What an exit public send's settle needs from its caller (Plan 24-12 Task 12). */
-interface ExitSettleOpts {
+export interface ExitSettleOpts {
     /** The exit's reason at the send (an anti-rug exit, or a routine one); 'partial-sell' for a take-profit. */
     reason: FullSellReason | 'partial-sell';
     /** The exit run's nonce-lock ticket: promoted once an anti-rug exit of the same token upgraded it. */
@@ -659,8 +662,10 @@ async function sendDueTakeover(
  * through the strategy's takeover input (the same-token case: a settling approval of this token is
  * re-sent at the anti-rug fee); a sufficient allowance signs nothing and leaves the grant unsettled (it
  * returns to its lender and is lent again when the exit's sell acquisition queues).
+ *
+ * Plan 24-16 Task 7: exported, unchanged, for the post-fix production sell replay on the fork.
  */
-async function ensureApproval(
+export async function ensureApproval(
     token: Contract,
     spender: string,
     amount: bigint,
@@ -798,8 +803,9 @@ export function computePublicMinOut(expectedOut: bigint, slippagePct: number): b
 /**
  * The one private-sell minimum output that is 0: an anti-rug exit's (D-28; the OD-14 fork replay
  * showed the anti-rug sell is what lands while liquidity drains, D-59). No routine sell uses it.
+ * Exported for the fork replay (Plan 24-16 Task 7), unchanged.
  */
-const ANTIRUG_PRIVATE_MIN_OUT = 0n;
+export const ANTIRUG_PRIVATE_MIN_OUT = 0n;
 
 /** What a sell quote needs to know about the position it sells. */
 export interface SellQuotePosition {
@@ -885,14 +891,15 @@ function routineExitSlippagePct(): number {
     return CONFIG.slippagePercent || 5;
 }
 
-type RoutineFloor = { ok: true; quote: bigint; floor: bigint; slippageBps: number } | { ok: false; cause: string };
+export type RoutineFloor = { ok: true; quote: bigint; floor: bigint; slippageBps: number } | { ok: false; cause: string };
 
 /**
  * A routine sell's floor for `amount`: floorFromQuote(sellQuoteForFloor(amount), the routine exit
  * slippage in bps), rounded down, never above the quote (AC-36, AC-37). `ok: false` (with its cause)
  * when there is no usable quote or floorFromQuote refuses: then nothing may be sent.
+ * Exported for the fork replay (Plan 24-16 Task 7), unchanged.
  */
-async function routineSellFloor(ctx: ChainContext, position: SellQuotePosition, amount: bigint): Promise<RoutineFloor> {
+export async function routineSellFloor(ctx: ChainContext, position: SellQuotePosition, amount: bigint): Promise<RoutineFloor> {
     const quote = await sellQuoteForFloor(ctx, position, amount);
     if (quote === null) return { ok: false, cause: 'the sell quote for the amount being sold failed or was 0' };
     try {
