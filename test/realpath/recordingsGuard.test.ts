@@ -625,9 +625,12 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             at((e) => e.kind === 'op' && e.op === 'flashbots.bundle.included', 'buy included'),
             at((e) => e.kind === 'db' && e.table === 'trades' && e.op === 'insert' && e.row?.action === 'buy', 'buy row (after every relay body: CAP-14)'),
             at((e) => e.kind === 'db' && e.table === 'exit_state' && e.op === 'insert', 'exit state'),
+            // Since plan 24-16 (AUD-EXIT-004, OD-37, D-31): the approval is made privately right after the
+            // buy is armed (approve-at-buy), not as a public approve at exit time.
+            at((e) => e.kind === 'op' && e.op === 'approval.at-buy.start', 'approve-at-buy started'),
+            at((e) => e.kind === 'op' && e.op === 'approval.at-buy.settled', 'approve-at-buy settled'),
             at((e) => e.kind === 'op' && e.op === 'exit.trailing.activated', 'trailing activated'),
             at((e) => e.kind === 'op' && e.op === 'exit.trigger.trailing-stop', 'trigger'),
-            at((e) => e.kind === 'submit' && e.route === 'public', 'approve'),
             at((e) => e.kind === 'op' && e.op === 'exit.full.submitted', 'exit submitted'),
             at((e) => e.kind === 'submit' && e.route === 'bundle' && lines.indexOf(e) > lines.findIndex((x) => x.op === 'exit.full.submitted'), 'sell submit'),
             at((e) => e.kind === 'op' && e.op === 'exit.full.executed', 'exit executed'),
