@@ -54,5 +54,11 @@
   "recommendation": "Apply the same fee ceiling as the private path to these sends; decide it together with the sell side in card EXIT-03. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-BUY-06"
-  ]
+  ],
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Real ETH deliberate buy reaching its public leg while the node suggests a 50 gwei tip: the public transaction pays the node's 50 gwei, above the buy leg's 25 gwei tip ceiling (only its total is capped since 24-12)",
+    "test_id": "AUD-BUY-029"
+  }
 }
