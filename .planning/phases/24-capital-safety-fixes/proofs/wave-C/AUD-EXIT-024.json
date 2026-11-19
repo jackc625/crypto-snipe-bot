@@ -1,0 +1,115 @@
+{
+  "id": "AUD-EXIT-024",
+  "kind": "finding",
+  "head": "52132eb6f29dc2db88cdc242a124b76358c354ca",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "52132eb6f29dc2db88cdc242a124b76358c354ca"
+  ],
+  "codeCommits": [],
+  "provedAt": "52132eb6f29dc2db88cdc242a124b76358c354ca",
+  "revertedPaths": [
+    "src/exitEngine.ts",
+    "src/utils/privateApproval.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-024.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-024.test.ts": "304f94847ec35a54f5ce95f3685755299ede530cb4692eef2dce4c2efde1719d"
+  },
+  "tests": [
+    "nonzero-allowance-replaced-directly: a reset-required token with a small leftover allowance is approved to 0 first, then to the amount, and the exit sells"
+  ],
+  "claims": [
+    "nonzero-allowance-replaced-directly"
+  ],
+  "assertions": [
+    {
+      "claim": "nonzero-allowance-replaced-directly",
+      "file": "test/realpath/triage/AUD-EXIT-024.test.ts",
+      "testTitle": "nonzero-allowance-replaced-directly: a reset-required token with a small leftover allowance is approved to 0 first, then to the amount, and the exit sells",
+      "correctSha256": "f887dcb13f03c305f569bf6d1fdbb14674b15109e8d9665cab5d8f37661c43af",
+      "actualSha256": "b6d14479be99cda0d3872d0f532264f4d3d1ddfec92ce4a1e8bf32c0b2a5c6e8"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T195843-14012-823f85"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "nonzero-allowance-replaced-directly"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T195849-4396-54414b"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "nonzero-allowance-replaced-directly"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T195856-20116-f46af6"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T195901-2208-b83bf3"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T19:57:59.045Z",
+  "finishedAt": "2026-11-19T19:59:05.237Z"
+}
