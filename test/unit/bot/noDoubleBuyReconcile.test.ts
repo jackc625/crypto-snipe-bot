@@ -322,7 +322,7 @@ beforeEach(async () => {
     insertTradeRun.mockReset();
     updateTradeStatusRun.mockReset();
     recordSnipeMock.mockReset();
-    sendCtxAlertMock.mockReset();
+    sendCtxAlertMock.mockReset().mockResolvedValue(undefined); // the real sendCtxAlert returns a promise (24-16: approve-at-buy's contained failure alerts through it)
     checkEntryExitAffordabilityMock.mockReset().mockResolvedValue({ passed: true, reason: '', details: {} });
     reconcileInclusionMock.mockClear();
     reconcileCalls.length = 0;

@@ -54,7 +54,7 @@ import { encodeResult } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { GET_AMOUNTS_OUT, V2_ROUTER, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { GET_AMOUNTS_OUT, V2_ROUTER, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, opEntries, opLogged, settleApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { driveExits, installSellPath, landNextSell, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
 
 const PAIR_EVENTS = new Interface([
@@ -115,14 +115,20 @@ async function foreignBuy(sc: Scenario<'v2'>, ethIn: bigint): Promise<void> {
  * after startExitMonitor returns, whether or not a monitor started, so this holds under the bug and
  * a fix that refuses a 0 entry), and freeze the position for the sell path.
  */
-async function snipeAndArm(sc: Scenario): Promise<{ bought: bigint; tradeId: number }> {
+async function snipeAndArm(sc: Scenario, opts: { settleApproveAtBuy?: boolean } = {}): Promise<{ bought: bigint; tradeId: number }> {
     await listen(sc);
     const { buy } = await buyAndMine(sc);
-    await waitAntiRugArmed(sc);
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the arming wait leaves approve-at-buy in flight
+    // (landing it takes a slot, while the zero-entry cases' first exit tick must follow the arming at
+    // once and read the sell path below); their own drivers (landNextSell, driveExits) land it. A case
+    // whose window must hold no transaction of the bot lands it here, after the sell path is in place.
+    const fromLog = recordedLogs().length;
+    await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
     const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
     const row = buyRow(sc)!;
     expect(row.status).toBe('pending');
     installSellPath(sc, { bought });
+    if (opts.settleApproveAtBuy) await settleApproveAtBuy(sc, { fromLog });
     return { bought, tradeId: row.id };
 }
 
@@ -268,7 +274,7 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
         const { node } = sc;
         const urgencyMs = sc.graph.exitEngine.exitConfig.urgencyWindowMs;
         expect(urgencyMs).toBe(30 * 60_000);
-        const { tradeId } = await snipeAndArm(sc);
+        const { tradeId } = await snipeAndArm(sc, { settleApproveAtBuy: true });
         const startedAt = exitStateRow(sc, tradeId)!.urgency_start_ts;
         const fromLog = recordedLogs().length;
         const fromSubmit = node.submitted.length;

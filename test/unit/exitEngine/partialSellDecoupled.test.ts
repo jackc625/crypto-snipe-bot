@@ -103,7 +103,9 @@ vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
     function MockContract(this: Record<string, unknown>) {
         this.balanceOf = () => Promise.resolve(1_000_000_000_000_000_000n);
-        this.allowance = () => Promise.resolve(0n);
+        // Plan 24-16 Task 4 (AUD-EXIT-004): a sufficient allowance, so no exit-time approval is sent (these
+        // cases are not about approvals; a short allowance now goes through the private approval path).
+        this.allowance = () => Promise.resolve(2n ** 256n - 1n);
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
         this.getAmountsOut = () => Promise.resolve([0n, priceState.amountOut]);
         this.interface = { encodeFunctionData: () => '0xdeadbeef' };

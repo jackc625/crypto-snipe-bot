@@ -87,6 +87,7 @@ import {
     hasExitMonitorTimer,
 } from "./utils/exitManager";
 import { startExitMonitor, resumeExitMonitor, setExitWorkerWatchdog, stopMonitoringReorgedBuy, registerIntentPosition, rebindExitPosition, liveExitState, serializeExitState, type IntentSellRecord } from './exitEngine';
+import { approvePrivately } from './utils/privateApproval';
 import { intentRef, positionKey, tradeRef } from './utils/positionRef';
 import { decodeReceipt } from './utils/receiptDecoder';
 // Finding B layer 1 (D-WATCHDOG-ABORT): the watchdog is a self-contained liveness
@@ -1013,6 +1014,44 @@ async function armPositionMonitoring(
         // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): a skipped registration alerts.
         alertAntiRugNotArmed(ctx, tokenAddress, tradeId, err);
     }
+
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31; review L381@0b6e6a0): approve-at-buy. Started only
+    // now, after the exit monitor and the anti-rug registration are armed, and never awaited by the buy
+    // handler (contained: a failure is logged and alerted, and the first exit approves instead).
+    contain(
+        approveAtBuy(ctx, dex, tokenAddress, tradeId, originalTokenAmount),
+        ctx,
+        'approval.at-buy.failed',
+        `APPROVE-AT-BUY FAILED for ${tokenAddress}: the position is armed; its first exit approves the sell router instead`,
+        { token: tokenAddress, tradeId },
+    );
+}
+
+/**
+ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31, D-17; D-57, D-58): right after a buy lands and is armed,
+ * one approval of the received balance to the router the position sells through (the stored DEX: the V2
+ * router or SwapRouter02), privately and under the routine total ceiling, in the routine lane of the
+ * wallet lock (approvePrivately). Its private settle steps aside for a queued anti-rug op at an attempt
+ * boundary. On a public-only chain a queued anti-rug op may take its settling nonce over (D-57, D-58):
+ * then nothing of it executed, it is not a failure and is not retried; the allowance is re-read (the
+ * anti-rug exit may have re-sent this very approval) and any shortfall is left to the exit-time
+ * approval (D-31).
+ */
+async function approveAtBuy(ctx: ChainContext, dex: DexConfig, tokenAddress: string, tradeId: number, amount: bigint): Promise<void> {
+    if (amount <= 0n) return;
+    const spender = dex.dexType === 'v3' ? dex.swapRouterAddress : dex.routerAddress;
+    ctx.log.info({ op: 'approval.at-buy.start', token: tokenAddress, tradeId, spender, amount: amount.toString() }, 'Approve-at-buy started (the position is armed)');
+    const result = await approvePrivately(ctx, tokenAddress, spender, amount, 'sell', { caller: 'bot.approveAtBuy' });
+    if (result.kind === 'sent-public') throw new Error('approveAtBuy: the approval was handed back unsettled');
+    if (result.kind === 'preempted-by-antirug') {
+        const allowance: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.httpProvider).allowance(ctx.wallet.address, spender);
+        ctx.log.warn(
+            { op: 'approval.preempted-by-antirug', token: tokenAddress, tradeId, spender, nonce: result.nonce, takenBy: result.takenBy, takeoverHash: result.takeoverHash, allowance: allowance.toString(), short: allowance < amount },
+            'Approve-at-buy was taken over by an anti-rug op: no failure, no retry; any short allowance is left to the exit-time approval',
+        );
+        return;
+    }
+    ctx.log.info({ op: 'approval.at-buy.settled', token: tokenAddress, tradeId, spender, amount: amount.toString(), hash: result.hash }, 'Approve-at-buy landed');
 }
 
 /**

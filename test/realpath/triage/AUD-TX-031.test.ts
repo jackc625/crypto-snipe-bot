@@ -61,7 +61,7 @@ import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain, heldPosition, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
 import { approvalsSubmitted, foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { buyRow, exitStateRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
 
 // ---------------------------------------------------------------------------------------------
@@ -433,6 +433,9 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
     it('a reorged-out exit-time approval is repaired through its sell: the position is restored, the sell row removed, and the next sell approves again first', { timeout: 120_000 }, async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
+        // Plan 24-16 Task 4 (AUD-EXIT-004, D-31): this case needs an exit-time approval, so the buy's own
+        // approval (approve-at-buy) is refused once and fails (fixtures/AUD-EXIT-002-position.ts).
+        refuseApproveAtBuy(sc);
         const pos = await heldPosition(sc);
         const approvalsBefore = approvalsSubmitted(sc).length;
         await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });

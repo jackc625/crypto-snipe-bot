@@ -100,6 +100,15 @@ describe('AUD-EXIT-011: the public fallback floor', () => {
             await vi.advanceTimersByTimeAsync(200);
             for (const s of node.submitted.slice(fromSubmit).filter((x) => x.status === 'accepted' && (x.tx.from ?? '').toLowerCase() === wallet)) {
                 if (s.route === 'bundle') {
+                    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the buy's own approval (approve-at-buy,
+                    // landed by heldPosition) covers the balance held when the exit began, so the private leg
+                    // sends no approve; the holder's transfer is mined once its first private sell is seen
+                    // (was: once its public approve was mined), so the fallback must approve as before.
+                    if (!sentTransfer && s.tx.data.slice(0, 10) !== APPROVE) {
+                        sentTransfer = true;
+                        const t = await holder.send(pos.bought / 10n);
+                        node.mine({ include: [t.hash], logs: [t.log] });
+                    }
                     // Each private attempt's slot passes without it (12 s), as at a builder that skips it.
                     if (!seenAt.has(s.hash)) seenAt.set(s.hash, Date.now());
                     if (Date.now() - seenAt.get(s.hash)! >= 12_000) {

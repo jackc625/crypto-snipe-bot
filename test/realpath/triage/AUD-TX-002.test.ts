@@ -53,8 +53,8 @@ import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, expectStillPending, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
 import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { buyAndMine, buyRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { approvalsSubmitted, installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
+import { buyAndMine, buyRow, listen, opEntries, opLogged, refuseApproveAtBuy, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { approvalsSubmitted, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
 import { secondV2Launch, type SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
 import { secondLaunch, type SecondLaunch } from './fixtures/AUD-TX-003-second-launch';
 import { exitFiredSince } from './fixtures/AUD-ANTIRUG-003-live';
@@ -270,11 +270,21 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         await stepUntilTrue(() => opLogged('exit.monitor.started') && subscribedTo(sc, sc.pair), { what: 'the deliberate position being armed' });
     });
 
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31; AUD-EXIT-009 fixed by 24-12, D-04, D-05): an exit's
+    // approval is private on a chain with a private route since D-31, so this case and its control run
+    // on base, a public-only (passthrough) chain, where the exit-time approval is still the public send
+    // settled inside the exit's approval wrap (AUD-EXIT-009's site); the buy's own approval is refused
+    // once (refuseApproveAtBuy) so the exit must approve, as before approve-at-buy. Was: an ETH V2
+    // position, whose exit approval was public before D-31. Claim, correct and actual are unchanged.
     it('approval-wait-holds-wallet-lock: an exit whose approval is never mined keeps the wallet lock, and a later operation for the wallet does not start within a 30-minute fake-time window (150 blocks)', async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: PROBE_BOUND });
+        const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: PROBE_BOUND });
+        expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
+        // The token's approve answers true to an eth_call or estimate, as a real ERC-20 does.
+        sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+        refuseApproveAtBuy(sc);
         const pos = await heldPosition(sc);
         const fromSubmit = sc.node.submitted.length;
-        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009');
+        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009');
         let exitSettled = false;
         exit.then(
             () => (exitSettled = true),
@@ -302,7 +312,7 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         // block, and only then was the wallet lock released; the exit then went on to its sell.
         expect(result.settledAfterMs).not.toBeNull();
         expect(result.settledAfterMs!).toBeLessThanOrEqual(2 * 60_000);
-        expect(approve.spender).toBe(sc.dex.routerAddress);
+        expect(approve.spender).toBe(sellRouterOf(sc));
         const replacements = walletPublicSends(sc, fromSubmit).filter((s) => s.tx.nonce === stuckNonce && s.hash !== approve.hash);
         expect(replacements).toHaveLength(1);
         const [replacement] = replacements;
@@ -319,17 +329,21 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         // The exit's private sell lands and the exit ends; the token's sell lock is released with it (was:
         // the never-settling wait pinned the sell lock, so another exit of the token was refused).
         await driveChain(sc, { mode: 'land', until: () => exitSettled, what: 'the exit completing' });
-        const lockFree = sc.graph.exitManager.tryAcquireSellLock('eth', sc.token);
-        if (lockFree) sc.graph.exitManager.releaseSellLock('eth', sc.token);
+        const lockFree = sc.graph.exitManager.tryAcquireSellLock(sc.chain, sc.token);
+        if (lockFree) sc.graph.exitManager.releaseSellLock(sc.chain, sc.token);
         expect(lockFree).toBe(true);
         expect(buyRow(sc)?.status).toBe('sold');
     });
 
     it('control (AUD-EXIT-009 site): the same exit, its approval mined with three confirmations, frees the wallet lock, the later operation starts and the exit sells', async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const sc = await createScenario({ chain: 'base', dexType: 'v3' });
+        expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
+        // The token's approve answers true to an eth_call or estimate, as a real ERC-20 does.
+        sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+        refuseApproveAtBuy(sc);
         const pos = await heldPosition(sc);
         const fromSubmit = sc.node.submitted.length;
-        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009 control');
+        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009 control');
         let exitResult: boolean | undefined;
         exit.then((v) => (exitResult = v));
         await stepUntilTrue(() => walletPublicSends(sc, fromSubmit).length > 0, { what: 'the exit sending its approval', maxSteps: 20_000 });
@@ -445,6 +459,9 @@ async function heldTAndSettlingU(chain: TakeoverChain, overrides: Record<string,
     expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
     expect(sc.ctx.chain.gas.type).toBe(chain === 'bsc' ? 'legacy' : 'eip1559');
     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): T's exit approves first in these cases (the
+    // takeover of the settling nonce by T's approval wrap), so T's own approve-at-buy is refused once.
+    refuseApproveAtBuy(sc);
     await listen(sc);
     const { buy: tBuy } = await buyAndMine(sc);
     sc.node.mine({ include: [] });
@@ -982,6 +999,9 @@ async function heldTAndDeliberatePublic(overrides: Record<string, string> = {}, 
     const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ...overrides } });
     expect(sc.ctx.chain.mevStrategy).toBe('flashbots');
     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): a case that needs T's exit-time approval refuses T's
+    // own approve-at-buy once, so the allowance stays short as before approve-at-buy.
+    if (opts.allowanceInPlace === false) refuseApproveAtBuy(sc);
     const pos = await heldPosition(sc);
     const heldBuyHash = (sc.graph.db.prepare("SELECT tx_hash AS h FROM trades WHERE id = ?").get(pos.tradeId) as { h: string }).h;
     // T's router allowance is in place (see the block header), unless a case needs the approval.
@@ -1318,6 +1338,9 @@ async function heldT(chain: TakeoverChain, overrides: Record<string, string> = {
     seenAt.clear();
     const sc = await createScenario({ chain, dexType: 'v3', overrides: { [`${FEE_PREFIX[chain]}_ANTIRUG_LIVE_EXECUTE`]: 'true', ...overrides } });
     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): T's exits approve first in these cases, so T's own
+    // approve-at-buy is refused once (fixtures/AUD-EXIT-002-position.ts refuseApproveAtBuy).
+    refuseApproveAtBuy(sc);
     await listen(sc);
     const { buy } = await buyAndMine(sc);
     sc.node.mine({ include: [] });
@@ -1338,10 +1361,16 @@ async function heldU(sc: Scenario<'v3'>): Promise<{ u: SecondV2Launch; tradeId: 
     // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so U's snipe is not refused by the cooldown.
     await driveWallet(sc, { forMs: 31_000, held: new Set() });
     const from = sc.node.submitted.length;
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): once U is armed the bot approves U's router
+    // (approve-at-buy); U's approve answers true to an eth_call, as a real ERC-20 does (bloXroute
+    // simulates every transaction before it sends it), and heldU returns once that approval ended.
+    sc.node.setRead(u.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
     await u.fire();
     await stepUntilTrue(() => uBuySends(sc, u, from).length === 1, { what: 'the bot sending its snipe buy of U', maxSteps: 20_000 });
     const rowOf = (): { id: number; status: string } | undefined => sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { id: number; status: string } | undefined;
-    await driveWallet(sc, { forMs: 90_000, held: new Set(), until: () => rowOf() !== undefined && subscribedTo(sc, u.pair) && opEntries('exit.monitor.started').length >= 2 });
+    const approveAtBuyEnded = (tradeId: number): boolean =>
+        recordedLogs().some((l) => ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'].includes(String(l.obj?.op)) && l.obj?.tradeId === tradeId);
+    await driveWallet(sc, { forMs: 90_000, held: new Set(), until: () => rowOf() !== undefined && subscribedTo(sc, u.pair) && opEntries('exit.monitor.started').length >= 2 && approveAtBuyEnded(rowOf()!.id) });
     const row = rowOf();
     if (!row || row.status !== 'pending' || !subscribedTo(sc, u.pair)) throw new Error(`heldU: U not bought and armed (${JSON.stringify(row)})`);
     return { u, tradeId: row.id };
@@ -1543,11 +1572,14 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
         expect(pendingAndArmed(sc, u, uTradeId)).toBe(true);
     });
 
-    it('public-route approval takeover on the Flashbots-strategy ETH chain: an anti-rug exit whose allowance is short, queued behind a deliberate public buy stuck at its ceiling, signs its approval publicly on the stuck nonce at the takeover bid; its sell bundle follows on the next nonce', async () => {
-        // Rule 2 (24-12 Task 12): an exit approval is a public send on every chain (ensureApproval sends it
-        // straight to the node), so its takeover goes through the public route (publicRouteCtx) on a
-        // Flashbots or bloXroute chain too. Task 10's tx.takeover.not-wired branch signed it at the node's
-        // pending nonce while the lock was lent (mutation M-E4 restores that branch).
+    it('private-route approval takeover on the Flashbots-strategy ETH chain: an anti-rug exit whose allowance is short, queued behind a deliberate public buy stuck at its ceiling, signs its approval as a Flashbots bundle transaction on the stuck nonce at the takeover bid; its sell bundle follows on the next nonce', async () => {
+        // Rule 2 (24-12 Task 12) made an exit approval's takeover go through the public route, because an
+        // exit approval was a public send on every chain. Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31):
+        // an exit-time approval is now private, so its takeover signs on the lent nonce through the
+        // chain's strategy (src/utils/privateApproval.ts approvePrivatelyLocked, the strategy's takeover
+        // input), here a Flashbots bundle transaction, like the sell's own takeover (AUD-BUY-025). Was:
+        // the approval on the public route. Task 10's tx.takeover.not-wired branch signed it at the
+        // node's pending nonce while the lock was lent (still asserted absent).
         const w = await heldTAndDeliberatePublic({ ETH_MAX_GAS_PRICE_GWEI: '15' }, { allowanceInPlace: false });
         const antiRugCeiling = gweiWei(process.env.ETH_ANTIRUG_MAX_GAS_PRICE_GWEI!);
         // T's approve answers true to an eth_call, as a real ERC-20 does (the takeover approval is simulated first).
@@ -1560,7 +1592,7 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
         const wallet = w.sc.wallet.address.toLowerCase();
         const approval = w.sc.node.submitted.slice(d.from).find((s) => senderOf(s) === wallet && s.tx.to?.toLowerCase() === w.sc.token.toLowerCase() && s.tx.data.startsWith(APPROVE_SELECTOR));
         expect(approval).toBeDefined();
-        expect(approval!.route).toBe('public');
+        expect(approval!.route).toBe('bundle');
         expect(approval!.tx.nonce).toBe(w.stuckNonce);
         expect(bumped(w.publicSend.tx.maxFeePerGas, approval!.tx.maxFeePerGas)).toBe(true);
         expect(bumped(w.publicSend.tx.maxPriorityFeePerGas, approval!.tx.maxPriorityFeePerGas)).toBe(true);

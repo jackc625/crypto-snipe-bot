@@ -149,15 +149,24 @@ vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
 // nonce-wrapping assertions can verify the public swap + approval each ran inside
 // withNonceLock(ctx.wallet.address, ...).
 const withNonceLockCalls: string[] = [];
+let nonceLockDepth = 0;
 vi.mock('../../../src/utils/nonceAuthority', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
     createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
     // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
-    // scope first; this mocked lock has no scope, so there is no grant (the path these cases test).
-    currentNonceLockScope: () => null,
+    // scope first; this mocked lock's scope never holds a grant (the path these cases test).
+    // Plan 24-16 Task 4 (AUD-EXIT-004): inside the mocked withNonceLock there is a scope, so the private
+    // exit-time approval (approvePrivatelyLocked, which asserts the lock is held) can sign; outside it
+    // there is none (was: null everywhere, before the approval asserted its lock).
+    currentNonceLockScope: () => (nonceLockDepth > 0 ? { takeoverGrant: () => null } : null),
     withNonceLock: vi.fn(async (addr: string, op: () => Promise<unknown>) => {
         withNonceLockCalls.push(addr);
-        return op();
+        nonceLockDepth++;
+        try {
+            return await op();
+        } finally {
+            nonceLockDepth--;
+        }
     }),
 }));
 
@@ -457,10 +466,16 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         // EVERY signing op (private-leg approval + public-fallback approval + public
         // swap) routed through withNonceLock(ctx.wallet.address, ...). With the test
         // MockContract reporting allowance 0, both the private-leg and the public-
-        // fallback approvals fire — so approveMock fires twice and there are >=3
-        // nonce-lock acquisitions, all keyed on the wallet address.
+        // fallback approvals fire, and there are >=3 nonce-lock acquisitions, all
+        // keyed on the wallet address.
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31; D-92): the private leg's approval goes through
+        // the chain's private route (the tx manager, on the routine 'sell' leg), and only the public
+        // fallback's own approval is a public send (capped, D-92). Was: approveMock (a public approve)
+        // called twice.
         expect(swapFeeOnTransferMock).toHaveBeenCalledTimes(1);
-        expect(approveMock).toHaveBeenCalledTimes(2);
+        expect(approveMock).toHaveBeenCalledTimes(1);
+        expect(sendTxWithRetryMock).toHaveBeenCalledTimes(1);
+        expect((sendTxWithRetryMock.mock.calls[0][6] as { leg?: string }).leg).toBe('sell');
         expect(withNonceLockCalls.length).toBeGreaterThanOrEqual(3);
         for (const addr of withNonceLockCalls) {
             expect(addr).toBe(WALLET);

@@ -380,8 +380,12 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
         failSellQuote(sc, failing);
         const fromSubmit = sc.node.submitted.length;
         const sellsSince = (): number => sellsSubmitted(sc).filter((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit).length;
-        await runChain(sc, () => opLogged('exit.trigger.urgency'), 40 * 60_000, 'the urgency exit firing');
+        // The alert window opens before the urgency exit fires: its first no-floor poll can follow the
+        // trigger within the same fake-clock step (plan 24-16 Task 4: with approve-at-buy settled, the
+        // exit's lock and approval reads add no RPC round trip between them), and no exit alert can
+        // come before the trigger.
         const fromAlert = recordedAlerts().length;
+        await runChain(sc, () => opLogged('exit.trigger.urgency'), 40 * 60_000, 'the urgency exit firing');
         await runChain(
             sc,
             () => opEntries('exit.sell.no-floor').length >= polls || sellsSince() > 0 || opLogged('exit.routine.paused-skip'),

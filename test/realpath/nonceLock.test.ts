@@ -47,7 +47,7 @@ import { recordedAlerts, recordedLogs } from './harness/capture';
 import { encodeResult } from './harness/chain';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from './harness/world';
 import { driveChain, heldPosition, sellsSince } from './triage/fixtures/AUD-API-001-dashboard-sell';
-import { ERC20, buyRow, exitQuotes, opEntries, opLogged, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
+import { ERC20, buyRow, exitQuotes, opEntries, opLogged, refuseApproveAtBuy, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
 import { decodeSellRaw, foreignTrade, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path';
 import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
 import { graphWithNonceLock, missBundlesUntil } from './triage/fixtures/AUD-TX-002-lock';
@@ -356,6 +356,9 @@ async function buyHoldsLockWhenRugged(opts: { allowanceShort: boolean }): Promis
     const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v2'>;
     const { node } = sc;
     const b = secondLaunch(sc);
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the short-allowance case needs an exit-time
+    // approval, so the buy's own approval (approve-at-buy) is refused once and fails.
+    if (opts.allowanceShort) refuseApproveAtBuy(sc);
     const pos = await heldPosition(sc);
     if (!opts.allowanceShort) node.setRead(sc.token, 'allowance(address,address)', () => encodeResult(['uint256'], [MaxUint256]));
     await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);

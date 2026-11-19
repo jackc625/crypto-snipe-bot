@@ -973,7 +973,12 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         expect(rows[0].txHash, 'v2 buy row tx hash').toBe(REAL_HASH);
         expect(rows[1].txHash, 'v3 buy row tx hash').toBe(REAL_HASH);
         expect(rows.map((r) => r.status)).toEqual(['pending', 'pending']);
-        expect(sendTxWithRetrySpy).toHaveBeenCalledTimes(2);
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): after each landed buy is armed, approve-at-buy
+        // sends one private approval through the same tx manager on the 'sell' leg; the buy sends are the
+        // ones on the 'buy' leg (was: two sendTxWithRetry calls in all, before approve-at-buy existed).
+        const legOf = (c: unknown[]): string | undefined => (c[6] as { leg?: string } | undefined)?.leg;
+        expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) === 'buy'), 'buy sends').toHaveLength(2);
+        expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) !== 'buy').map(legOf), 'approve-at-buy sends').toEqual(['sell', 'sell']);
 
         // (3) The seam: while another holder has the wallet's real nonce lock (taken with the
         // address in lower case, so the lock is keyed by the wallet's own address), a submit

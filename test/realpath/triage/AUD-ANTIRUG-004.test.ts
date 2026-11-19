@@ -41,7 +41,7 @@ import { knownBug } from '../harness/knownBug';
 import { createScenario, stepUntilTrue } from '../harness/world';
 import { afterExitPoll, driveFor, exitFiredSince, liveGates, liveOverrides, noExitInFlight } from './fixtures/AUD-ANTIRUG-003-live';
 import { heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { buyRow, opEntries, opLogged, refuseApproveAtBuy } from './fixtures/AUD-EXIT-002-position';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
 
 const TRIGGERS = 100;
@@ -52,13 +52,18 @@ describe('AUD-ANTIRUG-004: a failed anti-rug escape is not retried', () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
         const { node } = sc;
         liveGates(sc, TRIGGERS);
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the escape must approve first, so the buy's own
+        // approval (approve-at-buy) is refused once and fails (fixtures/AUD-EXIT-002-position.ts).
+        refuseApproveAtBuy(sc);
         const pos = await heldPosition(sc);
 
-        // The escape's first submission (its approval) is refused once by the node.
+        // The escape's first submission (its approval) is refused once. Plan 24-16 Task 4 (D-31): an
+        // exit-time approval is private now (a Flashbots bundle on eth), so the refusal is the relay's
+        // answer to its bundle simulation (was: the node's eth_sendRawTransaction of a public approve).
         const fromLog = recordedLogs().length;
         const fromBroadcast = harnessState().broadcasts.length;
         const fromSubmit = node.submitted.length;
-        const refusal = node.failNext('eth_sendRawTransaction', {
+        const refusal = node.failNext('eth_callBundle', {
             after: () => opLogged('antirug.exit.dispatch', fromLog),
             error: { code: -32000, message: 'transaction underpriced' },
         });

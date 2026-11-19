@@ -1,0 +1,159 @@
+// src/utils/privateApproval.ts
+// Phase 24 plan 24-16 Task 4 (AUD-EXIT-004, card OD-37, rulings D-31 and D-17; D-57 and D-58 for the
+// takeover path, cards OD-17 and OD-54): every exit-time approval and the approval made right after a
+// buy (approve-at-buy) is sent privately and capped, under the wallet's nonce lock.
+//
+// - approvePrivatelyLocked(ctx, token, spender, amount, leg): for a caller that already holds the
+//   wallet's lock (an exit's approval wrap). It asserts the lock is held by this call chain
+//   (currentNonceLockScope) and never acquires it again (a nested acquire would throw
+//   NONCE_LOCK_REENTRANT), so each exit-time approval signs under exactly one acquisition: its wrap's,
+//   in the lane the exit's reason gives it (src/exitEngine.ts nonceLockOptsForExit).
+// - approvePrivately(ctx, token, spender, amount, leg): for a caller that holds no lock
+//   (approve-at-buy): withNonceLock(wallet, approvePrivatelyLocked, { lane: 'routine', op: 'approve.private' }).
+//
+// The route is the chain's MEV strategy (Flashbots on ETH, bloXroute on BSC) on the given leg: 'sell'
+// for a routine exit and approve-at-buy (the routine total ceiling), 'antirug-sell' for an anti-rug
+// exit (its higher ceiling, D-17). The strategy prices the approval by its leg's ceilings and settles
+// it with its own reconciliation; on the 'sell' leg it is a routine escalation that steps aside at an
+// attempt boundary, once its current attempt can no longer land, for a queued anti-rug op (24-05's
+// stepAside), so an anti-rug sell waits at most one attempt window behind approve-at-buy. On a
+// public-only chain (the passthrough strategy) the approval is a public send capped by the leg's
+// ceiling (publicFeeOverrides) and settled under the lock: by the exit engine's settleExitSend (it is
+// handed back as sent-public) or, for approve-at-buy, here by settleUnderLock with kind 'approval'
+// (D-04, D-05), where a queued anti-rug op takes its nonce over (D-57, D-58: preempted-by-antirug).
+//
+// D-57 (same-token approval): an approval wrap that was handed a takeover grant
+// (src/utils/txSettle.ts currentTakeover) signs on the grant's nonce through the strategy's takeover
+// input (pinned nonce, the grant's bid floor under the anti-rug ceiling, its hash recorded before any
+// send), so a settling approval of the same token is re-sent at the anti-rug fee and the sell follows
+// on the next nonce in its own acquisition.
+
+import { Contract, type TransactionRequest } from 'ethers';
+import type { ChainContext } from '../chainRegistry';
+import { ERC20_ABI } from './abis';
+import { readEnvNumber } from './envNumber';
+import { currentNonceLockScope, withNonceLock } from './nonceAuthority';
+import { sendCtxAlert } from './notifier';
+import { publicFeeOverrides } from './mevStrategies/reconciliation';
+import type { BroadcastHandle, TakeoverInput } from './mevStrategies/types';
+import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './txSettle';
+import type { NonceTakeoverGrant } from './nonceAuthority';
+import { sendTxWithRetry } from './txManager';
+
+/** The fee leg an approval is priced on: the leg of the exit it serves ('sell' for approve-at-buy). */
+export type ApprovalLeg = 'sell' | 'antirug-sell';
+
+/** What an approval came to. */
+export type ApprovalResult =
+    | { kind: 'approved'; hash: string }
+    | { kind: 'preempted-by-antirug'; nonce: number; cancelledHashes: string[]; takeoverHash: string; takenBy: string }
+    /** Public-only chain with publicSettle 'caller': the approval was sent; the caller settles it under its lock. */
+    | { kind: 'sent-public'; sent: SentTransaction; rebuild: () => Promise<TransactionRequest> };
+
+export interface ApprovalOptions {
+    /** The caller, named in the not-locked error and the logs. */
+    caller?: string;
+    /**
+     * Public-only chains: 'here' (default) settles the sent approval with settleUnderLock (kind 'approval');
+     * 'caller' returns it as sent-public so the caller settles it with its own settle (the exit engine's
+     * settleExitSend, which also handles an anti-rug upgrade of the exit).
+     */
+    publicSettle?: 'here' | 'caller';
+}
+
+/** Private attempts of an approval: the routine exit budget on the 'sell' leg, one on the anti-rug leg. */
+function approvalAttempts(leg: ApprovalLeg): number {
+    return leg === 'antirug-sell' ? 1 : readEnvNumber('MEV_SELL_FALLBACK_ATTEMPTS');
+}
+
+/** The strategy input of a takeover (BroadcastHandle.takeover) from a grant. */
+function takeoverInputOf(t: { grant: NonceTakeoverGrant; payload: TakeoverPayload }, token: string): TakeoverInput {
+    return {
+        nonce: t.grant.nonce,
+        previousBid: t.payload.previousBid,
+        ceilings: t.payload.ceilings,
+        priorHashes: t.payload.hashes,
+        token,
+        recordSigned: (hash, nonce, info) => t.payload.recordSigned(hash, nonce, info),
+        settle: (r) => t.grant.settle(r),
+    };
+}
+
+/**
+ * Approve `spender` for `amount` of `token`, privately and capped by `leg`'s ceilings, for a caller that
+ * already holds the wallet's nonce lock (see the file header). Throws when the lock is not held by this
+ * call chain (a programming error), and when the approval does not land (the caller's catch decides).
+ */
+export async function approvePrivatelyLocked(
+    ctx: ChainContext,
+    token: string,
+    spender: string,
+    amount: bigint,
+    leg: ApprovalLeg,
+    opts: ApprovalOptions = {},
+): Promise<ApprovalResult> {
+    const caller = opts.caller ?? 'unnamed caller';
+    if (currentNonceLockScope(ctx.wallet.address) === null) {
+        throw new Error(`approvePrivatelyLocked (${caller}): the wallet nonce lock is not held by this call chain; an approval is never signed outside withNonceLock`);
+    }
+    const erc20 = new Contract(token, ERC20_ABI, ctx.wallet);
+    const build = async (): Promise<TransactionRequest> => ({ ...(await erc20.approve.populateTransaction(spender, amount)), from: undefined });
+
+    // D-57 / D-58: an approval wrap handed a takeover grant signs on the lent nonce through the strategy's
+    // takeover input, unless that nonce was already consumed (the settling transaction mined: lost race).
+    const takeover = currentTakeover(ctx.wallet.address);
+    if (takeover !== null) {
+        const latest = Number(BigInt(String(await ctx.httpProvider.send('eth_getTransactionCount', [ctx.wallet.address, 'latest']))));
+        if (latest > takeover.grant.nonce) {
+            settleTakeover(takeover, { status: 'lost-race' });
+            ctx.log.warn({ op: 'tx.takeover.lost-race', token, nonce: takeover.grant.nonce, latest, what: 'approval', caller }, 'The lent nonce was consumed before this approval signed (the settling transaction mined): approving on the next nonce at the normal bid');
+        } else {
+            const handle: BroadcastHandle = { leg: 'antirug-sell', takeover: takeoverInputOf(takeover, token), token };
+            const hash = await sendTxWithRetry(build, ctx, 0, undefined, undefined, undefined, handle);
+            ctx.log.info({ op: 'approval.private.taken-over', token, spender, amount: amount.toString(), hash, nonce: takeover.grant.nonce, caller }, 'Approval signed on the lent nonce (D-57 takeover)');
+            return { kind: 'approved', hash };
+        }
+    }
+
+    if (ctx.chain.mevStrategy === 'passthrough') {
+        // A public-only chain: a public send capped by the leg's total ceiling, settled under the lock.
+        const fees = await publicFeeOverrides(ctx, leg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+        const sent: SentTransaction = await erc20.approve(spender, amount, fees);
+        if (opts.publicSettle === 'caller') return { kind: 'sent-public', sent, rebuild: build };
+        const outcome = await settleUnderLock(sent, ctx.wallet, ctx, leg, { kind: 'approval', token, spender, what: 'approval' });
+        switch (outcome.kind) {
+            case 'mined':
+                return { kind: 'approved', hash: outcome.hash };
+            case 'preempted-by-antirug':
+                return { kind: 'preempted-by-antirug', nonce: outcome.nonce, cancelledHashes: outcome.cancelledHashes, takeoverHash: outcome.takeoverHash, takenBy: outcome.takenBy };
+            case 'reverted':
+                throw new Error(`the approval ${outcome.hash} of ${token} mined but reverted (status 0)`);
+            case 'nonce-consumed':
+                throw new Error(`the approval of ${token} at nonce ${outcome.nonce} did not mine: the nonce was consumed by ${outcome.hash ?? 'a transaction the bot could not find'}`);
+            default:
+                throw new Error(`approvePrivatelyLocked: unexpected settle outcome ${outcome.kind} for the approval of ${token}`);
+        }
+    }
+
+    // The chain's private route on the approval's leg; a routine approval steps aside for a queued
+    // anti-rug op at an attempt boundary (sellEscalation), exactly as a routine sell escalation does.
+    const handle: BroadcastHandle = { leg, token, ...(leg === 'sell' ? { sellEscalation: true } : {}) };
+    const hash = await sendTxWithRetry(build, ctx, approvalAttempts(leg) - 1, undefined, undefined, undefined, handle);
+    ctx.log.info({ op: 'approval.private.landed', token, spender, amount: amount.toString(), leg, hash, caller }, 'Private approval landed');
+    return { kind: 'approved', hash };
+}
+
+/**
+ * {@link approvePrivatelyLocked} for a caller that holds no lock: it takes the wallet's lock once, in the
+ * routine lane (op approve.private).
+ */
+export function approvePrivately(
+    ctx: ChainContext,
+    token: string,
+    spender: string,
+    amount: bigint,
+    leg: ApprovalLeg,
+    opts: ApprovalOptions = {},
+): Promise<ApprovalResult> {
+    return withNonceLock(ctx.wallet.address, () => approvePrivatelyLocked(ctx, token, spender, amount, leg, opts), { lane: 'routine', op: 'approve.private' });
+}

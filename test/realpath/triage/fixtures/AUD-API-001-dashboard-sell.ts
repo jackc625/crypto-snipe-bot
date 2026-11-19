@@ -12,7 +12,7 @@
 //   condition holds: a public transaction of the wallet is mined in the next block; a bundle
 //   transaction either lands one slot (12 s) after it was first seen, at a block it targets
 //   ('land'), or the slot passes with an empty block, as a builder that did not include it would
-//   leave it ('miss'). Every wait is a step of fake time followed by one real event-loop turn (an
+//   leave it ('miss'; plan 24-16: a private approve still lands under 'miss', which is about sells). Every wait is a step of fake time followed by one real event-loop turn (an
 //   HTTP answer is real I/O), never a sleep.
 // - postDriven: one POST to a real dashboard route, over node:http (never axios: the realpath
 //   setup routes axios to the harness, so a call through it never reaches the real route), with
@@ -31,6 +31,8 @@ import { stepFor, v2AmountOut, v3AmountOut, type Scenario } from '../../harness/
 import { freeLoopbackPort, startDashboard, type Dashboard } from './AUD-BUY-011-dashboard';
 import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './AUD-EXIT-002-position';
 import { decodeSellRaw, installSellPath, sellRouterOf } from './AUD-EXIT-001-sell-path';
+
+const APPROVE_SELECTOR = new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve')!.selector;
 
 // The real setImmediate, captured when this module loads (before any scenario installs the fake
 // clock, which also patches the timers module).
@@ -120,8 +122,12 @@ export async function driveChain(sc: Scenario, opts: { mode: BundleMode; until: 
         const due = bundled.filter((s) => Date.now() - slotStart.get(s.hash)! >= 12_000);
         if (due.length === 0) continue;
         if (opts.mode === 'miss') {
-            // The slot passes and the builder's block does not hold the bundle.
-            node.mine({ include: [] });
+            // The slot passes and the builder's block does not hold the bundle. Plan 24-16 Task 4
+            // (AUD-EXIT-004, OD-37, D-31): 'miss' is about the wallet's sells; a private approve of the
+            // wallet (approve-at-buy or an exit-time approval) still lands in a block it targets.
+            const next = node.head + 1;
+            const approvals = due.filter((s) => s.tx.data.slice(0, 10) === APPROVE_SELECTOR && s.targetBlocks.includes(next));
+            node.mine({ include: approvals.sort((a, b) => a.tx.nonce - b.tx.nonce).map((s) => s.hash) });
         } else {
             // The newest transaction per nonce that targets the next block lands.
             const next = node.head + 1;

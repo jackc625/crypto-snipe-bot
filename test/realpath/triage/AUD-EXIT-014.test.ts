@@ -53,11 +53,13 @@ import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain, exitStatusOf, heldPosition, sellsSince, stepUntilOrFor, type BundleMode, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { ERC20, buyRow, opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
+import { ERC20, buyRow, opEntries, opLogged, refuseApproveAtBuy, subscribedTo } from './fixtures/AUD-EXIT-002-position';
 import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
+
+const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
 
 interface ExitFired {
     tradeId: number;
@@ -108,17 +110,25 @@ async function parkedRoutineExitThenRug(): Promise<ParkedRug> {
     const { node } = sc;
     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
     expect(sc.ctx.chain.antiRug.confirmBlocks).toBe(1);
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the routine exit approves first in these cases, so
+    // the buy's own approval (approve-at-buy) is refused once and fails (fixtures/AUD-EXIT-002-position.ts).
+    refuseApproveAtBuy(sc);
     const pos = await heldPosition(sc);
     expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
 
-    // The routine exit holding the lock: a stop-loss whose private sell simulation is held.
-    let sim: HoldHandle | undefined;
-    sim = node.hold('eth_callBundle', { after: () => opLogged('exit.full.submitted') && (sim?.heldCount ?? 0) === 0 });
+    // The routine exit holding the lock: a stop-loss whose private sell simulation is held. Plan 24-16
+    // Task 4 (D-31): its approval is a private bundle too, simulated at the relay first, so the hold
+    // arms once that approval has mined (the next simulation is the sell's).
     const fromSubmit = node.submitted.length;
+    const approvalMined = (): boolean => node.submitted.slice(fromSubmit).some((s) => s.tx.data.startsWith(APPROVE_SELECTOR) && node.statusOf(s.hash) === 'mined');
+    let sim: HoldHandle | undefined;
+    sim = node.hold('eth_callBundle', { after: () => opLogged('exit.full.submitted') && approvalMined() && (sim?.heldCount ?? 0) === 0 });
     await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
     await stepUntilTrue(
         () => {
-            const approves = node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && s.status === 'accepted').map((s) => s.hash);
+            // The exit's approval is mined in the next block (plan 24-16, D-31: it is a private bundle
+            // transaction now; was: a public approve).
+            const approves = node.submitted.slice(fromSubmit).filter((s) => s.status === 'accepted' && (s.route === 'public' || (s.route === 'bundle' && s.targetBlocks.includes(node.head + 1) && s.tx.data.startsWith(APPROVE_SELECTOR)))).map((s) => s.hash);
             if (approves.length > 0) node.mine({ include: approves });
             return sim!.parkedNow === 1;
         },
@@ -226,7 +236,19 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
     it('same-token-antirug-upgrades-routine-exit: the in-flight routine exit switches to anti-rug settings and the dispatch reports one success with no breaker slot or failure alert', { timeout: 30_000 }, async (ctx) => {
         const p = await parkedRoutineExitThenRug();
         const { sc } = p;
-        await releaseAndDrive(p, 'land', () => buyRow(sc)!.status === 'sold' && exitFiredSince(p.fromBroadcast, p.tradeId).length > 0, 'the position closing and the anti-rug exit reporting');
+        // Plan 24-16 Task 4 (AUD-EXIT-004, D-31): the builder skips the routine exit's in-flight attempt
+        // (the first sell sent after the release), so the upgraded escalation's next attempt is what
+        // lands. Before D-31 the exit's public approve left that attempt signed on a stale head (ethers'
+        // cached block number), so its target blocks had passed by the release and it missed on its
+        // own; with the approval private, the attempt is signed on the current head and would land.
+        p.sim.release();
+        const inFlight = (): string | undefined => sellsSince(sc, p.submittedWhileHeld)[0]?.hash;
+        await driveChain(sc, {
+            mode: 'land',
+            landIf: (s) => s.hash !== inFlight(),
+            until: () => buyRow(sc)!.status === 'sold' && exitFiredSince(p.fromBroadcast, p.tradeId).length > 0,
+            what: 'the position closing and the anti-rug exit reporting',
+        });
         // The first sell sent after the release is the routine exit's in-flight attempt, signed
         // before the trigger (its simulation was the hold); every other distinct signed sell was
         // signed after the trigger.
@@ -291,6 +313,9 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v2'>;
         const { node } = sc;
         const b = secondLaunch(sc);
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): T's exit approves first in this case, so T's own
+        // approval at buy time (approve-at-buy) is refused once and fails.
+        refuseApproveAtBuy(sc);
         const pos = await heldPosition(sc);
         await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
         await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
@@ -300,8 +325,10 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
         const fromSubmit = node.submitted.length;
         const fromLog = recordedLogs().length;
         const bBuys = (): Submitted[] => node.submitted.slice(fromSubmit).filter((s) => s.route === 'bundle' && s.tx.to !== null && getAddress(s.tx.to) === bRouter && getAddress(s.tx.from!) === wallet);
+        // T's exit-time approvals, on any route (plan 24-16, D-31: a private bundle transaction now; was:
+        // a public approve).
         const tApprovals = (): Submitted[] =>
-            node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.token) && Transaction.from(s.raw).data.startsWith(ERC20.getFunction('approve')!.selector));
+            node.submitted.slice(fromSubmit).filter((s) => s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.token) && Transaction.from(s.raw).data.startsWith(ERC20.getFunction('approve')!.selector));
 
         // (1) T's routine stop-loss exit sends its exit-time approval, left unmined: the approval body
         // holds the wallet lock while it waits for the receipt.

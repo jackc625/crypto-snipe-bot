@@ -145,7 +145,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-trailing',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003,AUD-EXIT-004)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003)',
             chain: 'eth',
             dexType: 'v2',
             async steps(sc) {
@@ -176,7 +176,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-partial',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-025)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003,AUD-EXIT-025)',
             chain: 'eth',
             dexType: 'v2',
             overrides: { PARTIAL_SELL_TARGETS: '2x:25' },
@@ -215,7 +215,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-stop-loss',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003,AUD-EXIT-004)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003)',
             chain: 'eth',
             dexType: 'v2',
             async steps(sc) {
@@ -240,7 +240,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-urgency',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003,AUD-EXIT-004)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003)',
             chain: 'eth',
             dexType: 'v2',
             async steps(sc) {
@@ -269,7 +269,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-anti-rug',
-            tag: 'SUSPECT(AUD-ANTIRUG-003,AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003,AUD-EXIT-004)',
+            tag: 'SUSPECT(AUD-ANTIRUG-003,AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003)',
             chain: 'eth',
             dexType: 'v2',
             // Live execution, one confirm block, and a breaker threshold the rug cannot reach,

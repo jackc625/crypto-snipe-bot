@@ -258,8 +258,19 @@ interface Bought {
  * armed (exit monitor started, anti-rug subscription on the pair, backfill cursor past the buy's
  * block, subscription traffic settled).
  */
+/**
+ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the token's answer to an eth_call of the bot's own
+ * approve. After an armed buy the bot approves its sell router (approve-at-buy), and bloxroute.ts and
+ * passthrough.ts simulate every transaction with provider.call before they send it; a real ERC-20
+ * approve returns true for any spender and amount.
+ */
+function installApproveRead(sc: Scenario): void {
+    sc.node.setRead(sc.token, 'approve(address,uint256)', () => encodeResult(['bool'], [true]));
+}
+
 async function buyOnRoute(sc: Scenario, clock: BlockClock, afterLaunch?: () => Promise<void>): Promise<Bought> {
     installBuyReceipt(sc);
+    installApproveRead(sc);
     await listen(sc);
     if (sc.dex.dexType === 'v2') await sc.fireNewPair();
     else await sc.fireNewPool();
@@ -552,7 +563,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         let sell!: DecodedSell;
         await runScenario({
             name: 'bloxroute-full-sell',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003,AUD-EXIT-004)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003)',
             chain: 'bsc',
             dexType: 'v2',
             async steps(sc) {
@@ -635,7 +646,7 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
         let sell!: DecodedSell;
         await runScenario({
             name: 'public-full-sell',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-003,AUD-EXIT-027)',
             chain: 'base',
             dexType: 'v3',
             async steps(sc) {

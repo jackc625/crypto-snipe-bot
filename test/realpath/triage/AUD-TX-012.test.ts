@@ -49,7 +49,11 @@ import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+// Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): approve-at-buy would take the wallet lock and, once
+// landed, a block at the buy's next nonce (pinning the buy's block against the reorgs made here); these
+// tests are not about it, so refuseApproveAtBuy makes it fail at once (contained and alerted; the alert
+// names no reorg), while the buy is still the wallet's last transaction and nothing else holds the lock.
+import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
 
@@ -99,7 +103,7 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
         await listen(sc);
-        const { buy } = await buyAndMine(sc);
+        const { buy } = await buyAndMine(sc, { beforeMine: () => refuseApproveAtBuy(sc) });
         const buyBlock = node.submitted.find((s) => s.hash === buy.hash)!.block!;
         await waitAntiRugArmed(sc);
         const row = buyRow(sc)!;
@@ -144,7 +148,7 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
         const { node } = sc;
         const b = secondLaunch(sc);
         await listen(sc);
-        const { buy } = await buyAndMine(sc);
+        const { buy } = await buyAndMine(sc, { beforeMine: () => refuseApproveAtBuy(sc) });
         const buyBlock = node.submitted.find((s) => s.hash === buy.hash)!.block!;
         const lastTarget = Math.max(...buy.targetBlocks);
         await waitAntiRugArmed(sc);

@@ -185,7 +185,9 @@ vi.mock('ethers', async () => {
         // decimals; a real 18-decimal token answers 18. Its floor (1e14 raw units) is below Test 6's
         // relative threshold (1e17), so that boundary is unchanged.
         this.decimals = () => Promise.resolve(18n);
-        this.allowance = () => Promise.resolve(0n);
+        // Plan 24-16 Task 4 (AUD-EXIT-004): a sufficient allowance, so no exit-time approval is sent (these
+        // cases are not about approvals; a short allowance now goes through the private approval path).
+        this.allowance = () => Promise.resolve(2n ** 256n - 1n);
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
         // Plan 24-16 (AUD-EXIT-001, D-28): a router answers a positive quote for the amount sold (a 0 quote
         // is no floor, so a routine exit would send nothing and never reach the failures this file counts).

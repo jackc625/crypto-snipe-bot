@@ -35,6 +35,7 @@ import {
 import { knownBug } from './harness/knownBug';
 import { fixedBug } from './harness/fixedBug';
 import { FIXED_EPOCH_MS, createScenario, loadGraph, stepFor, stepUntilTrue, type Scenario } from './harness/world';
+import { settleApproveAtBuy } from './triage/fixtures/AUD-EXIT-002-position';
 import { logger } from '../../src/utils/logger';
 import { sendTelegramAlert } from '../../src/utils/notifier';
 
@@ -148,6 +149,9 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         expect(lastRelayIdx).toBeGreaterThan(sendBundleIdx);
         expect(insertIdx).toBeGreaterThan(lastRelayIdx);
         expect(entries.slice(0, insertIdx).some((e) => e.kind === 'op' && e.op === 'flashbots.bundle.included')).toBe(true);
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the bot starts approve-at-buy once the position
+        // is armed; land it before the test ends, so it does not run on into the next test.
+        await settleApproveAtBuy(sc);
     });
 
     it('timeline time: the submit entry carries the fake clock at the moment the node accepted it', async () => {
@@ -162,6 +166,9 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         // The trades insert came later on the same fake clock.
         const insert = dbEntries(sc.timeline.entries, 'trades', 'insert')[0];
         expect(insert.at).toBeGreaterThan(submit.at);
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the bot starts approve-at-buy once the position
+        // is armed; land it before the test ends, so it does not run on into the next test.
+        await settleApproveAtBuy(sc);
     });
 
     it('D-05: a trades.timestamp filled by DEFAULT (unixepoch()) is the fake clock second, in the capture and in the table', async () => {
@@ -395,6 +402,9 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         const timelineText = textOf(sc.timeline.entries);
         for (const a of recordedAlerts()) expect(timelineText).not.toContain(String(a.message));
         expect(new Set(sc.timeline.entries.map((e) => e.kind))).toEqual(new Set(['op', 'submit', 'relay', 'db']));
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the bot starts approve-at-buy once the position
+        // is armed; land it before the test ends, so it does not run on into the next test.
+        await settleApproveAtBuy(sc);
     });
 
     it('a new scenario starts with empty alert and log lists and a fresh timeline', async () => {

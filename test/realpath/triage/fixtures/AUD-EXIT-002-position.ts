@@ -94,10 +94,16 @@ function cursor(sc: Scenario): number | undefined {
  * the backfill can seed its cursor from the block number ethers cached before the send (the same benign trail as
  * above); a caller in that case passes the head it saw before the buy was sent, which a fresh database's
  * cursor (0) is below, so the wait still holds only once the arming's backfill wrote it.
+ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): once armed, the bot starts approve-at-buy (one approval
+ * of the bought token to its sell router, op approval.at-buy.start). By default (`approveAtBuy`
+ * 'settle') this wait then lands that approval as the network would and returns once the bot ended it
+ * (settleApproveAtBuy), so the caller starts from an armed AND approved position; 'leave' returns at
+ * the arming, with the approval (if any) still in flight, for a test that drives it itself.
  */
-export async function waitAntiRugArmed(sc: Scenario, opts: { cursorAtLeast?: number } = {}): Promise<void> {
+export async function waitAntiRugArmed(sc: Scenario, opts: { cursorAtLeast?: number; approveAtBuy?: 'settle' | 'leave' } = {}): Promise<void> {
     const wallet = sc.wallet.address.toLowerCase();
     const atStart = opts.cursorAtLeast ?? sc.node.head;
+    const fromLog = recordedLogs().length;
     await stepUntilTrue(
         () => {
             const pending = sc.node.submitted.filter((s) => s.route === 'public' && s.status === 'accepted' && s.tx.from?.toLowerCase() === wallet).map((s) => s.hash);
@@ -107,6 +113,77 @@ export async function waitAntiRugArmed(sc: Scenario, opts: { cursorAtLeast?: num
         },
         { what: 'the anti-rug arming of the bought position', maxSteps: 20_000 },
     );
+    if (opts.approveAtBuy !== 'leave') await settleApproveAtBuy(sc, { fromLog });
+}
+
+/**
+ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): for a test that is not about approve-at-buy and needs
+ * the wallet as it was before it (no approval in flight holding the wallet lock, no approval at the
+ * buy's next nonce, an exit that must approve first): its route refuses it once before it is sent
+ * (Flashbots: the relay's eth_callBundle simulation; bloXroute: its eth_call simulation of the
+ * token's approve; a public-only chain, where it is a plain contract send: the node's eth_estimateGas
+ * of that approve), so it fails at once, contained and alerted ("APPROVE-AT-BUY FAILED ... its first exit approves the sell router
+ * instead"), and the exit-time approval covers the position (D-31). Call it before the buy is mined.
+ * The relay fault is armed only once approve-at-buy has started (the buy's own bundle is simulated
+ * too); the approve faults need no such guard, because approve-at-buy's is the first approve of the
+ * token the bot sends.
+ */
+export function refuseApproveAtBuy(sc: Scenario): void {
+    const approve = { selector: 'approve(address,uint256)', to: sc.token };
+    if (sc.ctx.chain.mevStrategy === 'flashbots') sc.node.failNext('eth_callBundle', { after: () => opLogged('approval.at-buy.start') });
+    else if (sc.ctx.chain.mevStrategy === 'bloxroute') sc.node.failNext('eth_call', approve);
+    else sc.node.failNext('eth_estimateGas', approve);
+}
+
+/** The approve-at-buy ends a test can wait for (src/bot.ts approveAtBuy and its containment). */
+const APPROVE_AT_BUY_ENDS = ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'];
+const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
+
+/**
+ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): land every approve-at-buy the bot started since log
+ * index `fromLog` as the network would, and return once the bot ended each one. The start log
+ * (approval.at-buy.start) follows the arming within a few microtask turns, so this first steps up
+ * to `startWithinMs` (default 500) of fake time for it; with none started (a resumed position, or a
+ * build before approve-at-buy) it returns then. The approval itself, the wallet's approve of the
+ * started token: a public one is mined in the next block, a private one (Flashbots bundle or
+ * bloXroute) one slot (12 s) after it was first seen, as a builder would (a bundle only in a block it
+ * targets).
+ */
+export async function settleApproveAtBuy(sc: Scenario, opts: { fromLog?: number; startWithinMs?: number } = {}): Promise<void> {
+    const fromLog = opts.fromLog ?? 0;
+    const wallet = sc.wallet.address.toLowerCase();
+    const started = (): Array<Record<string, unknown>> => opEntries('approval.at-buy.start', fromLog);
+    const startBy = Date.now() + (opts.startWithinMs ?? 500);
+    while (started().length === 0 && Date.now() < startBy) await stepFor(10);
+    const starts = started();
+    if (starts.length === 0) return;
+    const ended = (tradeId: unknown): boolean => recordedLogs().slice(fromLog).some((l) => APPROVE_AT_BUY_ENDS.includes(String(l.obj?.op)) && l.obj?.tradeId === tradeId);
+    const tokens = new Set(starts.map((s) => getAddress(String(s.token))));
+    const firstSeen = new Map<string, number>();
+    await stepUntilTrue(
+        () => {
+            // Cheap fields first: Transaction.from recovers the sender on every read.
+            const waiting = sc.node.submitted.filter(
+                (s) => s.status === 'accepted' && s.tx.data.slice(0, 10) === APPROVE_SELECTOR && !!s.tx.to && tokens.has(getAddress(s.tx.to)) && s.tx.from?.toLowerCase() === wallet,
+            );
+            const publicTxs = waiting.filter((s) => s.route === 'public').map((s) => s.hash);
+            if (publicTxs.length > 0) sc.node.mine({ include: publicTxs });
+            const privateTxs = waiting.filter((s) => s.route === 'bundle' || s.route === 'bloxroute');
+            for (const s of privateTxs) if (!firstSeen.has(s.hash)) firstSeen.set(s.hash, Date.now());
+            const next = sc.node.head + 1;
+            const due = privateTxs
+                .filter((s) => Date.now() - firstSeen.get(s.hash)! >= 12_000 && (s.route !== 'bundle' || s.targetBlocks.includes(next)))
+                .sort((a, b) => a.tx.nonce - b.tx.nonce)
+                .map((s) => s.hash);
+            if (due.length > 0) sc.node.mine({ include: due });
+            return starts.every((s) => ended(s.tradeId));
+        },
+        { what: 'the approve-at-buy of the bought position landing', stepMs: 50, maxSteps: 4_000 },
+    );
+    // A failed approve-at-buy (refuseApproveAtBuy): ethers' JsonRpcProvider answers an identical request
+    // from its 250 ms cache, and an exit started at once would send the very same approve estimate, so
+    // the refusal would answer it too; the next 500 ms of fake time let that cache entry expire.
+    if (opEntries('approval.at-buy.failed', fromLog).length > 0) await stepFor(500, 50);
 }
 
 export interface TradeRow {

@@ -68,6 +68,8 @@ import { V2_ROUTER, buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRug
 import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock';
 import { driveSlots, runScenario } from './driver';
 
+const APPROVE_SELECTOR = new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve')!.selector;
+
 const GWEI = 1_000_000_000n;
 /** The block base fee of every EIP-1559 scenario here. */
 const BASE_FEE = 30n * GWEI;
@@ -199,7 +201,12 @@ async function buyArmed(sc: Scenario<'v2'>, launch?: (sc: Scenario<'v2'>) => Pro
 /** The bot's buy is the scenario's V2 swap, mined, with its row; returns the node's receipt fields. */
 async function assertBuyLanded(sc: Scenario<'v2'>, held: Bought): Promise<{ effectiveGasPrice: bigint; gasUsed: bigint }> {
     const { tx } = held;
-    expect(sc.node.submitted.map((s) => s.route)).toEqual(['bundle']);
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): after the armed buy the bot sends one approval of
+    // the token to its sell router, privately (a bundle too); the buy is the only other transaction
+    // (was: the buy alone, before approve-at-buy).
+    const isApprove = (s: Submitted): boolean => s.tx.data.slice(0, 10) === APPROVE_SELECTOR;
+    expect(sc.node.submitted.filter((s) => !isApprove(s)).map((s) => s.route)).toEqual(['bundle']);
+    expect(sc.node.submitted.filter(isApprove).map((s) => [s.route, getAddress(s.tx.to!)])).toEqual([['bundle', getAddress(sc.token)]]);
     expect(getAddress(tx.to!)).toBe(getAddress(sc.dex.routerAddress));
     expect(tx.value).toBe(parseEther(sc.ctx.chain.snipeAmount));
     const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;

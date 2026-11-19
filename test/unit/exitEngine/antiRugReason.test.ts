@@ -199,7 +199,9 @@ vi.mock('ethers', async () => {
         // decimals; a real 18-decimal token answers 18 (its floor, 1e14 raw units, is below every
         // threshold this file relies on).
         this.decimals = () => Promise.resolve(18n);
-        this.allowance = () => Promise.resolve(0n);
+        // Plan 24-16 Task 4 (AUD-EXIT-004): a sufficient allowance, so no exit-time approval is sent (these
+        // cases are not about approvals; a short allowance now goes through the private approval path).
+        this.allowance = () => Promise.resolve(2n ** 256n - 1n);
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
         this.interface = {
             encodeFunctionData: () => '0xdeadbeef',
