@@ -97,6 +97,8 @@ vi.mock('../../../src/utils/db', () => ({
     // subject (test/realpath/triage/AUD-BUY-001.test.ts covers it): inert stubs; getBuyIntent reads no row, so a
     // run that recorded no landing leaves its chain-truth decision to the real-path tests.
     selectUnresolvedIntents: { all: () => [] },
+    // Plan 24-13 (operator ruling D-70): the deliberate buy's open-position check (no open buy row here; inert stub).
+    selectOpenBuyOfToken: { get: () => undefined },
     insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
     appendIntentHash: { run: () => undefined },
     resolveBuyIntent: { run: () => undefined },

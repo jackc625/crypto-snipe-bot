@@ -52,7 +52,7 @@ import { sanitizeReason } from "./utils/honeypot/sanitize";
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
 import { sendTelegramAlert } from "./utils/notifier";
 import { sendCtxAlert } from "./utils/notifier";
-import { db, insertTradeInTransaction, isTokenSniped, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
+import { db, insertTradeInTransaction, isTokenSniped, selectOpenBuyOfToken, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
 import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from "./utils/db";
 import type { BroadcastHandle, FinalityHandler, SignedAttempt } from "./utils/mevStrategies/types";
 import { BuyGasAboveMaxError } from "./utils/mevStrategies/types";
@@ -536,15 +536,39 @@ interface DeliberateRun {
 }
 
 /**
- * Plan 24-13 Task 1 (D-12, D-13): inside the nonce lock, in the same synchronous step as the deliberate
- * buy's intent insert: a buy of the same chain and token whose outcome is still open (an unresolved buy
- * intent, from this process or an earlier one; lowercase compare) refuses the deliberate buy (op
- * deliberate.skip.held); nothing is sent, so one chain:token never has two buys in flight. A token the
- * chain already holds in a recorded position (its trades row) is NOT refused here: a deliberate buy of a
- * held token stays possible as before (21.3-06 WR-02; plan 24-10 keeps each such position's own exit
- * monitor, AUD-EXIT-018, and links every write by its own row id, AUD-BUY-020). Refusing it too, as the
- * snipes refuse a sniped token, is the operator decision this plan's SUMMARY returns.
+ * Plan 24-13 (operator ruling D-70, OD-26, OD-69; D-12, D-13): why the chain still holds the token for a
+ * deliberate buy, or null. It holds it while it has an OPEN position in it (a buy row with status
+ * 'pending', D-23: a held position after a failed exit included), because a full exit sells the wallet's
+ * whole balance of the token, so two positions in one token cannot be exited apart; and while a buy of it
+ * is still in flight (an unresolved buy intent, from this process or an earlier one), so one chain:token
+ * never has two buys in flight. Lowercase compare. A token whose earlier buys are all closed ('sold') or
+ * never landed ('failed') is not held. The ONE check both deliberate refusals use: before the typed
+ * confirmation (checkDeliberateBuyGuards, so the operator is never asked to confirm a buy that will be
+ * refused) and inside the nonce lock right before the intent row (refuseDeliberateIfHeld, for a snipe that
+ * landed while the operator typed). Not one of D-26's guards: it cannot be overridden.
  */
+function deliberateHeldReason(ctx: ChainContext, token: string): { reason: 'open-position' | 'intent-unresolved'; detail: string; tradeId: number | null; intentId: number | null } | null {
+    const t = token.toLowerCase();
+    const open = selectOpenBuyOfToken.get(t, ctx.chain.name) as { id: number; status: string } | undefined;
+    if (open) {
+        return { reason: 'open-position', detail: `the chain ${ctx.chain.name} still holds an open position in the token ${t} (trade ${open.id}); a deliberate buy cannot add to an open position`, tradeId: open.id, intentId: null };
+    }
+    const intent = selectUnresolvedIntents.all().find((r) => r.chain === ctx.chain.name && r.token.toLowerCase() === t);
+    if (intent) {
+        return { reason: 'intent-unresolved', detail: `the token ${t} has an unresolved buy intent (${intent.id}, ${intent.state}) on ${ctx.chain.name}`, tradeId: null, intentId: intent.id };
+    }
+    return null;
+}
+
+/** Log (op deliberate.skip.held) and alert a deliberate buy refused because the chain still holds the token (D-70); not awaited. */
+function logDeliberateHeld(ctx: ChainContext, token: string, held: NonNullable<ReturnType<typeof deliberateHeldReason>>, where: 'before-confirmation' | 'in-lock'): void {
+    ctx.log.warn(
+        { op: 'deliberate.skip.held', token, chain: ctx.chain.name, reason: held.reason, where, tradeId: held.tradeId, intentId: held.intentId, detail: held.detail },
+        `Deliberate buy REFUSED (${where}): ${held.detail}; nothing was sent. The bot keeps running.`,
+    );
+    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED]* \`${token}\` on ${ctx.chain.name}: ${held.detail}; nothing was sent.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+}
+
 /**
  * Plan 24-13 Task 2 (AUD-SCRIPTS-004, OD-69, D-26; review L313@0b6e6a0, L318): the operator's typed
  * confirmation of ONE deliberate buy, produced only by confirmDeliberateBuy: the exact instruction (chain,
@@ -591,16 +615,16 @@ function refuseDeliberateAtSign(ctx: ChainContext, token: string, amountWei: big
     if (refusing.length > 0) refuse(refusing, `${refusing.join(', ')} refused at signing time`);
 }
 
+/**
+ * Inside the nonce lock, in the same synchronous step as the deliberate buy's intent insert (D-12, D-13,
+ * D-70): the chain still holds the token (deliberateHeldReason) refuses with DeliberateBuyRefused, logged
+ * deliberate.skip.held and alerted; nothing is sent.
+ */
 function refuseDeliberateIfHeld(ctx: ChainContext, token: string): void {
-    const t = token.toLowerCase();
-    const open = selectUnresolvedIntents.all().find((r) => r.chain === ctx.chain.name && r.token.toLowerCase() === t);
-    if (!open) return;
-    const detail = `the token ${t} has an unresolved buy intent (${open.id}, ${open.state}) on ${ctx.chain.name}`;
-    ctx.log.warn(
-        { op: 'deliberate.skip.held', token, chain: ctx.chain.name, reason: 'buy.skip.intent-unresolved', intentId: open.id, detail },
-        'Deliberate buy REFUSED inside the wallet lock: a buy of this token on this chain is still in flight (an unresolved buy intent); nothing was sent',
-    );
-    throw new DeliberateBuyRefused(`${detail}; no buy was sent`);
+    const held = deliberateHeldReason(ctx, token);
+    if (!held) return;
+    logDeliberateHeld(ctx, token, held, 'in-lock');
+    throw new DeliberateBuyRefused(`${held.detail}; no buy was sent`);
 }
 
 class BuySkipError extends Error {
@@ -2990,6 +3014,8 @@ export interface DeliberateBuyGuardVerdict {
     refusals: string[];
     claim: string | null;
     reservation: RiskReservation | null;
+    /** D-70: why the chain still holds the token (refusal 'held', never overridable), when it does. */
+    heldDetail?: string;
 }
 
 /**
@@ -2998,12 +3024,21 @@ export interface DeliberateBuyGuardVerdict {
  * progress: refused, op deliberate.skip.claimed) and its risk reservation, with force (recorded even over a
  * cap, so it blocks the snipes while the operator types; a cap it exceeds is reported as an overridable
  * guard), then evaluates every guard against the state with that reservation held (its own reservation
- * excluded). The caller releases both (releaseDeliberateHold) when the step ends.
+ * excluded). The caller releases both (releaseDeliberateHold) when the step ends. Operator ruling D-70:
+ * before the claim, a token the chain still holds (an open position in it, or a buy of it in flight:
+ * deliberateHeldReason, the same check the nonce lock repeats) refuses at once with refusal 'held'
+ * (logged deliberate.skip.held and alerted; not overridable), so the operator is never asked to confirm a
+ * buy that would be refused.
  */
 export function checkDeliberateBuyGuards(ctx: ChainContext, instruction: DeliberateBuyInstruction): DeliberateBuyGuardVerdict {
     if (buyClaims.has(buyClaimKey(ctx.chain.name, instruction.token))) {
         ctx.log.warn({ op: 'deliberate.skip.claimed', token: instruction.token, chain: ctx.chain.name }, 'Deliberate buy REFUSED: a buy of this token is already in progress on this chain; nothing was sent');
         return { passed: false, refusals: ['claimed'], claim: null, reservation: null };
+    }
+    const held = deliberateHeldReason(ctx, instruction.token);
+    if (held) {
+        logDeliberateHeld(ctx, instruction.token, held, 'before-confirmation');
+        return { passed: false, refusals: ['held'], claim: null, reservation: null, heldDetail: held.detail };
     }
     const claim = claimBuy(ctx, instruction.token, 'deliberate');
     const { reservation } = reserveRiskBudget(ctx.chain.name, ethers.formatEther(instruction.amountWei), ctx.chain.maxCapital, { force: true });
@@ -3058,10 +3093,19 @@ export async function confirmDeliberateBuy(
     verdict?: DeliberateBuyGuardVerdict,
 ): Promise<DeliberateBuyAuthorization | null> {
     const chain = ctx.chain;
-    const v = verdict ?? { passed: true, refusals: evaluateDeliberateBuyGuards(ctx, instruction, { state: deliberateGuardState(ctx) }), claim: null, reservation: null };
+    const held = verdict ? null : deliberateHeldReason(ctx, instruction.token);
+    if (held) logDeliberateHeld(ctx, instruction.token, held, 'before-confirmation');
+    const v: DeliberateBuyGuardVerdict = verdict ?? (held
+        ? { passed: false, refusals: ['held'], claim: null, reservation: null, heldDetail: held.detail }
+        : { passed: true, refusals: evaluateDeliberateBuyGuards(ctx, instruction, { state: deliberateGuardState(ctx) }), claim: null, reservation: null });
     if (v.refusals.includes('claimed')) {
         logDeliberateRefused(ctx, instruction, 'claimed', ['claimed'], 'a buy of this token is already in progress on this chain');
         io.write('\n--- RESULT: DELIBERATE BUY REFUSED ---\n  A buy of this token is already in progress on this chain; nothing was sent.\n');
+        return null;
+    }
+    if (v.refusals.includes('held')) {
+        // D-70: refused before the banner; logged deliberate.skip.held and alerted by the check itself.
+        io.write(`\n--- RESULT: DELIBERATE BUY REFUSED ---\n  ${v.heldDetail ?? 'the chain still holds this token'}; nothing was sent. Close that position first; a fully closed token can be bought again.\n`);
         return null;
     }
     const overriddenGuards: string[] = [];

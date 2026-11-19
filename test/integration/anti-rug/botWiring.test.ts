@@ -226,6 +226,8 @@ vi.mock('../../../src/utils/db', () => ({
     },
     setBuyGasWei: { run: () => undefined },
     selectUnresolvedIntents: { all: () => [] },
+    // Plan 24-13 (operator ruling D-70): the deliberate buy's open-position check (no open buy row here; inert stub).
+    selectOpenBuyOfToken: { get: () => undefined },
     selectClosedBeforeRowIntents: { all: () => [] },
     isTokenSniped: { get: vi.fn().mockReturnValue(undefined) },
     updateTradeStatus: { run: vi.fn() },

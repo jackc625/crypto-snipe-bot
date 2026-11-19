@@ -86,6 +86,8 @@ vi.doMock('../../../src/utils/db', () => ({
     insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
     // Plan 24-10 Task 6 (AUD-BUY-004, D-13): the in-lock re-check reads the unresolved intents (none here).
     selectUnresolvedIntents: { all: () => [] },
+    // Plan 24-13 (operator ruling D-70): the deliberate buy's open-position check (no open buy row here; inert stub).
+    selectOpenBuyOfToken: { get: () => undefined },
     appendIntentHash: { run: () => undefined },
     resolveBuyIntent: { run: () => undefined },
     getBuyIntent: { get: () => undefined },

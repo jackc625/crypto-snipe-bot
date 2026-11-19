@@ -208,6 +208,18 @@ export function makeIsTokenSnipedStmt(database: Database.Database): Database.Sta
 
 const isTokenSniped = makeIsTokenSnipedStmt(db);
 
+/**
+ * Phase 24 plan 24-13 (operator ruling D-70, OD-26, OD-69): the oldest OPEN buy row of a token on a
+ * chain, or undefined. Open is D-23's one meaning (schema version 9): a buy row the wallet may still
+ * hold stays status 'pending', including a held position after a failed exit (exit_state
+ * 'exit_failed_held'); 'sold' is a genuine close (the zero-balance close included) and 'failed' a buy
+ * that never landed. The token is compared in lower case. The deliberate buy is refused while this
+ * returns a row (src/bot.ts deliberateHeldReason).
+ */
+const selectOpenBuyOfToken = db.prepare(`
+    SELECT id, status FROM trades WHERE lower(token) = lower(?) AND chain = ? AND action = 'buy' AND status = 'pending' ORDER BY id LIMIT 1
+`);
+
 // --- P&L and risk readers (DB-04: computed on query, not stored) ---
 //
 // Phase 24 plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): every stored native amount is a wei integer
@@ -1133,6 +1145,8 @@ export {
     getTradeById,
     deleteTradeById,
     isTokenSniped,
+    // Phase 24 plan 24-13 (D-70): an open buy row of a token refuses a deliberate buy of it
+    selectOpenBuyOfToken,
     getOpenPositionCount,
     // Phase 24 plan 24-09 Task 9 (AUD-DB-013): a landed buy's receipt gas
     setBuyGasWei,
