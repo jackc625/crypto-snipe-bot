@@ -197,13 +197,17 @@ new JsonRpcProvider(process.env.ETH_RPC_URL)
 "
 ```
 
-If this is the first time you're running the bot in this clone, clear any stale dev seed data from the SQLite DB before §8:
+**Database.** Never delete `data/`: it holds your trade and exit-state history, and the bot does not create a database at start. Since Phase 22 a start refuses a missing, 0-byte or uninitialised database (`DB_REFUSED_MISSING`, `DB_REFUSED_EMPTY`, `DB_REFUSED_UNINITIALISED`, each naming the path and `npm run db:init`), and since Phase 24 it refuses an older schema or legacy data instead of migrating it (see *Database upgrade* below). Which step you need:
 
-```bash
-rm -rf data/
-```
+- **A fresh clone with no database yet** (no `data/bot.db`): create it once, from the repo root, with the bot stopped:
 
-The bot recreates the directory and runs all schema migrations from scratch on next start. Skip this if you've already run the bot and have real exit-engine state to preserve.
+  ```bash
+  npm run db:init
+  ```
+
+  It prints the absolute path it will create and builds the database beside it before moving it into place. It refuses a database that already has a schema, one that holds data, a `-wal`, `-shm` or `-journal` file beside the target, or a leftover `.init-*.tmp` from an interrupted run (check that file, then delete it). An empty (0-byte or version-0, no tables) file is replaced only with `npm run db:init -- --replace-empty` and the exact absolute path typed at its prompt.
+- **An existing database from an older build:** do not delete it; upgrade it with the one deliberate step below, which takes and verifies a backup first.
+- **An up-to-date database:** nothing to do.
 
 ### Database upgrade (before the next real start, Phase 24 D-54)
 
@@ -296,9 +300,9 @@ A deliberate buy runs **inside the main bot** (Phase 24 plan 24-13, AUD-BUY-001,
    npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>
    ```
    `npx ts-node scripts/deliberate-buy.ts eth <0x…> <eth>` is the same command (a thin launcher that starts the bot with those flags and signs nothing itself).
-3. The bot takes its lock, boots, resumes and arms every open position, then prints the address/value banner (chain, wallet, token, DEX, spend) before anything is signed, buys (hardened private first, then the no-double-buy-guarded public fallback) and prints `--- RESULT: BUY LANDED ---` (or why nothing was broadcast). It then **keeps running as the normal bot**; stop it as usual when you are done.
+3. The bot takes its lock, boots, resumes and arms every open position, then runs the bot's own buy guards. A guard that refuses is named; the ones that may be overridden ask you to type `OVERRIDE <guard>` for this one buy (anything else refuses), the others refuse outright. It then prints the address/value banner (chain, wallet, token, DEX, spend) before anything is signed and asks you to type exactly `BUY <amount> <chain> <token>`; any other line, or end of input, refuses and nothing is sent. Only then does it buy (hardened private first, then the no-double-buy-guarded public fallback) and print `--- RESULT: BUY LANDED ---` (or why nothing was broadcast). It then **keeps running as the normal bot**; stop it as usual when you are done.
 
-The instruction is command-line only: it is never written to `.env`, config or the database, so a later plain `npm start` can never buy again. An unknown flag, a chain that is not enabled, an invalid token address or an amount that is not a positive decimal refuses the start. A refused, failed or cancelled deliberate buy is logged and alerted and never retried; the bot keeps running. The bot refuses a deliberate buy of a token this chain already holds (a trades row or an unresolved buy intent).
+The instruction is command-line only: it is never written to `.env`, config or the database, so a later plain `npm start` can never buy again. An unknown flag, a chain that is not enabled, an invalid token address or an amount that is not a positive decimal refuses the start. A refused, failed or cancelled deliberate buy is logged and alerted and never retried; the bot keeps running. The bot refuses a deliberate buy of a token this chain still holds (ruling D-70): an open position in it (a buy row still `pending`, a position held after a failed exit included) or a buy of it still in flight (an unresolved buy intent). It is checked before the confirmation prompt and again just before sending, is logged `deliberate.skip.held` and alerted, and cannot be overridden: close that position first. A token whose earlier buys are all closed (sold) or never landed can be bought again.
 
 ### Related docs
 
@@ -323,7 +327,7 @@ Set `ENABLED_CHAINS=eth,bsc,base,arb` (any subset). The same `PRIVATE_KEY` signs
 
 ## Operational notes
 
-- `./data/bot.db` (SQLite, WAL) holds trade and exit-state history. Delete the directory to start fresh; otherwise migrations run additively.
+- `./data/bot.db` (SQLite, WAL) holds trade and exit-state history. Never delete it: the bot does not recreate it. A fresh clone creates it once with `npm run db:init`; an older one is upgraded only by `npm run db:upgrade -- --backup-root <folder>` after its verified backup (§7). The bot never migrates at start.
 - Safety provider APIs (honeypot.is, GoPlus, Unicrypt, Mudra) are keyless and free. They do have rate limits — when an API fails the bot defaults to blocking the snipe.
 - Logs are pino JSON. Set `LOG_LEVEL=debug` for verbose troubleshooting; `info` for normal operation.
 - The bot does not check wallet balance at startup. If unfunded, it starts cleanly and just fails every snipe with insufficient-funds errors.
