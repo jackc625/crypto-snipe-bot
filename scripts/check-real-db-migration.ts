@@ -46,6 +46,13 @@
 // Flags: --backup <folder> (default: the folder of .planning/phases/24-capital-safety-fixes/24-BASELINE.json's
 // manifest), --expect-version <N> (must equal CURRENT_SCHEMA_VERSION), --out <file>, --self-test.
 //
+// --preflight-rehearsal [--backup <folder>] [--out <file>] (plan 24-14 Task 6; review L502@0b6e6a0;
+// D-54, AC-74): the R10 rehearsal. It re-verifies the backup and builds the work copy as R9 does, does
+// NOT migrate it, runs scripts/preflight.ts on it in a railed child (the sentinel env, DB_PATH the
+// copy) and asserts the pending-upgrade NOTE, an unchanged copy and no secret value in the output;
+// report { result, userVersion, pendingNotes, copyUnchanged, ... }. 24-21 runs it before R10.
+// R9_PRE_FACTS (and the R9 report) also carry legacy_mainnet_rows, the rows db:upgrade rewrites.
+//
 // Exit codes: 0 pass, 1 fail (an assertion, an unverified backup, a missing refusal), 2 usage or wrong Node.
 
 if (process.versions.modules !== '127') {
@@ -62,6 +69,7 @@ import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
 import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../src/utils/dbSchema';
 import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/utils/dbPath';
+import { isSecretSettingName } from '../src/utils/envNumber';
 
 class UsageError extends Error {}
 
@@ -114,6 +122,12 @@ export interface R9Facts {
      * (R9_ASSERTIONS[10] compares them across a run), so a version 11 step leaves them unchanged.
      */
     links: LinkFacts | null;
+    /**
+     * Plan 24-14 Task 6 (D-54): trades rows still stamped chain 'mainnet', the rows npm run db:upgrade
+     * rewrites to 'eth' (the legacy data the bot now refuses to start on, DB_REFUSED_PENDING_UPGRADE).
+     * migrateSchema never changes it, so the risk-facts comparison is unaffected.
+     */
+    legacy_mainnet_rows: number;
 }
 
 const INTEGER_TEXT = /^(0|[1-9][0-9]*)$/;
@@ -281,6 +295,7 @@ export function R9_PRE_FACTS(db: Database.Database): R9Facts {
         landed_failed_missing_dex_name: dex ? n(`SELECT COUNT(*) AS v FROM trades b WHERE ${landedFailed} AND (b.dex_name IS NULL OR TRIM(b.dex_name) = '')`) : n(`SELECT COUNT(*) AS v FROM trades b WHERE ${landedFailed}`),
         ...weiFacts(db, landedFailed),
         links: linkFacts(db),
+        legacy_mainnet_rows: n(`SELECT COUNT(*) AS v FROM trades WHERE chain = 'mainnet'`),
     };
     PRE_ROWS.set(facts, captureRows(db));
     return facts;
@@ -548,6 +563,8 @@ export interface R9Report {
     missing_dex_name_held: number | null;
     open_positions: number | null;
     exit_state_rows: number | null;
+    /** Plan 24-14 (D-54): trades rows stamped chain 'mainnet' on the copy before migrating (what npm run db:upgrade rewrites). */
+    legacy_mainnet_rows: number | null;
     /** Schema 11 (D-21, AUD-DB-013): the buy links and position totals before and after (counts, and the ids left NULL). */
     links: { pre: LinkFacts | null; post: LinkFacts | null } | null;
     versions_asserted: number[];
@@ -593,6 +610,7 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
         missing_dex_name_held: null,
         open_positions: null,
         exit_state_rows: null,
+        legacy_mainnet_rows: null,
         links: null,
         versions_asserted: [],
         second_migration_unchanged: null,
@@ -686,6 +704,7 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
         report.missing_dex_name_held = preFacts.missing_dex_name_held;
         report.open_positions = preFacts.open_positions;
         report.exit_state_rows = preFacts.exit_state_rows;
+        report.legacy_mainnet_rows = preFacts.legacy_mainnet_rows;
         report.links = { pre: preFacts.links, post: postFacts.links };
         // 5. A second migration changes nothing (AC-57).
         const schemaBefore = schemaHash(db);
@@ -736,6 +755,171 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
     return finish();
 }
 
+// ---------------------------------------------------------------------------
+// The R10 preflight rehearsal (plan 24-14 Task 6; review suggestion L502@0b6e6a0; D-54, AC-74)
+// ---------------------------------------------------------------------------
+
+export interface RehearsalHooks {
+    verifyBackup?: (folder: string) => { ok: boolean; detail: string };
+    /** The self-test's fake backups live under the OS temp folder; real trade data never may. */
+    allowTempRoot?: boolean;
+}
+
+export interface RehearsalReport {
+    tool: string;
+    mode: 'preflight-rehearsal';
+    backup_folder: string;
+    /** The copy's user_version (it is never migrated). */
+    userVersion: number | null;
+    /** trades rows stamped chain 'mainnet' on the copy (what npm run db:upgrade would rewrite). */
+    legacy_mainnet_rows: number | null;
+    /** Every "NOTE db-schema: ..." text the preflight run printed. */
+    pendingNotes: string[];
+    /** The copy's main file and -wal hashes and its data_version are the same after the run. */
+    copyUnchanged: boolean | null;
+    /** The preflight child's exit status (0 all checks passed, 1 a check failed; never 2 or none). */
+    preflightExit: number | null;
+    /** Sentinel values of secret-named keys found in the preflight output (must be none). */
+    secretValuesSeen: number;
+    work_folder_removed: boolean;
+    failures: string[];
+    result: 'pass' | 'fail';
+}
+
+/**
+ * Plan 24-14 Task 6: rehearse the operator's R10 preflight on an UNMIGRATED copy of the baseline
+ * backup with the final code, before the real command is presented (24-21 runs it). It re-verifies
+ * the backup and builds the work copy exactly as runR9 does (under the backup root, never under
+ * data/ or in the OS temp folder), does NOT migrate it, records its main-file and -wal hashes and holds
+ * a connection to read data_version, runs `scripts/preflight.ts` in a railed child (spawnRailedChild:
+ * the sentinel env of test/.env.test, VITEST unset, DB_PATH the copy, the work folder as its working
+ * folder, so it reaches no network beyond loopback and reads no .env), and asserts: the output holds a
+ * pending-upgrade NOTE naming the copy's schema version and the current one (and the legacy item when
+ * the copy holds 'mainnet' rows), nothing was applied (the hashes and data_version unchanged), and no
+ * sentinel value of a secret-named key appears. The work folder is deleted in finally.
+ */
+export function runPreflightRehearsal(backupFolder: string, hooks: RehearsalHooks = {}, log: (l: string) => void = console.log): RehearsalReport {
+    const failures: string[] = [];
+    const report: RehearsalReport = {
+        tool: 'scripts/check-real-db-migration.ts',
+        mode: 'preflight-rehearsal',
+        backup_folder: backupFolder,
+        userVersion: null,
+        legacy_mainnet_rows: null,
+        pendingNotes: [],
+        copyUnchanged: null,
+        preflightExit: null,
+        secretValuesSeen: 0,
+        work_folder_removed: true,
+        failures,
+        result: 'fail',
+    };
+    const finish = () => {
+        report.result = failures.length ? 'fail' : 'pass';
+        return report;
+    };
+    const v = (hooks.verifyBackup ?? realVerify)(backupFolder);
+    if (!v.ok) {
+        failures.push(`the backup is not verified, so the rehearsal refuses to run (AC-56): ${v.detail}`);
+        return finish();
+    }
+    const src = path.join(backupFolder, 'data', 'bot.db');
+    if (!fs.existsSync(src)) {
+        failures.push(`the backup has no data/bot.db (${src})`);
+        return finish();
+    }
+    const root = path.dirname(path.resolve(backupFolder));
+    const inside = (child: string, parent: string) => {
+        const r = path.relative(path.resolve(parent).toLowerCase(), path.resolve(child).toLowerCase());
+        return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
+    };
+    if (inside(root, os.tmpdir()) && !hooks.allowTempRoot) {
+        failures.push(`the backup root ${root} is inside the OS temp folder; the rehearsal copies trade data only under the backup root (AC-58)`);
+        return finish();
+    }
+    if (inside(root, REPO_ROOT)) {
+        failures.push(`the backup root ${root} is inside the repository (so possibly under data/); the rehearsal copies trade data only outside it (AC-58)`);
+        return finish();
+    }
+    sweep(root, log);
+    const work = path.join(root, `${WORK_PREFIX}${process.pid}-${randomBytes(4).toString('hex')}`);
+    fs.mkdirSync(work);
+    const copy = path.join(work, 'bot.db');
+    let held: Database.Database | null = null;
+    const mainPlusWal = (): string => {
+        const h = createHash('sha256');
+        h.update(fs.readFileSync(copy));
+        if (fs.existsSync(`${copy}-wal`)) h.update(fs.readFileSync(`${copy}-wal`));
+        return h.digest('hex');
+    };
+    try {
+        fs.copyFileSync(src, copy);
+        if (fs.existsSync(`${src}-wal`)) fs.copyFileSync(`${src}-wal`, `${copy}-wal`);
+        // A read-write handle so SQLite recovers the copied WAL inside the work folder (as runR9 does);
+        // it only reads, and it stays open across the child so no checkpoint can hide a write.
+        held = new Database(copy, { fileMustExist: true });
+        const userVersion = Number(held.pragma('user_version', { simple: true }));
+        report.userVersion = userVersion;
+        report.legacy_mainnet_rows = hasTable(held, 'trades') ? Number((held.prepare(`SELECT COUNT(*) AS c FROM trades WHERE chain = 'mainnet'`).get() as { c: number }).c) : 0;
+        const versionBefore = held.pragma('data_version', { simple: true });
+        const hashBefore = mainPlusWal();
+
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const rails = require('../test/rails/spawnRailedChild') as typeof import('../test/rails/spawnRailedChild');
+        const run = rails.spawnRailedChild(process.execPath, [path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js'), '--transpile-only', path.join(REPO_ROOT, 'scripts', 'preflight.ts')], {
+            cwd: work,
+            withVitestEnv: false,
+            envOverrides: { DB_PATH: copy },
+            timeoutMs: 180_000,
+        });
+        report.preflightExit = run.status;
+        const out = `${run.stdout}\n${run.stderr}`;
+        if (run.status !== 0 && run.status !== 1) failures.push(`the preflight run ended with ${String(run.status)}, not 0 or 1 (a crash or a timeout): ${out.slice(-1500)}`);
+        if (out.includes('Preflight stopped before the checks')) failures.push('the preflight settings stage stopped the run before the database step');
+        for (const line of out.split(/\r?\n/)) {
+            const i = line.indexOf('NOTE db-schema: ');
+            if (i < 0) continue;
+            let text = line.slice(i + 'NOTE db-schema: '.length);
+            try {
+                const msg = (JSON.parse(line) as { msg?: unknown }).msg;
+                if (typeof msg === 'string') text = msg.slice(msg.indexOf('NOTE db-schema: ') + 'NOTE db-schema: '.length);
+            } catch {
+                // a plain-text line: keep the slice
+            }
+            report.pendingNotes.push(text);
+        }
+        if (userVersion < CURRENT_SCHEMA_VERSION && !report.pendingNotes.some((n) => n.includes(`schema upgrade pending: ${userVersion} → ${CURRENT_SCHEMA_VERSION}`))) {
+            failures.push(`no pending-upgrade NOTE naming schema ${userVersion} → ${CURRENT_SCHEMA_VERSION} in the preflight output`);
+        }
+        if ((report.legacy_mainnet_rows ?? 0) > 0 && !report.pendingNotes.some((n) => n.includes('legacy data pending'))) {
+            failures.push(`the copy holds ${report.legacy_mainnet_rows} 'mainnet' trades row(s) but no NOTE names the legacy item`);
+        }
+        if (report.pendingNotes.length > 0 && !report.pendingNotes.every((n) => n.includes('run npm run db:upgrade'))) failures.push('a pending NOTE does not name npm run db:upgrade');
+        const secretValues = Object.entries(rails.readSentinels())
+            .filter(([k, val]) => isSecretSettingName(k) && val.length >= 8)
+            .map(([, val]) => val);
+        report.secretValuesSeen = secretValues.filter((val) => out.includes(val)).length;
+        if (report.secretValuesSeen > 0) failures.push(`${report.secretValuesSeen} sentinel value(s) of secret-named keys appeared in the preflight output`);
+
+        const versionAfter = held.pragma('data_version', { simple: true });
+        report.copyUnchanged = versionAfter === versionBefore && mainPlusWal() === hashBefore;
+        if (!report.copyUnchanged) failures.push('the preflight run changed the copy (its data_version or main-plus-WAL bytes): it applied something (AC-74)');
+        log(`rehearsal: copy at schema ${userVersion}, preflight exit ${String(run.status)}, ${report.pendingNotes.length} pending note(s), copy unchanged ${report.copyUnchanged}`);
+    } catch (e) {
+        failures.push(`the rehearsal stopped: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+        try {
+            held?.close();
+        } catch {
+            /* already closed */
+        }
+        fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+        report.work_folder_removed = !fs.existsSync(work);
+        if (!report.work_folder_removed) failures.push(`the work folder ${work} could not be removed (AC-58)`);
+    }
+    return finish();
+}
+
 function defaultBackup(): string {
     const abs = path.join(REPO_ROOT, ...BASELINE_REL.split('/'));
     if (!fs.existsSync(abs)) throw new UsageError(`${BASELINE_REL} is missing; give --backup <folder> (plan 24-02 Task 11 writes the baseline)`);
@@ -745,8 +929,28 @@ function defaultBackup(): string {
 }
 
 function cli(argv: string[]): number {
-    const usage = 'usage: check-real-db-migration.ts [--backup <folder>] --expect-version <N> [--out <file>] | --self-test';
+    const usage = 'usage: check-real-db-migration.ts [--backup <folder>] --expect-version <N> [--out <file>] | --preflight-rehearsal [--backup <folder>] [--out <file>] | --self-test';
     if (argv.length === 1 && argv[0] === '--self-test') return selfTest();
+    if (argv.includes('--preflight-rehearsal')) {
+        const g: Record<string, string> = {};
+        const rest = argv.filter((a) => a !== '--preflight-rehearsal');
+        for (let i = 0; i < rest.length; i++) {
+            const a = rest[i];
+            if (!['--backup', '--out'].includes(a)) throw new UsageError(`unknown argument ${a} with --preflight-rehearsal (${usage})`);
+            const val = rest[++i];
+            if (val === undefined) throw new UsageError(`${a} needs a value`);
+            g[a.slice(2)] = val;
+        }
+        const r = runPreflightRehearsal(path.resolve(g.backup ?? defaultBackup()));
+        for (const x of r.failures) console.log(`REHEARSAL FAIL: ${x}`);
+        console.log(`REHEARSAL ${r.result.toUpperCase()} copy at schema ${String(r.userVersion)} (this build ${CURRENT_SCHEMA_VERSION}); 'mainnet' rows ${String(r.legacy_mainnet_rows)}; preflight exit ${String(r.preflightExit)}; pending notes ${r.pendingNotes.length}; copy unchanged ${String(r.copyUnchanged)}; secret values seen ${r.secretValuesSeen}; work folder removed ${r.work_folder_removed}`);
+        for (const note of r.pendingNotes) console.log(`  NOTE ${note}`);
+        if (g.out) {
+            fs.mkdirSync(path.dirname(path.resolve(g.out)), { recursive: true });
+            fs.writeFileSync(g.out, JSON.stringify({ ...r, backup_folder: path.basename(r.backup_folder) }, null, 2) + '\n');
+        }
+        return r.result === 'pass' ? 0 : 1;
+    }
     const f: Record<string, string> = {};
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
@@ -1043,6 +1247,38 @@ function selfTest(): number {
             fs.writeFileSync(path.join(b.root, `${WORK_PREFIX}9999-deadbeef`, 'bot.db'), 'leftover');
             const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
             rec('a leftover r9-work folder from an earlier run is swept before the copy', r.result === 'pass' && !leftovers(b.root).length, JSON.stringify(r.failures));
+        }
+        {
+            // Plan 24-14 Task 6: the R10 preflight rehearsal on an unmigrated synthetic schema-7 copy
+            // holding a legacy 'mainnet' row; the real preflight CLI runs in a railed child.
+            const b = fakeBackup(7);
+            const legacy = new Database(path.join(b.folder, 'data', 'bot.db'));
+            try {
+                legacy.prepare("INSERT INTO trades (token, chain, action, amount_in, status, timestamp) VALUES ('0xToken3', 'mainnet', 'buy', '0.01', 'sold', 1000)").run();
+            } finally {
+                legacy.close();
+            }
+            const before = createHash('sha256').update(fs.readFileSync(path.join(b.folder, 'data', 'bot.db'))).digest('hex');
+            const r = runPreflightRehearsal(b.folder, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            const after = createHash('sha256').update(fs.readFileSync(path.join(b.folder, 'data', 'bot.db'))).digest('hex');
+            rec(
+                `--preflight-rehearsal: an unmigrated schema-7 copy gets the pending NOTE (7 \u2192 ${CURRENT_SCHEMA_VERSION} and the legacy row), is left unchanged, no secret value is printed, the work folder is removed, the backup's own file untouched`,
+                r.result === 'pass' &&
+                    r.userVersion === 7 &&
+                    r.legacy_mainnet_rows === 1 &&
+                    r.pendingNotes.length === 1 &&
+                    r.pendingNotes[0].includes(`schema upgrade pending: 7 \u2192 ${CURRENT_SCHEMA_VERSION}`) &&
+                    r.pendingNotes[0].includes("legacy data pending: 1 trades row(s) stamped chain 'mainnet'") &&
+                    r.copyUnchanged === true &&
+                    r.secretValuesSeen === 0 &&
+                    (r.preflightExit === 0 || r.preflightExit === 1) &&
+                    r.work_folder_removed &&
+                    !leftovers(b.root).length &&
+                    before === after,
+                JSON.stringify(r),
+            );
+            const unverified = runPreflightRehearsal(b.folder, { allowTempRoot: true, verifyBackup: () => ({ ok: false, detail: 'fixture: not verified' }) }, quiet);
+            rec('--preflight-rehearsal refuses an unverified backup (AC-56)', unverified.result === 'fail' && unverified.failures.some((x) => x.includes('not verified')) && unverified.preflightExit === null, JSON.stringify(unverified.failures));
         }
     } catch (e) {
         rec('self-test crashed', false, e instanceof Error ? e.stack ?? e.message : String(e));
