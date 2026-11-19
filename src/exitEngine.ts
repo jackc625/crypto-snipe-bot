@@ -21,7 +21,7 @@ import { sendCtxAlert } from './utils/notifier';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
 import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation';
 import { decodeReceipt } from './utils/receiptDecoder';
-import { approvePrivatelyLocked } from './utils/privateApproval';
+import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateApproval';
 // Phase 19 / Plan 19-05 — terminate the anti-rug position subscription on
 // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
 // shorter `unsubscribeAntiRug` alias to read cleanly at the call site
@@ -672,7 +672,7 @@ async function ensureApproval(
 ): Promise<void> {
     const currentAllowance: bigint = await token.allowance(ownerAddress, spender);
     if (currentAllowance < amount) {
-        const r = await approvePrivatelyLocked(ctx, tokenAddress, spender, amount, exitSettleLeg(settle), { caller: 'exitEngine.ensureApproval', publicSettle: 'caller' });
+        const r = await approvePrivatelyLocked(ctx, tokenAddress, spender, amount, exitSettleLeg(settle), { caller: 'exitEngine.ensureApproval', publicSettle: 'caller', currentAllowance });
         // Plan 24-12 Task 12 (AUD-EXIT-009; OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): on a public-only
         // chain the approval settles inside the caller's wallet lock through the settle helper.
         if (r.kind === 'sent-public') await settleExitSend(ctx, r.sent, { ...settle, what: 'approval', tokenAddress, spender, rebuild: r.rebuild });
@@ -1014,7 +1014,24 @@ async function executePublicFallbackSell(
             // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31, D-17): the fallback's approval precedes a public
             // sell, so it stays public (it announces nothing the sell itself does not, and needs no relay
             // that may be the reason the private leg missed), capped by the exit leg's total ceiling.
-            const approveFees = await publicFeeOverrides(ctx, exitSettleLeg({ reason, ticket: lockOpts.ticket }), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+            const approveLeg = exitSettleLeg({ reason, ticket: lockOpts.ticket });
+            // AUD-EXIT-024 (OD-37, D-31): as in approvePrivatelyLocked, reset first only when the token
+            // needs it: over a non-zero allowance the direct approval is estimated, and on an execution
+            // revert or a failed estimate approve(router, 0) is sent (public, capped, D-92) and settled
+            // before approve(router, held).
+            if (currentAllowance > 0n) {
+                const estimate = await directApprovalEstimate(ctx, tokenAddress, dex.routerAddress, heldBalance);
+                if (estimate === 'ok') {
+                    ctx.log.info({ op: 'approval.direct', token: tokenAddress, spender: dex.routerAddress, current: currentAllowance.toString(), amount: heldBalance.toString(), caller: 'exitEngine.publicFallback' }, 'Fallback approval over a short non-zero allowance: the direct approval estimates, sent alone');
+                } else {
+                    ctx.log.info({ op: 'approval.reset-first', token: tokenAddress, spender: dex.routerAddress, current: currentAllowance.toString(), amount: heldBalance.toString(), estimate, caller: 'exitEngine.publicFallback' }, 'Fallback approval over a short non-zero allowance: the direct approval would not execute here, so the allowance is reset to 0 first');
+                    const zeroFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+                    const zeroTx = await token.approve(dex.routerAddress, 0n, zeroFees);
+                    const buildZero = async (): Promise<TransactionRequest> => ({ ...(await token.approve.populateTransaction(dex.routerAddress, 0n)), from: undefined });
+                    await settleExitSend(ctx, zeroTx, { reason, ticket: lockOpts.ticket, what: 'approval', tokenAddress, spender: dex.routerAddress, rebuild: buildZero });
+                }
+            }
+            const approveFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
             const approveTx = await token.approve(dex.routerAddress, heldBalance, approveFees);
             // Plan 24-12 Task 12 (AUD-EXIT-009; D-04, D-05, D-57, D-58): settled through the settle helper.
             await settleExitSend(ctx, approveTx, { reason, ticket: lockOpts.ticket, what: 'approval', tokenAddress, spender: dex.routerAddress, rebuild: buildApprove });

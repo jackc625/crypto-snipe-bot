@@ -978,7 +978,9 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         // ones on the 'buy' leg (was: two sendTxWithRetry calls in all, before approve-at-buy existed).
         const legOf = (c: unknown[]): string | undefined => (c[6] as { leg?: string } | undefined)?.leg;
         expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) === 'buy'), 'buy sends').toHaveLength(2);
-        expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) !== 'buy').map(legOf), 'approve-at-buy sends').toEqual(['sell', 'sell']);
+        // approve-at-buy is not awaited by the handler (and estimates its approval first, 24-16 Task 5), so
+        // the count is taken once both have reached the tx manager.
+        await vi.waitFor(() => expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) !== 'buy').map(legOf), 'approve-at-buy sends').toEqual(['sell', 'sell']));
 
         // (3) The seam: while another holder has the wallet's real nonce lock (taken with the
         // address in lower case, so the lock is keyed by the wallet's own address), a submit
@@ -1109,7 +1111,9 @@ function botCtx() {
             },
         },
         // Plan 24-10 (AUD-DB-004, D-12): the buy reads the head for its intent row's created_block.
-        httpProvider: { getBlockNumber: async () => 100 },
+        // Plan 24-16 Task 5 (AUD-EXIT-024): approve-at-buy estimates its direct approval first (a normal
+        // token here: the estimate answers, so one approval is sent).
+        httpProvider: { getBlockNumber: async () => 100, estimateGas: async () => 46_000n },
         wsProvider: null,
         wallet: { address: BOT_WALLET, populateTransaction: async () => ({}) },
         log: { info: noop, warn: noop, error: noop, fatal: noop, debug: noop },

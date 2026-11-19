@@ -179,6 +179,8 @@ let balanceSequence: bigint[] = [];
 let balanceCallCount = 0;
 const swapFeeOnTransferMock = vi.fn();
 const approveMock = vi.fn();
+// Plan 24-16 Task 5 (AUD-EXIT-024): the token's current allowance (0 unless a case sets it).
+let allowanceValue = 0n;
 const getAmountsOutMock = vi.fn();
 
 function nextBalance(): bigint {
@@ -193,7 +195,7 @@ vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
     function MockContract(this: Record<string, unknown>) {
         this.balanceOf = () => Promise.resolve(nextBalance());
-        this.allowance = () => Promise.resolve(0n);
+        this.allowance = () => Promise.resolve(allowanceValue);
         this.approve = approveMock;
         this.getAmountsOut = getAmountsOutMock;
         this.swapExactTokensForETHSupportingFeeOnTransferTokens = swapFeeOnTransferMock;
@@ -292,6 +294,7 @@ beforeEach(() => {
         wait: vi.fn().mockResolvedValue({ status: 1, blockNumber: 18_000_123 }),
     });
     approveMock.mockReset().mockResolvedValue({ wait: vi.fn().mockResolvedValue(null) });
+    allowanceValue = 0n;
     getAmountsOutMock.mockReset().mockResolvedValue([0n, 1_000_000_000_000_000n]); // ~0.001 ETH out
 
     markExitFailedHeldRun.mockReset();
@@ -480,5 +483,29 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         for (const addr of withNonceLockCalls) {
             expect(addr).toBe(WALLET);
         }
+    });
+
+    // Plan 24-16 Task 5 (AUD-EXIT-024, OD-37, D-31; D-92): a reset-required token with a short non-zero
+    // allowance. The direct approval's estimate reverts (CALL_EXCEPTION), so the private leg's approval
+    // resets first (approve(0) then the amount, both through the private route), and so does the public
+    // fallback's own approval (approve(router, 0), settled, then approve(router, held), both public and
+    // capped). RED under the named mutation "the fallback approval never resets": 24-16 SUMMARY.
+    it('AUD-EXIT-024: with a reset-required token over a short non-zero allowance, the private-leg and the public-fallback approvals each reset to 0 first', async () => {
+        const { executeFullSell } = await import('../../../src/exitEngine');
+        allowanceValue = 1_000n;
+        const ctx = buildCtx() as unknown as { httpProvider: Record<string, unknown> };
+        ctx.httpProvider.estimateGas = vi.fn().mockRejectedValue(Object.assign(new Error('execution reverted: approve from non-zero'), { code: 'CALL_EXCEPTION' }));
+
+        await executeFullSell(
+            ctx as unknown as Parameters<typeof executeFullSell>[0],
+            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
+            TOKEN, null, 'trailing-stop', 108, 'trailing stop',
+        );
+
+        // The public fallback's own approvals: 0 first, then the held amount.
+        expect(approveMock.mock.calls.map((c) => (c[1] as bigint) === 0n)).toEqual([true, false]);
+        // The private leg's approval: two sends through the tx manager on leg 'sell' (0, then the amount).
+        expect(sendTxWithRetryMock).toHaveBeenCalledTimes(2);
+        expect(swapFeeOnTransferMock).toHaveBeenCalledTimes(1);
     });
 });

@@ -132,7 +132,9 @@ export function refuseApproveAtBuy(sc: Scenario): void {
     const approve = { selector: 'approve(address,uint256)', to: sc.token };
     if (sc.ctx.chain.mevStrategy === 'flashbots') sc.node.failNext('eth_callBundle', { after: () => opLogged('approval.at-buy.start') });
     else if (sc.ctx.chain.mevStrategy === 'bloxroute') sc.node.failNext('eth_call', approve);
-    else sc.node.failNext('eth_estimateGas', approve);
+    // AUD-EXIT-024 (24-16): approve-at-buy estimates its direct approval first, and a failed estimate
+    // takes the reset-first path, whose approve(0) send estimates too; failing both refuses it.
+    else sc.node.failNext('eth_estimateGas', { ...approve, times: 2 });
 }
 
 /** The approve-at-buy ends a test can wait for (src/bot.ts approveAtBuy and its containment). */

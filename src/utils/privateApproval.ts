@@ -28,7 +28,7 @@
 // send), so a settling approval of the same token is re-sent at the anti-rug fee and the sell follows
 // on the next nonce in its own acquisition.
 
-import { Contract, type TransactionRequest } from 'ethers';
+import { Contract, Interface, isError, type TransactionRequest } from 'ethers';
 import type { ChainContext } from '../chainRegistry';
 import { ERC20_ABI } from './abis';
 import { readEnvNumber } from './envNumber';
@@ -39,6 +39,7 @@ import type { BroadcastHandle, TakeoverInput } from './mevStrategies/types';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './txSettle';
 import type { NonceTakeoverGrant } from './nonceAuthority';
 import { sendTxWithRetry } from './txManager';
+import { withTimeout } from './withTimeout';
 
 /** The fee leg an approval is priced on: the leg of the exit it serves ('sell' for approve-at-buy). */
 export type ApprovalLeg = 'sell' | 'antirug-sell';
@@ -59,6 +60,26 @@ export interface ApprovalOptions {
      * settleExitSend, which also handles an anti-rug upgrade of the exit).
      */
     publicSettle?: 'here' | 'caller';
+    /**
+     * AUD-EXIT-024 (OD-37, D-31): the allowance the caller just read for this spender (ensureApproval).
+     * Omitted (approve-at-buy), the direct approval's estimate alone decides whether to reset first.
+     */
+    currentAllowance?: bigint;
+}
+
+/**
+ * AUD-EXIT-024 (OD-37, D-31): would approve(spender, amount) execute? Asked with eth_estimateGas through
+ * the bot's bounded provider (RPC_TIMEOUT_MS), inside the caller's lock: 'ok' when it estimates, 'revert'
+ * when the node reports an execution revert (CALL_EXCEPTION), 'failed' for any other error or a timeout.
+ */
+export async function directApprovalEstimate(ctx: ChainContext, token: string, spender: string, amount: bigint): Promise<'ok' | 'revert' | 'failed'> {
+    const data = new Interface(ERC20_ABI).encodeFunctionData('approve', [spender, amount]);
+    try {
+        await withTimeout(() => ctx.httpProvider.estimateGas({ from: ctx.wallet.address, to: token, data }), readEnvNumber('RPC_TIMEOUT_MS'), `approve estimate (${token})`);
+        return 'ok';
+    } catch (err) {
+        return isError(err, 'CALL_EXCEPTION') ? 'revert' : 'failed';
+    }
 }
 
 /** Private attempts of an approval: the routine exit budget on the 'sell' leg, one on the anti-rug leg. */
@@ -97,7 +118,8 @@ export async function approvePrivatelyLocked(
         throw new Error(`approvePrivatelyLocked (${caller}): the wallet nonce lock is not held by this call chain; an approval is never signed outside withNonceLock`);
     }
     const erc20 = new Contract(token, ERC20_ABI, ctx.wallet);
-    const build = async (): Promise<TransactionRequest> => ({ ...(await erc20.approve.populateTransaction(spender, amount)), from: undefined });
+    const buildFor = (value: bigint) => async (): Promise<TransactionRequest> => ({ ...(await erc20.approve.populateTransaction(spender, value)), from: undefined });
+    const build = buildFor(amount);
 
     // D-57 / D-58: an approval wrap handed a takeover grant signs on the lent nonce through the strategy's
     // takeover input, unless that nonce was already consumed (the settling transaction mined: lost race).
@@ -115,11 +137,35 @@ export async function approvePrivatelyLocked(
         }
     }
 
+    // AUD-EXIT-024 (OD-37, D-31): reset first only when the token needs it. The direct approval is
+    // estimated first when the allowance is non-zero and short of the amount (an exit-time approval passes
+    // the allowance it just read), or is not known (approve-at-buy, which reads none: with a 0 allowance
+    // the direct approval estimates for every token, so only a token that needs a reset, or a failed
+    // estimate, takes the two-step path). It is sent alone when it estimates; on an execution revert (a
+    // token that requires a reset to 0, the USDT pattern) or a failed estimate (RPC error or timeout: the
+    // two-step path is safe for every token) approve(spender, 0) is sent and settled first, then
+    // approve(spender, amount). Both go on this route and leg, under this lock.
+    const current = opts.currentAllowance;
+    if (current === undefined || (current > 0n && current < amount)) {
+        const estimate = await directApprovalEstimate(ctx, token, spender, amount);
+        const fields = { token, spender, current: current === undefined ? 'unknown' : current.toString(), amount: amount.toString(), caller };
+        if (estimate === 'ok') {
+            if (current !== undefined) ctx.log.info({ op: 'approval.direct', ...fields }, 'Approval over a short non-zero allowance: the direct approval estimates, sent alone');
+        } else {
+            ctx.log.info({ op: 'approval.reset-first', ...fields, estimate }, 'Approval: the direct approval would not execute here (or could not be estimated), so the allowance is reset to 0 first');
+            const zero = await sendOneApproval(0n, true);
+            if (zero.kind !== 'approved') return zero;
+        }
+    }
+    return sendOneApproval(amount, opts.publicSettle !== 'caller');
+
+    /** One approval of `value` on this route and leg; `settleHere` false hands a public send back. */
+    async function sendOneApproval(value: bigint, settleHere: boolean): Promise<ApprovalResult> {
     if (ctx.chain.mevStrategy === 'passthrough') {
         // A public-only chain: a public send capped by the leg's total ceiling, settled under the lock.
         const fees = await publicFeeOverrides(ctx, leg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-        const sent: SentTransaction = await erc20.approve(spender, amount, fees);
-        if (opts.publicSettle === 'caller') return { kind: 'sent-public', sent, rebuild: build };
+        const sent: SentTransaction = await erc20.approve(spender, value, fees);
+        if (!settleHere) return { kind: 'sent-public', sent, rebuild: buildFor(value) };
         const outcome = await settleUnderLock(sent, ctx.wallet, ctx, leg, { kind: 'approval', token, spender, what: 'approval' });
         switch (outcome.kind) {
             case 'mined':
@@ -138,9 +184,10 @@ export async function approvePrivatelyLocked(
     // The chain's private route on the approval's leg; a routine approval steps aside for a queued
     // anti-rug op at an attempt boundary (sellEscalation), exactly as a routine sell escalation does.
     const handle: BroadcastHandle = { leg, token, ...(leg === 'sell' ? { sellEscalation: true } : {}) };
-    const hash = await sendTxWithRetry(build, ctx, approvalAttempts(leg) - 1, undefined, undefined, undefined, handle);
-    ctx.log.info({ op: 'approval.private.landed', token, spender, amount: amount.toString(), leg, hash, caller }, 'Private approval landed');
+    const hash = await sendTxWithRetry(buildFor(value), ctx, approvalAttempts(leg) - 1, undefined, undefined, undefined, handle);
+    ctx.log.info({ op: 'approval.private.landed', token, spender, amount: value.toString(), leg, hash, caller }, 'Private approval landed');
     return { kind: 'approved', hash };
+    }
 }
 
 /**
