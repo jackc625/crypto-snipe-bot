@@ -205,6 +205,16 @@ rm -rf data/
 
 The bot recreates the directory and runs all schema migrations from scratch on next start. Skip this if you've already run the bot and have real exit-engine state to preserve.
 
+### Database upgrade (before the next real start, Phase 24 D-54)
+
+The bot never changes its database by surprise. At start it refuses a database below its schema (`DB_REFUSED_OLDER_SCHEMA`) or one that still holds legacy data (`DB_REFUSED_PENDING_UPGRADE`: trades rows stamped chain `mainnet`, or a `.bot-state.json` waiting to be imported), and `npm run preflight` only **reports** a pending upgrade (a `NOTE db-schema: schema upgrade pending: <from> → <to>; run npm run db:upgrade ...` line, not a failure); it writes nothing. The upgrade is this one deliberate step, run once from the repo root with the bot stopped:
+
+```bash
+npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups
+```
+
+What it does, in order: refuses unless no bot is using the database (it takes the bot's own process lock for your wallet and an exclusive lock on the database; a running bot stops it with `DB_UPGRADE_BOT_RUNNING` before anything is touched); takes a fresh backup into a new dated folder under `--backup-root` with `scripts/backup-state.ts` and verifies it (a failed backup stops it with the database untouched); checks the database still matches that backup byte for byte; then migrates and converts the legacy data in one go and prints `upgraded <from> → <to>; legacy: <items or none>; backup: <folder>`. On an up-to-date database it prints `nothing to upgrade` and changes nothing. The backup root must exist and be outside the repo and outside OneDrive.
+
 ---
 
 ## 8. Go live
@@ -324,7 +334,7 @@ Set `ENABLED_CHAINS=eth,bsc,base,arb` (any subset). The same `PRIVATE_KEY` signs
 
 The bot calls `preflight()` at startup (Phase 20 / Plan 20-04, wired at `src/bot.ts` line 889) which runs seven per-chain checks plus a chain-agnostic cross-env validator and a one-shot stale-position scanner. Any FATAL exits the process with a pino fatal log + Telegram alert pointing back at this doc. The remediation steps below mirror the order checks fire in `src/preflight.ts`.
 
-You can preview every check **without** starting the bot:
+You can preview every check **without** starting the bot (read-only: preflight reads the database only through a copy beside it and never migrates it; a pending upgrade is a `NOTE db-schema` line, see §7 *Database upgrade*). It first checks every setting in one pass and stops with one `FAIL setting <key>: ...` line per problem (and a `WARN setting` line for a deleted key still set) before any check runs:
 ```bash
 npm run preflight              # human-readable per-chain summary
 npm run preflight -- --json    # machine-readable

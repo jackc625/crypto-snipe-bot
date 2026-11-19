@@ -489,8 +489,14 @@ export interface LegacyUpgradeResult {
     jsonImported: number;
     /** trades rows rewritten from chain 'mainnet' to 'eth'. */
     mainnetNormalized: number;
-    /** Where the imported JSON file went (<name>.bak), or null when nothing was imported. */
+    /** Where the imported JSON file went (<name>.bak), or null when nothing was imported or the rename waits. */
     jsonRenamedTo: string | null;
+    /**
+     * The imported JSON file still to rename, when the connection was inside the caller's own
+     * transaction (npm run db:upgrade holds one): the caller renames it with finishLegacyJsonRename
+     * after its COMMIT, so a rolled-back upgrade never loses the file. Null otherwise.
+     */
+    jsonRenamePending: string | null;
 }
 
 /** Thrown when a legacy JSON file waits for an empty trades table but cannot be read as JSON. */
@@ -549,13 +555,22 @@ export function runLegacyDataUpgrade(database: Database.Database, cwd: string): 
     const { imported, normalized } = upgrade();
 
     let renamedTo: string | null = null;
+    let renamePending: string | null = null;
     if (sniped !== null) {
-        renamedTo = `${jsonPath}.bak`;
-        fs.renameSync(jsonPath, renamedTo);
+        // Inside the caller's transaction the rows are not committed yet: the rename waits for it.
+        if (database.inTransaction) renamePending = jsonPath;
+        else renamedTo = finishLegacyJsonRename(jsonPath);
         logger.info({ migrated: imported }, 'Migrated .bot-state.json to SQLite');
     }
     if (normalized > 0) logger.info({ rowsNormalized: normalized }, 'Normalized legacy mainnet → eth chain identifiers in trades table');
-    return { jsonImported: imported, mainnetNormalized: normalized, jsonRenamedTo: renamedTo };
+    return { jsonImported: imported, mainnetNormalized: normalized, jsonRenamedTo: renamedTo, jsonRenamePending: renamePending };
+}
+
+/** Rename an imported legacy JSON file to <name>.bak (after the rows it held are committed). Returns the new path. */
+export function finishLegacyJsonRename(jsonPath: string): string {
+    const to = `${jsonPath}.bak`;
+    fs.renameSync(jsonPath, to);
+    return to;
 }
 
 /** The 'mainnet' -> 'eth' rewrite on the given connection; returns the rows changed. */
