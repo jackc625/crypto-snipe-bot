@@ -1,0 +1,114 @@
+{
+  "id": "AUD-DB-009",
+  "kind": "finding",
+  "head": "5f4fa531bf23ee2f08f403e0efcf05fd7fe09ffb",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "5f4fa531bf23ee2f08f403e0efcf05fd7fe09ffb"
+  ],
+  "codeCommits": [],
+  "provedAt": "5f4fa531bf23ee2f08f403e0efcf05fd7fe09ffb",
+  "revertedPaths": [
+    "src/utils/notifier.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-009.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-009.test.ts": "85d20619e93c8ece90f3bbf2f4269d2c270cbfe1a714899b3e004278ec4b6e1a"
+  },
+  "tests": [
+    "token-logged-on-failed-alert: both failed alerts are logged and no log line holds the token (raw or percent-encoded)"
+  ],
+  "claims": [
+    "token-logged-on-failed-alert"
+  ],
+  "assertions": [
+    {
+      "claim": "token-logged-on-failed-alert",
+      "file": "test/realpath/triage/AUD-DB-009.test.ts",
+      "testTitle": "token-logged-on-failed-alert: both failed alerts are logged and no log line holds the token (raw or percent-encoded)",
+      "correctSha256": "b34e79ea18fc0318ee81f746dbc862d09cbbc5d8d612581c8dfbaceaee2285ac",
+      "actualSha256": "7208794c984ea1c75d13877c7427336fe98722c41a056eeee4f37360ec367123"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T004223-1376-f41bee"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "token-logged-on-failed-alert"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T004227-5468-9c0397"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "token-logged-on-failed-alert"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T004232-9824-bdcf49"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T004236-18884-493633"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T00:41:45.692Z",
+  "finishedAt": "2026-11-19T00:42:38.557Z"
+}
