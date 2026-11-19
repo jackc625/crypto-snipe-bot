@@ -1,0 +1,137 @@
+{
+  "id": "AUD-EXIT-006",
+  "kind": "finding",
+  "head": "240cd136d18059e857a0884eb8bd84382d5991d0",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "240cd136d18059e857a0884eb8bd84382d5991d0"
+  ],
+  "codeCommits": [],
+  "provedAt": "240cd136d18059e857a0884eb8bd84382d5991d0",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/exitEngine.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-006.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-006.test.ts": "176bcc06b71588f3ff3ed3be6ad99168de2f86c8da9ccc6b3b5661a84bd6932f"
+  },
+  "tests": [
+    "private-v2-partial-sell-not-fot-safe: a V2 take-profit partial sell is sent privately as swapExactTokensForETH",
+    "private-v2-sell-not-fot-safe: a V2 stop-loss sell is sent privately as swapExactTokensForETH, which a transfer-taxed token reverts",
+    "v3-taxed-token-has-no-path: a V3 token whose round trip reports a 5 percent sell tax passes the safety bank and is bought"
+  ],
+  "claims": [
+    "private-v2-partial-sell-not-fot-safe",
+    "private-v2-sell-not-fot-safe",
+    "v3-taxed-token-has-no-path"
+  ],
+  "assertions": [
+    {
+      "claim": "private-v2-partial-sell-not-fot-safe",
+      "file": "test/realpath/triage/AUD-EXIT-006.test.ts",
+      "testTitle": "private-v2-partial-sell-not-fot-safe: a V2 take-profit partial sell is sent privately as swapExactTokensForETH",
+      "correctSha256": "d0239d8f25d59a4181b8d7f926f2f38776f1c3b28776fa3683b3588875c1d7e8",
+      "actualSha256": "0ce93ae6fcd15c12d127015ea725aefe4608ec91c84f03e9acdcb8642ccbebf9"
+    },
+    {
+      "claim": "private-v2-sell-not-fot-safe",
+      "file": "test/realpath/triage/AUD-EXIT-006.test.ts",
+      "testTitle": "private-v2-sell-not-fot-safe: a V2 stop-loss sell is sent privately as swapExactTokensForETH, which a transfer-taxed token reverts",
+      "correctSha256": "d0239d8f25d59a4181b8d7f926f2f38776f1c3b28776fa3683b3588875c1d7e8",
+      "actualSha256": "0ce93ae6fcd15c12d127015ea725aefe4608ec91c84f03e9acdcb8642ccbebf9"
+    },
+    {
+      "claim": "v3-taxed-token-has-no-path",
+      "file": "test/realpath/triage/AUD-EXIT-006.test.ts",
+      "testTitle": "v3-taxed-token-has-no-path: a V3 token whose round trip reports a 5 percent sell tax passes the safety bank and is bought",
+      "correctSha256": "4cec39758b73af14bf8e03d3dd4aac3d4dedce793595d371d7e759dcae283cb7",
+      "actualSha256": "9c8b8e08f41fec002abee4e43198c21ffaae9c808ea4964b2e6e7ee14057906e"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T055608-1984-9d7d39"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "private-v2-sell-not-fot-safe",
+        "private-v2-partial-sell-not-fot-safe",
+        "v3-taxed-token-has-no-path"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T055613-14560-ab3471"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "private-v2-sell-not-fot-safe",
+        "private-v2-partial-sell-not-fot-safe",
+        "v3-taxed-token-has-no-path"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T055618-21432-2ea614"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T055623-17248-9ac2ff"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T05:55:38.207Z",
+  "finishedAt": "2026-11-19T05:56:26.724Z"
+}
