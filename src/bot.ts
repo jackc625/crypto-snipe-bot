@@ -977,8 +977,11 @@ async function armPositionMonitoring(
     buyAmountNative: string,
     feeTier: number | null,
     baselineStored: boolean,
+    sellTaxBps?: number,
 ): Promise<void> {
-    await startExitMonitor(ctx, dex, tokenAddress, feeTier, buyAmountNative, tradeRef(tradeId), originalTokenAmount);
+    // Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28): the buy's measured sell tax (its honeypot verdict)
+    // rides on the position for its net-of-tax V2 sell floor; a buy with none assumes the chain maximum.
+    await startExitMonitor(ctx, dex, tokenAddress, feeTier, buyAmountNative, tradeRef(tradeId), originalTokenAmount, sellTaxBps);
 
     // Phase 19 / Plan 19-05 — parallel anti-rug attach. registerAntiRugPosition
     // hooks the position into the per-chain anti-rug WS dispatch table from its
@@ -2271,7 +2274,7 @@ async function snipeNewPair(
         // op:'antirug.baseline-snapshot-failed' try/catch — the exit monitor stays
         // armed even if the anti-rug baseline fails. Plan 24-10 Task 5 (AUD-BUY-020):
         // for the row id this handler's own insert returned.
-        await armPositionMonitoring(ctx, dex, targetToken, pairAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, null, record.baseline !== null);
+        await armPositionMonitoring(ctx, dex, targetToken, pairAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, null, record.baseline !== null, safeEvidence?.sellTaxBps);
         // D-12 (AUD-DB-004): the buy stops counting as in flight once it is recorded AND armed, so the
         // shutdown drain never closes the database between the trades row and the arming writes
         // (exit_state, lp_baseline).
@@ -2656,7 +2659,7 @@ async function snipeNewV3Pool(
         // (and into its snapshot when the pre-row read failed). Baseline failure →
         // log + skip register; position is UNMONITORED but the standard exit
         // monitor remains active. Plan 24-10 Task 5 (AUD-BUY-020): the inserted row id.
-        await armPositionMonitoring(ctx, dex, targetToken, poolAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, feeTier, record.baseline !== null);
+        await armPositionMonitoring(ctx, dex, targetToken, poolAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, feeTier, record.baseline !== null, safeEvidence?.sellTaxBps);
         // D-12 (AUD-DB-004): in flight until recorded AND armed (as on the V2 path).
         endInFlightBuy(v3Intent.id);
     } catch (e) {

@@ -208,6 +208,8 @@ function buildCtx() {
             // AUD-TX-019 (plan 24-12 Task 5): the shipped ETH total gas-price ceilings; the public fallback
             // prices at the calm market below (10 gwei base, 1 gwei tip), well under them.
             gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 500_000n, maxGasPriceWei: 100_000_000_000n, antiRugMaxGasPriceWei: 300_000_000_000n, /* AUD-TX-016: ETH tip schedule */ priorityFeeStepWei: 1_000_000_000n, priorityFeeFloorWei: 1_000_000_000n },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
         wallet: { address: WALLET },

@@ -158,6 +158,9 @@ const mockCtx = {
         // Plan 24-12 Task 6 (AUD-TX-016): ETH's tip schedule, which the sell-leg reconcile config carries.
         gas: { maxGasLimit: 300_000n, priorityFeeStepWei: 1_000_000_000n, priorityFeeFloorWei: 1_000_000_000n },
         mevStrategy: 'flashbots',
+        // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+        honeypotChecker: { maxSellTaxBps: 1000 },
+        antiRug: { liveExecute: false },
     },
     httpProvider: {} as any,
     wallet: { address: '0x1234567890abcdef1234567890abcdef12345678' } as any,

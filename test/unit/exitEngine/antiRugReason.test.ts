@@ -191,8 +191,10 @@ function setMockBalance(b: bigint) {
 }
 vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
-    function MockContract(this: { balanceOf: () => Promise<bigint>; decimals: () => Promise<bigint>; allowance: () => Promise<bigint>; approve: () => Promise<{ wait: () => Promise<null> }>; interface: { encodeFunctionData: () => string } }) {
+    function MockContract(this: { balanceOf: () => Promise<bigint>; decimals: () => Promise<bigint>; allowance: () => Promise<bigint>; approve: () => Promise<{ wait: () => Promise<null> }>; getAmountsOut: (amountIn: bigint) => Promise<bigint[]>; interface: { encodeFunctionData: () => string } }) {
         this.balanceOf = () => Promise.resolve(mockBalance);
+        // Plan 24-16 (AUD-EXIT-001, D-28): the router's quote of the amount sold, which a routine sell's floor needs.
+        this.getAmountsOut = (amountIn: bigint) => Promise.resolve([amountIn, 1_000_000_000_000_000n]);
         // Phase 24 plan 24-09 Task 5 (AUD-EXIT-022, OD-46, D-22): the dust check reads the token's
         // decimals; a real 18-decimal token answers 18 (its floor, 1e14 raw units, is below every
         // threshold this file relies on).
@@ -227,6 +229,8 @@ function buildCtx(opts: { liveExecute?: boolean; gasMultiplier?: number } = {}) 
                 multiplier: 1.2,
                 maxGasLimit: 500_000n,
             },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: {
                 liveExecute: opts.liveExecute ?? true,
                 gasMultiplier: opts.gasMultiplier ?? 2.0,

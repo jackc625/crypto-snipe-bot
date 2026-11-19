@@ -386,6 +386,17 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         unit: 'failures',
         description: 'consecutive routine failed exits before routine retries pause and alert',
     },
+    // Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28; 24-17 reuses it for D-29): consecutive exit polls
+    // without a usable quote before the one streak alert; at least 1 poll (6 = 30 s at the 5 s poll).
+    EXIT_NULL_QUOTE_ALERT_COUNT: {
+        default: 6,
+        min: 1,
+        max: 1000,
+        integer: true,
+        allowZero: false,
+        unit: 'polls',
+        description: 'consecutive exit polls without a usable quote before one alert; covers the price probe (D-29) and the sell quote (D-28)',
+    },
     // Plan 24-11 (AUD-BUY-028, OD-30, D-15): the V2 liquidity-lock gate's minimum locked share. A whole
     // percent from 1 (0 would pass a pair with nothing locked) to 100; the gate compares it in basis
     // points with src/utils/safetyProviders/lockShare.ts computeLockedShare.

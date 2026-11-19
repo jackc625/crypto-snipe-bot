@@ -88,7 +88,11 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
         expect(msgLogged('Created fresh exit state for pre-Phase7 trade', fromLog)).toBe(false);
         // The first poll interval after the resume (plus ethers' 10 ms request drain).
         await stepFor(pollMs + 1_000, 50);
-        const probes = [...new Set(exitQuotes(sc, fromCall).map((q) => q.amountIn))];
+        // Plan 24-16 (AUD-EXIT-001, OD-14, D-28): a routine sell also quotes the held amount for its floor (on V2 net
+        // of the position's sell tax, the chain maximum for a resumed position with none); that sell quote is not
+        // a probe, so it is left out (both amounts it can take are named).
+        const sellQuoteAmounts = new Set([bought, (bought * (10_000n - BigInt(sc.ctx.chain.honeypotChecker.maxSellTaxBps))) / 10_000n]);
+        const probes = [...new Set(exitQuotes(sc, fromCall).map((q) => q.amountIn).filter((a) => !sellQuoteAmounts.has(a)))];
         expect(probes.length).toBeGreaterThan(0);
 
         knownBug(ctx, 'AUD-EXIT-015', {

@@ -147,14 +147,20 @@ function setMockBalance(b: bigint) {
 function setMockPostSellBalance(b: bigint) {
     mockPostSellBalance = b;
 }
+// Plan 24-16 (AUD-EXIT-001): whether the mocked router answers getAmountsOut (the lifecycle test turns it off).
+const routerQuotes = vi.hoisted(() => ({ answer: true }));
+
 vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
     function MockContract(this: {
         balanceOf: () => Promise<bigint>;
         allowance: () => Promise<bigint>;
         approve: () => Promise<{ wait: () => Promise<null> }>;
+        getAmountsOut: (amountIn: bigint) => Promise<bigint[]>;
         interface: { encodeFunctionData: () => string };
     }) {
+        // Plan 24-16 (AUD-EXIT-001, D-28): the router's quote of the amount sold, which a routine sell's floor needs.
+        this.getAmountsOut = (amountIn: bigint) => (routerQuotes.answer ? Promise.resolve([amountIn, 1_000_000_000_000_000n]) : Promise.reject(new Error('no pair')));
         this.balanceOf = () => {
             // First read = the initial balance gate; any subsequent read = the
             // post-sell / catch re-fetch (balance-truth teardown decision).
@@ -197,6 +203,8 @@ function buildCtx(): {
             displayName: '[ETH]',
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
             gas: { multiplier: 1.2, maxGasLimit: 500_000n },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
         wallet: { address: '0x1111111111111111111111111111111111111111' },
@@ -399,6 +407,8 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
     it('startExitMonitor emits exit.monitor.started', async () => {
         const { startExitMonitor } = await import('../../../src/exitEngine');
         const { ctx, log } = buildCtx();
+        // Plan 24-16 (AUD-EXIT-001): the mocked router's quote reverts here, so the premise below holds.
+        routerQuotes.answer = false;
 
         // queryPrice runs against the mocked router (getAmountsOut). MockContract
         // does not define getAmountsOut, so queryPrice catches and returns null.
@@ -426,6 +436,7 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
         // With no getAmountsOut on the mock, price is null → early return, no monitor.
         // This proves the op is not emitted spuriously before a successful start.
         expect(opsFromLog(log)).not.toContain('exit.monitor.started');
+        routerQuotes.answer = true;
         // Clean up any interval that may have been registered.
         for (const c of registerExitMonitorMock.mock.calls) {
             clearInterval(c[2] as ReturnType<typeof setInterval>);

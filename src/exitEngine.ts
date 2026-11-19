@@ -6,6 +6,7 @@ import { ethers, Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
 import { CONFIG } from './config';
 import { readEnvNumber } from './utils/envNumber';
+import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut';
 import { logger } from './utils/logger';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry';
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
@@ -74,6 +75,13 @@ export interface ExitStateData {
     originalTokenAmount: bigint;
     urgencyStartTs: number;
     volatilityTracker: VolatilityTracker;
+    /**
+     * Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28; review L379@0b6e6a0): the sell tax the buy's
+     * honeypot round trip measured, in basis points, carried from arming. Absent when the position has
+     * none (a position resumed from exit_state before 24-17 persists it as sell_tax_bps, or a buy with
+     * no verdict): its V2 sell floor then assumes the chain's <PREFIX>_MAX_SELL_TAX_BPS.
+     */
+    sellTaxBps?: number;
 }
 
 // DB row shape for exit_state table
@@ -378,6 +386,9 @@ export async function queryPrice(
 /**
  * Build a TransactionRequest for a V2 swapExactTokensForETH call.
  * Used as txBuilder argument to sendTxWithRetry.
+ *
+ * Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28): `minOut` gives the sell's amountOutMin at build time:
+ * a routine sell's floor from a fresh sell quote, or 0 for an anti-rug exit (privateSellMinOut).
  */
 function buildV2SellTx(
     dex: DexConfigV2,
@@ -386,13 +397,14 @@ function buildV2SellTx(
     walletAddress: string,
     amount: bigint,
     gasLimit: bigint,
+    minOut: () => bigint,
 ): () => Promise<TransactionRequest> {
     return async () => {
         const router = new Contract(dex.routerAddress, ROUTER_ABI);
         const path = [tokenAddress, wethAddress];
         const deadline = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
         const data = router.interface.encodeFunctionData('swapExactTokensForETH', [
-            amount, 0, path, walletAddress, deadline,
+            amount, minOut(), path, walletAddress, deadline,
         ]);
         return {
             to: dex.routerAddress,
@@ -405,6 +417,9 @@ function buildV2SellTx(
 /**
  * Build a TransactionRequest for a V3 exactInputSingle via multicall.
  * Used as txBuilder argument to sendTxWithRetry.
+ *
+ * Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28): `minOut` gives amountOutMinimum at build time (see
+ * buildV2SellTx).
  */
 function buildV3SellTx(
     dex: DexConfigV3,
@@ -414,6 +429,7 @@ function buildV3SellTx(
     amount: bigint,
     feeTier: number,
     gasLimit: bigint,
+    minOut: () => bigint,
 ): () => Promise<TransactionRequest> {
     return async () => {
         const v3Router = new Contract(dex.swapRouterAddress, V3_SWAP_ROUTER_ABI);
@@ -423,7 +439,7 @@ function buildV3SellTx(
             fee: feeTier,
             recipient: walletAddress,
             amountIn: amount,
-            amountOutMinimum: 0n,
+            amountOutMinimum: minOut(),
             sqrtPriceLimitX96: 0n,
         };
         const swapData = v3Router.interface.encodeFunctionData('exactInputSingle', [swapParams]);
@@ -730,6 +746,191 @@ export function computePublicMinOut(expectedOut: bigint, slippagePct: number): b
     return (expectedOut * keepPct) / 100n;
 }
 
+// ---------------------------------------------------------------------------
+// Routine sell floors (Phase 24 plan 24-16 Task 1: AUD-EXIT-001, OD-14, D-28; D-59 keeps D-28 as
+// written; review L379@0b6e6a0)
+//
+// Two different quotes are in play. The price PROBE (queryPrice, a fixed small amount) decides
+// whether an exit fires. The SELL quote (sellQuoteForFloor, the exact amount being sold) sets the
+// floor: every routine private sell (trailing, stop-loss, urgency, partial; V2 and V3) carries
+// amountOutMin = floorFromQuote(sell quote, the routine exit slippage in integer basis points),
+// rounded down and never above its quote. An anti-rug exit's private sell keeps amountOutMin 0, the
+// only path the ruling allows (ANTIRUG_PRIVATE_MIN_OUT). A routine exit with no usable sell quote
+// (the quote fails or is 0, or floorFromQuote refuses) builds and sends nothing: it is NOT a failed
+// exit (nothing was signed), so it never calls keepMonitoringFailedHeld or markExitFailedHeld, never
+// raises exit_failure_count and never engages the routine pause; the position stays held with its
+// monitor armed and the next poll evaluates the exit again, however many polls that takes. A streak
+// of such polls alerts twice: once at its first poll and once at EXIT_NULL_QUOTE_ALERT_COUNT; a
+// usable quote ends the streak (and re-arms both alerts for a later one).
+// ---------------------------------------------------------------------------
+
+/**
+ * The one private-sell minimum output that is 0: an anti-rug exit's (D-28; the OD-14 fork replay
+ * showed the anti-rug sell is what lands while liquidity drains, D-59). No routine sell uses it.
+ */
+const ANTIRUG_PRIVATE_MIN_OUT = 0n;
+
+/** What a sell quote needs to know about the position it sells. */
+export interface SellQuotePosition {
+    dex: DexConfig;
+    tokenAddress: string;
+    feeTier: number | null;
+    ref: PositionRef;
+    /** The measured sell tax in bps; when absent, the position's live exit state is read. */
+    sellTaxBps?: number;
+}
+
+/** Positions whose assumed (maximum) sell tax was logged: once per position. */
+const sellTaxAssumedLogged = new Set<string>();
+
+function floorStateKey(chainName: string, ref: PositionRef): string {
+    return `${chainName}:${positionKey(ref)}`;
+}
+
+/**
+ * The sell tax a V2 floor is computed net of: the position's measured tax (the buy's honeypot
+ * verdict, carried on its exit state), or, for a position with none, the chain's
+ * <PREFIX>_MAX_SELL_TAX_BPS (the most the buy gate allowed), logged once per position.
+ */
+function floorSellTaxBps(ctx: ChainContext, position: SellQuotePosition): number {
+    const measured = position.sellTaxBps ?? liveExitStates.get(positionKey(position.ref))?.sellTaxBps;
+    if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
+    const assumed = ctx.chain.honeypotChecker.maxSellTaxBps;
+    const key = floorStateKey(ctx.chain.name, position.ref);
+    if (!sellTaxAssumedLogged.has(key)) {
+        sellTaxAssumedLogged.add(key);
+        ctx.log.warn(
+            { token: position.tokenAddress, ...positionLogFields(position.ref), assumedSellTaxBps: assumed, measured: measured ?? null, op: 'exit.sell-tax.assumed-max' },
+            'No measured sell tax for this position: its V2 sell floor is computed net of the chain maximum sell tax the buy gate allowed',
+        );
+    }
+    return assumed;
+}
+
+/**
+ * Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28; review L379@0b6e6a0): the ONE quote every sell floor
+ * is derived from (24-18's Emergency Sell All floor included), for `amount` of the position's token.
+ * V2: getAmountsOut of the amount the pair actually receives, amount x (10000 - sell tax bps) / 10000
+ * rounded down, because a reserve quote of the gross amount overstates what a fee-on-transfer sell
+ * pays; the tax is the position's measured one or the chain maximum (floorSellTaxBps); for an untaxed
+ * token the net amount is the gross one. V3 (taxed tokens are refused at buy, D-34): QuoterV2
+ * quoteExactInputSingle of the gross amount. Never above the gross quote (getAmountsOut grows with its
+ * input). Returns null when the quote fails, is 0, or the amount is not positive.
+ */
+export async function sellQuoteForFloor(ctx: ChainContext, position: SellQuotePosition, amount: bigint): Promise<bigint | null> {
+    if (amount <= 0n) return null;
+    const { dex, tokenAddress, feeTier } = position;
+    try {
+        let out: bigint;
+        if (dex.dexType === 'v3' && feeTier != null) {
+            const quoter = new Contract(dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
+            const [amountOut] = await quoter.quoteExactInputSingle.staticCall({
+                tokenIn: tokenAddress,
+                tokenOut: ctx.chain.wethAddress,
+                amountIn: amount,
+                fee: feeTier,
+                sqrtPriceLimitX96: 0n,
+            });
+            out = BigInt(amountOut);
+        } else if (dex.dexType === 'v2') {
+            const taxBps = floorSellTaxBps(ctx, position);
+            const net = (amount * BigInt(10_000 - taxBps)) / 10_000n;
+            if (net <= 0n) return null;
+            const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.httpProvider);
+            const amounts: bigint[] = await router.getAmountsOut(net, [tokenAddress, ctx.chain.wethAddress]);
+            out = BigInt(amounts[1]);
+        } else {
+            return null;
+        }
+        return out > 0n ? out : null;
+    } catch (err) {
+        ctx.log.warn({ err, token: tokenAddress, amount: amount.toString(), op: 'exit.sell-quote.failed' }, 'The sell quote for the amount being sold failed');
+        return null;
+    }
+}
+
+/** The routine exit slippage percent (today's value, src/config.ts slippagePercent, 5 when unset). */
+function routineExitSlippagePct(): number {
+    return CONFIG.slippagePercent || 5;
+}
+
+type RoutineFloor = { ok: true; quote: bigint; floor: bigint; slippageBps: number } | { ok: false; cause: string };
+
+/**
+ * A routine sell's floor for `amount`: floorFromQuote(sellQuoteForFloor(amount), the routine exit
+ * slippage in bps), rounded down, never above the quote (AC-36, AC-37). `ok: false` (with its cause)
+ * when there is no usable quote or floorFromQuote refuses: then nothing may be sent.
+ */
+async function routineSellFloor(ctx: ChainContext, position: SellQuotePosition, amount: bigint): Promise<RoutineFloor> {
+    const quote = await sellQuoteForFloor(ctx, position, amount);
+    if (quote === null) return { ok: false, cause: 'the sell quote for the amount being sold failed or was 0' };
+    try {
+        const slippageBps = pctToBps(routineExitSlippagePct());
+        return { ok: true, quote, floor: floorFromQuote(quote, slippageBps), slippageBps };
+    } catch (e) {
+        if (e instanceof FloorRefused) return { ok: false, cause: e.message };
+        throw e;
+    }
+}
+
+/** Consecutive exit polls of a position whose routine sell had no usable floor (keyed chain:position). */
+const noFloorStreaks = new Map<string, number>();
+
+function nullQuoteAlertCount(): number {
+    return readEnvNumber('EXIT_NULL_QUOTE_ALERT_COUNT');
+}
+
+/**
+ * A routine sell of `ref` was not sent for want of a floor (D-28). Logs every such poll
+ * (op exit.sell.no-floor); alerts once on the first poll of a streak, never per poll, and once more
+ * when the streak reaches EXIT_NULL_QUOTE_ALERT_COUNT (op exit.sell-quote.null-streak). Signs nothing,
+ * counts no failure and never pauses routine exits: the caller returns and the next poll retries.
+ */
+async function routineSellNotSent(ctx: ChainContext, tokenAddress: string, ref: PositionRef, reason: FullSellReason | 'partial-sell', amount: bigint, cause: string): Promise<void> {
+    const key = floorStateKey(ctx.chain.name, ref);
+    const streak = (noFloorStreaks.get(key) ?? 0) + 1;
+    noFloorStreaks.set(key, streak);
+    const threshold = nullQuoteAlertCount();
+    ctx.log.error(
+        { token: tokenAddress, ...positionLogFields(ref), reason, amountIn: amount.toString(), cause, streak, op: 'exit.sell.no-floor' },
+        'Routine sell NOT sent: no usable floor (a routine sell never uses a 0 floor, D-28); the exit is evaluated again on the next poll',
+    );
+    if (streak === 1) {
+        await sendCtxAlert(
+            ctx,
+            `*[EXIT NOT SENT]* \`${tokenAddress}\` (${reason}): sell not sent: ${cause}; a routine sell never uses a 0 floor (D-28); ` +
+            `retrying every poll; only anti-rug may sell at 0 (anti-rug is ${ctx.chain.antiRug.liveExecute ? 'live' : 'dry-run'} on ${ctx.chain.name})`,
+        );
+    }
+    if (streak === threshold) {
+        ctx.log.error(
+            { token: tokenAddress, ...positionLogFields(ref), reason, streak, threshold, op: 'exit.sell-quote.null-streak' },
+            'No usable sell quote for EXIT_NULL_QUOTE_ALERT_COUNT consecutive exit polls: the routine sell is still not sent',
+        );
+        await sendCtxAlert(
+            ctx,
+            `*[EXIT SELL QUOTE]* \`${tokenAddress}\` (${reason}): ${streak} consecutive exit polls without a usable sell quote (EXIT_NULL_QUOTE_ALERT_COUNT ${threshold}). ` +
+            `The sell is still not sent and is retried every poll; a routine sell never uses a 0 floor (D-28). Check the chain RPC and the token's pool.`,
+        );
+    }
+}
+
+/** A usable sell quote ends the position's no-floor streak (logged when one was running). */
+function sellQuoteUsable(ctx: ChainContext, tokenAddress: string, ref: PositionRef): void {
+    const key = floorStateKey(ctx.chain.name, ref);
+    const streak = noFloorStreaks.get(key);
+    if (streak === undefined) return;
+    noFloorStreaks.delete(key);
+    ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), afterPolls: streak, op: 'exit.sell-quote.recovered' }, 'A usable sell quote again: the no-floor streak is reset');
+}
+
+/** Forget a position's floor state when its monitoring is torn down. */
+function forgetFloorState(chainName: string, ref: PositionRef): void {
+    const key = floorStateKey(chainName, ref);
+    noFloorStreaks.delete(key);
+    sellTaxAssumedLogged.delete(key);
+}
+
 /**
  * The GUARANTEED public-mempool fallback sell (Finding A). Promotes the
  * mainnet-proven recover-sell-ladys.ts logic into the engine: quote → approve (if
@@ -906,6 +1107,8 @@ function forgetPositionDecimals(chainName: string, ref: PositionRef): void {
     const key = positionDecimalsKey(chainName, ref);
     positionDecimals.delete(key);
     positionDecimalsAlerted.delete(key);
+    // Plan 24-16 Task 1 (AUD-EXIT-001): the position's floor state goes with it.
+    forgetFloorState(chainName, ref);
 }
 
 /**
@@ -1710,6 +1913,38 @@ async function fullSellLocked(
 
         const gasLimit = ctx.chain.gas.maxGasLimit;
 
+        if (!(dex.dexType === 'v3' && feeTier != null) && dex.dexType !== 'v2') {
+            ctx.log.error({ token: tokenAddress, dexType: dex.dexType }, 'Unknown DEX type for sell');
+            return false;
+        }
+
+        // Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28): a routine sell's floor from a fresh sell
+        // quote of the amount sold, taken before anything is signed. With no usable floor nothing is
+        // approved or sent: not a failed exit (no keepMonitoringFailedHeld, no exit_failure_count, no
+        // routine pause); the position stays held with its poll armed and the next poll tries again.
+        let routineFloor: bigint | null = null;
+        if (reason !== 'anti-rug') {
+            const f = await routineSellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance);
+            if (!f.ok) {
+                await routineSellNotSent(ctx, tokenAddress, ref, reason, balance, f.cause);
+                await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
+                return false;
+            }
+            sellQuoteUsable(ctx, tokenAddress, ref);
+            routineFloor = f.floor;
+            ctx.log.info(
+                { token: tokenAddress, reason, ...positionLogFields(ref), amountIn: balance.toString(), quote: f.quote.toString(), floor: f.floor.toString(), slippageBps: f.slippageBps, op: 'exit.sell.floor' },
+                'Routine sell floor from a fresh sell quote of the amount sold',
+            );
+        }
+        // The private sell's amountOutMin at build time: 0 only for an anti-rug exit (an exit an
+        // anti-rug exit of the same token upgraded is one, AUD-EXIT-014), the routine floor otherwise.
+        const privateSellMinOut = (): bigint => {
+            if (reason === 'anti-rug' || ticket?.promoted === true) return ANTIRUG_PRIVATE_MIN_OUT;
+            if (routineFloor === null) throw new Error('a routine private sell was built with no floor');
+            return routineFloor;
+        };
+
         // Build txBuilder for MEV-protected submission. The private-leg approval
         // signs a tx, so it routes through withNonceLock too (D-NONCE-AUTHORITY-ALL
         // — EVERY signing site, including approvals).
@@ -1720,16 +1955,14 @@ async function fullSellLocked(
                 const takeover = currentTakeover(ctx.wallet.address);
                 await ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress, { reason, ticket });
             }, { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
-            txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, feeTier, gasLimit);
-        } else if (dex.dexType === 'v2') {
+            txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, feeTier, gasLimit, privateSellMinOut);
+        } else {
+            const v2 = dex as DexConfigV2;
             await withNonceLock(ctx.wallet.address, async () => {
                 const takeover = currentTakeover(ctx.wallet.address);
-                await ensureApproval(token, dex.routerAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress, { reason, ticket });
+                await ensureApproval(token, v2.routerAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress, { reason, ticket });
             }, { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
-            txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, gasLimit);
-        } else {
-            ctx.log.error({ token: tokenAddress, dexType: dex.dexType }, 'Unknown DEX type for sell');
-            return false;
+            txBuilder = buildV2SellTx(v2, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, gasLimit, privateSellMinOut);
         }
 
         // ---------------------------------------------------------------------
@@ -2519,6 +2752,25 @@ export async function executePartialSell(
 
         const gasLimit = ctx.chain.gas.maxGasLimit;
 
+        // Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28): the partial sell's floor from a fresh sell
+        // quote of the amount it sells, before anything is signed; with no usable floor nothing is sent
+        // and the next poll tries again (a partial failure is never counted, Pitfall 6).
+        if (!(dex.dexType === 'v3' && feeTier != null) && dex.dexType !== 'v2') {
+            ctx.log.error({ token: tokenAddress }, 'Unknown DEX type for partial sell');
+            return false;
+        }
+        if (ticket.promoted) return yieldToAntiRug('floor');
+        const f = await routineSellFloor(ctx, { dex, tokenAddress, feeTier, ref, sellTaxBps: state.sellTaxBps }, actualSellAmount);
+        if (!f.ok) {
+            await routineSellNotSent(ctx, tokenAddress, ref, 'partial-sell', actualSellAmount, f.cause);
+            return false;
+        }
+        sellQuoteUsable(ctx, tokenAddress, ref);
+        const partialFloor = f.floor;
+        ctx.log.info(
+            { token: tokenAddress, reason: 'partial-sell', ...positionLogFields(ref), amountIn: actualSellAmount.toString(), quote: f.quote.toString(), floor: partialFloor.toString(), slippageBps: f.slippageBps, op: 'exit.sell.floor' },
+            'Routine sell floor from a fresh sell quote of the amount sold',
+        );
         // Build txBuilder for MEV-protected submission. Phase 21.2-07
         // (D-NONCE-AUTHORITY-ALL): the partial-sell approval is a signing tx, so
         // it routes through withNonceLock — EVERY signing site is serialized by
@@ -2537,7 +2789,7 @@ export async function executePartialSell(
                 }
                 await ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, { reason: 'partial-sell', ticket });
             }, nonceLockOptsForExit('partial-sell', 'approve', ticket));
-            txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, feeTier, gasLimit);
+            txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, feeTier, gasLimit, () => partialFloor);
         } else if (dex.dexType === 'v2') {
             await withNonceLock(ctx.wallet.address, async () => {
                 const takeover = currentTakeover(ctx.wallet.address);
@@ -2547,7 +2799,7 @@ export async function executePartialSell(
                 }
                 await ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, { reason: 'partial-sell', ticket });
             }, nonceLockOptsForExit('partial-sell', 'approve', ticket));
-            txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, gasLimit);
+            txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, gasLimit, () => partialFloor);
         } else {
             ctx.log.error({ token: tokenAddress }, 'Unknown DEX type for partial sell');
             return false;
@@ -2943,6 +3195,8 @@ async function pollExitStrategy(
  * @param buyAmountNative - Amount spent to buy (native currency string, e.g. '0.01')
  * @param tradeId - Trade row ID from DB for exit_state linkage
  * @param originalTokenAmount - Token amount received from buy (BigInt)
+ * @param sellTaxBps - Plan 24-16 Task 1 (AUD-EXIT-001, D-28): the sell tax the buy's honeypot verdict
+ *   measured (bps), carried on the position for its net-of-tax V2 sell floor; omitted when none
  */
 export async function startExitMonitor(
     ctx: ChainContext,
@@ -2952,6 +3206,7 @@ export async function startExitMonitor(
     buyAmountNative: string,
     ref: PositionRef,
     originalTokenAmount: bigint,
+    sellTaxBps?: number,
 ): Promise<void> {
     const buyAmountWei = ethers.parseEther(buyAmountNative);
     // Plan 24-10 Task 4 (AUD-BUY-002, D-12): a trade reference behaves exactly as before; an intent
@@ -2977,6 +3232,7 @@ export async function startExitMonitor(
         originalTokenAmount,
         urgencyStartTs: Date.now(),
         volatilityTracker: new VolatilityTracker(),
+        ...(sellTaxBps !== undefined ? { sellTaxBps } : {}),
     };
 
     // Seed volatility tracker with first sample

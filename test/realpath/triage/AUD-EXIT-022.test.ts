@@ -88,6 +88,12 @@ function serveBalance(sc: Scenario, position: bigint): void {
 async function failedExitAfterPartial(position: bigint, beforeExit?: (sc: Scenario) => void): Promise<{ sc: Scenario; tradeId: number }> {
     const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { PARTIAL_SELL_TARGETS: '2x:99', EXIT_ROUTINE_MAX_FAILURES: '1' } });
     sc.node.setRead(sc.token, 'decimals()', encodeResult(['uint8'], [6]));
+    // Plan 24-16 (AUD-EXIT-001, OD-14, D-28): the pool's token reserve is 10^18 raw units (10^12 tokens of this
+    // 6-decimal token), so the router's quote of this small position is a real positive amount. At the scenario
+    // default (10^24 raw) every quote of 50000 raw units rounds to 0 wei, and a routine sell with a 0 quote has no
+    // floor and is never sent (D-28), so the partial sell this setup needs would not go out. 10^18 keeps today's
+    // price probe (10^16 raw units, AUD-EXIT-003) at 1 percent of the reserve, so the 2x tier still fires.
+    sc.reserves.token = 10n ** 18n;
     installSellPath(sc, { bought: position });
     serveBalance(sc, position);
 

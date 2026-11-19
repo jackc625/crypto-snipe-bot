@@ -571,7 +571,9 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             const landed = await bot.executeDeliberateBuy(asCtx(d), DELIBERATE_TOKEN, DELIBERATE_AMOUNT_WEI, dDex);
             expect(landed).toBe(DELIBERATE_HASH);
             expect(armingSequence()).toEqual(ARM_ORDER);
-            expect(startExitMonitorMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_TOKEN, null, '0.02', { kind: 'trade', tradeId: TRADE_ID }, ORIGINAL_TOKEN_AMOUNT);
+            // Plan 24-16 (AUD-EXIT-001, D-28): a deliberate buy has no honeypot verdict, so no measured sell tax
+            // (its V2 sell floor assumes the chain maximum).
+            expect(startExitMonitorMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_TOKEN, null, '0.02', { kind: 'trade', tradeId: TRADE_ID }, ORIGINAL_TOKEN_AMOUNT, undefined);
             expect(readLpBaselineMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_PAIR, null);
             expect(persistLpBaselineMock).toHaveBeenCalledWith(TRADE_ID, BASELINE_READING);
             expect(registerAntiRugPositionMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_TOKEN, DELIBERATE_PAIR, { kind: 'trade', tradeId: TRADE_ID }, null);

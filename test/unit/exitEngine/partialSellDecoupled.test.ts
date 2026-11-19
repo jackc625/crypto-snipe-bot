@@ -122,6 +122,8 @@ function buildCtx(): { ctx: unknown; log: CtxLog } {
             displayName: '[ETH]',
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
             gas: { multiplier: 1.2, maxGasLimit: 500_000n },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
         wallet: { address: '0x1111111111111111111111111111111111111111' },

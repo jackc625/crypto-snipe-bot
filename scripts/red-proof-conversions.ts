@@ -197,11 +197,14 @@ function swapStatements(a: string, b: string): MutantEdit[] {
 // V3 handler write its row without the baseline (the register then runs with no stored baseline; was:
 // the inline V3 snapshot and register swapped), v3-fee-tier-dropped drops the V3 fee tier from the
 // arming (was: from the inline V3 snapshot).
+// Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28): the helper passes the buy's measured sell tax to the exit
+// monitor (startExitMonitor's last argument) and the V3 handler hands it the verdict's sellTaxBps; the two
+// texts below follow, with the same mutations (v2-exit-monitor-last, v3-fee-tier-dropped).
 const V2_SNAPSHOT = 'if (!baselineStored) await snapshotLpBaseline(ctx, dex, tradeId, pairAddress, feeTier);';
 const V2_REGISTER = 'await registerAntiRugPosition(ctx, dex, tokenAddress, pairAddress, tradeRef(tradeId), feeTier);';
-const V2_EXIT_MONITOR = 'await startExitMonitor(ctx, dex, tokenAddress, feeTier, buyAmountNative, tradeRef(tradeId), originalTokenAmount);';
+const V2_EXIT_MONITOR = 'await startExitMonitor(ctx, dex, tokenAddress, feeTier, buyAmountNative, tradeRef(tradeId), originalTokenAmount, sellTaxBps);';
 const V3_WRITE = 'insertedTradeId = writeLandedBuy(v3Intent.id, buyRow, record);';
-const V3_ARM = 'await armPositionMonitoring(ctx, dex, targetToken, poolAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, feeTier, record.baseline !== null);';
+const V3_ARM = 'await armPositionMonitoring(ctx, dex, targetToken, poolAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, feeTier, record.baseline !== null, safeEvidence?.sellTaxBps);';
 
 export const WIRING_MUTANTS: WiringMutantRow[] = [
     // armPositionMonitoring, the helper the V2 snipe, the V3 snipe and the deliberate buy share.

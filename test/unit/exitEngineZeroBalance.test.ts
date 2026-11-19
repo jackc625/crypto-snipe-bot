@@ -123,6 +123,8 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
             gas: { maxGasLimit: 300_000n },
             mevStrategy: 'flashbots',
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
         },
         httpProvider: {} as any,
         wallet: { address: '0x1234567890abcdef1234567890abcdef12345678' } as any,
@@ -283,6 +285,8 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
                 async balanceOf() { return 1000000000000000000n; } // non-zero
                 async allowance() { return 1n << 200n; }
                 async approve() { return { wait: async () => ({}) }; }
+                // Plan 24-16 (AUD-EXIT-001, D-28): the router's quote of the amount sold, which a routine sell's floor needs.
+                async getAmountsOut(amountIn: bigint) { return [amountIn, 1_000_000_000_000_000n]; }
             }
             return { ...actual, Contract: MockContract };
         });

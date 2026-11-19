@@ -187,7 +187,9 @@ vi.mock('ethers', async () => {
         this.decimals = () => Promise.resolve(18n);
         this.allowance = () => Promise.resolve(0n);
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
-        this.getAmountsOut = () => Promise.resolve([0n, 0n]);
+        // Plan 24-16 (AUD-EXIT-001, D-28): a router answers a positive quote for the amount sold (a 0 quote
+        // is no floor, so a routine exit would send nothing and never reach the failures this file counts).
+        this.getAmountsOut = (amountIn: bigint) => Promise.resolve([amountIn, 1_000_000_000_000_000n]);
         this.swapExactTokensForETHSupportingFeeOnTransferTokens = () =>
             Promise.resolve({ hash: '0xpublic', wait: () => Promise.resolve({ blockNumber: 1 }) });
         this.interface = { encodeFunctionData: () => '0xdeadbeef' };
@@ -207,6 +209,8 @@ function buildCtx() {
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
             snipeAmount: '0.01',
             gas: { multiplier: 1.2, maxGasLimit: 500_000n },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
         wallet: { address: '0x1111111111111111111111111111111111111111' },
