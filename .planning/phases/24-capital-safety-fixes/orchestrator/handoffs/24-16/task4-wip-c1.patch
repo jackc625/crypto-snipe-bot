@@ -1,0 +1,1818 @@
+diff --git a/src/bot.ts b/src/bot.ts
+index af4f8b1..9fbaaa9 100644
+--- a/src/bot.ts
++++ b/src/bot.ts
+@@ -87,6 +87,7 @@ import {
+     hasExitMonitorTimer,
+ } from "./utils/exitManager";
+ import { startExitMonitor, resumeExitMonitor, setExitWorkerWatchdog, stopMonitoringReorgedBuy, registerIntentPosition, rebindExitPosition, liveExitState, serializeExitState, type IntentSellRecord } from './exitEngine';
++import { approvePrivately } from './utils/privateApproval';
+ import { intentRef, positionKey, tradeRef } from './utils/positionRef';
+ import { decodeReceipt } from './utils/receiptDecoder';
+ // Finding B layer 1 (D-WATCHDOG-ABORT): the watchdog is a self-contained liveness
+@@ -1013,6 +1014,44 @@ async function armPositionMonitoring(
+         // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): a skipped registration alerts.
+         alertAntiRugNotArmed(ctx, tokenAddress, tradeId, err);
+     }
++
++    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31; review L381@0b6e6a0): approve-at-buy. Started only
++    // now, after the exit monitor and the anti-rug registration are armed, and never awaited by the buy
++    // handler (contained: a failure is logged and alerted, and the first exit approves instead).
++    contain(
++        approveAtBuy(ctx, dex, tokenAddress, tradeId, originalTokenAmount),
++        ctx,
++        'approval.at-buy.failed',
++        `APPROVE-AT-BUY FAILED for ${tokenAddress}: the position is armed; its first exit approves the sell router instead`,
++        { token: tokenAddress, tradeId },
++    );
++}
++
++/**
++ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31, D-17; D-57, D-58): right after a buy lands and is armed,
++ * one approval of the received balance to the router the position sells through (the stored DEX: the V2
++ * router or SwapRouter02), privately and under the routine total ceiling, in the routine lane of the
++ * wallet lock (approvePrivately). Its private settle steps aside for a queued anti-rug op at an attempt
++ * boundary. On a public-only chain a queued anti-rug op may take its settling nonce over (D-57, D-58):
++ * then nothing of it executed, it is not a failure and is not retried; the allowance is re-read (the
++ * anti-rug exit may have re-sent this very approval) and any shortfall is left to the exit-time
++ * approval (D-31).
++ */
++async function approveAtBuy(ctx: ChainContext, dex: DexConfig, tokenAddress: string, tradeId: number, amount: bigint): Promise<void> {
++    if (amount <= 0n) return;
++    const spender = dex.dexType === 'v3' ? dex.swapRouterAddress : dex.routerAddress;
++    ctx.log.info({ op: 'approval.at-buy.start', token: tokenAddress, tradeId, spender, amount: amount.toString() }, 'Approve-at-buy started (the position is armed)');
++    const result = await approvePrivately(ctx, tokenAddress, spender, amount, 'sell', { caller: 'bot.approveAtBuy' });
++    if (result.kind === 'sent-public') throw new Error('approveAtBuy: the approval was handed back unsettled');
++    if (result.kind === 'preempted-by-antirug') {
++        const allowance: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.httpProvider).allowance(ctx.wallet.address, spender);
++        ctx.log.warn(
++            { op: 'approval.preempted-by-antirug', token: tokenAddress, tradeId, spender, nonce: result.nonce, takenBy: result.takenBy, takeoverHash: result.takeoverHash, allowance: allowance.toString(), short: allowance < amount },
++            'Approve-at-buy was taken over by an anti-rug op: no failure, no retry; any short allowance is left to the exit-time approval',
++        );
++        return;
++    }
++    ctx.log.info({ op: 'approval.at-buy.settled', token: tokenAddress, tradeId, spender, amount: amount.toString(), hash: result.hash }, 'Approve-at-buy landed');
+ }
+ 
+ /**
+diff --git a/src/exitEngine.ts b/src/exitEngine.ts
+index ef3d8a3..af6cb1e 100644
+--- a/src/exitEngine.ts
++++ b/src/exitEngine.ts
+@@ -21,6 +21,7 @@ import { sendCtxAlert } from './utils/notifier';
+ import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
+ import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation';
+ import { decodeReceipt } from './utils/receiptDecoder';
++import { approvePrivatelyLocked } from './utils/privateApproval';
+ // Phase 19 / Plan 19-05 — terminate the anti-rug position subscription on
+ // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
+ // shorter `unsubscribeAntiRug` alias to read cleanly at the call site
+@@ -524,12 +525,23 @@ interface ExitSettleOpts {
+     ticket?: NonceLockTicket;
+ }
+ 
++/**
++ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-17, D-31; D-48): the ONE reason-to-leg function of the exit
++ * engine. Every anti-rug reason prices on the 'antirug-sell' leg (its higher total ceiling), every other
++ * reason (the routine exits, a partial sell) on 'sell'. An exit's approval and its swap both take their
++ * leg from here, so an approval can never run under a lower ceiling than its sell. 24-18 maps
++ * operator-emergency to 'antirug-sell' here as well.
++ */
++export function exitLegForReason(reason: FullSellReason | 'partial-sell'): 'sell' | 'antirug-sell' {
++    return reason === 'anti-rug' ? 'antirug-sell' : 'sell';
++}
++
+ /**
+  * The leg an exit's public transaction settles on (D-17, D-58): the anti-rug leg (its own higher ceiling;
+  * never taken over, AC-24) for an anti-rug exit or a routine one already promoted to it; else 'sell'.
+  */
+ function exitSettleLeg(o: ExitSettleOpts): 'sell' | 'antirug-sell' {
+-    return o.reason === 'anti-rug' || o.ticket?.promoted === true ? 'antirug-sell' : 'sell';
++    return o.ticket?.promoted === true ? 'antirug-sell' : exitLegForReason(o.reason);
+ }
+ 
+ /**
+@@ -634,13 +646,19 @@ async function sendDueTakeover(
+ 
+ /**
+  * Approve token spend if current allowance is insufficient.
+- * Approval does not need MEV protection -- sent directly.
+  *
+- * Plan 24-12 Task 10 (D-57): `takeover` is the grant the calling acquisition was handed (read as the
+- * body's first statement). A short allowance is then approved as the takeover of the lent nonce (the
+- * same-token case: when the settling transaction is this very approval, it is re-sent at the anti-rug
+- * fee); a sufficient allowance signs nothing and leaves the grant unsettled (it returns to its lender
+- * and is lent again when the exit's sell acquisition queues).
++ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31, D-17): a missing or short allowance is approved
++ * privately and capped, by approvePrivatelyLocked (src/utils/privateApproval.ts), on the leg of the exit
++ * it serves (exitSettleLeg: 'antirug-sell' for an anti-rug exit or one an anti-rug exit upgraded, else
++ * 'sell'), inside the caller's own acquisition: each exit approval wrap acquires on its own, in the lane
++ * nonceLockOptsForExit(reason, 'approve') gives it, and approvePrivatelyLocked asserts that lock and
++ * never acquires again. On a public-only chain it settles through settleExitSend, as before.
++ *
++ * Plan 24-12 Task 10 (D-57): the calling acquisition read its takeover grant as the body's first
++ * statement (`_takeover`); approvePrivatelyLocked signs a short allowance's approval on that lent nonce
++ * through the strategy's takeover input (the same-token case: a settling approval of this token is
++ * re-sent at the anti-rug fee); a sufficient allowance signs nothing and leaves the grant unsettled (it
++ * returns to its lender and is lent again when the exit's sell acquisition queues).
+  */
+ async function ensureApproval(
+     token: Contract,
+@@ -648,21 +666,16 @@ async function ensureApproval(
+     amount: bigint,
+     ownerAddress: string,
+     ctx: ChainContext,
+-    takeover: ExitTakeover | null,
++    _takeover: ExitTakeover | null,
+     tokenAddress: string,
+     settle: ExitSettleOpts,
+ ): Promise<void> {
+     const currentAllowance: bigint = await token.allowance(ownerAddress, spender);
+     if (currentAllowance < amount) {
+-        const build = async (): Promise<TransactionRequest> => ({ ...(await token.approve.populateTransaction(spender, amount)), from: undefined });
+-        if (takeover) {
+-            const hash = await sendAsTakeover(ctx, takeover, build, tokenAddress, 'approval');
+-            if (hash !== null) return;
+-        }
+-        const approveTx = await token.approve(spender, amount);
+-        // Plan 24-12 Task 12 (AUD-EXIT-009; OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): the approval
+-        // settles inside the caller's wallet lock through the settle helper (was an unbounded wait()).
+-        await settleExitSend(ctx, approveTx, { ...settle, what: 'approval', tokenAddress, spender, rebuild: build });
++        const r = await approvePrivatelyLocked(ctx, tokenAddress, spender, amount, exitSettleLeg(settle), { caller: 'exitEngine.ensureApproval', publicSettle: 'caller' });
++        // Plan 24-12 Task 12 (AUD-EXIT-009; OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): on a public-only
++        // chain the approval settles inside the caller's wallet lock through the settle helper.
++        if (r.kind === 'sent-public') await settleExitSend(ctx, r.sent, { ...settle, what: 'approval', tokenAddress, spender, rebuild: r.rebuild });
+     }
+ }
+ 
+@@ -998,7 +1011,11 @@ async function executePublicFallbackSell(
+             const takeover = currentTakeover(ctx.wallet.address);
+             const buildApprove = async (): Promise<TransactionRequest> => ({ ...(await token.approve.populateTransaction(dex.routerAddress, heldBalance)), from: undefined });
+             if (takeover !== null && (await sendAsTakeover(ctx, takeover, buildApprove, tokenAddress, 'approval')) !== null) return;
+-            const approveTx = await token.approve(dex.routerAddress, heldBalance);
++            // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31, D-17): the fallback's approval precedes a public
++            // sell, so it stays public (it announces nothing the sell itself does not, and needs no relay
++            // that may be the reason the private leg missed), capped by the exit leg's total ceiling.
++            const approveFees = await publicFeeOverrides(ctx, exitSettleLeg({ reason, ticket: lockOpts.ticket }), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
++            const approveTx = await token.approve(dex.routerAddress, heldBalance, approveFees);
+             // Plan 24-12 Task 12 (AUD-EXIT-009; D-04, D-05, D-57, D-58): settled through the settle helper.
+             await settleExitSend(ctx, approveTx, { reason, ticket: lockOpts.ticket, what: 'approval', tokenAddress, spender: dex.routerAddress, rebuild: buildApprove });
+         }, { ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket), ...lockOpts });
+@@ -1019,7 +1036,7 @@ async function executePublicFallbackSell(
+         }
+         // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the leg's total gas-price
+         // ceiling (the anti-rug one for an anti-rug exit); above it the sell is not sent (alerted).
+-        const feeOverrides = await publicFeeOverrides(ctx, reason === 'anti-rug' ? 'antirug-sell' : 'sell', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
++        const feeOverrides = await publicFeeOverrides(ctx, exitLegForReason(reason), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+         const stx = await router.swapExactTokensForETHSupportingFeeOnTransferTokens(
+             heldBalance, minOut, path, ctx.wallet.address, deadline, feeOverrides,
+         );
+@@ -2018,7 +2035,7 @@ async function fullSellLocked(
+             }
+             : undefined;
+         // AUD-TX-010 (OD-55, D-17): the sell is priced on its leg (the anti-rug leg for an anti-rug exit).
+-        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, reason === 'anti-rug' ? 'antirug-sell' : 'sell');
++        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason));
+         adoptUpgrade();
+ 
+         if (priv.landed && priv.txHash) {
+diff --git a/test/realpath/harnessCapture.test.ts b/test/realpath/harnessCapture.test.ts
+index 32a7313..71d585c 100644
+--- a/test/realpath/harnessCapture.test.ts
++++ b/test/realpath/harnessCapture.test.ts
+@@ -35,6 +35,7 @@ import {
+ import { knownBug } from './harness/knownBug';
+ import { fixedBug } from './harness/fixedBug';
+ import { FIXED_EPOCH_MS, createScenario, loadGraph, stepFor, stepUntilTrue, type Scenario } from './harness/world';
++import { settleApproveAtBuy } from './triage/fixtures/AUD-EXIT-002-position';
+ import { logger } from '../../src/utils/logger';
+ import { sendTelegramAlert } from '../../src/utils/notifier';
+ 
+@@ -148,6 +149,9 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () =>
+         expect(lastRelayIdx).toBeGreaterThan(sendBundleIdx);
+         expect(insertIdx).toBeGreaterThan(lastRelayIdx);
+         expect(entries.slice(0, insertIdx).some((e) => e.kind === 'op' && e.op === 'flashbots.bundle.included')).toBe(true);
++        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the bot starts approve-at-buy once the position
++        // is armed; land it before the test ends, so it does not run on into the next test.
++        await settleApproveAtBuy(sc);
+     });
+ 
+     it('timeline time: the submit entry carries the fake clock at the moment the node accepted it', async () => {
+@@ -162,6 +166,9 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () =>
+         // The trades insert came later on the same fake clock.
+         const insert = dbEntries(sc.timeline.entries, 'trades', 'insert')[0];
+         expect(insert.at).toBeGreaterThan(submit.at);
++        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the bot starts approve-at-buy once the position
++        // is armed; land it before the test ends, so it does not run on into the next test.
++        await settleApproveAtBuy(sc);
+     });
+ 
+     it('D-05: a trades.timestamp filled by DEFAULT (unixepoch()) is the fake clock second, in the capture and in the table', async () => {
+@@ -395,6 +402,9 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () =>
+         const timelineText = textOf(sc.timeline.entries);
+         for (const a of recordedAlerts()) expect(timelineText).not.toContain(String(a.message));
+         expect(new Set(sc.timeline.entries.map((e) => e.kind))).toEqual(new Set(['op', 'submit', 'relay', 'db']));
++        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the bot starts approve-at-buy once the position
++        // is armed; land it before the test ends, so it does not run on into the next test.
++        await settleApproveAtBuy(sc);
+     });
+ 
+     it('a new scenario starts with empty alert and log lists and a fresh timeline', async () => {
+diff --git a/test/realpath/nonceLock.test.ts b/test/realpath/nonceLock.test.ts
+index 897b0a6..0189d46 100644
+--- a/test/realpath/nonceLock.test.ts
++++ b/test/realpath/nonceLock.test.ts
+@@ -47,7 +47,7 @@ import { recordedAlerts, recordedLogs } from './harness/capture';
+ import { encodeResult } from './harness/chain';
+ import { createScenario, stepFor, stepUntilTrue, type Scenario } from './harness/world';
+ import { driveChain, heldPosition, sellsSince } from './triage/fixtures/AUD-API-001-dashboard-sell';
+-import { ERC20, buyRow, exitQuotes, opEntries, opLogged, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
++import { ERC20, buyRow, exitQuotes, opEntries, opLogged, refuseApproveAtBuy, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
+ import { decodeSellRaw, foreignTrade, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path';
+ import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
+ import { graphWithNonceLock, missBundlesUntil } from './triage/fixtures/AUD-TX-002-lock';
+@@ -356,6 +356,9 @@ async function buyHoldsLockWhenRugged(opts: { allowanceShort: boolean }): Promis
+     const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v2'>;
+     const { node } = sc;
+     const b = secondLaunch(sc);
++    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the short-allowance case needs an exit-time
++    // approval, so the buy's own approval (approve-at-buy) is refused once and fails.
++    if (opts.allowanceShort) refuseApproveAtBuy(sc);
+     const pos = await heldPosition(sc);
+     if (!opts.allowanceShort) node.setRead(sc.token, 'allowance(address,address)', () => encodeResult(['uint256'], [MaxUint256]));
+     await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+diff --git a/test/realpath/scenarios/otherRoutes.test.ts b/test/realpath/scenarios/otherRoutes.test.ts
+index 364af01..050ff18 100644
+--- a/test/realpath/scenarios/otherRoutes.test.ts
++++ b/test/realpath/scenarios/otherRoutes.test.ts
+@@ -258,8 +258,19 @@ interface Bought {
+  * armed (exit monitor started, anti-rug subscription on the pair, backfill cursor past the buy's
+  * block, subscription traffic settled).
+  */
++/**
++ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the token's answer to an eth_call of the bot's own
++ * approve. After an armed buy the bot approves its sell router (approve-at-buy), and bloxroute.ts and
++ * passthrough.ts simulate every transaction with provider.call before they send it; a real ERC-20
++ * approve returns true for any spender and amount.
++ */
++function installApproveRead(sc: Scenario): void {
++    sc.node.setRead(sc.token, 'approve(address,uint256)', () => encodeResult(['bool'], [true]));
++}
++
+ async function buyOnRoute(sc: Scenario, clock: BlockClock, afterLaunch?: () => Promise<void>): Promise<Bought> {
+     installBuyReceipt(sc);
++    installApproveRead(sc);
+     await listen(sc);
+     if (sc.dex.dexType === 'v2') await sc.fireNewPair();
+     else await sc.fireNewPool();
+diff --git a/test/realpath/scenarios/riskAndFees.test.ts b/test/realpath/scenarios/riskAndFees.test.ts
+index ac77c03..f68b624 100644
+--- a/test/realpath/scenarios/riskAndFees.test.ts
++++ b/test/realpath/scenarios/riskAndFees.test.ts
+@@ -68,6 +68,8 @@ import { V2_ROUTER, buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRug
+ import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock';
+ import { driveSlots, runScenario } from './driver';
+ 
++const APPROVE_SELECTOR = new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve')!.selector;
++
+ const GWEI = 1_000_000_000n;
+ /** The block base fee of every EIP-1559 scenario here. */
+ const BASE_FEE = 30n * GWEI;
+@@ -199,7 +201,12 @@ async function buyArmed(sc: Scenario<'v2'>, launch?: (sc: Scenario<'v2'>) => Pro
+ /** The bot's buy is the scenario's V2 swap, mined, with its row; returns the node's receipt fields. */
+ async function assertBuyLanded(sc: Scenario<'v2'>, held: Bought): Promise<{ effectiveGasPrice: bigint; gasUsed: bigint }> {
+     const { tx } = held;
+-    expect(sc.node.submitted.map((s) => s.route)).toEqual(['bundle']);
++    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): after the armed buy the bot sends one approval of
++    // the token to its sell router, privately (a bundle too); the buy is the only other transaction
++    // (was: the buy alone, before approve-at-buy).
++    const isApprove = (s: Submitted): boolean => s.tx.data.slice(0, 10) === APPROVE_SELECTOR;
++    expect(sc.node.submitted.filter((s) => !isApprove(s)).map((s) => s.route)).toEqual(['bundle']);
++    expect(sc.node.submitted.filter(isApprove).map((s) => [s.route, getAddress(s.tx.to!)])).toEqual([['bundle', getAddress(sc.token)]]);
+     expect(getAddress(tx.to!)).toBe(getAddress(sc.dex.routerAddress));
+     expect(tx.value).toBe(parseEther(sc.ctx.chain.snipeAmount));
+     const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
+diff --git a/test/realpath/triage/AUD-ANTIRUG-004.test.ts b/test/realpath/triage/AUD-ANTIRUG-004.test.ts
+index c237864..cd36e94 100644
+--- a/test/realpath/triage/AUD-ANTIRUG-004.test.ts
++++ b/test/realpath/triage/AUD-ANTIRUG-004.test.ts
+@@ -41,7 +41,7 @@ import { knownBug } from '../harness/knownBug';
+ import { createScenario, stepUntilTrue } from '../harness/world';
+ import { afterExitPoll, driveFor, exitFiredSince, liveGates, liveOverrides, noExitInFlight } from './fixtures/AUD-ANTIRUG-003-live';
+ import { heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
+-import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
++import { buyRow, opEntries, opLogged, refuseApproveAtBuy } from './fixtures/AUD-EXIT-002-position';
+ import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+ 
+ const TRIGGERS = 100;
+@@ -52,13 +52,18 @@ describe('AUD-ANTIRUG-004: a failed anti-rug escape is not retried', () => {
+         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
+         const { node } = sc;
+         liveGates(sc, TRIGGERS);
++        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the escape must approve first, so the buy's own
++        // approval (approve-at-buy) is refused once and fails (fixtures/AUD-EXIT-002-position.ts).
++        refuseApproveAtBuy(sc);
+         const pos = await heldPosition(sc);
+ 
+-        // The escape's first submission (its approval) is refused once by the node.
++        // The escape's first submission (its approval) is refused once. Plan 24-16 Task 4 (D-31): an
++        // exit-time approval is private now (a Flashbots bundle on eth), so the refusal is the relay's
++        // answer to its bundle simulation (was: the node's eth_sendRawTransaction of a public approve).
+         const fromLog = recordedLogs().length;
+         const fromBroadcast = harnessState().broadcasts.length;
+         const fromSubmit = node.submitted.length;
+-        const refusal = node.failNext('eth_sendRawTransaction', {
++        const refusal = node.failNext('eth_callBundle', {
+             after: () => opLogged('antirug.exit.dispatch', fromLog),
+             error: { code: -32000, message: 'transaction underpriced' },
+         });
+diff --git a/test/realpath/triage/AUD-EXIT-001.test.ts b/test/realpath/triage/AUD-EXIT-001.test.ts
+index 5201a26..df0ff89 100644
+--- a/test/realpath/triage/AUD-EXIT-001.test.ts
++++ b/test/realpath/triage/AUD-EXIT-001.test.ts
+@@ -380,8 +380,12 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
+         failSellQuote(sc, failing);
+         const fromSubmit = sc.node.submitted.length;
+         const sellsSince = (): number => sellsSubmitted(sc).filter((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit).length;
+-        await runChain(sc, () => opLogged('exit.trigger.urgency'), 40 * 60_000, 'the urgency exit firing');
++        // The alert window opens before the urgency exit fires: its first no-floor poll can follow the
++        // trigger within the same fake-clock step (plan 24-16 Task 4: with approve-at-buy settled, the
++        // exit's lock and approval reads add no RPC round trip between them), and no exit alert can
++        // come before the trigger.
+         const fromAlert = recordedAlerts().length;
++        await runChain(sc, () => opLogged('exit.trigger.urgency'), 40 * 60_000, 'the urgency exit firing');
+         await runChain(
+             sc,
+             () => opEntries('exit.sell.no-floor').length >= polls || sellsSince() > 0 || opLogged('exit.routine.paused-skip'),
+diff --git a/test/realpath/triage/AUD-EXIT-003.test.ts b/test/realpath/triage/AUD-EXIT-003.test.ts
+index 0841253..7e40c54 100644
+--- a/test/realpath/triage/AUD-EXIT-003.test.ts
++++ b/test/realpath/triage/AUD-EXIT-003.test.ts
+@@ -54,7 +54,7 @@ import { encodeResult } from '../harness/chain';
+ import { recordedAlerts, recordedLogs } from '../harness/capture';
+ import { knownBug } from '../harness/knownBug';
+ import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
+-import { GET_AMOUNTS_OUT, V2_ROUTER, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
++import { GET_AMOUNTS_OUT, V2_ROUTER, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, opEntries, opLogged, settleApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+ import { driveExits, installSellPath, landNextSell, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+ 
+ const PAIR_EVENTS = new Interface([
+@@ -115,14 +115,20 @@ async function foreignBuy(sc: Scenario<'v2'>, ethIn: bigint): Promise<void> {
+  * after startExitMonitor returns, whether or not a monitor started, so this holds under the bug and
+  * a fix that refuses a 0 entry), and freeze the position for the sell path.
+  */
+-async function snipeAndArm(sc: Scenario): Promise<{ bought: bigint; tradeId: number }> {
++async function snipeAndArm(sc: Scenario, opts: { settleApproveAtBuy?: boolean } = {}): Promise<{ bought: bigint; tradeId: number }> {
+     await listen(sc);
+     const { buy } = await buyAndMine(sc);
+-    await waitAntiRugArmed(sc);
++    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the arming wait leaves approve-at-buy in flight
++    // (landing it takes a slot, while the zero-entry cases' first exit tick must follow the arming at
++    // once and read the sell path below); their own drivers (landNextSell, driveExits) land it. A case
++    // whose window must hold no transaction of the bot lands it here, after the sell path is in place.
++    const fromLog = recordedLogs().length;
++    await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
+     const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
+     const row = buyRow(sc)!;
+     expect(row.status).toBe('pending');
+     installSellPath(sc, { bought });
++    if (opts.settleApproveAtBuy) await settleApproveAtBuy(sc, { fromLog });
+     return { bought, tradeId: row.id };
+ }
+ 
+@@ -268,7 +274,7 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
+         const { node } = sc;
+         const urgencyMs = sc.graph.exitEngine.exitConfig.urgencyWindowMs;
+         expect(urgencyMs).toBe(30 * 60_000);
+-        const { tradeId } = await snipeAndArm(sc);
++        const { tradeId } = await snipeAndArm(sc, { settleApproveAtBuy: true });
+         const startedAt = exitStateRow(sc, tradeId)!.urgency_start_ts;
+         const fromLog = recordedLogs().length;
+         const fromSubmit = node.submitted.length;
+diff --git a/test/realpath/triage/AUD-EXIT-004.test.ts b/test/realpath/triage/AUD-EXIT-004.test.ts
+index 1b24312..c16013e 100644
+--- a/test/realpath/triage/AUD-EXIT-004.test.ts
++++ b/test/realpath/triage/AUD-EXIT-004.test.ts
+@@ -1,57 +1,156 @@
+ // test/realpath/triage/AUD-EXIT-004.test.ts
+-// Phase 23 plan 23-07 Task 3 (AUDIT-02, RC-15): AUD-EXIT-004. Sell approvals go to the public
+-// mempool with ethers' default fees, outside the sell fee ceiling, and are for the exact amount,
+-// so each exit first needs a public approve before its private sell.
++// Phase 23 plan 23-07 Task 3 (AUDIT-02, RC-15): AUD-EXIT-004. Sell approvals went to the public
++// mempool with ethers' default fees, outside the sell fee ceiling, and were for the exact amount,
++// so each exit first needed a public approve before its private sell.
+ //
+-// The sites (src/exitEngine.ts): ensureApproval reads allowance and calls token.approve(spender,
+-// amount) through the wallet, then waits for it to be mined ("Approval does not need MEV
+-// protection -- sent directly"). executeFullSell and executePartialSell call it with exactly the
+-// amount being sold, before the private sell. A contract call through the wallet with no fee
+-// fields takes them from provider.getFeeData() (ethers abstract-signer populateTransaction):
+-// maxPriorityFeePerGas = the node's suggestion, maxFeePerGas = 2 x base fee + that suggestion. The
+-// sell-leg ceiling MEV_SELL_MAX_PRIORITY_FEE_GWEI (25 in the test env) is applied only inside the
+-// private escalation.
++// Fixed by plan 24-16 Task 4 (card OD-37, rulings D-31 and D-17; D-57 and D-58 on the takeover path,
++// cards OD-17 and OD-54; D-92 for the public fallback's own approval): src/utils/privateApproval.ts
++// approvePrivatelyLocked (an exit's approval wrap, which already holds the wallet lock) and
++// approvePrivately (approve-at-buy, which takes it once in the routine lane). Right after a landed buy
++// is armed (exit monitor, then anti-rug registration), src/bot.ts approveAtBuy approves the whole
++// received balance to the position's sell router, privately on the routine 'sell' leg, contained and
++// not awaited by the buy handler. A still-short allowance at exit time is approved privately on the
++// exit's own leg (src/exitEngine.ts exitLegForReason: 'antirug-sell' for an anti-rug exit, else
++// 'sell'), inside the exit's own approval acquisition. On a public-only chain (passthrough) the
++// approval is a public send capped by its leg's ceiling and settled under the lock; there a queued
++// anti-rug op may take a settling approve-at-buy's nonce over (D-57, D-58: preempted-by-antirug, no
++// failure, no retry). The public fallback's own approval stays public, fee-capped (operator ruling
++// D-92, an exception to D-31 for that approval only).
+ //
+-// Proof on the real path: a real ETH V2 snipe is bought and armed (PARTIAL_SELL_TARGETS 2x:25).
+-// The node's priority fee suggestion then rises to 50 gwei, as during a busy launch. Another
+-// wallet buys with half the pool's ETH (price about 2.25x), the 2x tier fires and executePartialSell
+-// sells a quarter of the position; later another wallet dumps half the pool's tokens (price down
+-// about 56 percent from the peak) and the trailing stop sells the rest through executeFullSell.
+-// The chain answers as fixtures/AUD-EXIT-001-sell-path.ts describes (allowance from mined
+-// approves and sells). Every approve and sell is decoded with real ethers from node.submitted.
+-//
+-// What is measured (each on the bot's own transactions, in the order the node received them):
+-//   - approve-sent-public-before-private-sell: an approve went to the public mempool before the
+-//     private sell. Correct: none (approve at buy time, or inside the private bundle).
+-//   - approve-fees-outside-sell-ceiling: that approve's priority fee is above the sell-leg
+-//     ceiling. Correct: no exit transaction outside the ceiling.
+-//   - second-exit-needs-new-public-approve: the next exit of the same position sent another public
+-//     approve, because the first was for exactly the amount sold. Correct: no second approve.
+-// Each measure reads "looks fixed" under its own fix shape (D-08); the details (spender, exact
+-// amounts, the fee fields equal to the provider's defaults, route) are asserted after the markers.
++// The five claims (each in its own test, fixedBug since 24-16):
++//   - approve-sent-public-before-private-sell, approve-fees-outside-sell-ceiling,
++//     second-exit-needs-new-public-approve: the Phase 23 proof, split one claim per test. A real ETH
++//     V2 snipe, bought and armed (PARTIAL_SELL_TARGETS 2x:25); the node suggests a 50 gwei priority
++//     fee; the 2x tier sells a quarter, later the trailing stop the rest.
++//   - antirug-exit-approval-public-uncapped: an anti-rug exit with a short allowance at a 200 gwei
++//     base fee approves privately on the anti-rug leg, within its 300 gwei ceiling, then sells; no
++//     re-entrant lock acquire.
++//   - approve-at-buy-missing-or-before-arming: after a landed buy the approval is sent only after the
++//     exit monitor and anti-rug are armed, and the buy handler does not wait for it.
++// The three plain cases guard the mechanism the fix creates (each RED under its named mutation in the
++// 24-16 SUMMARY):
++//   - antirug-sell-behind-approve-at-buy (ETH, Flashbots): an anti-rug sell queued behind an
++//     approve-at-buy whose private attempt cannot land is signed at that attempt's boundary, before the
++//     approval's next attempt (mutation "approve-at-buy's settle never steps aside").
++//   - antirug-takeover-of-stuck-approve-at-buy (base, passthrough): an approve-at-buy stuck at the
++//     routine ceiling is taken over by the anti-rug exit of the same token, whose approval wrap
++//     re-sends it on the stuck nonce (mutation "approvePrivatelyLocked ignores the takeover grant").
++//   - antirug-takeover-of-settling-approve-at-buy-below-ceiling (base, passthrough): a settling
++//     approve-at-buy well under the ceiling is taken over within one wake by another position's
++//     anti-rug sell; approve-at-buy ends preempted-by-antirug with no failure and no retry (mutation
++//     "approve-at-buy treats preempted-by-antirug as a failure and re-sends its approval").
+ //
+ // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
+ 
+ import { describe, expect, it } from 'vitest';
+ import { getAddress, parseUnits } from 'ethers';
+-import { knownBug } from '../harness/knownBug';
+-import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
+-import { recordedLogs } from '../harness/capture';
+-import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
++import { encodeResult, type Submitted } from '../harness/chain';
++import { recordedAlerts, recordedLogs } from '../harness/capture';
++import { fixedBug } from '../harness/fixedBug';
++import { createScenario, stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world';
++import { ERC20, buyAndMine, buyRow, listen, opEntries, opLogged, settleApproveAtBuy, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+ import { approvalsSubmitted, foreignTrade, installSellPath, landNextSell, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
++import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
+ import { liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
++import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
++import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
+ 
+ const GWEI = 1_000_000_000n;
++const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
+ /** An unsafe three-signal anti-rug evaluation (the shape src/anti-rug/detector.ts hands triggerAntiRugExit). */
+ const RUG = {
+     verdict: 'unsafe' as const,
+     reason: 'three-signal-trigger' as const,
+     signals: { lpRemovedPct: 80, destination: '0x000000000000000000000000000000000000dead', allowlistHit: 'unsafe' as const, sellSimSlippagePct: 90, v2ReservePctBelow: null },
+ };
++/** PUBLIC_TX_WAIT_MS in test/.env.test. */
++const SETTLE_WAIT_MS = 60_000;
++/** The base template's block time. */
++const BASE_BLOCK_MS = 2_000;
++
++function gweiWei(text: string): bigint {
++    const [i, f = ''] = text.split('.');
++    return BigInt(i) * GWEI + BigInt((f + '000000000').slice(0, 9));
++}
++
++/** At least 12.5% higher (the D-57/D-58 takeover bid floor). */
++function bumped(prev: bigint | null | undefined, next: bigint | null | undefined): boolean {
++    return prev !== null && prev !== undefined && next !== null && next !== undefined && next * 8n >= prev * 9n;
++}
++
++function atMost(v: bigint | null | undefined, cap: bigint): boolean {
++    return v !== null && v !== undefined && v <= cap;
++}
++
++const SENDER = new WeakMap<Submitted, string>();
++/** Transaction.from recovers the sender on every read: read it once per submission. */
++function senderOf(s: Submitted): string {
++    let from = SENDER.get(s);
++    if (from === undefined) {
++        from = (s.tx.from ?? '').toLowerCase();
++        SENDER.set(s, from);
++    }
++    return from;
++}
++
++function isApproveOf(s: Submitted, token: string): boolean {
++    return s.tx.to !== null && getAddress(s.tx.to) === getAddress(token) && s.tx.data.startsWith(APPROVE_SELECTOR);
++}
++
++/** The anti-rug dispatch of a held position through the real src/anti-rug/exitTrigger.ts. */
++async function dispatchAntiRug(sc: Scenario, dex: Scenario['dex'], token: string, feeTier: number | null, tradeId: number) {
++    const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
++    const from = sc.node.submitted.length;
++    const at = Date.now();
++    const alertFrom = recordedAlerts().length;
++    let result: boolean | 'threw' | undefined;
++    triggerAntiRugExit(sc.ctx, dex, token, feeTier, { kind: 'trade', tradeId }, RUG).then(
++        (v) => (result = v),
++        () => (result = 'threw'),
++    );
++    return { from, at, alertFrom, settled: () => result !== undefined, result: () => result };
++}
++
++/**
++ * A public-only chain at the network's pace: one block per block time, holding every accepted public
++ * transaction of the wallet except the `held` ones (a held transaction keeps its nonce unconsumed, and
++ * its receipt read answers a valid null).
++ */
++async function drivePublic(sc: Scenario, opts: { forMs: number; held: Set<string>; seenAt: Map<string, number>; until?: () => boolean; holdIf?: (s: Submitted) => boolean }): Promise<boolean> {
++    const wallet = sc.wallet.address.toLowerCase();
++    const end = Date.now() + opts.forMs;
++    while (Date.now() < end) {
++        if (opts.until?.()) return true;
++        await stepFor(BASE_BLOCK_MS, 50);
++        const used = sc.node.minedCount(sc.wallet.address);
++        const include: string[] = [];
++        for (const s of sc.node.submitted) {
++            if (!opts.seenAt.has(s.hash)) opts.seenAt.set(s.hash, Date.now());
++            if (s.status !== 'accepted' || s.route !== 'public' || senderOf(s) !== wallet || s.tx.nonce < used) continue;
++            if (opts.holdIf?.(s)) opts.held.add(s.hash);
++            if (!opts.held.has(s.hash)) include.push(s.hash);
++        }
++        sc.node.mine({ include });
++    }
++    return opts.until?.() ?? false;
++}
++
++function failureCount(sc: Scenario, tradeId: number): number {
++    return (sc.graph.db.prepare('SELECT exit_failure_count AS n FROM exit_state WHERE trade_id = ?').get(tradeId) as { n: number | null } | undefined)?.n ?? 0;
++}
+ 
+ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the sell ceiling, one per exit (RC-15)', () => {
+-    it('approve-sent-public-before-private-sell: each exit first sends an exact-amount approve to the public mempool at the provider default fee, above the sell ceiling', async (ctx) => {
++    /**
++     * The Phase 23 proof's flow, shared by its three claims (split into one test each by plan 24-16 Task
++     * 4; every assertion kept or replaced by its correct-behavior counterpart, listed in each test): a
++     * real ETH V2 snipe, bought and armed (PARTIAL_SELL_TARGETS 2x:25); the node suggests a 50 gwei
++     * priority fee, as during a busy launch; another wallet buys with half the pool's ETH and the 2x tier
++     * sells a quarter. The arming wait leaves approve-at-buy in flight (so the flow reads the same at a
++     * build without it); landNextSell lands it one slot after it was first seen, as a builder would.
++     * `feesBeforeApproval` sets the 50 gwei suggestion before the bought block is mined, so approve-at-buy
++     * (which starts once the position is armed) is priced in it; otherwise it is set after the arming.
++     */
++    async function firstExit(opts: { feesBeforeApproval?: boolean } = {}) {
+         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:25' } });
+         const { node } = sc;
+         const sellCeiling = parseUnits(String(process.env.MEV_SELL_MAX_PRIORITY_FEE_GWEI), 'gwei');
+@@ -59,13 +158,14 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the
+         const index = (hash: string): number => node.submitted.findIndex((s) => s.hash === hash);
+ 
+         await listen(sc);
+-        const { buy } = await buyAndMine(sc);
+-        await waitAntiRugArmed(sc);
++        const busy = (): void => node.setFees({ maxPriorityFeePerGas: 50n * GWEI });
++        const { buy } = await buyAndMine(sc, opts.feesBeforeApproval ? { beforeMine: busy } : {});
++        await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
+         expect(opLogged('exit.monitor.started')).toBe(true);
+         const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
+         installSellPath(sc, { bought });
+         // A busy launch: the node now suggests a 50 gwei priority fee.
+-        node.setFees({ maxPriorityFeePerGas: 50n * GWEI });
++        if (!opts.feesBeforeApproval) busy();
+ 
+         // Exit 1: the 2x take-profit tier.
+         const fromLog = recordedLogs().length;
+@@ -75,29 +175,61 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the
+         // Setup facts, true under the bug and every fix: the private partial sell of a quarter.
+         expect(first.sell).toEqual(expect.objectContaining({ route: 'bundle', call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: (bought * 25n) / 100n }));
+         const publicBefore1 = first.approvals.filter((a) => a.route === 'public' && index(a.hash) < index(first.sell.hash));
++        // Every approve of the token the wallet sent since its buy (approve-at-buy included).
++        const approvalsSinceBuy = approvalsSubmitted(sc).filter((a) => index(a.hash) > index(buy.hash));
++        return { sc, node, sellCeiling, index, bought, fromLog, first, publicBefore1, approvalsSinceBuy };
++    }
++
++    // Own time limit: the flow steps about 3 minutes of fake time in 10 ms steps (landNextSell), the
++    // approve-at-buy slot included. Measured on Node 22.16.0: 16.5 s alone (24-16 Task 4).
++    it('approve-sent-public-before-private-sell: an exit sends no public approve before its private sell; the approval was made privately right after the buy', { timeout: 120_000 }, async (ctx) => {
++        const { sc, node, index, bought, fromLog, first, publicBefore1, approvalsSinceBuy } = await firstExit();
+ 
+-        knownBug(ctx, 'AUD-EXIT-004', {
++        // closes-finding: AUD-EXIT-004
++        fixedBug(ctx, 'AUD-EXIT-004', {
+             claim: 'approve-sent-public-before-private-sell',
+             correct: { publicApproveBeforePrivateSell: false },
+-            observed: { publicApproveBeforePrivateSell: true },
+             actual: { publicApproveBeforePrivateSell: publicBefore1.length > 0 },
+-            expectedPlain: 'Before a private sell the bot sends no public transaction that announces it: the approval is done at buy time or travels inside the private bundle.',
+-            actualPlain: 'Before its private take-profit sell the bot first sent an approve of the token to the router through the public mempool and waited for it to be mined.',
+         });
+-        knownBug(ctx, 'AUD-EXIT-004', {
++        // Correct-behavior details (were: one public approve to the router at the provider's default
++        // fees, mined before the private sell): the only approve since the buy is approve-at-buy's,
++        // private (a bundle), to the router, for the whole bought balance, mined before the private sell
++        // was sent; the exit sent no approve of its own.
++        expect(publicBefore1).toEqual([]);
++        expect(approvalsSinceBuy).toEqual([expect.objectContaining({ route: 'bundle', spender: getAddress(sc.dex.routerAddress), amount: bought })]);
++        expect(node.statusOf(approvalsSinceBuy[0].hash)).toBe('mined');
++        expect(index(approvalsSinceBuy[0].hash)).toBeLessThan(index(first.sell.hash));
++        expect(first.approvals.filter((a) => a.route === 'public')).toEqual([]);
++        await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog), { what: 'the partial sell confirming', maxSteps: 20_000 });
++    });
++
++    // Own time limit: the flow steps about 3 minutes of fake time in 10 ms steps (landNextSell), the
++    // approve-at-buy slot included. Measured on Node 22.16.0: 16.5 s alone (24-16 Task 4).
++    it('approve-fees-outside-sell-ceiling: with the node suggesting a 50 gwei priority fee, every approve of the position stays inside the 25 gwei sell ceiling', { timeout: 120_000 }, async (ctx) => {
++        const { sc, node, sellCeiling, fromLog, approvalsSinceBuy } = await firstExit({ feesBeforeApproval: true });
++        const priority = (a: (typeof approvalsSinceBuy)[number]): bigint => a.maxPriorityFeePerGas ?? a.gasPrice ?? 0n;
++
++        // closes-finding: AUD-EXIT-004
++        fixedBug(ctx, 'AUD-EXIT-004', {
+             claim: 'approve-fees-outside-sell-ceiling',
+             correct: { approvePriorityAboveSellCeiling: false },
+-            observed: { approvePriorityAboveSellCeiling: true },
+-            actual: { approvePriorityAboveSellCeiling: first.approvals.some((a) => a.route === 'public' && (a.maxPriorityFeePerGas ?? a.gasPrice ?? 0n) > sellCeiling) },
+-            expectedPlain: 'Every transaction of an exit, the approval included, stays inside the configured sell fee ceiling (25 gwei priority here).',
+-            actualPlain: 'The approve paid the node\'s 50 gwei priority suggestion, twice the 25 gwei sell ceiling, because it takes ethers\' default fees.',
++            // Stricter than the Phase 23 measure (the exit's public approves only): every approve of the
++            // position since its buy, on any route, approve-at-buy included.
++            actual: { approvePriorityAboveSellCeiling: approvalsSinceBuy.some((a) => priority(a) > sellCeiling) },
+         });
+-        // Details: one approve, to the router, at the provider's default fees (2 x the 10 gwei base
+-        // fee + the 50 gwei suggestion), mined before the private sell was sent.
+-        expect(publicBefore1).toEqual([
+-            expect.objectContaining({ spender: getAddress(sc.dex.routerAddress), type: 2, maxPriorityFeePerGas: 50n * GWEI, maxFeePerGas: 2n * 10n * GWEI + 50n * GWEI }),
+-        ]);
+-        expect(node.statusOf(publicBefore1[0].hash)).toBe('mined');
++        // Correct-behavior details (were: the approve paid the node's 50 gwei suggestion with a
++        // 2 x base + 50 gwei maximum): one approve, private, an EIP-1559 transaction whose priority fee
++        // stays within the 25 gwei sell ceiling although the node suggested 50, mined.
++        expect(approvalsSinceBuy).toEqual([expect.objectContaining({ route: 'bundle', spender: getAddress(sc.dex.routerAddress), type: 2 })]);
++        expect(priority(approvalsSinceBuy[0])).toBeLessThanOrEqual(sellCeiling);
++        expect(node.statusOf(approvalsSinceBuy[0].hash)).toBe('mined');
++        await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog), { what: 'the partial sell confirming', maxSteps: 20_000 });
++    });
++
++    // Own time limit: the flow steps about 3 minutes of fake time in 10 ms steps (landNextSell), the
++    // approve-at-buy slot included. Measured on Node 22.16.0: 16.5 s alone (24-16 Task 4).
++    it('second-exit-needs-new-public-approve: after a partial sell, the trailing-stop exit of the rest sends no new approve', { timeout: 120_000 }, async (ctx) => {
++        const { sc, node, bought, fromLog, approvalsSinceBuy } = await firstExit();
+         await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog), { what: 'the partial sell confirming', maxSteps: 20_000 });
+ 
+         // Exit 2: the trailing stop after another wallet dumps half the pool's tokens.
+@@ -106,17 +238,17 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the
+         const second = await landNextSell(sc, { fromSubmit: from2 });
+         expect(second.sell).toEqual(expect.objectContaining({ route: 'bundle', call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: bought - (bought * 25n) / 100n }));
+ 
+-        knownBug(ctx, 'AUD-EXIT-004', {
++        // closes-finding: AUD-EXIT-004
++        fixedBug(ctx, 'AUD-EXIT-004', {
+             claim: 'second-exit-needs-new-public-approve',
+             correct: { secondExitSentPublicApprove: false },
+-            observed: { secondExitSentPublicApprove: true },
+             actual: { secondExitSentPublicApprove: second.approvals.some((a) => a.route === 'public') },
+-            expectedPlain: 'A position needs at most one approval for all its exits.',
+-            actualPlain: 'The first approve covered exactly the quarter sold, so the trailing-stop exit of the rest had to send a second public approve first.',
+         });
+-        // Details: each approve was for exactly the amount its exit sold.
+-        expect(publicBefore1[0].amount).toBe((bought * 25n) / 100n);
+-        expect(second.approvals).toEqual([expect.objectContaining({ route: 'public', spender: getAddress(sc.dex.routerAddress), amount: bought - (bought * 25n) / 100n, maxPriorityFeePerGas: 50n * GWEI })]);
++        // Correct-behavior details (were: each approve was for exactly the amount its exit sold, and the
++        // second exit sent a public approve of the rest at 50 gwei): approve-at-buy covered the whole
++        // bought balance, so the second exit sends no approve at all, on any route.
++        expect(approvalsSinceBuy.map((a) => a.amount)).toEqual([bought]);
++        expect(second.approvals).toEqual([]);
+         expect(opEntries('exit.trigger.trailing-stop', fromLog).length).toBeGreaterThanOrEqual(1);
+         await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
+     });
+@@ -127,8 +259,9 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the
+     // routine ceiling ETH_MAX_GAS_PRICE_GWEI 100 and below the anti-rug one ETH_ANTIRUG_MAX_GAS_PRICE_GWEI
+     // 300. The exit runs through the real anti-rug dispatch (src/anti-rug/exitTrigger.ts). Correct: its
+     // approval goes privately, on the anti-rug leg (total fee within 300 gwei; a routine-leg approval
+-    // would be refused above 100), the sell follows, and no wallet-lock acquire is re-entrant. Today the
+-    // approval goes to the public mempool at ethers' default fees (2 x base + tip), outside any ceiling.
++    // would be refused above 100), the sell follows, and no wallet-lock acquire is re-entrant. Before the
++    // fix the approval went to the public mempool at ethers' default fees (2 x base + tip), outside any
++    // ceiling.
+     it('antirug-exit-approval-public-uncapped: an anti-rug exit with a short allowance at a 200 gwei base fee approves publicly at uncapped default fees', { timeout: 60_000 }, async (ctx) => {
+         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) });
+         const { node } = sc;
+@@ -136,7 +269,7 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the
+         expect([process.env.ETH_MAX_GAS_PRICE_GWEI, process.env.ETH_ANTIRUG_MAX_GAS_PRICE_GWEI]).toEqual(['100', '300']);
+         await listen(sc);
+         const { buy } = await buyAndMine(sc);
+-        await waitAntiRugArmed(sc);
++        await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
+         const tradeId = buyRow(sc)!.id;
+         const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
+         // 30 s of chain at the network's pace: any transaction the bot sends after its buy lands.
+@@ -159,10 +292,10 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the
+         const maxFee = approval!.maxFeePerGas ?? approval!.gasPrice ?? 0n;
+         const legOf = (fee: bigint): string => (fee <= 100n * GWEI ? 'sell' : fee <= 300n * GWEI ? 'antirug-sell' : 'uncapped');
+ 
+-        knownBug(ctx, 'AUD-EXIT-004', {
++        // closes-finding: AUD-EXIT-004
++        fixedBug(ctx, 'AUD-EXIT-004', {
+             claim: 'antirug-exit-approval-public-uncapped',
+             correct: { approvalRoute: 'private', approvalLeg: 'antirug-sell', approvalWithinAntirugCeiling: true, sellSent: true, reentrantErrors: 0 },
+-            observed: { approvalRoute: 'public', approvalLeg: 'uncapped', approvalWithinAntirugCeiling: false, sellSent: true, reentrantErrors: 0 },
+             actual: {
+                 approvalRoute: approval!.route === 'public' ? 'public' : 'private',
+                 approvalLeg: legOf(maxFee),
+@@ -170,10 +303,15 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the
+                 sellSent: sellsSince() > 0,
+                 reentrantErrors: opEntries('nonce.lock.reentrant').length,
+             },
+-            expectedPlain: 'An anti-rug exit that needs an approval sends it privately, priced on the anti-rug leg under its 300 gwei total ceiling, then sells; no lock acquire is re-entrant.',
+-            actualPlain: 'At a 200 gwei base fee the anti-rug exit approved its router through the public mempool at the default fees of ethers (401 gwei maximum), outside every ceiling, before its private sell.',
+         });
++        // Correct-behavior details: the approval is a Flashbots bundle transaction for the held balance,
++        // and the anti-rug sell follows it on the next nonce.
++        expect(approval!.route).toBe('bundle');
++        expect(approval!.amount).toBe(2n * bought);
++        const [sell] = sellsSubmitted(sc).filter((x) => node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit);
++        expect(sell.nonce).toBe(approval!.nonce + 1);
+         await driveChain(sc, { mode: 'land', until: () => result !== undefined, what: 'the anti-rug exit ending', maxVirtualMs: 120_000 });
++        expect(result).toBe(true);
+     });
+ 
+     // Plan 24-16 Task 4 (review L381@0b6e6a0, suggestion L387@0b6e6a0; threat T-24-11610): approve-at-buy.
+@@ -181,7 +319,7 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the
+     // lands, and no block is mined for 30 s of fake time after it. Correct: one approval of the bought
+     // token to its sell router is sent after the buy, only after the exit monitor started and the
+     // anti-rug registration was made, and the handler returned while that approval was still unmined
+-    // (it does not wait for it). Today no approval is sent after the buy at all.
++    // (it does not wait for it). Before the fix no approval was sent after the buy at all.
+     it('approve-at-buy-missing-or-before-arming: after a landed buy no approval is sent, so the first exit must approve', { timeout: 60_000 }, async (ctx) => {
+         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+         const { node } = sc;
+@@ -190,13 +328,14 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the
+         const token = getAddress(sc.token);
+         const [token0, token1] = token.toLowerCase() < weth.toLowerCase() ? [token, weth] : [weth, token];
+         let returned = false;
++        const fromLog = recordedLogs().length;
+         const handler = (sc.graph.bot.handleNewPairForChain as (c: Scenario['ctx'], d: Scenario['dex'], a: string, b: string, p: string) => Promise<void>)(sc.ctx, sc.dex, token0, token1, sc.pair);
+         void handler.then(() => (returned = true));
+         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy' });
+         const buy = node.submitted[0];
+         await stepFor(12_000);
+         node.mine({ include: [buy.hash] });
+-        await waitAntiRugArmed(sc);
++        await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
+         await stepUntilTrue(() => returned, { what: 'the buy handler returning', maxSteps: 20_000 });
+         await stepFor(30_000, 50);
+         const tl = sc.timeline.entries;
+@@ -208,20 +347,218 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the
+         const antiRugAt = at((e) => e.kind === 'op' && e.op === 'antirug.register');
+         expect(buyAt).toBeGreaterThanOrEqual(0);
+ 
+-        knownBug(ctx, 'AUD-EXIT-004', {
++        // closes-finding: AUD-EXIT-004
++        fixedBug(ctx, 'AUD-EXIT-004', {
+             claim: 'approve-at-buy-missing-or-before-arming',
+             correct: { approvalSentAfterBuy: true, monitorArmedBeforeApproval: true, antiRugArmedBeforeApproval: true, buyHandlerReturnedWhileApprovalHeld: true },
+-            observed: { approvalSentAfterBuy: false, monitorArmedBeforeApproval: false, antiRugArmedBeforeApproval: false, buyHandlerReturnedWhileApprovalHeld: false },
+             actual: {
+                 approvalSentAfterBuy: approvalAt > buyAt,
+                 monitorArmedBeforeApproval: approvalAt >= 0 && monitorAt >= 0 && monitorAt < approvalAt,
+                 antiRugArmedBeforeApproval: approvalAt >= 0 && antiRugAt >= 0 && antiRugAt < approvalAt,
+                 buyHandlerReturnedWhileApprovalHeld: returned && approval !== undefined && node.statusOf(approval.hash) !== 'mined',
+             },
+-            expectedPlain: 'Right after a buy lands and its exit monitor and anti-rug protection are armed, the bot starts one approval of the bought tokens to the sell router, without making the buy handler wait for it.',
+-            actualPlain: 'After the landed buy no approval was sent at all, so the first exit of the position must approve first.',
+         });
+-        // Let any approval still waiting land before teardown.
+-        if (approval) await driveChain(sc, { mode: 'land', until: () => node.statusOf(approval.hash) === 'mined', what: 'the approval landing', maxVirtualMs: 120_000 });
++        // Correct-behavior details: one approval, private (a bundle), for the whole received balance.
++        expect(approval).toEqual(expect.objectContaining({ route: 'bundle', amount: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) }));
++        // Land it before teardown (approve-at-buy then ends settled).
++        await settleApproveAtBuy(sc, { fromLog });
++        expect(opEntries('approval.at-buy.settled', fromLog)).toHaveLength(1);
++    });
++
++    // Plan 24-16 Task 4 (plan check round 1; threat T-24-11612; 24-05's stepAside): approve-at-buy is a
++    // routine op whose private settle steps aside for a queued priority waiter at an attempt boundary, as
++    // a routine sell escalation does. Position A (the scenario token) is held and approved; token B is
++    // sniped, lands and is armed, and B's approve-at-buy bundle is not included by any builder (its first
++    // attempt's slots pass). An anti-rug exit of A (its allowance already in place) queues behind it.
++    // Correct: A's anti-rug sell is signed once that attempt can no longer land and before the approval's
++    // next attempt, within one attempt window (3 target blocks x 12 s + RPC_TIMEOUT_MS = 51 s) of the
++    // dispatch on the fake clock, on the nonce the attempt left unconsumed; the approval then continues on
++    // the next nonce and lands. RED under the named mutation "approve-at-buy's settle never steps aside"
++    // (approvePrivatelyLocked without sellEscalation): 24-16 SUMMARY.
++    it('antirug-sell-behind-approve-at-buy: an anti-rug sell queued behind approve-at-buy is signed at the approval attempt boundary, before its next attempt', { timeout: 600_000 }, async () => {
++        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) })) as Scenario<'v2'>;
++        const { node } = sc;
++        liveGates(sc, 10);
++        const windowMs = 3 * 12_000 + Number(process.env.RPC_TIMEOUT_MS);
++        expect(windowMs).toBe(51_000);
++        const b = secondLaunch(sc);
++        const a = await heldPosition(sc);
++        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
++        await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to PairCreated' });
++        // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so B's snipe is not refused by the cooldown.
++        await stepFor(31_000, 100);
++        const fromLog = recordedLogs().length;
++        const bApprovals = (): Submitted[] => node.submitted.filter((s) => isApproveOf(s, b.token));
++        await b.fire();
++        // B's buy lands and is armed; no builder includes B's approval bundles until A's sell is signed.
++        let firstApproval: Submitted | undefined;
++        // A's sells (decoded swaps of token A through its router; A's own buy is not one).
++        const aSells = (): Submitted[] => {
++            const hashes = new Set(sellsSubmitted(sc).map((x) => x.hash));
++            return node.submitted.filter((s) => hashes.has(s.hash));
++        };
++        await driveChain(sc, { mode: 'land', landIf: (s) => !isApproveOf(s, b.token), until: () => bApprovals().length > 0, what: "B's approve-at-buy being sent", maxVirtualMs: 120_000 });
++        firstApproval = bApprovals()[0];
++        expect(opEntries('approval.at-buy.start', fromLog).map((e) => getAddress(String(e.token)))).toEqual([getAddress(b.token)]);
++        // Setup fact: the approval attempt holds the wallet's next nonce.
++        expect(node.minedCount(sc.wallet.address)).toBe(firstApproval.tx.nonce);
++        const d = await dispatchAntiRug(sc, sc.dex, sc.token, null, a.tradeId);
++        await driveChain(sc, {
++            mode: 'land',
++            landIf: (s) => !isApproveOf(s, b.token) || aSells().length > 0,
++            until: () => aSells().length > 0 && bApprovals().some((s) => s.hash !== firstApproval!.hash),
++            what: "A's anti-rug sell and B's next approval attempt",
++            maxVirtualMs: 240_000,
++        });
++        const sellAt = node.submitted.findIndex((s) => s.hash === aSells()[0].hash);
++        const nextApproval = bApprovals().find((s) => s.hash !== firstApproval!.hash)!;
++        const nextApprovalAt = node.submitted.findIndex((s) => s.hash === nextApproval.hash);
++        const sellSeen = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === aSells()[0].hash)!;
++
++        expect(sellAt).toBeLessThan(nextApprovalAt);
++        expect(sellSeen.at - d.at).toBeLessThanOrEqual(windowMs);
++        expect(aSells()[0].tx.nonce).toBe(firstApproval.tx.nonce);
++        expect(nextApproval.tx.nonce).toBe(firstApproval.tx.nonce + 1);
++        expect(opEntries('nonce.lock.reentrant')).toEqual([]);
++        // Both go on to land: A's anti-rug exit ends, and B's approve-at-buy ends settled on its fresh nonce.
++        await driveChain(sc, { mode: 'land', until: () => d.settled() && opEntries('approval.at-buy.settled', fromLog).length === 1, what: "A's exit and B's approval ending", maxVirtualMs: 240_000 });
++        expect(d.result()).toBe(true);
++        expect(node.statusOf(nextApproval.hash)).toBe('mined');
++        expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
++    });
++
++    // Plan 24-16 Task 4 (D-57, OD-17, OD-54; threat T-24-11613): on a public-only chain approve-at-buy is a
++    // public send settled under the lock. Here its replacement is blocked by the routine ceiling (it bids
++    // 2 x the harness base fee + its tip, exactly BASE_MAX_GAS_PRICE_GWEI 0.011, so no 12.5% replacement
++    // fits under it) and it is held unmined past PUBLIC_TX_WAIT_MS. Then an anti-rug exit of the same
++    // token T. Correct: the anti-rug exit's approval wrap re-sends T's approval on the stuck nonce at least
++    // 12.5% above the stuck fees, within the anti-rug ceiling; the sell is signed on the next nonce;
++    // approve-at-buy ends preempted-by-antirug with no failure recorded; no acquire is re-entrant. RED
++    // under the named mutation "approvePrivatelyLocked ignores the takeover grant": 24-16 SUMMARY.
++    it('antirug-takeover-of-stuck-approve-at-buy: an approve-at-buy stuck at the routine ceiling is re-sent on its nonce by the anti-rug exit of the same token, and ends preempted with no failure', { timeout: 120_000 }, async () => {
++        const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true', BASE_MAX_GAS_PRICE_GWEI: '0.011' } })) as Scenario<'v3'>;
++        const { node } = sc;
++        expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
++        const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
++        // T's approve answers true to an eth_call or estimate, as a real ERC-20 does.
++        node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
++        const seenAt = new Map<string, number>();
++        const held = new Set<string>();
++        await listen(sc);
++        const fromLog = recordedLogs().length;
++        const { buy } = await buyAndMine(sc);
++        node.mine({ include: [] });
++        node.mine({ include: [] });
++        await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
++        const tradeId = buyRow(sc)!.id;
++        installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
++        const tApprovals = (): Submitted[] => node.submitted.filter((s) => isApproveOf(s, sc.token));
++        await drivePublic(sc, { forMs: 30_000, held, seenAt, until: () => tApprovals().length > 0, holdIf: (s) => isApproveOf(s, sc.token) });
++        const stuck = tApprovals()[0];
++        expect(stuck.route).toBe('public');
++        // Setup facts: no 12.5% replacement fits under the routine ceiling, and the approval's wait bound
++        // elapses with it unmined, holding the wallet's next nonce.
++        expect(stuck.tx.maxFeePerGas! * 9n).toBeGreaterThan(gweiWei('0.011') * 8n);
++        await drivePublic(sc, { forMs: SETTLE_WAIT_MS + 6_000, held, seenAt, holdIf: (s) => isApproveOf(s, sc.token) && s.tx.nonce === stuck.tx.nonce });
++        expect(node.minedCount(sc.wallet.address)).toBe(stuck.tx.nonce);
++        const d = await dispatchAntiRug(sc, sc.dex, sc.token, sc.feeTier, tradeId);
++        await drivePublic(sc, {
++            forMs: 5 * 60_000,
++            held,
++            seenAt,
++            until: () => d.settled() && opEntries('approval.preempted-by-antirug', fromLog).length + opEntries('approval.at-buy.failed', fromLog).length > 0,
++        });
++        const resent = tApprovals().find((s) => s.tx.nonce === stuck.tx.nonce && s.hash !== stuck.hash && node.submitted.indexOf(s) >= d.from);
++        const sell = node.submitted.slice(d.from).find((s) => senderOf(s) === sc.wallet.address.toLowerCase() && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.swapRouterAddress));
++
++        expect(resent).toBeDefined();
++        expect(bumped(stuck.tx.maxFeePerGas, resent!.tx.maxFeePerGas) && bumped(stuck.tx.maxPriorityFeePerGas, resent!.tx.maxPriorityFeePerGas)).toBe(true);
++        expect(atMost(resent!.tx.maxFeePerGas, antiRugCeiling)).toBe(true);
++        expect(node.statusOf(resent!.hash)).toBe('mined');
++        expect(sell?.tx.nonce).toBe(stuck.tx.nonce + 1);
++        expect(opEntries('approval.preempted-by-antirug', fromLog)).toEqual([expect.objectContaining({ tradeId, nonce: stuck.tx.nonce })]);
++        expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
++        expect(opEntries('approval.at-buy.settled', fromLog)).toEqual([]);
++        expect(opEntries('nonce.lock.reentrant')).toEqual([]);
++        expect(d.result()).toBe(true);
++    });
++
++    // Plan 24-16 Task 4 (D-58, plan check round 3; threat T-24-11613): a takeover acts on every settle
++    // wait, not only once the ceiling blocks a replacement. Position U (the scenario token, base V3) is
++    // held and approved; token T is sniped on base's V2 DEX, lands and is armed, and T's approve-at-buy is
++    // sent well under the routine ceiling and held unmined, its first PUBLIC_TX_WAIT_MS wait still
++    // running. Then an anti-rug exit of U, whose allowance already suffices, through exitTrigger.ts.
++    // Correct: U's anti-rug sell is signed on the approval's nonce within one wake of queueing (before the
++    // fake clock passes the approval's wait bound) with both fee fields at least 12.5% above the
++    // approval's and within the anti-rug ceiling; no replacement of the approval is signed after U
++    // queued; approve-at-buy ends preempted-by-antirug, logs approval.preempted-by-antirug, sends no
++    // second approval (no retry) and records no failure (no failure alert, T's exit_failure_count
++    // unchanged); T's allowance is still short and left to the exit-time approval (D-31); one alert names
++    // both transactions. RED under the named mutation "approve-at-buy treats preempted-by-antirug as a
++    // failure and re-sends its approval": 24-16 SUMMARY.
++    it('antirug-takeover-of-settling-approve-at-buy-below-ceiling: a settling approve-at-buy under the routine ceiling is taken over within one wake by another position\'s anti-rug sell, with no failure and no retry', { timeout: 120_000 }, async () => {
++        const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v3'>;
++        const { node } = sc;
++        expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
++        const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
++        const routineCeiling = gweiWei(process.env.BASE_MAX_GAS_PRICE_GWEI!);
++        const seenAt = new Map<string, number>();
++        const held = new Set<string>();
++        // U: the scenario token, bought, armed and approved (approve-at-buy landed).
++        node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
++        await listen(sc);
++        const { buy: uBuy } = await buyAndMine(sc);
++        node.mine({ include: [] });
++        node.mine({ include: [] });
++        await waitAntiRugArmed(sc);
++        const uTradeId = buyRow(sc)!.id;
++        installSellPath(sc, { bought: v3AmountOut(uBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
++        expect(opEntries('approval.at-buy.settled').map((e) => e.tradeId)).toEqual([uTradeId]);
++        // T: a second token on base's V2 DEX, sniped 31 s later (past SNIPE_COOLDOWN_MS).
++        const t = secondV2Launch(sc);
++        node.setRead(t.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
++        await t.listen();
++        await drivePublic(sc, { forMs: 31_000, held, seenAt });
++        const fromLog = recordedLogs().length;
++        await t.fire();
++        const tApprovals = (): Submitted[] => node.submitted.filter((s) => isApproveOf(s, t.token));
++        await drivePublic(sc, { forMs: 60_000, held, seenAt, until: () => tApprovals().length > 0, holdIf: (s) => isApproveOf(s, t.token) });
++        const approval = tApprovals()[0];
++        const tTradeId = (sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(t.token) as { id: number }).id;
++        const failuresBefore = failureCount(sc, tTradeId);
++        // Setup facts: the approval is public, priced far under the routine ceiling, holds the wallet's
++        // next nonce, and its first wait is still running.
++        expect(approval.route).toBe('public');
++        expect(approval.tx.maxFeePerGas! * 4n).toBeLessThan(routineCeiling);
++        expect(node.minedCount(sc.wallet.address)).toBe(approval.tx.nonce);
++        const approvalSentAt = seenAt.get(approval.hash)!;
++        await drivePublic(sc, { forMs: 4_000, held, seenAt });
++        expect(Date.now() - approvalSentAt).toBeLessThan(SETTLE_WAIT_MS);
++        const d = await dispatchAntiRug(sc, sc.dex, sc.token, sc.feeTier, uTradeId);
++        await drivePublic(sc, {
++            forMs: 5 * 60_000,
++            held,
++            seenAt,
++            until: () => d.settled() && opEntries('approval.preempted-by-antirug', fromLog).length + opEntries('approval.at-buy.failed', fromLog).length > 0,
++        });
++        const wallet = sc.wallet.address.toLowerCase();
++        const uSell = node.submitted.slice(d.from).find((s) => senderOf(s) === wallet && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.swapRouterAddress));
++        const tApprovalsAfter = tApprovals().filter((s) => node.submitted.indexOf(s) >= d.from);
++        const preempted = opEntries('approval.preempted-by-antirug', fromLog);
++
++        expect(uSell).toBeDefined();
++        expect(uSell!.tx.nonce).toBe(approval.tx.nonce);
++        expect(seenAt.get(uSell!.hash)! - approvalSentAt).toBeLessThan(SETTLE_WAIT_MS);
++        expect(bumped(approval.tx.maxFeePerGas, uSell!.tx.maxFeePerGas) && bumped(approval.tx.maxPriorityFeePerGas, uSell!.tx.maxPriorityFeePerGas)).toBe(true);
++        expect(atMost(uSell!.tx.maxFeePerGas, antiRugCeiling)).toBe(true);
++        expect(tApprovalsAfter).toEqual([]);
++        expect(preempted).toEqual([expect.objectContaining({ tradeId: tTradeId, nonce: approval.tx.nonce, allowance: '0', short: true })]);
++        expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
++        expect(recordedAlerts().slice(d.alertFrom).filter((a) => /APPROVE-AT-BUY FAILED/.test(String(a.message)))).toEqual([]);
++        expect(failureCount(sc, tTradeId)).toBe(failuresBefore);
++        expect(recordedAlerts().slice(d.alertFrom).filter((a) => String(a.message).includes(approval.hash) && String(a.message).includes(uSell!.hash))).toHaveLength(1);
++        expect(d.result()).toBe(true);
++        // T's position stays armed with its allowance short (left to its exit-time approval, D-31).
++        expect(subscribedTo(sc, t.pair)).toBe(true);
+     });
+ });
+diff --git a/test/realpath/triage/AUD-EXIT-011.test.ts b/test/realpath/triage/AUD-EXIT-011.test.ts
+index 95dd686..305d968 100644
+--- a/test/realpath/triage/AUD-EXIT-011.test.ts
++++ b/test/realpath/triage/AUD-EXIT-011.test.ts
+@@ -100,6 +100,15 @@ describe('AUD-EXIT-011: the public fallback floor', () => {
+             await vi.advanceTimersByTimeAsync(200);
+             for (const s of node.submitted.slice(fromSubmit).filter((x) => x.status === 'accepted' && (x.tx.from ?? '').toLowerCase() === wallet)) {
+                 if (s.route === 'bundle') {
++                    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the buy's own approval (approve-at-buy,
++                    // landed by heldPosition) covers the balance held when the exit began, so the private leg
++                    // sends no approve; the holder's transfer is mined once its first private sell is seen
++                    // (was: once its public approve was mined), so the fallback must approve as before.
++                    if (!sentTransfer && s.tx.data.slice(0, 10) !== APPROVE) {
++                        sentTransfer = true;
++                        const t = await holder.send(pos.bought / 10n);
++                        node.mine({ include: [t.hash], logs: [t.log] });
++                    }
+                     // Each private attempt's slot passes without it (12 s), as at a builder that skips it.
+                     if (!seenAt.has(s.hash)) seenAt.set(s.hash, Date.now());
+                     if (Date.now() - seenAt.get(s.hash)! >= 12_000) {
+diff --git a/test/realpath/triage/AUD-EXIT-014.test.ts b/test/realpath/triage/AUD-EXIT-014.test.ts
+index 028e130..53b7694 100644
+--- a/test/realpath/triage/AUD-EXIT-014.test.ts
++++ b/test/realpath/triage/AUD-EXIT-014.test.ts
+@@ -53,12 +53,14 @@ import { recordedAlerts, recordedLogs } from '../harness/capture';
+ import { fixedBug } from '../harness/fixedBug';
+ import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
+ import { driveChain, exitStatusOf, heldPosition, sellsSince, stepUntilOrFor, type BundleMode, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
+-import { ERC20, buyRow, opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
++import { ERC20, buyRow, opEntries, opLogged, refuseApproveAtBuy, subscribedTo } from './fixtures/AUD-EXIT-002-position';
+ import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
+ import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+ import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
+ import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
+ 
++const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
++
+ interface ExitFired {
+     tradeId: number;
+     state: string;
+@@ -108,17 +110,25 @@ async function parkedRoutineExitThenRug(): Promise<ParkedRug> {
+     const { node } = sc;
+     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
+     expect(sc.ctx.chain.antiRug.confirmBlocks).toBe(1);
++    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the routine exit approves first in these cases, so
++    // the buy's own approval (approve-at-buy) is refused once and fails (fixtures/AUD-EXIT-002-position.ts).
++    refuseApproveAtBuy(sc);
+     const pos = await heldPosition(sc);
+     expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
+ 
+-    // The routine exit holding the lock: a stop-loss whose private sell simulation is held.
+-    let sim: HoldHandle | undefined;
+-    sim = node.hold('eth_callBundle', { after: () => opLogged('exit.full.submitted') && (sim?.heldCount ?? 0) === 0 });
++    // The routine exit holding the lock: a stop-loss whose private sell simulation is held. Plan 24-16
++    // Task 4 (D-31): its approval is a private bundle too, simulated at the relay first, so the hold
++    // arms once that approval has mined (the next simulation is the sell's).
+     const fromSubmit = node.submitted.length;
++    const approvalMined = (): boolean => node.submitted.slice(fromSubmit).some((s) => s.tx.data.startsWith(APPROVE_SELECTOR) && node.statusOf(s.hash) === 'mined');
++    let sim: HoldHandle | undefined;
++    sim = node.hold('eth_callBundle', { after: () => opLogged('exit.full.submitted') && approvalMined() && (sim?.heldCount ?? 0) === 0 });
+     await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+     await stepUntilTrue(
+         () => {
+-            const approves = node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && s.status === 'accepted').map((s) => s.hash);
++            // The exit's approval is mined in the next block (plan 24-16, D-31: it is a private bundle
++            // transaction now; was: a public approve).
++            const approves = node.submitted.slice(fromSubmit).filter((s) => s.status === 'accepted' && (s.route === 'public' || (s.route === 'bundle' && s.targetBlocks.includes(node.head + 1) && s.tx.data.startsWith(APPROVE_SELECTOR)))).map((s) => s.hash);
+             if (approves.length > 0) node.mine({ include: approves });
+             return sim!.parkedNow === 1;
+         },
+@@ -226,7 +236,19 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
+     it('same-token-antirug-upgrades-routine-exit: the in-flight routine exit switches to anti-rug settings and the dispatch reports one success with no breaker slot or failure alert', { timeout: 30_000 }, async (ctx) => {
+         const p = await parkedRoutineExitThenRug();
+         const { sc } = p;
+-        await releaseAndDrive(p, 'land', () => buyRow(sc)!.status === 'sold' && exitFiredSince(p.fromBroadcast, p.tradeId).length > 0, 'the position closing and the anti-rug exit reporting');
++        // Plan 24-16 Task 4 (AUD-EXIT-004, D-31): the builder skips the routine exit's in-flight attempt
++        // (the first sell sent after the release), so the upgraded escalation's next attempt is what
++        // lands. Before D-31 the exit's public approve left that attempt signed on a stale head (ethers'
++        // cached block number), so its target blocks had passed by the release and it missed on its
++        // own; with the approval private, the attempt is signed on the current head and would land.
++        p.sim.release();
++        const inFlight = (): string | undefined => sellsSince(sc, p.submittedWhileHeld)[0]?.hash;
++        await driveChain(sc, {
++            mode: 'land',
++            landIf: (s) => s.hash !== inFlight(),
++            until: () => buyRow(sc)!.status === 'sold' && exitFiredSince(p.fromBroadcast, p.tradeId).length > 0,
++            what: 'the position closing and the anti-rug exit reporting',
++        });
+         // The first sell sent after the release is the routine exit's in-flight attempt, signed
+         // before the trigger (its simulation was the hold); every other distinct signed sell was
+         // signed after the trigger.
+@@ -291,6 +313,9 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
+         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v2'>;
+         const { node } = sc;
+         const b = secondLaunch(sc);
++        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): T's exit approves first in this case, so T's own
++        // approval at buy time (approve-at-buy) is refused once and fails.
++        refuseApproveAtBuy(sc);
+         const pos = await heldPosition(sc);
+         await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+         await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
+@@ -300,8 +325,10 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
+         const fromSubmit = node.submitted.length;
+         const fromLog = recordedLogs().length;
+         const bBuys = (): Submitted[] => node.submitted.slice(fromSubmit).filter((s) => s.route === 'bundle' && s.tx.to !== null && getAddress(s.tx.to) === bRouter && getAddress(s.tx.from!) === wallet);
++        // T's exit-time approvals, on any route (plan 24-16, D-31: a private bundle transaction now; was:
++        // a public approve).
+         const tApprovals = (): Submitted[] =>
+-            node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.token) && Transaction.from(s.raw).data.startsWith(ERC20.getFunction('approve')!.selector));
++            node.submitted.slice(fromSubmit).filter((s) => s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.token) && Transaction.from(s.raw).data.startsWith(ERC20.getFunction('approve')!.selector));
+ 
+         // (1) T's routine stop-loss exit sends its exit-time approval, left unmined: the approval body
+         // holds the wallet lock while it waits for the receipt.
+diff --git a/test/realpath/triage/AUD-TX-002.test.ts b/test/realpath/triage/AUD-TX-002.test.ts
+index 5ee2a92..d6fef9c 100644
+--- a/test/realpath/triage/AUD-TX-002.test.ts
++++ b/test/realpath/triage/AUD-TX-002.test.ts
+@@ -53,8 +53,8 @@ import { recordedAlerts, recordedLogs } from '../harness/capture';
+ import { fixedBug } from '../harness/fixedBug';
+ import { createScenario, expectStillPending, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
+ import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
+-import { buyAndMine, buyRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+-import { approvalsSubmitted, installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
++import { buyAndMine, buyRow, listen, opEntries, opLogged, refuseApproveAtBuy, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
++import { approvalsSubmitted, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
+ import { secondV2Launch, type SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
+ import { secondLaunch, type SecondLaunch } from './fixtures/AUD-TX-003-second-launch';
+ import { exitFiredSince } from './fixtures/AUD-ANTIRUG-003-live';
+@@ -270,11 +270,21 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
+         await stepUntilTrue(() => opLogged('exit.monitor.started') && subscribedTo(sc, sc.pair), { what: 'the deliberate position being armed' });
+     });
+ 
++    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31; AUD-EXIT-009 fixed by 24-12, D-04, D-05): an exit's
++    // approval is private on a chain with a private route since D-31, so this case and its control run
++    // on base, a public-only (passthrough) chain, where the exit-time approval is still the public send
++    // settled inside the exit's approval wrap (AUD-EXIT-009's site); the buy's own approval is refused
++    // once (refuseApproveAtBuy) so the exit must approve, as before approve-at-buy. Was: an ETH V2
++    // position, whose exit approval was public before D-31. Claim, correct and actual are unchanged.
+     it('approval-wait-holds-wallet-lock: an exit whose approval is never mined keeps the wallet lock, and a later operation for the wallet does not start within a 30-minute fake-time window (150 blocks)', async (ctx) => {
+-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: PROBE_BOUND });
++        const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: PROBE_BOUND });
++        expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
++        // The token's approve answers true to an eth_call or estimate, as a real ERC-20 does.
++        sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
++        refuseApproveAtBuy(sc);
+         const pos = await heldPosition(sc);
+         const fromSubmit = sc.node.submitted.length;
+-        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009');
++        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009');
+         let exitSettled = false;
+         exit.then(
+             () => (exitSettled = true),
+@@ -302,7 +312,7 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
+         // block, and only then was the wallet lock released; the exit then went on to its sell.
+         expect(result.settledAfterMs).not.toBeNull();
+         expect(result.settledAfterMs!).toBeLessThanOrEqual(2 * 60_000);
+-        expect(approve.spender).toBe(sc.dex.routerAddress);
++        expect(approve.spender).toBe(sellRouterOf(sc));
+         const replacements = walletPublicSends(sc, fromSubmit).filter((s) => s.tx.nonce === stuckNonce && s.hash !== approve.hash);
+         expect(replacements).toHaveLength(1);
+         const [replacement] = replacements;
+@@ -319,17 +329,21 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
+         // The exit's private sell lands and the exit ends; the token's sell lock is released with it (was:
+         // the never-settling wait pinned the sell lock, so another exit of the token was refused).
+         await driveChain(sc, { mode: 'land', until: () => exitSettled, what: 'the exit completing' });
+-        const lockFree = sc.graph.exitManager.tryAcquireSellLock('eth', sc.token);
+-        if (lockFree) sc.graph.exitManager.releaseSellLock('eth', sc.token);
++        const lockFree = sc.graph.exitManager.tryAcquireSellLock(sc.chain, sc.token);
++        if (lockFree) sc.graph.exitManager.releaseSellLock(sc.chain, sc.token);
+         expect(lockFree).toBe(true);
+         expect(buyRow(sc)?.status).toBe('sold');
+     });
+ 
+     it('control (AUD-EXIT-009 site): the same exit, its approval mined with three confirmations, frees the wallet lock, the later operation starts and the exit sells', async () => {
+-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
++        const sc = await createScenario({ chain: 'base', dexType: 'v3' });
++        expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
++        // The token's approve answers true to an eth_call or estimate, as a real ERC-20 does.
++        sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
++        refuseApproveAtBuy(sc);
+         const pos = await heldPosition(sc);
+         const fromSubmit = sc.node.submitted.length;
+-        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009 control');
++        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009 control');
+         let exitResult: boolean | undefined;
+         exit.then((v) => (exitResult = v));
+         await stepUntilTrue(() => walletPublicSends(sc, fromSubmit).length > 0, { what: 'the exit sending its approval', maxSteps: 20_000 });
+@@ -445,6 +459,9 @@ async function heldTAndSettlingU(chain: TakeoverChain, overrides: Record<string,
+     expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
+     expect(sc.ctx.chain.gas.type).toBe(chain === 'bsc' ? 'legacy' : 'eip1559');
+     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
++    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): T's exit approves first in these cases (the
++    // takeover of the settling nonce by T's approval wrap), so T's own approve-at-buy is refused once.
++    refuseApproveAtBuy(sc);
+     await listen(sc);
+     const { buy: tBuy } = await buyAndMine(sc);
+     sc.node.mine({ include: [] });
+@@ -982,6 +999,9 @@ async function heldTAndDeliberatePublic(overrides: Record<string, string> = {},
+     const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ...overrides } });
+     expect(sc.ctx.chain.mevStrategy).toBe('flashbots');
+     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
++    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): a case that needs T's exit-time approval refuses T's
++    // own approve-at-buy once, so the allowance stays short as before approve-at-buy.
++    if (opts.allowanceInPlace === false) refuseApproveAtBuy(sc);
+     const pos = await heldPosition(sc);
+     const heldBuyHash = (sc.graph.db.prepare("SELECT tx_hash AS h FROM trades WHERE id = ?").get(pos.tradeId) as { h: string }).h;
+     // T's router allowance is in place (see the block header), unless a case needs the approval.
+@@ -1318,6 +1338,9 @@ async function heldT(chain: TakeoverChain, overrides: Record<string, string> = {
+     seenAt.clear();
+     const sc = await createScenario({ chain, dexType: 'v3', overrides: { [`${FEE_PREFIX[chain]}_ANTIRUG_LIVE_EXECUTE`]: 'true', ...overrides } });
+     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
++    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): T's exits approve first in these cases, so T's own
++    // approve-at-buy is refused once (fixtures/AUD-EXIT-002-position.ts refuseApproveAtBuy).
++    refuseApproveAtBuy(sc);
+     await listen(sc);
+     const { buy } = await buyAndMine(sc);
+     sc.node.mine({ include: [] });
+@@ -1338,10 +1361,16 @@ async function heldU(sc: Scenario<'v3'>): Promise<{ u: SecondV2Launch; tradeId:
+     // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so U's snipe is not refused by the cooldown.
+     await driveWallet(sc, { forMs: 31_000, held: new Set() });
+     const from = sc.node.submitted.length;
++    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): once U is armed the bot approves U's router
++    // (approve-at-buy); U's approve answers true to an eth_call, as a real ERC-20 does (bloXroute
++    // simulates every transaction before it sends it), and heldU returns once that approval ended.
++    sc.node.setRead(u.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+     await u.fire();
+     await stepUntilTrue(() => uBuySends(sc, u, from).length === 1, { what: 'the bot sending its snipe buy of U', maxSteps: 20_000 });
+     const rowOf = (): { id: number; status: string } | undefined => sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { id: number; status: string } | undefined;
+-    await driveWallet(sc, { forMs: 90_000, held: new Set(), until: () => rowOf() !== undefined && subscribedTo(sc, u.pair) && opEntries('exit.monitor.started').length >= 2 });
++    const approveAtBuyEnded = (tradeId: number): boolean =>
++        recordedLogs().some((l) => ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'].includes(String(l.obj?.op)) && l.obj?.tradeId === tradeId);
++    await driveWallet(sc, { forMs: 90_000, held: new Set(), until: () => rowOf() !== undefined && subscribedTo(sc, u.pair) && opEntries('exit.monitor.started').length >= 2 && approveAtBuyEnded(rowOf()!.id) });
+     const row = rowOf();
+     if (!row || row.status !== 'pending' || !subscribedTo(sc, u.pair)) throw new Error(`heldU: U not bought and armed (${JSON.stringify(row)})`);
+     return { u, tradeId: row.id };
+@@ -1543,11 +1572,14 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
+         expect(pendingAndArmed(sc, u, uTradeId)).toBe(true);
+     });
+ 
+-    it('public-route approval takeover on the Flashbots-strategy ETH chain: an anti-rug exit whose allowance is short, queued behind a deliberate public buy stuck at its ceiling, signs its approval publicly on the stuck nonce at the takeover bid; its sell bundle follows on the next nonce', async () => {
+-        // Rule 2 (24-12 Task 12): an exit approval is a public send on every chain (ensureApproval sends it
+-        // straight to the node), so its takeover goes through the public route (publicRouteCtx) on a
+-        // Flashbots or bloXroute chain too. Task 10's tx.takeover.not-wired branch signed it at the node's
+-        // pending nonce while the lock was lent (mutation M-E4 restores that branch).
++    it('private-route approval takeover on the Flashbots-strategy ETH chain: an anti-rug exit whose allowance is short, queued behind a deliberate public buy stuck at its ceiling, signs its approval as a Flashbots bundle transaction on the stuck nonce at the takeover bid; its sell bundle follows on the next nonce', async () => {
++        // Rule 2 (24-12 Task 12) made an exit approval's takeover go through the public route, because an
++        // exit approval was a public send on every chain. Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31):
++        // an exit-time approval is now private, so its takeover signs on the lent nonce through the
++        // chain's strategy (src/utils/privateApproval.ts approvePrivatelyLocked, the strategy's takeover
++        // input), here a Flashbots bundle transaction, like the sell's own takeover (AUD-BUY-025). Was:
++        // the approval on the public route. Task 10's tx.takeover.not-wired branch signed it at the
++        // node's pending nonce while the lock was lent (still asserted absent).
+         const w = await heldTAndDeliberatePublic({ ETH_MAX_GAS_PRICE_GWEI: '15' }, { allowanceInPlace: false });
+         const antiRugCeiling = gweiWei(process.env.ETH_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+         // T's approve answers true to an eth_call, as a real ERC-20 does (the takeover approval is simulated first).
+@@ -1560,7 +1592,7 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
+         const wallet = w.sc.wallet.address.toLowerCase();
+         const approval = w.sc.node.submitted.slice(d.from).find((s) => senderOf(s) === wallet && s.tx.to?.toLowerCase() === w.sc.token.toLowerCase() && s.tx.data.startsWith(APPROVE_SELECTOR));
+         expect(approval).toBeDefined();
+-        expect(approval!.route).toBe('public');
++        expect(approval!.route).toBe('bundle');
+         expect(approval!.tx.nonce).toBe(w.stuckNonce);
+         expect(bumped(w.publicSend.tx.maxFeePerGas, approval!.tx.maxFeePerGas)).toBe(true);
+         expect(bumped(w.publicSend.tx.maxPriorityFeePerGas, approval!.tx.maxPriorityFeePerGas)).toBe(true);
+diff --git a/test/realpath/triage/AUD-TX-012.test.ts b/test/realpath/triage/AUD-TX-012.test.ts
+index 94848d1..dc76656 100644
+--- a/test/realpath/triage/AUD-TX-012.test.ts
++++ b/test/realpath/triage/AUD-TX-012.test.ts
+@@ -49,7 +49,11 @@ import { fixedBug } from '../harness/fixedBug';
+ import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
+ import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
+ import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+-import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
++// Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): approve-at-buy would take the wallet lock and, once
++// landed, a block at the buy's next nonce (pinning the buy's block against the reorgs made here); these
++// tests are not about it, so refuseApproveAtBuy makes it fail at once (contained and alerted; the alert
++// names no reorg), while the buy is still the wallet's last transaction and nothing else holds the lock.
++import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+ import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
+ import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
+ 
+@@ -99,7 +103,7 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked',
+         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+         const { node } = sc;
+         await listen(sc);
+-        const { buy } = await buyAndMine(sc);
++        const { buy } = await buyAndMine(sc, { beforeMine: () => refuseApproveAtBuy(sc) });
+         const buyBlock = node.submitted.find((s) => s.hash === buy.hash)!.block!;
+         await waitAntiRugArmed(sc);
+         const row = buyRow(sc)!;
+@@ -144,7 +148,7 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked',
+         const { node } = sc;
+         const b = secondLaunch(sc);
+         await listen(sc);
+-        const { buy } = await buyAndMine(sc);
++        const { buy } = await buyAndMine(sc, { beforeMine: () => refuseApproveAtBuy(sc) });
+         const buyBlock = node.submitted.find((s) => s.hash === buy.hash)!.block!;
+         const lastTarget = Math.max(...buy.targetBlocks);
+         await waitAntiRugArmed(sc);
+diff --git a/test/realpath/triage/AUD-TX-031.test.ts b/test/realpath/triage/AUD-TX-031.test.ts
+index 7a8f872..5b8ee7f 100644
+--- a/test/realpath/triage/AUD-TX-031.test.ts
++++ b/test/realpath/triage/AUD-TX-031.test.ts
+@@ -61,7 +61,7 @@ import { fixedBug } from '../harness/fixedBug';
+ import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
+ import { driveChain, heldPosition, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
+ import { approvalsSubmitted, foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+-import { buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
++import { buyRow, exitStateRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+ import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
+ 
+ // ---------------------------------------------------------------------------------------------
+@@ -433,6 +433,9 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
+     it('a reorged-out exit-time approval is repaired through its sell: the position is restored, the sell row removed, and the next sell approves again first', { timeout: 120_000 }, async () => {
+         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+         const { node } = sc;
++        // Plan 24-16 Task 4 (AUD-EXIT-004, D-31): this case needs an exit-time approval, so the buy's own
++        // approval (approve-at-buy) is refused once and fails (fixtures/AUD-EXIT-002-position.ts).
++        refuseApproveAtBuy(sc);
+         const pos = await heldPosition(sc);
+         const approvalsBefore = approvalsSubmitted(sc).length;
+         await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+diff --git a/test/realpath/triage/fixtures/AUD-API-001-dashboard-sell.ts b/test/realpath/triage/fixtures/AUD-API-001-dashboard-sell.ts
+index 89623de..0c66754 100644
+--- a/test/realpath/triage/fixtures/AUD-API-001-dashboard-sell.ts
++++ b/test/realpath/triage/fixtures/AUD-API-001-dashboard-sell.ts
+@@ -12,7 +12,7 @@
+ //   condition holds: a public transaction of the wallet is mined in the next block; a bundle
+ //   transaction either lands one slot (12 s) after it was first seen, at a block it targets
+ //   ('land'), or the slot passes with an empty block, as a builder that did not include it would
+-//   leave it ('miss'). Every wait is a step of fake time followed by one real event-loop turn (an
++//   leave it ('miss'; plan 24-16: a private approve still lands under 'miss', which is about sells). Every wait is a step of fake time followed by one real event-loop turn (an
+ //   HTTP answer is real I/O), never a sleep.
+ // - postDriven: one POST to a real dashboard route, over node:http (never axios: the realpath
+ //   setup routes axios to the harness, so a call through it never reaches the real route), with
+@@ -32,6 +32,8 @@ import { freeLoopbackPort, startDashboard, type Dashboard } from './AUD-BUY-011-
+ import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './AUD-EXIT-002-position';
+ import { decodeSellRaw, installSellPath, sellRouterOf } from './AUD-EXIT-001-sell-path';
+ 
++const APPROVE_SELECTOR = new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve')!.selector;
++
+ // The real setImmediate, captured when this module loads (before any scenario installs the fake
+ // clock, which also patches the timers module).
+ const REAL_SET_IMMEDIATE: (cb: () => void) => unknown = globalThis.setImmediate;
+@@ -120,8 +122,12 @@ export async function driveChain(sc: Scenario, opts: { mode: BundleMode; until:
+         const due = bundled.filter((s) => Date.now() - slotStart.get(s.hash)! >= 12_000);
+         if (due.length === 0) continue;
+         if (opts.mode === 'miss') {
+-            // The slot passes and the builder's block does not hold the bundle.
+-            node.mine({ include: [] });
++            // The slot passes and the builder's block does not hold the bundle. Plan 24-16 Task 4
++            // (AUD-EXIT-004, OD-37, D-31): 'miss' is about the wallet's sells; a private approve of the
++            // wallet (approve-at-buy or an exit-time approval) still lands in a block it targets.
++            const next = node.head + 1;
++            const approvals = due.filter((s) => s.tx.data.slice(0, 10) === APPROVE_SELECTOR && s.targetBlocks.includes(next));
++            node.mine({ include: approvals.sort((a, b) => a.tx.nonce - b.tx.nonce).map((s) => s.hash) });
+         } else {
+             // The newest transaction per nonce that targets the next block lands.
+             const next = node.head + 1;
+diff --git a/test/realpath/triage/fixtures/AUD-EXIT-001-sell-path.ts b/test/realpath/triage/fixtures/AUD-EXIT-001-sell-path.ts
+index 22c81f0..d848214 100644
+--- a/test/realpath/triage/fixtures/AUD-EXIT-001-sell-path.ts
++++ b/test/realpath/triage/fixtures/AUD-EXIT-001-sell-path.ts
+@@ -20,7 +20,10 @@
+ // landNextSell() drives the chain the way a block builder and the public pool would: a public
+ // approve is mined in the next block; a sell bundle is mined one slot after it is sent (the first
+ // poll of ethers' bundle wait records the head), together with any other bundle transaction from
+-// the wallet it carries (a fix that bundles the approve with the sell).
++// the wallet it carries (a fix that bundles the approve with the sell). Plan 24-16 Task 4
++// (AUD-EXIT-004, OD-37, D-31): a private approve of the token sent on its own (approve-at-buy, or an
++// exit-time approval, both private since that fix) is mined one slot (12 s) after it was first seen,
++// in a block its bundle targets, by landNextSell and driveExits alike (landPrivateApprovals).
+ 
+ import { Interface, Transaction, Wallet, ethers, getAddress, parseEther, type Result } from 'ethers';
+ import type { Submitted } from '../../harness/chain';
+@@ -197,6 +200,25 @@ export function installSellPath(sc: Scenario, opts: { bought: bigint }): void {
+     }
+ }
+ 
++/**
++ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): one builder step for the wallet's private approvals of
++ * the scenario token (sent at any time, before or after a caller's `fromSubmit`): each is mined one
++ * slot (12 s) after `firstSeen` first saw it, a bundle only in a block it targets, as a builder would.
++ */
++export function landPrivateApprovals(sc: Scenario, firstSeen: Map<string, number>): void {
++    const { node } = sc;
++    const wallet = sc.wallet.address.toLowerCase();
++    const token = getAddress(sc.token);
++    // Cheap fields first: Transaction.from recovers the sender on every read.
++    const waiting = node.submitted.filter(
++        (s) => s.status === 'accepted' && (s.route === 'bundle' || s.route === 'bloxroute') && s.tx.data.slice(0, 10) === APPROVE && !!s.tx.to && getAddress(s.tx.to) === token && s.tx.from?.toLowerCase() === wallet,
++    );
++    for (const s of waiting) if (!firstSeen.has(s.hash)) firstSeen.set(s.hash, Date.now());
++    const next = node.head + 1;
++    const due = waiting.filter((s) => Date.now() - firstSeen.get(s.hash)! >= 12_000 && (s.route !== 'bundle' || s.targetBlocks.includes(next)));
++    if (due.length > 0) node.mine({ include: due.sort((a, b) => a.tx.nonce - b.tx.nonce).map((s) => s.hash) });
++}
++
+ /**
+  * Wait for the bot's next sell and land it: a public approve that comes first is mined in the next
+  * block; a sell bundle is mined one slot later, with any other bundle transaction of the wallet
+@@ -210,8 +232,15 @@ export async function landNextSell(sc: Scenario, opts: { fromSubmit: number; max
+     const router = sellRouterOf(sc);
+     const fresh = (): Submitted[] => node.submitted.slice(from).filter((s) => s.tx.from?.toLowerCase() === sc.wallet.address.toLowerCase());
+     const sellOf = (): Submitted | undefined => fresh().find((s) => decodeSellRaw(s.raw, router, sc.token) !== null);
++    const approvalSeen = new Map<string, number>();
+     for (;;) {
+-        await stepUntilTrue(() => sellOf() !== undefined || fresh().some((s) => s.route === 'public' && s.status === 'accepted'), { what: 'the bot sending its sell (or an approve first)', maxSteps: opts.maxSteps ?? 20_000 });
++        await stepUntilTrue(
++            () => {
++                landPrivateApprovals(sc, approvalSeen);
++                return sellOf() !== undefined || fresh().some((s) => s.route === 'public' && s.status === 'accepted');
++            },
++            { what: 'the bot sending its sell (or an approve first)', maxSteps: opts.maxSteps ?? 20_000 },
++        );
+         const sell = sellOf();
+         if (sell) break;
+         // A public transaction (the approve) before the sell: the next block includes it.
+@@ -245,9 +274,11 @@ export async function driveExits(sc: Scenario, opts: { fromSubmit: number; forMs
+     const router = sellRouterOf(sc);
+     const wallet = sc.wallet.address.toLowerCase();
+     const firstSeen = new Map<string, number>();
++    const approvalSeen = new Map<string, number>();
+     const end = Date.now() + opts.forMs;
+     while (Date.now() < end) {
+         await stepFor(50, 50);
++        landPrivateApprovals(sc, approvalSeen);
+         const waiting = node.submitted.slice(opts.fromSubmit).filter((s) => s.tx.from?.toLowerCase() === wallet && s.status === 'accepted');
+         const publicTxs = waiting.filter((s) => s.route === 'public').map((s) => s.hash);
+         if (publicTxs.length > 0) node.mine({ include: publicTxs });
+diff --git a/test/realpath/triage/fixtures/AUD-EXIT-002-position.ts b/test/realpath/triage/fixtures/AUD-EXIT-002-position.ts
+index 9fddbd1..0690475 100644
+--- a/test/realpath/triage/fixtures/AUD-EXIT-002-position.ts
++++ b/test/realpath/triage/fixtures/AUD-EXIT-002-position.ts
+@@ -94,10 +94,16 @@ function cursor(sc: Scenario): number | undefined {
+  * the backfill can seed its cursor from the block number ethers cached before the send (the same benign trail as
+  * above); a caller in that case passes the head it saw before the buy was sent, which a fresh database's
+  * cursor (0) is below, so the wait still holds only once the arming's backfill wrote it.
++ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): once armed, the bot starts approve-at-buy (one approval
++ * of the bought token to its sell router, op approval.at-buy.start). By default (`approveAtBuy`
++ * 'settle') this wait then lands that approval as the network would and returns once the bot ended it
++ * (settleApproveAtBuy), so the caller starts from an armed AND approved position; 'leave' returns at
++ * the arming, with the approval (if any) still in flight, for a test that drives it itself.
+  */
+-export async function waitAntiRugArmed(sc: Scenario, opts: { cursorAtLeast?: number } = {}): Promise<void> {
++export async function waitAntiRugArmed(sc: Scenario, opts: { cursorAtLeast?: number; approveAtBuy?: 'settle' | 'leave' } = {}): Promise<void> {
+     const wallet = sc.wallet.address.toLowerCase();
+     const atStart = opts.cursorAtLeast ?? sc.node.head;
++    const fromLog = recordedLogs().length;
+     await stepUntilTrue(
+         () => {
+             const pending = sc.node.submitted.filter((s) => s.route === 'public' && s.status === 'accepted' && s.tx.from?.toLowerCase() === wallet).map((s) => s.hash);
+@@ -107,6 +113,77 @@ export async function waitAntiRugArmed(sc: Scenario, opts: { cursorAtLeast?: num
+         },
+         { what: 'the anti-rug arming of the bought position', maxSteps: 20_000 },
+     );
++    if (opts.approveAtBuy !== 'leave') await settleApproveAtBuy(sc, { fromLog });
++}
++
++/**
++ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): for a test that is not about approve-at-buy and needs
++ * the wallet as it was before it (no approval in flight holding the wallet lock, no approval at the
++ * buy's next nonce, an exit that must approve first): its route refuses it once before it is sent
++ * (Flashbots: the relay's eth_callBundle simulation; bloXroute: its eth_call simulation of the
++ * token's approve; a public-only chain, where it is a plain contract send: the node's eth_estimateGas
++ * of that approve), so it fails at once, contained and alerted ("APPROVE-AT-BUY FAILED ... its first exit approves the sell router
++ * instead"), and the exit-time approval covers the position (D-31). Call it before the buy is mined.
++ * The relay fault is armed only once approve-at-buy has started (the buy's own bundle is simulated
++ * too); the approve faults need no such guard, because approve-at-buy's is the first approve of the
++ * token the bot sends.
++ */
++export function refuseApproveAtBuy(sc: Scenario): void {
++    const approve = { selector: 'approve(address,uint256)', to: sc.token };
++    if (sc.ctx.chain.mevStrategy === 'flashbots') sc.node.failNext('eth_callBundle', { after: () => opLogged('approval.at-buy.start') });
++    else if (sc.ctx.chain.mevStrategy === 'bloxroute') sc.node.failNext('eth_call', approve);
++    else sc.node.failNext('eth_estimateGas', approve);
++}
++
++/** The approve-at-buy ends a test can wait for (src/bot.ts approveAtBuy and its containment). */
++const APPROVE_AT_BUY_ENDS = ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'];
++const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
++
++/**
++ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): land every approve-at-buy the bot started since log
++ * index `fromLog` as the network would, and return once the bot ended each one. The start log
++ * (approval.at-buy.start) follows the arming within a few microtask turns, so this first steps up
++ * to `startWithinMs` (default 500) of fake time for it; with none started (a resumed position, or a
++ * build before approve-at-buy) it returns then. The approval itself, the wallet's approve of the
++ * started token: a public one is mined in the next block, a private one (Flashbots bundle or
++ * bloXroute) one slot (12 s) after it was first seen, as a builder would (a bundle only in a block it
++ * targets).
++ */
++export async function settleApproveAtBuy(sc: Scenario, opts: { fromLog?: number; startWithinMs?: number } = {}): Promise<void> {
++    const fromLog = opts.fromLog ?? 0;
++    const wallet = sc.wallet.address.toLowerCase();
++    const started = (): Array<Record<string, unknown>> => opEntries('approval.at-buy.start', fromLog);
++    const startBy = Date.now() + (opts.startWithinMs ?? 500);
++    while (started().length === 0 && Date.now() < startBy) await stepFor(10);
++    const starts = started();
++    if (starts.length === 0) return;
++    const ended = (tradeId: unknown): boolean => recordedLogs().slice(fromLog).some((l) => APPROVE_AT_BUY_ENDS.includes(String(l.obj?.op)) && l.obj?.tradeId === tradeId);
++    const tokens = new Set(starts.map((s) => getAddress(String(s.token))));
++    const firstSeen = new Map<string, number>();
++    await stepUntilTrue(
++        () => {
++            // Cheap fields first: Transaction.from recovers the sender on every read.
++            const waiting = sc.node.submitted.filter(
++                (s) => s.status === 'accepted' && s.tx.data.slice(0, 10) === APPROVE_SELECTOR && !!s.tx.to && tokens.has(getAddress(s.tx.to)) && s.tx.from?.toLowerCase() === wallet,
++            );
++            const publicTxs = waiting.filter((s) => s.route === 'public').map((s) => s.hash);
++            if (publicTxs.length > 0) sc.node.mine({ include: publicTxs });
++            const privateTxs = waiting.filter((s) => s.route === 'bundle' || s.route === 'bloxroute');
++            for (const s of privateTxs) if (!firstSeen.has(s.hash)) firstSeen.set(s.hash, Date.now());
++            const next = sc.node.head + 1;
++            const due = privateTxs
++                .filter((s) => Date.now() - firstSeen.get(s.hash)! >= 12_000 && (s.route !== 'bundle' || s.targetBlocks.includes(next)))
++                .sort((a, b) => a.tx.nonce - b.tx.nonce)
++                .map((s) => s.hash);
++            if (due.length > 0) sc.node.mine({ include: due });
++            return starts.every((s) => ended(s.tradeId));
++        },
++        { what: 'the approve-at-buy of the bought position landing', stepMs: 50, maxSteps: 4_000 },
++    );
++    // A failed approve-at-buy (refuseApproveAtBuy): ethers' JsonRpcProvider answers an identical request
++    // from its 250 ms cache, and an exit started at once would send the very same approve estimate, so
++    // the refusal would answer it too; the next 500 ms of fake time let that cache entry expire.
++    if (opEntries('approval.at-buy.failed', fromLog).length > 0) await stepFor(500, 50);
+ }
+ 
+ export interface TradeRow {
+diff --git a/test/unit/exitEngine/antiRugReason.test.ts b/test/unit/exitEngine/antiRugReason.test.ts
+index 4af0cee..3a7d5af 100644
+--- a/test/unit/exitEngine/antiRugReason.test.ts
++++ b/test/unit/exitEngine/antiRugReason.test.ts
+@@ -199,7 +199,9 @@ vi.mock('ethers', async () => {
+         // decimals; a real 18-decimal token answers 18 (its floor, 1e14 raw units, is below every
+         // threshold this file relies on).
+         this.decimals = () => Promise.resolve(18n);
+-        this.allowance = () => Promise.resolve(0n);
++        // Plan 24-16 Task 4 (AUD-EXIT-004): a sufficient allowance, so no exit-time approval is sent (these
++        // cases are not about approvals; a short allowance now goes through the private approval path).
++        this.allowance = () => Promise.resolve(2n ** 256n - 1n);
+         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
+         this.interface = {
+             encodeFunctionData: () => '0xdeadbeef',
+diff --git a/test/unit/exitEngine/exitInclusionLadder.test.ts b/test/unit/exitEngine/exitInclusionLadder.test.ts
+index c0ed2c6..c92b95a 100644
+--- a/test/unit/exitEngine/exitInclusionLadder.test.ts
++++ b/test/unit/exitEngine/exitInclusionLadder.test.ts
+@@ -149,15 +149,24 @@ vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
+ // nonce-wrapping assertions can verify the public swap + approval each ran inside
+ // withNonceLock(ctx.wallet.address, ...).
+ const withNonceLockCalls: string[] = [];
++let nonceLockDepth = 0;
+ vi.mock('../../../src/utils/nonceAuthority', () => ({
+     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
+     createNonceLockTicket: () => ({ promoted: false, promote: () => {} }),
+     // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
+-    // scope first; this mocked lock has no scope, so there is no grant (the path these cases test).
+-    currentNonceLockScope: () => null,
++    // scope first; this mocked lock's scope never holds a grant (the path these cases test).
++    // Plan 24-16 Task 4 (AUD-EXIT-004): inside the mocked withNonceLock there is a scope, so the private
++    // exit-time approval (approvePrivatelyLocked, which asserts the lock is held) can sign; outside it
++    // there is none (was: null everywhere, before the approval asserted its lock).
++    currentNonceLockScope: () => (nonceLockDepth > 0 ? { takeoverGrant: () => null } : null),
+     withNonceLock: vi.fn(async (addr: string, op: () => Promise<unknown>) => {
+         withNonceLockCalls.push(addr);
+-        return op();
++        nonceLockDepth++;
++        try {
++            return await op();
++        } finally {
++            nonceLockDepth--;
++        }
+     }),
+ }));
+ 
+@@ -457,10 +466,16 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
+         // EVERY signing op (private-leg approval + public-fallback approval + public
+         // swap) routed through withNonceLock(ctx.wallet.address, ...). With the test
+         // MockContract reporting allowance 0, both the private-leg and the public-
+-        // fallback approvals fire — so approveMock fires twice and there are >=3
+-        // nonce-lock acquisitions, all keyed on the wallet address.
++        // fallback approvals fire, and there are >=3 nonce-lock acquisitions, all
++        // keyed on the wallet address.
++        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31; D-92): the private leg's approval goes through
++        // the chain's private route (the tx manager, on the routine 'sell' leg), and only the public
++        // fallback's own approval is a public send (capped, D-92). Was: approveMock (a public approve)
++        // called twice.
+         expect(swapFeeOnTransferMock).toHaveBeenCalledTimes(1);
+-        expect(approveMock).toHaveBeenCalledTimes(2);
++        expect(approveMock).toHaveBeenCalledTimes(1);
++        expect(sendTxWithRetryMock).toHaveBeenCalledTimes(1);
++        expect((sendTxWithRetryMock.mock.calls[0][6] as { leg?: string }).leg).toBe('sell');
+         expect(withNonceLockCalls.length).toBeGreaterThanOrEqual(3);
+         for (const addr of withNonceLockCalls) {
+             expect(addr).toBe(WALLET);
+diff --git a/test/unit/exitEngine/failedExitBalanceTruth.test.ts b/test/unit/exitEngine/failedExitBalanceTruth.test.ts
+index 3914d28..d7cd040 100644
+--- a/test/unit/exitEngine/failedExitBalanceTruth.test.ts
++++ b/test/unit/exitEngine/failedExitBalanceTruth.test.ts
+@@ -185,7 +185,9 @@ vi.mock('ethers', async () => {
+         // decimals; a real 18-decimal token answers 18. Its floor (1e14 raw units) is below Test 6's
+         // relative threshold (1e17), so that boundary is unchanged.
+         this.decimals = () => Promise.resolve(18n);
+-        this.allowance = () => Promise.resolve(0n);
++        // Plan 24-16 Task 4 (AUD-EXIT-004): a sufficient allowance, so no exit-time approval is sent (these
++        // cases are not about approvals; a short allowance now goes through the private approval path).
++        this.allowance = () => Promise.resolve(2n ** 256n - 1n);
+         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
+         // Plan 24-16 (AUD-EXIT-001, D-28): a router answers a positive quote for the amount sold (a 0 quote
+         // is no floor, so a routine exit would send nothing and never reach the failures this file counts).
+diff --git a/test/unit/exitEngine/partialSellDecoupled.test.ts b/test/unit/exitEngine/partialSellDecoupled.test.ts
+index 99d9470..8fd607b 100644
+--- a/test/unit/exitEngine/partialSellDecoupled.test.ts
++++ b/test/unit/exitEngine/partialSellDecoupled.test.ts
+@@ -103,7 +103,9 @@ vi.mock('ethers', async () => {
+     const actual = await vi.importActual<typeof import('ethers')>('ethers');
+     function MockContract(this: Record<string, unknown>) {
+         this.balanceOf = () => Promise.resolve(1_000_000_000_000_000_000n);
+-        this.allowance = () => Promise.resolve(0n);
++        // Plan 24-16 Task 4 (AUD-EXIT-004): a sufficient allowance, so no exit-time approval is sent (these
++        // cases are not about approvals; a short allowance now goes through the private approval path).
++        this.allowance = () => Promise.resolve(2n ** 256n - 1n);
+         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
+         this.getAmountsOut = () => Promise.resolve([0n, priceState.amountOut]);
+         this.interface = { encodeFunctionData: () => '0xdeadbeef' };
+diff --git a/test/unit/mevStrategies/inclusionReconciliation.test.ts b/test/unit/mevStrategies/inclusionReconciliation.test.ts
+index fe25d61..051594f 100644
+--- a/test/unit/mevStrategies/inclusionReconciliation.test.ts
++++ b/test/unit/mevStrategies/inclusionReconciliation.test.ts
+@@ -973,7 +973,12 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
+         expect(rows[0].txHash, 'v2 buy row tx hash').toBe(REAL_HASH);
+         expect(rows[1].txHash, 'v3 buy row tx hash').toBe(REAL_HASH);
+         expect(rows.map((r) => r.status)).toEqual(['pending', 'pending']);
+-        expect(sendTxWithRetrySpy).toHaveBeenCalledTimes(2);
++        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): after each landed buy is armed, approve-at-buy
++        // sends one private approval through the same tx manager on the 'sell' leg; the buy sends are the
++        // ones on the 'buy' leg (was: two sendTxWithRetry calls in all, before approve-at-buy existed).
++        const legOf = (c: unknown[]): string | undefined => (c[6] as { leg?: string } | undefined)?.leg;
++        expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) === 'buy'), 'buy sends').toHaveLength(2);
++        expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) !== 'buy').map(legOf), 'approve-at-buy sends').toEqual(['sell', 'sell']);
+ 
+         // (3) The seam: while another holder has the wallet's real nonce lock (taken with the
+         // address in lower case, so the lock is keyed by the wallet's own address), a submit
+diff --git a/src/utils/privateApproval.ts b/src/utils/privateApproval.ts
+new file mode 100644
+index 0000000..92cd2c2
+--- /dev/null
++++ b/src/utils/privateApproval.ts
+@@ -0,0 +1,159 @@
++// src/utils/privateApproval.ts
++// Phase 24 plan 24-16 Task 4 (AUD-EXIT-004, card OD-37, rulings D-31 and D-17; D-57 and D-58 for the
++// takeover path, cards OD-17 and OD-54): every exit-time approval and the approval made right after a
++// buy (approve-at-buy) is sent privately and capped, under the wallet's nonce lock.
++//
++// - approvePrivatelyLocked(ctx, token, spender, amount, leg): for a caller that already holds the
++//   wallet's lock (an exit's approval wrap). It asserts the lock is held by this call chain
++//   (currentNonceLockScope) and never acquires it again (a nested acquire would throw
++//   NONCE_LOCK_REENTRANT), so each exit-time approval signs under exactly one acquisition: its wrap's,
++//   in the lane the exit's reason gives it (src/exitEngine.ts nonceLockOptsForExit).
++// - approvePrivately(ctx, token, spender, amount, leg): for a caller that holds no lock
++//   (approve-at-buy): withNonceLock(wallet, approvePrivatelyLocked, { lane: 'routine', op: 'approve.private' }).
++//
++// The route is the chain's MEV strategy (Flashbots on ETH, bloXroute on BSC) on the given leg: 'sell'
++// for a routine exit and approve-at-buy (the routine total ceiling), 'antirug-sell' for an anti-rug
++// exit (its higher ceiling, D-17). The strategy prices the approval by its leg's ceilings and settles
++// it with its own reconciliation; on the 'sell' leg it is a routine escalation that steps aside at an
++// attempt boundary, once its current attempt can no longer land, for a queued anti-rug op (24-05's
++// stepAside), so an anti-rug sell waits at most one attempt window behind approve-at-buy. On a
++// public-only chain (the passthrough strategy) the approval is a public send capped by the leg's
++// ceiling (publicFeeOverrides) and settled under the lock: by the exit engine's settleExitSend (it is
++// handed back as sent-public) or, for approve-at-buy, here by settleUnderLock with kind 'approval'
++// (D-04, D-05), where a queued anti-rug op takes its nonce over (D-57, D-58: preempted-by-antirug).
++//
++// D-57 (same-token approval): an approval wrap that was handed a takeover grant
++// (src/utils/txSettle.ts currentTakeover) signs on the grant's nonce through the strategy's takeover
++// input (pinned nonce, the grant's bid floor under the anti-rug ceiling, its hash recorded before any
++// send), so a settling approval of the same token is re-sent at the anti-rug fee and the sell follows
++// on the next nonce in its own acquisition.
++
++import { Contract, type TransactionRequest } from 'ethers';
++import type { ChainContext } from '../chainRegistry';
++import { ERC20_ABI } from './abis';
++import { readEnvNumber } from './envNumber';
++import { currentNonceLockScope, withNonceLock } from './nonceAuthority';
++import { sendCtxAlert } from './notifier';
++import { publicFeeOverrides } from './mevStrategies/reconciliation';
++import type { BroadcastHandle, TakeoverInput } from './mevStrategies/types';
++import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './txSettle';
++import type { NonceTakeoverGrant } from './nonceAuthority';
++import { sendTxWithRetry } from './txManager';
++
++/** The fee leg an approval is priced on: the leg of the exit it serves ('sell' for approve-at-buy). */
++export type ApprovalLeg = 'sell' | 'antirug-sell';
++
++/** What an approval came to. */
++export type ApprovalResult =
++    | { kind: 'approved'; hash: string }
++    | { kind: 'preempted-by-antirug'; nonce: number; cancelledHashes: string[]; takeoverHash: string; takenBy: string }
++    /** Public-only chain with publicSettle 'caller': the approval was sent; the caller settles it under its lock. */
++    | { kind: 'sent-public'; sent: SentTransaction; rebuild: () => Promise<TransactionRequest> };
++
++export interface ApprovalOptions {
++    /** The caller, named in the not-locked error and the logs. */
++    caller?: string;
++    /**
++     * Public-only chains: 'here' (default) settles the sent approval with settleUnderLock (kind 'approval');
++     * 'caller' returns it as sent-public so the caller settles it with its own settle (the exit engine's
++     * settleExitSend, which also handles an anti-rug upgrade of the exit).
++     */
++    publicSettle?: 'here' | 'caller';
++}
++
++/** Private attempts of an approval: the routine exit budget on the 'sell' leg, one on the anti-rug leg. */
++function approvalAttempts(leg: ApprovalLeg): number {
++    return leg === 'antirug-sell' ? 1 : readEnvNumber('MEV_SELL_FALLBACK_ATTEMPTS');
++}
++
++/** The strategy input of a takeover (BroadcastHandle.takeover) from a grant. */
++function takeoverInputOf(t: { grant: NonceTakeoverGrant; payload: TakeoverPayload }, token: string): TakeoverInput {
++    return {
++        nonce: t.grant.nonce,
++        previousBid: t.payload.previousBid,
++        ceilings: t.payload.ceilings,
++        priorHashes: t.payload.hashes,
++        token,
++        recordSigned: (hash, nonce, info) => t.payload.recordSigned(hash, nonce, info),
++        settle: (r) => t.grant.settle(r),
++    };
++}
++
++/**
++ * Approve `spender` for `amount` of `token`, privately and capped by `leg`'s ceilings, for a caller that
++ * already holds the wallet's nonce lock (see the file header). Throws when the lock is not held by this
++ * call chain (a programming error), and when the approval does not land (the caller's catch decides).
++ */
++export async function approvePrivatelyLocked(
++    ctx: ChainContext,
++    token: string,
++    spender: string,
++    amount: bigint,
++    leg: ApprovalLeg,
++    opts: ApprovalOptions = {},
++): Promise<ApprovalResult> {
++    const caller = opts.caller ?? 'unnamed caller';
++    if (currentNonceLockScope(ctx.wallet.address) === null) {
++        throw new Error(`approvePrivatelyLocked (${caller}): the wallet nonce lock is not held by this call chain; an approval is never signed outside withNonceLock`);
++    }
++    const erc20 = new Contract(token, ERC20_ABI, ctx.wallet);
++    const build = async (): Promise<TransactionRequest> => ({ ...(await erc20.approve.populateTransaction(spender, amount)), from: undefined });
++
++    // D-57 / D-58: an approval wrap handed a takeover grant signs on the lent nonce through the strategy's
++    // takeover input, unless that nonce was already consumed (the settling transaction mined: lost race).
++    const takeover = currentTakeover(ctx.wallet.address);
++    if (takeover !== null) {
++        const latest = Number(BigInt(String(await ctx.httpProvider.send('eth_getTransactionCount', [ctx.wallet.address, 'latest']))));
++        if (latest > takeover.grant.nonce) {
++            settleTakeover(takeover, { status: 'lost-race' });
++            ctx.log.warn({ op: 'tx.takeover.lost-race', token, nonce: takeover.grant.nonce, latest, what: 'approval', caller }, 'The lent nonce was consumed before this approval signed (the settling transaction mined): approving on the next nonce at the normal bid');
++        } else {
++            const handle: BroadcastHandle = { leg: 'antirug-sell', takeover: takeoverInputOf(takeover, token), token };
++            const hash = await sendTxWithRetry(build, ctx, 0, undefined, undefined, undefined, handle);
++            ctx.log.info({ op: 'approval.private.taken-over', token, spender, amount: amount.toString(), hash, nonce: takeover.grant.nonce, caller }, 'Approval signed on the lent nonce (D-57 takeover)');
++            return { kind: 'approved', hash };
++        }
++    }
++
++    if (ctx.chain.mevStrategy === 'passthrough') {
++        // A public-only chain: a public send capped by the leg's total ceiling, settled under the lock.
++        const fees = await publicFeeOverrides(ctx, leg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
++        const sent: SentTransaction = await erc20.approve(spender, amount, fees);
++        if (opts.publicSettle === 'caller') return { kind: 'sent-public', sent, rebuild: build };
++        const outcome = await settleUnderLock(sent, ctx.wallet, ctx, leg, { kind: 'approval', token, spender, what: 'approval' });
++        switch (outcome.kind) {
++            case 'mined':
++                return { kind: 'approved', hash: outcome.hash };
++            case 'preempted-by-antirug':
++                return { kind: 'preempted-by-antirug', nonce: outcome.nonce, cancelledHashes: outcome.cancelledHashes, takeoverHash: outcome.takeoverHash, takenBy: outcome.takenBy };
++            case 'reverted':
++                throw new Error(`the approval ${outcome.hash} of ${token} mined but reverted (status 0)`);
++            case 'nonce-consumed':
++                throw new Error(`the approval of ${token} at nonce ${outcome.nonce} did not mine: the nonce was consumed by ${outcome.hash ?? 'a transaction the bot could not find'}`);
++            default:
++                throw new Error(`approvePrivatelyLocked: unexpected settle outcome ${outcome.kind} for the approval of ${token}`);
++        }
++    }
++
++    // The chain's private route on the approval's leg; a routine approval steps aside for a queued
++    // anti-rug op at an attempt boundary (sellEscalation), exactly as a routine sell escalation does.
++    const handle: BroadcastHandle = { leg, token, ...(leg === 'sell' ? { sellEscalation: true } : {}) };
++    const hash = await sendTxWithRetry(build, ctx, approvalAttempts(leg) - 1, undefined, undefined, undefined, handle);
++    ctx.log.info({ op: 'approval.private.landed', token, spender, amount: amount.toString(), leg, hash, caller }, 'Private approval landed');
++    return { kind: 'approved', hash };
++}
++
++/**
++ * {@link approvePrivatelyLocked} for a caller that holds no lock: it takes the wallet's lock once, in the
++ * routine lane (op approve.private).
++ */
++export function approvePrivately(
++    ctx: ChainContext,
++    token: string,
++    spender: string,
++    amount: bigint,
++    leg: ApprovalLeg,
++    opts: ApprovalOptions = {},
++): Promise<ApprovalResult> {
++    return withNonceLock(ctx.wallet.address, () => approvePrivatelyLocked(ctx, token, spender, amount, leg, opts), { lane: 'routine', op: 'approve.private' });
++}
