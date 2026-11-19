@@ -1,0 +1,89 @@
+{
+  "kind": "pinned",
+  "commit": "a57eb948fbe4a598f7f9f1999984721156358e38",
+  "head": "a57eb948fbe4a598f7f9f1999984721156358e38",
+  "pinnedBy": [
+    "test/integration/dbUpgrade.test.ts"
+  ],
+  "testFiles": [
+    "test/integration/dbUpgrade.test.ts"
+  ],
+  "testFileSha256": {
+    "test/integration/dbUpgrade.test.ts": "7ca921b08e07287e4e347178e5a327be677bb122cc3f37d20beb80ae0f47bb4e"
+  },
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T020521-18560-e76c62"
+      },
+      "total": 9,
+      "failed": 9,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T020529-11552-3748bd"
+      },
+      "total": 9,
+      "failed": 9,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T020538-18168-027c50"
+      },
+      "total": 9,
+      "failed": 0,
+      "passed": 9,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T020559-12420-37bc3b"
+      },
+      "total": 9,
+      "failed": 0,
+      "passed": 9,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T02:04:56.400Z",
+  "finishedAt": "2026-11-19T02:06:20.879Z"
+}
