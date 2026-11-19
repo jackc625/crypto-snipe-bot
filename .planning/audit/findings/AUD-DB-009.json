@@ -70,5 +70,11 @@
     "credential-exposure"
   ],
   "od_ref": "OD-57",
-  "recommendation": "Log only error.message / code / response status for Telegram failures and add logger-level redaction (card TX-04); check persisted logs and rotate the bot token if any contains it."
+  "recommendation": "Log only error.message / code / response status for Telegram failures and add logger-level redaction (card TX-04); check persisted logs and rotate the bot token if any contains it.",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "a railed child's failed Telegram alerts (stand-in server answering 500) log the whole axios error, and both log lines hold the sentinel bot token through err.config.url",
+    "test_id": "AUD-DB-009"
+  }
 }
