@@ -15,14 +15,21 @@ const TELEGRAM_API = `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOK
  * Phase 24 plan 24-14 (AUD-DB-009, OD-57, D-50): what a failed Telegram send logs. The request URL
  * holds the bot token, and the HTTP error object carries that URL (err.config.url, and the
  * serialised request), so the error object is never logged. Only the HTTP status, the error code and
- * the message, redacted (URLs masked, every configured secret value removed in every encoding).
+ * the message, redacted (URLs masked, every configured secret value removed in every encoding). The
+ * `err` field is a plain two-field object built from those redacted values (the shape the Phase 22
+ * refusal rail test reads: err.code and err.message), never the error object itself.
  */
-function telegramFailureFields(error: unknown): { op: string; status: number | null; code: string | null; message: string } {
+function telegramFailureFields(error: unknown): {
+    op: string;
+    status: number | null;
+    message: string;
+    err: { code: string | null; message: string };
+} {
     const e = (error ?? {}) as { message?: unknown; code?: unknown; response?: { status?: unknown } };
     const status = typeof e.response?.status === 'number' ? e.response.status : null;
     const code = typeof e.code === 'string' ? redactText(e.code) : null;
     const message = redactText(typeof e.message === 'string' ? e.message : String(error));
-    return { op: 'notifier.telegram.failed', status, code, message };
+    return { op: 'notifier.telegram.failed', status, message, err: { code, message } };
 }
 
 // ---------------------------------------------------------------------------

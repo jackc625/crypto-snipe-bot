@@ -106,8 +106,13 @@ describe('AUD-DB-009: a failed Telegram alert writes the bot token to the logs',
         for (const f of failures) {
             expect(f.op).toBe('notifier.telegram.failed');
             expect(f.status).toBe(500);
-            expect(f.err, 'no error object is logged').toBeUndefined();
             expect(typeof f.message).toBe('string');
+            // err is the plain { code, message } summary, never the axios error (no config, request or response).
+            const err = f.err as Record<string, unknown>;
+            expect(err.message).toBe(f.message);
+            expect(err.config, 'no request config is logged').toBeUndefined();
+            expect(err.request, 'no request is logged').toBeUndefined();
+            expect(err.response, 'no response is logged').toBeUndefined();
         }
     });
 });
