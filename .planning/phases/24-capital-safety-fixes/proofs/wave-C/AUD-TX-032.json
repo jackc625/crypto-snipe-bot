@@ -1,0 +1,116 @@
+{
+  "id": "AUD-TX-032",
+  "kind": "finding",
+  "head": "6aa4148ff793670c415d336ec896d75128444877",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "6aa4148ff793670c415d336ec896d75128444877"
+  ],
+  "codeCommits": [],
+  "provedAt": "6aa4148ff793670c415d336ec896d75128444877",
+  "revertedPaths": [
+    "src/exitEngine.ts",
+    "src/utils/exitManager.ts",
+    "src/utils/nonceAuthority.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-032.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-032.test.ts": "219c235a703c82436a490b1e395cc03d3cc38c6c0f085861e189876ca1d9b74a"
+  },
+  "tests": [
+    "antirug-sell-waits-routine-next-attempt: an anti-rug exit queued behind another position's routine private sell is signed at the routine attempt boundary, before its next attempt, and succeeds"
+  ],
+  "claims": [
+    "antirug-sell-waits-routine-next-attempt"
+  ],
+  "assertions": [
+    {
+      "claim": "antirug-sell-waits-routine-next-attempt",
+      "file": "test/realpath/triage/AUD-TX-032.test.ts",
+      "testTitle": "antirug-sell-waits-routine-next-attempt: an anti-rug exit queued behind another position's routine private sell is signed at the routine attempt boundary, before its next attempt, and succeeds",
+      "correctSha256": "e3028bd9e37efa693f2ea77c0713e5aa98275c0360fe17c817053efab441ab83",
+      "actualSha256": "78bdceb13a9b42528a935be8e51d69a61a24e1b13f8395b1857db53a6abca717"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T185000-10984-38e4b5"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "antirug-sell-waits-routine-next-attempt"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T185006-5052-008528"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "antirug-sell-waits-routine-next-attempt"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T185012-19508-f6aec8"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T185018-18212-0ba9b3"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T18:49:28.480Z",
+  "finishedAt": "2026-11-19T18:50:22.789Z"
+}
