@@ -23,6 +23,11 @@
 //                             user_version is still 4 and preflight printed a "schema upgrade
 //                             pending" note; observed: migrated to the current version, no note.
 //
+// Fixed by Phase 24 plan 24-14 (OD-74, D-54, D-51): src/preflight.ts no longer imports
+// src/utils/db.ts; the CLI passes { dbPath } and the database is read only through a probe copy
+// beside it (src/utils/dbPath.ts readPreflightDbFacts); a pending upgrade is a NOTE naming
+// npm run db:upgrade.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it, onTestFailed } from 'vitest';
@@ -31,7 +36,7 @@ import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
 import { CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { applyV4Schema } from '../migrations/fixtures/v4Schema';
 import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, seedDatabase, tempFolder, TS_NODE_BIN } from './fixtures/childCase';
 
@@ -120,26 +125,32 @@ const pendingNoteIn = (r: CliResult, results: StepResult[]): boolean =>
 
 describe('AUD-DB-026: npm run preflight writes the live database', () => {
     it('preflight-writes-live-db: the preflight database step on an up-to-date WAL database commits nothing', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
-        const { seen } = measureChild('current');
-        knownBug(ctx, 'AUD-DB-026', {
+        const { seen, results, loaded } = measureChild('current');
+        // closes-finding: AUD-DB-026
+        fixedBug(ctx, 'AUD-DB-026', {
             claim: 'preflight-writes-live-db',
             correct: { committedWrite: false, databaseBytesChanged: false, walFrames: 0 },
-            observed: { committedWrite: true, databaseBytesChanged: true, walFrames: 1 },
             actual: seen,
-            expectedPlain: 'The read-only preflight check leaves the database exactly as it was: no write, no version rewrite.',
-            actualPlain: 'Loading preflight loads the database module, which rewrites the schema version: one committed page in the WAL file on every run.',
         });
+        // The database module is never loaded on this path, and the step passed with nothing pending.
+        expect(loaded.filter((f) => f === 'src/utils/db.ts')).toEqual([]);
+        expect(loaded).toContain('src/preflight.ts');
+        expect(results.find((r) => r.check === 'db-schema')).toEqual({ check: 'db-schema', passed: true, reason: null, note: null });
     });
 
     it('preflight-would-migrate: on an older database preflight reports the pending upgrade and changes nothing', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
-        const { run, results, userVersionAfter } = measureChild('v4');
-        knownBug(ctx, 'AUD-DB-026', {
+        const { run, results, userVersionAfter, seen, loaded } = measureChild('v4');
+        // closes-finding: AUD-DB-026
+        fixedBug(ctx, 'AUD-DB-026', {
             claim: 'preflight-would-migrate',
             correct: { userVersionAfter: 4, pendingNote: true },
-            observed: { userVersionAfter: CURRENT_SCHEMA_VERSION, pendingNote: false },
             actual: { userVersionAfter, pendingNote: pendingNoteIn(run, results) },
-            expectedPlain: 'On an older database preflight changes nothing and says a schema upgrade is pending, naming npm run db:upgrade.',
-            actualPlain: 'Preflight applies every one-way schema migration to the database it was asked to check, with no fresh backup.',
         });
+        // The note names the versions and the deliberate upgrade; it is not a failure, and nothing was written.
+        const step = results.find((r) => r.check === 'db-schema');
+        expect(step?.passed).toBe(true);
+        expect(step?.note).toBe(`schema upgrade pending: 4 → ${CURRENT_SCHEMA_VERSION}; run npm run db:upgrade (it takes a fresh backup first) before starting the bot`);
+        expect(seen).toEqual({ committedWrite: false, databaseBytesChanged: false, walFrames: 0 });
+        expect(loaded.filter((f) => f === 'src/utils/db.ts')).toEqual([]);
     });
 });

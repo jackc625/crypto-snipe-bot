@@ -46,7 +46,14 @@ import type { JsonRpcProvider, Wallet } from 'ethers';
 import { logger } from './utils/logger';
 import { sendTelegramAlert } from './utils/notifier';
 import { createMevStrategy } from './utils/txManager';
-import { getAntirugDryRunStarted, getStaleTradesQuery } from './utils/db';
+// Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54): no static import of ./utils/db. Loading that module
+// opens the database read-write, sets the WAL pragmas and (before AUD-DB-006's fix) rewrote
+// user_version and migrated, so the operator's read-only `npm run preflight` wrote the live
+// database. The CLI's database step reads through a probe copy beside the database
+// (readPreflightDbFacts, D-51); the boot's own preflight() call, where the bot already holds its
+// connection, still reads the bot's prepared statements, loaded lazily inside the two checks.
+import { assertDbOpenable, readPreflightDbFacts, type PreflightDbFacts, type PreflightStaleTrade } from './utils/dbPath';
+import { CURRENT_SCHEMA_VERSION } from './utils/dbSchema';
 // Phase 21.2 / Plan 21.2-08 (Finding A, D-EXIT-AFFORDABILITY-GATE): the buy-time
 // entry affordability gate reuses the SAME no-float bigint fee scaling the MEV
 // strategies use (applyGasMultiplier), so the buy-time worst-case-public-exit gas
@@ -126,11 +133,16 @@ export interface PreflightResult {
         | 'cross-env-rule'
         | 'antirug-live-gate'
         | 'stale-data'
+        // Plan 24-14 Task 4 (AUD-DB-026, D-54): the CLI's read-only database step (schema version and
+        // pending legacy data, read through a probe copy).
+        | 'db-schema'
         // Phase 21.2 / Plan 21.2-08 (Finding A): buy-time entry affordability gate
         // — REFUSE a snipe the wallet cannot guarantee an exit from.
         | 'entry-exit-affordability';
     passed: boolean;
     reason?: string;
+    /** Plan 24-14 Task 4: something the operator must act on that is not a failure (a pending upgrade). */
+    note?: string;
     details?: Record<string, unknown>;
 }
 
@@ -630,7 +642,12 @@ export async function checkHoneypotCheckerCode(chain: PreflightChain): Promise<P
 // Anti-rug 7-day live-gate — D-ANTIRUG-LIVE-GATE-CODE
 // ---------------------------------------------------------------------------
 
-export async function checkAntiRugLiveGate(chain: PreflightChain): Promise<PreflightResult> {
+export async function checkAntiRugLiveGate(
+    chain: PreflightChain,
+    // Plan 24-14 Task 4 (AUD-DB-026): the CLI passes the dry-run start it read through the probe copy;
+    // the boot passes nothing and the bot's own statement is read.
+    dryRunStarted?: { antirug_dry_run_started: number | null },
+): Promise<PreflightResult> {
     const envKey = `${chain.name.toUpperCase()}_ANTIRUG_LIVE_EXECUTE`;
     const liveExecute = process.env[envKey] === 'true';
     if (!liveExecute) {
@@ -644,9 +661,11 @@ export async function checkAntiRugLiveGate(chain: PreflightChain): Promise<Prefl
 
     let row: { antirug_dry_run_started?: number | null } | undefined;
     try {
-        row = getAntirugDryRunStarted.get(chain.name) as
-            | { antirug_dry_run_started?: number | null }
-            | undefined;
+        row =
+            dryRunStarted ??
+            ((await import('./utils/db')).getAntirugDryRunStarted.get(chain.name) as
+                | { antirug_dry_run_started?: number | null }
+                | undefined);
     } catch (err) {
         return {
             chain: chain.name,
@@ -838,7 +857,11 @@ export function validateCrossEnvRules(): PreflightResult[] {
  * but passed:true on every row — log fires (`{ op: 'stale-position', ... }`)
  * ARE the observable per the test contract.
  */
-export async function checkStaleData(): Promise<PreflightResult[]> {
+export async function checkStaleData(
+    // Plan 24-14 Task 4 (AUD-DB-026): the CLI passes the rows read through the probe copy (with the
+    // cutoff staleCutoffSec() gives); the boot passes nothing and the bot's statement runs.
+    staleRows?: PreflightStaleTrade[],
+): Promise<PreflightResult[]> {
     // Plan 24-09 Task 1 (AUD-DB-001, D-19): through the one strict parser; unset or empty means
     // the defaults 120 / 600 s, a malformed value refuses (the boot read it first).
     const warnSec = readEnvNumber('STALE_WARN_SEC');
@@ -849,7 +872,7 @@ export async function checkStaleData(): Promise<PreflightResult[]> {
     // of re-preparing on every call. Any SQL syntax error now surfaces at
     // require-time rather than first invocation, matching the pattern used by
     // every other prepared statement in the codebase.
-    const rows = getStaleTradesQuery.all(nowSec - warnSec) as Array<{
+    const rows = (staleRows ?? (await import('./utils/db')).getStaleTradesQuery.all(nowSec - warnSec)) as Array<{
         id: number;
         token: string;
         chain: string;
@@ -901,6 +924,68 @@ function printPreflightSummary(results: PreflightResult[]): void {
 }
 
 // ---------------------------------------------------------------------------
+// The CLI's read-only database step (plan 24-14 Task 4: AUD-DB-026, OD-74, D-54, D-51)
+// ---------------------------------------------------------------------------
+
+/** The pending-upgrade note: the operator runs npm run db:upgrade (it backs up first), never preflight. */
+function pendingUpgradeNote(items: string[]): string {
+    return `${items.join('; ')}; run npm run db:upgrade (it takes a fresh backup first) before starting the bot`;
+}
+
+/** now - STALE_WARN_SEC: pending buys older than this are stale (checkStaleData's own cutoff). */
+function staleCutoffSec(): number {
+    return Math.floor(Date.now() / 1000) - readEnvNumber('STALE_WARN_SEC');
+}
+
+/**
+ * Read the database through a probe copy beside it and judge what the bot would do with it at start:
+ *   - newer than this build, missing, empty or uninitialised: FAIL with the bot's own refusal text
+ *     (DB_REFUSED_NEWER_SCHEMA and the others, src/utils/dbPath.ts assertDbOpenable);
+ *   - older than this build, or holding legacy data the deliberate upgrade converts (trades rows
+ *     stamped 'mainnet', a .bot-state.json not yet imported): a NOTE naming each item and
+ *     npm run db:upgrade, not a failure (the operator upgrades after a backup; preflight changes
+ *     nothing);
+ *   - otherwise PASS.
+ * Under Vitest a missing, empty or version-0 file is the fresh test database the bot would create:
+ * PASS. A read that throws fails closed, with the redacted error.
+ */
+function preflightDbStep(dbPath: string, chains: string[]): { result: PreflightResult; facts: PreflightDbFacts | null } {
+    const base = { chain: 'global', check: 'db-schema' as const };
+    let facts: PreflightDbFacts;
+    try {
+        facts = readPreflightDbFacts(dbPath, { staleCutoffSec: staleCutoffSec(), chains });
+    } catch (err) {
+        return { result: { ...base, passed: false, reason: `database read (through a probe copy) threw: ${errorText(err)}`, details: { err: errorText(err) } }, facts: null };
+    }
+    const vitest = !!process.env.VITEST;
+    if (vitest && (!facts.exists || facts.userVersion === null || facts.userVersion === 0)) {
+        return { result: { ...base, passed: true, details: { userVersion: facts.userVersion, fresh: true } }, facts };
+    }
+    try {
+        assertDbOpenable(
+            dbPath,
+            {
+                exists: facts.exists,
+                size: facts.exists && facts.userVersion === null ? 0 : 1,
+                userVersion: facts.userVersion,
+                schemaObjectCount: facts.schemaObjectCount,
+                identity: null,
+            },
+            { vitest, current: CURRENT_SCHEMA_VERSION },
+        );
+    } catch (err) {
+        return { result: { ...base, passed: false, reason: errorText(err), details: { userVersion: facts.userVersion, current: CURRENT_SCHEMA_VERSION } }, facts };
+    }
+    const items: string[] = [];
+    if (facts.userVersion !== null && facts.userVersion < CURRENT_SCHEMA_VERSION) items.push(`schema upgrade pending: ${facts.userVersion} → ${CURRENT_SCHEMA_VERSION}`);
+    if (facts.legacyMainnetRows > 0) items.push(`legacy data pending: ${facts.legacyMainnetRows} trades row(s) stamped chain 'mainnet' to rewrite to 'eth'`);
+    if (facts.legacyJsonPending) items.push('legacy data pending: .bot-state.json to import into the empty trades table');
+    const details = { userVersion: facts.userVersion, current: CURRENT_SCHEMA_VERSION, legacyMainnetRows: facts.legacyMainnetRows, legacyJsonPending: facts.legacyJsonPending };
+    if (items.length === 0) return { result: { ...base, passed: true, details }, facts };
+    return { result: { ...base, passed: true, note: pendingUpgradeNote(items), details }, facts };
+}
+
+// ---------------------------------------------------------------------------
 // preflightDryRun — D-PREFLIGHT-FLOW collect-all (no exit)
 // ---------------------------------------------------------------------------
 
@@ -915,11 +1000,24 @@ function printPreflightSummary(results: PreflightResult[]): void {
  */
 export async function preflightDryRun(
     registry: PreflightRegistry,
+    // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54): the operator CLI passes the database path; the
+    // database is then read only through a probe copy (readPreflightDbFacts), and a pending schema
+    // upgrade or legacy data is reported, never applied. Without it (the boot) the bot's own
+    // connection is read, as before.
+    opts: { dbPath?: string } = {},
 ): Promise<PreflightResult[]> {
     const results: PreflightResult[] = [];
 
     // Phase 1: cross-env rules (chain-agnostic).
     results.push(...validateCrossEnvRules());
+
+    // Phase 1b (CLI only): the read-only database step.
+    let facts: PreflightDbFacts | null = null;
+    if (opts.dbPath !== undefined) {
+        const step = preflightDbStep(opts.dbPath, getEnabledChains(registry).map((c) => c.name));
+        results.push(step.result);
+        facts = step.facts;
+    }
 
     // Phase 2: per-chain checks in parallel per chain.
     for (const chain of getEnabledChains(registry)) {
@@ -929,14 +1027,16 @@ export async function preflightDryRun(
             checkWalletBalance(chain),
             checkMevHealth(chain),
             checkHoneypotCheckerCode(chain),
-            checkAntiRugLiveGate(chain),
+            opts.dbPath === undefined
+                ? checkAntiRugLiveGate(chain)
+                : checkAntiRugLiveGate(chain, { antirug_dry_run_started: facts?.antirugDryRunStartedAt[chain.name] ?? null }),
         ]);
         results.push(...chainResults);
     }
 
     // Phase 3: stale-data one-shot.
     try {
-        const staleResults = await checkStaleData();
+        const staleResults = opts.dbPath === undefined ? await checkStaleData() : await checkStaleData(facts?.staleTrades ?? []);
         results.push(...staleResults);
     } catch (err) {
         // Stale-data scanner errors are non-blocking by design; surface as

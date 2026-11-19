@@ -339,3 +339,125 @@ export function openGuardedDb(p: string, opts: OpenGuardedDbOptions): Database.D
         if (!handedOver) db.close();
     }
 }
+
+// ---------------------------------------------------------------------------
+// The preflight's read of the database (Phase 24 plan 24-14 Task 4: AUD-DB-026, OD-74, D-54, D-51)
+// ---------------------------------------------------------------------------
+
+/** A pending buy row older than the stale cutoff (the columns src/utils/db.ts getStaleTradesQuery reads). */
+export interface PreflightStaleTrade {
+    id: number;
+    token: string;
+    chain: string;
+    timestamp: number;
+}
+
+/** What the read-only preflight needs from the database, read from a probe copy beside it. */
+export interface PreflightDbFacts {
+    /** The file exists and is not empty. */
+    exists: boolean;
+    /** PRAGMA user_version of the copy (null when the file is missing or empty). */
+    userVersion: number | null;
+    /** The schema object count of the copy (null when missing or empty). */
+    schemaObjectCount: number | null;
+    /** Pending buy rows with timestamp < staleCutoffSec (the same SQL as db.ts getStaleTradesQuery). */
+    staleTrades: PreflightStaleTrade[];
+    /** chain_state.antirug_dry_run_started per asked chain (the same SQL as db.ts getAntirugDryRunStarted). */
+    antirugDryRunStartedAt: Record<string, number | null>;
+    /** trades rows still stamped chain 'mainnet' (what db.ts normalizeLegacyMainnetRows would rewrite). */
+    legacyMainnetRows: number;
+    /** A .bot-state.json in the working folder while the trades table is empty (what the JSON import would load). */
+    legacyJsonPending: boolean;
+}
+
+export interface PreflightDbFactsOptions {
+    /** Pending buys older than this unix second are stale (preflight passes now - STALE_WARN_SEC). */
+    staleCutoffSec: number;
+    /** The chains whose anti-rug dry-run start is read. */
+    chains: readonly string[];
+    /** Where the legacy .bot-state.json would be looked for (db.ts uses process.cwd()). */
+    cwd?: string;
+}
+
+function tableExists(db: Database.Database, name: string): boolean {
+    return db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) !== undefined;
+}
+
+function columnExists(db: Database.Database, table: string, column: string): boolean {
+    return (db.prepare(`SELECT name FROM pragma_table_info(?)`).all(table) as Array<{ name: string }>).some((c) => c.name === column);
+}
+
+/**
+ * Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54; D-51): everything the operator's preflight reads from
+ * the database, without opening the database itself. The main file and its -wal and -journal
+ * companions (when present) are copied into a probe folder beside the database (the same
+ * `.csb-db-probe-<pid>-*` folder and leftover sweep as the boot's probe, D-51), only the copy is
+ * opened (read-only), and the folder is removed in finally. The live file and its companions are
+ * only read, so no pragma write, no user_version write, no migration and no -shm/-wal creation ever
+ * reaches them. A missing or 0-byte file is reported as such (exists false) with no SQLite call.
+ * Throws when the copy cannot be read (for example a copy torn by a live writer): the caller fails
+ * closed.
+ */
+export function readPreflightDbFacts(dbPath: string, opts: PreflightDbFactsOptions): PreflightDbFacts {
+    const empty: PreflightDbFacts = {
+        exists: false,
+        userVersion: null,
+        schemaObjectCount: null,
+        staleTrades: [],
+        antirugDryRunStartedAt: Object.fromEntries(opts.chains.map((c) => [c, null])),
+        legacyMainnetRows: 0,
+        legacyJsonPending: false,
+    };
+    let st: fs.Stats;
+    try {
+        st = fs.statSync(dbPath);
+    } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'ENOTDIR') return empty;
+        throw err;
+    }
+    if (st.size === 0) return { ...empty, exists: true };
+
+    const dbDir = path.dirname(path.resolve(dbPath));
+    sweepLeftoverProbes(dbDir);
+    const dir = fs.mkdtempSync(path.join(dbDir, `${PROBE_PREFIX}${process.pid}-`));
+    try {
+        const copy = path.join(dir, 'probe.db');
+        fs.copyFileSync(dbPath, copy);
+        for (const suffix of ['-wal', '-journal']) {
+            if (fs.existsSync(`${dbPath}${suffix}`)) fs.copyFileSync(`${dbPath}${suffix}`, `${copy}${suffix}`);
+        }
+        const db = new Database(copy, { readonly: true, fileMustExist: true, timeout: 5000 });
+        try {
+            const userVersion = db.pragma('user_version', { simple: true }) as number;
+            const schemaObjectCount = (db.prepare('SELECT count(*) AS c FROM sqlite_master').get() as { c: number }).c;
+            const facts: PreflightDbFacts = { ...empty, exists: true, userVersion, schemaObjectCount };
+            if (tableExists(db, 'trades')) {
+                facts.staleTrades = db
+                    .prepare(`SELECT id, token, chain, timestamp FROM trades WHERE status = 'pending' AND action = 'buy' AND timestamp < ?`)
+                    .all(opts.staleCutoffSec) as PreflightStaleTrade[];
+                facts.legacyMainnetRows = (db.prepare(`SELECT COUNT(*) AS c FROM trades WHERE chain = 'mainnet'`).get() as { c: number }).c;
+                const tradeCount = (db.prepare('SELECT COUNT(*) AS c FROM trades').get() as { c: number }).c;
+                facts.legacyJsonPending = tradeCount === 0 && fs.existsSync(path.join(opts.cwd ?? process.cwd(), '.bot-state.json'));
+            } else {
+                facts.legacyJsonPending = fs.existsSync(path.join(opts.cwd ?? process.cwd(), '.bot-state.json'));
+            }
+            if (tableExists(db, 'chain_state') && columnExists(db, 'chain_state', 'antirug_dry_run_started')) {
+                const q = db.prepare(`SELECT antirug_dry_run_started FROM chain_state WHERE chain = ?`);
+                for (const chain of opts.chains) {
+                    const row = q.get(chain) as { antirug_dry_run_started?: number | null } | undefined;
+                    facts.antirugDryRunStartedAt[chain] = row?.antirug_dry_run_started ?? null;
+                }
+            }
+            return facts;
+        } finally {
+            db.close();
+        }
+    } finally {
+        try {
+            fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        } catch {
+            // A leftover probe copy stays beside the database, where the next probe's sweep removes it.
+        }
+    }
+}

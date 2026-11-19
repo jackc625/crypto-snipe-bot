@@ -24,7 +24,9 @@
 //     provider and config, the Telegram listener and client) would otherwise throw on the first
 //     bad key before the rest are named.
 //   Stage 2, checks: the chain registry, the preflight checks, the logger and the provider are
-//     loaded with require() inside main(), and today's checks run; the summary also prints every
+//     loaded with require() inside main(), and today's checks run (plan 24-14 Task 4, AUD-DB-026,
+//     D-54: the database only through a probe copy, a pending upgrade printed as a NOTE, never
+//     applied; src/utils/db.ts is never loaded); the summary also prints every
 //     registered key's effective value (a secret-named key only as set or unset; the gas
 //     ceilings marked "(confirm this value)").
 //
@@ -81,6 +83,19 @@ function buildPreflightRegistry(): PreflightRegistry {
     return preflightRegistry;
 }
 
+/** The database path the bot would open (src/utils/db.ts's rule), refused under Vitest inside data/. */
+function preflightDbPath(): string {
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const { assertNotProdDbUnderVitest, resolveDbPath } = require('../src/utils/dbPath') as typeof import('../src/utils/dbPath');
+    const { findRepoRoot } = require('../src/utils/repoRoot') as typeof import('../src/utils/repoRoot');
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    const repoRoot = findRepoRoot(__filename);
+    const underTestRunner = !!process.env.VITEST;
+    const dbPath = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest: underTestRunner });
+    if (underTestRunner) assertNotProdDbUnderVitest(dbPath, repoRoot);
+    return dbPath;
+}
+
 /** Every registered key's effective value, one line each (D-19: the default applies and is shown). */
 function printEffectiveSettings(logger: CliLogger, settings: EnvProblems): void {
     for (const s of settings.effective) {
@@ -105,7 +120,10 @@ function printHumanSummary(logger: CliLogger, results: PreflightResult[]): void 
         const failed = list.length - passed;
         logger.info({ chain, passed, failed }, `--- ${chain.toUpperCase()} ---`);
         for (const r of list) {
-            if (r.passed) {
+            if (r.passed && r.note) {
+                // Plan 24-14 Task 4 (D-54): something to act on that is not a failure (a pending upgrade).
+                logger.warn({ chain: r.chain, check: r.check, note: r.note }, `  NOTE ${r.check}: ${r.note}`);
+            } else if (r.passed) {
                 logger.info({ chain: r.chain, check: r.check }, `  PASS ${r.check}`);
             } else {
                 logger.fatal(
@@ -144,7 +162,10 @@ async function main(): Promise<void> {
     /* eslint-enable @typescript-eslint/no-require-imports */
 
     const preflightRegistry = buildPreflightRegistry();
-    const results = await preflightDryRun(preflightRegistry);
+    // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54, D-51): the database is read only through a probe
+    // copy beside it (src/preflight.ts preflightDbStep); this process never loads src/utils/db.ts, so
+    // no pragma, version write or migration can reach the live file. Same path rule as db.ts.
+    const results = await preflightDryRun(preflightRegistry, { dbPath: preflightDbPath() });
     const failed = results.filter(r => !r.passed);
 
     if (useJson) {

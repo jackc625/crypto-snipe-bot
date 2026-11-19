@@ -37,7 +37,7 @@
     }
   ],
   "sibling_sites_checked": "Every importer of src/utils/db (git grep -l \"utils/db'\" -- src scripts): the bot modules (src/bot.ts, src/exitEngine.ts, src/riskManager.ts, src/anti-rug/detector.ts, src/anti-rug/lpBaseline.ts, src/api/routes/*.ts, src/api/helpers/positions.ts) run inside the bot, which owns the database; src/preflight.ts is the one importer on the operator's read-only path. scripts/pause.ts and scripts/resume.ts reach the bot over HTTP and import no database module. scripts/db-init.ts uses the read-only probe and writes only its own target after typed confirmation. The unconditional user_version write on every import is AUD-DB-006 (related); this entry is the preflight command writing and, after Phase 24's schema steps, migrating the live database.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -59,9 +59,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a railed child running the preflight database step commits one WAL frame on an up-to-date temp database (the version rewrite) and migrates a version 4 temp database to the current schema with no pending note",
-    "test_id": "AUD-DB-026"
+    "note": "src/preflight.ts no longer imports src/utils/db.ts; the CLI reads the database only through a probe copy beside it (readPreflightDbFacts) and prints a pending schema upgrade or legacy data as a NOTE naming npm run db:upgrade, so preflight writes nothing",
+    "test_id": "AUD-DB-026",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-DB-026.json"
   }
 }
