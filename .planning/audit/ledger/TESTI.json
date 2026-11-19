@@ -1636,7 +1636,7 @@
   },
   {
     "path": "test/.env.test",
-    "audited_sha": "ebb802edeca38dcd555fe2389c033e6ed6f9e884",
+    "audited_sha": "881fb95323c292700cbaab5da7da0602e8c87352",
     "findings": "none",
     "fixture_provenance": "synthetic",
     "re_audit": [
@@ -1711,6 +1711,12 @@
         "to_sha": "ebb802edeca38dcd555fe2389c033e6ed6f9e884",
         "findings": "none",
         "note": "Plan 24-12 (ebb802e, the settle-helper refactor, D-04, D-05, OD-54), reviewed in full by the 24-12 executor 3: one line added, PUBLIC_TX_WAIT_MS=60000, the documented default of the new public-transaction settle bound, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "ebb802edeca38dcd555fe2389c033e6ed6f9e884",
+        "to_sha": "881fb95323c292700cbaab5da7da0602e8c87352",
+        "findings": "none",
+        "note": "Plan 24-16 (881fb95, AUD-EXIT-001, OD-14, D-28), reviewed in full by the second 24-16 executor: one line added, EXIT_NULL_QUOTE_ALERT_COUNT=6, the documented default of the new no-floor streak alert count (consecutive exit polls without a usable quote before one alert), mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
       }
     ]
   },
