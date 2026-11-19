@@ -66,6 +66,7 @@ import { openPositionCount, totalExposure } from './fixtures/AUD-DB-002-risk';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
 import { ERC20, buyRow, opEntries } from './fixtures/AUD-EXIT-002-position';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
+import { runDeliberateUpgrade } from './fixtures/deliberateUpgrade';
 
 /** The public fallback's swap (src/exitEngine.ts executePublicFallbackSell). */
 const PUBLIC_FALLBACK_SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
@@ -188,7 +189,10 @@ describe('AUD-DB-003: a still-held position whose exit failed drops out of the r
         const hasCloseKind = (): boolean => (sc.graph.db.prepare("SELECT name FROM pragma_table_info('trades')").all() as Array<{ name: string }>).some((c) => c.name === 'close_kind');
         sc.graph.db.pragma('user_version = 8');
 
-        // Restart on that database (the real migrations run) and run the real resume.
+        // Plan 24-14 (AUD-DB-006, D-54): a start no longer migrates an older database (it refuses with
+        // DB_REFUSED_OLDER_SCHEMA), so the deliberate upgrade runs first, as npm run db:upgrade does (the
+        // real migrations, on its own connection); then restart on that database and run the real resume.
+        runDeliberateUpgrade(sc.graph.db.name);
         await restartGraph(sc);
         const fromAlert = recordedAlerts().length;
         await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]));

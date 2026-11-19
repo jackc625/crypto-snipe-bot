@@ -69,6 +69,7 @@ import { canSnipeNow, graphRisk, tradeRows } from './fixtures/AUD-DB-002-risk';
 import { amountsOf, buyGasFromChain, dailyLoss24hWei, expectedCostBasisLoss, riskWeiReaders, seedOldBuildPosition, sellSideRows } from './fixtures/AUD-DB-013-shares';
 import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyRow, exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { runDeliberateUpgrade } from './fixtures/deliberateUpgrade';
 
 /**
  * Each claim drives a real buy and up to two real sells or a restart; measured alone 0.2 to 2.1 s of
@@ -376,8 +377,11 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
             cost: costB, totalUnits: totalB, soldUnits: soldB, proceeds: parseEther('0.003'), sellGas: parseEther('0.0001'),
         });
         expect(second.buyId).toBeGreaterThan(firstSell.id);
-        // Restart on that database (version 10, the version that build left).
+        // Restart on that database (version 10, the version that build left). Plan 24-14 (AUD-DB-006,
+        // D-54): a start no longer migrates it (DB_REFUSED_OLDER_SCHEMA), so the deliberate upgrade runs
+        // first, as npm run db:upgrade does (the real version 11 and 12 steps, on its own connection).
         sc.graph.db.pragma('user_version = 10');
+        runDeliberateUpgrade(sc.graph.db.name);
         await restartKeepingTime(sc);
         const rows = sellSideRows(sc);
         expect(rows.map((r) => r.id)).toEqual([firstSell.id, second.sellId]);

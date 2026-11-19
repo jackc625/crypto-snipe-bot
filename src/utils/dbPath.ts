@@ -299,6 +299,24 @@ export function assertDbOpenable(p: string, probe: DbProbe, opts: OpenableCheckO
 }
 
 /**
+ * Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54): the bot never changes the database by surprise. An
+ * existing database below this build's schema, or one holding legacy data the deliberate upgrade
+ * converts, is refused at start (both modes, before any pragma or write), naming the one step that
+ * upgrades it after a fresh backup. Under Vitest a version-0 file is a fresh test database and is
+ * not judged here (the caller creates it).
+ */
+export function assertCurrentAndNoPendingUpgrade(p: string, version: number, current: number, pendingItems: readonly string[]): void {
+    const abs = path.resolve(p);
+    const step = 'Stop here and run npm run db:upgrade (it takes a fresh backup first), then start again.';
+    if (version < current) {
+        throw refusal('DB_REFUSED_OLDER_SCHEMA', `DB_REFUSED_OLDER_SCHEMA: ${abs} is at schema ${version}, this build needs ${current}. ${step}`);
+    }
+    if (pendingItems.length > 0) {
+        throw refusal('DB_REFUSED_PENDING_UPGRADE', `DB_REFUSED_PENDING_UPGRADE: ${abs} has legacy data to upgrade (${pendingItems.join('; ')}). ${step}`);
+    }
+}
+
+/**
  * Probe, refuse, then open read-write, without running any pragma or write. Outside Vitest the
  * checks are held at the write boundary: fileMustExist never creates a file that vanished after
  * the probe, the file must still be the same one the probe saw (dev+ino), and user_version is

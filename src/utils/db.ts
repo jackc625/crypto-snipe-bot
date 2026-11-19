@@ -6,8 +6,8 @@ import path from 'path';
 import fs from 'fs';
 import { logger } from './logger';
 import { findRepoRoot } from './repoRoot';
-import { assertNotProdDbUnderVitest, openGuardedDb, resolveDbPath } from './dbPath';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from './dbSchema';
+import { assertCurrentAndNoPendingUpgrade, assertNotProdDbUnderVitest, openGuardedDb, resolveDbPath } from './dbPath';
+import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, pendingLegacyItems, runLegacyDataUpgrade } from './dbSchema';
 import { buyCostWei, buyGasWei, gasWei, positionTokenUnits, sellProceedsWei, soldTokenUnits, weiToEth, weiToEthText } from './amounts';
 
 // Anchored to the repository root, never the directory the process started in (SAFE-05).
@@ -30,6 +30,24 @@ if (vitest) {
 // uninitialised file; no pragma or write happens before it returns (SAFE-05).
 const db = openGuardedDb(DB_PATH, { vitest, current: CURRENT_SCHEMA_VERSION });
 
+// Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54): loading this module never changes the database.
+// Before any pragma or write: an existing database below this build's schema is refused
+// (DB_REFUSED_OLDER_SCHEMA), and one at the current schema that still holds legacy data (a trades
+// row stamped 'mainnet', or a .bot-state.json waiting for an empty trades table) is refused
+// (DB_REFUSED_PENDING_UPGRADE), both naming npm run db:upgrade, which upgrades after a verified
+// backup. Both are reads. The one exception is today's: under Vitest a missing, empty or version-0
+// file is a fresh test database, created and migrated below.
+const openedVersion = db.pragma('user_version', { simple: true }) as number;
+const creatingTestDb = vitest && openedVersion === 0;
+if (!creatingTestDb) {
+    try {
+        assertCurrentAndNoPendingUpgrade(DB_PATH, openedVersion, CURRENT_SCHEMA_VERSION, pendingLegacyItems(db, process.cwd()));
+    } catch (err) {
+        db.close();
+        throw err;
+    }
+}
+
 // Enable WAL mode for concurrent reads during monitoring loops
 db.pragma('journal_mode = WAL');
 // synchronous = FULL (AUD-DB-021, D-12): every commit syncs the WAL before it returns, so a
@@ -41,60 +59,19 @@ db.pragma('synchronous = FULL');
 db.pragma('busy_timeout = 5000');
 
 // --- Schema Migration ---
-// The schema and its migrations live in ./dbSchema.ts, shared with scripts/db-init.ts.
+// The schema and its migrations live in ./dbSchema.ts, shared with scripts/db-init.ts and
+// scripts/db-upgrade.ts. Plan 24-14 Task 5 (AUD-DB-006, D-54): they run at load only for the fresh
+// Vitest test database; an existing database is upgraded only by npm run db:upgrade.
 
-migrateSchema(db);
+if (creatingTestDb) {
+    migrateSchema(db);
+    runLegacyDataUpgrade(db, process.cwd());
+}
 
 // --- JSON State Migration (D-07) ---
-// Runs once at startup. Imports .bot-state.json into SQLite, renames to .bak.
-// Idempotent: skips if DB already has trades data.
-
-function migrateJsonState(): void {
-    const jsonPath = path.join(process.cwd(), '.bot-state.json');
-    if (!fs.existsSync(jsonPath)) return;
-
-    // Skip if DB already has data (idempotent)
-    const count = db.prepare('SELECT COUNT(*) as c FROM trades').get() as { c: number };
-    if (count.c > 0) return;
-
-    try {
-        const raw = fs.readFileSync(jsonPath, 'utf-8');
-        const state = JSON.parse(raw);
-
-        // Historical: the pre-Phase-4 JSON state file had no chain field because
-        // the bot was single-chain ETH. Rows imported here are stamped 'mainnet'
-        // for historical fidelity; normalizeLegacyMainnetRows() immediately
-        // rewrites them to 'eth' (the canonical runtime identifier from
-        // chainRegistry.ts) on the next line below migrateJsonState().
-        const insert = db.prepare(`
-            INSERT INTO trades (token, chain, action, tx_hash, timestamp, status)
-            VALUES (?, 'mainnet', 'buy', ?, ?, ?)
-        `);
-
-        const validStatuses = new Set(['pending', 'sold', 'failed']);
-        const importAll = db.transaction((sniped: Record<string, any>) => {
-            for (const [token, info] of Object.entries(sniped)) {
-                const typedInfo = info as { txHash?: string; timestamp?: number; status?: string };
-                const status = validStatuses.has(typedInfo.status || '') ? typedInfo.status! : 'pending';
-                insert.run(
-                    token.toLowerCase(),
-                    typedInfo.txHash || null,
-                    typedInfo.timestamp ? Math.floor(typedInfo.timestamp / 1000) : Math.floor(Date.now() / 1000),
-                    status
-                );
-            }
-        });
-
-        importAll(state.sniped || {});
-
-        // Rename original file to .bak
-        fs.renameSync(jsonPath, jsonPath + '.bak');
-        logger.info({ migrated: Object.keys(state.sniped || {}).length }, 'Migrated .bot-state.json to SQLite');
-    } catch (e) {
-        // Corrupted JSON: log warning, do not block startup
-        logger.warn({ err: e }, 'Failed to migrate .bot-state.json, file may be corrupted, skipping');
-    }
-}
+// Plan 24-14 Task 5 (AUD-DB-006, D-54): moved out of module load into dbSchema.ts
+// runLegacyDataUpgrade (the JSON import and the 'mainnet' normalization in one transaction), which
+// npm run db:upgrade runs after its verified backup.
 
 // --- Legacy Chain Identifier Normalization (Phase 15, CHAIN-02, D-A1) ---
 //
@@ -112,19 +89,16 @@ function migrateJsonState(): void {
 // rewritten to 'eth'. Other chain identifiers ('bsc', 'base', 'arb') are
 // untouched.
 export function normalizeLegacyMainnetRows(database: Database.Database = db): void {
-    const result = database.prepare(
-        `UPDATE trades SET chain = 'eth' WHERE chain = 'mainnet'`
-    ).run();
-    if (result.changes > 0) {
+    // Plan 24-14 Task 5: the same UPDATE, from dbSchema.ts (where db:upgrade reaches it without
+    // loading this module). No longer called at module load (AUD-DB-006, D-54).
+    const changes = normalizeLegacyMainnetRowsOn(database);
+    if (changes > 0) {
         logger.info(
-            { rowsNormalized: result.changes },
+            { rowsNormalized: changes },
             'Normalized legacy mainnet → eth chain identifiers in trades table'
         );
     }
 }
-
-migrateJsonState();
-normalizeLegacyMainnetRows();
 
 // --- Prepared Statements (cached for performance) ---
 
