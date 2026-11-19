@@ -33,6 +33,16 @@
       "type": "command",
       "ref": "node node_modules/vitest/vitest.mjs run --project unit test/unit/rails/dotenvSrcSkip.test.ts -t \"production path\" (Node 22.16.0, at 2c733da7c998f883d8f8a841d1ee874c17bd0cfe, 24-12 executor 3)",
       "note": "30 sequential runs, each about 2 s, all passed; 6 rounds of 5 concurrent runs (30 more), all passed. Every run's full output is kept in the 24-12 executor's scratch folder (p12/dotenvf/run-01..30.log, load-1-1..6-5.log)"
+    },
+    {
+      "type": "command",
+      "ref": "24-16 executor 2, a unit+integration run with the Task 4 work in progress applied (rail ledger run-20261119T153534-18164-49ee1c, 2026-11-19 15:35 UTC; output kept in that agent's task output file, failure text again lost to an output filter)",
+      "note": "Second recorded occurrence: case (f) failed at 7781 ms (not its 110 s child timeout) in a parallel unit+integration run of 164 files, the other 15 failures of that run being the work in progress's own unit mocks. The probe's module closure (src/config.ts, src/utils/notifier.ts, logger.ts, envNumber.ts, redact.ts, api/ws/broadcaster.ts; chainRegistry type-only) was not touched by that work in progress (it changed src/bot.ts, src/exitEngine.ts and a new src/utils/privateApproval.ts), and the first occurrence (2026-11-18) predates any 24-16 code, so the 24-16 changes are not the cause."
+    },
+    {
+      "type": "command",
+      "ref": "24-16 executor 3 (2026-11-19): the same unit+integration run with the same work in progress applied (164 files, 1503/1503, case (f) passed), then the (f) child run directly through spawnRailedChild exactly as the test runs it: 30 times 10-wide under 6 CPU burners and 32 times 8-wide under 2 x cores CPU burners",
+      "note": "All 62 direct runs exited 0 with the probe JSON as the last stdout line, so the failure is still not reproduced and its root cause is still open. One timing hazard was identified in the child: the probe's verdict is its last stdout line (process.stdout.write), and the line immediately before it is pino's \"Telegram alert error\" warning from the failing send, which src/utils/logger.ts writes through pino's default asynchronous SonicBoom stream (fs.write on the threadpool, sync: false); if that write completed after the verdict line, lastLine() would parse the pino line and the toEqual would fail without any timeout. It did not occur in the 62 runs, so it is a candidate cause, not a shown one. The ledger cannot single out the (f) child (no entry names the probe). Owner stays Phase 29 (out of 24-16's scope per its notes; the rail test file is a rail boundary file)."
     }
   ],
   "sibling_sites_checked": "The other cases of dotenvSrcSkip.test.ts spawn the same kind of railed ts-node child and passed in every run seen; no other rail test failed in that run. The code the probe loads (src/config.ts, src/utils/notifier.ts) was not changed by the commit the failing run tested (24-12 Task 7 changed the fee rules in src/utils/mevStrategies/); src/config.ts's key list was last changed by 24-12 Task 6 (9ba6384, a key deleted from a list), which adds no nondeterminism.",
