@@ -57,19 +57,27 @@ import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-0
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
 
 const CEILING_REACHED = /ceiling[^.]*reached/i;
-const V2_SELL = new Interface(['function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline) returns (uint256[] amounts)']);
+// Plan 24-16 (AUD-EXIT-006, D-34): the private V2 sell is the fee-on-transfer-safe call; both are decoded by name.
+const V2_SELL = new Interface([
+    'function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline) returns (uint256[] amounts)',
+    'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
+]);
 
 /** The router's answer to the V2 sell, simulated or mined: the path, the deadline and the minimum output, as a router checks them. */
 function installSellDeadline(sc: Scenario<'v2'>): void {
     const { node, token, weth, reserves } = sc;
-    node.setRead(sc.dex.routerAddress, 'swapExactTokensForETH(uint256,uint256,address[],address,uint256)', ({ args }) => {
-        const [amountIn, minOut, path, , deadline] = args as unknown as [bigint, bigint, string[], string, bigint];
-        if (path.length !== 2 || getAddress(path[0]) !== getAddress(token) || getAddress(path[1]) !== getAddress(weth)) return revertReason('UniswapV2Router: INVALID_PATH');
-        if (deadline < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
-        const out = v2AmountOut(amountIn, reserves.token, reserves.weth);
-        if (out < minOut) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
-        return encodeResult(['uint256[]'], [[amountIn, out]]);
-    });
+    for (const supporting of [false, true]) {
+        const signature = `swapExactTokensForETH${supporting ? 'SupportingFeeOnTransferTokens' : ''}(uint256,uint256,address[],address,uint256)`;
+        node.setRead(sc.dex.routerAddress, signature, ({ args }) => {
+            const [amountIn, minOut, path, , deadline] = args as unknown as [bigint, bigint, string[], string, bigint];
+            if (path.length !== 2 || getAddress(path[0]) !== getAddress(token) || getAddress(path[1]) !== getAddress(weth)) return revertReason('UniswapV2Router: INVALID_PATH');
+            if (deadline < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
+            const out = v2AmountOut(amountIn, reserves.token, reserves.weth);
+            if (out < minOut) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
+            // The supporting call returns nothing; the plain one returns the amounts.
+            return supporting ? '0x' : encodeResult(['uint256[]'], [[amountIn, out]]);
+        });
+    }
 }
 
 /**
@@ -143,8 +151,8 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
         expect(ceilingWei).toBe(25_000_000_000n);
         // Both were sent inside the swap's own deadline (decoded from the signed sell): the relay
         // simulated and accepted the second one, so it was the budget, not the deadline, that ended the leg.
-        const deadline = V2_SELL.decodeFunctionData('swapExactTokensForETH', sells[0].tx.data)[4] as bigint;
-        expect(sells.every((s) => V2_SELL.decodeFunctionData('swapExactTokensForETH', s.tx.data)[4] === deadline)).toBe(true);
+        const deadline = V2_SELL.parseTransaction({ data: sells[0].tx.data })!.args[4] as bigint;
+        expect(sells.every((s) => V2_SELL.parseTransaction({ data: s.tx.data })!.args[4] === deadline)).toBe(true);
         const secondSent = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === sells[1].hash)!;
         expect(BigInt(Math.floor(secondSent.at / 1000))).toBeLessThanOrEqual(deadline);
         expect(opEntries('flashbots.simulate.revert', fromLog)).toEqual([]);

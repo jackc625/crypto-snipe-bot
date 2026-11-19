@@ -118,7 +118,7 @@ function assertMinedPrivateSell(sc: Scenario<'v2'>, sell: DecodedSell, amountIn:
     expect(sell.route).toBe('bundle');
     expect(sc.node.statusOf(sell.hash)).toBe('mined');
     expect(sc.node.history.some((h) => h.event === 'mined' && h.hash === sell.hash)).toBe(true);
-    expect(sell.call).toBe('swapExactTokensForETH');
+    expect(sell.call).toBe('swapExactTokensForETHSupportingFeeOnTransferTokens');
     expect(sell.tokenOut).toBe(getAddress(sc.weth));
     expect(sell.amountIn).toBe(amountIn);
 }

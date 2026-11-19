@@ -126,7 +126,7 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
         expect(detail).toBe('Fixed stop-loss at 0.20x (-80.0%)');
         const { sell } = await landNextSell(sc, { fromSubmit });
         // (Its output floor is AUD-EXIT-001's claim, proven in that file.)
-        expect(sell).toEqual(expect.objectContaining({ to: sellRouterOf(sc), call: 'swapExactTokensForETH', amountIn: bought, tokenOut: getAddress(sc.weth) }));
+        expect(sell).toEqual(expect.objectContaining({ to: sellRouterOf(sc), call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: bought, tokenOut: getAddress(sc.weth) }));
         await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing after the stop-loss sell', maxSteps: 20_000 });
         // Since plan 24-05 (AUD-EXIT-020, OD-42, D-36) the exit_state row is deleted only once the
         // sell is final at the confirmation depth: two more blocks, 12 s apart.

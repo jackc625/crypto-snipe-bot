@@ -1356,12 +1356,17 @@ interface RoutineFallback {
 
 /**
  * U's routine (stop-loss) exit, driven to its public fallback sell, which is held unmined. U's router
- * refuses the private sell (swapExactTokensForETH with a zero floor) at its pre-send simulation, so the
- * private leg sends nothing and the exit goes to the public fallback (the fee-on-transfer sell with a
- * quoted floor); its approval is mined in the next block.
+ * refuses the private sell at its pre-send simulation, so the private leg sends nothing and the exit
+ * goes to the public fallback (the fee-on-transfer sell with a quoted floor); its approval is mined in
+ * the next block. Plan 24-16 (AUD-EXIT-006, OD-39, D-34): the private V2 sell is the same
+ * fee-on-transfer-safe call as the fallback, so the router tells them apart by the swap deadline each
+ * build signs (src/exitEngine.ts: the private builder now + 60 s, the public fallback now + 600 s); it
+ * refused the plain swapExactTokensForETH before.
  */
 async function routineFallbackOfU(sc: Scenario<'v3'>, u: SecondV2Launch, uTradeId: number): Promise<RoutineFallback> {
-    sc.node.setRead(u.dex.routerAddress, 'swapExactTokensForETH(uint256,uint256,address[],address,uint256)', revertReason('UniswapV2: INSUFFICIENT_OUTPUT_AMOUNT'));
+    sc.node.setRead(u.dex.routerAddress, 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)', ({ args }) =>
+        (args[4] as bigint) <= BigInt(Math.floor(Date.now() / 1000) + 60) ? revertReason('UniswapV2: INSUFFICIENT_OUTPUT_AMOUNT') : '0x',
+    );
     const wallet = sc.wallet.address.toLowerCase();
     const from = sc.node.submitted.length;
     let result: boolean | 'threw' | undefined;
@@ -1369,7 +1374,7 @@ async function routineFallbackOfU(sc: Scenario<'v3'>, u: SecondV2Launch, uTradeI
         (v) => (result = v),
         () => (result = 'threw'),
     );
-    const fallbackOf = (): Submitted | undefined => sc.node.submitted.slice(from).find((s) => senderOf(s) === wallet && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase() && s.tx.data.startsWith(V2_FOT_SELL_SELECTOR));
+    const fallbackOf = (): Submitted | undefined => sc.node.submitted.slice(from).find((s) => senderOf(s) === wallet && s.route === 'public' && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase() && s.tx.data.startsWith(V2_FOT_SELL_SELECTOR));
     const held = new Set<string>();
     await driveWallet(sc, { forMs: 120_000, held, until: () => fallbackOf() !== undefined || result !== undefined, holdIf: (s) => s === fallbackOf() });
     const fallback = fallbackOf();

@@ -214,7 +214,7 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
         const c = await privateSell(sc, 'dump');
         // Setup facts, true under the bug and a fix: the whole position, through the V2 router.
         expect(c.trigger).toBe('exit.full.submitted');
-        expect(c.sell).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), call: 'swapExactTokensForETH', amountIn: c.bought, tokenOut: getAddress(sc.weth), recipient: getAddress(sc.wallet.address) }));
+        expect(c.sell).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: c.bought, tokenOut: getAddress(sc.weth), recipient: getAddress(sc.wallet.address) }));
 
         // closes-finding: AUD-EXIT-001
         fixedBug(ctx, 'AUD-EXIT-001', {
@@ -253,7 +253,7 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:25' } });
         const c = await privateSell(sc, 'pump');
         expect(c.trigger).toBe('exit.partial.submitted');
-        expect(c.sell).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), call: 'swapExactTokensForETH', amountIn: (c.bought * 25n) / 100n }));
+        expect(c.sell).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: (c.bought * 25n) / 100n }));
 
         // closes-finding: AUD-EXIT-001
         fixedBug(ctx, 'AUD-EXIT-001', {

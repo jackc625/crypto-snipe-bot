@@ -68,7 +68,8 @@ const ROUTE_OF: Record<RouteChain, Route> = { bsc: 'bloxroute', base: 'public' }
 const CHECKER = new Interface(['function checkV2(address router, address token, uint256 amountIn)', 'function checkV3(address router, address quoter, address token, uint256 amountIn, uint24 fee)']);
 const ERC20_EVENTS = new Interface(['event Transfer(address indexed from, address indexed to, uint256 value)']);
 const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
-const V2_SELL_SELECTOR = V2_ROUTER.getFunction('swapExactTokensForETH')!.selector;
+// Plan 24-16 (AUD-EXIT-006, D-34): the private V2 sell is the fee-on-transfer-safe call, like the public fallback.
+const V2_SELL_SELECTORS = ['swapExactTokensForETH', 'swapExactTokensForETHSupportingFeeOnTransferTokens'].map((n) => V2_ROUTER.getFunction(n)!.selector);
 const WETH_EVENTS = new Interface(['event Withdrawal(address indexed src, uint256 wad)', 'event Transfer(address indexed from, address indexed to, uint256 value)']);
 
 // ---------------------------------------------------------------------------------------------
@@ -429,7 +430,10 @@ function closed(sc: Scenario, held: Bought): boolean {
 function installV2SellSimulation(sc: Scenario<'v2'>, bought: bigint): void {
     const { node, token, weth, reserves, wallet } = sc;
     const router = getAddress(sc.dex.routerAddress);
-    node.setRead(router, 'swapExactTokensForETH(uint256,uint256,address[],address,uint256)', ({ args, from }) => {
+    // Plan 24-16 (AUD-EXIT-006, D-34): both V2 sell-for-ETH calls are answered the same way (the private V2
+    // sell is the supporting call now, like the public fallback); the supporting call returns nothing.
+    for (const supporting of [false, true]) {
+    node.setRead(router, `swapExactTokensForETH${supporting ? 'SupportingFeeOnTransferTokens' : ''}(uint256,uint256,address[],address,uint256)`, ({ args, from }) => {
         const [amountIn, minOut, path, , deadline] = args as unknown as [bigint, bigint, string[], string, bigint];
         if (path.length !== 2 || getAddress(path[0]) !== getAddress(token) || getAddress(path[1]) !== getAddress(weth)) return revertReason('UniswapV2Router: INVALID_PATH');
         if (deadline < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
@@ -439,8 +443,8 @@ function installV2SellSimulation(sc: Scenario<'v2'>, bought: bigint): void {
             if (s.tx.to && getAddress(s.tx.to) === getAddress(token) && s.tx.data.startsWith(APPROVE_SELECTOR)) {
                 const a = ERC20.decodeFunctionData('approve', s.tx.data);
                 if (getAddress(a[0] as string) === router) allowance = a[1] as bigint;
-            } else if (s.tx.to && getAddress(s.tx.to) === router && s.tx.data.startsWith(V2_SELL_SELECTOR)) {
-                const spent = V2_ROUTER.decodeFunctionData('swapExactTokensForETH', s.tx.data)[0] as bigint;
+            } else if (s.tx.to && getAddress(s.tx.to) === router && V2_SELL_SELECTORS.some((sel) => s.tx.data.startsWith(sel))) {
+                const spent = V2_ROUTER.parseTransaction({ data: s.tx.data })!.args[0] as bigint;
                 allowance = allowance > spent ? allowance - spent : 0n;
                 held = held > spent ? held - spent : 0n;
             }
@@ -449,8 +453,9 @@ function installV2SellSimulation(sc: Scenario<'v2'>, bought: bigint): void {
         if (getAddress(from) === getAddress(wallet.address) && (amountIn > held || amountIn > allowance)) return revertReason('TransferHelper: TRANSFER_FROM_FAILED');
         const out = v2AmountOut(amountIn, reserves.token, reserves.weth);
         if (out < minOut) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
-        return encodeResult(['uint256[]'], [[amountIn, out]]);
+        return supporting ? '0x' : encodeResult(['uint256[]'], [[amountIn, out]]);
     });
+    }
 }
 
 /**

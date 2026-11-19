@@ -407,8 +407,10 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
             evidence: {
                 method: 'on-chain-contract',
                 dexType: 'v3',
-                buyTaxBps: 100,
-                sellTaxBps: 100,
+                // Plan 24-16 (AUD-EXIT-006, OD-39, D-34): a known-good V3 token takes no transfer tax; a taxed
+                // one is refused on V3 (skip reason v3-taxed-token) before this bank.
+                buyTaxBps: 0,
+                sellTaxBps: 0,
             },
         });
 
@@ -445,8 +447,10 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
             evidence: {
                 method: 'on-chain-contract',
                 dexType: 'v3',
-                buyTaxBps: 100,
-                sellTaxBps: 100,
+                // Plan 24-16 (AUD-EXIT-006, OD-39, D-34): a known-good V3 token takes no transfer tax; a taxed
+                // one is refused on V3 (skip reason v3-taxed-token) before this bank.
+                buyTaxBps: 0,
+                sellTaxBps: 0,
             },
         });
 

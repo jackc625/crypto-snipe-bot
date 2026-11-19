@@ -65,7 +65,7 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
         await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
         const first = await landNextSell(sc, { fromSubmit: from1 });
         // Setup facts, true under the bug and every fix: the private partial sell of a quarter.
-        expect(first.sell).toEqual(expect.objectContaining({ route: 'bundle', call: 'swapExactTokensForETH', amountIn: (bought * 25n) / 100n }));
+        expect(first.sell).toEqual(expect.objectContaining({ route: 'bundle', call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: (bought * 25n) / 100n }));
         const publicBefore1 = first.approvals.filter((a) => a.route === 'public' && index(a.hash) < index(first.sell.hash));
 
         knownBug(ctx, 'AUD-EXIT-004', {
@@ -96,7 +96,7 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
         const from2 = node.submitted.length;
         await foreignTrade(sc, { sellTokens: sc.reserves.token / 2n });
         const second = await landNextSell(sc, { fromSubmit: from2 });
-        expect(second.sell).toEqual(expect.objectContaining({ route: 'bundle', call: 'swapExactTokensForETH', amountIn: bought - (bought * 25n) / 100n }));
+        expect(second.sell).toEqual(expect.objectContaining({ route: 'bundle', call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: bought - (bought * 25n) / 100n }));
 
         knownBug(ctx, 'AUD-EXIT-004', {
             claim: 'second-exit-needs-new-public-approve',

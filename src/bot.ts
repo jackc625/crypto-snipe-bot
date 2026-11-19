@@ -2429,6 +2429,16 @@ async function snipeNewV3Pool(
         return;
     }
 
+    // Plan 24-16 Task 3 (AUD-EXIT-006, OD-39, D-34): a token whose round trip reports a transfer tax
+    // (buy or sell) is refused on V3. Uniswap documents that fee-on-transfer tokens do not work with its
+    // V3 routers, so no V3 sell path could exit such a position; on V2 the supporting sell call handles it.
+    if (honeypotResult.evidence.buyTaxBps > 0 || honeypotResult.evidence.sellTaxBps > 0) {
+        const { buyTaxBps, sellTaxBps } = honeypotResult.evidence;
+        ctx.log.warn({ token: targetToken, feeTier, buyTaxBps, sellTaxBps, reason: 'v3-taxed-token', op: 'buy.skip.v3-taxed-token' }, 'V3 snipe skipped: the token takes a transfer tax, which the V3 routers cannot sell (D-34)');
+        await sendCtxAlert(ctx, `*SKIP* \`${targetToken}\` -- v3-taxed-token (buy tax ${buyTaxBps}bps, sell tax ${sellTaxBps}bps): a fee-on-transfer token cannot be sold through the V3 routers\n[Etherscan](${ctx.chain.explorerUrl}/token/${targetToken})`);
+        return;
+    }
+
     // Parallel safety checks (reuse existing ForChain functions -- same checks apply to V3 tokens)
     // Note: V3 has no pair address for liquidity lock checks, so we skip isLiquidityLockedForChain
     // and isLiquiditySufficientForChain (those are V2-pair-specific). V3 liquidity is checked above.

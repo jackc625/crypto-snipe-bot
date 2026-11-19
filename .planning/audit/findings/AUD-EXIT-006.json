@@ -65,7 +65,7 @@
     }
   ],
   "sibling_sites_checked": "All three sell builders: buildV2SellTx (:351-372, non-FoT), buildV3SellTx (:378-407, exactInputSingle), executePublicFallbackSell (:508-564, FoT-safe). The buy side allows taxed tokens up to the per-chain max sell tax (TH-BUY-19), so taxed positions are reachable. Simulate-before-submit in all three strategies means no gas is burned on the reverting private attempts.",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S2. The router choice is a code fact. That swapExactTokensForETH and exactInputSingle revert for a transfer-taxed token is standard Uniswap router behaviour, not provable from library source in this repo, so the entry stays candidate for a Phase 23 fork check. Effect if confirmed: V2 full exits of a taxed token always lose MEV protection (they go to the public fallback, sandwichable on ETH at 5% slippage), V2 partial take-profit sells never succeed and re-alert every cycle, and V3 taxed positions can never exit (the strand itself is recorded in AUD-EXIT-007).",
   "recommendation": "Use the supporting-fee-on-transfer variant on the private V2 leg and partial sells, and decide what a V3 taxed position does (refuse at buy time, or route its exit through a V2 pool). Card EXIT-05 (Phase 24, fork-proven).",
   "traces": [
@@ -83,12 +83,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Calldata half on the harness: private V2 full and partial sells are signed as swapExactTokensForETH (node and relay body), and a V3 launch whose round trip reports a 5 pct sell tax is bought; the real-token half needs the D-34 fork check (24-04)",
+    "note": "Every V2 sell (private full, private partial, public fallback) is swapExactTokensForETHSupportingFeeOnTransferTokens, decoded from the signed calldata; a V3 launch whose round trip reports a transfer tax is refused (skip reason v3-taxed-token); the D-34 fork premise agrees",
     "test_id": "AUD-EXIT-006",
-    "needs_fork": true,
-    "fork_question": "On a mainnet fork at a pinned block, does a real taxed V2 token revert under swapExactTokensForETH and succeed under the supporting variant (D-34)?",
-    "fork_ref": "D-34"
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-EXIT-006.json"
   }
 }

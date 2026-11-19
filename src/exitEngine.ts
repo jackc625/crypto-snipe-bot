@@ -384,8 +384,13 @@ export async function queryPrice(
 }
 
 /**
- * Build a TransactionRequest for a V2 swapExactTokensForETH call.
+ * Build a TransactionRequest for a V2 swapExactTokensForETHSupportingFeeOnTransferTokens call.
  * Used as txBuilder argument to sendTxWithRetry.
+ *
+ * Plan 24-16 Task 3 (AUD-EXIT-006, OD-39, D-34; the D-34 fork premise agrees): the private full and
+ * partial V2 sells use the fee-on-transfer-safe router call, as the public fallback already did, so a
+ * token that takes a transfer tax can still be sold privately (the plain call reverts with
+ * 'UniswapV2: K' on a taxed token, 24-FORK-RESULTS.json D-34 row).
  *
  * Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28): `minOut` gives the sell's amountOutMin at build time:
  * a routine sell's floor from a fresh sell quote, or 0 for an anti-rug exit (privateSellMinOut).
@@ -403,7 +408,7 @@ function buildV2SellTx(
         const router = new Contract(dex.routerAddress, ROUTER_ABI);
         const path = [tokenAddress, wethAddress];
         const deadline = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
-        const data = router.interface.encodeFunctionData('swapExactTokensForETH', [
+        const data = router.interface.encodeFunctionData('swapExactTokensForETHSupportingFeeOnTransferTokens', [
             amount, minOut(), path, walletAddress, deadline,
         ]);
         return {

@@ -224,7 +224,7 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
         expect(exitStateRow(sc, tradeId)).toEqual(expect.objectContaining({ entry_price: 0, original_token_amount: bought.toString() }));
         expect(opEntries('exit.trailing.activated', fromLog).map((e) => e.priceMultiple)).toEqual(['Infinity']);
         expect(opEntries('exit.partial.submitted', fromLog).map((e) => e.tiers)).toEqual(['2x:25%+5x:25%']);
-        expect(sold).toEqual([expect.objectContaining({ to: sellRouterOf(sc), call: 'swapExactTokensForETH', amountIn: bought / 2n })]);
+        expect(sold).toEqual([expect.objectContaining({ to: sellRouterOf(sc), call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: bought / 2n })]);
         expect(opLogged('exit.partial.executed', fromLog)).toBe(true);
         expect(exitTriggers(fromLog)).toEqual([]);
     });
@@ -259,7 +259,7 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
         expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.stop-loss']));
         expect(String(opEntries('exit.trigger.stop-loss', fromLog)[0].detail)).toBe('Fixed stop-loss at NaNx (+NaN%)');
         const { sell } = await landNextSell(sc, { fromSubmit });
-        expect(sell).toEqual(expect.objectContaining({ call: 'swapExactTokensForETH', amountIn: bought }));
+        expect(sell).toEqual(expect.objectContaining({ call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: bought }));
         await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing after the stop-loss sell', maxSteps: 20_000 });
     });
 
