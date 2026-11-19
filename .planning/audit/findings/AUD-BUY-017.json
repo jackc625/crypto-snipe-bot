@@ -34,7 +34,7 @@
     }
   ],
   "sibling_sites_checked": "The V2 alpha path (alphaDrop.ts:27-38) checks the pair exists and goes straight to the handler; it does not have this defect. The factory-event V3 path passes the real event block (bot.ts:1541, :1669).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

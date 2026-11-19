@@ -52,7 +52,7 @@
     }
   ],
   "sibling_sites_checked": "All approve( sites in the slice: bot.ts:226 (dead maybeApproveForChain, inside the nonce lock), tokenSafety.ts:277 (dead simulateSell, outside the lock); abis.ts:31 is the ABI fragment. Exit-side approvals belong to the EXIT slice. The other legacy single-chain helpers imported at bot.ts:4-18 are recorded in AUD-BUY-026; the key-handling defect in checkHoneypot is AUD-BUY-012. Merged at 22-28 with AUD-CENSUS-002, the census S1 for the same site (tokenSafety.ts:277); no other unlocked signing site exists in src per the census.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-16"

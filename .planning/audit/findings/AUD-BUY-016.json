@@ -60,7 +60,7 @@
     }
   ],
   "sibling_sites_checked": "All four providers read: goplus (timeout 10000), honeypotIs (timeout 10000, dead path), mudra (timeout 10000, falls back to GoPlus), unicrypt (no timeout). Which chain uses which lock provider is set in chainRegistry.ts (DB slice), not changed here. Re-checked 2026-11-11 (23-28): base (chainRegistry.ts:329) and arb (:386) use goplus for the lock, so every V2 launch on those chains is skipped; ETH uses unicrypt (:203); BSC uses mudra (:272), which falls back to GoPlus with the same pair address on any Mudra error (mudra.ts:30-33 at the audit base), so a BSC V2 launch also reads not locked whenever Mudra fails. The V3 bank has no lock check (bot.ts:1313-1318 at the audit base), so V3 launches are not affected, matching the base and arb V3 real-path buys in the same test file. The external GoPlus fact this entry left 'to confirm in Phase 23' is settled by GoPlus's documentation (evidence above), not by a live call. Open for the Phase 24 fix: the same documentation writes lp_holders is_locked values in quotes (\"1\" means true) while goplus.ts:64 compares the number 1; the live answer type was not measured (no live GoPlus call in Phase 23), so the fix must confirm it, or a token query could still read not locked.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

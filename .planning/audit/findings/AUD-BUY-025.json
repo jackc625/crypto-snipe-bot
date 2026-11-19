@@ -36,7 +36,7 @@
     }
   ],
   "sibling_sites_checked": "The only wait( in the slice is bot.ts:750 (C09 search). The snipe submits go through sendTxWithRetry/strategies (TX slice, owner of RC-10). The deliberate private leg runs escalatePrivateBuy under the lock (:558), which is the TX slice's reconcile machinery.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-10"

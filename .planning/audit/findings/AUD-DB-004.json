@@ -69,7 +69,7 @@
     }
   ],
   "sibling_sites_checked": "All three buy row writes (bot.ts:773 deliberate, :1127 V2, :1451 V3) are written after the awaited submit. The catch-path loss of a landed buy is AUD-BUY-002 (RC-01, error path) and is not repeated here; this entry is the process-death path. Process-ending conditions already registered elsewhere that can hit inside the window: AUD-BUY-005 (unhandled rejection exits), AUD-TX-009 (bundle-wait crash), AUD-ANTIRUG-002 (WS reconnect crash). The restart scan (db.ts:597-620, bot.ts:1904-1960) reads only rows that exist. exit_state and lp_baseline are written after the trade row by armPositionMonitoring (BUY slice, SC-06).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-14"

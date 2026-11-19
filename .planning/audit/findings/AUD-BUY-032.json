@@ -46,7 +46,7 @@
     }
   ],
   "sibling_sites_checked": "Both adapters behind checkHoneypotForChain (tokenSafety.ts:309-314), which has no live caller. Legacy tokenSafety.ts:31 has the same shape.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S4: not reachable from the running bot today. It would matter only if these adapters were wired in, which card BUY-05 decides.",
   "recommendation": "If the adapters are ever used, treat a missing verdict as unknown and block. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [

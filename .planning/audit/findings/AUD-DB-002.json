@@ -88,7 +88,7 @@
     }
   ],
   "sibling_sites_checked": "Every insertTrade.run site at the base SHA (git grep -n -A16 \"insertTrade.run\"): bot.ts:773 (deliberate), :1127 (V2 snipe), :1451 (V3 snipe) write decimal native amount_in and null gas; exitEngine.ts:1073 (sell) and :1550 (partial sell) write wei amount_out and wei gas_cost. Every SQL that mixes them: db.ts getPnLQuery (:351-384), getTotalExposure (:425-438), getDailyRealizedLoss (:441-459), getPnLChartDataQuery (:463-485) and riskManager.ts exposureByChain (:48-63). Consumers: riskManager canSnipe (enforcement), api/routes/risk.ts:66 and :80-95, api/routes/trades.ts:85-180, api/routes/health.ts:66 and api/helpers/positions.ts:144-168 (display, API slice). No conversion (formatEther or / 1e18) of amount_out or gas_cost exists anywhere at the base SHA (git grep \"amount_out\\|sell_revenue\\|realized_pnl\").",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

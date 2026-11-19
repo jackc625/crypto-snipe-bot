@@ -60,7 +60,7 @@
     }
   ],
   "sibling_sites_checked": "V3 selection (bot.ts:1207) and the V3 listener (:1539) have the same shape; the legacy liquidity check (tokenSafety.ts:176) makes the same reserve assumption. bot.ts:1008 repeats it for the alert.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S1: a factory event for a pair with no wrapped-native side is routine. The lock and liquidity checks then describe a different pair from the one bought through, so the entry limits do not apply to the actual trade. Graded EXPOSURE because the buy reverts where no WETH pair exists and costs gas, and proceeds only where one does.",
   "recommendation": "Require that exactly one side of the pair is the chain wrapped-native token before any check runs, and drop the event otherwise. Phase 24 (capital). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [

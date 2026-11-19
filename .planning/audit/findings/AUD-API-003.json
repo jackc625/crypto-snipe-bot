@@ -55,7 +55,7 @@
     }
   ],
   "sibling_sites_checked": "All env reads of risk limits in src/api (grep process.env over the snapshot): risk.ts:80-82 and chains.ts:88-90 only; the other dashboard numbers come from engine objects (chains.ts:83-85 ctx.chain, :93-96 exitConfig). The DB slice already records these two sites as RC-06 sub_claim 15 of AUD-DB-001 (the enforcement-side entry, card OD-25); MAX_POSITION_SIZE, SNIPE_COOLDOWN_MS and the per-chain max capital limits are enforced but not shown on the risk page. Threshold rows TH-API-04..06 (this slice) point at TH-DB-01..03.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

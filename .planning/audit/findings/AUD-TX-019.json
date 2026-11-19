@@ -52,7 +52,7 @@
     }
   ],
   "sibling_sites_checked": "flashbots.ts:169-172, bloxroute.ts:115, passthrough.ts:63-66 take the base component uncapped.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S2: spending stays within the wallet and each transaction, but no setting limits total gas cost during a spike.",
   "recommendation": "Add a total fee ceiling per chain; its number and threshold row belong in card TX-02. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [

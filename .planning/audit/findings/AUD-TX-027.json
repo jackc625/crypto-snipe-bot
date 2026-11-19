@@ -54,7 +54,7 @@
     }
   ],
   "sibling_sites_checked": "All three strategies (flashbots.ts:158-162, passthrough.ts:57-58, bloxroute.ts:84-85) take sellGasLimit = buyGasLimit = txRequest.gasLimit; all three snipe and deliberate tx builders (bot.ts:545, :1102, :1433) leave gasLimit to ethers populateTransaction (eth_estimateGas); the sell paths in exitEngine.ts pass their own built tx through the same strategies (on the sell leg the \"buy\" gas limit is the sell estimate, AUD-TX-010). The entry gate (preflight.ts checkEntryExitAffordability) is the only site that uses ctx.chain.gas.maxGasLimit for these terms. No site caps a buy at maxGasLimit.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

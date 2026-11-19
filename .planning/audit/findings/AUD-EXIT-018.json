@@ -52,7 +52,7 @@
     }
   ],
   "sibling_sites_checked": "All per-token keyed state: sell lock, position queue, timer registry (exitManager.ts), routine pause set (:644). A second open trade of one token on one chain is reachable through the double-buy race (AUD-BUY-004) or through a re-buy while a failed-held position is open. The full sell sells the whole balance, so both trades exit together; partial tiers and the stop/trailing baseline follow only the newer trade.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S2: needs two open trades of one token (itself a BUY S1 defect). Effect is wrong exit sizing and baselines plus an orphaned exit_state row, not a strand.",
   "recommendation": "Fix at the source (one open position per token, card BUY-03); if two trades can coexist, key monitors by tradeId. Phase 24 with AUD-BUY-004.",
   "triage": {

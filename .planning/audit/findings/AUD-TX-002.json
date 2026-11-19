@@ -113,7 +113,7 @@
     }
   ],
   "sibling_sites_checked": "Every .wait( under src at the base SHA (git grep): passthrough.ts:140 (this slice, under the lock via submitBuyTx / submitPrivateSell / partial sell), flashbots.ts:317 (library bundle.wait, bounded at 5 min), bot.ts:750, exitEngine.ts:422 (via :871, :874, :1509, :1512), :545, :556. bloxroute.ts has no wait (it always reconciles, bounded by MEV_CONFIRM_WINDOW_MS). Out-of-process scripts (scripts/recover-sell-ladys.ts:72, :82, scripts/addLiquidity.ts, scripts/deploySepoliaTest.ts) take no in-process lock and belong to the SCRIPTS slice. The BUY rediscovery is AUD-BUY-025 and the EXIT rediscovery is AUD-EXIT-009; this entry is the canonical never-settling sub-finding the EXIT entry pointed to with rc:RC-10. Re-entrancy is the separate sub-finding AUD-TX-001.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-10"

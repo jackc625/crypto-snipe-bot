@@ -37,7 +37,7 @@
     }
   ],
   "sibling_sites_checked": "All three strategies share the helper. On Arbitrum the priority fee is not paid (the sequencer charges the base fee), so only the affordability reserve is affected there; on Base and BSC it is paid. The anti-rug gas multiplier raises only the chain priority floor and stays clamped (TH-ANTIRUG-05 owns that number).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

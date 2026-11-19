@@ -63,7 +63,7 @@
     }
   ],
   "sibling_sites_checked": "All four derivations: flashbots.ts:169-172, passthrough.ts:63-66, preflight.ts:314-330 (deriveFeeWei), and the doc comments at reconciliation.ts:234/:255. bloxroute.ts:92 uses gasPrice (BSC legacy), so BSC is not doubled. The public fallback itself (exitEngine.ts:552-555) uses ethers default fees and is never refused by the bot; only the node can refuse it for insufficient funds.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-22"

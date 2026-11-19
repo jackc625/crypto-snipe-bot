@@ -53,7 +53,7 @@
     }
   ],
   "sibling_sites_checked": "V2 snipe (bot.ts:1048-1056) and V3 snipe (:1362-1377) both fail open. Deliberate private leg (:527-543) also defaults privMinOut to 0 on a quote failure; that is documented intent (comment :533-538: private, un-sandwichable routing) and is recorded here as a sibling for card OD-15, not as a separate defect. Deliberate public leg (:711-729) fails closed (correct). tokenSafety simulateSwap/simulateSwapForChain use amountOutMin 0 only inside .staticCall (simulation, no money). Exit-side minOut belongs to the EXIT slice (RC-03).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-02"

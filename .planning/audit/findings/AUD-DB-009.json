@@ -55,7 +55,7 @@
     }
   ],
   "sibling_sites_checked": "Both Telegram send sites in the slice (notifier.ts:44 and :80) use the same URL and the same err logging. Ways a send fails: network errors, Telegram 429, and HTTP 400 when parse_mode Markdown meets an unbalanced * or _ (the deployer-chosen token symbol goes in unescaped, AUD-BUY-022). Where logs go: stdout, persisted when the operator redirects it (the data/*capture*.log files; AUD-TX-014 records that the backup copies passed the D-22 exact-value check, which includes TELEGRAM_BOT_TOKEN). No axios timeout is set (AUD-EXIT-021).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

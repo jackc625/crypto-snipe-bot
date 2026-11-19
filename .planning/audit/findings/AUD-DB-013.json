@@ -54,7 +54,7 @@
     }
   ],
   "sibling_sites_checked": "getPnLQuery (:351-384) and getPnLChartDataQuery (:463-485) use the same join; api/routes/risk.ts:66 pro-rates the buy cost per event for its chart (API slice), so the dashboard and the breaker compute loss differently. These defects remain after AUD-DB-002 is fixed, so they are a separate entry.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

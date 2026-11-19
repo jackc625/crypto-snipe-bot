@@ -40,7 +40,7 @@
     }
   ],
   "sibling_sites_checked": "The whole handler (telegramListener.ts:71-128) read. Allowlist semantics are AUD-BUY-006; V3 alpha block 0 is AUD-BUY-017.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,

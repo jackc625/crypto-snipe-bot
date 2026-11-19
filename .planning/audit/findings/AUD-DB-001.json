@@ -74,7 +74,7 @@
     }
   ],
   "sibling_sites_checked": "Every env parser in the seven DB slice files is classified site by site in sub_claims (16 entries). Fail-open sites: riskManager.ts:29 MAX_TOTAL_EXPOSURE, :30 DAILY_LOSS_PCT (non-numeric), :31 SNIPE_COOLDOWN_MS, :32 MAX_POSITION_SIZE (non-numeric), the per-chain <PREFIX>_MAX_CAPITAL (chainRegistry.ts:664 -> riskManager.ts:96), <PREFIX>_BLOCK_AGE_TOLERANCE_SEC only for Infinity, and config.ts:300-302 TRAILING_* (consumer in EXIT). Fail-closed sites: MAX_OPEN_POSITIONS (preflight re-parse at boot), <PREFIX>_SNIPE_AMOUNT and <PREFIX>_GAS_BUFFER (preflight parseEther), block age NaN/<=0 (chainRegistry.ts:676), tax bps (:701-714), anti-rug overlays (:730-865), LIVE_EXECUTE strict match, LOG_LEVEL / NETWORK / ENABLED_CHAINS. Default (bad value silently replaced): EXIT_GATE_SELL_GAS_BUFFER, DELIBERATE_BUY_GAS_BUFFER, STALE_*, STOP_LOSS_PCT, SIGINT_GRACE_MS (bot.ts:2305-2307, BUY row TH-BUY-15). Display-only: api/routes/risk.ts:80-82 and chains.ts:88-90 (API slice owns those files). Parsers outside this slice are owned by their slices (reconciliation.ts, exitEngine.ts, bot.ts).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-06"

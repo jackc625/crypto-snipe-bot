@@ -56,7 +56,7 @@
     }
   ],
   "sibling_sites_checked": "Both handler call sites of canSnipe and recordSnipe checked; the deliberate path calls recordSnipe (bot.ts:772) without canSnipe (operator-run, by design). riskManager.ts belongs to the DB slice (22-21); read for the state each gate uses, not edited. NaN fail-open of the risk env values is recorded on threshold TH-BUY-27. Same-token double buys are AUD-BUY-004.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

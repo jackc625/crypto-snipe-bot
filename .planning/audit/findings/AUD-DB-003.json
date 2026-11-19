@@ -61,7 +61,7 @@
     }
   ],
   "sibling_sites_checked": "All five updateTradeStatus.run sites (git grep at the base SHA): bot.ts:1189 and :1514 (buy catch, AUD-BUY-002), bot.ts:1937 (restart: zero balance -> failed, correct), exitEngine.ts:668 (sold) and exitEngine.ts:1163 (still-held failed exit -> failed, this finding). All risk SQL in db.ts and riskManager.ts filters on status = 'pending'; none reads exit_state.exit_status. The restart-resume queries getResumeExitMonitorTrades / getResumeAntiRugTrades (db.ts:597-620) do include exit_failed_held.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

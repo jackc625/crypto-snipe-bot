@@ -43,7 +43,7 @@
     }
   ],
   "sibling_sites_checked": "reconciliation.ts:322, :328, and receiptDecoder.ts:62 (recorded gas cost also omits Base L1 data).",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S3: needs a wallet funded very thinly and costs above the buffers, which over-reserve in normal conditions.",
   "recommendation": "Include the priority fee and Base L1 data fee in the reserve; decide in card TX-02. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [

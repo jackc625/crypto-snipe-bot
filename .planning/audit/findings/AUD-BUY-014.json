@@ -28,7 +28,7 @@
     }
   ],
   "sibling_sites_checked": "Only caller pair: bot.ts:982 (V2 bank) and :1317 (V3 bank). No implementation-slot (EIP-1967) read anywhere in the slice. GoPlus returns is_proxy (goplus.ts:21) but the GoPlus token check is not called by the buy path (AUD-BUY-026).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

@@ -48,7 +48,7 @@
     }
   ],
   "sibling_sites_checked": "Every number the positions helper sends (positions.ts:151-170): entryPrice and buyCost are the stored ETH cost (decimal string, correct unit), currentPrice and unrealizedPnl as above, pnl = realized_pnl and sellRevenue are the mixed-unit SQL results of AUD-DB-002 (sub_claim 4, DB slice, linked not repeated), exitState.highWaterMark is the raw engine value. The meaning of the engine's high-water mark (a fixed probe quote, not a price) is AUD-EXIT-003. The rendering of these fields is audited in the DASH slice.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

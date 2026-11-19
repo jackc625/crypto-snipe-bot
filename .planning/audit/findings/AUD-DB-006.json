@@ -52,7 +52,7 @@
     }
   ],
   "sibling_sites_checked": "The forensic copy showed 40 page-1 header writes with user_version 7 and no row changes, the fingerprint of this import path (AUD-FORENSIC-001, AUD-RAIL-002; linked, not repeated). scripts/preflight.ts and scripts/pause.ts / resume.ts (SCRIPTS slice) load db.ts the same way. The 22-09 rail (D-08, D-24) adds a read-only version probe before any pragma and refuses a CURRENT+1 database; 22-29 re-audits that diff.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-25"

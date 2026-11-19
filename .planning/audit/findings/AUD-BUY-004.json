@@ -89,7 +89,7 @@
     }
   ],
   "sibling_sites_checked": "Both handler entry checks (bot.ts:881, :1211) and both inserts (:1127, :1451) checked. Concurrency sources found: V2 PairCreated and V3 PoolCreated for one token; the same token on two V2 DEXes of a chain; Telegram alpha routing (telegramListener.ts:120-124 -> alphaDrop.ts:36/:47) concurrent with factory events; overlapping HTTP-poll cycles (:1636-1651, :1660-1676); duplicate listeners after dashboard stop/start or a WS drop (AUD-BUY-008, AUD-BUY-011). The deliberate path has a separate structural guard (nonce + balance delta, :617-662) and is not affected by this race within one process. The risk-gate race across DIFFERENT tokens is a separate mechanism, AUD-BUY-010.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-04"

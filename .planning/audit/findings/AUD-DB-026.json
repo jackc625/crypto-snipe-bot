@@ -37,7 +37,7 @@
     }
   ],
   "sibling_sites_checked": "Every importer of src/utils/db (git grep -l \"utils/db'\" -- src scripts): the bot modules (src/bot.ts, src/exitEngine.ts, src/riskManager.ts, src/anti-rug/detector.ts, src/anti-rug/lpBaseline.ts, src/api/routes/*.ts, src/api/helpers/positions.ts) run inside the bot, which owns the database; src/preflight.ts is the one importer on the operator's read-only path. scripts/pause.ts and scripts/resume.ts reach the bot over HTTP and import no database module. scripts/db-init.ts uses the read-only probe and writes only its own target after typed confirmation. The unconditional user_version write on every import is AUD-DB-006 (related); this entry is the preflight command writing and, after Phase 24's schema steps, migrating the live database.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

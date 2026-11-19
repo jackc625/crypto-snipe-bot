@@ -53,7 +53,7 @@
     }
   ],
   "sibling_sites_checked": "V2 uses a reserve comparison against a hard-coded 1 native (tokenSafety.ts:417-421, threshold row TH-BUY-09) instead of the configured threshold; V3 uses the configured threshold through this quote-success test. No other V3 depth check exists in the slice.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

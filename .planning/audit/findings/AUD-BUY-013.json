@@ -55,7 +55,7 @@
     }
   ],
   "sibling_sites_checked": "Both blacklist scanners (tokenSafety.ts:56-61 legacy, :331-340 chain) and every BLOCKLIST use (bot.ts:889, :895, :1218; tokenSafety.ts:204, :441) checked; git grep found no code that adds to BLOCKLIST. The bytecode scan is AUD-BUY-014.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

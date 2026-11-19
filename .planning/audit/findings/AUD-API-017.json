@@ -49,7 +49,7 @@
     }
   ],
   "sibling_sites_checked": "All three fields of /limits (risk.ts:101-114): positionLimit (count vs count, right unit; excludes failed-held, AUD-API-001 sub_claim 5), exposureLimit (mixed-unit total, AUD-DB-002), dailyLoss (this finding). /exposure and /pnl return the mixed-unit SQL of AUD-DB-002 (linked).",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
