@@ -78,7 +78,7 @@
     }
   ],
   "sibling_sites_checked": "All three landed branches of executeDeliberateBuy (src/bot.ts:565 private-landed, :594 late-land, :759 public fallback) route through recordAndArmDeliberateBuy and so share the defect. The snipe paths (handleNewPairForChain :1173, handleNewV3PoolForChain :1483-1492) run inside the long-lived main bot process and are not affected by this mechanism. Callers of executeDeliberateBuy at the base: only scripts/deliberate-buy.ts:142 (git grep). Re-arm paths in a running bot: none that read new trade rows (the resume queries are read only at boot, src/bot.ts:1797 and :1805; exitEngine.ts:731 re-arms a position already tracked in-process; src/api routes call none of startExitMonitor/resumeExitMonitor/registerAntiRugPosition). The script also signs from a second process on the same wallet while the main bot may run, so the in-process nonce lock is not shared (that hazard is RC-18 and the out-of-process-signer scope deferred to Phase 29 HYG-03; recorded here only as context, not as this finding). The script's closing text (scripts/deliberate-buy.ts:157-162 region) tells the operator nothing about restarting the main bot.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
