@@ -1,0 +1,183 @@
+{
+  "id": "AUD-EXIT-001",
+  "kind": "finding",
+  "head": "881fb95323c292700cbaab5da7da0602e8c87352",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "881fb95323c292700cbaab5da7da0602e8c87352"
+  ],
+  "codeCommits": [],
+  "provedAt": "881fb95323c292700cbaab5da7da0602e8c87352",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/bot.ts",
+    "src/exitEngine.ts",
+    "src/utils/envNumber.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-001.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-001.test.ts": "a37afca448acb95647111b59b10a72b617a276aab918cf9c4cc0be4efc1c9864"
+  },
+  "tests": [
+    "v2-full-private-sell-no-output-floor: a V2 stop-loss sell is sent privately with amountOutMin 0",
+    "v2-partial-private-sell-no-output-floor: a V2 take-profit partial sell is sent privately with amountOutMin 0",
+    "v2-routine-sell-no-sell-quote-sends-zero-floor: a V2 urgency exit whose held-amount sell quote fails is sent with no floor",
+    "v2-taxed-routine-sell-no-net-floor: a V2 stop-loss sell of a position with a measured 5 percent sell tax carries no net-of-tax floor",
+    "v3-full-private-sell-no-output-floor: a V3 stop-loss sell is sent privately with amountOutMinimum 0",
+    "v3-partial-private-sell-no-output-floor: a V3 take-profit partial sell is sent privately with amountOutMinimum 0",
+    "v3-routine-sell-no-sell-quote-sends-zero-floor: a V3 urgency exit whose held-amount sell quote fails is sent with no floor"
+  ],
+  "claims": [
+    "v2-full-private-sell-no-output-floor",
+    "v2-partial-private-sell-no-output-floor",
+    "v2-routine-sell-no-sell-quote-sends-zero-floor",
+    "v2-taxed-routine-sell-no-net-floor",
+    "v3-full-private-sell-no-output-floor",
+    "v3-partial-private-sell-no-output-floor",
+    "v3-routine-sell-no-sell-quote-sends-zero-floor"
+  ],
+  "assertions": [
+    {
+      "claim": "v2-full-private-sell-no-output-floor",
+      "file": "test/realpath/triage/AUD-EXIT-001.test.ts",
+      "testTitle": "v2-full-private-sell-no-output-floor: a V2 stop-loss sell is sent privately with amountOutMin 0",
+      "correctSha256": "922909a026971664729a7476a161d579acd82788a9abd16ef1135729528d5182",
+      "actualSha256": "8ec05bce1243556839eba0835c15c661ba34a6ad1af8b7fe420756ac43922567"
+    },
+    {
+      "claim": "v2-partial-private-sell-no-output-floor",
+      "file": "test/realpath/triage/AUD-EXIT-001.test.ts",
+      "testTitle": "v2-partial-private-sell-no-output-floor: a V2 take-profit partial sell is sent privately with amountOutMin 0",
+      "correctSha256": "922909a026971664729a7476a161d579acd82788a9abd16ef1135729528d5182",
+      "actualSha256": "8ec05bce1243556839eba0835c15c661ba34a6ad1af8b7fe420756ac43922567"
+    },
+    {
+      "claim": "v2-routine-sell-no-sell-quote-sends-zero-floor",
+      "file": "test/realpath/triage/AUD-EXIT-001.test.ts",
+      "testTitle": "v2-routine-sell-no-sell-quote-sends-zero-floor: a V2 urgency exit whose held-amount sell quote fails is sent with no floor",
+      "correctSha256": "7680817151592e2c9ecf580ccc1fe04cee4884b54cc2953942e76da97923cebc",
+      "actualSha256": "454349e422f05297191ead13e21d3db520e5abef52055e4964b82fb213f593a1"
+    },
+    {
+      "claim": "v2-taxed-routine-sell-no-net-floor",
+      "file": "test/realpath/triage/AUD-EXIT-001.test.ts",
+      "testTitle": "v2-taxed-routine-sell-no-net-floor: a V2 stop-loss sell of a position with a measured 5 percent sell tax carries no net-of-tax floor",
+      "correctSha256": "1ea819fcdeefa1c90d10d25dd6402baa3d9aae039555813c0824f57cca16b62c",
+      "actualSha256": "9208db285a843033210bdd2b6bb092dfba7131750ce3c21a58f13ecb928a05c1"
+    },
+    {
+      "claim": "v3-full-private-sell-no-output-floor",
+      "file": "test/realpath/triage/AUD-EXIT-001.test.ts",
+      "testTitle": "v3-full-private-sell-no-output-floor: a V3 stop-loss sell is sent privately with amountOutMinimum 0",
+      "correctSha256": "922909a026971664729a7476a161d579acd82788a9abd16ef1135729528d5182",
+      "actualSha256": "8ec05bce1243556839eba0835c15c661ba34a6ad1af8b7fe420756ac43922567"
+    },
+    {
+      "claim": "v3-partial-private-sell-no-output-floor",
+      "file": "test/realpath/triage/AUD-EXIT-001.test.ts",
+      "testTitle": "v3-partial-private-sell-no-output-floor: a V3 take-profit partial sell is sent privately with amountOutMinimum 0",
+      "correctSha256": "922909a026971664729a7476a161d579acd82788a9abd16ef1135729528d5182",
+      "actualSha256": "8ec05bce1243556839eba0835c15c661ba34a6ad1af8b7fe420756ac43922567"
+    },
+    {
+      "claim": "v3-routine-sell-no-sell-quote-sends-zero-floor",
+      "file": "test/realpath/triage/AUD-EXIT-001.test.ts",
+      "testTitle": "v3-routine-sell-no-sell-quote-sends-zero-floor: a V3 urgency exit whose held-amount sell quote fails is sent with no floor",
+      "correctSha256": "7680817151592e2c9ecf580ccc1fe04cee4884b54cc2953942e76da97923cebc",
+      "actualSha256": "454349e422f05297191ead13e21d3db520e5abef52055e4964b82fb213f593a1"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T053539-9492-8fcaa5"
+      },
+      "total": 7,
+      "failed": 7,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v2-full-private-sell-no-output-floor",
+        "v3-full-private-sell-no-output-floor",
+        "v2-partial-private-sell-no-output-floor",
+        "v3-partial-private-sell-no-output-floor",
+        "v2-routine-sell-no-sell-quote-sends-zero-floor",
+        "v3-routine-sell-no-sell-quote-sends-zero-floor",
+        "v2-taxed-routine-sell-no-net-floor"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T053547-21656-1e9cdc"
+      },
+      "total": 7,
+      "failed": 7,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v2-full-private-sell-no-output-floor",
+        "v3-full-private-sell-no-output-floor",
+        "v2-partial-private-sell-no-output-floor",
+        "v3-partial-private-sell-no-output-floor",
+        "v2-routine-sell-no-sell-quote-sends-zero-floor",
+        "v3-routine-sell-no-sell-quote-sends-zero-floor",
+        "v2-taxed-routine-sell-no-net-floor"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T053555-11500-6bd60e"
+      },
+      "total": 7,
+      "failed": 0,
+      "passed": 7,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T053603-22800-a239c3"
+      },
+      "total": 7,
+      "failed": 0,
+      "passed": 7,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T05:35:09.390Z",
+  "finishedAt": "2026-11-19T05:36:09.202Z"
+}
