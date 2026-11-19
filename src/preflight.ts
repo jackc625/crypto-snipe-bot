@@ -59,6 +59,7 @@ import { getAntirugDryRunStarted, getStaleTradesQuery } from './utils/db';
 import { applyGasMultiplier } from './utils/mevStrategies/types';
 import { FeeMarketUnavailableError, latestFeeMarket } from './utils/mevStrategies/reconciliation';
 import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber } from './utils/envNumber';
+import { redactText } from './utils/redact';
 // Type-only import to avoid loading chainRegistry's runtime module body
 // (which transitively triggers `dotenv.config()` via src/utils/provider.ts ->
 // src/config.ts). The runtime import would re-inject .env values mid-test
@@ -98,6 +99,17 @@ function getEnabledChains<T extends { enabled: boolean }>(registry: Map<string, 
 }
 
 const log = logger.child({ module: 'preflight' });
+
+/**
+ * Phase 24 plan 24-14 (AUD-DB-010, OD-57, D-50, R13): the text of an error, safe for a log line and
+ * a Telegram message. An HTTP-level RPC error from ethers ends with info={ "requestUrl": ... }, the
+ * whole RPC URL with its API key, so every reason or detail built from an error goes through this:
+ * URLs keep their scheme and host only (path segments, query values and userinfo masked), and
+ * every configured secret value is removed in every encoding.
+ */
+function errorText(err: unknown): string {
+    return redactText(err instanceof Error ? err.message : String(err));
+}
 
 // ---------------------------------------------------------------------------
 // Public PreflightResult shape
@@ -197,7 +209,7 @@ export async function checkWalletBalance(chain: PreflightChain): Promise<Preflig
             chain: chain.name,
             check: 'wallet-balance',
             passed: false,
-            reason: err.message,
+            reason: errorText(err),
             details: { maxOpenPositions: err.value },
         };
     }
@@ -228,9 +240,9 @@ export async function checkWalletBalance(chain: PreflightChain): Promise<Preflig
             chain: chain.name,
             check: 'wallet-balance',
             passed: false,
-            reason: `wallet balance check threw: ${(err as Error).message}`,
+            reason: `wallet balance check threw: ${errorText(err)}`,
             details: {
-                err: (err as Error).message,
+                err: errorText(err),
                 snipeAmount: chain.snipeAmount,
                 maxOpenPositions: maxOpen,
                 gasBuffer: chain.gasBuffer,
@@ -447,7 +459,7 @@ export async function checkEntryExitAffordability(
                 chain: chain.name,
                 check: 'entry-exit-affordability',
                 passed: false,
-                reason: `entry-exit-affordability (${mode}): ${err.message} Refusing buy (fail-closed) — see ${EXIT_GATE_DOC}`,
+                reason: `entry-exit-affordability (${mode}): ${errorText(err)} Refusing buy (fail-closed) — see ${EXIT_GATE_DOC}`,
                 details: { mode, op: err.op, feeMarket: chain.gas.type, sellGasLimit: sellGasLimit.toString() },
             };
         }
@@ -457,10 +469,10 @@ export async function checkEntryExitAffordability(
             chain: chain.name,
             check: 'entry-exit-affordability',
             passed: false,
-            reason: `entry-exit-affordability (${mode}) check threw: ${(err as Error).message} — refusing buy (fail-closed; never enter what you cannot prove you can exit) — see ${EXIT_GATE_DOC}`,
+            reason: `entry-exit-affordability (${mode}) check threw: ${errorText(err)} — refusing buy (fail-closed; never enter what you cannot prove you can exit) — see ${EXIT_GATE_DOC}`,
             details: {
                 mode,
-                err: (err as Error).message,
+                err: errorText(err),
                 snipeAmount: chain.snipeAmount,
                 sellGasLimit: sellGasLimit.toString(),
                 gasBuffer: chain.gasBuffer,
@@ -494,8 +506,8 @@ export async function checkRpcChainId(chain: PreflightChain): Promise<PreflightR
             chain: chain.name,
             check: 'rpc-chainid',
             passed: false,
-            reason: `RPC unreachable: ${(err as Error).message}`,
-            details: { err: (err as Error).message, expected: chain.chainId },
+            reason: `RPC unreachable: ${errorText(err)}`,
+            details: { err: errorText(err), expected: chain.chainId },
         };
     }
 }
@@ -533,8 +545,8 @@ export async function checkRpcBlockAge(chain: PreflightChain): Promise<Preflight
             chain: chain.name,
             check: 'rpc-block-age',
             passed: false,
-            reason: `block-age check threw: ${(err as Error).message}`,
-            details: { err: (err as Error).message, toleranceSec: chain.blockAgeToleranceSec },
+            reason: `block-age check threw: ${errorText(err)}`,
+            details: { err: errorText(err), toleranceSec: chain.blockAgeToleranceSec },
         };
     }
 }
@@ -570,8 +582,8 @@ export async function checkMevHealth(chain: PreflightChain): Promise<PreflightRe
             chain: chain.name,
             check: 'mev-health',
             passed: false,
-            reason: `MEV health check threw: ${(err as Error).message}`,
-            details: { strategy: chain.mevStrategy, err: (err as Error).message },
+            reason: `MEV health check threw: ${errorText(err)}`,
+            details: { strategy: chain.mevStrategy, err: errorText(err) },
         };
     }
 }
@@ -608,8 +620,8 @@ export async function checkHoneypotCheckerCode(chain: PreflightChain): Promise<P
             chain: chain.name,
             check: 'honeypot-checker-code',
             passed: false,
-            reason: `getCode check threw: ${(err as Error).message} — see ${REMEDIATION_DOC}`,
-            details: { address, err: (err as Error).message },
+            reason: `getCode check threw: ${errorText(err)} — see ${REMEDIATION_DOC}`,
+            details: { address, err: errorText(err) },
         };
     }
 }
@@ -640,8 +652,8 @@ export async function checkAntiRugLiveGate(chain: PreflightChain): Promise<Prefl
             chain: chain.name,
             check: 'antirug-live-gate',
             passed: false,
-            reason: `antirug-live-gate DB read threw: ${(err as Error).message} — see ${ANTIRUG_DOC}`,
-            details: { err: (err as Error).message },
+            reason: `antirug-live-gate DB read threw: ${errorText(err)} — see ${ANTIRUG_DOC}`,
+            details: { err: errorText(err) },
         };
     }
 
@@ -934,8 +946,8 @@ export async function preflightDryRun(
             chain: 'global',
             check: 'stale-data',
             passed: false,
-            reason: `stale-data scan threw: ${(err as Error).message}`,
-            details: { err: (err as Error).message },
+            reason: `stale-data scan threw: ${errorText(err)}`,
+            details: { err: errorText(err) },
         });
     }
 
@@ -989,7 +1001,7 @@ export async function preflight(registry: PreflightRegistry): Promise<void> {
             ]).catch(err =>
                 // Telegram failure (or timeout) must not mask the FATAL exit path.
                 log.warn(
-                    { err: (err as Error).message, chain: r.chain, check: r.check },
+                    { err: errorText(err), chain: r.chain, check: r.check },
                     'Telegram alert during preflight FATAL failed',
                 ),
             ),

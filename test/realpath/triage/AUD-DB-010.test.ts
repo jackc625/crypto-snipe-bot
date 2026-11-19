@@ -14,15 +14,16 @@
 // a loopback stand-in for the Telegram API (answering 200, recording each body).
 //
 // Correct: the key appears (raw or percent-encoded) in no output line of either child and in no
-// Telegram body. Observed today: it appears in the CLI's FAIL lines and in the boot path's fatal
-// lines and Telegram messages.
+// Telegram body. Observed before the fix: 4 CLI FAIL lines, 5 boot fatal lines and 4 Telegram
+// alerts carried it. Fixed by Phase 24 plan 24-14 (OD-57, D-50): every preflight reason and detail
+// built from an error passes through redactText (src/utils/redact.ts) before it is stored.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder, TS_NODE_BIN } from './fixtures/childCase';
 
 // Two railed children that load ts-node and the preflight graph (headroom for a loaded machine;
@@ -80,13 +81,14 @@ describe('AUD-DB-010: a failed preflight RPC check leaks the RPC URL and its key
             bootLinesWithKey: outputLines(boot.run).filter(holdsKey).length,
             telegramBodiesWithKey: texts.filter(holdsKey).length,
         };
-        knownBug(ctx, 'AUD-DB-010', {
+        // closes-finding: AUD-DB-010
+        fixedBug(ctx, 'AUD-DB-010', {
             claim: 'rpc-key-in-preflight-failure',
             correct: { cliLinesWithKey: 0, bootLinesWithKey: 0, telegramBodiesWithKey: 0 },
-            observed: { cliLinesWithKey: 4, bootLinesWithKey: 5, telegramBodiesWithKey: 4 },
             actual: seen,
-            expectedPlain: 'A failed preflight RPC check names the failing check and the endpoint host, never the RPC URL path or its API key, in the log or the Telegram message.',
-            actualPlain: 'The failure reason embeds the ethers error message, which quotes the whole RPC URL with its key, and preflight logs it and sends it to Telegram.',
         });
+        // What the failing check still says (was: the whole ethers message with info.requestUrl and the key).
+        expect(cli.run.stdout).toContain('FAIL rpc-chainid: RPC unreachable');
+        expect(cli.run.stdout).toContain('http://127.0.0.1:');
     });
 });
