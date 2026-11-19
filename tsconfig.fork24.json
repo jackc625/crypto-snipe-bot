@@ -12,6 +12,7 @@
     "test/unit/forkCapture.test.ts",
     "test/unit/forkResultsExtract.test.ts",
     "test/unit/forkKit.test.ts",
+    "test/unit/forkCaptureRelay.test.ts",
     "test/unit/thirdPartyHttpFence.test.ts",
     "test/unit/rails/verifyProdRedact.test.ts",
     "test/unit/rails/fixtures/verifyProdRedactChild.ts",

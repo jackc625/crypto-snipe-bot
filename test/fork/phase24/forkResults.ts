@@ -116,7 +116,9 @@ function jsonSafe(v: unknown, path: string): unknown {
 /** Record one fork answer on the test's meta (AC-53). */
 export function recordForkResult(ctx: ForkResultContext, rec: { id: string; forkBlock: number; result: unknown; detail?: string }): void {
     if (!ctx || !ctx.task || typeof ctx.task.meta !== 'object' || ctx.task.meta === null) throw new Error('recordForkResult: the first argument must be the test context');
-    if (typeof rec.id !== 'string' || !/^[A-Z][A-Z0-9]*(?:-[A-Z0-9+]+)+$/.test(rec.id)) throw new Error(`recordForkResult: bad id ${JSON.stringify(rec.id)}`);
+    // Plan 24-16 Task 7: a segment after the first may hold lower-case letters (the post-fix replay's
+    // case ids, e.g. POSTFIX-LADYS-routine, as 24-16 Task 9 reads them); the 24-04 ids still match.
+    if (typeof rec.id !== 'string' || !/^[A-Z][A-Z0-9]*(?:-[A-Za-z0-9+]+)+$/.test(rec.id)) throw new Error(`recordForkResult: bad id ${JSON.stringify(rec.id)}`);
     if (typeof rec.forkBlock !== 'number' || !Number.isSafeInteger(rec.forkBlock) || rec.forkBlock <= 0) throw new Error(`recordForkResult(${rec.id}): forkBlock must be the pinned block (a positive integer)`);
     const out: ForkResultRecord = { id: rec.id, forkBlock: rec.forkBlock, result: jsonSafe(rec.result, 'result') };
     if (rec.detail !== undefined) out.detail = jsonSafe(rec.detail, 'detail') as string;
