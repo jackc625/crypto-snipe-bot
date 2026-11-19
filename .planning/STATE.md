@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-14-PLAN.md
-last_updated: "2026-11-19T02:57:30.522Z"
+stopped_at: Completed 24-15-PLAN.md
+last_updated: "2026-11-19T04:55:07.727Z"
 last_activity: 2026-11-18
 last_activity_desc: Phase 24 execution started
-state_head: dd8cb6d179a9484faad0bee1a040f38f8fc2b14a
+state_head: 31780751dce0c24a05f7d2956836021c0fc5d19f
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 76
+  completed_plans: 77
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 15 of 21
+Plan: 16 of 21
 Status: Ready to execute
 Last activity: 2026-11-18 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -166,11 +166,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P12 | 31.9h (8 sessions) | 12 tasks | 171 files |
 | Phase 24 P13 | 2h 5m | 3 tasks | 29 files |
 | Phase 24 P14 | 2h18m | 6 tasks | 46 files |
+| Phase 24 P15 | 1h46m | 3 tasks | 62 files |
 
 ## Session
 
-**Last session:** 2026-11-19T02:57:29.920Z
-**Stopped at:** Completed 24-14-PLAN.md
+**Last session:** 2026-11-19T04:55:07.052Z
+**Stopped at:** Completed 24-15-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -432,3 +433,10 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-14 D-80 (executor, AC-61): the preflight settings stage also names the boot's two cross-key checks outside CROSS_KEY_RULES (TRAILING_MIN_PCT <= TRAILING_MAX_PCT; each prefix's anti-rug backfill ceiling >= its chunk), in the boot's words.
 - [Phase 24]: 24-14 D-81 (executor, AUD-DB-006 / D-54): AUD-DB-003's and AUD-DB-013's converted tests, which rewound their harness database to version 8 / 10 and relied on the restart migrating it, now run the deliberate upgrade (fixtures/deliberateUpgrade.ts) before restarting; claims and correct/actual text unchanged.
 - [Phase 24]: 24-14 D-82 (executor, AC-67): with Telegram unset the operator CLI's failing-key list is src/config.ts's missing-key list (exit 1, no Telegram request); the boot path cannot run with Telegram unset.
+- [Phase 24]: 24-15 D-83 (gate executor, section 10 step 2): the Wave B gate ran at W=B, not W=A, because plan Task 3 and its verify name wave B and check.ts --through-wave runs at the wave being closed; GATE_FAIL=0 at 94e7de2, 2225/2225, run vpu-20261119T042513-11628-d59194.
+- [Phase 24]: 24-15 D-84 (gate executor, D-66): Wave B is 54 entries (the plan's 53 plus AUD-ANTIRUG-027, a wave-B addition in phase24-population.json); all 54 author records and the 4 pinned records PROOF VALID, none re-run (D-61), all 54 promoted to verified.
+- [Phase 24]: 24-15 D-85 (gate executor, AC-35, D-24): STATE.md says AUD-BUY-001 and AUD-ANTIRUG-025 are proven by their authors' R2 records and validated by the independent gates under D-61, not "independently re-proven" as the pre-D-61 plan text had it; the interim deliberate-buy rule is lifted and the bot stays OFF for v7.0.
+- [Phase 24]: 24-15 D-86 (gate executor, AC-64): census floor = 24, the measured total of transaction-signing sites (the exceptions file's definition of floor and the plan's verify), not AC-64's literal locked-site count (12); +1 from 24-11 (measured 23 at floor 22), +1 from 24-12's locked txSettle.ts sendReplacement.
+- [Phase 24]: 24-15 D-87 (gate executor, AC-10, D-68): the repeat run covered every listed new or converted test file plus the users of each new or changed fixture or helper (102 files); for fixtures/AUD-EXIT-002-position.ts only the two callers of its new optional cursorAtLeast parameter, both listed; 677/677 three times, identical.
+- [Phase 24]: 24-15 D-88 (gate executor): going-live.md section 10 (guard prompts, typed BUY confirmation, the D-70 open-row-or-intent refusal) and the Operational notes "delete data/" line were corrected with section 7; docs/ is in no audit-ledger slice, so no re-audit row applies.
+- [Phase 24]: 24-15 D-89 (gate executor): AUD-TESTI-037 registered (S4, capital none, candidate, Phase 29): the sentinel-wallet test mutex's wait (up to 10 min) counts inside each user's own Vitest limit; dbUpgrade's 'mainnet' case used 152 s of 240 s in the gate run, mostly waiting; a false-timeout risk with no money effect.
