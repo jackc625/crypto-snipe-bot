@@ -1,6 +1,6 @@
 {
   "description": "Signing census exceptions (Phase 23 plan 23-17, CHAR-04, D-NONCE-AUTHORITY-ALL). Read by scripts/check-signing-census.ts (npm run check:census). floor: the minimum number of transaction-signing sites in src/ and scripts/; lower it only in a commit whose message names the finding (AUD-...) whose fix removed the site (AC-34, checked by --check-floor-history). unlocked: the known transaction-signing sites outside withNonceLock, one row per file|enclosing|call key with a count; each row names its finding and the operator decision records that cover it (AC-53); a fixed or removed site fails the gate until its row is lowered or removed (AC-35). excluded: sites the census counts but an auditor proved are not signing (view calls whose ABI the type analysis cannot read), each citing the manual inventory entry that excludes it. dead: signing sites in a function the census proves unreachable (module-level, not exported, zero references), each citing a finding whose recommendation deletes the function; a dead site is neither locked nor unlocked but counts toward the floor, and the row fails the gate when the function gains a caller or an export (dead-reachable) or disappears (stale-dead). Entries are sorted by key.",
-  "floor": 22,
+  "floor": 24,
   "unlocked": [
     {
       "file": "scripts/addLiquidity.ts",
