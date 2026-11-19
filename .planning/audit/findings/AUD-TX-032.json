@@ -67,7 +67,7 @@
   ],
   "escalation_ref": "ESC-TX-02",
   "od_ref": "OD-45",
-  "recommendation": "Keep the wallet for the anti-rug exit across both of its acquisitions: for example, an exit whose allowance is in place takes no approval acquisition at all (the allowance read is a plain read), or a routine holder that stepped aside resumes only after the priority exit it yielded to has finished both acquisitions (or once no priority work of that exit is pending). D-STOP-THE-LINE: registered mid-phase, not fixed in flight; the operator rules on its owner and on how plan 24-16's approve-at-buy step-aside bound is kept.",
+  "recommendation": "Ruled into Phase 24 by D-93 (card OD-45, ruling D-03, wave C; ESC-TX-02, .planning/audit/reviews/TX032-REVIEW-01.json): fixed in plan 24-16 before approve-at-buy, in the nonce lock (src/utils/nonceAuthority.ts): a routine holder that stepped aside for a priority (anti-rug) exit does not hold the lock again until that exit has finished every acquisition it needs for its sell (its approval check and its sell), bounded by the exit's own watchdog (WATCHDOG_BUDGET_MS, 60 s), so a stuck or abandoned exit never keeps the routine holder out past that bound; 24-12's lending and takeover primitive and D-57/D-58 are unchanged. Own behavior(24-16) commit with Fixes: AUD-TX-032, its RED test converted, plain cases with named mutation REDs, proof proofs/wave-C/AUD-TX-032.json.",
   "reported_by": [
     "claude (24-16 executor, continuation 1)"
   ],

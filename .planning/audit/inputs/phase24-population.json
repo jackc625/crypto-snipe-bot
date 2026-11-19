@@ -479,6 +479,13 @@
       "card": "OD-27",
       "wave": "B",
       "severity": "S2"
+    },
+    {
+      "id": "AUD-TX-032",
+      "ruling": "D-03",
+      "card": "OD-45",
+      "wave": "C",
+      "severity": "S1"
     }
   ],
   "removals": []
