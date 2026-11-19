@@ -1,0 +1,161 @@
+{
+  "id": "AUD-EXIT-004",
+  "kind": "finding",
+  "head": "fbd52255008f41fe92ecd46bfccc28c095a40576",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "fbd52255008f41fe92ecd46bfccc28c095a40576"
+  ],
+  "codeCommits": [],
+  "provedAt": "fbd52255008f41fe92ecd46bfccc28c095a40576",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/bot.ts",
+    "src/exitEngine.ts",
+    "src/utils/privateApproval.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-004.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-004.test.ts": "35a353df069dec856d5c5a56db9465e7237b1de7763e08db9892e5b9d7788ced"
+  },
+  "tests": [
+    "antirug-exit-approval-public-uncapped: an anti-rug exit with a short allowance at a 200 gwei base fee approves publicly at uncapped default fees",
+    "approve-at-buy-missing-or-before-arming: after a landed buy no approval is sent, so the first exit must approve",
+    "approve-fees-outside-sell-ceiling: with the node suggesting a 50 gwei priority fee, every approve of the position stays inside the 25 gwei sell ceiling",
+    "approve-sent-public-before-private-sell: an exit sends no public approve before its private sell; the approval was made privately right after the buy",
+    "second-exit-needs-new-public-approve: after a partial sell, the trailing-stop exit of the rest sends no new approve"
+  ],
+  "claims": [
+    "antirug-exit-approval-public-uncapped",
+    "approve-at-buy-missing-or-before-arming",
+    "approve-fees-outside-sell-ceiling",
+    "approve-sent-public-before-private-sell",
+    "second-exit-needs-new-public-approve"
+  ],
+  "assertions": [
+    {
+      "claim": "antirug-exit-approval-public-uncapped",
+      "file": "test/realpath/triage/AUD-EXIT-004.test.ts",
+      "testTitle": "antirug-exit-approval-public-uncapped: an anti-rug exit with a short allowance at a 200 gwei base fee approves publicly at uncapped default fees",
+      "correctSha256": "6973fe7719105ba0c3f38f3d1b6acda8467bb065dff6e7b45b2147b4bd399e8d",
+      "actualSha256": "ec1dfe9bd907a724d8d6fd2abaaa5c0bce7d22a5b237ff88768782b540b96441"
+    },
+    {
+      "claim": "approve-at-buy-missing-or-before-arming",
+      "file": "test/realpath/triage/AUD-EXIT-004.test.ts",
+      "testTitle": "approve-at-buy-missing-or-before-arming: after a landed buy no approval is sent, so the first exit must approve",
+      "correctSha256": "4f02aa71bf0abc3e4db78683d51fb7350e0947d49571c232004006867a635892",
+      "actualSha256": "8f39d2a183700607962d69d6c9a1aecd50832a07b1b55f19ac3180bffd9d90a2"
+    },
+    {
+      "claim": "approve-fees-outside-sell-ceiling",
+      "file": "test/realpath/triage/AUD-EXIT-004.test.ts",
+      "testTitle": "approve-fees-outside-sell-ceiling: with the node suggesting a 50 gwei priority fee, every approve of the position stays inside the 25 gwei sell ceiling",
+      "correctSha256": "e6c5834d02816e2012bd083e53007701b6369dc3c8c70f21ba146c0dcaa01087",
+      "actualSha256": "e7a9af6e92f35943cb835c839c60e9d357314f43e528c8c7854411b208078fb8"
+    },
+    {
+      "claim": "approve-sent-public-before-private-sell",
+      "file": "test/realpath/triage/AUD-EXIT-004.test.ts",
+      "testTitle": "approve-sent-public-before-private-sell: an exit sends no public approve before its private sell; the approval was made privately right after the buy",
+      "correctSha256": "e8ccc30d7667ea39813dca1f0ca590df02f72a68a7b7303ba546d5bf8825c5fe",
+      "actualSha256": "fee99d2a843c995edb44ce3f6310efd9e8e45c77d5dae367249c2c8c515e5177"
+    },
+    {
+      "claim": "second-exit-needs-new-public-approve",
+      "file": "test/realpath/triage/AUD-EXIT-004.test.ts",
+      "testTitle": "second-exit-needs-new-public-approve: after a partial sell, the trailing-stop exit of the rest sends no new approve",
+      "correctSha256": "2eac6eb991405d70571b823cfe0e873a286744983ffa356008955932f60d9aa9",
+      "actualSha256": "43da3e449e6ce29cb7fc4b135c9220494221489cfb103645178b33413f5cdf29"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T192141-1912-a6cbe2"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "approve-sent-public-before-private-sell",
+        "approve-fees-outside-sell-ceiling",
+        "second-exit-needs-new-public-approve",
+        "antirug-exit-approval-public-uncapped",
+        "approve-at-buy-missing-or-before-arming"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T192147-10836-2e218e"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "approve-sent-public-before-private-sell",
+        "approve-fees-outside-sell-ceiling",
+        "second-exit-needs-new-public-approve",
+        "antirug-exit-approval-public-uncapped",
+        "approve-at-buy-missing-or-before-arming"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T192154-15476-4af307"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T192251-4920-24a5e6"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T19:21:09.547Z",
+  "finishedAt": "2026-11-19T19:23:51.542Z"
+}
