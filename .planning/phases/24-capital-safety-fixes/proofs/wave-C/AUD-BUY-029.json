@@ -1,0 +1,114 @@
+{
+  "id": "AUD-BUY-029",
+  "kind": "finding",
+  "head": "65330b72dcc5130693b9b08824d4917d1064db5c",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "65330b72dcc5130693b9b08824d4917d1064db5c"
+  ],
+  "codeCommits": [],
+  "provedAt": "65330b72dcc5130693b9b08824d4917d1064db5c",
+  "revertedPaths": [
+    "src/bot.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-029.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-029.test.ts": "7c5c048cc7dae43cda3a20e101dd253f40ca5302a827d856e2b048df06021a68"
+  },
+  "tests": [
+    "deliberate-public-buy-default-fees: with the node suggesting a 50 gwei priority fee, the deliberate buy's public leg pays at most the buy leg's 25 gwei tip ceiling within the 100 gwei total ceiling"
+  ],
+  "claims": [
+    "deliberate-public-buy-default-fees"
+  ],
+  "assertions": [
+    {
+      "claim": "deliberate-public-buy-default-fees",
+      "file": "test/realpath/triage/AUD-BUY-029.test.ts",
+      "testTitle": "deliberate-public-buy-default-fees: with the node suggesting a 50 gwei priority fee, the deliberate buy's public leg pays at most the buy leg's 25 gwei tip ceiling within the 100 gwei total ceiling",
+      "correctSha256": "7f96d62d0af2375590dd48c44d49e816769176c33d46e5cf4669b2a42b787b24",
+      "actualSha256": "55438f694fb31e7f81759d12b2054bab87687ba574827c2214ee8a7bbc8fd2f8"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T193515-10912-e5b92b"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "deliberate-public-buy-default-fees"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T193520-18708-7d3596"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "deliberate-public-buy-default-fees"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T193524-10880-7280ee"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T193528-19220-0abec9"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T19:34:44.391Z",
+  "finishedAt": "2026-11-19T19:35:31.254Z"
+}
