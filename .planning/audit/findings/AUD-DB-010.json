@@ -61,5 +61,11 @@
     "credential-exposure"
   ],
   "od_ref": "OD-57",
-  "recommendation": "Build preflight reasons from error.code and a masked host only (api/routes/chains.ts already has maskUrl), never err.message; with card TX-04, check the Telegram chat history and rotate the RPC key if a FATAL reason ever contained it."
+  "recommendation": "Build preflight reasons from error.code and a masked host only (api/routes/chains.ts already has maskUrl), never err.message; with card TX-04, check the Telegram chat history and rotate the RPC key if a FATAL reason ever contained it.",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "a railed child's CLI and boot preflight against a stand-in RPC answering HTTP 500 print the RPC URL with its sentinel key in 4 CLI FAIL lines and 5 boot fatal lines, and 4 Telegram alerts carry it",
+    "test_id": "AUD-DB-010"
+  }
 }
