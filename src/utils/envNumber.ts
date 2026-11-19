@@ -933,3 +933,167 @@ export function assertEnvNumbers(env: NodeJS.ProcessEnv = process.env, specs: Re
         else readEnvNumber(key, env, specs);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Every settings problem at once, for the preflight settings stage (plan 24-14 Task 3, AC-61;
+// D-10, D-17, D-19; OD-16, OD-55, OD-25)
+// ---------------------------------------------------------------------------
+
+/**
+ * Keys a Phase 24 fix deleted with no alias (AC-69): preflight warns when the operator's .env still
+ * sets one, naming what replaced it. A warning, not a failure: the bot reads none of them.
+ */
+export const DELETED_ENV_KEYS: ReadonlyArray<{ key: string; replacedBy: string; ruling: string }> = Object.freeze([
+    Object.freeze({ key: 'MEV_MAX_PRIORITY_FEE_GWEI', replacedBy: '<PREFIX>_MAX_GAS_PRICE_GWEI (and <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI)', ruling: 'D-17' }),
+    Object.freeze({ key: 'MEV_PRIORITY_FEE_STEP_GWEI', replacedBy: '<PREFIX>_PRIORITY_FEE_STEP_GWEI', ruling: 'D-17' }),
+]);
+
+/** Per-chain suffixes whose value the operator confirms at the R10 preflight (D-17 money settings). */
+const CONFIRM_SUFFIXES: ReadonlySet<string> = new Set(['MAX_GAS_PRICE_GWEI', 'ANTIRUG_MAX_GAS_PRICE_GWEI']);
+
+/**
+ * Whether a key's value must never be printed (shown only as set or unset). The same rule as
+ * src/utils/redact.ts isSecretEnvName, kept here so this module stays import-free; a unit case
+ * checks the two agree on every key of .env.example.
+ */
+export function isSecretSettingName(name: string): boolean {
+    return /(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE|SESSION|HASH|AUTH|MNEMONIC)(?:_|$)/.test(name) || /_URL$/.test(name);
+}
+
+export interface EnvProblem {
+    /** The key, or for a cross-key rule the keys it reads, joined with ' + '. */
+    key: string;
+    /** What the operator set ('' when unset; 'set' for a secret-named key). */
+    value: string;
+    /** The parser's or the rule's message: names the key, the allowed values or range and the default. */
+    message: string;
+}
+
+export interface EnvEffectiveValue {
+    key: string;
+    /** The value in effect: the operator's text, the default, 'none (...)' for an optional key, or 'set'/'unset' for a secret-named key. */
+    value: string;
+    source: 'default' | 'set';
+    secret: boolean;
+    /** A money setting the operator confirms at R10 (the gas ceilings). */
+    confirm: boolean;
+}
+
+export interface EnvProblems {
+    errors: EnvProblem[];
+    warnings: Array<{ key: string; message: string }>;
+    effective: EnvEffectiveValue[];
+}
+
+function shownValue(key: string, raw: string | undefined): string {
+    if (isSecretSettingName(key)) return isUnset(raw) ? 'unset' : 'set';
+    return raw === undefined ? '' : raw;
+}
+
+/**
+ * Plan 24-14 Task 3 (AC-61; review L335@0b6e6a0): every settings problem in one pass, throwing
+ * nothing, so the operator's preflight names them all in one run before any runtime module loads.
+ *   - every ENV_NUMBER_SPECS key and every CHAIN_ENV_NUMBER_SPECS suffix of every prefix, through
+ *     the same parser the bot uses (empty means the default; a malformed or out-of-range value is an
+ *     error carrying the parser's message, which names the key, the range and the default);
+ *   - every ENV_RULE_KEYS entry (a required key that is missing, for example TELEGRAM_ALLOW_MODE when
+ *     the Telegram listener is configured, names the key and its allowed values);
+ *   - every CROSS_KEY_RULES entry on each prefix, on the effective values, skipped for a prefix
+ *     whose keys already have a per-key error (one bad value is not reported twice);
+ *   - the boot's two other cross-key checks (TRAILING_MIN_PCT <= TRAILING_MAX_PCT, and each prefix's
+ *     anti-rug backfill ceiling >= its chunk), with the boot's messages;
+ *   - every DELETED_ENV_KEYS key still set: a warning.
+ * `effective` lists every registered key with the value in effect; a secret-named key shows only
+ * set or unset.
+ */
+export function collectEnvProblems(env: NodeJS.ProcessEnv = process.env): EnvProblems {
+    const errors: EnvProblem[] = [];
+    const warnings: Array<{ key: string; message: string }> = [];
+    const effective: EnvEffectiveValue[] = [];
+    const secretOr = (key: string, text: string): string => (isSecretSettingName(key) ? 'set' : text);
+
+    for (const [key, spec] of Object.entries(ENV_NUMBER_SPECS)) {
+        const raw = env[key];
+        try {
+            const v = spec.default === null ? readOptionalEnvNumber(key, env) : readEnvNumber(key, env);
+            const set = !isUnset(raw);
+            const text = set ? raw.trim() : v === null ? `none (${spec.unsetText ?? 'unset'})` : String(v);
+            effective.push({ key, value: set ? secretOr(key, text) : text, source: set ? 'set' : 'default', secret: isSecretSettingName(key), confirm: false });
+        } catch (err) {
+            if (!(err instanceof EnvNumberError)) throw err;
+            errors.push({ key, value: shownValue(key, raw), message: err.message });
+        }
+    }
+
+    for (const prefix of CHAIN_PREFIXES) {
+        for (const suffix of Object.keys(CHAIN_ENV_NUMBER_SPECS)) {
+            const key = `${prefix}_${suffix}`;
+            const raw = env[key];
+            try {
+                const r = readChainEnvSetting(prefix, suffix, env);
+                const set = r.text !== null;
+                effective.push({
+                    key,
+                    value: set ? secretOr(key, r.text as string) : String(r.value),
+                    source: set ? 'set' : 'default',
+                    secret: isSecretSettingName(key),
+                    confirm: CONFIRM_SUFFIXES.has(suffix),
+                });
+            } catch (err) {
+                if (!(err instanceof EnvNumberError)) throw err;
+                errors.push({ key, value: shownValue(key, raw), message: err.message });
+            }
+        }
+    }
+
+    for (const p of envRuleProblems(env)) errors.push({ key: p.key, value: shownValue(p.key, env[p.key]), message: p.message });
+    for (const rule of ENV_RULE_KEYS) {
+        const raw = env[rule.key];
+        const set = !isUnset(raw);
+        effective.push({ key: rule.key, value: set ? secretOr(rule.key, raw.trim()) : 'unset', source: set ? 'set' : 'default', secret: isSecretSettingName(rule.key), confirm: false });
+    }
+
+    const failedKeys = new Set(errors.map((e) => e.key));
+    for (const prefix of CHAIN_PREFIXES) {
+        for (const rule of CROSS_KEY_RULES) {
+            const keys = rule.keys.map((s) => `${prefix}_${s}`);
+            if (keys.some((k) => failedKeys.has(k))) continue;
+            const message = rule.check(env, prefix);
+            if (message === null) continue;
+            errors.push({ key: keys.join(' + '), value: keys.map((k) => `${k} ${shownValue(k, env[k]) || '(default)'}`).join(', '), message });
+        }
+    }
+
+    // The two cross-key checks the boot makes outside CROSS_KEY_RULES, with the boot's own words
+    // (src/config.ts trailingMaxChecked; src/chainRegistry.ts buildChainRegistry, the backfill ceiling
+    // of each prefix), on the effective values and only when neither key has its own error.
+    const effectiveNumber = (key: string): number | null => {
+        const e = effective.find((x) => x.key === key);
+        return e === undefined ? null : Number(e.value);
+    };
+    const pairCheck = (a: string, b: string, message: (va: number, vb: number) => string | null): void => {
+        if (failedKeys.has(a) || failedKeys.has(b)) return;
+        const va = effectiveNumber(a);
+        const vb = effectiveNumber(b);
+        if (va === null || vb === null) return;
+        const m = message(va, vb);
+        if (m !== null) errors.push({ key: `${a} + ${b}`, value: `${a} ${va}, ${b} ${vb}`, message: m });
+    };
+    pairCheck('TRAILING_MIN_PCT', 'TRAILING_MAX_PCT', (min, max) =>
+        min > max ? `TRAILING_MIN_PCT (${min}) must not exceed TRAILING_MAX_PCT (${max}): the effective trailing stop is clamped into [min, max]` : null,
+    );
+    for (const prefix of CHAIN_PREFIXES) {
+        pairCheck(`${prefix}_ANTIRUG_BACKFILL_CAP_BLOCKS`, `${prefix}_ANTIRUG_MAX_BACKFILL_BLOCKS`, (cap, ceiling) =>
+            ceiling < cap
+                ? `${prefix}_ANTIRUG_MAX_BACKFILL_BLOCKS (${ceiling}) must be at least ${prefix}_ANTIRUG_BACKFILL_CAP_BLOCKS (${cap}): the backfill ceiling must hold one getLogs chunk`
+                : null,
+        );
+    }
+
+    for (const d of DELETED_ENV_KEYS) {
+        if (isUnset(env[d.key])) continue;
+        warnings.push({ key: d.key, message: `${d.key} is no longer used (deleted in Phase 24, ${d.ruling}); remove it from .env (replaced by ${d.replacedBy})` });
+    }
+
+    return { errors, warnings, effective };
+}

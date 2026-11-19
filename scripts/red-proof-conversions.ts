@@ -268,7 +268,14 @@ const CLI_PREFLIGHT_MUTANTS: MutantRow[] = [
         project: 'integration',
         testFile: PREFLIGHT_CLI_TEST,
         file: 'scripts/preflight.ts',
-        edits: [{ find: "import { logger } from '../src/utils/logger';", replace: "import { logger } from '../src/utils/logger';\nimport '../src/bot';" }],
+        // Plan 24-14 Task 3: the logger is required inside main() (stage 2), so the row's find text moved
+        // there; the mutation is the same (the CLI's run loads the bot module).
+        edits: [
+            {
+                find: "const { logger } = require('../src/utils/logger') as typeof import('../src/utils/logger');",
+                replace: "const { logger } = require('../src/utils/logger') as typeof import('../src/utils/logger');\n    require('../src/bot');",
+            },
+        ],
         reach: 'child',
         expected: [PREFLIGHT_LOAD_TITLE],
         messageIncludes: 'to deeply equal []',

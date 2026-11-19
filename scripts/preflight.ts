@@ -4,30 +4,58 @@
 // Runs every OPS-LIVE-02..07 check the bot would run at startup, prints a
 // per-chain pass/fail summary (or --json for machine output), and exits:
 //   0 on all-pass
-//   1 on ≥1 FATAL preflight failure
+//   1 on ≥1 FATAL preflight failure (a settings problem included)
 //   2 on uncaught throw (defensive)
 //
 // CRITICAL: this script does NOT start the bot. OPS-LIVE-10 hard requirement.
-// scripts/preflight.ts imports preflightDryRun directly from src/preflight.ts;
+// scripts/preflight.ts loads preflightDryRun directly from src/preflight.ts;
 // it does NOT import bot.ts startMultiChainBot. The preflightCli.test.ts
 // integration test verifies the subprocess never prints the bot-startup
 // markers.
+//
+// Phase 24 plan 24-14 Task 3 (AC-61, R10; D-10, D-17, D-19; review L335@0b6e6a0): two stages.
+//   Stage 1, settings: only dotenv and src/utils/envNumber.ts are imported statically. It loads
+//     .env (outside Vitest, as before), collects EVERY settings problem at once
+//     (collectEnvProblems: each numeric key through the bot's own parser, the required rule keys
+//     such as TELEGRAM_ALLOW_MODE, the cross-key rules such as the anti-rug gas ceiling of at least
+//     1.125 x the routine one, and the deleted keys still set), writes every error and warning
+//     with plain process.stdout.write (no logger yet), and exits 1 BEFORE stage 2 when any error
+//     exists. Modules that parse settings at load or construction (the chain registry, the
+//     provider and config, the Telegram listener and client) would otherwise throw on the first
+//     bad key before the rest are named.
+//   Stage 2, checks: the chain registry, the preflight checks, the logger and the provider are
+//     loaded with require() inside main(), and today's checks run; the summary also prints every
+//     registered key's effective value (a secret-named key only as set or unset; the gas
+//     ceilings marked "(confirm this value)").
 //
 // Usage:
 //   npm run preflight              # human-readable per-chain summary
 //   npm run preflight -- --json    # machine-readable JSON output
 
 import * as dotenv from 'dotenv';
-import { buildChainRegistry } from '../src/chainRegistry';
-import { preflightDryRun, type PreflightResult, type PreflightRegistry } from '../src/preflight';
-import { logger } from '../src/utils/logger';
-import { getProvider, getWallet } from '../src/utils/provider';
-import { redactText } from '../src/utils/redact';
+import { collectEnvProblems, type EnvProblems } from '../src/utils/envNumber';
 
 // SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
 if (!process.env.VITEST) dotenv.config();
 
-const log = logger.child({ module: 'preflight-cli' });
+type PreflightModule = typeof import('../src/preflight');
+type PreflightResult = import('../src/preflight').PreflightResult;
+type PreflightRegistry = import('../src/preflight').PreflightRegistry;
+type CliLogger = ReturnType<typeof import('../src/utils/logger').logger.child>;
+
+/** Set once stage 2 has loaded the logger; the crash handler falls back to stderr before that. */
+let log: CliLogger | null = null;
+
+/** Stage 1 output: plain text lines, written before any runtime module (and so any logger) loads. */
+function writeSettingsStage(settings: EnvProblems): void {
+    if (settings.errors.length === 0 && settings.warnings.length === 0) {
+        process.stdout.write('--- SETTINGS --- every setting is valid\n');
+        return;
+    }
+    process.stdout.write(`--- SETTINGS --- ${settings.errors.length} problem(s), ${settings.warnings.length} warning(s)\n`);
+    for (const e of settings.errors) process.stdout.write(`  FAIL setting ${e.key}: ${e.message}\n`);
+    for (const w of settings.warnings) process.stdout.write(`  WARN setting ${w.key}: ${w.message}\n`);
+}
 
 /**
  * Build the per-chain PreflightRegistry from buildChainRegistry's output by
@@ -37,6 +65,10 @@ const log = logger.child({ module: 'preflight-cli' });
  * own future calls).
  */
 function buildPreflightRegistry(): PreflightRegistry {
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const { buildChainRegistry } = require('../src/chainRegistry') as typeof import('../src/chainRegistry');
+    const { getProvider, getWallet } = require('../src/utils/provider') as typeof import('../src/utils/provider');
+    /* eslint-enable @typescript-eslint/no-require-imports */
     const registry = buildChainRegistry();
     const preflightRegistry: PreflightRegistry = new Map();
     for (const [name, chain] of registry) {
@@ -49,11 +81,19 @@ function buildPreflightRegistry(): PreflightRegistry {
     return preflightRegistry;
 }
 
+/** Every registered key's effective value, one line each (D-19: the default applies and is shown). */
+function printEffectiveSettings(logger: CliLogger, settings: EnvProblems): void {
+    for (const s of settings.effective) {
+        const confirm = s.confirm ? ' (confirm this value)' : '';
+        logger.info({ setting: s.key, value: s.value, source: s.source }, `  SETTING ${s.key} = ${s.value} (${s.source})${confirm}`);
+    }
+}
+
 /**
  * Human-readable per-chain summary. Groups results by chain, prints check
  * pass/fail one row at a time as structured pino info lines.
  */
-function printHumanSummary(results: PreflightResult[]): void {
+function printHumanSummary(logger: CliLogger, results: PreflightResult[]): void {
     const byChain = new Map<string, PreflightResult[]>();
     for (const r of results) {
         const bucket = byChain.get(r.chain) ?? [];
@@ -63,12 +103,12 @@ function printHumanSummary(results: PreflightResult[]): void {
     for (const [chain, list] of byChain) {
         const passed = list.filter(r => r.passed).length;
         const failed = list.length - passed;
-        log.info({ chain, passed, failed }, `--- ${chain.toUpperCase()} ---`);
+        logger.info({ chain, passed, failed }, `--- ${chain.toUpperCase()} ---`);
         for (const r of list) {
             if (r.passed) {
-                log.info({ chain: r.chain, check: r.check }, `  PASS ${r.check}`);
+                logger.info({ chain: r.chain, check: r.check }, `  PASS ${r.check}`);
             } else {
-                log.fatal(
+                logger.fatal(
                     {
                         chain: r.chain,
                         check: r.check,
@@ -85,6 +125,24 @@ function printHumanSummary(results: PreflightResult[]): void {
 async function main(): Promise<void> {
     const useJson = process.argv.includes('--json');
 
+    // ---- Stage 1: settings (no runtime module loaded yet) ----
+    const settings = collectEnvProblems(process.env);
+    writeSettingsStage(settings);
+    if (settings.errors.length > 0) {
+        process.stdout.write(
+            `Preflight stopped before the checks: ${settings.errors.length} setting problems; fix every FAIL setting line in .env, then run npm run preflight again\n`,
+        );
+        if (useJson) process.stdout.write(`${JSON.stringify({ settings, results: [], failedCount: settings.errors.length, totalChecks: 0 }, null, 2)}\n`);
+        process.exit(1);
+    }
+
+    // ---- Stage 2: checks ----
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const { logger } = require('../src/utils/logger') as typeof import('../src/utils/logger');
+    log = logger.child({ module: 'preflight-cli' });
+    const { preflightDryRun } = require('../src/preflight') as PreflightModule;
+    /* eslint-enable @typescript-eslint/no-require-imports */
+
     const preflightRegistry = buildPreflightRegistry();
     const results = await preflightDryRun(preflightRegistry);
     const failed = results.filter(r => !r.passed);
@@ -93,9 +151,10 @@ async function main(): Promise<void> {
         // Machine-readable output: print to stdout as a single JSON line so
         // downstream tooling can pipe + parse cleanly.
         // eslint-disable-next-line no-console
-        console.log(JSON.stringify({ results, failedCount: failed.length, totalChecks: results.length }, null, 2));
+        console.log(JSON.stringify({ settings, results, failedCount: failed.length, totalChecks: results.length }, null, 2));
     } else {
-        printHumanSummary(results);
+        printEffectiveSettings(log, settings);
+        printHumanSummary(log, results);
         if (failed.length > 0) {
             log.fatal(
                 { failedCount: failed.length, totalChecks: results.length },
@@ -114,10 +173,14 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-    log.fatal(
-        // AUD-DB-010 (D-50): a crash message can quote an RPC URL with its key.
-        { err: redactText(err instanceof Error ? err.message : String(err)) },
-        'Preflight CLI crashed',
-    );
+    // AUD-DB-010 (D-50): a crash message can quote an RPC URL with its key.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { redactText } = require('../src/utils/redact') as typeof import('../src/utils/redact');
+    const text = redactText(err instanceof Error ? err.message : String(err));
+    if (log) {
+        log.fatal({ err: text }, 'Preflight CLI crashed');
+    } else {
+        process.stderr.write(`Preflight CLI crashed: ${text}\n`);
+    }
     process.exit(2);
 });

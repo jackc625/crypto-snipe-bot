@@ -156,3 +156,74 @@ describe('readChainEnvSetting, maxDecimals and assertEnvNumbers (plan 24-09 Task
         expect(readChainEnvNumber('ETH', 'SNIPE_AMOUNT', {})).toBe(0.01);
     });
 });
+
+// Plan 24-14 Task 3 (AC-61; D-10, D-17, D-19): the preflight settings stage's one-pass collector.
+describe('collectEnvProblems (plan 24-14, AC-61)', () => {
+    // A listener-configured env with every rule key valid, the base the cases change.
+    const BASE: NodeJS.ProcessEnv = { TELEGRAM_API_ID: '1', TELEGRAM_API_HASH: 'h', TELEGRAM_SESSION: 's', TELEGRAM_ALLOW_MODE: 'either' };
+
+    it('an all-default env has no error or warning, and every registered key has an effective value', async () => {
+        const { collectEnvProblems, ENV_NUMBER_SPECS, CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES } = await import('../../src/utils/envNumber');
+        const r = collectEnvProblems({ ...BASE });
+        expect(r.errors).toEqual([]);
+        expect(r.warnings).toEqual([]);
+        const keys = r.effective.map((e) => e.key);
+        for (const k of Object.keys(ENV_NUMBER_SPECS)) expect(keys).toContain(k);
+        for (const p of CHAIN_PREFIXES) for (const s of Object.keys(CHAIN_ENV_NUMBER_SPECS)) expect(keys).toContain(`${p}_${s}`);
+        expect(r.effective.find((e) => e.key === 'ETH_MAX_GAS_PRICE_GWEI')).toEqual({ key: 'ETH_MAX_GAS_PRICE_GWEI', value: '100', source: 'default', secret: false, confirm: true });
+        expect(r.effective.find((e) => e.key === 'MAX_POSITION_SIZE')?.value).toMatch(/^none \(/);
+    });
+
+    it('collects every problem in one pass and throws nothing', async () => {
+        const { collectEnvProblems } = await import('../../src/utils/envNumber');
+        const r = collectEnvProblems({
+            ...BASE,
+            TELEGRAM_ALLOW_MODE: '',
+            MAX_OPEN_POSITIONS: 'ten',
+            TRAILING_STOP_PCT: 'abc',
+            ETH_ANTIRUG_GAS_MULTIPLIER: '1000',
+            ETH_MAX_GAS_PRICE_GWEI: '100',
+            ETH_ANTIRUG_MAX_GAS_PRICE_GWEI: '50',
+        });
+        expect(r.errors.map((e) => e.key).sort()).toEqual(
+            ['ETH_ANTIRUG_GAS_MULTIPLIER', 'ETH_MAX_GAS_PRICE_GWEI + ETH_ANTIRUG_MAX_GAS_PRICE_GWEI', 'MAX_OPEN_POSITIONS', 'TELEGRAM_ALLOW_MODE', 'TRAILING_STOP_PCT'].sort(),
+        );
+        expect(r.errors.find((e) => e.key === 'MAX_OPEN_POSITIONS')?.message).toContain('(set to ten) is not valid: expected integer from 0 to 1000');
+        expect(r.errors.find((e) => e.key === 'TELEGRAM_ALLOW_MODE')?.message).toBe('TELEGRAM_ALLOW_MODE is required: set it to sender, channel, both or either (see .env.example)');
+    });
+
+    it('skips a cross-key rule whose prefix already has a per-key error (one bad value is reported once)', async () => {
+        const { collectEnvProblems } = await import('../../src/utils/envNumber');
+        const r = collectEnvProblems({ ...BASE, ETH_MAX_GAS_PRICE_GWEI: 'lots', ETH_ANTIRUG_MAX_GAS_PRICE_GWEI: '50' });
+        expect(r.errors.map((e) => e.key)).toEqual(['ETH_MAX_GAS_PRICE_GWEI']);
+    });
+
+    it('names the boot\'s other cross-key checks with the boot\'s words', async () => {
+        const { collectEnvProblems } = await import('../../src/utils/envNumber');
+        const r = collectEnvProblems({ ...BASE, TRAILING_MIN_PCT: '30', TRAILING_MAX_PCT: '20', ETH_ANTIRUG_MAX_BACKFILL_BLOCKS: '50', ETH_ANTIRUG_BACKFILL_CAP_BLOCKS: '100' });
+        const messages = r.errors.map((e) => e.message);
+        expect(messages.some((m) => m.startsWith('TRAILING_MIN_PCT (30) must not exceed TRAILING_MAX_PCT (20)'))).toBe(true);
+        expect(messages.some((m) => m.startsWith('ETH_ANTIRUG_MAX_BACKFILL_BLOCKS (50) must be at least ETH_ANTIRUG_BACKFILL_CAP_BLOCKS (100)'))).toBe(true);
+    });
+
+    it('warns (does not fail) for each deleted key still set, naming what replaced it', async () => {
+        const { collectEnvProblems } = await import('../../src/utils/envNumber');
+        const r = collectEnvProblems({ ...BASE, MEV_MAX_PRIORITY_FEE_GWEI: '5', MEV_PRIORITY_FEE_STEP_GWEI: '1' });
+        expect(r.errors).toEqual([]);
+        expect(r.warnings.map((w) => w.key)).toEqual(['MEV_MAX_PRIORITY_FEE_GWEI', 'MEV_PRIORITY_FEE_STEP_GWEI']);
+        expect(r.warnings[0].message).toContain('MEV_MAX_PRIORITY_FEE_GWEI is no longer used (deleted in Phase 24, D-17); remove it from .env');
+        expect(r.warnings[0].message).toContain('<PREFIX>_MAX_GAS_PRICE_GWEI');
+        expect(r.warnings[1].message).toContain('<PREFIX>_PRIORITY_FEE_STEP_GWEI');
+    });
+
+    it('isSecretSettingName agrees with the redaction helper on every key .env.example names', async () => {
+        const fs = await import('node:fs');
+        const path = await import('node:path');
+        const { isSecretSettingName } = await import('../../src/utils/envNumber');
+        const { isSecretEnvName } = await import('../../src/utils/redact');
+        const text = fs.readFileSync(path.join(__dirname, '..', '..', '.env.example'), 'utf8');
+        const keys = [...text.matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]);
+        expect(keys.length).toBeGreaterThan(40);
+        expect(keys.filter((k) => isSecretSettingName(k) !== isSecretEnvName(k))).toEqual([]);
+    });
+});
