@@ -1,0 +1,115 @@
+{
+  "id": "AUD-DB-010",
+  "kind": "finding",
+  "head": "3e9596203dc2e96d488e45101657354918284b7b",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "3e9596203dc2e96d488e45101657354918284b7b"
+  ],
+  "codeCommits": [],
+  "provedAt": "3e9596203dc2e96d488e45101657354918284b7b",
+  "revertedPaths": [
+    "scripts/preflight.ts",
+    "src/preflight.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-010.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-010.test.ts": "eabcc8bb4141a27d8acb1a93d4ca1d04fa0c7b6977881b36ef58d11f6e459b41"
+  },
+  "tests": [
+    "rpc-key-in-preflight-failure: neither the CLI nor the boot preflight prints the key, and no Telegram alert carries it"
+  ],
+  "claims": [
+    "rpc-key-in-preflight-failure"
+  ],
+  "assertions": [
+    {
+      "claim": "rpc-key-in-preflight-failure",
+      "file": "test/realpath/triage/AUD-DB-010.test.ts",
+      "testTitle": "rpc-key-in-preflight-failure: neither the CLI nor the boot preflight prints the key, and no Telegram alert carries it",
+      "correctSha256": "2cd4e449d8bbdf969593e98fe7ba6b599cc0dd0b77d0051c99a49ba3c2846941",
+      "actualSha256": "7208794c984ea1c75d13877c7427336fe98722c41a056eeee4f37360ec367123"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T010056-17980-cba33e"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "rpc-key-in-preflight-failure"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T010103-6308-c70e54"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "rpc-key-in-preflight-failure"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T010110-22992-4c946c"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T010117-16480-637f0a"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T01:00:26.974Z",
+  "finishedAt": "2026-11-19T01:01:21.691Z"
+}
