@@ -35,12 +35,20 @@
 import { describe, expect, it } from 'vitest';
 import { getAddress, parseUnits } from 'ethers';
 import { knownBug } from '../harness/knownBug';
-import { createScenario, stepUntilTrue, v2AmountOut } from '../harness/world';
+import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { recordedLogs } from '../harness/capture';
 import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
+import { approvalsSubmitted, foreignTrade, installSellPath, landNextSell, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
+import { liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
 
 const GWEI = 1_000_000_000n;
+/** An unsafe three-signal anti-rug evaluation (the shape src/anti-rug/detector.ts hands triggerAntiRugExit). */
+const RUG = {
+    verdict: 'unsafe' as const,
+    reason: 'three-signal-trigger' as const,
+    signals: { lpRemovedPct: 80, destination: '0x000000000000000000000000000000000000dead', allowlistHit: 'unsafe' as const, sellSimSlippagePct: 90, v2ReservePctBelow: null },
+};
 
 describe('AUD-EXIT-004: sell approvals go public with default fees, outside the sell ceiling, one per exit (RC-15)', () => {
     it('approve-sent-public-before-private-sell: each exit first sends an exact-amount approve to the public mempool at the provider default fee, above the sell ceiling', async (ctx) => {
@@ -111,5 +119,109 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
         expect(second.approvals).toEqual([expect.objectContaining({ route: 'public', spender: getAddress(sc.dex.routerAddress), amount: bought - (bought * 25n) / 100n, maxPriorityFeePerGas: 50n * GWEI })]);
         expect(opEntries('exit.trigger.trailing-stop', fromLog).length).toBeGreaterThanOrEqual(1);
         await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
+    });
+
+    // Plan 24-16 Task 4 (OD-37, D-31, D-17; threat T-24-11612): an anti-rug exit whose allowance to its
+    // sell router is short (another holder sent the wallet as many tokens again, so the wallet holds
+    // twice what any buy-time approval covered) while the latest base fee is 200 gwei, above the
+    // routine ceiling ETH_MAX_GAS_PRICE_GWEI 100 and below the anti-rug one ETH_ANTIRUG_MAX_GAS_PRICE_GWEI
+    // 300. The exit runs through the real anti-rug dispatch (src/anti-rug/exitTrigger.ts). Correct: its
+    // approval goes privately, on the anti-rug leg (total fee within 300 gwei; a routine-leg approval
+    // would be refused above 100), the sell follows, and no wallet-lock acquire is re-entrant. Today the
+    // approval goes to the public mempool at ethers' default fees (2 x base + tip), outside any ceiling.
+    it('antirug-exit-approval-public-uncapped: an anti-rug exit with a short allowance at a 200 gwei base fee approves publicly at uncapped default fees', { timeout: 60_000 }, async (ctx) => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) });
+        const { node } = sc;
+        liveGates(sc, 10);
+        expect([process.env.ETH_MAX_GAS_PRICE_GWEI, process.env.ETH_ANTIRUG_MAX_GAS_PRICE_GWEI]).toEqual(['100', '300']);
+        await listen(sc);
+        const { buy } = await buyAndMine(sc);
+        await waitAntiRugArmed(sc);
+        const tradeId = buyRow(sc)!.id;
+        const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
+        // 30 s of chain at the network's pace: any transaction the bot sends after its buy lands.
+        const settleUntil = Date.now() + 30_000;
+        await driveChain(sc, { mode: 'land', until: () => Date.now() >= settleUntil, what: 'the post-buy settle window' });
+        installSellPath(sc, { bought: 2n * bought });
+        node.mine({ baseFeePerGas: 200n * GWEI });
+        const fromSubmit = node.submitted.length;
+        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+        let result: boolean | 'threw' | undefined;
+        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId }, RUG).then(
+            (v) => (result = v),
+            () => (result = 'threw'),
+        );
+        const sellsSince = (): number => sellsSubmitted(sc).filter((x) => node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit).length;
+        await driveChain(sc, { mode: 'land', until: () => sellsSince() > 0 || result !== undefined, what: 'the anti-rug exit sending its sell', maxVirtualMs: 120_000 });
+        const approval = approvalsSubmitted(sc).find((a) => node.submitted.findIndex((y) => y.hash === a.hash) >= fromSubmit);
+        expect(approval).toBeDefined();
+        expect(approval!.spender).toBe(sellRouterOf(sc));
+        const maxFee = approval!.maxFeePerGas ?? approval!.gasPrice ?? 0n;
+        const legOf = (fee: bigint): string => (fee <= 100n * GWEI ? 'sell' : fee <= 300n * GWEI ? 'antirug-sell' : 'uncapped');
+
+        knownBug(ctx, 'AUD-EXIT-004', {
+            claim: 'antirug-exit-approval-public-uncapped',
+            correct: { approvalRoute: 'private', approvalLeg: 'antirug-sell', approvalWithinAntirugCeiling: true, sellSent: true, reentrantErrors: 0 },
+            observed: { approvalRoute: 'public', approvalLeg: 'uncapped', approvalWithinAntirugCeiling: false, sellSent: true, reentrantErrors: 0 },
+            actual: {
+                approvalRoute: approval!.route === 'public' ? 'public' : 'private',
+                approvalLeg: legOf(maxFee),
+                approvalWithinAntirugCeiling: maxFee <= 300n * GWEI,
+                sellSent: sellsSince() > 0,
+                reentrantErrors: opEntries('nonce.lock.reentrant').length,
+            },
+            expectedPlain: 'An anti-rug exit that needs an approval sends it privately, priced on the anti-rug leg under its 300 gwei total ceiling, then sells; no lock acquire is re-entrant.',
+            actualPlain: 'At a 200 gwei base fee the anti-rug exit approved its router through the public mempool at the default fees of ethers (401 gwei maximum), outside every ceiling, before its private sell.',
+        });
+        await driveChain(sc, { mode: 'land', until: () => result !== undefined, what: 'the anti-rug exit ending', maxVirtualMs: 120_000 });
+    });
+
+    // Plan 24-16 Task 4 (review L381@0b6e6a0, suggestion L387@0b6e6a0; threat T-24-11610): approve-at-buy.
+    // The real V2 buy handler runs (called directly, so the test sees when it returns), its buy bundle
+    // lands, and no block is mined for 30 s of fake time after it. Correct: one approval of the bought
+    // token to its sell router is sent after the buy, only after the exit monitor started and the
+    // anti-rug registration was made, and the handler returned while that approval was still unmined
+    // (it does not wait for it). Today no approval is sent after the buy at all.
+    it('approve-at-buy-missing-or-before-arming: after a landed buy no approval is sent, so the first exit must approve', { timeout: 60_000 }, async (ctx) => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const { node } = sc;
+        await sc.fireNewPair();
+        const weth = getAddress(sc.weth);
+        const token = getAddress(sc.token);
+        const [token0, token1] = token.toLowerCase() < weth.toLowerCase() ? [token, weth] : [weth, token];
+        let returned = false;
+        const handler = (sc.graph.bot.handleNewPairForChain as (c: Scenario['ctx'], d: Scenario['dex'], a: string, b: string, p: string) => Promise<void>)(sc.ctx, sc.dex, token0, token1, sc.pair);
+        void handler.then(() => (returned = true));
+        await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy' });
+        const buy = node.submitted[0];
+        await stepFor(12_000);
+        node.mine({ include: [buy.hash] });
+        await waitAntiRugArmed(sc);
+        await stepUntilTrue(() => returned, { what: 'the buy handler returning', maxSteps: 20_000 });
+        await stepFor(30_000, 50);
+        const tl = sc.timeline.entries;
+        const at = (pred: (e: (typeof tl)[number]) => boolean): number => tl.findIndex(pred);
+        const approval = approvalsSubmitted(sc).find((a) => a.spender === sellRouterOf(sc));
+        const approvalAt = approval ? at((e) => e.kind === 'submit' && e.hash === approval.hash) : -1;
+        const buyAt = at((e) => e.kind === 'submit' && e.hash === buy.hash);
+        const monitorAt = at((e) => e.kind === 'op' && e.op === 'exit.monitor.started');
+        const antiRugAt = at((e) => e.kind === 'op' && e.op === 'antirug.register');
+        expect(buyAt).toBeGreaterThanOrEqual(0);
+
+        knownBug(ctx, 'AUD-EXIT-004', {
+            claim: 'approve-at-buy-missing-or-before-arming',
+            correct: { approvalSentAfterBuy: true, monitorArmedBeforeApproval: true, antiRugArmedBeforeApproval: true, buyHandlerReturnedWhileApprovalHeld: true },
+            observed: { approvalSentAfterBuy: false, monitorArmedBeforeApproval: false, antiRugArmedBeforeApproval: false, buyHandlerReturnedWhileApprovalHeld: false },
+            actual: {
+                approvalSentAfterBuy: approvalAt > buyAt,
+                monitorArmedBeforeApproval: approvalAt >= 0 && monitorAt >= 0 && monitorAt < approvalAt,
+                antiRugArmedBeforeApproval: approvalAt >= 0 && antiRugAt >= 0 && antiRugAt < approvalAt,
+                buyHandlerReturnedWhileApprovalHeld: returned && approval !== undefined && node.statusOf(approval.hash) !== 'mined',
+            },
+            expectedPlain: 'Right after a buy lands and its exit monitor and anti-rug protection are armed, the bot starts one approval of the bought tokens to the sell router, without making the buy handler wait for it.',
+            actualPlain: 'After the landed buy no approval was sent at all, so the first exit of the position must approve first.',
+        });
+        // Let any approval still waiting land before teardown.
+        if (approval) await driveChain(sc, { mode: 'land', until: () => node.statusOf(approval.hash) === 'mined', what: 'the approval landing', maxVirtualMs: 120_000 });
     });
 });
