@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: "Completed 24-13-PLAN.md (continuation 2: D-70 refusal fe7f936)"
-last_updated: "2026-11-19T00:24:43.763Z"
+stopped_at: Completed 24-14-PLAN.md
+last_updated: "2026-11-19T02:57:30.522Z"
 last_activity: 2026-11-18
 last_activity_desc: Phase 24 execution started
-state_head: ad5bb6c1fe23fb60ea643a7e65a838ce9da6bef5
+state_head: dd8cb6d179a9484faad0bee1a040f38f8fc2b14a
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 75
+  completed_plans: 76
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 14 of 21
+Plan: 15 of 21
 Status: Ready to execute
 Last activity: 2026-11-18 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -67,13 +67,13 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 ## Operating Notes (carry to next session)
 
 - **Bot is OFF for all of v7.0** — no live trading until the milestone's fork rehearsal + live roundtrip re-entry gate passes.
-- **The real `.env` must gain `TELEGRAM_ALLOW_MODE` before the bot's next start** (plan 24-11, AUD-BUY-006, ruling D-10): `src/config.ts` requires the three Telegram listener keys, so the listener is always configured on a real start, and boot refuses without the mode. No default. `sender` = the sender list must contain the sender; `channel` = the channel list must contain the chat; `both` = both lists must match; `either` = one list matches; a list the mode uses that is empty allows no one. Documented in `.env.example`; the R10 preflight (24-14 / 24-21) names it if missing.
+- **The real `.env` must gain `TELEGRAM_ALLOW_MODE` before the bot's next start** (plan 24-11, AUD-BUY-006, ruling D-10): `src/config.ts` requires the three Telegram listener keys, so the listener is always configured on a real start, and boot refuses without the mode. No default. `sender` = the sender list must contain the sender; `channel` = the channel list must contain the chat; `both` = both lists must match; `either` = one list matches; a list the mode uses that is empty allows no one. Documented in `.env.example`; `npm run preflight` names it when missing (plan 24-14, AC-61: a `FAIL setting TELEGRAM_ALLOW_MODE: ... set it to sender, channel, both or either` line, before any check runs); the R10 run on the real `.env` is 24-21's.
 - **Confirm the non-ETH gas defaults before enabling BSC, Base or Arbitrum** (plan 24-12, D-17, AUD-TX-019, AUD-TX-016): total gas-price ceilings (base fee + tip) routine / anti-rug BSC 20 / 60, Base 5 / 15, Arbitrum 5 / 15 gwei (ETH 100 / 300 are the plan's values, shown again at R10), and tip floor / step BSC 0.1 / 0.1, Base 0.01 / 0.01, Arbitrum 0.01 / 0.01 gwei (ETH 1 / 1 unchanged) are the executors' defaults. On Base the exit reserve is 0.0125 ETH (500k gas x 25 gwei sell tip ceiling) against a 0.005 ETH snipe. On Base and Arbitrum a public snipe still unmined after PUBLIC_TX_WAIT_MS (60 s) is resent with the same calldata past its 60 s swap deadline, so it reverts on purpose: the nonce is freed like a cancel at one failed swap's gas, and the buy never lands late.
 - **No deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025** (operator ruling at 23-16, TRIAGE-REVIEW-01 decision D1, "3. ANTIRUG-025: option 1"). This replaces the ESC-BUY-01 rule "start the main bot right after any manual buy", which card OD-26 (BUY-01) still shows. No `scripts/deliberate-buy.ts` run or other manual buy until both fixes land.
 - **Phase 23 triage gate is green** (23-16): `check.ts --stage triage` RESULT PASS, all 61 population entries settled, every confirmed S0/S1 acknowledged; Phase 24 can start from it once the remaining Phase 23 plans close.
 - **Phase 22 Node runtime (CONTEXT D-21):** run on Node 22.16.0 by absolute path (`C:\Users\jackc\AppData\Local\nvm\v22.16.0\node.exe`, ABI 127); the global Node 24 cannot load better-sqlite3. No `npm rebuild`.
 - **Phase 22 test ban (CONTEXT D-13):** no `npm test` / `vitest` in the main checkout until the rails land (plan 22-08 is the first sanctioned run; 22-15 the first full-suite run).
-- **Bot start:** `npx ts-node src/main.ts` or `npm start` (the single-instance lock is taken first; `src/bot.ts` refuses to self-start; entry point may change when `ts-node` is replaced this milestone — update this note). **Deliberate buy (plan 24-13, D-24):** stop the bot, then `npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>` (or `npx ts-node scripts/deliberate-buy.ts eth <0x…> <eth>`, a thin launcher of it); the bot boots, shows the guards and the banner, buys only after you type `BUY <amount> <chain> <token>` exactly, and keeps running (runbook `docs/operations/going-live.md`); it refuses a token the chain still holds (an open position or a buy in flight, D-70), so close that position first; still blocked by the deliberate-buy rule above until 24-15. **Read-only cold-start check:** `npm run preflight` (there is no dry-run boot mode — never boot src/main.ts or src/bot.ts to "test"). Stop the bot by force-killing the ts-node PID (npx swallows Ctrl+C on Windows+bash).
+- **Bot start:** `npx ts-node src/main.ts` or `npm start` (the single-instance lock is taken first; `src/bot.ts` refuses to self-start; entry point may change when `ts-node` is replaced this milestone — update this note). **Deliberate buy (plan 24-13, D-24):** stop the bot, then `npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>` (or `npx ts-node scripts/deliberate-buy.ts eth <0x…> <eth>`, a thin launcher of it); the bot boots, shows the guards and the banner, buys only after you type `BUY <amount> <chain> <token>` exactly, and keeps running (runbook `docs/operations/going-live.md`); it refuses a token the chain still holds (an open position or a buy in flight, D-70), so close that position first; still blocked by the deliberate-buy rule above until 24-15. **Read-only cold-start check:** `npm run preflight` (there is no dry-run boot mode — never boot src/main.ts or src/bot.ts to "test"). From plan 24-14 (D-54) it is truly read-only: it names every bad, missing or stale setting first (`FAIL setting` / `WARN setting` lines), reads the database only through a probe copy beside it, never migrates, and reports a pending upgrade as a `NOTE db-schema` line. **Database upgrade:** the bot refuses an older schema (`DB_REFUSED_OLDER_SCHEMA`) or legacy data (`DB_REFUSED_PENDING_UPGRADE`) instead of migrating at load; with the bot stopped, from the repo root, `npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups` takes and verifies a fresh backup first, then upgrades (proven on temp copies only; not run on the live database in Phase 24, AC-74). Stop the bot by force-killing the ts-node PID (npx swallows Ctrl+C on Windows+bash).
 - **Per-phase branching** (changed 2026-11-06) — GSD creates `phase-{N}-{slug}` per phase off `main` (default branch renamed from `master` 2026-11-06); no worktrees.
 - **Green suite caveat** — the unit suite has repeatedly masked capital-safety/money-path bugs on this project by mocking the mechanism under test; rely on real-path integration checks + deep code-review + RED-proven tests for money-path changes.
 - **`ignition/deployments/` is tracked from Phase 22 (OD-21, commit 93f8189).** Until the Phase 22 branch merges into `main`, checking out `main` (or any branch without these files) makes git delete the journals and artifacts from the working tree; stay on the phase branch, or restore with `git checkout phase-22-safety-rails-audit -- ignition/deployments` or from the verified backup (`C:/Users/jackc/crypto-snipe-bot-backups/2026-11-06`). With `core.autocrlf=true` a re-checkout writes CRLF working copies while the blobs stay LF; the `.gitattributes` fix belongs to Phase 25 (AUD-OD21-001). The Phase 22 closing plan (22-29, check IGN_AC07) re-hashes these files against the backup manifest and stops the phase if any is missing or changed.
@@ -165,11 +165,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P11 | 4h02m (wall, two agents) | 13 tasks | 113 files |
 | Phase 24 P12 | 31.9h (8 sessions) | 12 tasks | 171 files |
 | Phase 24 P13 | 2h 5m | 3 tasks | 29 files |
+| Phase 24 P14 | 2h18m | 6 tasks | 46 files |
 
 ## Session
 
-**Last session:** 2026-11-19T00:24:43.159Z
-**Stopped at:** Completed 24-13-PLAN.md (continuation 2: D-70 refusal fe7f936)
+**Last session:** 2026-11-19T02:57:29.920Z
+**Stopped at:** Completed 24-14-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -424,3 +425,10 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-13 D-74: the breaker case is its own claim, guard-changed-during-confirmation-breaker (one fixedBug per test)
 - [Phase 24]: 24-13 D-75: the snipe cooldown is one of the deliberate buy's D-26 guards; tests calling executeDeliberateBuy right after a snipe drive past SNIPE_COOLDOWN_MS (AUD-TX-002, AUD-EXIT-018) or pass the operator's per-buy cooldown override (AUD-BUY-020, clock stepped back)
 - [Phase 24]: 24-13 D-70 (operator ruling): a deliberate buy is refused while the chain still holds the token, an open position in it (buy row status 'pending', a held position after a failed exit included) or an unresolved buy intent of it; one check (deliberateHeldReason) before the typed confirmation and in the nonce lock; op deliberate.skip.held, alerted, not overridable; a fully closed token can be bought again. Second answer: AUD-BUY-020's test writes the other open row while the deliberate buy is in flight (claim text unchanged). Commits bae865c, efb3cd6, de62d0e, 62b9a6e, fe7f936 (containment, Pinned-by deliberateHeld.test.ts), cd009c6 (pinned proof) — The operator chose 'refuse while open': a full exit sells the wallet's whole balance of the token, so two positions in one token cannot be exited apart (AUD-EXIT-018 evidence) and AUD-ANTIRUG-012 keys V3 Burn grace by pool
+- [Phase 24]: 24-14 D-76 (executor, AUD-DB-009 / OD-57 / D-50): the failed-alert log keeps an err field as a plain redacted { code, message } summary so the Phase 22 rail test notifierRefusal.test.ts passes unedited; the axios error object is never logged (containment 502d7d5, pinned proof).
+- [Phase 24]: 24-14 D-77 (executor, AUD-DB-006 / OD-74 / D-54): an unreadable legacy .bot-state.json makes runLegacyDataUpgrade throw DB_UPGRADE_LEGACY_JSON_UNREADABLE before any write (the old import-time warn-and-skip would leave a start refused forever).
+- [Phase 24]: 24-14 D-78 (executor, D-54): npm run db:upgrade proves exclusivity with BEGIN EXCLUSIVE, releases it while backup-state.ts copies (on Windows a transaction locks part of -shm: EBUSY, measured), keeps its connection open so no checkpoint happens, retakes it and refuses DB_UPGRADE_CHANGED_SINCE_BACKUP unless the main file and -wal equal the backup manifest; the connection closes only after the commit.
+- [Phase 24]: 24-14 D-79 (executor, R13 / D-50): redaction registers a URL secret's parts only when at least 4 characters long (the whole value always counts) and covers the signing keys and Telegram session secrets besides the plan's list.
+- [Phase 24]: 24-14 D-80 (executor, AC-61): the preflight settings stage also names the boot's two cross-key checks outside CROSS_KEY_RULES (TRAILING_MIN_PCT <= TRAILING_MAX_PCT; each prefix's anti-rug backfill ceiling >= its chunk), in the boot's words.
+- [Phase 24]: 24-14 D-81 (executor, AUD-DB-006 / D-54): AUD-DB-003's and AUD-DB-013's converted tests, which rewound their harness database to version 8 / 10 and relied on the restart migrating it, now run the deliberate upgrade (fixtures/deliberateUpgrade.ts) before restarting; claims and correct/actual text unchanged.
+- [Phase 24]: 24-14 D-82 (executor, AC-67): with Telegram unset the operator CLI's failing-key list is src/config.ts's missing-key list (exit 1, no Telegram request); the boot path cannot run with Telegram unset.
