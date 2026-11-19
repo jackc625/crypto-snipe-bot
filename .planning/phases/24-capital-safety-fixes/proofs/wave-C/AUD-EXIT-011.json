@@ -1,0 +1,114 @@
+{
+  "id": "AUD-EXIT-011",
+  "kind": "finding",
+  "head": "9b1de1c4587d8f5d09c92c853c63e490ca4f31e0",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "9b1de1c4587d8f5d09c92c853c63e490ca4f31e0"
+  ],
+  "codeCommits": [],
+  "provedAt": "9b1de1c4587d8f5d09c92c853c63e490ca4f31e0",
+  "revertedPaths": [
+    "src/exitEngine.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-011.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-011.test.ts": "40adde832832db80b0ffe12a939197e02115665230c8fa463c18ccb5e6c83309"
+  },
+  "tests": [
+    "fallback-floor-from-pre-approve-quote: a fallback sell that must approve first swaps with the floor of its pre-approve quote, above what the moved pool pays"
+  ],
+  "claims": [
+    "fallback-floor-from-pre-approve-quote"
+  ],
+  "assertions": [
+    {
+      "claim": "fallback-floor-from-pre-approve-quote",
+      "file": "test/realpath/triage/AUD-EXIT-011.test.ts",
+      "testTitle": "fallback-floor-from-pre-approve-quote: a fallback sell that must approve first swaps with the floor of its pre-approve quote, above what the moved pool pays",
+      "correctSha256": "f5b92b52b4d70e4e6b33bafd74b5a41666ad1855554028af74126caf6d6ea12d",
+      "actualSha256": "c4dba5d2876bd257d0b1c6c559e47ef59fd71d234e23baa05e1492f6466b190e"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T201236-3536-bf06c9"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "fallback-floor-from-pre-approve-quote"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T201250-19708-bf39aa"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "fallback-floor-from-pre-approve-quote"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T201304-20460-0e2f54"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T201319-11012-a47cba"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T20:11:59.073Z",
+  "finishedAt": "2026-11-19T20:13:33.601Z"
+}
