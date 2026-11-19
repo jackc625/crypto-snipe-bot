@@ -27,7 +27,7 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, v2AmountOut } from '../harness/world';
 import { driveSlots } from '../scenarios/driver';
 import { afterExitPoll, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
@@ -70,13 +70,11 @@ describe('AUD-EXIT-026: the public fallback rounds its slippage to a whole perce
         const quote = v2AmountOut(sell.amountIn, sc.reserves.token, sc.reserves.weth);
         expect(quote).toBeGreaterThan(0n);
 
-        knownBug(ctx, 'AUD-EXIT-026', {
+        // closes-finding: AUD-EXIT-026
+        fixedBug(ctx, 'AUD-EXIT-026', {
             claim: 'slippage-rounded-to-whole-percent',
             correct: { amountOutMin: (quote * 8_760n) / 10_000n },
-            observed: { amountOutMin: (quote * 88n) / 100n },
             actual: { amountOutMin: sell.minOut },
-            expectedPlain: 'A 12.4 percent slippage keeps exactly 87.6 percent of the fresh quote (integer basis points, rounded down).',
-            actualPlain: 'The anti-rug public fallback rounded 12.4 percent to 12 and kept 88 percent of the quote.',
         });
         await driveSlots(sc, { until: () => buyRow(sc)?.status === 'sold', what: 'the position closing', maxVirtualMs: 120_000, lastBlockAt });
     });

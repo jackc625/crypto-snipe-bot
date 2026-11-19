@@ -42,16 +42,17 @@
     }
   ],
   "sibling_sites_checked": "The buy side rounds the same way (TH-BUY-03).",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S4: at most half a percent either way, reachable only with a fractional anti-rug slippage setting.",
   "recommendation": "Use basis points. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-EXIT-17"
   ],
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Reproduced on the real path: an ETH V2 anti-rug exit's public fallback at MEV_SELL_ANTIRUG_SLIPPAGE_PCT 12.4 signs amountOutMin = quote x 88 / 100 (computePublicMinOut rounds the slippage to a whole percent); correct quote x 8760 / 10000",
-    "test_id": "AUD-EXIT-026"
+    "note": "computePublicMinOut applies the slippage in integer basis points through floorFromQuote (12.4 percent keeps 87.6 percent, rounded down); a 0 quote and a floor rounding to 0 keep today's 0 (D-59)",
+    "test_id": "AUD-EXIT-026",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-EXIT-026.json"
   }
 }

@@ -63,3 +63,20 @@ describe('IN-03 — computePublicMinOut never yields minOut=0 on slippage > 100%
         expect(computePublicMinOut(EXPECTED, -10)).toBe(EXPECTED);
     });
 });
+
+// Plan 24-16 Task 2 (AUD-EXIT-026, OD-43, D-09): the slippage is applied in integer basis points,
+// rounded down (floorFromQuote); the realpath claim is test/realpath/triage/AUD-EXIT-026.test.ts.
+// The two edges keep today's 0 (D-59: the drained-pool case is recorded, not handled).
+describe('AUD-EXIT-026 - computePublicMinOut applies a fractional slippage exactly', () => {
+    it('12.4% slippage keeps exactly 87.6% (not the 88% of a whole-percent rounding)', async () => {
+        const { computePublicMinOut } = await import('../../../src/exitEngine');
+        expect(computePublicMinOut(EXPECTED, 12.4)).toBe((EXPECTED * 8_760n) / 10_000n);
+        expect(computePublicMinOut(999_999n, 12.4)).toBe(875_999n);
+    });
+
+    it('a 0 quote (a drained pool) stays 0, and a floor that rounds down to 0 stays 0', async () => {
+        const { computePublicMinOut } = await import('../../../src/exitEngine');
+        expect(computePublicMinOut(0n, 15)).toBe(0n);
+        expect(computePublicMinOut(1n, 15)).toBe(0n);
+    });
+});

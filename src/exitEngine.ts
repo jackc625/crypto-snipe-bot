@@ -728,7 +728,7 @@ export function fallbackSlippagePct(reason: FullSellReason): number {
 /**
  * Compute the fee-on-transfer-safe public-sell minOut from a fresh quote and a
  * reason-aware slippage percent. BigInt-only (no float drift): minOut =
- * expectedOut × (100 - slippagePct) / 100.
+ * floor(expectedOut × (10000 - slippage bps) / 10000) (plan 24-16, D-09).
  */
 export function computePublicMinOut(expectedOut: bigint, slippagePct: number): bigint {
     // IN-03 (21.2-13): defensive UPPER clamp. A misconfigured slippage > 100% would
@@ -740,10 +740,21 @@ export function computePublicMinOut(expectedOut: bigint, slippagePct: number): b
     // parse make >100% hard to hit operationally, but this prevents the no-floor
     // case entirely. Lower bound 0 is retained (a 0%/negative slippage → keep 100%).
     const effectiveSlippage = Math.min(Math.max(0, slippagePct), 99);
-    // Round to an integer percent for exact bigint math (matches the
-    // recover-sell-ladys.ts `* 90n / 100n` idiom; 5% → ×95/100, 15% → ×85/100).
-    const keepPct = BigInt(Math.max(1, Math.round(100 - effectiveSlippage)));
-    return (expectedOut * keepPct) / 100n;
+    // Phase 24 plan 24-16 Task 2 (AUD-EXIT-026, OD-43, D-09): the slippage is applied exactly, in
+    // integer basis points, through the one floor helper (floorFromQuote: rounded down, never above
+    // the quote), where it was rounded to a whole percent (12.4% kept 88%). Two edges keep today's
+    // result: a quote of 0 (a drained pool) and a floor that rounds to 0 both give 0, because D-59
+    // keeps the drained-pool case recorded, not handled (no new skip of a sell into a drained pool);
+    // a 0% slippage keeps the whole quote.
+    if (expectedOut <= 0n) return 0n;
+    const slippageBps = pctToBps(effectiveSlippage);
+    if (slippageBps === 0) return expectedOut;
+    try {
+        return floorFromQuote(expectedOut, slippageBps);
+    } catch (e) {
+        if (e instanceof FloorRefused && e.code === 'floor-zero') return 0n;
+        throw e;
+    }
 }
 
 // ---------------------------------------------------------------------------
