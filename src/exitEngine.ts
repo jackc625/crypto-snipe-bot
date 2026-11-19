@@ -1741,6 +1741,10 @@ export async function executeFullSell(
         return await fullSellLocked(ctx, dex, tokenAddress, feeTier, reason, ref, reasonDetail, lockOpts);
     } finally {
         const released: SellLockRelease = releaseSellLock(ctx.chain.name, tokenAddress);
+        // AUD-TX-032 (OD-45, D-03, D-93): the run has made its last acquisition, so its wallet hold
+        // ends. When the sell lock went straight to a waiting anti-rug dispatch, the hold passes with
+        // it: antiRugHandoff ends it after its own sell, so no routine waiter runs in between.
+        if (released !== 'handed-off') ticket.finish();
         if (released === 'upgrade-cancelled') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
     }
 }
@@ -1765,6 +1769,27 @@ async function antiRugHandoff(
     h: SellLockHandoff,
     lockOpts: NonceLockOptions,
 ): Promise<boolean> {
+    // AUD-TX-032 (OD-45, D-03, D-93): the in-flight exit's run handed its wallet hold over with the
+    // sell lock; it ends once this handoff has made its last acquisition (the remainder sell's own
+    // run holds the wallet between that sell's acquisitions).
+    try {
+        return await antiRugHandoffBody(ctx, dex, tokenAddress, feeTier, ref, reasonDetail, h, lockOpts);
+    } finally {
+        h.run?.finish();
+    }
+}
+
+/** The handoff itself (see {@link antiRugHandoff}). */
+async function antiRugHandoffBody(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    ref: PositionRef,
+    reasonDetail: string,
+    h: SellLockHandoff,
+    lockOpts: NonceLockOptions,
+): Promise<boolean> {
     if (lockOpts.signal?.aborted) return false;
     const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
     const dust = await dustThresholdFor(ctx, tokenAddress, ref);
@@ -1778,7 +1803,12 @@ async function antiRugHandoff(
         return false;
     }
     ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-remainder' }, 'Upgraded anti-rug exit: selling the remainder with a full anti-rug sell');
-    return fullSellLocked(ctx, dex, tokenAddress, feeTier, 'anti-rug', ref, reasonDetail, { signal: lockOpts.signal, ticket: createNonceLockTicket() });
+    const run = createNonceLockTicket();
+    try {
+        return await fullSellLocked(ctx, dex, tokenAddress, feeTier, 'anti-rug', ref, reasonDetail, { signal: lockOpts.signal, ticket: run });
+    } finally {
+        run.finish();
+    }
 }
 
 /** Re-arm the token's poll when the position is still held and no poll is armed (AUD-EXIT-014). */
@@ -2935,6 +2965,9 @@ export async function executePartialSell(
     } finally {
         partialRowSettled();
         const released: SellLockRelease = releaseSellLock(ctx.chain.name, tokenAddress);
+        // AUD-TX-032 (D-93): as in executeFullSell, the run's wallet hold ends here unless it passed
+        // to the waiting anti-rug dispatch with the sell lock.
+        if (released !== 'handed-off') ticket.finish();
         if (released === 'upgrade-cancelled') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
     }
 }

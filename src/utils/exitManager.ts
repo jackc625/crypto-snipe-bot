@@ -32,6 +32,12 @@ registerSingleton('exitManager', __filename, EPOCH);
 export interface SellLockHandoff {
     /** True when the in-flight exit made an attempt with anti-rug settings after the upgrade. */
     antiRugAttempted: boolean;
+    /**
+     * AUD-TX-032 (OD-45, D-03, D-93): the in-flight exit's run ticket. Its wallet hold passes to the
+     * dispatch with the sell lock, and the handoff calls finish() once it has made its last
+     * acquisition.
+     */
+    run: NonceLockTicket | null;
 }
 
 /** How a release ended (see {@link releaseSellLock}). */
@@ -92,7 +98,7 @@ export function releaseSellLock(chainOrToken: string, tokenAddress?: string): Se
         log.warn({ key, op: 'exit.antirug.upgrade-cancelled' }, 'The in-flight exit ended after the anti-rug dispatch gave up; the sell lock is freed and the in-flight exit keeps the position monitored');
         return 'upgrade-cancelled';
     }
-    const handoff: SellLockHandoff = { antiRugAttempted: entry.antiRugAttempted };
+    const handoff: SellLockHandoff = { antiRugAttempted: entry.antiRugAttempted, run: entry.ticket };
     // The dispatch owns the lock now (no ticket: an upgrade cannot reach it, and a second anti-rug
     // dispatch arriving now is refused as before).
     sellingTokens.set(key, { ticket: null, antiRugAttempted: false, upgrade: null });

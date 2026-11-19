@@ -590,6 +590,9 @@ describe('nonce lock: a ticket promotion moves a queued routine waiter to the pr
             wGate.release();
             h.release();
             await Promise.allSettled([holder.promise, waiter.promise]);
+            // The exit run the ticket stands for is over (executeFullSell finishes its ticket in its
+            // finally); a promoted run keeps the wallet until then (AUD-TX-032, D-93).
+            ticket.finish();
             await stepFor(1_000, 100);
             // Never both: a rejected waiter never ran; a granted one ran once. And the lock is free.
             expect(runs).toBe(waiter.outcome() === 'fulfilled' ? 1 : 0);
@@ -1035,6 +1038,10 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         await stepFor(10, 1);
         ticket.promote();
         ready.release();
+        // The taker's exit run ends with its op (AUD-TX-032, D-93: a promoted run keeps the wallet until
+        // it finishes, so the lender, waiting at the head of the routine queue, resumes after it).
+        await waiter.promise.catch(() => {});
+        ticket.finish();
         await settle(lender.promise, waiter.promise);
         expect(thrown).toBeNull();
         expect(seen).toBe(9);

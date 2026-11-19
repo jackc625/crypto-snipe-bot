@@ -48,7 +48,7 @@
     }
   ],
   "sibling_sites_checked": "Every holder that steps aside (git grep -n \"stepAside\" -- src at be9ea85): only the routine sell escalation (reconciliation.ts sellBoundary, sellEscalation true), which plan 24-16's approve-at-buy would reuse. A buy escalation yields instead (NONCE_LOCK_PREEMPTED, preemptIfCannotLand): the buy gives the lock up and does not resume, so an anti-rug exit's approval wrap and sell both run before any further buy attempt (test/realpath/nonceLock.test.ts AC-24 cases). A D-57/D-58 takeover keeps an unsettled grant with the lender and lends it again when the exit's sell acquisition queues, so the lent case is not affected. 24-05's step-aside tests (test/realpath/nonceLock.test.ts) model the priority side as one test acquisition ('antirug.sell'), never a real two-acquisition anti-rug exit.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -76,9 +76,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Registered by 24-16 (D-STOP-THE-LINE, ESC-TX-02): B's routine private sell escalation steps aside for A's anti-rug approval wrap only; B resumes and signs its next attempt before A's sell acquisition queues, and A's anti-rug exit ends at its 60 s watchdog with no sell signed",
-    "test_id": "AUD-TX-032"
+    "note": "A priority exit run keeps the wallet between its acquisitions (approval check, sell, public fallback) until it finishes, its watchdog aborts or WATCHDOG_BUDGET_MS passes, so a stepped-aside routine holder resumes only after the anti-rug exit's sell (D-93)",
+    "test_id": "AUD-TX-032",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-TX-032.json"
   }
 }
