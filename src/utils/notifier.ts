@@ -3,12 +3,27 @@ import * as dotenv from "dotenv";
 import { logger } from "./logger";
 import { broadcast } from '../api/ws/broadcaster';
 import type { ChainContext } from '../chainRegistry';
+import { redactText } from './redact';
 // SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
 if (!process.env.VITEST) dotenv.config();
 
 const log = logger.child({ module: 'notifier' });
 
 const TELEGRAM_API = `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`;
+
+/**
+ * Phase 24 plan 24-14 (AUD-DB-009, OD-57, D-50): what a failed Telegram send logs. The request URL
+ * holds the bot token, and the HTTP error object carries that URL (err.config.url, and the
+ * serialised request), so the error object is never logged. Only the HTTP status, the error code and
+ * the message, redacted (URLs masked, every configured secret value removed in every encoding).
+ */
+function telegramFailureFields(error: unknown): { op: string; status: number | null; code: string | null; message: string } {
+    const e = (error ?? {}) as { message?: unknown; code?: unknown; response?: { status?: unknown } };
+    const status = typeof e.response?.status === 'number' ? e.response.status : null;
+    const code = typeof e.code === 'string' ? redactText(e.code) : null;
+    const message = redactText(typeof e.message === 'string' ? e.message : String(error));
+    return { op: 'notifier.telegram.failed', status, code, message };
+}
 
 // ---------------------------------------------------------------------------
 // Severity and category inference for dashboard notifications
@@ -70,7 +85,7 @@ export async function sendTelegramAlert(message: string) {
             parse_mode: "Markdown",
         });
     } catch (error: any) {
-        log.warn({ err: error }, 'Telegram alert error');
+        log.warn(telegramFailureFields(error), 'Telegram alert error');
     }
 
     // Broadcast to dashboard WebSocket clients
@@ -107,7 +122,7 @@ export async function sendCtxAlert(ctx: ChainContext, message: string) {
                 parse_mode: "Markdown",
             });
         } catch (error: any) {
-            log.warn({ err: error }, 'Telegram alert error');
+            log.warn(telegramFailureFields(error), 'Telegram alert error');
         }
     }
 

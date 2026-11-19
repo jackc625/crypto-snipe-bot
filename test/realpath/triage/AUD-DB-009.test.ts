@@ -12,8 +12,9 @@
 // logger writes JSON lines to the child's stdout; the test reads every stdout and stderr line.
 //
 // Correct: both failures are still logged (the path is reached), and no line holds the sentinel
-// token, raw or percent-encoded. Observed today: both failure lines hold it (inside err.config.url,
-// and err.config also repeats it in the serialised request).
+// token, raw or percent-encoded. Observed before the fix: both failure lines held it (inside
+// err.config.url). Fixed by Phase 24 plan 24-14 (OD-57, D-50): the failure log carries only
+// { op: 'notifier.telegram.failed', status, code, message } with the message redacted.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
@@ -23,7 +24,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 // One railed child that loads ts-node (headroom for a loaded machine; measured times in the SUMMARY).
 const CHILD_TIMEOUT_MS = 110_000;
@@ -94,13 +95,19 @@ describe('AUD-DB-009: a failed Telegram alert writes the bot token to the logs',
             alertFailureLines: lines.filter((l) => l.includes('Telegram alert error')).length,
             linesWithToken: lines.filter((l) => l.includes(SENTINEL_TOKEN) || l.includes(encoded)).length,
         };
-        knownBug(ctx, 'AUD-DB-009', {
+        // closes-finding: AUD-DB-009
+        fixedBug(ctx, 'AUD-DB-009', {
             claim: 'token-logged-on-failed-alert',
             correct: { alertFailureLines: 2, linesWithToken: 0 },
-            observed: { alertFailureLines: 2, linesWithToken: 2 },
             actual: seen,
-            expectedPlain: 'A failed Telegram alert is logged without the bot token: no log line holds the token in any encoding.',
-            actualPlain: 'Every failed alert logs the whole HTTP error, whose request URL (err.config.url) holds the bot token.',
         });
+        // What each failure line carries instead (was: the whole axios error as err, holding the token).
+        const failures = lines.filter((l) => l.includes('Telegram alert error')).map((l) => JSON.parse(l) as Record<string, unknown>);
+        for (const f of failures) {
+            expect(f.op).toBe('notifier.telegram.failed');
+            expect(f.status).toBe(500);
+            expect(f.err, 'no error object is logged').toBeUndefined();
+            expect(typeof f.message).toBe('string');
+        }
     });
 });
