@@ -11,7 +11,7 @@
 // bundles no builder includes, so it reaches its public leg, while the node suggests a 50 gwei
 // priority fee (a busy block; base fee 10 gwei, so 2 x base + tip = 70 gwei sits under the 100 gwei
 // total ceiling). Correct: the public buy's priority fee is at most the buy leg's 25 gwei tip ceiling
-// and its maxFeePerGas at most the 100 gwei total ceiling. Today: the priority fee is the node's
+// and its maxFeePerGas at most the 100 gwei total ceiling. Before the fix: the priority fee was the node's
 // 50 gwei.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
@@ -19,9 +19,9 @@
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
 import { encodeResult, type Submitted } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
-import { waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { missBundlesUntil } from './fixtures/AUD-TX-002-lock';
 
 const GWEI = 10n ** 9n;
@@ -51,16 +51,16 @@ describe('AUD-BUY-029: the deliberate public buy pays the node\'s priority fee, 
         const tip = tx.maxPriorityFeePerGas ?? tx.gasPrice ?? 0n;
         const total = tx.maxFeePerGas ?? tx.gasPrice ?? 0n;
 
-        knownBug(ctx, 'AUD-BUY-029', {
+        // closes-finding: AUD-BUY-029
+        fixedBug(ctx, 'AUD-BUY-029', {
             claim: 'deliberate-public-buy-default-fees',
             correct: { tipWithinBuyTipCeiling: true, totalWithinBuyCeiling: true },
-            observed: { tipWithinBuyTipCeiling: false, totalWithinBuyCeiling: true },
             actual: { tipWithinBuyTipCeiling: tip <= tipCeiling, totalWithinBuyCeiling: total <= totalCeiling },
-            expectedPlain: "The deliberate buy's public transaction pays at most the buy leg's 25 gwei tip ceiling (MEV_BUY_MAX_PRIORITY_FEE_GWEI) and at most the 100 gwei total ceiling.",
-            actualPlain: "The deliberate buy's public transaction pays the node's suggested 50 gwei priority fee, twice the buy leg's tip ceiling; only its total is capped.",
         });
-        // Bug detail, after the marker: the tip is the node's suggestion.
-        expect(tip).toBe(50n * GWEI);
+        // Correct-behavior detail (was: the tip is the node's 50 gwei suggestion): the tip is capped to
+        // exactly the buy leg's tip ceiling, and the cap is logged.
+        expect(tip).toBe(tipCeiling);
+        expect(opLogged('deliberate.public.tip-capped')).toBe(true);
         // Let the buy land and be armed before teardown.
         node.mine({ include: [publicSends()[0].hash] });
         node.mine({ include: [] });

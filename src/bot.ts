@@ -1173,6 +1173,30 @@ function alertAntiRugNotArmed(ctx: ChainContext, tokenAddress: string, tradeId: 
 // failure; a run that signed but recorded no landing is decided the same way and, while still open,
 // re-checked each block, so a late landing is recorded and armed.
 // ---------------------------------------------------------------------------
+
+/**
+ * Plan 24-16 Task 5 (AUD-BUY-029, OD-37, D-17, D-31): the deliberate buy's public leg is priced on the
+ * buy leg's model, as every private buy attempt is: publicFeeOverrides clamps its total to the buy
+ * leg's total gas-price ceiling and refuses it when the base fee alone is above it (24-12, AUD-TX-019,
+ * D-67), and here its priority fee is also clamped to the buy leg's tip ceiling
+ * (MEV_BUY_MAX_PRIORITY_FEE_GWEI, read through buildReconcileConfig's 'buy' leg), so the node's
+ * suggested tip in a busy block is never paid above it. A legacy chain's single gas price is already
+ * clamped to the total ceiling.
+ */
+function deliberatePublicBuyFees(
+    ctx: ChainContext,
+    fees: Awaited<ReturnType<typeof publicFeeOverrides>>,
+): Awaited<ReturnType<typeof publicFeeOverrides>> {
+    if (fees.type === 0) return fees;
+    const tipCeilingWei = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, 1, 'buy', ctx.chain).maxPriorityFeeCeilingWei;
+    if (fees.maxPriorityFeePerGas <= tipCeilingWei) return fees;
+    ctx.log.info(
+        { op: 'deliberate.public.tip-capped', suggestedTipWei: fees.maxPriorityFeePerGas.toString(), tipCeilingWei: tipCeilingWei.toString() },
+        "Deliberate public buy: the node's suggested priority fee is above the buy leg's tip ceiling; capped to it",
+    );
+    return { ...fees, maxPriorityFeePerGas: tipCeilingWei };
+}
+
 export async function executeDeliberateBuy(
     ctx: ChainContext,
     targetToken: string,
@@ -1687,7 +1711,7 @@ async function deliberateBuyBody(
         const settled = await withNonceLock(ctx.wallet.address, async () => {
             // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the buy's total gas-price
             // ceiling; above it the buy is not sent (alerted).
-            const feeOverrides = await publicFeeOverrides(ctx, 'buy', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+            const feeOverrides = deliberatePublicBuyFees(ctx, await publicFeeOverrides(ctx, 'buy', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log }));
             // Plan 24-13 Task 1 (D-12): signed, its hash appended to the intent row, then broadcast (the
             // steps the wallet's own sendTransaction runs: populate, drop `from`, sign, broadcast), so a
             // crash after the send can never lose the hash; a throw from the hook sends nothing.
