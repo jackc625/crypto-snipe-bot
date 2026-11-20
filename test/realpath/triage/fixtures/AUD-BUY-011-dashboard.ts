@@ -166,8 +166,8 @@ export async function startDashboard(startApiServer: (contexts: never[]) => { cl
     }
 }
 
-/** The real API server that `startDashboard` bound on `port`: wait until /health answers, then the client. */
-async function connectDashboard(port: number): Promise<Dashboard> {
+/** The real API server bound on `port` (by startDashboard, or by a real boot whose listen a test observed): wait until /health answers, then the client. */
+export async function connectDashboard(port: number): Promise<Dashboard> {
     // Each refused connect is real I/O, so the event loop turns between attempts (no timer).
     let lastErr: unknown;
     for (let i = 0; i < 200; i++) {
