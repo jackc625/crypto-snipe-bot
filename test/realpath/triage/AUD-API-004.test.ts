@@ -80,11 +80,24 @@ import {
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
 /** MEV_SELL_ANTIRUG_SLIPPAGE_PCT (15) in basis points. */
 const EMERGENCY_SLIPPAGE_BPS = 1_500;
-/** The eth budget the plan's truth derives: 3 sell target blocks x 12 s + RPC_TIMEOUT_MS + PUBLIC_TX_WAIT_MS. */
-const ETH_BUDGET_MS = 3 * 12_000 + 15_000 + 60_000;
-/** The base template's block time; base budget: 3 x 2 s + RPC_TIMEOUT_MS + PUBLIC_TX_WAIT_MS. */
+/** A reconcile's longest run (reconcileInclusionBoundMs): MEV_CONFIRM_WINDOW_MS 45 s + 4 x RPC_TIMEOUT_MS 15 s. */
+const CONFIRM_BOUND_MS = 45_000 + 4 * 15_000;
+/**
+ * The eth budget (src/utils/exitBudget.ts): one private attempt (3 sell target blocks x 12 s + RPC_TIMEOUT_MS + its
+ * own confirm), the no-double-sell guard's confirm + one RPC_TIMEOUT_MS (the balance re-read), PUBLIC_TX_WAIT_MS.
+ */
+const ETH_BUDGET_MS = 3 * 12_000 + 15_000 + CONFIRM_BOUND_MS + (CONFIRM_BOUND_MS + 15_000) + 60_000;
+/**
+ * The budget (336 s on eth) is longer than the priority lane's lock-wait bound (NONCE_LOCK_PRIORITY_WAIT_MS, 150 s),
+ * so a swap held behind another op after its approval would end at that wait bound first. The two claims about a
+ * budget expiring while the swap waits raise the wait bound above the budget so the budget is what ends the wait.
+ */
+const SWAP_WAIT_OUTLASTS_BUDGET = { NONCE_LOCK_PRIORITY_WAIT_MS: String(ETH_BUDGET_MS + 60_000) };
+/** The eth budget before it counted any confirm window (3 x 12 s + RPC_TIMEOUT_MS + PUBLIC_TX_WAIT_MS). */
+const OLD_ETH_BUDGET_MS = 3 * 12_000 + 15_000 + 60_000;
+/** The base template's block time; base budget: the same terms with 3 x 2 s. */
 const BASE_BLOCK_MS = 2_000;
-const BASE_BUDGET_MS = 3 * BASE_BLOCK_MS + 15_000 + 60_000;
+const BASE_BUDGET_MS = 3 * BASE_BLOCK_MS + 15_000 + CONFIRM_BOUND_MS + (CONFIRM_BOUND_MS + 15_000) + 60_000;
 
 function ethScenario(extra: Record<string, string> = {}): Promise<Scenario<'v2'>> {
     return createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV, ...extra } }) as Promise<Scenario<'v2'>>;
@@ -210,7 +223,7 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
     });
 
     it('no-per-position-budget: a position held past its budget is not given up, and its sell signs once the wallet frees', { timeout: 240_000 }, async (ctx) => {
-        const sc = await ethScenario();
+        const sc = await ethScenario(SWAP_WAIT_OUTLASTS_BUDGET);
         const a = await heldShortAllowance(sc);
         const d = await openEmergencyDash(sc);
         const from = sc.node.submitted.length;
@@ -237,7 +250,7 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
     });
 
     it('budget-runs-from-first-acquisition: an approval-then-sell position has no budget from its approval acquisition, and its swap signs late', { timeout: 240_000 }, async (ctx) => {
-        const sc = await ethScenario();
+        const sc = await ethScenario(SWAP_WAIT_OUTLASTS_BUDGET);
         const a = await heldShortAllowance(sc);
         const d = await openEmergencyDash(sc);
         const from = sc.node.submitted.length;
@@ -461,6 +474,51 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
         expect(subscribedTo(sc, sc.pair)).toBe(true);
         expect(buyRow(sc)?.status).toBe('pending');
+    });
+
+    it('budget covers the miss confirmation: a missed private sell waits out the no-double-sell guard, reaches its public fallback inside the budget and sells', { timeout: 300_000 }, async () => {
+        // Before the budget counted the guard (3 x 12 s + RPC_TIMEOUT_MS + PUBLIC_TX_WAIT_MS = 111 s on eth), this
+        // job ended failed-held budget-expired with no public sell: the private attempt alone ran about 64 s (its
+        // first target block, then its own confirm window) and the guard's confirm window ran past 111 s.
+        const sc = await ethScenario();
+        const pos = await heldPosition(sc);
+        const d = await openEmergencyDash(sc);
+        const from = sc.node.submitted.length;
+        const fromLog = recordedLogs().length;
+        const at = new Map<string, number>();
+        const mark = (key: string, seen: boolean): void => {
+            if (seen && !at.has(key)) at.set(key, Date.now());
+        };
+        const press = d.press();
+        await driveChain(sc, {
+            mode: 'miss',
+            until: () => {
+                mark('started', opEntries('operator.emergency.job-started', fromLog).length > 0);
+                mark('not-landed', opEntries('exit.private.not-landed', fromLog).length > 0);
+                mark('public', sellsSince(sc, from).some((x) => x.route === 'public'));
+                return opEntries('operator.emergency.finished', fromLog).length > 0;
+            },
+            what: 'the emergency job finishing',
+        });
+        expect(press.done()).toBe(true);
+        const job = await readJob(d, jobIdOf(press));
+        const sells = sellsSince(sc, from);
+        const priv = sells.filter((x) => x.route === 'bundle');
+        const pub = sells.filter((x) => x.route === 'public');
+        expect(priv).toHaveLength(1);
+        expect(sc.node.statusOf(priv[0].hash)).not.toBe('mined');
+        expect(pub).toHaveLength(1);
+        expect(sc.node.statusOf(pub[0].hash)).toBe('mined');
+        // The guard waited its whole confirm window (MEV_CONFIRM_WINDOW_MS 45 s) before the fallback was sent, and
+        // the fallback went out after the old 111 s budget would have ended.
+        expect(at.get('public')! - at.get('not-landed')!).toBeGreaterThanOrEqual(45_000);
+        expect(at.get('public')! - at.get('started')!).toBeGreaterThan(OLD_ETH_BUDGET_MS);
+        expect(at.get('public')! - at.get('started')!).toBeLessThan(ETH_BUDGET_MS);
+        expect(positionOf(job.job, pos.tradeId)).toEqual(expect.objectContaining({ state: 'sold', late: false, txHash: pub[0].hash, budgetStartedAt: 'sell-acquisition' }));
+        expect(job.job?.status).toBe('finished');
+        expect(opEntries('operator.emergency.budget-expired', fromLog)).toEqual([]);
+        expect(opEntries('operator.emergency.settling', fromLog)).toEqual([]);
+        expect(buyRow(sc)?.status).toBe('sold');
     });
 
     it('(j) five emergency jobs ending at a held sell quote and five ending wallet-busy sign nothing, count no failure and leave routine exits unpaused', { timeout: 600_000 }, async () => {

@@ -13,6 +13,7 @@
 import type { ChainContext } from '../chainRegistry';
 import { readEnvNumber } from './envNumber';
 import { bundleTargetBlocks } from './mevStrategies/flashbots';
+import { buildReconcileConfig, reconcileInclusionBoundMs } from './mevStrategies/reconciliation';
 import { publicTxWaitMs } from './txSettle';
 
 import { ExitAbort } from './exitAbort';
@@ -81,12 +82,23 @@ export function createExitBudget(ms: number): ExitBudget {
 }
 
 /**
- * The budget of one dashboard sell on `ctx`'s chain (D-48), from existing keys only (no new key): `attempts`
- * private attempt windows (the sell's bundle target blocks x the chain's block time + RPC_TIMEOUT_MS each) plus
- * one public-fallback settle (PUBLIC_TX_WAIT_MS). Emergency Sell All passes 1 (its anti-rug speed: one private
- * attempt); force-sell passes its routine attempt budget, so the bound never cuts its routine ladder short.
+ * The budget of one dashboard sell on `ctx`'s chain (D-48), from existing keys only (no new key). It must cover
+ * everything an exit waits before its last signature, so the job's own public fallback is never cut off:
+ *   - each private attempt: the bundle's target blocks x the chain's block time + RPC_TIMEOUT_MS (its slots and
+ *     its send), then the attempt's own not-landed decision, a reconcileInclusion over the sell leg's confirm
+ *     window (submitWithReconciliation);
+ *   - the miss confirmation: the no-double-sell guard reconciles the last private attempt again over the same
+ *     confirm window before the public fallback (exitEngine executeFullSell, guard 2a), then re-reads the held
+ *     balance (one RPC call);
+ *   - one public settle (PUBLIC_TX_WAIT_MS): a fallback approval that must settle before the fallback sell.
+ * The confirm window is read exactly as the guard reads it (buildReconcileConfig, the sell leg, MEV_CONFIRM_WINDOW_MS)
+ * and a reconcile's longest run is reconcileInclusionBoundMs. Emergency Sell All passes 1 (its anti-rug speed: one
+ * private attempt). Once a sell is signed an expiry only marks the position settling (src/api/emergencyJob.ts).
  */
 export function dashboardSellBudgetMs(ctx: ChainContext, attempts = 1): number {
-    const window = bundleTargetBlocks() * ctx.chain.blockTimeMs + readEnvNumber('RPC_TIMEOUT_MS');
-    return attempts * window + publicTxWaitMs();
+    const rpc = readEnvNumber('RPC_TIMEOUT_MS');
+    const confirm = reconcileInclusionBoundMs(buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain).confirmWindowMs);
+    const attempt = bundleTargetBlocks() * ctx.chain.blockTimeMs + rpc + confirm;
+    const missConfirmation = confirm + rpc;
+    return attempts * attempt + missConfirmation + publicTxWaitMs();
 }

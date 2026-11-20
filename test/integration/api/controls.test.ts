@@ -115,7 +115,10 @@ describe('Control Routes', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        // The emergency job's budget reads the sell leg's confirm window through buildReconcileConfig, which needs the
+        // chain's tip schedule (src/utils/exitBudget.ts).
         ethCtx = createMockChainContext({ name: 'eth' });
+        Object.assign(ethCtx.chain.gas, { priorityFeeFloorWei: 1_000_000_000n, priorityFeeStepWei: 1_000_000_000n });
         app = express();
         app.use(express.json());
         app.use('/api/controls', controlRoutes([ethCtx]));

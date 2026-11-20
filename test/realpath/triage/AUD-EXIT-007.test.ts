@@ -233,11 +233,10 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
     });
 
     it('emergency-sell-v3-not-landed-leaves-no-poll: a dashboard emergency-sell of a V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled', async (ctx) => {
-        // Plan 24-18 Task 6 (AUD-API-004, D-48): Emergency Sell All's per-position budget counts one private window
-        // plus PUBLIC_TX_WAIT_MS; on this drive no block is mined once the private bundle stops being due, so the
-        // no-double-sell guard waits its whole confirm window. A longer PUBLIC_TX_WAIT_MS lets the budget reach
-        // the V3 public fallback this case is about (nothing public is sent here, so nothing settles on it).
-        const sc = await createScenario({ chain: 'eth', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV, PUBLIC_TX_WAIT_MS: '180000' } });
+        // Plan 24-18: Emergency Sell All's per-position budget (src/utils/exitBudget.ts) counts the private attempt's
+        // own confirm window and the no-double-sell guard's, so the job reaches the V3 public fallback this case is
+        // about with the default PUBLIC_TX_WAIT_MS.
+        const sc = await createScenario({ chain: 'eth', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const pos = await heldPosition(sc);
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
         const { dash, cookie } = await openDashboard(sc);

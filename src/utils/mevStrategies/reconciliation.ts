@@ -901,6 +901,17 @@ export function computeAffordablePriorityFee(inputs: AffordabilityInputs): Affor
 }
 
 /**
+ * The longest {@link reconcileInclusion} can run with a confirm window of `windowMs` (plan 24-18, the dashboard
+ * sell budget in src/utils/exitBudget.ts). The window itself; then, because the deadline is checked only between
+ * polls, the last poll started inside the window (its receipt read and its nonce read), the final receipt read
+ * after the window and the one extra nonce read when the window's last nonce read failed: four sequential reads,
+ * each bounded by RPC_TIMEOUT_MS (src/utils/provider.ts). The poll sleep never crosses the deadline.
+ */
+export function reconcileInclusionBoundMs(windowMs: number): number {
+  return Math.max(0, windowMs) + 4 * rpcTimeoutMs();
+}
+
+/**
  * Pure reconciliation probe — receipt-primary, nonce-corroborating
  * (D-RECONCILE-RECEIPT, RESEARCH §Q3/Q4/Q5). Probes the deterministic signed-tx
  * hash receipt first; on a null receipt it corroborates with the on-chain nonce
