@@ -27,18 +27,24 @@
 //     (before the sell row): the sell row is written once at the restart, from chain truth.
 //   - KP-E4: a full stop-loss sell mined, the child killed at its first receipt read: after the restart the
 //     position is recorded sold (never failed) after the still-held check, with the landed sale's row.
+//   - KP-E-takeover (D-57; in process, see its block below): a routine public fallback sell of U stuck at the
+//     routine ceiling, an anti-rug exit of T takes its nonce over, the bot replaced once the takeover is
+//     mined: the routine attempt reads preempted-by-antirug, the anti-rug attempt landed, T sold once, U
+//     pending and monitored with no failure recorded.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it, vi } from 'vitest';
 import { id } from 'ethers';
-import { harnessState, type HoldHandle } from './harness/chain';
+import { recordedLogs } from './harness/capture';
+import { encodeResult, harnessState, revertReason, type HoldHandle, type Submitted } from './harness/chain';
 import { serveLoopback, type RailedChild } from './harness/loopback';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from './harness/world';
 import { killProcessTree, spawnRailedChildAsync } from '../rails/spawnRailedChild';
 import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun';
 import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, exitStateRow, listen, opLogged, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position';
+import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position';
+import { secondV2Launch, type SecondV2Launch } from './triage/fixtures/AUD-TX-002-two-tokens';
 
 // Real timers, captured when this module loads (before any scenario installs the fake clock).
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
@@ -390,6 +396,241 @@ describe('AUD-EXIT-017 kill points: an exit killed at any point restarts with it
             expect(buyRow(sc)?.status).toBe('sold');
             expect(sellRows(sc)).toEqual([{ action: 'sell', tx_hash: hash, amount_in: expect.any(String), amount_out: wethPaidToWallet(sc, hash).toString(), status: 'sold', buy_trade_id: tradeId }]);
             expect(exitStateRow(sc, tradeId)).toBeUndefined();
+        },
+        CASE_TIMEOUT_MS,
+    );
+});
+
+// ---------------------------------------------------------------------------------------------
+// KP-E-takeover (plan 24-17 Task 10, AUD-EXIT-017; D-57, OD-17, OD-54): a routine public fallback sell of
+// position U is held unmined at the routine ceiling (no 12.5% replacement fits under it), an anti-rug exit of
+// position T takes its nonce over through the real src/anti-rug/exitTrigger.ts dispatch, the takeover is
+// mined, and the bot is replaced at the first receipt read once the takeover is mined (before the live path
+// resolves either attempt or writes T's sell row). After the restart, in the boot's order
+// (reconcileExitAttempts, then resumeMultiChainMonitoring): U's routine attempt reads preempted-by-antirug
+// with the takeover hash in its outcome, T's anti-rug attempt reads landed from its receipt, T is recorded
+// sold once (one sell row, the landed takeover hash, linked to T's buy), and U is still pending and
+// monitored with no failure recorded.
+// Decision (24-17 slice 4, D-131): this kill point runs in process (restartGraph on the scenario's
+// temp-file database: the module registry and every in-memory state are replaced, only the file and the
+// chain survive), as 24-12's KP-takeover does (buyIntentKillPoints.test.ts, D-68 item 4): the takeover
+// needs two held positions and an anti-rug dispatch inside the killed process, which
+// fixtures/exitKillChild.ts (one position, the boot pass and the resume) does not run. The world is
+// AUD-EXIT-009's (test/realpath/triage/AUD-TX-002.test.ts antirug-waits-behind-stuck-routine-fallback): T a
+// base V3 position, U a second token on base's V2 DEX, public route (passthrough). FakeNode.hold has no
+// per-hash filter, so the kill is at the first receipt read of any hash once the takeover is mined; the
+// attempts and rows are read right after the restart, before the reconcile, so a live resolution before the
+// kill would fail the case.
+// ---------------------------------------------------------------------------------------------
+
+/** base block time; PUBLIC_TX_WAIT_MS in test/.env.test (the settle's wait bound). */
+const TK_BLOCK_MS = 2_000;
+const TK_SETTLE_WAIT_MS = 60_000;
+const TK_WINDOW_MS = 5 * 60_000;
+const TK_V2_FOT_SELL_SELECTOR = id('swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)').slice(0, 10);
+const TK_RUG = {
+    verdict: 'unsafe' as const,
+    reason: 'three-signal-trigger' as const,
+    signals: { lpRemovedPct: 80, destination: '0x000000000000000000000000000000000000dead', allowlistHit: 'unsafe' as const, sellSimSlippagePct: 90, v2ReservePctBelow: null },
+};
+
+function tkSender(s: Submitted): string {
+    return (s.tx.from ?? '').toLowerCase();
+}
+
+/**
+ * Drive the chain one block per block time for `forMs` of fake time (or until `until`): each block includes
+ * every accepted public transaction of the wallet whose nonce is still unused, except the `held` ones
+ * (`holdIf` adds to them).
+ */
+async function tkDrive(sc: Scenario, opts: { forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean }): Promise<boolean> {
+    const wallet = sc.wallet.address.toLowerCase();
+    const end = Date.now() + opts.forMs;
+    while (Date.now() < end) {
+        if (opts.until?.()) return true;
+        await stepFor(TK_BLOCK_MS, 50);
+        const include: string[] = [];
+        const used = sc.node.minedCount(sc.wallet.address);
+        for (const s of sc.node.submitted) {
+            if (s.status !== 'accepted' || tkSender(s) !== wallet || s.tx.nonce < used) continue;
+            if (opts.holdIf?.(s)) opts.held.add(s.hash);
+            if (s.route === 'public' && !opts.held.has(s.hash)) include.push(s.hash);
+        }
+        sc.node.mine({ include });
+    }
+    return opts.until?.() ?? false;
+}
+
+/** T: a held, armed base V3 position on a temp-file database (its sell side installed), the routine ceiling at 0.011 gwei. */
+async function tkHeldT(): Promise<{ sc: Scenario<'v3'>; tradeId: number; bought: bigint }> {
+    const sc = (await createScenario({ chain: 'base', dexType: 'v3', db: { file: createTempDbFile() }, overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true', BASE_MAX_GAS_PRICE_GWEI: '0.011' } })) as Scenario<'v3'>;
+    expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
+    // T's approve-at-buy (plan 24-16 Task 4, AUD-EXIT-004) is mined below, so T's anti-rug exit sells at once:
+    // the transaction it signs on the stuck nonce is T's sell (an approval is not an exit sell and has no
+    // exit attempt, D-121).
+    await listen(sc);
+    const { buy } = await buyAndMine(sc);
+    sc.node.mine({ include: [] });
+    sc.node.mine({ include: [] });
+    await waitAntiRugArmed(sc);
+    const row = buyRow(sc);
+    if (!row || row.status !== 'pending') throw new Error(`tkHeldT: no pending buy row for T (${JSON.stringify(row)})`);
+    const bought = v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
+    installSellPath(sc, { bought });
+    sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+    await tkDrive(sc, { forMs: 60_000, held: new Set(), until: () => tkApproveAtBuySettled(row.id) });
+    if (!tkApproveAtBuySettled(row.id)) throw new Error('tkHeldT: T\'s approve-at-buy did not settle');
+    return { sc, tradeId: row.id, bought };
+}
+
+/** The position's approve-at-buy ended (src/bot.ts approveAtBuy and its containment). */
+function tkApproveAtBuyEnded(tradeId: number): boolean {
+    return recordedLogs().some((l) => ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'].includes(String(l.obj?.op)) && l.obj?.tradeId === tradeId);
+}
+
+/** The position's approve-at-buy settled (its approval mined). */
+function tkApproveAtBuySettled(tradeId: number): boolean {
+    return recordedLogs().some((l) => l.obj?.op === 'approval.at-buy.settled' && l.obj?.tradeId === tradeId);
+}
+
+function tkBuyRowOf(sc: Scenario, token: string): { id: number; status: string } | undefined {
+    return sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(token.toLowerCase()) as { id: number; status: string } | undefined;
+}
+
+/** U: a second token launched on base's V2 DEX, sniped, mined and armed (its approve-at-buy ended). */
+async function tkHeldU(sc: Scenario<'v3'>): Promise<{ u: SecondV2Launch; tradeId: number }> {
+    const u = secondV2Launch(sc);
+    await u.listen();
+    // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so U's snipe is not refused by the cooldown.
+    await tkDrive(sc, { forMs: 31_000, held: new Set() });
+    const wallet = sc.wallet.address.toLowerCase();
+    const from = sc.node.submitted.length;
+    const uBuys = (): Submitted[] => sc.node.submitted.slice(from).filter((s) => tkSender(s) === wallet && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase());
+    sc.node.setRead(u.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+    await u.fire();
+    await stepUntilTrue(() => uBuys().length === 1, { what: 'the bot sending its snipe buy of U', maxSteps: 20_000 });
+    await tkDrive(sc, { forMs: 90_000, held: new Set(), until: () => tkBuyRowOf(sc, u.token) !== undefined && subscribedTo(sc, u.pair) && opEntries('exit.monitor.started').length >= 2 && tkApproveAtBuyEnded(tkBuyRowOf(sc, u.token)!.id) });
+    const row = tkBuyRowOf(sc, u.token);
+    if (!row || row.status !== 'pending' || !subscribedTo(sc, u.pair)) throw new Error(`tkHeldU: U not bought and armed (${JSON.stringify(row)})`);
+    return { u, tradeId: row.id };
+}
+
+/**
+ * U's routine (stop-loss) exit driven to its public fallback sell, held unmined: U's router refuses the
+ * private sell at its pre-send simulation (the private V2 builder signs a now + 60 s deadline, the public
+ * fallback now + 600 s), so the exit goes to the public fallback.
+ */
+async function tkRoutineFallbackOfU(sc: Scenario<'v3'>, u: SecondV2Launch, uTradeId: number): Promise<{ fallback: Submitted; held: Set<string>; result(): boolean | 'threw' | undefined }> {
+    sc.node.setRead(u.dex.routerAddress, 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)', ({ args }) =>
+        (args[4] as bigint) <= BigInt(Math.floor(Date.now() / 1000) + 60) ? revertReason('UniswapV2: INSUFFICIENT_OUTPUT_AMOUNT') : '0x',
+    );
+    const wallet = sc.wallet.address.toLowerCase();
+    const from = sc.node.submitted.length;
+    let result: boolean | 'threw' | undefined;
+    sc.graph.exitEngine.executeFullSell(sc.ctx, u.dex, u.token, null, 'stop-loss', { kind: 'trade', tradeId: uTradeId }, 'KP-E-takeover routine fallback').then(
+        (v) => (result = v),
+        () => (result = 'threw'),
+    );
+    const fallbackOf = (): Submitted | undefined =>
+        sc.node.submitted.slice(from).find((s) => tkSender(s) === wallet && s.route === 'public' && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase() && s.tx.data.startsWith(TK_V2_FOT_SELL_SELECTOR));
+    const held = new Set<string>();
+    await tkDrive(sc, { forMs: 120_000, held, until: () => fallbackOf() !== undefined || result !== undefined, holdIf: (s) => s === fallbackOf() });
+    const fallback = fallbackOf();
+    if (!fallback) throw new Error(`tkRoutineFallbackOfU: no public fallback sell of U (exit result ${String(result)})`);
+    held.add(fallback.hash);
+    expect(sc.node.minedCount(sc.wallet.address)).toBe(fallback.tx.nonce);
+    return { fallback, held, result: () => result };
+}
+
+function tkSellRowsOf(sc: Scenario, token: string): Array<{ action: string; tx_hash: string | null; amount_out: string | null; status: string; buy_trade_id: number | null }> {
+    return sc.graph.db
+        .prepare("SELECT action, tx_hash, amount_out, status, buy_trade_id FROM trades WHERE token = ? AND action IN ('sell', 'partial_sell') ORDER BY id")
+        .all(token.toLowerCase()) as Array<{ action: string; tx_hash: string | null; amount_out: string | null; status: string; buy_trade_id: number | null }>;
+}
+
+function tkExitStateOf(sc: Scenario, tradeId: number): { exit_status: string | null; exit_failure_count: number | null } | undefined {
+    return sc.graph.db.prepare('SELECT exit_status, exit_failure_count FROM exit_state WHERE trade_id = ?').get(tradeId) as { exit_status: string | null; exit_failure_count: number | null } | undefined;
+}
+
+type TkHash = { hash: string; nonce: number; takeover?: { by: string }; contested?: true };
+
+describe('KP-E-takeover (D-57): a routine exit attempt whose nonce an anti-rug exit took over, killed before either attempt resolves', () => {
+    it(
+        'KP-E-takeover: after the restart the routine attempt reads preempted-by-antirug, the anti-rug attempt reads landed from its receipt, U is still pending and monitored with no failure recorded, and T is recorded sold once',
+        async () => {
+            const { sc, tradeId: tTradeId } = await tkHeldT();
+            const { u, tradeId: uTradeId } = await tkHeldU(sc);
+            const r = await tkRoutineFallbackOfU(sc, u, uTradeId);
+            // Setup facts: the fallback sell bids exactly the routine ceiling, and its wait bound elapses unmined.
+            expect(r.fallback.tx.maxFeePerGas).toBe(11_000_000n);
+            await tkDrive(sc, { forMs: TK_SETTLE_WAIT_MS + 6_000, held: r.held });
+            const stuckNonce = r.fallback.tx.nonce;
+            expect(sc.node.minedCount(sc.wallet.address)).toBe(stuckNonce);
+            const routineAttempt = (): AttemptRow | undefined => attempts(sc).find((a) => a.trade_id === uTradeId && hashesOf(a).some((h) => h.hash === r.fallback.hash));
+            expect(routineAttempt()).toMatchObject({ kind: 'fallback', state: 'signed', nonce: stuckNonce });
+
+            const wallet = sc.wallet.address.toLowerCase();
+            const tTargets = new Set([sc.token.toLowerCase(), sc.dex.swapRouterAddress.toLowerCase()]);
+            const takeoverOf = (): Submitted | undefined => sc.node.submitted.find((s) => tkSender(s) === wallet && tTargets.has((s.tx.to ?? '').toLowerCase()) && s.tx.nonce === stuckNonce);
+            // The kill point: the first receipt read once the takeover is mined.
+            const hold: HoldHandle = sc.node.hold('eth_getTransactionReceipt', {
+                after: () => {
+                    const t = takeoverOf();
+                    return t !== undefined && sc.node.isMined(t.hash);
+                },
+            });
+            const { triggerAntiRugExit } = await import('../../src/anti-rug/exitTrigger');
+            void triggerAntiRugExit(sc.ctx, sc.dex, sc.token, sc.feeTier, { kind: 'trade', tradeId: tTradeId }, TK_RUG).catch(() => undefined);
+            await tkDrive(sc, { forMs: TK_WINDOW_MS, held: r.held, until: () => hold.parkedNow > 0 });
+            expect(hold.parkedNow).toBeGreaterThan(0);
+            const takeover = takeoverOf()!;
+            expect(sc.node.statusOf(takeover.hash)).toBe('mined');
+            // The takeover is T's sell (not an approval): it called T's swap router.
+            expect(takeover.tx.to?.toLowerCase()).toBe(sc.dex.swapRouterAddress.toLowerCase());
+
+            await restartGraph(sc);
+            // What the kill left, read before the reconcile: the routine attempt holds the takeover hash tagged
+            // takeover (durable before broadcast), the anti-rug attempt holds it as its own with the stuck
+            // fallback hash tagged contested; neither is resolved, T has no sell row, both buy rows are pending.
+            const uBefore = routineAttempt()!;
+            expect(uBefore.state).toBe('signed');
+            expect((JSON.parse(uBefore.signed_hashes) as TkHash[]).filter((h) => h.takeover).map((h) => h.hash)).toEqual([takeover.hash]);
+            const takerAttempt = (): AttemptRow | undefined => attempts(sc).find((a) => a.trade_id === tTradeId && hashesOf(a).some((h) => h.hash === takeover.hash));
+            const tBefore = takerAttempt()!;
+            expect(tBefore).toMatchObject({ trade_id: tTradeId, state: 'signed' });
+            const tHashes = JSON.parse(tBefore.signed_hashes) as TkHash[];
+            expect(tHashes.filter((h) => h.contested).map((h) => h.hash)).toContain(r.fallback.hash);
+            expect(tHashes.find((h) => h.hash === takeover.hash)?.contested).toBeUndefined();
+            expect(tkSellRowsOf(sc, sc.token)).toEqual([]);
+            expect(tkBuyRowOf(sc, sc.token)?.status).toBe('pending');
+            expect(tkBuyRowOf(sc, u.token)?.status).toBe('pending');
+            const failuresBefore = tkExitStateOf(sc, uTradeId)?.exit_failure_count ?? 0;
+
+            await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
+            // The routine attempt: preempted-by-antirug, the takeover hash in its outcome.
+            const uAfter = routineAttempt()!;
+            expect(uAfter.state).toBe('preempted-by-antirug');
+            expect(JSON.parse(uAfter.outcome_json ?? '{}')).toMatchObject({ takeoverHash: takeover.hash });
+            // The anti-rug attempt: landed from its receipt; T recorded sold once, from chain truth.
+            const tAfter = takerAttempt()!;
+            expect(tAfter.state).toBe('landed');
+            expect(JSON.parse(tAfter.outcome_json ?? '{}')).toMatchObject({ hash: takeover.hash });
+            expect(tkSellRowsOf(sc, sc.token)).toEqual([{ action: 'sell', tx_hash: takeover.hash, amount_out: wethPaidToWallet(sc, takeover.hash).toString(), status: 'sold', buy_trade_id: tTradeId }]);
+            expect(tkBuyRowOf(sc, sc.token)?.status).toBe('sold');
+            expect(tkSellRowsOf(sc, u.token)).toEqual([]);
+
+            const fromSubmit = sc.node.submitted.length;
+            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+            await stepUntilTrue(() => sc.graph.exitManager.hasExitMonitorTimer('base', u.token, `trade:${uTradeId}`), { what: 'the restarted bot resuming U', maxSteps: 20_000 });
+            await tkDrive(sc, { forMs: 20_000, held: new Set() });
+            // U: still pending and monitored, no failure recorded (not exit_failed_held, count unchanged).
+            expect(tkBuyRowOf(sc, u.token)?.status).toBe('pending');
+            expect(tkExitStateOf(sc, uTradeId)).toMatchObject({ exit_status: null, exit_failure_count: failuresBefore });
+            expect(sc.graph.exitManager.hasExitMonitorTimer('base', u.token, `trade:${uTradeId}`)).toBe(true);
+            // T: sold once (no second sell row, nothing sent after the restart).
+            expect(tkSellRowsOf(sc, sc.token)).toHaveLength(1);
+            expect(sc.node.submitted.slice(fromSubmit).filter((s) => tkSender(s) === wallet)).toEqual([]);
+            expect(attempts(sc).filter((a) => a.state === 'signed')).toEqual([]);
         },
         CASE_TIMEOUT_MS,
     );
