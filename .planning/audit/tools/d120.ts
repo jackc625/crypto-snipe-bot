@@ -78,6 +78,12 @@ export interface D120Facts {
     isAncestor: (a: string, b: string) => boolean;
     /** The test files (test/**\/*.test.ts[x]) the commit adds or changes whose content at that commit cites id. */
     testFilesCiting: (sha: string, id: string) => string[];
+    /**
+     * The test files in the tree just BEFORE fix commit sha (its first parent) that hold a knownBug call naming id:
+     * a failing test committed before the freeze (for example Phase 23's RED test) counts as the failing-test-first
+     * evidence (orchestrator correction of D-120's tooling, 2026-11-20). Optional: absent means no such evidence.
+     */
+    knownBugTestsBefore?: (sha: string, id: string) => string[];
 }
 
 /** The ID as a whole token (the AC-48 bounds: no letter, digit, underscore or hyphen on either side). */
@@ -109,7 +115,11 @@ export function judgeD120Fix(id: string, fixCommit: unknown, facts: D120Facts): 
         .slice(0, firstIdx)
         .reverse()
         .find((c) => c.subject.startsWith('test(') && facts.testFilesCiting(c.sha, id).length > 0 && facts.isAncestor(c.sha, first.sha));
-    if (!red) problems.push(`no test( commit before its first fix commit ${short(first.sha)} adds or changes a test file citing ${id} (the failing-test-first evidence, D-120)`);
+    // A failing test already in the tree before the first fix (a knownBug call naming the ID, e.g. Phase 23's RED test)
+    // is the same evidence: the test was committed before the fix.
+    const preexisting = red ? [] : (facts.knownBugTestsBefore?.(first.sha, id) ?? []);
+    if (!red && !preexisting.length)
+        problems.push(`no test( commit before its first fix commit ${short(first.sha)} adds or changes a test file citing ${id}, and no test file before it holds a knownBug call naming ${id} (the failing-test-first evidence, D-120)`);
     return problems;
 }
 
@@ -150,5 +160,21 @@ export function d120GitFacts(repo: string, from: string, sw: D120Switch): D120Fa
         after: (sha) => sw.after(sha),
         isAncestor: (a, b) => isAncestor(repo, a, b),
         testFilesCiting: (sha, id) => filesOf(sha).filter((f) => citesId(f.text, id)).map((f) => f.path),
+        knownBugTestsBefore: (sha, id) => {
+            const parent = `${sha}^`;
+            let listed: string[];
+            try {
+                listed = git(repo, ['grep', '-l', '-F', '-e', id, parent, '--', 'test/'])
+                    .toString('utf8')
+                    .split('\n')
+                    .map((l) => l.trim())
+                    .filter(Boolean)
+                    .map((l) => l.slice(l.indexOf(':') + 1));
+            } catch {
+                return []; // git grep exits 1 when nothing matches
+            }
+            const call = new RegExp(`knownBug\\(\\s*[^,]+,\\s*['"\`]${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]`);
+            return listed.filter((p) => TEST_FILE_RE.test(p) && call.test(git(repo, ['show', `${parent}:${p}`]).toString('utf8')));
+        },
     };
 }

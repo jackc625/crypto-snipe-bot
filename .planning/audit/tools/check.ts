@@ -4586,6 +4586,19 @@ function selfTest(io: Io): number {
                     JSON.stringify({ ok, redBeforeAnchor, noRed, wrongId, notTest, redAfter, fixAtAnchor, alsoPre, wrongSha, shortSha }),
                 );
             }
+            // 140b. a failing test already in the tree before the first fix (a knownBug call naming the ID, e.g. Phase 23's
+            // RED test) is the failing-test-first evidence; none there, or one naming another ID, is not
+            {
+                const base = dFacts([fix], [D_FIX], {});
+                const pre = judgeD120Fix(ID, D_FIX, { ...base, knownBugTestsBefore: (s, id) => (s === D_FIX && id === ID ? [P24_TEST] : []) });
+                const preNone = judgeD120Fix(ID, D_FIX, { ...base, knownBugTestsBefore: () => [] });
+                const preOther = judgeD120Fix(ID, D_FIX, { ...base, knownBugTestsBefore: (s, id) => (id === 'AUD-SRC-031' ? [P24_TEST] : []) });
+                record(
+                    '140b D-120 judge: a knownBug test naming the ID in the tree before the first fix closes the finding without a new test( commit; none, or one naming another ID, does not',
+                    pre.length === 0 && preNone.some((x) => x.includes('no test( commit before its first fix commit')) && preOther.some((x) => x.includes('no test( commit before')),
+                    JSON.stringify({ pre, preNone, preOther }),
+                );
+            }
             const fixD120 = (fixCommit: string) => (r: string) =>
                 edit(r, `findings/${ID}.json`, (d) => {
                     d.status = 'fixed';
