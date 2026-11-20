@@ -56,16 +56,17 @@
     }
   ],
   "sibling_sites_checked": "Timer callbacks at exitEngine.ts:1906 and :2007 have the same lifetime. A second open trade of one token is AUD-EXIT-018. Normal snipes are blocked by the already-sniped check; deliberate buys are not.",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S3 candidate: mostly stale state. Loss needs a re-entry into the same token before stale work settles.",
   "recommendation": "Check the trade is still open before queued or in-flight work acts or persists; decide with card EXIT-08. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-EXIT-12"
   ],
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Real ETH V2 stop-loss: with the post-sell balance read and then the next poll's quote held (fake time), the teardown runs while the poll is in flight; released, the poll (price back above the stop) reaches its step-8 persist and re-writes exit_state for the closed trade",
-    "test_id": "AUD-EXIT-023"
+    "note": "A close marks the position's monitor closed; an in-flight poll, a queued exit and a detached partial sell of it do nothing; the genuine close writes the buy row and exit_state in one transaction",
+    "test_id": "AUD-EXIT-023",
+    "fix_commit": "e5b050a151696b781591589dcbe23f08eb84570c"
   }
 }
