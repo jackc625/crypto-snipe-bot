@@ -40,6 +40,13 @@
 // reviewer's stricter/equivalent verdict on a converted assertion edited after its proof.
 // --fork-ref on a phase-24 record also accepts the non-UFV fork checks of
 // PHASE24_FORK_CHECKS.
+//
+// D-120 (24-CONTEXT.md): a finding fixed after the D-120 commit names its fix commit
+// (--fix-commit <40-hex SHA>) instead of --proof. It is written, and promoted with
+// --status verified, only when d120.ts judgeD120Fix accepts it: a non-merge commit after
+// the D-120 commit carries "Fixes: <ID>" (none at or before it does) and --fix-commit is
+// one of them, and a test( commit before the first of them adds or changes a test file
+// citing the ID.
 
 if (process.versions.modules !== '127') {
     process.stderr.write(
@@ -76,10 +83,12 @@ import {
     repoToplevel,
 } from './lib';
 import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof';
+import { D120_ANCHOR, D120Facts, d120Switch, d120GitFacts, judgeD120Fix } from './d120';
 
-/** Self-test seam (function parameter only, never a flag): the facts a proof record is judged against. */
+/** Self-test seams (function parameter only, never a flag): the facts a proof record and a D-120 fix are judged against. */
 export interface SetTriageHooks {
     proofFacts?: ProofFacts;
+    d120Facts?: D120Facts;
 }
 
 const SPEC = {
@@ -88,6 +97,7 @@ const SPEC = {
     note: 'string',
     'test-id': 'string',
     proof: 'string',
+    'fix-commit': 'string',
     'rail-test': 'string',
     ruling: 'string',
     'needs-fork': 'bool',
@@ -114,6 +124,8 @@ const USAGE = [
     '  --proof <text>             fixed: the rail test and its RED proof; with --phase 24 the R2 proof record path under',
     '                             .planning/phases/24-capital-safety-fixes/proofs/ (required, with --test-id; no --rail-test)',
     '  --rail-test <title>        fixed: the rail test\'s exact full title path (describe > test)',
+    '  --fix-commit <sha>         --phase 24 --outcome fixed, a finding fixed after the D-120 commit: the full SHA of its fix commit',
+    '                             (in place of --proof; refused unless a test( commit before its first Fixes: commit cites the ID)',
     '  --ruling <review ID>       ruling_ref: the operator review record (reviews/<ID>.json) holding the ruling for this finding',
     '  --needs-fork               the item truly needs a fork run (AC-16); then --fork-question and --fork-ref',
     '  --fork-question <text>     the question the fork run must answer',
@@ -124,7 +136,8 @@ const USAGE = [
     '  --open-claim <text>        repeatable: what stays unproven (unreproduced with a knownBug)',
     '  --evidence <json>          repeatable: {"type":"code|command","ref":"...","note":"..."} (NOT-A-BUG needs at least one)',
     '  --status <status>          override the outcome-to-status mapping (rarely needed); --status verified is accepted only',
-    '                             with --phase 24 --outcome fixed and a proof record whose contents pass for this ID',
+    '                             with --phase 24 --outcome fixed and a proof record whose contents pass for this ID (or, with',
+    '                             fix_commit, the D-120 fix and failing-test commits)',
     '  --duplicate-of <ID>        --phase 24 --outcome duplicate: the canonical entry (needs --evidence saying why it is the',
     '                             same defect; the canonical side of the merge is a direct edit, PROTOCOL.md section 5)',
     '  --assertion-edit <file>    --phase 24 --outcome fixed, used by an independent wave-gate agent: append the JSON entry',
@@ -206,6 +219,12 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
         if (testId !== undefined && !ID_RE.finding.test(testId)) throw new UsageError(`--test-id ${testId} is not a finding ID`);
         set('test_id', testId);
         set('proof', str(flags, 'proof'));
+        const fixCommit = str(flags, 'fix-commit');
+        if (fixCommit !== undefined) {
+            if (phase !== '24' || outcome !== 'fixed') throw new UsageError('--fix-commit is valid only with --phase 24 --outcome fixed (D-120)');
+            if (!ID_RE.sha.test(fixCommit)) throw new UsageError(`--fix-commit ${fixCommit} must be a full 40-hex commit SHA`);
+        }
+        set('fix_commit', fixCommit);
         set('rail_test', str(flags, 'rail-test'));
         const ruling = str(flags, 'ruling');
         if (ruling !== undefined && !REVIEW_ID_RE.test(ruling)) throw new UsageError(`--ruling ${ruling} is not an operator review id such as TRIAGE-REVIEW-01`);
@@ -230,12 +249,30 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
         if (ev !== undefined) merged.evidence = ev.map(parseEvidence);
         if (!isStr(merged.note)) throw new UsageError('--note is required (a one-line note), unless the existing triage block with this outcome already has one');
         const repoOf = () => (typeof flags.repo === 'string' ? path.resolve(flags.repo) : repoToplevel(root));
+        // D-120: the fix and failing-test commits of a fix_commit record, judged by the one shared rule.
+        const d120Problems = (): string[] => {
+            let facts = hooks.d120Facts;
+            if (!facts) {
+                const pop = readJson(path.join(root, 'inputs', 'phase24-population.json'), 'inputs/phase24-population.json');
+                const frozen = !pop.error && isObj(pop.data) && ID_RE.sha.test(String(pop.data.frozen_at_sha)) ? String(pop.data.frozen_at_sha) : null;
+                if (!frozen) return ['inputs/phase24-population.json has no frozen_at_sha to read the Phase 24 commits from'];
+                const repo = repoOf();
+                facts = d120GitFacts(repo, frozen, d120Switch(repo, D120_ANCHOR));
+            }
+            return judgeD120Fix(id, merged.fix_commit, facts);
+        };
         if (phase === '24') {
             if (outcome === 'confirmed' && !isStr(merged.test_id)) throw new UsageError('a phase-24 confirmed outcome needs --test-id (the finding ID of the test that asserts it)');
             if (outcome === 'fixed') {
-                if (!isStr(merged.proof) || !String(merged.proof).startsWith(PHASE24_PROOFS_DIR))
-                    throw new UsageError(`a phase-24 fixed outcome needs --proof, the R2 proof record path under ${PHASE24_PROOFS_DIR}`);
+                if ('fix_commit' in merged && 'proof' in merged)
+                    throw new UsageError('a phase-24 fixed record names one of --proof (its R2 proof record) or --fix-commit (a fix after the D-120 commit), not both');
+                if (!('fix_commit' in merged) && (!isStr(merged.proof) || !String(merged.proof).startsWith(PHASE24_PROOFS_DIR)))
+                    throw new UsageError(`a phase-24 fixed outcome needs --proof, the R2 proof record path under ${PHASE24_PROOFS_DIR} (or, fixed after the D-120 commit, --fix-commit)`);
                 if (!isStr(merged.test_id)) throw new UsageError('a phase-24 fixed outcome needs --test-id (the finding ID of the test that asserts it, AC-05)');
+                if ('fix_commit' in merged) {
+                    const problems = d120Problems();
+                    if (problems.length) throw new UsageError(`fix_commit refused (D-120): ${problems.join('; ')}`);
+                }
             }
         }
         // Duplicate candidates (AC-18): the canonical entry must exist, be canonical, and agree on card and escalation.
@@ -298,7 +335,9 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
                 if (phase !== '24' || outcome !== 'fixed') throw new UsageError('--status verified is accepted only with --phase 24 --outcome fixed');
                 const rel = String(merged.proof);
                 let problems: string[];
-                if (hooks.proofFacts) {
+                // D-120: a fix_commit record (no proof) is judged by the D-120 rule; a proof record is judged as before.
+                if ('fix_commit' in merged && !('proof' in merged)) problems = d120Problems();
+                else if (hooks.proofFacts) {
                     const abs = path.join(repoOf(), ...rel.split('/'));
                     let record: any = null;
                     try {

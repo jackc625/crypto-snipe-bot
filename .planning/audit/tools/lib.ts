@@ -96,7 +96,7 @@ export const TRIAGE_OUTCOMES = ['confirmed', 'NOT-A-BUG', 'fixed', 'unreproduced
 export const PHASE24_ONLY_OUTCOMES = ['duplicate'];
 /** Every key a triage block may carry, in the order set-triage.ts writes them. */
 export const TRIAGE_KEYS = [
-    'outcome', 'phase', 'note', 'test_id', 'proof', 'rail_test', 'ruling_ref', 'needs_fork', 'fork_question',
+    'outcome', 'phase', 'note', 'test_id', 'proof', 'fix_commit', 'rail_test', 'ruling_ref', 'needs_fork', 'fork_question',
     'fork_ref', 'manual_evidence', 'proven_claims', 'open_claims', 'evidence', 'assertion_edits',
 ];
 /** Every key of one triage.assertion_edits entry (plan 24-02 Task 4), in the order set-triage.ts writes them. */

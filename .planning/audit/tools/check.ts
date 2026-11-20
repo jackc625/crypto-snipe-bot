@@ -42,6 +42,13 @@
 //                  W; later waves print PENDING; at D every PENDING is a FAIL.
 //                  Rules 10-13 read the behavior(24-NN) commits since
 //                  frozen_at_sha and the earlier waves' GATE-RESULT.json.
+//                  D-120 (d120.ts, one switch on the D-120 commit 685fc90): a
+//                  fixed record naming triage.fix_commit instead of proof closes
+//                  by its fix commit after that commit and a test( commit before
+//                  it citing the finding; commits after it skip rule 11 (AC-48)
+//                  and the pinned proof record; a file whose last change is after
+//                  it needs no re_audit entry. Everything at or before it is
+//                  judged exactly as before.
 //   consolidation  partial with every PENDING promoted to FAIL, plus: RC-01..28
 //                  mapped, required cards present, proposed cards numbered,
 //                  20 sweep cells per sweep slice and every finding in the cells
@@ -147,6 +154,7 @@ import { run as runSetTriage } from './set-triage';
 import { run as runSetRuling } from './set-ruling';
 import { scanFixedBugSource, sharedClaimTests, FIXED_BUG_DECL_PATH, FixedBugCall } from './fixed-bug-scan';
 import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof';
+import { D120_ANCHOR, D120Switch, D120Facts, d120Switch, d120GitFacts, judgeD120Fix } from './d120';
 
 type Level = 'FAIL' | 'PENDING' | 'WARN';
 type Stage = 'partial' | 'triage' | 'consolidation' | 'final' | 'phase24';
@@ -225,7 +233,20 @@ interface Reg {
     fixedCalls?: FixedBugCall[];
     reviews?: Map<string, any>;
     frozenSev23?: Map<string, string>;
+    /** The D-120 switch (d120.ts), resolved on first use by d120Of(). */
+    d120?: D120Switch;
     r: Report;
+}
+
+/**
+ * The one D-120 switch (operator ruling D-120, 24-CONTEXT.md): D120_ANCHOR resolved in the
+ * repository (a self-test passes its own anchor commit through hooks.d120Anchor). after(sha)
+ * is true only for a commit the anchor is a proper ancestor of; an anchor that does not
+ * resolve leaves every rule strict.
+ */
+function d120Of(R: Reg): D120Switch {
+    if (!R.d120) R.d120 = d120Switch(R.repo, R.hooks.d120Anchor ?? D120_ANCHOR);
+    return R.d120;
 }
 
 function inSel(R: Reg, slice: string | undefined): boolean {
@@ -469,6 +490,11 @@ function checkTriageField(R: Reg, file: string, d: any): void {
         add('status', `triage outcome ${t.outcome} needs status ${allowed.join(' or ')} (status is ${d.status})${t.outcome === 'unreproduced' ? '; an unreproduced entry stays open' : ''}`);
     if ('test_id' in t && !ID_RE.finding.test(String(t.test_id))) add('triage.test_id', 'must be the finding ID of the triage test file that asserts this entry (test/realpath/triage/**/<ID>.test.ts)');
     for (const k of ['proof', 'rail_test', 'fork_question', 'manual_evidence']) if (k in t && !isStr(t[k])) add(`triage.${k}`, 'must be a non-empty string');
+    if ('fix_commit' in t) {
+        // D-120: a finding fixed after the D-120 commit names its fix commit instead of an R2 proof record.
+        if (!ID_RE.sha.test(String(t.fix_commit))) add('triage.fix_commit', 'must be the full 40-hex SHA of the fix commit (D-120)');
+        if (t.phase !== '24' || t.outcome !== 'fixed') add('triage.fix_commit', 'fix_commit is recorded only on a phase-24 fixed record (D-120)');
+    }
     if ('ruling_ref' in t && !REVIEW_ID_RE.test(String(t.ruling_ref))) add('triage.ruling_ref', 'must name an operator review record (reviews/<ID>.json, for example TRIAGE-REVIEW-01)');
     if ('fork_ref' in t) {
         // A Phase 24 record may also name a non-UFV fork check that plan 24-04 answers in 24-FORK-RESULTS.json.
@@ -897,8 +923,12 @@ function checkTriage(R: Reg): void {
             if (t.phase === '24') {
                 // Phase 24 (plan 24-02): the proof is the R2 proof record; its contents are judged by
                 // --stage phase24 per wave (PENDING before the entry's wave), never by --stage triage.
-                if (!isStr(t.proof) || !t.proof.startsWith(PHASE24_PROOFS_DIR))
-                    add('FAIL', `${id}: a phase-24 fixed record needs proof, the path of its R2 proof record under ${PHASE24_PROOFS_DIR}`, 'triage.proof');
+                // D-120: a finding fixed after the D-120 commit names fix_commit instead; --stage phase24
+                // judges its fix and failing-test commits the same way, per wave.
+                if ('fix_commit' in t && 'proof' in t)
+                    add('FAIL', `${id}: a phase-24 fixed record names one of proof (its R2 proof record) or fix_commit (a fix after the D-120 commit), not both`, 'triage.fix_commit');
+                else if (!('fix_commit' in t) && (!isStr(t.proof) || !t.proof.startsWith(PHASE24_PROOFS_DIR)))
+                    add('FAIL', `${id}: a phase-24 fixed record needs proof, the path of its R2 proof record under ${PHASE24_PROOFS_DIR} (or, fixed after the D-120 commit, fix_commit)`, 'triage.proof');
             } else {
                 if (!isStr(t.proof)) add('FAIL', `${id}: outcome fixed needs proof naming the rail test and its RED proof (AC-13)`, 'triage.proof');
                 if (!isStr(t.rail_test)) add('FAIL', `${id}: outcome fixed needs rail_test, the rail test's exact full title path (AC-13)`, 'triage.rail_test');
@@ -971,6 +1001,10 @@ export interface CheckHooks {
     git?: P24Git;
     /** Facts validateProofRecord judges proof records against (the real adapter reads the repository). */
     proofFacts?: ProofFacts;
+    /** D-120: the anchor commit in the self-test repository (the real run resolves D120_ANCHOR). */
+    d120Anchor?: string;
+    /** D-120: the commit facts the D-120 closure is judged against (the real adapter reads git). */
+    d120Facts?: D120Facts;
 }
 
 interface P24Entry {
@@ -1128,6 +1162,8 @@ interface P24Ctx {
     fixedCalls: FixedBugCall[];
     /** Fixed entries whose proof record validated, with that record (for the assertion-edit rule). */
     proven: Map<string, any>;
+    /** D-120: the commit facts for the D-120 closure (read from git on first use). */
+    d120: () => D120Facts;
 }
 
 /** The first phase number above 24 named in an operator's words ("Acknowledge. Decide in phase 29" names 29), or null. */
@@ -1217,9 +1253,16 @@ function p24Closure(R: Reg, ctx: P24Ctx, id: string, depth = 0): P24Verdict {
         if (!e) return { closed: true };
         if (t?.outcome !== 'fixed') return { closed: false, msg: `${id} is ${F.status} with no fixed triage record; a Phase 24 closure needs a phase "24" fixed record with its R2 proof (AC-02)` };
         if (t.phase !== '24') return { closed: false, msg: `${id} is ${F.status} by a Phase ${t.phase} record; a Phase 24 closure needs a phase "24" fixed record with its R2 proof (AC-02)` };
-        if (!isStr(t.proof) || !t.proof.startsWith(PHASE24_PROOFS_DIR)) return { closed: false, msg: `${id}: triage.proof must name its R2 proof record under ${PHASE24_PROOFS_DIR}` };
+        // D-120: a record with fix_commit and no proof closes by its fix commit after the D-120 commit and a
+        // failing-test commit before it (d120.ts judgeD120Fix); a proof record that is present is judged as before.
+        const d120Record = !('proof' in t) && 'fix_commit' in t;
+        if (!d120Record && (!isStr(t.proof) || !t.proof.startsWith(PHASE24_PROOFS_DIR))) return { closed: false, msg: `${id}: triage.proof must name its R2 proof record under ${PHASE24_PROOFS_DIR}` };
         const tp = p24TestFileProblems(R, ctx, id, t);
         if (tp.length) return { closed: false, msg: tp.join('; ') };
+        if (d120Record) {
+            const pr = judgeD120Fix(id, t.fix_commit, ctx.d120());
+            return pr.length ? { closed: false, msg: `${id}: ${pr.join('; ')}` } : { closed: true };
+        }
         const j = judgeProofFile(R, id, t.proof, 'finding');
         if (j.problems.length) return { closed: false, msg: `${id}: ${j.problems.join('; ')}` };
         ctx.proven.set(id, j.record);
@@ -1277,6 +1320,8 @@ export interface P24CommitFacts {
     findingExists: (id: string) => boolean;
     /** At the final stage: the problems of the commit's pinned proof record (empty = a valid one exists). */
     pinnedProofProblems?: (sha: string) => string[];
+    /** D-120: true for a commit after the D-120 commit (no AC-48 citation, no pinned proof record); absent = every commit strict. */
+    afterD120?: (sha: string) => boolean;
 }
 
 const FIXES_LINE_RE = /^Fixes: (\S+)\s*$/;
@@ -1303,12 +1348,15 @@ function citesId(prose: string, id: string): boolean {
  * 12 (review L203) a behavior commit that changes src/, scripts/ or dashboard/
  * without a Fixes: trailer names its pinning tests with Pinned-by: (and, at the
  * final stage, has a valid pinned proof record).
+ * D-120: a commit after the D-120 commit (facts.afterD120) is not held to rule 11
+ * or to the pinned proof record; rule 10 and the Fixes:/Pinned-by: containment stay.
  */
 export function judgeCommits(commits: P24Commit[], facts: P24CommitFacts): { sha: string; msg: string }[] {
     const out: { sha: string; msg: string }[] = [];
     for (const c of commits) {
         if (!c.subject.startsWith('behavior(24-')) continue;
         const short = c.sha.slice(0, 7);
+        const d120 = facts.afterD120?.(c.sha) === true;
         const fixes = fixesOf(c.body);
         const prose = c.body
             .split(/\r?\n/)
@@ -1322,14 +1370,14 @@ export function judgeCommits(commits: P24Commit[], facts: P24CommitFacts): { sha
             const cards = facts.cardsFor(id);
             for (const card of cards) if (c.parentCards[card] !== true) out.push({ sha: c.sha, msg: `${short} fixes ${id} before card ${card} is ruled (its parent tree has no Phase 24 decided ${card}, AC-45)` });
             const missing = [...cards.filter((card) => !citesId(prose, card)), ...(/(?<![A-Za-z0-9_-])D-\d{2,}(?![0-9])/.test(prose) ? [] : ['a D-xx ruling ID'])];
-            if (missing.length) out.push({ sha: c.sha, msg: `${short} fixes ${id} but does not cite ${missing.join(', ')} in its body (AC-48)` });
+            if (missing.length && !d120) out.push({ sha: c.sha, msg: `${short} fixes ${id} but does not cite ${missing.join(', ')} in its body (AC-48)` });
         }
         const behaviorPaths = c.changedPaths.filter((x) => /^(src|scripts|dashboard)\//.test(x));
         if (!fixes.length && behaviorPaths.length) {
             const pins = pinnedOf(c.body);
             if (!pins.length) out.push({ sha: c.sha, msg: `${short} changes behavior without Fixes: or Pinned-by: (${behaviorPaths.slice(0, 3).join(', ')}${behaviorPaths.length > 3 ? ', ...' : ''})` });
             for (const pin of pins) if (c.pinnedExists[pin] !== true) out.push({ sha: c.sha, msg: `${short} Pinned-by: ${pin} names no test file in that commit's tree` });
-            if (pins.length && facts.pinnedProofProblems) for (const pr of facts.pinnedProofProblems(c.sha)) out.push({ sha: c.sha, msg: `${short} containment commit: ${pr}` });
+            if (pins.length && facts.pinnedProofProblems && !d120) for (const pr of facts.pinnedProofProblems(c.sha)) out.push({ sha: c.sha, msg: `${short} containment commit: ${pr}` });
         }
     }
     return out;
@@ -1461,7 +1509,15 @@ function checkPhase24(R: Reg): void {
     if (!pop) return;
     const W = R.through;
     const atD = W === 'D';
-    const ctx: P24Ctx = { pop, reviews: R.reviews ?? new Map(), texts: R.scan?.texts ?? new Map(), fixedCalls: R.fixedCalls ?? [], proven: new Map() };
+    let d120Facts: D120Facts | undefined;
+    const ctx: P24Ctx = {
+        pop,
+        reviews: R.reviews ?? new Map(),
+        texts: R.scan?.texts ?? new Map(),
+        fixedCalls: R.fixedCalls ?? [],
+        proven: new Map(),
+        d120: () => (d120Facts ??= R.hooks.d120Facts ?? d120GitFacts(R.repo, pop.frozenAtSha ?? 'HEAD', d120Of(R))),
+    };
     const P = PHASE24_POPULATION_REL;
 
     // fixedBug citations (plan 24-02 Task 3): a call cites a population or addition ID (or the
@@ -1587,6 +1643,7 @@ function checkPhase24(R: Reg): void {
         cardsFor: (id) => cardsOfFinding(R, pop, id),
         findingExists: (id) => R.fById.has(id),
         pinnedProofProblems: atD ? (sha) => pinnedProofProblems(R, sha) : undefined,
+        afterD120: (sha) => d120Of(R).after(sha),
     };
     for (const p of judgeCommits(g.behaviorCommits(facts.cardsFor), facts)) R.r.add('FAIL', `commit ${p.sha.slice(0, 7)}`, 'phase24', p.msg);
     const readGate = (w: string) => {
@@ -1830,6 +1887,21 @@ function checkNote(R: Reg, f: RegFile): void {
 
 const QL_KEYS = ['claims', 'mocks_mechanism', 'mocked_dependencies', 'mocked_mechanism_detail', 'hollow_assertions', 'can_reach_real_state', 'notes'];
 
+/**
+ * D-120 (no audit-ledger re-audit rows after the D-120 commit): true when a file's last change
+ * is after the D-120 commit and the audit `reached` (audited_sha or the last re_audit to_sha)
+ * covers the file's last change at or before that commit (it is that change or descends from
+ * it), or the file did not exist at that commit. A last change at or before the D-120 commit
+ * keeps the AC-32 rule exactly (this returns false).
+ */
+function d120AuditReaches(R: Reg, p: string, reached: unknown, last: string): boolean {
+    if (typeof reached !== 'string' || !ID_RE.sha.test(reached)) return false;
+    const sw = d120Of(R);
+    if (!sw.anchor || !sw.after(last)) return false;
+    const target = lastChangeSha(R.repo, sw.anchor, p);
+    return !target || reached === target || isAncestor(R.repo, target, reached);
+}
+
 function checkLedger(R: Reg, f: RegFile, s: Slice): void {
     const file = f.rel;
     const add = (lv: Level, field: string, msg: string) => R.r.add(lv, file, field, msg);
@@ -1878,7 +1950,8 @@ function checkLedger(R: Reg, f: RegFile, s: Slice): void {
             if (row.audited_sha !== R.baseSha) add('FAIL', `${at}.audited_sha`, `a file present at audit_base_sha is audited at ${R.baseSha} (record later changes in re_audit)`);
         } else if (head.has(row.path)) {
             const last = lastChangeSha(R.repo, R.headSha, row.path);
-            const reached = row.audited_sha === last || (Array.isArray(row.re_audit) && row.re_audit.length && row.re_audit[row.re_audit.length - 1]?.to_sha === last);
+            const raEnd = Array.isArray(row.re_audit) && row.re_audit.length ? row.re_audit[row.re_audit.length - 1]?.to_sha : undefined;
+            const reached = row.audited_sha === last || (raEnd !== undefined && raEnd === last) || d120AuditReaches(R, row.path, row.audited_sha, last) || d120AuditReaches(R, row.path, raEnd, last);
             if (!reached) add('FAIL', `${at}.audited_sha`, `file added after audit_base_sha must be audited at its last-change SHA ${last}`);
         } else add('FAIL', at, `path is not in slice ${s.slice}'s enumerator at audit_base_sha or HEAD (extra ledger row)`);
     });
@@ -1895,7 +1968,8 @@ function checkLedger(R: Reg, f: RegFile, s: Slice): void {
             if (auditedOid === headOid) continue;
             const last = lastChangeSha(R.repo, R.headSha, row.path);
             const ra = Array.isArray(row.re_audit) ? row.re_audit : [];
-            if (!ra.length || ra[ra.length - 1]?.to_sha !== last)
+            const raEnd = ra.length ? ra[ra.length - 1]?.to_sha : undefined;
+            if ((!ra.length || raEnd !== last) && !d120AuditReaches(R, row.path, raEnd ?? row.audited_sha, last))
                 add('FAIL', `${row.path}.re_audit`, `file changed after audited_sha ${String(row.audited_sha).slice(0, 7)}; a re_audit entry must end at its last-change SHA ${last} (AC-32)`);
         }
     }
@@ -4466,6 +4540,201 @@ function selfTest(io: Io): number {
                 good.length === 0 && trailerOnly.some((p) => p.msg.includes('does not cite OD-54')) && trailerOnly.some((p) => p.msg.includes('a D-xx ruling ID')),
                 JSON.stringify([...good, ...trailerOnly]),
             );
+        }
+
+        // 140-146. Operator ruling D-120 (d120.ts): after the D-120 commit a finding closes by its fix commit and a
+        // failing-test commit before it (no proof record), rule 11 (AC-48) and the pinned proof record are skipped, and
+        // no re-audit row is needed; at or before that commit every rule is exactly as before.
+        {
+            const ID = 'AUD-SRCB-002';
+            const D_PRE = '1'.repeat(40);
+            const D_RED = '2'.repeat(40);
+            const D_FIX = '3'.repeat(40);
+            const D_OTHER = '4'.repeat(40);
+            type DC = { sha: string; subject: string; body: string };
+            const preFix: DC = { sha: D_PRE, subject: 'behavior(24-17): earlier partial fix', body: `behavior(24-17): earlier partial fix\n\nFixes: ${ID}` };
+            const red: DC = { sha: D_RED, subject: `test(24-18): ${ID} RED`, body: `test(24-18): ${ID} RED` };
+            const fix: DC = { sha: D_FIX, subject: 'behavior(24-18): the fix', body: `behavior(24-18): the fix\n\nFixes: ${ID}` };
+            const other: DC = { sha: D_OTHER, subject: 'test(24-18): an unrelated test', body: 'test(24-18): an unrelated test' };
+            /** Synthetic facts: list order is ancestry; `afterSet` holds the commits after the anchor; `cites` maps a commit to the IDs its test files cite. */
+            const dFacts = (commits: DC[], afterSet: string[], cites: Record<string, string[]>): D120Facts => ({
+                commits,
+                after: (s) => afterSet.includes(s),
+                isAncestor: (a, b) => commits.findIndex((c) => c.sha === a) >= 0 && commits.findIndex((c) => c.sha === a) <= commits.findIndex((c) => c.sha === b),
+                testFilesCiting: (s, id) => ((cites[s] ?? []).includes(id) ? [P24_TEST] : []),
+            });
+            const GOOD = dFacts([red, fix], [D_RED, D_FIX], { [D_RED]: [ID] });
+            // 140. the pure D-120 closure judge
+            {
+                const ok = judgeD120Fix(ID, D_FIX, GOOD);
+                const noRed = judgeD120Fix(ID, D_FIX, dFacts([fix], [D_FIX], {}));
+                const wrongId = judgeD120Fix(ID, D_FIX, dFacts([red, fix], [D_RED, D_FIX], { [D_RED]: ['AUD-SRC-031'] }));
+                const notTest = judgeD120Fix(ID, D_FIX, dFacts([{ ...red, subject: `behavior(24-18): ${ID} RED` }, fix], [D_RED, D_FIX], { [D_RED]: [ID] }));
+                const redAfter = judgeD120Fix(ID, D_FIX, dFacts([fix, red], [D_RED, D_FIX], { [D_RED]: [ID] }));
+                const redBeforeAnchor = judgeD120Fix(ID, D_FIX, dFacts([red, fix], [D_FIX], { [D_RED]: [ID] }));
+                const fixAtAnchor = judgeD120Fix(ID, D_FIX, dFacts([red, fix], [], { [D_RED]: [ID] }));
+                const alsoPre = judgeD120Fix(ID, D_FIX, dFacts([preFix, red, fix], [D_RED, D_FIX], { [D_RED]: [ID] }));
+                const wrongSha = judgeD120Fix(ID, D_OTHER, GOOD);
+                const shortSha = judgeD120Fix(ID, D_FIX.slice(0, 7), GOOD);
+                const has = (p: string[], s: string) => p.some((x) => x.includes(s));
+                record(
+                    '140 D-120 judge: a fix after the anchor with a test( commit before it citing the ID closes (the RED test may predate the anchor); no test( commit, one citing another ID, a non-test( commit, a test after the fix, a fix at or before the anchor, an earlier fix commit, or a fix_commit that is not the fix commit does not',
+                    ok.length === 0 && redBeforeAnchor.length === 0 &&
+                        has(noRed, 'no test( commit before its first fix commit') && has(wrongId, 'no test( commit before') && has(notTest, 'no test( commit before') && has(redAfter, 'no test( commit before') &&
+                        has(fixAtAnchor, 'no non-merge commit after the D-120 commit carries "Fixes: AUD-SRCB-002"') && has(alsoPre, 'also has fix commits at or before the D-120 commit') &&
+                        has(wrongSha, 'is not a non-merge commit after the D-120 commit') && has(shortSha, 'must be the full 40-hex SHA'),
+                    JSON.stringify({ ok, redBeforeAnchor, noRed, wrongId, notTest, redAfter, fixAtAnchor, alsoPre, wrongSha, shortSha }),
+                );
+            }
+            const fixD120 = (fixCommit: string) => (r: string) =>
+                edit(r, `findings/${ID}.json`, (d) => {
+                    d.status = 'fixed';
+                    d.triage = { outcome: 'fixed', phase: '24', note: 'fixture: fixed after D-120', test_id: ID, fix_commit: fixCommit };
+                });
+            const dHooks = (facts: D120Facts): CheckHooks => ({ ...P24_HOOKS, d120Facts: facts });
+            const testOnly = { [P24_TEST]: P24_TEST_TEXT };
+            // 141. --stage phase24 closes a D-120 record with no proof record; the same rules fail without the RED commit or with the fix at or before the anchor; a proof record that is present is still judged
+            {
+                const ok = withFiles(testOnly, () => runP24(p24Root('141a', fixD120(D_FIX)), 'A', dHooks(GOOD)));
+                const noRed = withFiles(testOnly, () => runP24(p24Root('141b', fixD120(D_FIX)), 'A', dHooks(dFacts([fix], [D_FIX], {}))));
+                const atAnchor = withFiles(testOnly, () => runP24(p24Root('141c', fixD120(D_FIX)), 'A', dHooks(dFacts([red, fix], [], { [D_RED]: [ID] }))));
+                const proofStill = withFiles(testOnly, () => runP24(p24Root('141d', fixSrcb), 'A', dHooks(GOOD)));
+                const noMarker = withFiles({ [P24_TEST]: P24_TEST_TEXT.replace('// closes-finding: AUD-SRCB-002', '// no marker') }, () => runP24(p24Root('141e', fixD120(D_FIX)), 'A', dHooks(GOOD)));
+                record(
+                    '141 phase24 (D-120): a fixed record naming fix_commit (no proof) closes with its fix commit after the anchor and a test( commit before it; it fails without the test( commit or with the fix at or before the anchor; a proof path still needs its valid proof file; the test marker rule still applies',
+                    passes(ok) && cleanFor(ok, ID) && resultLine(ok).startsWith('RESULT PASS stage=phase24 through=A ') &&
+                        hasFail(noRed, `${ID}: no test( commit before its first fix commit`) && hasFail(atAnchor, `${ID}: no non-merge commit after the D-120 commit`) &&
+                        hasFail(proofStill, `${ID}: proof file ${P24_PROOF} is missing`) && hasFail(noMarker, 'closes-finding: AUD-SRCB-002'),
+                    `${resultLine(ok)} ${firstFail(ok, 'FAIL')} | ${firstFail(noRed, 'test(')} | ${firstFail(atAnchor, 'D-120')} | ${firstFail(proofStill, 'proof file')} | ${firstFail(noMarker, 'closes-finding')}`,
+                );
+            }
+            // 142. --stage triage: fix_commit replaces proof on a phase-24 fixed record only; never both, never malformed, never on another record
+            {
+                const ok = withFiles(testOnly, () => runCheckIn(p24Root('142a', fixD120(D_FIX)), repo, 'triage'));
+                const both = withFiles(testOnly, () => runCheckIn(p24Root('142b', (r) => (fixD120(D_FIX)(r), edit(r, `findings/${ID}.json`, (d) => (d.triage.proof = P24_PROOF)))), repo, 'triage'));
+                const bad = withFiles(testOnly, () => runCheckIn(p24Root('142c', fixD120('abc1234')), repo, 'triage'));
+                const neither = withFiles(testOnly, () => runCheckIn(p24Root('142d', (r) => (fixD120(D_FIX)(r), edit(r, `findings/${ID}.json`, (d) => delete d.triage.fix_commit))), repo, 'triage'));
+                const onConfirmed = runCheckIn(p24Root('142e', (r) => edit(r, `findings/${ID}.json`, (d) => (d.triage = { outcome: 'unreproduced', phase: '24', note: 'fixture', fix_commit: D_FIX }))), repo, 'triage');
+                record(
+                    '142 triage (D-120): a phase-24 fixed record with fix_commit and no proof passes; proof and fix_commit together, a short fix_commit, neither, or fix_commit on a non-fixed record fail',
+                    passes(ok) && hasFail(both, 'not both') && hasFail(bad, 'must be the full 40-hex SHA of the fix commit') && hasFail(neither, 'a phase-24 fixed record needs proof') && hasFail(onConfirmed, 'fix_commit is recorded only on a phase-24 fixed record'),
+                    `${firstFail(ok, 'FAIL')} | ${firstFail(both, 'both')} | ${firstFail(bad, 'fix_commit')} | ${firstFail(neither, 'needs proof')} | ${firstFail(onConfirmed, 'fix_commit')}`,
+                );
+            }
+            // 143. rules 10-12 after the anchor: no AC-48 citation and no pinned proof record; rule 10 and the Fixes:/Pinned-by: containment stay
+            {
+                const S = 'a'.repeat(40);
+                const c = (body: string, parentCards: Record<string, boolean>, changedPaths = ['src/a.ts'], pinnedExists: Record<string, boolean> = {}): P24Commit => ({ sha: S, subject: body.split('\n')[0], body, changedPaths, parentCards, pinnedExists });
+                const f = (after: boolean | undefined, pinned?: (s: string) => string[]): P24CommitFacts => ({
+                    cardsFor: (id) => (id === 'AUD-TX-001' ? ['OD-17'] : []),
+                    findingExists: () => true,
+                    pinnedProofProblems: pinned,
+                    afterD120: after === undefined ? undefined : () => after,
+                });
+                const plain = c('behavior(24-18): bound the lock\n\nThe plain message.\n\nFixes: AUD-TX-001', { 'OD-17': true });
+                const pinnedC = c('behavior(24-18): guard\n\nPinned-by: test/unit/guard.test.ts', {}, ['src/guard.ts'], { 'test/unit/guard.test.ts': true });
+                const noProof = () => ['no pinned proof record'];
+                const after = [...judgeCommits([plain], f(true)), ...judgeCommits([pinnedC], f(true, noProof))];
+                const before = judgeCommits([plain], f(false));
+                const absent = judgeCommits([plain], f(undefined));
+                const beforePinned = judgeCommits([pinnedC], f(false, noProof));
+                const unruled = judgeCommits([c('behavior(24-18): x\n\nFixes: AUD-TX-001', { 'OD-17': false })], f(true));
+                const bare = judgeCommits([c('behavior(24-18): guard\n\nNo trailer.', {}, ['scripts/x.ts'])], f(true));
+                const missingPin = judgeCommits([c('behavior(24-18): guard\n\nPinned-by: test/unit/gone.test.ts', {}, ['src/guard.ts'], { 'test/unit/gone.test.ts': false })], f(true));
+                record(
+                    '143 rules 10-12 (D-120): after the anchor a fix with a plain message and a pinned commit with no pinned proof pass; at or before it (or with no switch) both still fail; after it an unruled card, a bare behavior commit and a Pinned-by naming no file still fail',
+                    after.length === 0 && before.some((p) => p.msg.includes('does not cite OD-17')) && absent.some((p) => p.msg.includes('does not cite OD-17')) && beforePinned.some((p) => p.msg.includes('no pinned proof record')) &&
+                        unruled.some((p) => p.msg.includes('before card OD-17 is ruled')) && bare.some((p) => p.msg.includes('changes behavior without Fixes: or Pinned-by:')) && missingPin.some((p) => p.msg.includes('names no test file')),
+                    JSON.stringify({ after, before, beforePinned, unruled, bare, missingPin }),
+                );
+            }
+            // 144. ledger (AC-32) on the fixture git history: a change after the anchor needs no re-audit row; a change at or before it still does
+            {
+                const runH = (root: string, stage: Stage, anchor: string): Res => {
+                    const io = captureIo();
+                    const code = run(['--stage', stage, '--root', root, '--repo', repo], io, { d120Anchor: anchor });
+                    return { code, lines: [...io.lines, ...io.errLines] };
+                };
+                const noReaudit = mutate('144a', (r) => edit(r, 'ledger/SRCB.json', (d) => delete d[0].re_audit));
+                const finAfter = runH(noReaudit, 'final', fx.base);
+                const finAt = runH(noReaudit, 'final', fx.head);
+                const finNone = runCheckIn(noReaudit, repo, 'final');
+                const M = 'a re_audit entry must end at its last-change SHA';
+                const stale = mutate('144b', (r) => edit(r, 'ledger/SRC.json', (d) => (d.find((x: any) => x.path === 'src/sub/n.ts').audited_sha = fx.base)));
+                const memAfter = runH(stale, 'partial', fx.base);
+                const memAt = runH(stale, 'partial', fx.head);
+                const N = 'file added after audit_base_sha must be audited at its last-change SHA';
+                record(
+                    '144 ledger (D-120): a file changed after the anchor passes final with no re_audit entry and a row for a file added after it passes membership; with the anchor at the change (or unresolved) both still fail',
+                    passes(finAfter) && hasFail(finAt, M) && hasFail(finNone, M) && passes(memAfter) && hasFail(memAt, N),
+                    `${firstFail(finAfter, 'FAIL')} | ${firstFail(finAt, M)} | ${firstFail(finNone, M)} | ${firstFail(memAfter, 'FAIL')} | ${firstFail(memAt, N)}`,
+                );
+            }
+            // 145. set-triage.ts --fix-commit (D-120): written and promoted to verified only when the D-120 judge accepts it
+            {
+                const stD = (root: string, args: string[], facts: D120Facts): Res => {
+                    const io = captureIo();
+                    const code = runSetTriage([...args, '--root', root, '--repo', repo], io, { proofFacts: P24_FACTS, d120Facts: facts });
+                    return { code, lines: [...io.lines, ...io.errLines] };
+                };
+                const base = ['--id', ID, '--phase', '24', '--outcome', 'fixed', '--test-id', ID, '--note', 'fixture: fixed after D-120'];
+                const root = p24Root('145a');
+                const wrote = stD(root, [...base, '--fix-commit', D_FIX], GOOD);
+                const rec = getJson(root, `findings/${ID}.json`);
+                const written = wrote.code === 0 && rec.status === 'fixed' && rec.triage.fix_commit === D_FIX && !('proof' in rec.triage);
+                const promoted = stD(root, [...base, '--status', 'verified'], GOOD);
+                const verified = promoted.code === 0 && getJson(root, `findings/${ID}.json`).status === 'verified';
+                const root2 = p24Root('145b');
+                const noRed = stD(root2, [...base, '--fix-commit', D_FIX], dFacts([fix], [D_FIX], {}));
+                const both = stD(root2, [...base, '--fix-commit', D_FIX, '--proof', P24_PROOF], GOOD);
+                const p23 = stD(root2, ['--id', ID, '--outcome', 'fixed', '--fix-commit', D_FIX, '--note', 'x'], GOOD);
+                const shortSha = stD(root2, [...base, '--fix-commit', 'abc1234'], GOOD);
+                const untouched = getJson(root2, `findings/${ID}.json`).status !== 'fixed';
+                const root3 = p24Root('145c');
+                stD(root3, [...base, '--fix-commit', D_FIX], GOOD);
+                const refusedVerify = stD(root3, [...base, '--status', 'verified'], dFacts([fix], [D_FIX], {}));
+                const err = (r: Res, s: string) => r.code === 2 && r.lines.some((l) => l.includes(s));
+                record(
+                    '145 set-triage.ts --fix-commit (D-120): writes fix_commit with no proof and promotes it to verified when the judge accepts it; refuses no test( commit, proof plus fix_commit, a phase-23 record and a short SHA, and refuses verified when the judge does not accept it',
+                    written && verified && err(noRed, 'fix_commit refused (D-120)') && err(both, 'not both') && err(p23, 'valid only with --phase 24 --outcome fixed') && err(shortSha, 'must be a full 40-hex commit SHA') && untouched && err(refusedVerify, 'fix_commit refused (D-120)'),
+                    `wrote=${wrote.code} ${JSON.stringify(rec.triage)} promoted=${promoted.code} noRed=${noRed.code} both=${both.code} p23=${p23.code} short=${shortSha.code} untouched=${untouched} refusedVerify=${refusedVerify.code} ${[...noRed.lines, ...refusedVerify.lines].join(' / ')}`,
+                );
+            }
+            // 146. the real adapters on a throwaway git repository: d120Switch resolves the anchor and orders commits; d120GitFacts reads the fix and RED commits
+            {
+                const g = path.join(fx.tmp, 'd120-repo');
+                const hooksDir = path.join(fx.tmp, 'nohooks');
+                fs.mkdirSync(g, { recursive: true });
+                sh(g, ['init', '-q', '-b', 'main'], hooksDir);
+                const commitAll = (msg: string) => {
+                    sh(g, ['add', '-A'], hooksDir);
+                    sh(g, ['commit', '-q', '-m', msg], hooksDir);
+                    return sh(g, ['rev-parse', 'HEAD'], hooksDir);
+                };
+                put(g, 'src/x.ts', 'export const x = 1;\n');
+                const c0 = commitAll('chore: base');
+                put(g, 'docs/d.md', '# anchor\n');
+                const c1 = commitAll('docs(24): the anchor');
+                put(g, 'test/realpath/x.test.ts', `// ${ID} RED: the bug\n`);
+                put(g, 'test/realpath/y.test.ts', '// AUD-SRCB-0021 is not the ID\n');
+                const c2 = commitAll(`test(24-18): ${ID} RED`);
+                put(g, 'src/x.ts', 'export const x = 2;\n');
+                const c3 = commitAll(`behavior(24-18): the fix\n\nFixes: ${ID}`);
+                const sw = d120Switch(g, c1.slice(0, 7));
+                const swNone = d120Switch(g, '0000000');
+                const order = sw.anchor === c1 && sw.after(c2) && sw.after(c3) && !sw.after(c1) && !sw.after(c0) && !sw.after(c2.slice(0, 7)) && swNone.anchor === null && !swNone.after(c3);
+                const facts = d120GitFacts(g, c0, sw);
+                const cites = JSON.stringify(facts.testFilesCiting(c2, ID)) === JSON.stringify(['test/realpath/x.test.ts']) && facts.testFilesCiting(c3, ID).length === 0;
+                const ok = judgeD120Fix(ID, c3, facts);
+                const redPreAnchor = judgeD120Fix(ID, c3, d120GitFacts(g, c0, d120Switch(g, c2)));
+                const fixAtAnchor = judgeD120Fix(ID, c3, d120GitFacts(g, c0, d120Switch(g, c3)));
+                const unresolved = judgeD120Fix(ID, c3, d120GitFacts(g, c0, swNone));
+                record(
+                    '146 d120Switch/d120GitFacts on a real git repository: the anchor resolves from its short SHA and only later commits are after it (an unresolvable anchor relaxes nothing); the RED commit cites the ID by whole token; the fix closes, also with the RED commit before the anchor, and not with the anchor at the fix or unresolved',
+                    order && cites && facts.commits.length === 3 && ok.length === 0 && redPreAnchor.length === 0 && fixAtAnchor.some((p) => p.includes('no non-merge commit after')) && unresolved.some((p) => p.includes('no non-merge commit after')),
+                    JSON.stringify({ order, cites, n: facts.commits.length, ok, redPreAnchor, fixAtAnchor, unresolved }),
+                );
+            }
         }
 
         // Corrected fixture passes every stage
