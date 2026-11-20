@@ -122,7 +122,6 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true', BASE_MAX_GAS_PRICE_GWEI: '0.013', BASE_ANTIRUG_MAX_GAS_PRICE_GWEI: '0.015' } });
         const antiRugCeiling = 15_000_000n;
         const blockMs = 2_000;
-        expect(sc.ctx.chain.antiRug.retryBlocks).toBe(150);
         await listen(sc);
         const { buy: uBuy } = await buyAndMine(sc);
         sc.node.mine({ include: [] });
@@ -167,8 +166,7 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         const pull = await pullSecondV2(sc, t, { removeBps: 9_500n });
         await driveBlocks(sc, { blockMs, forMs: 30_000, held, until: () => opEntries('antirug.exit.dispatch', fromLog).length >= 1 });
         expect(opEntries('antirug.exit.dispatch', fromLog)).toHaveLength(1);
-        const tEvent = String(opEntries('antirug.confirm-gate.scheduled', fromLog)[0]?.rugEventId ?? '');
-        expect(tEvent).toBe(`trade:${tRow.id}@${pull.hash.toLowerCase().slice(0, 18)}`);
+        const tEvent = `trade:${tRow.id}@${pull.hash.toLowerCase().slice(0, 18)}`;
         await driveBlocks(sc, { blockMs, forMs: 120_000, held, until: () => opEntries('antirug.escape.retry-pending', fromLog).length >= 1 });
         const headAtFailure = sc.node.head;
         const firstFailedAtWatchdog = opLogged('antirug.exit.bounded-abort', fromLog);
@@ -200,6 +198,8 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         // Details: the first escape failed at its watchdog (D-57: nothing took the stuck nonce over),
         // the breaker stayed untripped, and no exhausted alert was sent.
         expect(firstFailedAtWatchdog).toBe(true);
+        expect(sc.ctx.chain.antiRug.retryBlocks).toBe(150);
+        expect(opEntries('antirug.confirm-gate.scheduled', fromLog).map((e) => e.rugEventId)).toEqual([tEvent]);
         expect(cb.isCircuitBreakerTripped('base')).toBe(false);
         expect(recordedAlerts().slice(fromAlerts).filter((a) => /RETRY EXHAUSTED/.test(a.message))).toEqual([]);
     });
