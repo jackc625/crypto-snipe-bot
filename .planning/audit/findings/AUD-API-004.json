@@ -87,7 +87,7 @@
     }
   ],
   "sibling_sites_checked": "Both money-moving dashboard routes (force-sell, emergency-sell) and their callers in the dashboard (Overview.tsx:75-99, ChainControls.tsx:85-111); the other POST routes (pause, resume, chain stop/start, circuit-breaker reset) are idempotent or refuse a repeat (stop/start answer 400 on a repeat; CB reset answers 409 when not tripped). Duplicate execution of the same tokens is prevented by the per-position sell lock (exitEngine.ts:832-835) and the balanceOf checks (:839-846, :1002-1015): a second loop that reaches an already-sold position finds a zero balance and tears down, it does not sell twice; a still-held failed position gets one more real attempt, which increments exit_failure_count (exitEngine.ts:700) towards the routine pause (AUD-EXIT-008). Clearing the exit timers before the sell is known to run (controls.ts:92, :167) is AUD-EXIT-007 and is linked, not repeated. The 409 mapping for the routine-paused case specifically is AUD-EXIT-008; this entry records that every false is mapped that way. Neither route pauses buying (AUD-API-015).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -154,9 +154,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Emergency Sell All runs in the request with no job, no budget, no progress and routine settings; ten real-path claims RED",
-    "test_id": "AUD-API-004"
+    "note": "Emergency Sell All is one bounded idempotent background job with per-position budgets, progress endpoint and anti-rug-speed settings including the D-58 takeover",
+    "test_id": "AUD-API-004",
+    "fix_commit": "35a405baccd5a76554317ad331d4c1edd1cf2c09"
   }
 }
