@@ -50,6 +50,12 @@
 //   (AC-42 d) with no held position, the same with no anti-rug filter, the same provider throughout.
 // Under D-120 these are plain cases committed with no named-mutation RED runs (D-137).
 //
+// AC-43 (plan 24-19 Task 4, AUD-ANTIRUG-005, D-41): a held position, anti-rug live; the socket drops,
+// the deployer's 95 percent liquidity pull is mined while it is down, and the socket reconnects: the
+// position is exited exactly once (one sell) after the reconnect, and a second reconnect does not
+// exit again. A plain case committed with the fix (its RED run is in 24-19-SUMMARY.md); the labelled
+// proofs are AUD-ANTIRUG-005's claims.
+//
 // Every wait is bounded and runs on the harness clock. Only the harness mocks are in use
 // (harness/setup.ts); nothing here mocks anything.
 
@@ -64,6 +70,10 @@ import { driveChain } from './triage/fixtures/AUD-API-001-dashboard-sell';
 import { BOOT_OVERRIDES, bootListeners, chainRoute, deployBootContracts, withRealBoot } from './triage/fixtures/AUD-API-002-restart';
 import type { Dashboard } from './triage/fixtures/AUD-BUY-011-dashboard';
 import { settleAntiRugArming } from './triage/fixtures/AUD-TX-002-lock';
+import { afterExitPoll, driveFor, liveGates, liveOverrides } from './triage/fixtures/AUD-ANTIRUG-003-live';
+import { heldPosition, sellsSince } from './triage/fixtures/AUD-API-001-dashboard-sell';
+import { buyRow } from './triage/fixtures/AUD-EXIT-002-position';
+import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
 import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch';
 
 function ownerOf(sc: Scenario): ChainWsOwner {
@@ -463,5 +473,36 @@ describe('AC-42 (dashboard Stop/Start half, plan 24-18): Stop, Start and a secon
             expect(sc.node.subscriptions.filter((s) => s.connection.socket !== currentSocket(sc))).toEqual([]);
             expect(sc.graph.detector.getRegisteredPositions('eth')).toEqual([]);
         });
+    });
+});
+
+describe('AC-43: a rug during a disconnect is handled exactly once after the reconnect (plan 24-19, AUD-ANTIRUG-005)', () => {
+    it('(AC-43) a held position whose pair is pulled while the socket is down is sold exactly once after the reconnect, and a second reconnect sells nothing more', { timeout: 180_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(100) });
+        const { node } = sc;
+        liveGates(sc, 100);
+        const pos = await heldPosition(sc);
+
+        await afterExitPoll(sc);
+        const fromLog = recordedLogs().length;
+        const fromSubmit = node.submitted.length;
+        node.dropSocket();
+        const pull = await pullLiquidity(sc, { removeBps: 9_500n });
+        expect(node.subscriptions.filter((s) => s.kind === 'logs')).toEqual([]);
+        await stepUntilTrue(() => opLogged('antirug.ws.reconnected', fromLog), { what: 'the first reconnect', maxSteps: 2_000 });
+        await driveFor(sc, () => buyRow(sc)!.status === 'sold', 120_000);
+        expect(buyRow(sc)!.status).toBe('sold');
+        const sellsAfterFirst = sellsSince(sc, fromSubmit).length;
+
+        // A second reconnect: the gap's rug is not replayed into a second exit.
+        const fromSecond = recordedLogs().length;
+        node.dropSocket();
+        await stepUntilTrue(() => opLogged('antirug.ws.reconnected', fromSecond), { what: 'the second reconnect', maxSteps: 2_000 });
+        await driveFor(sc, () => false, 30_000);
+
+        expect({ sellsAfterFirst, sellsAfterSecond: sellsSince(sc, fromSubmit).length }).toEqual({ sellsAfterFirst: 1, sellsAfterSecond: 1 });
+        const dispatches = opEntries('antirug.exit.dispatch', fromLog).filter((o) => o.tradeId === pos.tradeId);
+        expect(dispatches).toHaveLength(1);
+        expect(dispatches[0].rugEventId).toBe(`trade:${pos.tradeId}@${pull.hash.slice(0, 18).toLowerCase()}`);
     });
 });

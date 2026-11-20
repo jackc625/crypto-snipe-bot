@@ -99,6 +99,7 @@ import { broadcast } from '../api/ws/broadcaster';
 import type { ChainWsOwner, WsLifecycleEvent, WsSubscriber } from '../utils/provider';
 import { setAntiRugHealthSource, type AntiRugHealthState } from './health';
 import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../utils/db';
+import { chunkRanges, getLogsChunked } from '../utils/logRange';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
 
@@ -674,6 +675,7 @@ export function _resetRegistryForTesting(): void {
     for (const t of escapeTickers.values()) t.provider.off('block', t.handler);
     escapeTickers.clear();
     pendingEscapes.clear();
+    checkpoints.clear();
 }
 
 /**
@@ -1028,9 +1030,9 @@ export async function startChainAntiRugListener(
 
     await broadcastAntiRugHealth(ctx, state);
 
-    // backfillSinceLastSeen reads chain_state.last_seen_block and replays the missed-block window
-    // through evaluateRugSignals — backfilled triggers log 'antirug.backfill.too-late' but NEVER
-    // call triggerAntiRugExit per D-BACKFILL (anti-pattern: live exit on stale event).
+    // backfillSinceLastSeen replays [chain_state.last_seen_block + 1, head] (the processed
+    // checkpoint) through the same rug events as a live log; plan 24-19 Task 4 (D-41): an unsafe
+    // verdict for a still-held position exits once, through its escape (exit-if-held).
     //
     // Defensive: production WebSocketProvider always exposes `.websocket`, but unit tests (Plans
     // 19-04a/b) use synthetic `wsProvider` stubs without `.websocket` — they exercise registry /
@@ -1295,6 +1297,8 @@ function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, event: 
     const chainName = ctx.chain.name;
     switch (event.type) {
         case 'disconnected': {
+            // Plan 24-19 Task 4 (D-41): a gap opens; the checkpoint holds until a backfill reads it.
+            checkpointFor(chainName).gap = true;
             state.healthState = 'reconnecting';
             state.reconnectAttempts = 0;
             state.alertedForReconnectFailures = false;
@@ -1402,230 +1406,262 @@ function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, event: 
             // 'connected' only while the positions' rug-log subscription is live (was: 'connected'
             // on every healthy tick, with or without a subscription).
             void broadcastAntiRugHealth(ctx, state);
+            // Plan 24-19 Task 4 (D-41): the live stream advances the processed checkpoint (or retries
+            // a failed backfill).
+            advanceCheckpointFromLive(ctx, state);
             return;
         }
     }
 }
 
+// ---------------------------------------------------------------------------
+// Phase 24 plan 24-19 Task 4 (AUD-ANTIRUG-005, OD-48, D-41): the processed checkpoint
+// ---------------------------------------------------------------------------
+
 /**
- * Replay the missed-block window through the evaluator after a reconnect or
- * at restart time. Reads `chain_state.last_seen_block` (Plan 19-01) for the
- * window's lower bound; `ctx.httpProvider.getBlockNumber()` for the upper bound.
+ * Two block markers, never one. The chain WebSocket owner's last live block (`lastLiveBlock`, the
+ * OBSERVED head of the socket's newHeads stream, in memory, 24-07) only bounds a range.
+ * `chain_state.last_seen_block` is the PROCESSED checkpoint: block B is written only when (a) every
+ * matched log of every block up to B has been fully evaluated (no live evaluation of a block at or
+ * below B still running, no rug event of such a block still open, no V3 Burn of one still waiting
+ * for its Collect) and (b) no backfill range starting at or below B is pending or has failed.
  *
- * FAIL CLOSED branch (D-BACKFILL): if gap exceeds `maxBackfillBlocks`, fire
- * the [GAP DETECTED] tier-3 alert + broadcast 'antirug_event' kind='gap-detected'
- * + skip backfill entirely. Operator must review manually.
+ * On the WebSocket path the live stream advances it on each healthy heartbeat (every 30 s) to the
+ * last live block - 1 (one block of margin: a block's logs are complete once the next head came over
+ * the same socket), held below anything still being evaluated. A disconnect opens a gap: from then
+ * until a backfill has read the whole gap, live blocks are evaluated as they come but held above the
+ * checkpoint. The backfill reads [checkpoint + 1, head] in chunks of backfillCapBlocks and advances
+ * the checkpoint chunk by chunk as each chunk is fully evaluated; a backfill that fails leaves the
+ * checkpoint at its last fully evaluated chunk, alerts once, and is retried on the next heartbeat,
+ * the next reconnect and the next registration. One backfill runs per chain at a time.
  *
- * Within-cap branch: chunked getLogs via `getLogsForBackfill` (Plan 19-04a) at
- * `backfillCapBlocks` per call. For each event:
- *   - Evaluate via evaluateRugSignals.
- *   - If verdict='unsafe': log `antirug.backfill.too-late` + broadcast
- *     'antirug_event' outcome='too-late'.
- *   - NEVER call `triggerAntiRugExit` — backfilled events are stale; live
- *     exits on stale data are an explicit D-BACKFILL anti-pattern.
+ * Before, only the backfill wrote the block (live dispatches never moved it, so every registration
+ * replayed windows already handled live and a long healthy session pushed any reconnect over
+ * maxBackfillBlocks), and a failed backfill was never retried.
+ */
+interface CheckpointState {
+    /** A gap is open: a disconnect, or a backfill that has not yet read the whole gap. */
+    gap: boolean;
+    /** The last backfill failed (retried on the next heartbeat, reconnect or registration). */
+    failed: boolean;
+    /** The "[ANTI-RUG BACKFILL FAILED]" alert of the current failure streak was sent. */
+    alertedFailure: boolean;
+    /** The backfill running now (one per chain), with a request for one more run after it. */
+    running: Promise<void> | null;
+    again: boolean;
+    /** Live evaluations in flight, per block number. */
+    inFlight: Map<number, number>;
+}
+
+const checkpoints = new Map<string, CheckpointState>();
+
+function checkpointFor(chainName: string): CheckpointState {
+    let cp = checkpoints.get(chainName);
+    if (!cp) {
+        cp = { gap: false, failed: false, alertedFailure: false, running: null, again: false, inFlight: new Map() };
+        checkpoints.set(chainName, cp);
+    }
+    return cp;
+}
+
+/** The persisted processed checkpoint, or null before the chain has a chain_state row. */
+function persistedCheckpoint(chainName: string): number | null {
+    const row = getChainState.get(chainName) as { last_seen_block: number } | undefined;
+    return row ? row.last_seen_block : null;
+}
+
+function writeCheckpoint(chainName: string, block: number): void {
+    upsertChainState.run(chainName, block, Math.floor(Date.now() / 1000));
+}
+
+/** The highest block whose matched logs are all fully evaluated, at most `bound`. */
+function fullyEvaluatedThrough(chainName: string, bound: number): number {
+    let through = bound;
+    const cp = checkpointFor(chainName);
+    for (const block of cp.inFlight.keys()) through = Math.min(through, block - 1);
+    for (const perPosition of rugEvents.get(chainName)?.values() ?? []) {
+        for (const ev of perPosition.values()) if (ev.status === 'open') through = Math.min(through, ev.blockNumber - 1);
+    }
+    for (const p of pendingV3Burn.values()) if (p.position.chain === chainName) through = Math.min(through, p.burnBlockNumber - 1);
+    return through;
+}
+
+/** A live evaluation of a log of `block` starts (true) or ends (false). */
+function markInFlight(chainName: string, block: number, starting: boolean): void {
+    const inFlight = checkpointFor(chainName).inFlight;
+    const n = (inFlight.get(block) ?? 0) + (starting ? 1 : -1);
+    if (n > 0) inFlight.set(block, n);
+    else inFlight.delete(block);
+}
+
+/**
+ * The live stream's advance (WebSocket path, each healthy heartbeat): the checkpoint moves to the
+ * last live block - 1, held below anything not fully evaluated; nothing moves while a gap is open,
+ * and a failed backfill is retried instead.
+ */
+function advanceCheckpointFromLive(ctx: ChainContext, state: ChainAntiRugState): void {
+    const chainName = ctx.chain.name;
+    const cp = checkpointFor(chainName);
+    if (cp.running) return;
+    if (cp.gap) {
+        if (cp.failed) {
+            void backfillSinceLastSeen(ctx).catch((err: unknown) => {
+                log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.backfill.failed' }, 'Anti-rug backfill retry failed');
+            });
+        }
+        return;
+    }
+    const observed = state.wsOwner?.lastLiveBlock ?? null;
+    if (observed === null) return;
+    const stored = persistedCheckpoint(chainName);
+    if (stored === null) return;
+    const through = fullyEvaluatedThrough(chainName, observed - 1);
+    if (through <= stored) return;
+    writeCheckpoint(chainName, through);
+}
+
+/**
+ * Replay what the bot missed: every matched log in [checkpoint + 1, head] (see CheckpointState).
+ * Called after a reconnect, on each registration (startChainAntiRugListener) and as the retry of a
+ * failed backfill. One runs per chain at a time; a request while one runs makes it run once more.
  *
- * After backfill completes, upserts chain_state with (chainName, currentBlock,
- * unix-ts-now) so the next reconnect has the correct lower bound.
+ * D-41 (OD-48, card ANTIRUG-02): exit-if-held after a fresh live re-read. Each replayed log goes
+ * through the same rug events as a live log (dispatchEvent): a log of an event already handled is
+ * ignored (no second gate, exit or breaker count for one removal), and an unsafe verdict for a still
+ * registered (held) position is the evaluator's own fresh read of the live reserves or liquidity,
+ * confirmed again at the confirm-blocks gate, and its exit starts through the position's escape
+ * (retried while it fails, one breaker count per event). Before, the backfill called the evaluator
+ * without the event, logged 'too late' while the evaluator's gate still fired an exit, and counted
+ * once per log.
  *
- * No-prior-state path: if chain_state has no row for this chain, seed it with
- * the current block — the bot has no missed-block window to replay.
+ * FAIL CLOSED (D-BACKFILL): a gap above maxBackfillBlocks is not read; the [GAP DETECTED] alert and
+ * broadcast tell the operator, and the checkpoint moves to the head. No prior chain_state row: the
+ * checkpoint is seeded with the head (nothing to replay).
  */
 async function backfillSinceLastSeen(ctx: ChainContext): Promise<void> {
+    const cp = checkpointFor(ctx.chain.name);
+    cp.again = true;
+    if (cp.running) return cp.running;
+    const run = (async () => {
+        try {
+            while (cp.again) {
+                cp.again = false;
+                await runBackfill(ctx, cp);
+            }
+        } finally {
+            cp.running = null;
+        }
+    })();
+    cp.running = run;
+    return run;
+}
+
+async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void> {
     const chainName = ctx.chain.name;
-    const chainStateRow = getChainState.get(chainName) as
-        | { last_seen_block: number; last_updated_ts: number }
-        | undefined;
-
-    const currentBlock = await ctx.httpProvider.getBlockNumber();
-
-    if (!chainStateRow) {
-        // No prior chain_state — first reconnect on this chain. Seed with the
-        // current block; nothing to replay.
-        upsertChainState.run(
-            chainName,
-            currentBlock,
-            Math.floor(Date.now() / 1000),
-        );
-        log.info(
-            {
-                chain: chainName,
-                seedBlock: currentBlock,
-                op: 'antirug.backfill.seed',
-            },
-            'Seeded chain_state.last_seen_block (no prior state)',
-        );
+    // A gap closes only on a connected socket: a backfill that ran while the owner still reconnects
+    // leaves the gap open for the backfill its reconnect runs.
+    const gapClosed = (): boolean => !(ctx.wsOwner?.reconnecting ?? false);
+    const lastSeen = persistedCheckpoint(chainName);
+    let currentBlock: number;
+    try {
+        currentBlock = await ctx.httpProvider.getBlockNumber();
+    } catch (err) {
+        backfillFailed(ctx, cp, lastSeen === null ? null : lastSeen + 1, null, err);
         return;
     }
 
-    const lastSeen = chainStateRow.last_seen_block;
-    const gapBlocks = currentBlock - lastSeen;
+    if (lastSeen === null) {
+        // No prior chain_state — first reconnect on this chain. Seed with the current block; nothing
+        // to replay.
+        writeCheckpoint(chainName, currentBlock);
+        log.info({ chain: chainName, seedBlock: currentBlock, op: 'antirug.backfill.seed' }, 'Seeded chain_state.last_seen_block (no prior state)');
+        backfillDone(cp, gapClosed());
+        return;
+    }
 
+    const gapBlocks = currentBlock - lastSeen;
     if (gapBlocks <= 0) {
-        // No gap (or backwards — reorg / mock-time edge case). Idempotent
-        // refresh: update the timestamp without changing the block.
-        upsertChainState.run(
-            chainName,
-            lastSeen,
-            Math.floor(Date.now() / 1000),
-        );
+        // No gap (or backwards — reorg / mock-time edge case). Idempotent refresh: update the
+        // timestamp without changing the block.
+        writeCheckpoint(chainName, lastSeen);
+        backfillDone(cp, gapClosed());
         return;
     }
 
     if (gapBlocks > ctx.chain.antiRug.maxBackfillBlocks) {
-        // FAIL CLOSED per D-BACKFILL — gap exceeds the maximum back-replay
-        // window. The operator must review the missed-block window manually;
-        // we do NOT pull a partial window because that would imply we have
-        // visibility into events we explicitly do not.
+        // FAIL CLOSED per D-BACKFILL — gap exceeds the maximum back-replay window. The operator must
+        // review the missed-block window manually; we do NOT pull a partial window because that
+        // would imply we have visibility into events we explicitly do not.
         log.error(
-            {
-                chain: chainName,
-                gapBlocks,
-                lastSeen,
-                currentBlock,
-                maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks,
-                op: 'antirug.backfill.gap-detected',
-            },
+            { chain: chainName, gapBlocks, lastSeen, currentBlock, maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks, op: 'antirug.backfill.gap-detected' },
             '[GAP DETECTED] backfill skipped — gap exceeds maxBackfillBlocks',
         );
         await sendCtxAlert(
             ctx,
             `*[GAP DETECTED]* ${chainName} missed ${gapBlocks} blocks (${lastSeen}-${currentBlock}); backfill skipped per D-BACKFILL fail-closed; review anti-rug events manually`,
         );
-        broadcast('antirug_event', {
-            chain: chainName,
-            kind: 'gap-detected',
-            gapBlocks,
-            fromBlock: lastSeen,
-            toBlock: currentBlock,
-            timestamp: Date.now(),
-        });
-        // Update chain_state to the current block so the NEXT reconnect
-        // doesn't re-hit the same gap. Operator review is informed via
-        // Telegram + dashboard — we are not silently swallowing the gap.
-        upsertChainState.run(
-            chainName,
-            currentBlock,
-            Math.floor(Date.now() / 1000),
-        );
+        broadcast('antirug_event', { chain: chainName, kind: 'gap-detected', gapBlocks, fromBlock: lastSeen, toBlock: currentBlock, timestamp: Date.now() });
+        // Move the checkpoint to the current block so the NEXT reconnect doesn't re-hit the same
+        // gap. Operator review is informed via Telegram + dashboard.
+        writeCheckpoint(chainName, currentBlock);
+        backfillDone(cp, gapClosed());
         return;
     }
 
-    // Within-cap branch: chunked getLogs over (lastSeen+1, currentBlock).
-    const addresses = getRegisteredPositions(chainName).map(
-        (p) => p.pairOrPoolAddress,
-    );
+    const addresses = getRegisteredPositions(chainName).map((p) => p.pairOrPoolAddress);
     if (addresses.length === 0) {
         // No positions registered — nothing to backfill.
-        upsertChainState.run(
-            chainName,
-            currentBlock,
-            Math.floor(Date.now() / 1000),
-        );
+        writeCheckpoint(chainName, currentBlock);
+        backfillDone(cp, gapClosed());
         return;
     }
 
-    const topicUnion = [
-        PAIR_BURN_TOPIC,
-        PAIR_TRANSFER_TOPIC,
-        POOL_BURN_TOPIC,
-        POOL_COLLECT_TOPIC,
-    ];
-
-    let events: Log[];
-    try {
-        events = await getLogsForBackfill(
-            ctx,
-            lastSeen + 1,
-            currentBlock,
-            addresses,
-            [topicUnion],
-        );
-    } catch (err) {
-        // getLogsForBackfill propagates per Plan 19-04a; surface and abort.
-        // Do NOT update chain_state — next reconnect re-attempts the same
-        // window.
-        log.error(
-            {
-                err: err instanceof Error ? err.message : String(err),
-                chain: chainName,
-                fromBlock: lastSeen + 1,
-                toBlock: currentBlock,
-                op: 'antirug.backfill.getlogs-failed',
-            },
-            'Anti-rug backfill getLogs failed — chain_state preserved for retry',
-        );
-        return;
+    const filter = { address: addresses, topics: [[PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC]] };
+    const cap = ctx.chain.antiRug.backfillCapBlocks;
+    let eventCount = 0;
+    for (const [from, to] of chunkRanges(lastSeen + 1, currentBlock, cap)) {
+        let logs: Log[];
+        try {
+            logs = await getLogsChunked(ctx.httpProvider, filter, from, to, cap);
+        } catch (err) {
+            backfillFailed(ctx, cp, from, currentBlock, err);
+            return;
+        }
+        logs.sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index);
+        for (const logEvent of logs) await dispatchEvent(ctx, logEvent, 'backfill');
+        eventCount += logs.length;
+        // The chunk returned whole blocks: their events are complete, and the chunk is processed.
+        closeCompleteRugEvents(ctx, to + 1);
+        writeCheckpoint(chainName, Math.max(lastSeen, fullyEvaluatedThrough(chainName, to)));
     }
 
     log.info(
-        {
-            chain: chainName,
-            fromBlock: lastSeen + 1,
-            toBlock: currentBlock,
-            gapBlocks,
-            eventCount: events.length,
-            op: 'antirug.backfill.window',
-        },
+        { chain: chainName, fromBlock: lastSeen + 1, toBlock: currentBlock, gapBlocks, eventCount, op: 'antirug.backfill.window' },
         'Anti-rug backfill window replayed',
     );
+    backfillDone(cp, gapClosed());
+}
 
-    // Replay events through the evaluator — but log+broadcast as 'too-late'
-    // per D-BACKFILL anti-pattern rejection. NEVER call triggerAntiRugExit.
-    for (const event of events) {
-        const pairAddress = event.address.toLowerCase();
-        const perChain = positionRegistry.get(chainName);
-        if (!perChain) continue;
-        const positions = perChain.get(pairAddress) ?? [];
-        for (const position of positions) {
-            try {
-                const evaluation = (await evaluateRugSignalsShim(
-                    ctx,
-                    position,
-                    event,
-                )) as RugEvaluation | undefined;
-                if (evaluation && evaluation.verdict === 'unsafe') {
-                    log.warn(
-                        {
-                            ...positionLogFields(position.ref),
-                            chain: chainName,
-                            pair: pairAddress,
-                            evaluation,
-                            blockNumber: event.blockNumber,
-                            op: 'antirug.backfill.too-late',
-                        },
-                        'Backfilled would-have-sold event (too late to exit)',
-                    );
-                    broadcast('antirug_event', {
-                        chain: chainName,
-                        kind: 'trigger',
-                        token: position.tokenAddress,
-                        pair: pairAddress,
-                        signals:
-                            'signals' in evaluation
-                                ? evaluation.signals
-                                : undefined,
-                        outcome: 'too-late',
-                        timestamp: Date.now(),
-                    });
-                }
-            } catch (err) {
-                log.error(
-                    {
-                        err: err instanceof Error ? err.message : String(err),
-                        ...positionLogFields(position.ref),
-                        chain: chainName,
-                        op: 'antirug.backfill.eval-failed',
-                    },
-                    'Backfill evaluator failed for a position — continuing',
-                );
-            }
-        }
-    }
+function backfillDone(cp: CheckpointState, gapClosed: boolean): void {
+    cp.failed = false;
+    cp.alertedFailure = false;
+    if (gapClosed) cp.gap = false;
+}
 
-    upsertChainState.run(
-        chainName,
-        currentBlock,
-        Math.floor(Date.now() / 1000),
+/** A backfill read failed: the checkpoint stays at its last fully evaluated chunk; retried later. */
+function backfillFailed(ctx: ChainContext, cp: CheckpointState, fromBlock: number | null, toBlock: number | null, err: unknown): void {
+    const chainName = ctx.chain.name;
+    cp.gap = true;
+    cp.failed = true;
+    log.error(
+        { err: err instanceof Error ? err.message : String(err), chain: chainName, fromBlock, toBlock, op: 'antirug.backfill.getlogs-failed' },
+        'Anti-rug backfill getLogs failed — chain_state preserved for retry',
+    );
+    if (cp.alertedFailure) return;
+    cp.alertedFailure = true;
+    alertQuietly(
+        ctx,
+        `*[ANTI-RUG BACKFILL FAILED]* ${chainName} — the missed blocks${fromBlock !== null ? ` from ${fromBlock}` : ''} could not be read; retried on every heartbeat and reconnect; a rug in that window is not yet acted on`,
     );
 }
 
@@ -1774,6 +1810,7 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
 async function dispatchEvent(
     ctx: ChainContext,
     logEvent: Log,
+    source: 'live' | 'backfill' = 'live',
 ): Promise<void> {
     const chainName = ctx.chain.name;
     const lcAddress = logEvent.address.toLowerCase();
@@ -1821,11 +1858,19 @@ async function dispatchEvent(
         }
         if (!ev.logs.some((l) => sameLog(l, logEvent))) ev.logs.push(logEvent);
         const handle = rugEventHandle(ev);
+        // Plan 24-19 Task 4 (D-41): the processed checkpoint stays below a block still being evaluated.
+        markInFlight(chainName, logEvent.blockNumber, true);
         try {
             // Plan 19-04b lands the actual evaluator; the let-shim above
             // routes through it. Failure is logged but does not break the
             // dispatch loop for sibling positions on the same pair.
-            await evaluateRugSignalsShim(ctx, position, logEvent, handle);
+            const evaluation = (await evaluateRugSignalsShim(ctx, position, logEvent, handle)) as RugEvaluation | undefined;
+            if (source === 'backfill' && evaluation?.verdict === 'unsafe') {
+                log.warn(
+                    { ...positionLogFields(position.ref), chain: chainName, pair: lcAddress, rugEventId: ev.id, evaluation, blockNumber: logEvent.blockNumber, op: 'antirug.backfill.unsafe' },
+                    'Backfilled unsafe verdict for a held position — acted on through its rug event (exit if still unsafe at the confirm gate)',
+                );
+            }
         } catch (err) {
             log.error(
                 {
@@ -1837,6 +1882,8 @@ async function dispatchEvent(
                 },
                 'Anti-rug evaluator threw — continuing with next position',
             );
+        } finally {
+            markInFlight(chainName, logEvent.blockNumber, false);
         }
     }
 }

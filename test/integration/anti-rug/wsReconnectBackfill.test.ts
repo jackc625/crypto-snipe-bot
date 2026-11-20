@@ -770,14 +770,13 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         expect(gapBroadcast).toBeTruthy();
     });
 
-    it('Test 25: backfilled events with verdict=unsafe log antirug.backfill.too-late + broadcast outcome=too-late; NEVER call triggerAntiRugExit', async () => {
+    it('Test 25 (plan 24-19 Task 4, D-41): a backfilled event goes through its rug event like a live log; an unsafe verdict logs antirug.backfill.unsafe and is acted on by the evaluator (exit-if-held), never reported as too late', async () => {
         vi.useFakeTimers();
 
         const mod = await import('../../../src/anti-rug/detector');
-        // Inject a verdict='unsafe' evaluator so backfilled events trip the
-        // "too-late" branch deterministically.
-        mod._setEvaluateRugSignalsForTesting(
-            vi.fn().mockResolvedValue({
+        // Inject a verdict='unsafe' evaluator so backfilled events reach the unsafe branch
+        // deterministically (the stub schedules nothing itself).
+        const evaluator = vi.fn().mockResolvedValue({
                 verdict: 'unsafe',
                 reason: 'three-signal-trigger',
                 signals: {
@@ -787,8 +786,8 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
                     sellSimSlippagePct: null,
                     v2ReservePctBelow: 80,
                 },
-            }),
-        );
+            });
+        mod._setEvaluateRugSignalsForTesting(evaluator);
 
         const { ctx, wsProvider } = await buildCtxWithWs({ backfillCapBlocks: 10 });
         const pair = '0x1111000000000000000000000000000000000aa7';
@@ -820,25 +819,30 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         dropSocket(wsProvider);
         await vi.advanceTimersByTimeAsync(2_000);
 
-        // CRITICAL: triggerAntiRugExit NEVER called on backfilled events.
+        // The backfill hands the log to the evaluator with its rug event (as a live dispatch does);
+        // the exit is the evaluator's (the stub schedules none), never the backfill's own.
+        const backfillCall = evaluator.mock.calls.find((c) => (c[2] as { blockNumber?: number }).blockNumber === 18_000_003);
+        expect(backfillCall).toBeTruthy();
+        expect((backfillCall![3] as { id?: string } | undefined)?.id).toMatch(/^trade:25@/);
         expect(triggerAntiRugExitMock).not.toHaveBeenCalled();
 
-        // antirug.backfill.too-late log line emitted at warn level.
-        const tooLateLog = logWarn.mock.calls.find(
+        // antirug.backfill.unsafe log line emitted at warn level, with the event id.
+        const unsafeLog = logWarn.mock.calls.find(
             (c) =>
                 typeof c[0] === 'object' &&
                 c[0] !== null &&
-                (c[0] as { op?: string }).op === 'antirug.backfill.too-late',
+                (c[0] as { op?: string }).op === 'antirug.backfill.unsafe',
         );
-        expect(tooLateLog).toBeTruthy();
+        expect(unsafeLog).toBeTruthy();
+        expect((unsafeLog![0] as { rugEventId?: string }).rugEventId).toMatch(/^trade:25@/);
 
-        // antirug_event broadcast with outcome='too-late' + kind='trigger'.
+        // No 'too-late' broadcast: the verdict is acted on, not reported as too late.
         const tooLateBroadcast = broadcastMock.mock.calls.find(
             (c) =>
                 c[0] === 'antirug_event' &&
                 (c[1] as { outcome?: string }).outcome === 'too-late',
         );
-        expect(tooLateBroadcast).toBeTruthy();
+        expect(tooLateBroadcast).toBeUndefined();
     });
 
     it('Test 29: GAP DETECTED alert format matches CONTEXT.md D-VIS-WS-HEALTH wording', async () => {

@@ -39,13 +39,22 @@
 // the confirm gate reads "looks fixed" on the first claim; a dispatcher that writes the dispatched
 // log's block to chain_state reads "looks fixed" on the second.
 //
+// Phase 24 plan 24-19 Task 4 (OD-48, D-41, card ANTIRUG-02): fixed. The policy is exit-if-held after a
+// fresh live re-read, so the first claim's correct behavior is now that ruling's (it was the code's
+// own D-BACKFILL comment): the reconnect backfill replays the pull through the same rug event as a
+// live log and exits the still-held position exactly once, its dispatch carrying the event id (before
+// the fix: one exit too, but through the evaluator with no event, so the breaker and the event rules
+// never saw it). chain_state.last_seen_block is the processed checkpoint, advanced by the live stream
+// on each heartbeat (second claim) and by the backfill chunk by chunk; a failed backfill holds it at
+// the pre-gap block and is retried (third claim, failed-backfill-gap-skipped, added RED first).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { recordedAlerts, recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
-import { afterExitPoll, driveFor, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
+import { afterExitPoll, breaker, driveFor, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
 import { heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
@@ -61,7 +70,7 @@ function antiRugSubmitted(from: number): boolean {
 }
 
 describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract', () => {
-    it('backfill-fires-live-exit: a rug mined while the socket was down is replayed by the reconnect backfill, which reaches triggerAntiRugExit and submits an anti-rug sell', async (ctx) => {
+    it('backfill-fires-live-exit: a rug mined while the socket was down is replayed by the reconnect backfill through its rug event, and the still-held position is exited exactly once (D-41 exit-if-held)', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
         const { node } = sc;
         liveGates(sc, TRIGGERS);
@@ -75,33 +84,30 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         const pull = await pullLiquidity(sc, { removeBps: 9_500n });
         expect(node.subscriptions).toEqual([]);
         // The reconnect's backfill replays the window holding the pull and evaluates it unsafe.
-        await stepUntilTrue(() => opEntries('antirug.backfill.too-late', fromLog).some((o) => o.tradeId === pos.tradeId), { what: 'the reconnect backfill evaluating the pull', maxSteps: 2_000 });
+        await stepUntilTrue(() => opEntries('antirug.backfill.unsafe', fromLog).some((o) => o.tradeId === pos.tradeId), { what: 'the reconnect backfill evaluating the pull', maxSteps: 2_000 });
         const window = opEntries('antirug.backfill.window', fromLog);
         expect(window).toHaveLength(1);
         expect(Number(window[0].fromBlock)).toBeLessThanOrEqual(pull.block);
         expect(Number(window[0].toBlock)).toBeGreaterThanOrEqual(pull.block);
         node.mine({ include: [] });
-        const fired = (): boolean => opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId) && antiRugSubmitted(fromLog) && sellsSince(sc, fromSubmit).length > 0;
-        await driveFor(sc, fired, 30_000);
+        await driveFor(sc, () => buyRow(sc)!.status === 'sold', 120_000);
+        const eventId = `trade:${pos.tradeId}@${pull.hash.slice(0, 18).toLowerCase()}`;
+        const dispatches = opEntries('antirug.exit.dispatch', fromLog).filter((o) => o.tradeId === pos.tradeId);
 
-        knownBug(ctx, 'AUD-ANTIRUG-005', {
+        // closes-finding: AUD-ANTIRUG-005
+        fixedBug(ctx, 'AUD-ANTIRUG-005', {
             claim: 'backfill-fires-live-exit',
-            correct: { triggerAntiRugExitReachedFromBackfill: false, antiRugSellSubmitted: false },
-            observed: { triggerAntiRugExitReachedFromBackfill: true, antiRugSellSubmitted: true },
-            actual: {
-                triggerAntiRugExitReachedFromBackfill: opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId),
-                antiRugSellSubmitted: antiRugSubmitted(fromLog) && sellsSince(sc, fromSubmit).length > 0,
-            },
-            expectedPlain: 'A rug found by the backfill after a reconnect is reported as too late to exit, and the backfill never fires a live exit (the code\'s own D-BACKFILL contract; card ANTIRUG-02 decides the policy).',
-            actualPlain: 'The reconnect backfill replayed a rug mined while the socket was down, logged it as too late, and still reached triggerAntiRugExit through the live evaluator\'s confirm gate and submitted an anti-rug sell.',
+            correct: { gapRugSells: 1, dispatchedThroughRugEvent: true },
+            actual: { gapRugSells: sellsSince(sc, fromSubmit).length, dispatchedThroughRugEvent: dispatches.length === 1 && dispatches[0].rugEventId === eventId },
         });
-        // Bug details, after the marker: the replayed log and the live exit belong to the one pull,
-        // the cursor moved only through the backfill, and the exit sells the position.
+        // Details: the cursor moved past the pull, the position is sold, the breaker counted the one
+        // rug event once, and no 'too late' line or broadcast claims the opposite.
         expect(armedAt).toBeLessThan(pull.block);
         expect(cursor(sc)).toBeGreaterThanOrEqual(pull.block);
         expect(opEntries('antirug.ws.reconnected', fromLog)).toHaveLength(1);
-        await driveFor(sc, () => buyRow(sc)!.status === 'sold', 120_000);
         expect(buyRow(sc)!.status).toBe('sold');
+        expect((await breaker()).getRecentTriggers('eth')).toHaveLength(1);
+        expect(opLogged('antirug.backfill.too-late', fromLog)).toBe(false);
     });
 
     it('live-dispatch-does-not-advance-cursor: a rug log dispatched live leaves chain_state.last_seen_block at the arming backfill block, behind the log the bot already acted on', async (ctx) => {
@@ -120,19 +126,21 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         await driveFor(sc, () => buyRow(sc)!.status === 'sold', 120_000);
         expect(buyRow(sc)!.status).toBe('sold');
 
-        knownBug(ctx, 'AUD-ANTIRUG-005', {
+        // The live stream advances the processed checkpoint on its next heartbeat (every 30 s).
+        await driveFor(sc, () => (cursor(sc) ?? -1) >= pull.block, 60_000);
+
+        // closes-finding: AUD-ANTIRUG-005
+        fixedBug(ctx, 'AUD-ANTIRUG-005', {
             claim: 'live-dispatch-does-not-advance-cursor',
             correct: { cursorReachedDispatchedLogBlock: true },
-            observed: { cursorReachedDispatchedLogBlock: false },
             actual: { cursorReachedDispatchedLogBlock: (cursor(sc) ?? -1) >= pull.block },
-            expectedPlain: 'Every rug log the bot dispatches live moves chain_state.last_seen_block to its block, so a later backfill neither replays it nor starts its window from an old block.',
-            actualPlain: 'The bot dispatched the pull live and sold the position, but chain_state.last_seen_block stayed at the arming backfill block, behind the log it had already acted on.',
         });
-        // Bug details, after the marker: the cursor is exactly where the arming backfill left it,
-        // and no backfill ran after the arming.
-        expect(cursor(sc)).toBe(armedAt);
+        // Details: the cursor moved from the arming block with no backfill (the live stream moved it),
+        // and never past the node's head.
+        expect(cursor(sc)!).toBeGreaterThan(armedAt);
+        expect(cursor(sc)!).toBeLessThan(node.head);
         expect(opEntries('antirug.backfill.window', fromLog)).toEqual([]);
-        expect(opLogged('antirug.backfill.too-late', fromLog)).toBe(false);
+        expect(opLogged('antirug.backfill.unsafe', fromLog)).toBe(false);
     });
 
     it('failed-backfill-gap-skipped: a reconnect backfill that fails leaves the checkpoint at the pre-gap block, and the rug log inside the gap is acted on once after the retry', async (ctx) => {
@@ -162,19 +170,21 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         const exited = (): boolean => sellsSince(sc, fromSubmit).length > 0 && (cursor(sc) ?? -1) >= lastLiveBlock;
         await driveFor(sc, exited, 120_000);
 
-        knownBug(ctx, 'AUD-ANTIRUG-005', {
+        // closes-finding: AUD-ANTIRUG-005
+        fixedBug(ctx, 'AUD-ANTIRUG-005', {
             claim: 'failed-backfill-gap-skipped',
             correct: { checkpointAtFailure: preGap, exitsForGapRug: 1, checkpointPastLiveBlocks: true },
-            observed: { checkpointAtFailure: preGap, exitsForGapRug: 0, checkpointPastLiveBlocks: false },
             actual: { checkpointAtFailure, exitsForGapRug: sellsSince(sc, fromSubmit).length, checkpointPastLiveBlocks: (cursor(sc) ?? -1) >= lastLiveBlock },
-            expectedPlain: 'A failed reconnect backfill leaves chain_state.last_seen_block where it was and is retried; the rug log mined during the outage is then acted on exactly once, and the checkpoint moves past the live blocks only after the gap is closed.',
-            actualPlain: 'The reconnect backfill failed and was never retried: the rug log mined while the socket was down was never acted on, and the checkpoint stayed at the pre-gap block.',
         });
-        // Bug details, after the marker: the injected failure hit the anti-rug backfill, the pull sits
-        // inside the gap, and the position is still held.
+        // Details: the injected failure hit the anti-rug backfill and alerted once, the pull sits inside
+        // the gap, the retry's exit went through the pull's rug event, and the position is sold.
         expect(fault.fired).toBe(1);
         expect(preGap).toBeLessThan(pull.block);
-        expect(opEntries('antirug.exit.dispatch', fromLog).filter((o) => o.tradeId === pos.tradeId)).toEqual([]);
-        expect(buyRow(sc)!.status).toBe('pending');
+        expect(opEntries('antirug.backfill.getlogs-failed', fromLog)).toHaveLength(1);
+        expect(recordedAlerts().filter((x) => String(x.message).includes('[ANTI-RUG BACKFILL FAILED]'))).toHaveLength(1);
+        const dispatches = opEntries('antirug.exit.dispatch', fromLog).filter((o) => o.tradeId === pos.tradeId);
+        expect(dispatches.map((o) => o.rugEventId)).toEqual([`trade:${pos.tradeId}@${pull.hash.slice(0, 18).toLowerCase()}`]);
+        await driveFor(sc, () => buyRow(sc)!.status === 'sold', 120_000);
+        expect(buyRow(sc)!.status).toBe('sold');
     });
 });
