@@ -1,0 +1,127 @@
+{
+  "id": "AUD-EXIT-002",
+  "kind": "finding",
+  "head": "98ed35923aa7e110f5201dc5f2df089bee30039b",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "a76499934ab941c98be9abb2da59e1cc235b8ba6"
+  ],
+  "codeCommits": [],
+  "provedAt": "a76499934ab941c98be9abb2da59e1cc235b8ba6",
+  "revertedPaths": [
+    "dashboard/src/types/api.ts",
+    "src/api/helpers/positions.ts",
+    "src/exitEngine.ts",
+    "src/utils/db.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-002.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-002.test.ts": "8016c2c9c7fe1d7df40fa75280f1effe42f0b0ec8f023e65e85ae41d17c9d090"
+  },
+  "tests": [
+    "test/realpath/triage/AUD-EXIT-002.test.ts (whole file)"
+  ],
+  "claims": [
+    "first-quote-failure-leaves-position-unmonitored",
+    "first-quote-transient-failure-leaves-position-unmonitored"
+  ],
+  "assertions": [
+    {
+      "claim": "first-quote-failure-leaves-position-unmonitored",
+      "file": "test/realpath/triage/AUD-EXIT-002.test.ts",
+      "testTitle": null,
+      "correctSha256": "d36f2874e39b2a726fdef78794aa6ccd660fe98a2c9a6b21777c2c486e3cd823",
+      "actualSha256": "d6bd904c98e1372f9ed3d7ef93597fe68d010df78e9c011369a30216508dc959"
+    },
+    {
+      "claim": "first-quote-transient-failure-leaves-position-unmonitored",
+      "file": "test/realpath/triage/AUD-EXIT-002.test.ts",
+      "testTitle": null,
+      "correctSha256": "d36f2874e39b2a726fdef78794aa6ccd660fe98a2c9a6b21777c2c486e3cd823",
+      "actualSha256": "d6bd904c98e1372f9ed3d7ef93597fe68d010df78e9c011369a30216508dc959"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T021025-22884-90c77e"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "first-quote-failure-leaves-position-unmonitored",
+        "first-quote-transient-failure-leaves-position-unmonitored"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T021034-14268-c8a4b9"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "first-quote-failure-leaves-position-unmonitored",
+        "first-quote-transient-failure-leaves-position-unmonitored"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T021045-18312-2a9236"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T021054-13304-d36664"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-20T02:09:38.394Z",
+  "finishedAt": "2026-11-20T02:11:00.766Z"
+}
