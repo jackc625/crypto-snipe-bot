@@ -18,10 +18,16 @@
 // alert and nothing is signed.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
+//
+// Fixed in plan 24-17 Task 4 (OD-38, D-33): every exit-path alert is sent without being awaited (with its
+// failure contained), the watchdogs never await their overrun alerts, and the notifier's axios.post is
+// bounded by RPC_TIMEOUT_MS. The claim is converted to fixedBug with `correct` unchanged; details after
+// the marker, old -> new: nothing reached the relay -> the stop-loss's private sell was signed while the
+// alert channel was still held, its alert recorded and still unanswered.
 
 import { describe, expect, it } from 'vitest';
 import { holdAlerts, recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, v2AmountOut } from '../harness/world';
 import { buyAndMine, listen, opEntries, settleApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { foreignTrade, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
@@ -52,17 +58,15 @@ describe('AUD-EXIT-021: exit sells wait on Telegram alerts that never answer (RC
         expect(recordedAlerts().length).toBeGreaterThan(fromAlert);
         const sellSignedWhileAlertHeld = sellsSubmitted(sc).length > sellsBefore;
 
-        knownBug(ctx, 'AUD-EXIT-021', {
+        // closes-finding: AUD-EXIT-021
+        fixedBug(ctx, 'AUD-EXIT-021', {
             claim: 'sell-waits-on-hung-alert',
             correct: { sellSignedWhileAlertHeld: true },
-            observed: { sellSignedWhileAlertHeld: false },
             actual: { sellSignedWhileAlertHeld },
-            expectedPlain: 'A stop-loss sell is signed within one poll even when the Telegram alert never answers; the alert is sent without blocking it.',
-            actualPlain: 'With the alert channel never answering, the stop-loss fired and its alert was sent, but the sell waited on that alert and nothing was signed in two polls.',
         });
-        // How it fails today: the sell's own alert is held and nothing reached the relay.
+        // How it behaves now: the sell reached the relay while its alert was still unanswered.
         expect(hold.heldCount).toBeGreaterThanOrEqual(1);
-        expect(sellsSubmitted(sc).length).toBe(sellsBefore);
+        expect(sellsSubmitted(sc).slice(sellsBefore)[0]).toEqual(expect.objectContaining({ route: 'bundle' }));
         hold.release();
     });
 });

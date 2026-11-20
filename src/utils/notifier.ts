@@ -4,6 +4,15 @@ import { logger } from "./logger";
 import { broadcast } from '../api/ws/broadcaster';
 import type { ChainContext } from '../chainRegistry';
 import { redactText } from './redact';
+import { readEnvNumber } from './envNumber';
+
+/**
+ * Plan 24-17 Task 4 (AUD-EXIT-021, OD-38, D-33): every Telegram request is bounded by RPC_TIMEOUT_MS
+ * (axios's default is no timeout), so a hung Telegram endpoint can never hold an alert's caller.
+ */
+function telegramTimeoutMs(): number {
+    return readEnvNumber('RPC_TIMEOUT_MS');
+}
 // SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
 if (!process.env.VITEST) dotenv.config();
 
@@ -90,7 +99,7 @@ export async function sendTelegramAlert(message: string) {
             chat_id: process.env.TELEGRAM_CHAT_ID,
             text: message,
             parse_mode: "Markdown",
-        });
+        }, { timeout: telegramTimeoutMs() });
     } catch (error: any) {
         log.warn(telegramFailureFields(error), 'Telegram alert error');
     }
@@ -127,7 +136,7 @@ export async function sendCtxAlert(ctx: ChainContext, message: string) {
                 chat_id: process.env.TELEGRAM_CHAT_ID,
                 text: `${ctx.chain.displayName} ${message}`,
                 parse_mode: "Markdown",
-            });
+            }, { timeout: telegramTimeoutMs() });
         } catch (error: any) {
             log.warn(telegramFailureFields(error), 'Telegram alert error');
         }

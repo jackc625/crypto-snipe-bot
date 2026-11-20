@@ -200,7 +200,8 @@ export async function triggerAntiRugExit(
 
         // [DRY-RUN] Telegram alert per D-DRY-TELEMETRY phrasing.
         const reasonDetail = formatReasonDetail(evaluation);
-        await sendCtxAlert(
+        // Plan 24-17 Task 4 (AUD-EXIT-021, D-33): not awaited (contained by its catch).
+        void sendCtxAlert(
             ctx,
             `*[DRY-RUN] Anti-rug would-have-sold:* \`${tokenAddress}\`\nChain: ${ctx.chain.displayName}\nSignals: ${reasonDetail}`,
         ).catch((err: unknown) => {
@@ -301,7 +302,8 @@ export async function triggerAntiRugExit(
             'Anti-rug exit exceeded the wall-clock budget (or threw) — freeing the loop; ' +
                 'position stays held + monitored and will retry (anti-rug always still fires)',
         );
-        await sendCtxAlert(
+        // Plan 24-17 Task 4 (AUD-EXIT-021, D-33): the watchdog never awaits its alert (contained by its catch).
+        void sendCtxAlert(
             ctx,
             `*[ANTI-RUG EXIT] Watchdog abort:* exit for \`${tokenAddress}\` exceeded ${antiRugBudgetMs()}ms ` +
                 '(or failed). Bot stays alive; the position is still held + monitored and will retry. ' +

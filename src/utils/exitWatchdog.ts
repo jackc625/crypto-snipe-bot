@@ -81,12 +81,23 @@ export function makeExitWatchdog(opts: ExitWatchdogOptions): ExitWatchdog {
                     'Exit submit exceeded the watchdog wall-clock budget — freeing the worker; ' +
                         'position stays held + monitored and will retry on a later poll tick',
                 );
-                await sendCtxAlert(
-                    item.ctx,
-                    `*Watchdog abort:* ${item.reason} submit for ${item.tokenAddress} exceeded ${budgetMs}ms. ` +
-                        'Bot stays alive; the position is still held + monitored and will retry. ' +
-                        'Check RPC/relay health; if it persists, exit manually via the public-mempool path.',
-                );
+                // Plan 24-17 Task 4 (AUD-EXIT-021, OD-38, D-33): the overrun alert is not awaited, so the freed
+                // worker never waits on Telegram; a failure is contained.
+                const alertFailed = (err: unknown): void => {
+                    item.ctx.log.warn({ err, op: 'watchdog.abort.alert-failed' }, 'Watchdog abort alert failed');
+                };
+                try {
+                    void Promise.resolve(
+                        sendCtxAlert(
+                            item.ctx,
+                            `*Watchdog abort:* ${item.reason} submit for ${item.tokenAddress} exceeded ${budgetMs}ms. ` +
+                                'Bot stays alive; the position is still held + monitored and will retry. ' +
+                                'Check RPC/relay health; if it persists, exit manually via the public-mempool path.',
+                        ),
+                    ).catch(alertFailed);
+                } catch (err) {
+                    alertFailed(err);
+                }
                 return false;
             }
             return result;

@@ -991,6 +991,23 @@ export async function routineSellFloor(ctx: ChainContext, position: SellQuotePos
     }
 }
 
+/**
+ * Plan 24-17 Task 4 (AUD-EXIT-021, OD-38, D-33): every exit-path alert is sent without being awaited, so
+ * no money action (a quote, a signature, a broadcast, a settle) and no poll ever waits on Telegram; a
+ * failure is contained (logged, never thrown into the exit). The notifier's request is bounded by
+ * RPC_TIMEOUT_MS too.
+ */
+function alertNoWait(ctx: ChainContext, message: string): void {
+    const failed = (err: unknown): void => {
+        log.warn({ err, chain: ctx.chain.name, op: 'exit.alert.failed' }, 'Exit alert failed (not awaited; the exit was not delayed)');
+    };
+    try {
+        void Promise.resolve(sendCtxAlert(ctx, message)).catch(failed);
+    } catch (err) {
+        failed(err);
+    }
+}
+
 /** Consecutive exit polls of a position whose routine sell had no usable floor (keyed chain:position). */
 const noFloorStreaks = new Map<string, number>();
 
@@ -1014,7 +1031,7 @@ async function routineSellNotSent(ctx: ChainContext, tokenAddress: string, ref: 
         'Routine sell NOT sent: no usable floor (a routine sell never uses a 0 floor, D-28); the exit is evaluated again on the next poll',
     );
     if (streak === 1) {
-        await sendCtxAlert(
+        alertNoWait(
             ctx,
             `*[EXIT NOT SENT]* \`${tokenAddress}\` (${reason}): sell not sent: ${cause}; a routine sell never uses a 0 floor (D-28); ` +
             `retrying every poll; only anti-rug may sell at 0 (anti-rug is ${ctx.chain.antiRug.liveExecute ? 'live' : 'dry-run'} on ${ctx.chain.name})`,
@@ -1025,7 +1042,7 @@ async function routineSellNotSent(ctx: ChainContext, tokenAddress: string, ref: 
             { token: tokenAddress, ...positionLogFields(ref), reason, streak, threshold, op: 'exit.sell-quote.null-streak' },
             'No usable sell quote for EXIT_NULL_QUOTE_ALERT_COUNT consecutive exit polls: the routine sell is still not sent',
         );
-        await sendCtxAlert(
+        alertNoWait(
             ctx,
             `*[EXIT SELL QUOTE]* \`${tokenAddress}\` (${reason}): ${streak} consecutive exit polls without a usable sell quote (EXIT_NULL_QUOTE_ALERT_COUNT ${threshold}). ` +
             `The sell is still not sent and is retried every poll; a routine sell never uses a 0 floor (D-28). Check the chain RPC and the token's pool.`,
@@ -1056,7 +1073,7 @@ async function probeQuoteNull(ctx: ChainContext, tokenAddress: string, ref: Posi
         { token: tokenAddress, ...positionLogFields(ref), streak, threshold, baselined, op: 'exit.quote.null-streak' },
         'No price quote for EXIT_NULL_QUOTE_ALERT_COUNT consecutive exit polls',
     );
-    await sendCtxAlert(
+    alertNoWait(
         ctx,
         `*[EXIT PRICE]* \`${tokenAddress}\` on ${ctx.chain.name}: ${streak} consecutive exit polls without a price quote (EXIT_NULL_QUOTE_ALERT_COUNT ${threshold}). ` +
         (baselined
@@ -1126,7 +1143,7 @@ async function executePublicFallbackSell(
         },
         'Public-mempool fallback sell (private escalation did not land)',
     );
-    await sendCtxAlert(
+    alertNoWait(
         ctx,
         `*[EXIT FALLBACK → PUBLIC]* ${reason}: private escalation did not land — selling on the public mempool ` +
         `(slippage ${slippagePct}%). Remediation: if this recurs at calm gas, raise MEV_SELL_MAX_PRIORITY_FEE_GWEI ` +
@@ -1717,7 +1734,7 @@ async function sellRowForRemoval(ctx: ChainContext, rowId: number): Promise<Reco
     else if (getExitState.get(rowId) || getLpBaseline.get(rowId)) refusal = 'the row id is referenced by exit_state or lp_baseline';
     if (refusal === null) return row!;
     ctx.log.error({ rowId, refusal, row: row ?? null, op: 'exit.sell.reorged-row-kept' }, 'Reorged-out sell: its trade row is not removed');
-    await sendCtxAlert(ctx, `*[REORG]* a reorged-out sell's trade row ${rowId} was NOT removed (${refusal}); inspect the trades table by hand.`);
+    alertNoWait(ctx, `*[REORG]* a reorged-out sell's trade row ${rowId} was NOT removed (${refusal}); inspect the trades table by hand.`);
     return null;
 }
 
@@ -1752,7 +1769,7 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     const row = getTradeById.get(tradeId) as { token: string; dex_name: string | null; pool_type: string | null; fee_tier: number | null } | undefined;
     if (!row) {
         ctx.log.error({ tradeId, reason, op: 'exit.sell.reorged-restore-failed' }, 'Reorg restore: no trade row for this position');
-        await sendCtxAlert(ctx, `*[REORG]* a sell of trade ${tradeId} was reorged out, but its trade row is missing; inspect the position by hand.${note}`);
+        alertNoWait(ctx, `*[REORG]* a sell of trade ${tradeId} was reorged out, but its trade row is missing; inspect the position by hand.${note}`);
         return;
     }
     const tokenAddress = row.token;
@@ -1762,7 +1779,7 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     updateTradeStatusById.run('pending', tradeId);
     if (!dex) {
         ctx.log.error({ tradeId, reason, dexName: row.dex_name, op: 'exit.sell.reorged-restore-failed' }, 'Reorg restore: the position DEX is not configured on this chain');
-        await sendCtxAlert(ctx, `*[REORG]* ${tokenAddress} sell was reorged out and the wallet still holds the position; it is recorded pending again, but its DEX is not configured, so it is NOT monitored. Inspect it by hand.${note}`);
+        alertNoWait(ctx, `*[REORG]* ${tokenAddress} sell was reorged out and the wallet still holds the position; it is recorded pending again, but its DEX is not configured, so it is NOT monitored. Inspect it by hand.${note}`);
         return;
     }
     // exit_state: re-seed from its last stored values, or re-baseline when none was kept.
@@ -1785,7 +1802,7 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
         }
     }
     ctx.log.warn({ token: tokenAddress, tradeId, reason, antiRug, op: 'exit.sell.reorged-restored' }, 'Sell reorged out: the still-held position is restored (pending, exit monitor and anti-rug re-armed)');
-    await sendCtxAlert(
+    alertNoWait(
         ctx,
         `*[REORG]* ${tokenAddress} sell was reorged out of the chain and the wallet still holds the position: restored as held (pending), exit monitor re-armed, anti-rug ${antiRug ? 're-armed' : 'NOT re-armed (no LP baseline; inspect by hand)'}.${note}`,
     );
@@ -1803,7 +1820,7 @@ async function restoreHeldOrAlert(ctx: ChainContext, ref: PositionRef, tokenAddr
         return;
     }
     ctx.log.error({ token: tokenAddress, ...positionLogFields(ref), reason, op: 'exit.sell.reorged-intent-position' }, 'A sell of a position monitored under its buy intent was reorged out: no trades row to restore; inspect by hand');
-    await sendCtxAlert(ctx, `*[REORG]* ${tokenAddress} (${positionLabel(ref)}): a sell was reorged out (${reason}) while the position had no trades row; inspect the position by hand.${alertNote ? ' ' + alertNote : ''}`);
+    alertNoWait(ctx, `*[REORG]* ${tokenAddress} (${positionLabel(ref)}): a sell was reorged out (${reason}) while the position had no trades row; inspect the position by hand.${alertNote ? ' ' + alertNote : ''}`);
 }
 
 /**
@@ -1880,14 +1897,14 @@ async function keepMonitoringFailedHeld(
             { token: tokenAddress, reason, ...positionLogFields(ref), failureCount, max: routineMaxFailures(), op: 'exit.failed.held.routine-paused' },
             'ROUTINE exit retries PAUSED after consecutive failures — anti-rug emergency exits still fire',
         );
-        await sendCtxAlert(
+        alertNoWait(
             ctx,
             `*[EXIT ROUTINE PAUSED]* ${reason}: ${failureCount} consecutive failed exits on a still-held position. ` +
             `Routine retries are PAUSED to stop burning gas; anti-rug emergency exits STILL fire. ` +
             `Remediation: inspect the position (sell-reverting? honeypot?) and resume manually.`,
         );
     } else {
-        await sendCtxAlert(
+        alertNoWait(
             ctx,
             `*[EXIT FAILED — STILL HELD]* ${reason}: exit attempt failed but the position is STILL HELD ` +
             `(balance ${heldBalance.toString()}). Anti-rug protection KEPT + the poll timer is armed; ` +
@@ -2221,13 +2238,13 @@ async function fullSellLocked(
             const r = await ctx.httpProvider.getTransactionReceipt(info.hash);
             if (r) updateTradeBlockById.run(r.blockNumber, sellRowId);
             ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), sellRowId, hash: info.hash, block: r?.blockNumber ?? null, op: 'exit.sell.relanded-after-reorg' }, 'The reorged-out sell landed again; its trade row stays');
-            await sendCtxAlert(ctx, `*[REORG]* ${tokenAddress} sell ${info.hash} landed again after the reorg; its trade row stays and the restored monitor sees the balance.`);
+            alertNoWait(ctx, `*[REORG]* ${tokenAddress} sell ${info.hash} landed again after the reorg; its trade row stays and the restored monitor sees the balance.`);
             return;
         }
         const later = await sellRowForRemoval(ctx, sellRowId);
         if (!later) return;
         logRemovedSellRow(ctx, later, 'reorged-out', info.hash);
-        await sendCtxAlert(ctx, `*[REORG]* ${tokenAddress} sell ${info.hash} was reorged out and can no longer land: ${removedRowText(later)}`);
+        alertNoWait(ctx, `*[REORG]* ${tokenAddress} sell ${info.hash} was reorged out and can no longer land: ${removedRowText(later)}`);
         deleteRemovedSellRow(ctx, later);
     };
 
@@ -2343,7 +2360,7 @@ async function fullSellLocked(
         // alert with `*[ANTI-RUG EXIT]*`. Existing reasons keep the prior
         // `*{reason}:*` heading shape (unchanged behavior).
         const alertHeader = reason === 'anti-rug' ? '*[ANTI-RUG EXIT]*' : `*${reason}:*`;
-        await sendCtxAlert(ctx, `${alertHeader} ${reasonDetail}`);
+        alertNoWait(ctx, `${alertHeader} ${reasonDetail}`);
 
         let txHash: string | null = null;
         let soldAmountIn: bigint = balance;
@@ -2412,7 +2429,7 @@ async function fullSellLocked(
                         { token: tokenAddress, reason, txHash, op: 'exit.fallback.aborted.late-land' },
                         'No-double-sell guard: the private bundle landed late — aborting the public fallback',
                     );
-                    await sendCtxAlert(
+                    alertNoWait(
                         ctx,
                         `*[EXIT GUARD]* ${reason}: private bundle landed late (reconciled) — public fallback ABORTED ` +
                         `to prevent a double-sell.`,
@@ -2428,7 +2445,7 @@ async function fullSellLocked(
                         { token: tokenAddress, reason, signedTxHash: priv.lastSignedHash, submittedNonce: priv.lastNonce, op: 'exit.fallback.failsafe.inconclusive' },
                         'No-double-sell guard: private inclusion INCONCLUSIVE (landed-not-ours) — failing SAFE, NOT running the public fallback (avoid double-sell)',
                     );
-                    await sendCtxAlert(
+                    alertNoWait(
                         ctx,
                         `*[EXIT GUARD]* ${reason}: private inclusion is INCONCLUSIVE (nonce consumed, our receipt not visible) — ` +
                         `public fallback DEFERRED to avoid a double-sell. Position stays held + monitored; it will retry on the next ` +
@@ -2472,7 +2489,7 @@ async function fullSellLocked(
                         { token: tokenAddress, reason, op: 'exit.fallback.aborted.zero-held' },
                         'No-double-sell guard: re-fetched balance is 0 — aborting the public fallback (already sold)',
                     );
-                    await sendCtxAlert(
+                    alertNoWait(
                         ctx,
                         `*[EXIT GUARD]* ${reason}: re-fetched balance is 0 — public fallback ABORTED (position already closed).`,
                     );
@@ -2494,7 +2511,7 @@ async function fullSellLocked(
                         { token: tokenAddress, reason, dexType: dex.dexType, op: 'exit.fallback.unsupported-dex' },
                         'Public-mempool fallback is V2-only; private escalation did not land for a V3 position',
                     );
-                    await sendCtxAlert(
+                    alertNoWait(
                         ctx,
                         `*[EXIT FALLBACK UNAVAILABLE]* ${reason}: V3 position did not land privately and the public ` +
                         `fee-on-transfer fallback is V2-only. Position stays held + monitored — inspect manually.`,
@@ -2634,7 +2651,7 @@ async function fullSellLocked(
                 teardownGenuineClose(ctx, tokenAddress, ref);
             }
             const confirmHeader = reason === 'anti-rug' ? '*[ANTI-RUG EXIT] confirmed*' : `*${reason} confirmed*`;
-            await sendCtxAlert(ctx, confirmHeader);
+            alertNoWait(ctx, confirmHeader);
             return true;
         }
         // The sell "succeeded" but the position is STILL HELD (dust check). Keep
@@ -2701,7 +2718,7 @@ async function fullSellLocked(
             // not failed) + clears timers + deletes exit_state + unsubscribes.
             teardownGenuineClose(ctx, tokenAddress, ref);
             const failHeader = reason === 'anti-rug' ? '*[ANTI-RUG EXIT]* sell reported failure but position closed' : `*${reason}* sell reported failure but position closed`;
-            await sendCtxAlert(ctx, `${failHeader}: ${errMsg}`);
+            alertNoWait(ctx, `${failHeader}: ${errMsg}`);
             return false;
         }
 
@@ -2713,7 +2730,7 @@ async function fullSellLocked(
         // exit failure is shown from exit_state (exit_status 'exit_failed_held').
         await keepMonitoringFailedHeld(ctx, dex, tokenAddress, feeTier, reason, ref, heldBalance);
         const failHeader = reason === 'anti-rug' ? '*[ANTI-RUG EXIT] sell failed:*' : `*${reason} sell failed:*`;
-        await sendCtxAlert(ctx, `${failHeader} ${errMsg}`);
+        alertNoWait(ctx, `${failHeader} ${errMsg}`);
         return false;
     } finally {
         sellRowSettled();
@@ -3093,7 +3110,7 @@ export async function executePartialSell(
         if (!row) return;
         logRemovedSellRow(ctx, row, 'reorged-out', info.hash);
         const labels = tiers.map((t) => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
-        await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` partial sell (${labels}) was reorged out of the chain and can no longer land: ${removedRowText(row)}; the take-profit target(s) can be sold again.`);
+        alertNoWait(ctx, `*[REORG]* \`${tokenAddress}\` partial sell (${labels}) was reorged out of the chain and can no longer land: ${removedRowText(row)}; the take-profit target(s) can be sold again.`);
         deleteRemovedSellRow(ctx, row);
         for (const i of tierIndices) state.completedTierIndices.delete(i);
         const stored = ref.kind === 'trade' ? (getExitState.get(ref.tradeId) as ExitStateRow | undefined) : undefined;
@@ -3189,7 +3206,7 @@ export async function executePartialSell(
         }
         const tierLabels = tiers.map(t => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
         ctx.log.info({ token: tokenAddress, tiers: tierLabels, op: 'exit.partial.submitted' }, 'Submitting partial sell via MEV-protected path');
-        await sendCtxAlert(ctx, `*Partial sell:* ${tierLabels} at ${currentMultiple.toFixed(2)}x`);
+        alertNoWait(ctx, `*Partial sell:* ${tierLabels} at ${currentMultiple.toFixed(2)}x`);
 
         // Submit via sendTxWithRetry for MEV protection, nonce-locked so the
         // submit serializes with every other signing site (D-NONCE-AUTHORITY-ALL).
@@ -3285,7 +3302,7 @@ export async function executePartialSell(
             return tier ? sum + tier.percent : sum;
         }, 0);
 
-        await sendCtxAlert(ctx, `*Partial sell confirmed:* sold ${totalPctSold}% | Remaining: ${remainingPct}% trailing`);
+        alertNoWait(ctx, `*Partial sell confirmed:* sold ${totalPctSold}% | Remaining: ${remainingPct}% trailing`);
         return true;
     } catch (e) {
         if (e instanceof ExitPreemptedByAntiRug) {
