@@ -1,0 +1,139 @@
+{
+  "id": "AUD-EXIT-015",
+  "kind": "finding",
+  "head": "d6baf8763dfc0a8fe3d9f40dd1ab93436091c5c6",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "1459f2765e6d3f4cf687b075ec7422f23da5edff",
+    "a7623c1b2669ab9c84f7422c045a77025b05acf9",
+    "d6baf8763dfc0a8fe3d9f40dd1ab93436091c5c6"
+  ],
+  "codeCommits": [],
+  "provedAt": "d6baf8763dfc0a8fe3d9f40dd1ab93436091c5c6",
+  "revertedPaths": [
+    "src/exitEngine.ts",
+    "src/utils/db.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-015.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-015.test.ts": "6dee649f2e062cc8f3e6d72f41e837519f69b8ad30494f2752b6583088bcfda1"
+  },
+  "tests": [
+    "legacy-row-rebaselined: a resumed row with no stored probe is re-armed unbaselined with one alert",
+    "resume-probes-with-current-snipe-amount: after a restart with ETH_SNIPE_AMOUNT 0.01 -> 0.002 the resumed monitor probes 0.002 against an entry measured at 0.01",
+    "stop-loss-fires-without-price-change: after the same restart, with the pool unchanged, the stop-loss fires in the first three poll intervals"
+  ],
+  "claims": [
+    "legacy-row-rebaselined",
+    "resume-probes-with-current-snipe-amount",
+    "stop-loss-fires-without-price-change"
+  ],
+  "assertions": [
+    {
+      "claim": "legacy-row-rebaselined",
+      "file": "test/realpath/triage/AUD-EXIT-015.test.ts",
+      "testTitle": "legacy-row-rebaselined: a resumed row with no stored probe is re-armed unbaselined with one alert",
+      "correctSha256": "8585290435ecd7f9da47722f0748741fa8d59b118bd922159a0bde34e30533c6",
+      "actualSha256": "6490558a4748d35019bcc4b9ba64c622279ea6590fad1266750de349127371b3"
+    },
+    {
+      "claim": "resume-probes-with-current-snipe-amount",
+      "file": "test/realpath/triage/AUD-EXIT-015.test.ts",
+      "testTitle": "resume-probes-with-current-snipe-amount: after a restart with ETH_SNIPE_AMOUNT 0.01 -> 0.002 the resumed monitor probes 0.002 against an entry measured at 0.01",
+      "correctSha256": "087b05608645120ccb2fff46987b175fc701e707ccd79921d6cf5a42d8fd30af",
+      "actualSha256": "56b299c36f2c415391bbc51b74ad7e5a68eda2202e2629687621219aa23d7e73"
+    },
+    {
+      "claim": "stop-loss-fires-without-price-change",
+      "file": "test/realpath/triage/AUD-EXIT-015.test.ts",
+      "testTitle": "stop-loss-fires-without-price-change: after the same restart, with the pool unchanged, the stop-loss fires in the first three poll intervals",
+      "correctSha256": "d7dd4817c9db854516351327e827259fb46d0d08ff014c9c68271f69c3671105",
+      "actualSha256": "e76cb1c9c1fd064348cce3349f1f3c6ee722b8f33f6061d3bfb1cd5c0ed14cff"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T030147-18304-0b4663"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "resume-probes-with-current-snipe-amount",
+        "legacy-row-rebaselined",
+        "stop-loss-fires-without-price-change"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T030157-20960-99aaf4"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "resume-probes-with-current-snipe-amount",
+        "legacy-row-rebaselined",
+        "stop-loss-fires-without-price-change"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T030207-13468-c45f3b"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T030216-17752-3323f1"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-20T03:01:08.959Z",
+  "finishedAt": "2026-11-20T03:02:24.646Z"
+}
