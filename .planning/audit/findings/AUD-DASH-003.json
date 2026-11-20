@@ -63,7 +63,7 @@
     }
   ],
   "sibling_sites_checked": "Every dashboard surface that reports anti-rug detections: FrontrunDistributionPanel (this finding), AntiRugMonitorTile counts and last-10 list (same session-only source), the per-position badge (AUD-DASH-001), the CB-reset trigger list (push payload, AUD-DASH-002). Server side: the only event read route is the ring buffer of at most circuitBreakerTriggers entries (antiRug.ts:78-96); no persisted 7-day store exists in src/api. The live-execute switch itself (per-chain ANTIRUG_LIVE_EXECUTE) and its validation are ANTIRUG-slice items (card ANTIRUG-07 for numeric settings); this entry covers only the evidence the dashboard offers for flipping it.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -83,5 +83,12 @@
     "claude (22-22 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Dry-run detections and their 1-hour outcomes are persisted (schema 17) and served by GET /api/anti-rug/dry-run-events/:chain (fix 284d784a); the panel reads them (26bbfd70, the adjacent second fix commit)",
+    "test_id": "AUD-DASH-003",
+    "fix_commit": "284d784a21640e92613a07fb371d7d0ef9267085"
+  }
 }
