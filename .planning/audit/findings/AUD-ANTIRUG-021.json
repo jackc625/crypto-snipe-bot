@@ -46,16 +46,17 @@
     }
   ],
   "sibling_sites_checked": "AUD-ANTIRUG-003 records that each log counts separately. An LP lock to a locker does not reduce supply, so signal 1 does not trip on it (AUD-ANTIRUG-006).",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S3 candidate: a false positive selling a position that did not need to exit, and only for allowlisted withdrawals.",
   "recommendation": "Take the allowlist destination from the Burn of the same removal; decide in card ANTIRUG-01. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-ANTIRUG-19"
   ],
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Real ETH V2 position: a 95 pct removal whose Burn sends the withdrawal to the allowlisted Unicrypt V2 locker is suppressed for the Burn, but its two LP Transfer logs are judged by their own to (pair, 0x0) and each dispatches; a lock or dead-address move cannot trip (supply unchanged)",
-    "test_id": "AUD-ANTIRUG-021"
+    "note": "Every log of a V2 removal is judged by the destination its Burn names; LP Transfers of a burn wait for the Burn and fall back to their own to only when no Burn comes (24-19 Task 3)",
+    "test_id": "AUD-ANTIRUG-021",
+    "fix_commit": "c63838143611b86c83a9c79ae3afe91ab75259ad"
   }
 }
