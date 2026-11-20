@@ -23,6 +23,8 @@ Scope, by operator ruling D-254 (24-CONTEXT.md):
 
 Rulings that already decide a fix (do not re-ask): D-250 (CR-05: the V2 public fallback refuses a 0 floor, for every exit reason, like V3: nothing sent, position stays held and armed, refusal logged and alerted); D-249, D-251, D-252 (24-CONTEXT.md); D-253 (no UI-SPEC; the dashboard fixes are bug fixes planned from 24-REVIEW.md and 24-UI-REVIEW.md); D-255 (a task rewrites ROADMAP Phase 24 success criterion 1 to the D-120 proof rule).
 
+**Outline decisions made at planning (D-256..D-259, 24-CONTEXT.md).** The four `checkpoint:decision` entries in 24-PLAN-OUTLINE.md are decided; plan the chosen option directly, with no `checkpoint:decision` task for them: WR-01 refuse upgradeable proxies (D-256); CR-15 one lock per chain, `chain:wallet` keys at every `withNonceLock` site (D-257, assumption-delta promote); IN-11 boot refuses passthrough chains until D-28 is revisited (D-258); IN-39 persist each chain's Stop (D-259). REQUIREMENTS.md line 40 is aligned with ROADMAP SC1 under D-255 in the close-out (same rule, same commit).
+
 ## Operator rules for plan shape (binding)
 
 - **Few large plans, grouped by subsystem.** About one plan per group G1..G7 plus one close-out plan is the expected shape (roughly 8; fewer if groups merge cleanly, more only with a stated reason). Config `granularity: "fine"` is NOT a mandate for many small plans: the operator rejected a 59-plan Phase 24 as ridiculous. Safety lives at the commit level (one failing test commit, then one fix commit, per finding), not at the plan boundary. Do not split a plan because of a context-budget estimate; executors work in slices.
