@@ -28,3 +28,21 @@ Basis: operator ruling D-120 (24-CONTEXT.md) for the rest of Phase 24. This plan
 - The population is 114 entries: 107 frozen plus the additions. 113 are verified/fixed. The other one is AUD-SCRIPTS-002 (confirmed, escalated, above).
 - Across the whole register, confirmed S0/S1 entries outside fixed and verified are only AUD-SCRIPTS-002 (ESC-SCRIPTS-01), plus AUD-ANTIRUG-011 and AUD-CENSUS-002. Those two are duplicates of AUD-EXIT-013 and AUD-BUY-007, both S1 and verified/fixed, and they carry escalations ESC-EXIT-01 and ESC-CENSUS-01 (ROADMAP criterion 5, AC-03).
 - No population candidate is still unreproduced, and no S0/S1 registered during Phase 24 lacks an owner. The one mid-phase S1, AUD-TX-032 (ruling D-93), was fixed in 24-16 and verified at the 24-20 Wave C gate. So Task 2 has nothing to put to the operator.
+
+## Proof records re-validated (Task 3, independent of check.ts)
+
+- Every proof record under proofs/wave-A to proofs/wave-D was validated with `revert-proof.ts`'s own `validateProofRecord` and `buildProofFacts`, at head 203e1595. `<ID>.json` was checked as that ID and `pinned-*.json` with no ID; `GATE-RESULT.json` was skipped. The per-file CLI (`--validate`) took about a minute per record, mostly ts-node start-up. So the same two functions ran in one process, with the facts built once. To confirm the batch gives the CLI's result, the per-file CLI was also run on the first three wave-A records, and all three printed PROOF VALID.
+- Valid records per wave: A 28 (25 findings and 3 pinned), B 58, C 16, D 1 (the AUD-SCRIPTS-002 no-fix-commit record). Total 103, with 0 invalid.
+- The wave A, B and C gate records are passes: A at e8cc1a7, B at 94e7de2, C at 4fd260b.
+- Wave B and C entries closed under D-120 have no proof record. Their closure is the failing `test(` commit before the `Fixes:` commit, and check.ts judges it (24-CONTEXT.md D-120, Tooling).
+
+## Census (Task 3)
+
+- `check-signing-census`: 28 transaction-signing sites (locked 16, unlocked 12, unknown 0, dead 0), floor 24, 0 problems. Every unlocked site is in scripts/ (AUD-SCRIPTS-002, Phase 29). There are 0 unlocked src/ sites.
+- The floor (24) is below the measured count (28). The plan's AC-64 check (floor equals measured) does not hold. Under D-120 the census ratchet was cut at the Wave C gate and for this plan (the slice notes say "do not ratchet it; report the line"), so the floor stays at 24. The gate still fails on any new unlocked site, so the safety half of AC-64 (0 unlocked src/ sites) holds.
+
+## Final register check (Task 3)
+
+- At head be06234b, after the renders: `check.ts --stage phase24` printed `RESULT PASS stage=phase24 through=D fail=0 pending=0 warn=0`, and `check.ts --stage triage` printed `RESULT PASS stage=triage fail=0 pending=0 warn=0`.
+- Both registers were re-rendered. AUDIT-FINDINGS.md caught up with the status changes from 24-16 to 24-20 (renders were cut under D-120): 326 findings, S0 1, S1 54, S2 92, S3 107, S4 72. OPERATOR-DECISIONS.md was already current.
+- Full suite: none in this plan (the card's slice notes). The code is byte-identical to the Wave C gate head 4fd260b: `git diff 4fd260b8..HEAD -- src test scripts dashboard package.json` is empty. So the gate's full run (314 files, 2363/2363, rails 0/0) is the full run of the final code.
