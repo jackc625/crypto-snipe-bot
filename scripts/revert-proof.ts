@@ -416,7 +416,11 @@ export function claimsAt(facts: Pick<ProofFacts, 'fileAt' | 'fixedBugFilesAt'>, 
         files.add(rel);
         for (const c of mine) {
             if (c.claim === null) continue;
-            if (c.test && c.test.title === null) computedTitle = true;
+            // A call with a computed title, or (plan 24-17) one in a helper function outside any it/test
+            // call (its test cannot be named statically; the helper runs once per calling test), selects
+            // the whole file, as the scanner's contract states for an unknown title. Before this, a call
+            // outside any test crashed the proof (titlePattern read a null title).
+            if (!c.test || c.test.title === null) computedTitle = true;
             if (c.test && c.test.title !== null && /%[sdifjoO#%]|\$\w/.test(c.test.title)) computedTitle = true;
             claims.push({ claim: c.claim, file: rel, testTitle: c.test?.title ?? null, correctSha256: c.correctSha256, actualSha256: c.actualSha256 });
         }
@@ -1225,6 +1229,24 @@ function selfTest(): number {
             const got = projectsOf(files);
             rec(`projectsOf ${JSON.stringify(files)} is ${JSON.stringify(want)}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
         }
+    }
+    {
+        // Plan 24-17: a fixedBug call in a helper outside any it/test selects the whole file (no crash).
+        const text = [
+            "import { it } from 'vitest';",
+            "import { fixedBug } from '../harness/fixedBug';",
+            'async function shared(ctx: any, persistent: boolean) {',
+            "    if (persistent) fixedBug(ctx, 'AUD-X-002', { claim: 'claim-a', correct: 1, actual: 1 });",
+            "    else fixedBug(ctx, 'AUD-X-002', { claim: 'claim-b', correct: 1, actual: 1 });",
+            '}',
+            "it('claim-a case', async (ctx) => { await shared(ctx, true); });",
+            "it('claim-b case', async (ctx) => { await shared(ctx, false); });",
+            '',
+        ].join('\n');
+        const rel = 'test/realpath/triage/AUD-X-002.test.ts';
+        const at = claimsAt({ fileAt: (_sha: string, f: string) => (f === rel ? Buffer.from(text) : null), fixedBugFilesAt: () => [rel] } as never, 'HEAD', 'AUD-X-002');
+        const ok = at.computedTitle && at.claims.length === 2 && at.claims.every((c) => c.testTitle === null) && at.shared.length === 0;
+        rec('a fixedBug call in a helper outside any test selects the whole file (computed title), with no crash', ok, JSON.stringify(at));
     }
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-revert-proof-selftest-'));
     const hooks = path.join(tmp, 'nohooks');
