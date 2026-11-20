@@ -25,6 +25,8 @@ interface WebSocketContextValue {
   // Null until the initial GET /api/controls/pause hydration completes; PauseBanner
   // treats null as "not paused" (no banner) so the dashboard does not flash empty.
   pauseState: PauseState | null;
+  // Plan 24-19 Task 10 (AUD-DASH-003): moves on each anti-rug push and each connect (refresh signal).
+  antiRugActivity: number;
 }
 
 const WebSocketCtx = createContext<WebSocketContextValue | null>(null);

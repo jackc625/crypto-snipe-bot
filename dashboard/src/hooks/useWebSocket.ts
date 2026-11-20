@@ -25,6 +25,9 @@ interface UseWebSocketResult {
   circuitBreakerTrips: Record<string, CbTrippedPayload>;
   // Phase 20 / Plan 20-06 — global pause-state push (D-PAUSE-UI)
   pauseState: PauseState | null;
+  // Plan 24-19 Task 10 (AUD-DASH-003): a counter that moves on every anti-rug push (antirug_state_update,
+  // antirug_event) and on every connect, so a panel that reads server-side anti-rug records refetches.
+  antiRugActivity: number;
 }
 
 /**
@@ -42,6 +45,8 @@ interface UseWebSocketResult {
  * - cb_reset: removes chain from circuitBreakerTrips
  * - on connect/reconnect, GET /api/anti-rug/circuit-breaker replaces circuitBreakerTrips with the
  *   server's standing trips (persisted across restarts, plan 24-19 Task 9, AUD-ANTIRUG-010)
+ * - antiRugActivity moves on each anti-rug push and each connect: the dry-run review panel refetches
+ *   its server records on it (a refresh signal only; plan 24-19 Task 10, AUD-DASH-003)
  *
  * Auto-reconnects with 3-second delay on disconnect.
  * On reconnect, triggers REST refresh of positions and chain status.
@@ -58,6 +63,8 @@ export function useWebSocket(): UseWebSocketResult {
   const [circuitBreakerTrips, setCircuitBreakerTrips] = useState<Record<string, CbTrippedPayload>>({});
   // Phase 20 / Plan 20-06 — global pause-state push (D-PAUSE-UI)
   const [pauseState, setPauseState] = useState<PauseState | null>(null);
+  // Plan 24-19 Task 10 (AUD-DASH-003): refresh signal for server-side anti-rug records.
+  const [antiRugActivity, setAntiRugActivity] = useState(0);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -79,6 +86,8 @@ export function useWebSocket(): UseWebSocketResult {
         const cbData = await cbRes.json() as { trips?: Record<string, CbTrippedPayload> };
         setCircuitBreakerTrips(cbData.trips ?? {});
       }
+      // A push may have been missed while disconnected: anti-rug record readers refetch.
+      setAntiRugActivity((n) => n + 1);
       if (posRes.ok) {
         const posData = await posRes.json();
         setPositions(posData.positions || []);
@@ -165,6 +174,7 @@ export function useWebSocket(): UseWebSocketResult {
             try {
               const update = msg.data as AntiRugStateUpdate;
               if (!update || typeof update.tradeId !== 'number') break;
+              setAntiRugActivity((n) => n + 1);
               // CR-06: normalise `lastSignals: null` (from the
               // 'unknown'-verdict variant of RugEvaluation) to
               // `undefined` so downstream consumers can use simple
@@ -206,6 +216,7 @@ export function useWebSocket(): UseWebSocketResult {
             try {
               const evt = msg.data as AntiRugEvent;
               if (!evt || typeof evt.chain !== 'string') break;
+              setAntiRugActivity((n) => n + 1);
               setAntiRugEvents((prev) => {
                 const existing = prev[evt.chain] ?? [];
                 return {
@@ -328,5 +339,6 @@ export function useWebSocket(): UseWebSocketResult {
     chainWsHealth,
     circuitBreakerTrips,
     pauseState,
+    antiRugActivity,
   };
 }

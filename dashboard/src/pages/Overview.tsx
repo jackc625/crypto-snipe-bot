@@ -244,7 +244,7 @@ export function Overview() {
             }
           }}
         />
-        <FrontrunDistributionPanel chain={activeChain} events={antiRugEvents[activeChain] ?? []} />
+        <FrontrunDistributionPanel chain={activeChain} />
       </div>
 
       {/* Force sell confirmation dialog */}
