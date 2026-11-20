@@ -13,6 +13,9 @@
 //      WITHOUT calling executeFullSell. This is the 7-day dry-run mode per
 //      D-LIVE-GATE — operator graduates per chain to live by flipping the
 //      <CHAIN>_ANTIRUG_LIVE_EXECUTE env + restart.
+//      Plan 24-19 Task 10 (AUD-DASH-003, D-45): the detection is also recorded
+//      on the server (src/anti-rug/dryRunOutcomes.ts), and its outcome an hour
+//      later, for the dashboard's dry-run review.
 //
 //   2. Circuit-breaker gate (ANTIRUG-09): if isCircuitBreakerTripped(chain)
 //      is true, log the suppression + return false WITHOUT calling
@@ -62,6 +65,7 @@ import { logger } from '../utils/logger';
 import { isCircuitBreakerTripped, incrementCircuitBreaker } from './circuitBreaker';
 import { withTimeout } from '../utils/withTimeout';
 import { readEnvNumber } from '../utils/envNumber';
+import { recordDryRunDetection } from './dryRunOutcomes';
 
 const log = logger.child({ module: 'antiRug:exitTrigger' });
 
@@ -172,7 +176,7 @@ export async function triggerAntiRugExit(
     feeTier: number | null,
     position: PositionRef,
     evaluation: RugEvaluation,
-    opts: { baselineSource?: 'stored' | 'memory'; rugEventId?: string } = {},
+    opts: AntiRugDispatchOptions = {},
 ): Promise<boolean> {
     return (await dispatchAntiRugExit(ctx, dex, tokenAddress, feeTier, position, evaluation, opts)) === 'sold';
 }
@@ -184,6 +188,17 @@ export async function triggerAntiRugExit(
  */
 export type AntiRugDispatchOutcome = 'sold' | 'failed' | 'dry-run' | 'breaker-tripped';
 
+/**
+ * What the detector passes with a dispatch. Plan 24-19 Task 10 (AUD-DASH-003, D-45): `pool` and `eventBlock`
+ * (the pool and the block of the rug event) go into the dry-run evidence row.
+ */
+export interface AntiRugDispatchOptions {
+    baselineSource?: 'stored' | 'memory';
+    rugEventId?: string;
+    pool?: string;
+    eventBlock?: number;
+}
+
 /** triggerAntiRugExit with the outcome told apart (see AntiRugDispatchOutcome). */
 export async function dispatchAntiRugExit(
     ctx: ChainContext,
@@ -192,7 +207,7 @@ export async function dispatchAntiRugExit(
     feeTier: number | null,
     position: PositionRef,
     evaluation: RugEvaluation,
-    opts: { baselineSource?: 'stored' | 'memory'; rugEventId?: string } = {},
+    opts: AntiRugDispatchOptions = {},
 ): Promise<AntiRugDispatchOutcome> {
     // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a trade position logs and broadcasts its
     // tradeId as before; an intent position (no trades row yet) logs tradeId null with its intentId
@@ -241,6 +256,20 @@ export async function dispatchAntiRugExit(
             state: 'would-have-sold',
             lastEventTs: Date.now(),
             lastSignals: 'signals' in evaluation ? evaluation.signals : undefined,
+        });
+
+        // Plan 24-19 Task 10 (AUD-DASH-003, OD-67, D-45): the detection is recorded on the server (one row per
+        // rug event, with its signals, verdict and the probe price now), so the dashboard's dry-run review survives
+        // restarts and closed tabs, and the outcome job later measures what happened. Never throws.
+        await recordDryRunDetection(ctx, {
+            dex,
+            tokenAddress,
+            feeTier,
+            position,
+            pool: opts.pool ?? null,
+            block: opts.eventBlock ?? null,
+            rugEventId: opts.rugEventId ?? null,
+            evaluation,
         });
 
         return 'dry-run';

@@ -264,11 +264,11 @@ describe('Phase 21.2 — Schema v6→v7 exit_failed_held + exit_failure_count mi
         // position totals and buy links); plan 24-10 Task 2 (D-12) schema 12 (the buy intents table); plan
         // 24-17 Task 1 (D-29, D-30) schema 13 (the exit_state rebuild); Task 9 (D-36) schema 14 (tier targets);
         // Task 10 (D-36) schema 15 (the exit attempts table); plan 24-19 Task 9 (D-43) schema 16 (the anti-rug
-        // circuit breaker state table).
-        it('production user_version pragma reports 16 after module load', async () => {
+        // circuit breaker state table); Task 10 (D-45) schema 17 (the anti-rug dry-run evidence table).
+        it('production user_version pragma reports 17 after module load', async () => {
             const dbModule = await import('../../../src/utils/db');
             const version = dbModule.db.pragma('user_version', { simple: true }) as number;
-            expect(version).toBe(16);
+            expect(version).toBe(17);
         });
 
         it("production exit_state table has exit_failure_count + exit_status columns after module load", async () => {

@@ -1383,6 +1383,93 @@ function getBreakerRow(chain: string): AntiRugBreakerRow | undefined {
     return getBreakerStmt.get(chain) as AntiRugBreakerRow | undefined;
 }
 
+// ---------------------------------------------------------------------------
+// Anti-rug dry-run evidence (Phase 24 plan 24-19 Task 10, AUD-DASH-003; OD-67, D-45; schema version 17)
+//
+// One row per dry-run detection (src/anti-rug/dryRunOutcomes.ts writes it from the dry-run path of
+// src/anti-rug/exitTrigger.ts), and its outcome an hour later, written once by the outcome job. One row per
+// (chain, rug event id): a rug re-detected after a restart is not inserted again.
+// ---------------------------------------------------------------------------
+
+/** An antirug_dryrun_events row as stored. */
+export interface DryRunEventRow {
+    id: number;
+    chain: string;
+    token: string;
+    pool: string | null;
+    block: number | null;
+    detected_at: number;
+    signals_json: string;
+    verdict: string;
+    trade_id: number | null;
+    price_at_detection: string | null;
+    outcome_json: string | null;
+    outcome_at: number | null;
+    rug_event_id: string | null;
+    dex_name: string | null;
+    fee_tier: number | null;
+    probe_amount_raw: string | null;
+    token_decimals: number | null;
+}
+
+/** What the dry-run path records for one detection. */
+export interface DryRunEventInsert {
+    chain: string;
+    token: string;
+    pool: string | null;
+    block: number | null;
+    detectedAt: number;
+    signalsJson: string;
+    verdict: string;
+    tradeId: number | null;
+    priceAtDetection: string | null;
+    rugEventId: string | null;
+    dexName: string | null;
+    feeTier: number | null;
+    probeAmountRaw: string | null;
+    tokenDecimals: number | null;
+}
+
+const insertDryRunEventStmt = db.prepare(`
+    INSERT OR IGNORE INTO antirug_dryrun_events
+        (chain, token, pool, block, detected_at, signals_json, verdict, trade_id, price_at_detection, rug_event_id, dex_name, fee_tier, probe_amount_raw, token_decimals)
+    VALUES (@chain, @token, @pool, @block, @detectedAt, @signalsJson, @verdict, @tradeId, @priceAtDetection, @rugEventId, @dexName, @feeTier, @probeAmountRaw, @tokenDecimals)
+`);
+const selectPendingDryRunEventsStmt = db.prepare(`SELECT * FROM antirug_dryrun_events WHERE outcome_json IS NULL AND detected_at <= ? ORDER BY detected_at, id`);
+const writeDryRunOutcomeStmt = db.prepare(`UPDATE antirug_dryrun_events SET outcome_json = @outcomeJson, outcome_at = @outcomeAt WHERE id = @id AND outcome_json IS NULL`);
+const selectDryRunEventsStmt = db.prepare(`SELECT * FROM antirug_dryrun_events WHERE chain = ? ORDER BY detected_at DESC, id DESC LIMIT ?`);
+const selectBuyStatusStmt = db.prepare(`SELECT status FROM trades WHERE id = ? AND action = 'buy'`);
+const selectLastSellTimeStmt = db.prepare(`SELECT MAX(timestamp) AS t FROM trades WHERE buy_trade_id = ? AND action = 'sell'`);
+
+/** Record one dry-run detection. Returns false when the same (chain, rug event id) is already recorded. */
+function insertDryRunEvent(row: DryRunEventInsert): { inserted: boolean; id: number | null } {
+    const r = insertDryRunEventStmt.run(row);
+    return r.changes > 0 ? { inserted: true, id: Number(r.lastInsertRowid) } : { inserted: false, id: null };
+}
+
+/** Every detection with no outcome yet that was made at or before `detectedAtOrBefore` (ms), oldest first. */
+function selectPendingDryRunEvents(detectedAtOrBefore: number): DryRunEventRow[] {
+    return selectPendingDryRunEventsStmt.all(detectedAtOrBefore) as DryRunEventRow[];
+}
+
+/** Write a detection's outcome once. Returns false when it already had one. */
+function writeDryRunOutcome(id: number, outcomeJson: string, outcomeAt: number): boolean {
+    return writeDryRunOutcomeStmt.run({ id, outcomeJson, outcomeAt }).changes > 0;
+}
+
+/** A chain's detections, newest first, at most `limit`. */
+function selectDryRunEvents(chain: string, limit: number): DryRunEventRow[] {
+    return selectDryRunEventsStmt.all(chain, limit) as DryRunEventRow[];
+}
+
+/** A buy row's status and its last sell's time (unix seconds), for the dry-run outcome; undefined when no buy row. */
+function getDryRunPositionFacts(tradeId: number): { status: string; lastSellSec: number | null } | undefined {
+    const buy = selectBuyStatusStmt.get(tradeId) as { status: string } | undefined;
+    if (!buy) return undefined;
+    const sell = selectLastSellTimeStmt.get(tradeId) as { t: number | null } | undefined;
+    return { status: buy.status, lastSellSec: sell?.t ?? null };
+}
+
 /**
  * Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): run `fn`'s writes in one SQLite transaction (all of them
  * or none; a throw rolls every write back). src/exitEngine.ts runs a genuine close's writes through it.
@@ -1447,6 +1534,12 @@ export {
     recordBreakerReset,
     selectTrippedBreakers,
     getBreakerRow,
+    // Plan 24-19 Task 10 (AUD-DASH-003, D-45): anti-rug dry-run evidence (schema version 17)
+    insertDryRunEvent,
+    selectPendingDryRunEvents,
+    writeDryRunOutcome,
+    selectDryRunEvents,
+    getDryRunPositionFacts,
     // WR-06: cached query for preflight checkStaleData
     getStaleTradesQuery,
     // Phase 21.2 / Plan 21.2-11 / STOP-THE-LINE-04-D / S-1 — restart-resume read side

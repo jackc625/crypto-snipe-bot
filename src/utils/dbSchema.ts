@@ -11,7 +11,7 @@ import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
 import { logger } from './logger';
 
-export const CURRENT_SCHEMA_VERSION = 16;
+export const CURRENT_SCHEMA_VERSION = 17;
 
 export function migrateSchema(db: Database.Database): void {
     const version = db.pragma('user_version', { simple: true }) as number;
@@ -591,6 +591,54 @@ export function migrateSchema(db: Database.Database): void {
             `);
         })();
         logger.info('Created antirug_breaker table (schema version 16)');
+    }
+
+    if (version < 17) {
+        // Phase 24 / Plan 24-19 Task 10 / D-45 / OD-67 (AUD-DASH-003): the dry-run evidence the operator reviews before
+        // switching a chain's anti-rug to live selling existed only in one browser tab. One row per dry-run detection
+        // (src/anti-rug/dryRunOutcomes.ts):
+        //   - chain, token, pool, block: where the rug was seen (block: the rug event's block, NULL when unknown);
+        //   - detected_at: when the dry-run exit would have fired (ms since the epoch);
+        //   - signals_json: each fired signal's name and measured value, a JSON array; verdict: the detector's verdict;
+        //   - trade_id: the position's trades row (NULL for a position still under its buy intent);
+        //   - price_at_detection: the exit monitor's probe price at detection (WETH wei per whole token), NULL when the
+        //     probe failed;
+        //   - outcome_json, outcome_at: what happened an hour later (held or sold, the price then, the change, how late
+        //     it was measured), written once by the outcome job; NULL while pending;
+        //   - rug_event_id: the detector's rug event id; one row per (chain, rug event), so a rug re-detected after a
+        //     restart is not counted twice;
+        //   - dex_name, fee_tier, probe_amount_raw, token_decimals: the probe the price was measured with, so the
+        //     later price is measured the same way even after the position closed.
+        // Additive only: no existing table, row or column changes, and the new table starts empty (R9 proves it on a
+        // real copy). DDL in one transaction; IF NOT EXISTS makes a re-run a no-op. One-way: the Phase 22 newer-schema
+        // guard then refuses a version 16 build on this database.
+        db.transaction(() => {
+            db.exec(`
+                CREATE TABLE IF NOT EXISTS antirug_dryrun_events (
+                    id INTEGER PRIMARY KEY,
+                    chain TEXT NOT NULL,
+                    token TEXT NOT NULL COLLATE NOCASE,
+                    pool TEXT,
+                    block INTEGER,
+                    detected_at INTEGER NOT NULL,
+                    signals_json TEXT NOT NULL,
+                    verdict TEXT NOT NULL,
+                    trade_id INTEGER REFERENCES trades(id),
+                    price_at_detection TEXT,
+                    outcome_json TEXT,
+                    outcome_at INTEGER,
+                    rug_event_id TEXT,
+                    dex_name TEXT,
+                    fee_tier INTEGER,
+                    probe_amount_raw TEXT,
+                    token_decimals INTEGER
+                );
+                CREATE INDEX IF NOT EXISTS idx_antirug_dryrun_chain_detected ON antirug_dryrun_events(chain, detected_at);
+                CREATE INDEX IF NOT EXISTS idx_antirug_dryrun_pending ON antirug_dryrun_events(detected_at) WHERE outcome_json IS NULL;
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_antirug_dryrun_rug_event ON antirug_dryrun_events(chain, rug_event_id) WHERE rug_event_id IS NOT NULL;
+            `);
+        })();
+        logger.info('Created antirug_dryrun_events table (schema version 17)');
     }
 
     // Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54): written only when it changes, so a run on a database

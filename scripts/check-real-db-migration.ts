@@ -651,11 +651,63 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
                 const b = post[t];
                 if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 16 step`);
             }
-            for (const t of Object.keys(post)) if (t !== 'antirug_breaker' && !(t in preTables)) failures.push(`table ${t} appeared across the version 16 step`);
+            for (const t of Object.keys(post)) if (t !== 'antirug_breaker' && !(t in preTables) && !laterStepTable(db, t)) failures.push(`table ${t} appeared across the version 16 step`);
+        }
+        return failures;
+    },
+    // Schema 17 (Phase 24 plan 24-19 Task 10, D-45, OD-67, AUD-DASH-003): the anti-rug dry-run evidence table.
+    // The step is additive: antirug_dryrun_events exists with exactly its version 17 columns and its three indexes
+    // (newest-first listing per chain, pending outcomes, one row per chain and rug event), and holds no row (no
+    // detection at migration: the bot writes a row only at a dry-run detection). When version 17 is the only step
+    // this run applied (the copy was at version 16), every table that existed before is unchanged row for row and
+    // no other table appeared; a run through earlier versions leaves those tables to their own entries.
+    17: (db, pre, preTables) => {
+        if (!hasTable(db, 'antirug_dryrun_events')) return ['the antirug_dryrun_events table does not exist after the version 17 step'];
+        const failures: string[] = [];
+        const cols = db.prepare(`SELECT name, type, "notnull" AS nn, dflt_value AS d, pk FROM pragma_table_info('antirug_dryrun_events') ORDER BY cid`).all() as { name: string; type: string; nn: number; d: string | null; pk: number }[];
+        const got = JSON.stringify(cols.map((c) => [c.name, c.type, c.nn, c.d, c.pk]));
+        if (got !== JSON.stringify(ANTIRUG_DRYRUN_COLUMNS)) failures.push(`antirug_dryrun_events has the columns ${got}, not ${JSON.stringify(ANTIRUG_DRYRUN_COLUMNS)}`);
+        const indexes = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'antirug_dryrun_events' AND name NOT LIKE 'sqlite_autoindex_%' ORDER BY name`).all() as { name: string }[]).map((r) => r.name);
+        if (JSON.stringify(indexes) !== JSON.stringify(ANTIRUG_DRYRUN_INDEXES)) failures.push(`antirug_dryrun_events has the indexes ${JSON.stringify(indexes)}, not ${JSON.stringify(ANTIRUG_DRYRUN_INDEXES)}`);
+        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM antirug_dryrun_events').get() as { v: number }).v);
+        if (rows !== 0) failures.push(`antirug_dryrun_events holds ${rows} row(s) after the version 17 step, which records no detection`);
+        const captured = PRE_ROWS.get(pre);
+        if (!captured) return [...failures, 'the pre-migration version was not captured'];
+        if (captured.version === 16) {
+            const post = tableFacts(db);
+            for (const [t, a] of Object.entries(preTables)) {
+                const b = post[t];
+                if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 17 step`);
+            }
+            for (const t of Object.keys(post)) if (t !== 'antirug_dryrun_events' && !(t in preTables)) failures.push(`table ${t} appeared across the version 17 step`);
         }
         return failures;
     },
 };
+
+/** The antirug_dryrun_events columns of schema version 17, in order: [name, type, notnull, default, pk] (R9_ASSERTIONS[17]). */
+const ANTIRUG_DRYRUN_COLUMNS = [
+    ['id', 'INTEGER', 0, null, 1],
+    ['chain', 'TEXT', 1, null, 0],
+    ['token', 'TEXT', 1, null, 0],
+    ['pool', 'TEXT', 0, null, 0],
+    ['block', 'INTEGER', 0, null, 0],
+    ['detected_at', 'INTEGER', 1, null, 0],
+    ['signals_json', 'TEXT', 1, null, 0],
+    ['verdict', 'TEXT', 1, null, 0],
+    ['trade_id', 'INTEGER', 0, null, 0],
+    ['price_at_detection', 'TEXT', 0, null, 0],
+    ['outcome_json', 'TEXT', 0, null, 0],
+    ['outcome_at', 'INTEGER', 0, null, 0],
+    ['rug_event_id', 'TEXT', 0, null, 0],
+    ['dex_name', 'TEXT', 0, null, 0],
+    ['fee_tier', 'INTEGER', 0, null, 0],
+    ['probe_amount_raw', 'TEXT', 0, null, 0],
+    ['token_decimals', 'INTEGER', 0, null, 0],
+];
+
+/** The antirug_dryrun_events indexes of schema version 17, by name (R9_ASSERTIONS[17]). */
+const ANTIRUG_DRYRUN_INDEXES = ['idx_antirug_dryrun_chain_detected', 'idx_antirug_dryrun_pending', 'idx_antirug_dryrun_rug_event'];
 
 /** The antirug_breaker columns of schema version 16, in order: [name, type, notnull, default, pk] (R9_ASSERTIONS[16]). */
 const ANTIRUG_BREAKER_COLUMNS = [
@@ -673,7 +725,7 @@ const EXIT_ATTEMPT_COLUMNS = [
 /** A table a later schema step creates on this same run (its own R9_ASSERTIONS entry states it). */
 function laterStepTable(db: Database.Database, table: string): boolean {
     const v = Number(db.pragma('user_version', { simple: true }));
-    return (table === 'exit_attempts' && v >= 15) || (table === 'antirug_breaker' && v >= 16);
+    return (table === 'exit_attempts' && v >= 15) || (table === 'antirug_breaker' && v >= 16) || (table === 'antirug_dryrun_events' && v >= 17);
 }
 
 /** The exit_state columns of schema version 13, in order (R9_ASSERTIONS[13]). */

@@ -185,7 +185,10 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
             // caught and logged by the handler: the parked or failed cleanup the
             // grace timer exists for. A cleanup that did complete would exit 0,
             // which the filter below allows.
-            const timersBefore = vi.getTimerCount();
+            // Plan 24-19 Task 10 (AUD-DASH-003): the cleanup also clears the boot's dry-run outcome
+            // interval, one timer, so the count after the first signal is the count before it minus that
+            // interval plus the one grace timer.
+            const timersBefore = vi.getTimerCount() - 1;
             addedSigint[0]('SIGINT');
             expect(apiServerCloseSpy).toHaveBeenCalledTimes(1);
             expect(exitSpy.mock.calls.filter((call: unknown[]) => call[0] !== 0), 'forced exits on the first signal').toEqual([]);
@@ -219,7 +222,7 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
             for (const l of new Set([...addedSigterm, ...sigtermNow])) process.removeListener('SIGTERM', l);
             for (const l of process.listeners('unhandledRejection').filter((x) => !rejectionBefore.includes(x))) process.removeListener('unhandledRejection', l);
             for (const l of process.listeners('uncaughtException').filter((x) => !uncaughtBefore.includes(x))) process.removeListener('uncaughtException', l);
-            // The boot's two intervals (MEV health, mid-run wallet check) are fake timers.
+            // The boot's intervals (MEV health, mid-run wallet check) are fake timers.
             vi.clearAllTimers();
             if (graceBefore === undefined) delete process.env.SIGINT_GRACE_MS;
             else process.env.SIGINT_GRACE_MS = graceBefore;

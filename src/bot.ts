@@ -122,6 +122,7 @@ import { registerAntiRugPosition, startChainAntiRugListener, rebindAntiRugPositi
 import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
 import { canSnipe, recordSnipe, reserveRiskBudget, releaseRiskBudget, evaluateDeliberateBuyGuards, DELIBERATE_BUY_GUARDS, type RiskReservation } from "./riskManager";
 import { isCircuitBreakerTripped, restoreCircuitBreakers } from './anti-rug/circuitBreaker';
+import { recordDryRunOutcomes, DRY_RUN_OUTCOME_INTERVAL_MS } from './anti-rug/dryRunOutcomes';
 import * as readline from 'readline';
 import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './utils/envNumber';
 import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut';
@@ -3650,6 +3651,19 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // anti-rug. Allowlist verification (D-LIST-VERIFY) runs per chain inside
     // resumeAntiRugMonitoring before the per-position re-register loop.
     await resumeAntiRugMonitoring(contexts);
+    // Plan 24-19 Task 10 (AUD-DASH-003, OD-67, D-45): the dry-run outcome job (src/anti-rug/dryRunOutcomes.ts),
+    // once now, after the resume (a detection whose hour passed while the bot was stopped is measured at once,
+    // marked late), then every DRY_RUN_OUTCOME_INTERVAL_MS. Not awaited: its quotes never hold the boot. Each run
+    // contains its own failures; the interval is unref'd and cleared by the shutdown cleanup.
+    const runDryRunOutcomes = (): void => {
+        recordDryRunOutcomes(contexts).catch((err: unknown) => {
+            mainLog.error({ err, op: 'antirug.dry-run.outcomes-run-failed' }, 'Dry-run outcome run failed; retried at the next interval');
+        });
+    };
+    runDryRunOutcomes();
+    const dryRunOutcomeTimer = setInterval(runDryRunOutcomes, DRY_RUN_OUTCOME_INTERVAL_MS);
+    if (dryRunOutcomeTimer.unref) dryRunOutcomeTimer.unref();
+    shutdown.resources.dryRunOutcomeTimer = dryRunOutcomeTimer;
     // D-12: the intents the boot pass left open are re-checked once per block from here on.
     startBuyIntentWatchers();
     if (stopped('API server')) return;
@@ -5293,6 +5307,8 @@ interface ShutdownResources {
     contexts?: ChainContext[];
     apiServer?: { close: () => void };
     telegramHandle?: TelegramListenerHandle;
+    /** Plan 24-19 Task 10 (AUD-DASH-003): the dry-run outcome job's interval. */
+    dryRunOutcomeTimer?: ReturnType<typeof setInterval>;
 }
 
 interface BootShutdown {
@@ -5389,6 +5405,8 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
 
     // Clear all timers across all chains (the started exit monitors with them)
     clearAllTimers();
+    // Plan 24-19 Task 10 (AUD-DASH-003): the dry-run outcome job.
+    if (resources.dryRunOutcomeTimer) clearInterval(resources.dryRunOutcomeTimer);
 
     // Remove all factory listeners and destroy WebSocket providers. Phase 24 plan 24-07 (D-38): the
     // chain's WebSocket owner is destroyed, so its current provider is destroyed and no reconnect

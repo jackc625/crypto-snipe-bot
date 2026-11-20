@@ -482,6 +482,8 @@ interface PendingEscape {
     position: RegisteredPosition;
     evaluation: RugEvaluation;
     rugEventId: string | undefined;
+    /** Plan 24-19 Task 10 (AUD-DASH-003): the rug event's block, for the dry-run evidence row. */
+    eventBlock: number | undefined;
     attempts: number;
     blocksSeen: number;
     lastBlock: number | null;
@@ -494,7 +496,7 @@ const pendingEscapes = new Map<string, Map<RegisteredPosition, PendingEscape>>()
 const escapeTickers = new Map<string, { provider: ChainContext['httpProvider']; handler: (block: number) => void }>();
 
 /** A confirmed unsafe verdict starts (or joins) the position's escape. */
-async function startAntiRugEscape(ctx: ChainContext, position: RegisteredPosition, evaluation: RugEvaluation, rugEventId: string | undefined): Promise<void> {
+async function startAntiRugEscape(ctx: ChainContext, position: RegisteredPosition, evaluation: RugEvaluation, rugEventId: string | undefined, eventBlock?: number): Promise<void> {
     const chainName = ctx.chain.name;
     let perChain = pendingEscapes.get(chainName);
     if (!perChain) {
@@ -506,6 +508,7 @@ async function startAntiRugEscape(ctx: ChainContext, position: RegisteredPositio
         // A later rug event takes the escape over: its id, its evidence, a fresh window.
         if (pending.rugEventId !== rugEventId) {
             pending.rugEventId = rugEventId;
+            pending.eventBlock = eventBlock;
             pending.evaluation = evaluation;
             pending.blocksSeen = 0;
         }
@@ -514,7 +517,7 @@ async function startAntiRugEscape(ctx: ChainContext, position: RegisteredPositio
             return;
         }
     } else {
-        pending = { position, evaluation, rugEventId, attempts: 0, blocksSeen: 0, lastBlock: null, inFlight: false };
+        pending = { position, evaluation, rugEventId, eventBlock, attempts: 0, blocksSeen: 0, lastBlock: null, inFlight: false };
         perChain.set(position, pending);
     }
     await attemptAntiRugEscape(ctx, pending);
@@ -531,6 +534,8 @@ async function attemptAntiRugEscape(ctx: ChainContext, pending: PendingEscape): 
         outcome = await dispatchAntiRugExit(ctx, position.dex, position.tokenAddress, position.feeTier, position.ref, pending.evaluation, {
             baselineSource: position.baselineSource,
             rugEventId: pending.rugEventId,
+            pool: position.pairOrPoolAddress,
+            eventBlock: pending.eventBlock,
         });
     } catch (err) {
         log.error({ ...positionLogFields(position.ref), chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.escape.threw' }, 'Anti-rug escape threw — treated as a failed attempt');
@@ -2394,11 +2399,12 @@ async function scheduleConfirmBlocksGate(
     poolType: 'v2' | 'v3',
     destination: string,
     rugEventId?: string,
+    eventBlock?: number,
 ): Promise<void> {
     const confirmBlocks = ctx.chain.antiRug.confirmBlocks;
     if (confirmBlocks === 0) {
         // Synchronous dispatch (Test 13); plan 24-19 Task 2: through the position's escape.
-        await startAntiRugEscape(ctx, position, evaluation, rugEventId);
+        await startAntiRugEscape(ctx, position, evaluation, rugEventId, eventBlock);
         return;
     }
 
@@ -2465,7 +2471,7 @@ async function scheduleConfirmBlocksGate(
 
         // Still unsafe at confirm block → fire the exit (plan 24-19 Task 2: through the position's
         // escape, retried each block while it fails and the position is held).
-        await startAntiRugEscape(ctx, position, evaluation, rugEventId);
+        await startAntiRugEscape(ctx, position, evaluation, rugEventId, eventBlock);
     };
     ctx.httpProvider.on('block', blockHandler);
 
@@ -2592,6 +2598,7 @@ async function evaluateV2MultiSignal(
                 'v2',
                 destination,
                 event?.id,
+                logEvent.blockNumber,
             );
             return evaluation;
         }
@@ -2667,6 +2674,7 @@ async function evaluateV3MultiSignal(
                 'v3',
                 destination,
                 event?.id,
+                logEvent.blockNumber,
             );
             return evaluation;
         }

@@ -59,6 +59,9 @@ vi.mock('../../../src/anti-rug/circuitBreaker', () => ({
     isCircuitBreakerTripped: isCircuitBreakerTrippedMock,
     incrementCircuitBreaker: incrementCircuitBreakerMock,
 }));
+// Plan 24-19 Task 10 (AUD-DASH-003): exitTrigger's dry-run evidence writer, a leaf of its import graph
+// (the dry-run path is not under test here; its module would open the database at import).
+vi.mock('../../../src/anti-rug/dryRunOutcomes', () => ({ recordDryRunDetection: vi.fn(async () => undefined) }));
 
 let mod: typeof import('../../../src/anti-rug/exitTrigger');
 
