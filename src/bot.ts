@@ -3563,10 +3563,31 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
 
         // D-11 (Phase 24 plan 24-07, D-38): the chain's WebSocket owner alone builds and reconnects
         // the provider (a dropped connection is already being reconnected by it), so Start builds
-        // none; it re-registers each DEX listener with the owner below, which replaces the earlier
-        // registration of that DEX instead of adding a second one (AUD-BUY-008).
+        // none; it resumes each DEX listener on the owner below (one registration per DEX, never a
+        // second one: AUD-BUY-008).
         if (!ctx.chain.wsRpcUrl) {
             warnings.push('No WebSocket URL configured, using HTTP polling');
+        }
+
+        // Phase 24 plan 24-18 (AUD-API-002, OD-51, OD-11, D-39): Stop paused the chain's DEX factory
+        // subscribers on the owner (anti-rug was never touched), so Start resumes them with
+        // resume('dex'), idempotent: a subscriber that is not paused is left as it is, so nothing is
+        // attached twice. A DEX with no subscriber on the owner (its boot registration failed) is
+        // registered here. Both are queued synchronously, before this callback's first await, so a
+        // Stop pressed while Start runs is queued after them and wins.
+        // Each queued step's outcome is caught at once (the error, or null), so a rejection while the
+        // MEV check below runs is never an unhandled rejection; it is reported per DEX below.
+        const settledOutcome = (p: Promise<void>): Promise<unknown> => p.then(() => null, (err: unknown) => err ?? new Error('rejected'));
+        const wsReattach = new Map<string, Promise<unknown>>();
+        if (ctx.wsOwner && ctx.wsProvider) {
+            const registered = new Set(ctx.wsOwner.subscribers().map((s) => s.name));
+            for (const dex of ctx.chain.dexes) {
+                if (!registered.has(dexWsSubscriberName(dex))) wsReattach.set(dex.name, settledOutcome(startDexListener(ctx, dex, registry)));
+            }
+            const resumed = settledOutcome(ctx.wsOwner.resume('dex'));
+            for (const dex of ctx.chain.dexes) {
+                if (!wsReattach.has(dex.name)) wsReattach.set(dex.name, resumed);
+            }
         }
 
         // D-10: MEV health check (warn only, don't block)
@@ -3581,10 +3602,17 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
             warnings.push(`MEV health check failed: ${err instanceof Error ? err.message : String(err)}`);
         }
 
-        // Re-attach listeners per DEX (D-12: collect per-DEX results)
+        // Re-attach listeners per DEX (D-12: collect per-DEX results). A WebSocket chain's were queued
+        // above; a chain without one starts its HTTP poller per DEX.
         for (const dex of ctx.chain.dexes) {
             try {
-                await startDexListener(ctx, dex, registry);
+                const queued = wsReattach.get(dex.name);
+                if (queued) {
+                    const err = await queued;
+                    if (err !== null) throw err;
+                } else {
+                    await startDexListener(ctx, dex, registry);
+                }
                 ctx.log.info({ dex: dex.name }, 'DEX listener restarted');
             } catch (err) {
                 const msg = `Failed to restart ${dex.name}: ${err instanceof Error ? err.message : String(err)}`;

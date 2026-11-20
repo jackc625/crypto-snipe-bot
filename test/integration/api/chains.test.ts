@@ -161,6 +161,8 @@ describe('Chain Routes', () => {
             const ctx = createMockChainContext({ name: 'eth' });
             const removeAllListeners = vi.fn();
             (ctx.wsProvider as any).removeAllListeners = removeAllListeners;
+            const pause = vi.fn(async () => undefined);
+            Object.defineProperty(ctx, 'wsOwner', { value: { pause, isUp: () => true } });
             app.use('/api/chains', chainRoutes([ctx], stoppedChains));
 
             const res = await request(app, 'POST', '/api/chains/eth/stop');
@@ -168,7 +170,10 @@ describe('Chain Routes', () => {
             expect(res.body.ok).toBe(true);
             expect(res.body.status).toBe('stopped');
             expect(stoppedChains.has('eth')).toBe(true);
-            expect(removeAllListeners).toHaveBeenCalled();
+            // Phase 24 plan 24-18 (AUD-API-002, D-39): Stop pauses only the DEX subscribers on the
+            // chain's WebSocket owner (was: removeAllListeners() on the shared provider, anti-rug too).
+            expect(pause.mock.calls).toEqual([['dex']]);
+            expect(removeAllListeners).not.toHaveBeenCalled();
         });
 
         it('returns 404 for unknown chain', async () => {
@@ -271,8 +276,7 @@ describe('Chain Routes', () => {
     describe('chain status broadcast (D-06)', () => {
         it('broadcasts chain_status_change after stop', async () => {
             const ctx = createMockChainContext({ name: 'eth', displayName: '[ETH]' });
-            const removeAllListeners = vi.fn();
-            (ctx.wsProvider as any).removeAllListeners = removeAllListeners;
+            Object.defineProperty(ctx, 'wsOwner', { value: { pause: vi.fn(async () => undefined), isUp: () => true } });
             app.use('/api/chains', chainRoutes([ctx], stoppedChains));
 
             const res = await request(app, 'POST', '/api/chains/eth/stop');

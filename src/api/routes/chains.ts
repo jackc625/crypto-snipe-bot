@@ -1,8 +1,9 @@
 // src/api/routes/chains.ts
 // Chain status and control routes (DASH-03, D-40, D-41).
 // GET /  -- per-chain status with masked RPC URLs and read-only config display.
-// POST /:name/stop  -- removes event listeners for that chain (exit monitors continue per D-14).
-// POST /:name/start -- re-adds chain to active set.
+// POST /:name/stop  -- pauses the chain's DEX factory subscribers (anti-rug and the exit monitors
+//                      continue, D-14, D-39).
+// POST /:name/start -- re-adds chain to active set and resumes them (onRestart).
 
 import { Router, Request, Response } from 'express';
 import type { ChainContext } from '../../chainRegistry';
@@ -141,10 +142,14 @@ export function chainRoutes(
 
         stoppedChains.add(ctx.chain.name);
 
-        // Remove event listeners on the WS provider to stop factory event subscriptions.
-        // Do NOT destroy the provider -- exit monitors may need it (D-14).
-        if (ctx.wsProvider) {
-            ctx.wsProvider.removeAllListeners();
+        // Phase 24 plan 24-18 (AUD-API-002, OD-51, OD-11, D-39): Stop detaches only the chain's DEX
+        // factory subscribers, through the WebSocket owner's serialized pause('dex'): a paused
+        // subscriber is never re-attached by a reconnect, and the anti-rug subscriber (kind 'antirug')
+        // and every other listener on the shared provider are left alone, so the positions already
+        // held keep their rug-log subscription. Never an argument-less remove-all-listeners call on
+        // the shared provider: it removed the anti-rug filter too. The provider is not destroyed (D-14).
+        if (ctx.wsOwner) {
+            await ctx.wsOwner.pause('dex');
         }
 
         ctx.log.info('Chain listeners stopped via dashboard');
