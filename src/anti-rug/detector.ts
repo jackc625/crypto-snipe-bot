@@ -238,12 +238,25 @@ const chainState = new Map<string, ChainAntiRugState>();
  */
 const V3_BURN_GRACE_BLOCKS = 5;
 
+/**
+ * Plan 24-19 Task 8 (AUD-ANTIRUG-020, D-42): the bound, in blocks from the FIRST pending Burn of a
+ * V3 position, past which later Burns of that position no longer extend the grace window. Three
+ * grace windows (15 blocks, about 3 minutes on Ethereum): a staged withdrawal (several Burns, each
+ * with its Collect) has room to complete, while repeated Burns can postpone the verdict by at most
+ * two grace windows beyond a single Burn's. Before, every Burn restarted the 5-block window, so a
+ * Burn every few blocks kept a rug from ever being evaluated until the Burns stopped.
+ */
+const V3_BURN_GRACE_BOUND_BLOCKS = V3_BURN_GRACE_BLOCKS * 3;
+
 interface PendingV3Burn {
     poolAddress: string;
     position: RegisteredPosition;
     burnEvent: Log;
     burnBlockNumber: number;
-    timeoutBlockNumber: number; // burnBlockNumber + V3_BURN_GRACE_BLOCKS
+    /** Plan 24-19 Task 8 (AUD-ANTIRUG-020): the block of the first Burn of this position still pending. */
+    firstBurnBlockNumber: number;
+    // min(burnBlockNumber + V3_BURN_GRACE_BLOCKS, firstBurnBlockNumber + V3_BURN_GRACE_BOUND_BLOCKS)
+    timeoutBlockNumber: number;
     // WR-06: track the block-watcher handler so it can be explicitly
     // removed when the pending entry is consumed by handleV3CollectArrival
     // (the Collect path superseded the grace-timeout) OR replaced by a
@@ -1499,7 +1512,7 @@ function fullyEvaluatedThrough(chainName: string, bound: number): number {
     for (const perPosition of rugEvents.get(chainName)?.values() ?? []) {
         for (const ev of perPosition.values()) if (ev.status === 'open') through = Math.min(through, ev.blockNumber - 1);
     }
-    for (const p of pendingV3Burn.values()) if (p.position.chain === chainName) through = Math.min(through, p.burnBlockNumber - 1);
+    for (const p of pendingV3Burn.values()) if (p.position.chain === chainName) through = Math.min(through, p.firstBurnBlockNumber - 1);
     return through;
 }
 
@@ -2664,7 +2677,8 @@ async function evaluateV3MultiSignal(
  *
  * Per the LAST-WINS planner discretion (CONTEXT.md D-V3-EVENTS + Test 10d),
  * multiple Burns of the same V3 position (v3PositionKey) within the grace window OVERWRITE the
- * pending entry. The latest Burn's block governs the timeout watcher.
+ * pending entry. The latest Burn's block governs the timeout watcher, up to the bound from the FIRST
+ * pending Burn (V3_BURN_GRACE_BOUND_BLOCKS; plan 24-19 Task 8, AUD-ANTIRUG-020).
  */
 async function handleV3BurnArrival(
     ctx: ChainContext,
@@ -2675,7 +2689,10 @@ async function handleV3BurnArrival(
     const poolKey = burnEvent.address.toLowerCase();
     const burnKey = v3PositionKey(burnEvent);
     const burnBlockNumber = burnEvent.blockNumber;
-    const timeoutBlockNumber = burnBlockNumber + V3_BURN_GRACE_BLOCKS;
+    // Plan 24-19 Task 8 (AUD-ANTIRUG-020): a later Burn of the same position extends the window only
+    // up to the bound from the first Burn still pending; the verdict is then evaluated.
+    const firstBurnBlockNumber = Math.min(pendingV3Burn.get(burnKey)?.firstBurnBlockNumber ?? burnBlockNumber, burnBlockNumber);
+    const timeoutBlockNumber = Math.min(burnBlockNumber + V3_BURN_GRACE_BLOCKS, firstBurnBlockNumber + V3_BURN_GRACE_BOUND_BLOCKS);
 
     // WR-06: LAST-WINS — if a prior pending Burn exists for this pool,
     // remove ITS block-watcher BEFORE overwriting the entry. Without this,
@@ -2720,6 +2737,7 @@ async function handleV3BurnArrival(
         position,
         burnEvent,
         burnBlockNumber,
+        firstBurnBlockNumber,
         timeoutBlockNumber,
         blockHandler,
         event,
@@ -2731,7 +2749,9 @@ async function handleV3BurnArrival(
             chain: ctx.chain.name,
             pool: poolKey,
             burnBlock: burnBlockNumber,
+            firstBurnBlock: firstBurnBlockNumber,
             timeoutBlock: timeoutBlockNumber,
+            boundBlock: firstBurnBlockNumber + V3_BURN_GRACE_BOUND_BLOCKS,
             op: 'antirug.v3-burn-grace-window',
         },
         'V3 Burn held pending Collect or grace timeout',

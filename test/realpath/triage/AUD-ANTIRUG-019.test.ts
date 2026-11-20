@@ -43,6 +43,10 @@
 //     grace 5 + confirm 1 + 4 blocks of margin). Today: each Burn restarts the 5-block timer, so
 //     nothing is evaluated while the Burns continue (bounded observation: 10 blocks); once they stop,
 //     the last Burn's watcher fires 5 blocks later.
+//     Fixed in plan 24-19 Task 8: a later Burn of the same position extends the window only up to
+//     the first Burn + 15 blocks (3 x the grace, the plan's bound), so the observation runs to the
+//     first Burn + 18 (bound 15 + confirm 1 + margin); single-burn-grace-unchanged guards the
+//     ordinary 5-block grace.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
@@ -51,7 +55,6 @@ import { Interface, Wallet, ethers } from 'ethers';
 import { encodeResult, labelAddress } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { knownBug } from '../harness/knownBug';
 import { createScenario, stepFor, type Scenario } from '../harness/world';
 import { buyAndMine, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
@@ -67,6 +70,8 @@ const OWNER_B = '0xC36442b4a4522E871399CD717aBDD847Ab11FE88';
 const RANGE_A: [number, number] = [-887220, 887220];
 const RANGE_B: [number, number] = [-600, 600];
 const SLOT_MS = 12_000;
+/** Plan 24-19 Task 8 (AUD-ANTIRUG-020): the grace bound from the first Burn, 3 x the 5-block grace. */
+const BOUND_BLOCKS = 15;
 
 function isqrt(n: bigint): bigint {
     if (n < 2n) return n;
@@ -176,9 +181,10 @@ describe('AUD-ANTIRUG-019 / AUD-ANTIRUG-020: V3 pending-Burn bookkeeping', () =>
         const fromLog = recordedLogs().length;
         drain(sc, baselineLiquidity);
         const firstBurn = await poolEvent(sc, 'Burn', OWNER_A, RANGE_A);
-        // A Burn every 3 blocks, for the 10 blocks of the bound and beyond (to block firstBurn + 12).
+        // A Burn every 3 blocks, past the bound and beyond (to block firstBurn + 18): the bound is
+        // 15 blocks from the first Burn (3 x the 5-block grace), then 1 confirm block, then margin.
         const burns = [firstBurn];
-        while (sc.node.head < firstBurn + 12) {
+        while (sc.node.head < firstBurn + BOUND_BLOCKS + 3) {
             if (sc.node.head - burns[burns.length - 1] >= 2) {
                 await stepFor(SLOT_MS);
                 burns.push(await poolEvent(sc, 'Burn', OWNER_A, RANGE_A));
@@ -186,22 +192,33 @@ describe('AUD-ANTIRUG-019 / AUD-ANTIRUG-020: V3 pending-Burn bookkeeping', () =>
         }
         await stepFor(SLOT_MS);
         const withinBound = dispatchedFor(fromLog).filter((d) => d === OWNER_A.toLowerCase()).length;
-        expect(burns.length).toBeGreaterThanOrEqual(4);
-        expect(opEntries('antirug.v3-burn-grace-window', fromLog).map((e) => e.burnBlock)).toEqual(burns);
+        expect(burns.length).toBeGreaterThanOrEqual(6);
+        const held = opEntries('antirug.v3-burn-grace-window', fromLog);
+        expect(held.map((e) => e.burnBlock)).toEqual(burns);
 
-        knownBug(ctx, 'AUD-ANTIRUG-020', {
+        // closes-finding: AUD-ANTIRUG-020
+        fixedBug(ctx, 'AUD-ANTIRUG-020', {
             claim: 'repeated-burns-extend-grace',
             correct: { evaluatedWithinBoundOfFirstBurn: true },
-            observed: { evaluatedWithinBoundOfFirstBurn: false },
             actual: { evaluatedWithinBoundOfFirstBurn: withinBound > 0 },
-            expectedPlain: 'A pending V3 Burn is evaluated no later than a fixed bound after the first Burn, however many Burns of the same owner follow.',
-            actualPlain: 'With a Burn every 3 blocks after a 99.9 percent liquidity pull, each Burn restarted the 5-block grace window, and no evaluation ran within 10 blocks of the first Burn (nor until the Burns stop).',
         });
-        // Bug detail, after the marker: once the Burns stop, the LAST Burn's watcher fires five
-        // blocks after it, and the dry run dispatches for A then.
-        const lastBurn = burns[burns.length - 1];
-        while (sc.node.head < lastBurn + 7) await nextBlock(sc);
+        // Details: every Burn held while the first was pending names the first Burn's block, and none
+        // of their timeouts passes first Burn + 15; the last one before the bound is capped at it.
+        const fromFirst = held.filter((e) => e.firstBurnBlock === firstBurn);
+        expect(fromFirst.length).toBeGreaterThanOrEqual(5);
+        expect(fromFirst.every((e) => Number(e.timeoutBlock) <= firstBurn + BOUND_BLOCKS && e.boundBlock === firstBurn + BOUND_BLOCKS)).toBe(true);
+        expect(Math.max(...fromFirst.map((e) => Number(e.timeoutBlock)))).toBe(firstBurn + BOUND_BLOCKS);
+    });
+
+    it('single-burn-grace-unchanged: one Burn with no Collect is still evaluated at its own 5-block grace timeout, not held to the bound', { timeout: 60_000 }, async () => {
+        const { sc, baselineLiquidity } = await armedV3();
+        const fromLog = recordedLogs().length;
+        drain(sc, baselineLiquidity);
+        const burnBlock = await poolEvent(sc, 'Burn', OWNER_A, RANGE_A);
+        // Grace 5 + confirm 1, plus one block of margin: dispatched for A, well before the bound.
+        while (sc.node.head < burnBlock + 7) await nextBlock(sc);
         await stepFor(SLOT_MS);
+        expect(opEntries('antirug.v3-burn-grace-window', fromLog)).toEqual([expect.objectContaining({ burnBlock, firstBurnBlock: burnBlock, timeoutBlock: burnBlock + 5, boundBlock: burnBlock + BOUND_BLOCKS })]);
         expect(dispatchedFor(fromLog)).toEqual([OWNER_A.toLowerCase()]);
     });
 });
