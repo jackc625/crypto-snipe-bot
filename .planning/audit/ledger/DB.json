@@ -147,7 +147,7 @@
   },
   {
     "path": "src/utils/dbSchema.ts",
-    "audited_sha": "a57eb948fbe4a598f7f9f1999984721156358e38",
+    "audited_sha": "d56adbba975e59aca3b64178c9f22a36510bb167",
     "findings": "none",
     "re_audit": [
       {
@@ -191,6 +191,12 @@
         "to_sha": "a57eb948fbe4a598f7f9f1999984721156358e38",
         "findings": "none",
         "note": "Plan 24-14 (cb8c892 AUD-DB-006, a57eb94 db:upgrade; OD-74, D-54), reviewed in full by its author (git diff 2727fde a57eb94 -- src/utils/dbSchema.ts). migrateSchema's steps are byte-identical; its final user_version write now runs only when the value differs (a run on a current database commits nothing). New, opening no database: pendingLegacyItems (read-only: trades rows stamped 'mainnet', and a .bot-state.json in cwd while the trades table is empty); runLegacyDataUpgrade (the JSON import, only into an empty trades table as before, then the 'mainnet' -> 'eth' UPDATE, in one transaction on the given connection; the file renamed to .bak after the commit, or, inside a caller's open transaction, left to the caller through jsonRenamePending and finishLegacyJsonRename; an unparseable JSON throws DB_UPGRADE_LEGACY_JSON_UNREADABLE before any write, where the old import-time code warned and skipped); normalizeLegacyMainnetRowsOn (the same UPDATE db.ts ran). The rename overwrites an existing .bot-state.json.bak, as the import-time code did; db:upgrade takes its verified backup first, so the old .bak is in that backup. No secret, no new finding."
+      },
+      {
+        "from_sha": "a57eb948fbe4a598f7f9f1999984721156358e38",
+        "to_sha": "d56adbba975e59aca3b64178c9f22a36510bb167",
+        "findings": "none",
+        "note": "Plan 24-17 Tasks 1 and 9 (7618dba schema 13, d56adbb schema 14 fixing AUD-EXIT-025; D-29, D-30, D-36, OD-42): diff reviewed in full (git diff a57eb94 d56adbb -- src/utils/dbSchema.ts). CURRENT_SCHEMA_VERSION 12 -> 14. The version 13 step, in one transaction behind a column guard (a re-run is a no-op), rebuilds exit_state with every column of the old table in the same order and definition except entry_price and high_water_mark now nullable REAL, adds probe_amount_raw TEXT, token_decimals INTEGER and sell_tax_bps INTEGER (all NULL on copied rows), copies every row with every value unchanged, and re-creates idx_exit_state_trade; no table references exit_state, so the drop and rename break no key. The version 14 step, in one transaction behind a column guard, adds exit_state.partial_tiers_completed_targets TEXT (NULL) and tiers_legacy INTEGER NOT NULL DEFAULT 0, set to 1 where TRIM(partial_tiers_completed) <> '[]'; the legacy list is kept byte for byte and never converted. Blocks 1-12 and the change-only user_version write are byte-identical. Proven by migrations.golden.test.ts (schema-v13.json, schema-v14.json), R9_ASSERTIONS[13] and [14] and r9/schema-v13.json, r9/schema-v14.json. No secret, no new finding."
       }
     ]
   },
