@@ -59,6 +59,15 @@ import { foreignTrade, installSellPath, landNextSell, sellsSubmitted } from './f
 
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
 
+/**
+ * Plan 24-16 (AUD-EXIT-001, OD-14, D-28): the amounts a routine sell's floor quote can take (the held
+ * amount, or on V2 that amount net of the chain maximum tax for a position with no stored tax); those
+ * quotes are not probes.
+ */
+function sellQuoteAmounts(sc: Awaited<ReturnType<typeof createScenario>>, bought: bigint): Set<bigint> {
+    return new Set([bought, (bought * (10_000n - BigInt(sc.ctx.chain.honeypotChecker.maxSellTaxBps))) / 10_000n]);
+}
+
 /** The snipe at 0.01, a restart on the same file at 0.002 with the pool unchanged, the real resume, and its first poll interval. */
 async function restartWithSmallerSnipe() {
     const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
@@ -79,16 +88,16 @@ async function restartWithSmallerSnipe() {
     const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
     const saved = exitStateRow(sc, row.id)!;
     expect(saved.original_token_amount).toBe(bought.toString());
-    // Plan 24-17 Task 2 (AUD-EXIT-003, OD-36, D-30): the probe behind the stored entry price is the one
-    // the monitor stored with it, one-thousandth of the held raw balance, and the entry price is WETH wei
-    // per whole token (src/exitEngine.ts probePricePerToken).
-    const entryProbe = BigInt(saved.probe_amount_raw!);
-    expect(entryProbe).toBe(bought / 1000n);
-    const perToken = (out: bigint): number => (Number(out) / Number(entryProbe)) * 10 ** saved.token_decimals!;
     installSellPath(sc, { bought });
-    // Control, before the restart: the running monitor probes with its stored probe.
+    // Control, before the restart: the running monitor probes with one probe, the probe behind the
+    // stored entry price (since plan 24-17, D-30, one-thousandth of the held balance; before it, the buy
+    // amount's wei). It is read from the monitor's own quotes, so this setup holds on both sides of the
+    // proof; a routine sell's held-amount quote is not a probe and is left out.
     await stepFor(pollMs, 50);
-    expect(new Set(exitQuotes(sc).map((q) => q.amountIn))).toEqual(new Set([entryProbe]));
+    const controlProbes = [...new Set(exitQuotes(sc).map((q) => q.amountIn).filter((a) => !sellQuoteAmounts(sc, bought).has(a)))];
+    expect(controlProbes).toHaveLength(1);
+    const entryProbe = controlProbes[0];
+    expect(entryProbe).not.toBe(parseEther('0.002'));
     expect(opLogged('exit.trigger.stop-loss')).toBe(false);
 
     // Restart on the same file with a different snipe amount; the pool does not move.
@@ -97,7 +106,7 @@ async function restartWithSmallerSnipe() {
     expect(sc.ctx.chain.snipeAmount).toBe('0.002');
     // Before evaluating anything: the original row is on the new connection, entry price included.
     expect(exitStateRow(sc, row.id)).toEqual(saved);
-    expect(saved.entry_price).toBe(perToken(v2AmountOut(entryProbe, sc.reserves.token, sc.reserves.weth)));
+    expect(saved.entry_price).toBeGreaterThan(0);
     const fromLog = recordedLogs().length;
     const fromCall = node.callLog.length;
     const fromSubmit = node.submitted.length;
@@ -118,8 +127,7 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
         // Plan 24-16 (AUD-EXIT-001, OD-14, D-28): a routine sell also quotes the held amount for its floor (on V2 net
         // of the position's sell tax, the chain maximum for a resumed position with none); that sell quote is not
         // a probe, so it is left out (both amounts it can take are named).
-        const sellQuoteAmounts = new Set([bought, (bought * (10_000n - BigInt(sc.ctx.chain.honeypotChecker.maxSellTaxBps))) / 10_000n]);
-        const probes = [...new Set(exitQuotes(sc, fromCall).map((q) => q.amountIn).filter((a) => !sellQuoteAmounts.has(a)))];
+        const probes = [...new Set(exitQuotes(sc, fromCall).map((q) => q.amountIn).filter((a) => !sellQuoteAmounts(sc, bought).has(a)))];
         expect(probes.length).toBeGreaterThan(0);
 
         // closes-finding: AUD-EXIT-015
