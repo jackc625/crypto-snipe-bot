@@ -1,0 +1,129 @@
+{
+  "id": "AUD-EXIT-013",
+  "kind": "finding",
+  "head": "b4a93027fe89244f99573512524281e18dda10f2",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "b4a93027fe89244f99573512524281e18dda10f2"
+  ],
+  "codeCommits": [],
+  "provedAt": "b4a93027fe89244f99573512524281e18dda10f2",
+  "revertedPaths": [
+    "src/api/routes/controls.ts",
+    "src/bot.ts",
+    "src/exitEngine.ts",
+    "src/utils/db.ts",
+    "src/utils/positionDex.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-013.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-013.test.ts": "113d54aa84c5136425547f28a897cee194cda805840305363a0fb0c5642f26fe"
+  },
+  "tests": [
+    "antirug-resume-registers-first-v2-dex: a sushiswap-v2 position is re-registered with anti-rug on uniswap-v2 after a restart",
+    "resume-quotes-first-v2-dex: a sushiswap-v2 position resumes quoting the uniswap-v2 router"
+  ],
+  "claims": [
+    "antirug-resume-registers-first-v2-dex",
+    "resume-quotes-first-v2-dex"
+  ],
+  "assertions": [
+    {
+      "claim": "antirug-resume-registers-first-v2-dex",
+      "file": "test/realpath/triage/AUD-EXIT-013.test.ts",
+      "testTitle": "antirug-resume-registers-first-v2-dex: a sushiswap-v2 position is re-registered with anti-rug on uniswap-v2 after a restart",
+      "correctSha256": "2b502b4afabe7419adbb9da3a84db52cdf169b2cbef64c2bd87444a5c9294bf6",
+      "actualSha256": "f22fee01cc0d07342def845dec478405f59113e9432adf0fcc2bcd2948f266bc"
+    },
+    {
+      "claim": "resume-quotes-first-v2-dex",
+      "file": "test/realpath/triage/AUD-EXIT-013.test.ts",
+      "testTitle": "resume-quotes-first-v2-dex: a sushiswap-v2 position resumes quoting the uniswap-v2 router",
+      "correctSha256": "6faf6cce746f336d976b8cd9e64f55da0acd98532ddeba5caf4a060b550f8701",
+      "actualSha256": "228bbb552e7575caeb7432143156dcfc28a2c8a1233d6fd18daeae501acdc7a1"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T044310-2372-0a8ad0"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "resume-quotes-first-v2-dex",
+        "antirug-resume-registers-first-v2-dex"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T044317-3628-290717"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "resume-quotes-first-v2-dex",
+        "antirug-resume-registers-first-v2-dex"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T044324-3604-dab717"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T044331-18876-b3018d"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-20T04:42:30.701Z",
+  "finishedAt": "2026-11-20T04:43:36.982Z"
+}
