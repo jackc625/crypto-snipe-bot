@@ -11,7 +11,7 @@ import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
 import { logger } from './logger';
 
-export const CURRENT_SCHEMA_VERSION = 12;
+export const CURRENT_SCHEMA_VERSION = 13;
 
 export function migrateSchema(db: Database.Database): void {
     const version = db.pragma('user_version', { simple: true }) as number;
@@ -443,6 +443,57 @@ export function migrateSchema(db: Database.Database): void {
             `);
         })();
         logger.info('Created buy_intents table (schema version 12)');
+    }
+
+    if (version < 13) {
+        // Phase 24 / Plan 24-17 Task 1 / D-29 / D-30 / OD-35 / OD-36 (the exit_state rebuild; a shared
+        // neutral step the fixes of AUD-EXIT-002, AUD-EXIT-003 and AUD-EXIT-015 read). Until this
+        // version exit_state.entry_price and high_water_mark were REAL NOT NULL, so a monitor whose
+        // first quote failed could not save a row (D-29 arms it unbaselined: both NULL until the
+        // first good quote), and the price probe was not stored (D-30: the probe amount and the
+        // token's decimals are persisted with the entry, so resume and re-arm use them).
+        //
+        // SQLite cannot drop NOT NULL in place, so the table is rebuilt in one transaction: the new
+        // table has every column of today's table in the same order and with the same definition,
+        // except entry_price REAL and high_water_mark REAL (nullable), then three new nullable columns:
+        //   - probe_amount_raw TEXT: the probe's raw token amount (an integer string, D-30).
+        //   - token_decimals INTEGER: the token's decimals, read once per position (D-30).
+        //   - sell_tax_bps INTEGER: the sell tax the buy's honeypot round trip measured (plan 24-16's
+        //     net-of-tax V2 floor carries it on the position in memory; review L379@0b6e6a0).
+        // Every existing row is copied with every value unchanged and the three new columns NULL (a
+        // row from before this version keeps 24-16's maximum-allowed-tax fallback and, from 24-17
+        // Task 3, is re-baselined at resume). The index is re-created. The column guard makes a re-run
+        // a no-op. One-way (D-29, D-30): the Phase 22 newer-schema guard then refuses a version 12
+        // build on this database.
+        db.transaction(() => {
+            const columns = db.prepare("PRAGMA table_info('exit_state')").all() as Array<{ name: string }>;
+            if (!columns.some((c) => c.name === 'probe_amount_raw')) {
+                db.exec(`
+                    CREATE TABLE exit_state_new (
+                        trade_id INTEGER PRIMARY KEY,
+                        entry_price REAL,
+                        high_water_mark REAL,
+                        trailing_activated INTEGER NOT NULL DEFAULT 0,
+                        partial_tiers_completed TEXT NOT NULL DEFAULT '[]',
+                        original_token_amount TEXT NOT NULL,
+                        urgency_start_ts INTEGER NOT NULL,
+                        volatility_samples TEXT NOT NULL DEFAULT '[]',
+                        exit_failure_count INTEGER NOT NULL DEFAULT 0,
+                        exit_status TEXT,
+                        probe_amount_raw TEXT,
+                        token_decimals INTEGER,
+                        sell_tax_bps INTEGER,
+                        FOREIGN KEY (trade_id) REFERENCES trades(id)
+                    );
+                    INSERT INTO exit_state_new (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, exit_failure_count, exit_status)
+                        SELECT trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, exit_failure_count, exit_status FROM exit_state;
+                    DROP TABLE exit_state;
+                    ALTER TABLE exit_state_new RENAME TO exit_state;
+                    CREATE INDEX IF NOT EXISTS idx_exit_state_trade ON exit_state(trade_id);
+                `);
+            }
+        })();
+        logger.info('Rebuilt exit_state with a nullable entry price and high-water mark and the probe and sell-tax columns (schema version 13)');
     }
 
     // Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54): written only when it changes, so a run on a database

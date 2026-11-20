@@ -72,5 +72,8 @@ export function createMockExitStateRow() {
         volatility_samples: JSON.stringify([1000, 1200, 1800, 2200, 2500]),
         exit_failure_count: 0, // version 7: INTEGER NOT NULL DEFAULT 0
         exit_status: null as string | null, // version 7: NULL, or 'exit_failed_held'
+        probe_amount_raw: null as string | null, // version 13 (D-30): the stored probe amount, NULL on a row from before it
+        token_decimals: null as number | null, // version 13 (D-30): the token's decimals, NULL on a row from before it
+        sell_tax_bps: null as number | null, // version 13 (D-28, 24-16): the measured sell tax, NULL when none was stored
     };
 }

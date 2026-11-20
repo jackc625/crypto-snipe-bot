@@ -4,7 +4,9 @@
 //
 // Each test runs src/utils/dbSchema.ts migrateSchema itself (never a mirror of it) on an
 // in-memory database and compares the result with the recording of the current schema version,
-// fixtures/schema-v12.json (Phase 24 plan 24-10 Task 2, D-12: schema-v11.json plus the buy_intents table;
+// fixtures/schema-v13.json (Phase 24 plan 24-17 Task 1, D-29, D-30: schema-v12.json with exit_state rebuilt,
+// entry_price and high_water_mark nullable plus probe_amount_raw, token_decimals and sell_tax_bps;
+// schema-v12.json (Phase 24 plan 24-10 Task 2, D-12: schema-v11.json plus the buy_intents table) and
 // schema-v11.json (Phase 24 plan 24-09 Task 9, D-21: schema-v10.json plus trades.buy_gas_wei,
 // position_token_units and buy_trade_id), schema-v10.json (Task 8, the version 10 step converts data
 // only, so it is schema-v9.json with user_version 10) and schema-v9.json (Task 6, D-23: schema-v8.json
@@ -38,11 +40,11 @@ import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { R9_ASSERTIONS, R9_PRE_FACTS } from '../../../scripts/check-real-db-migration';
+import { R9_ASSERTIONS, R9_PRE_FACTS, exitStateProbeFacts, tableFacts } from '../../../scripts/check-real-db-migration';
 import { applyV4Schema } from './fixtures/v4Schema';
 import { V11_EXIT_STATE, V11_EXPECTED_LINKS, V11_EXPECTED_TOTALS, V11_TRADES } from './fixtures/v11-backfill';
 
-const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v12.json');
+const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v13.json');
 
 type Row = Record<string, unknown>;
 
@@ -260,6 +262,9 @@ const V4_EXIT_STATE: Row = {
     volatility_samples: '[0.01,0.02]',
 };
 
+/** The exit_state columns schema version 13 adds (D-29, D-30), NULL on every row the step copies. */
+const V13_NULLS: Row = { probe_amount_raw: null, token_decimals: null, sell_tax_bps: null };
+
 function insertRow(db: Database.Database, table: string, row: Row): void {
     const cols = Object.keys(row);
     db.prepare(`INSERT INTO ${quoteIdent(table)} (${cols.map(quoteIdent).join(', ')}) VALUES (${cols.map((c) => `@${c}`).join(', ')})`).run(row);
@@ -406,8 +411,9 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             expect(after.trades[0].amount_in).toBe('50000000000000000');
             expect(after.trades[1]).toEqual({ ...V4_TRADES[1], close_kind: null, buy_gas_wei: null, position_token_units: null, buy_trade_id: null });
             // The seeded exit_state row keeps its values; the columns added at version 7 hold
-            // their defaults (exit_failure_count 0, exit_status NULL).
-            expect(after.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 0, exit_status: null }]);
+            // their defaults (exit_failure_count 0, exit_status NULL) and those added at version 13
+            // (D-29, D-30) are NULL.
+            expect(after.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 0, exit_status: null, ...V13_NULLS }]);
             // Tables added after version 4: empty, apart from the default unpaused row.
             expect(after.lp_baseline).toEqual([]);
             expect(after.chain_state).toEqual([]);
@@ -454,7 +460,7 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             migrateSchema(db);
             const rows = allRows(db);
             expect(rows.pause_state).toEqual([{ id: 1, paused: 1, paused_at: 1700001300, paused_by: 'cli', reason: 'golden test' }]);
-            expect(rows.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 2, exit_status: 'exit_failed_held' }]);
+            expect(rows.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 2, exit_status: 'exit_failed_held', ...V13_NULLS }]);
             expect(rows.chain_state).toEqual([{ chain: 'eth', last_seen_block: 18000100, last_updated_ts: 1700001200, antirug_dry_run_started: 1699000000 }]);
             expect(rows.trades).toEqual(V4_TRADES.map((r) => ({ ...r, close_kind: null, buy_gas_wei: null, position_token_units: null, buy_trade_id: null })));
             expect(rows.lp_baseline).toHaveLength(1);
@@ -694,6 +700,94 @@ describe('version 12 buy intents (Phase 24 plan 24-10 Task 2, D-12, OD-18, OD-27
             expect(n("SELECT COUNT(*) AS n FROM buy_intents WHERE signed_hashes = '[]'")).toBe(states.length);
             expect(() => db.prepare("INSERT INTO buy_intents (chain, token, wallet, amount_in_wei, state, created_block, created_ts, pool_type) VALUES ('eth', '0x01', '0x02', '1', 'claimed', 1, 1, 'v4')").run()).toThrow(/CHECK constraint failed/);
             expect(() => db.prepare("INSERT INTO buy_intents (chain, token, wallet, amount_in_wei, state, created_ts) VALUES ('eth', '0x01', '0x02', '1', 'claimed', 1)").run()).toThrow(/NOT NULL constraint failed: buy_intents.created_block/);
+        } finally {
+            db.close();
+        }
+    });
+});
+
+describe('version 13 exit_state rebuild (Phase 24 plan 24-17 Task 1, D-29, D-30, OD-35, OD-36)', () => {
+    /** The version 12 exit_state table (schema-v12.json's definition), recreated for a copy set back to version 12. */
+    function v12Populated(): Database.Database {
+        const db = populatedV7FromV0();
+        insertRow(db, 'trades', { ...V4_TRADES[0], id: 3, token: '0x7777777777777777777777777777777777777777', tx_hash: null });
+        insertRow(db, 'exit_state', { ...V4_EXIT_STATE, trade_id: 3, entry_price: 1.5e-12, high_water_mark: 3e-12, partial_tiers_completed: '[]' });
+        db.exec(`
+            CREATE TABLE exit_state_v12 (
+                trade_id INTEGER PRIMARY KEY,
+                entry_price REAL NOT NULL,
+                high_water_mark REAL NOT NULL,
+                trailing_activated INTEGER NOT NULL DEFAULT 0,
+                partial_tiers_completed TEXT NOT NULL DEFAULT '[]',
+                original_token_amount TEXT NOT NULL,
+                urgency_start_ts INTEGER NOT NULL,
+                volatility_samples TEXT NOT NULL DEFAULT '[]',
+                exit_failure_count INTEGER NOT NULL DEFAULT 0,
+                exit_status TEXT,
+                FOREIGN KEY (trade_id) REFERENCES trades(id)
+            );
+            INSERT INTO exit_state_v12 SELECT trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, exit_failure_count, exit_status FROM exit_state;
+            DROP TABLE exit_state;
+            ALTER TABLE exit_state_v12 RENAME TO exit_state;
+            CREATE INDEX IF NOT EXISTS idx_exit_state_trade ON exit_state(trade_id);
+        `);
+        db.pragma('user_version = 12');
+        return db;
+    }
+
+    it('keeps every exit_state row with every value, adds the three columns as NULL, and leaves every other table row for row unchanged', () => {
+        const db = v12Populated();
+        try {
+            const before = allRows(db);
+            expect(before.exit_state).toHaveLength(2);
+            const pre = R9_PRE_FACTS(db);
+            const preTables = tableFacts(db);
+
+            migrateSchema(db);
+
+            expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
+            expect(describeSchema(db)).toEqual(loadRecording());
+            const after = allRows(db);
+            expect(after.exit_state).toEqual(before.exit_state.map((r) => ({ ...r, ...V13_NULLS })));
+            const { exit_state: _a, ...restAfter } = after;
+            const { exit_state: _b, ...restBefore } = before;
+            expect(restAfter).toEqual(restBefore);
+            // The R9 entry for this step agrees on the same copy, and reports the rows with no probe data.
+            expect(R9_ASSERTIONS[13](db, pre, preTables)).toEqual([]);
+            expect(exitStateProbeFacts(db)).toEqual({ rows: 2, rows_without_probe: 2, rows_without_sell_tax: 2 });
+        } finally {
+            db.close();
+        }
+    });
+
+    it('entry_price and high_water_mark take NULL after the step (an unbaselined monitor, D-29); the copied NOT NULL columns still refuse NULL', () => {
+        const db = new Database(':memory:');
+        try {
+            migrateSchema(db);
+            insertRow(db, 'trades', V4_TRADES[0]);
+            insertRow(db, 'exit_state', { ...V4_EXIT_STATE, entry_price: null, high_water_mark: null, probe_amount_raw: '123456789000000000', token_decimals: 18, sell_tax_bps: 500 });
+            expect(db.prepare('SELECT entry_price, high_water_mark, probe_amount_raw, token_decimals, sell_tax_bps FROM exit_state').get()).toEqual({
+                entry_price: null,
+                high_water_mark: null,
+                probe_amount_raw: '123456789000000000',
+                token_decimals: 18,
+                sell_tax_bps: 500,
+            });
+            expect(() => insertRow(db, 'exit_state', { ...V4_EXIT_STATE, trade_id: 2, original_token_amount: null })).toThrow(/NOT NULL constraint failed: exit_state.original_token_amount/);
+        } finally {
+            db.close();
+        }
+    });
+
+    it('R9_ASSERTIONS[13] fails a copy whose step changed an existing value or left a NULL baseline, naming the row', () => {
+        const db = v12Populated();
+        try {
+            const pre = R9_PRE_FACTS(db);
+            const preTables = tableFacts(db);
+            migrateSchema(db);
+            db.prepare('UPDATE exit_state SET high_water_mark = NULL WHERE trade_id = 3').run();
+            const failures = R9_ASSERTIONS[13](db, pre, preTables);
+            expect(failures).toEqual(expect.arrayContaining([expect.stringContaining('exit_state row 3 column high_water_mark is null'), expect.stringContaining('NULL entry_price or high_water_mark')]));
         } finally {
             db.close();
         }

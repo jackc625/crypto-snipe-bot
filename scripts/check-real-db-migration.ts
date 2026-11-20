@@ -204,6 +204,8 @@ interface PreRows {
     version: number;
     trades: Record<string, unknown>[];
     exitOriginal: Map<number, string>;
+    /** Schema 13 (D-29, D-30): every exit_state row before the migration, for R9_ASSERTIONS[13]'s row-for-row check. */
+    exitRows: Record<string, unknown>[];
 }
 const PRE_ROWS = new WeakMap<R9Facts, PreRows>();
 
@@ -212,7 +214,8 @@ function captureRows(db: Database.Database): PreRows {
     const trades = db.prepare('SELECT * FROM trades ORDER BY id').all() as Record<string, unknown>[];
     const exitOriginal = new Map<number, string>();
     if (hasTable(db, 'exit_state')) for (const r of db.prepare('SELECT trade_id, original_token_amount FROM exit_state').all() as { trade_id: number; original_token_amount: string }[]) exitOriginal.set(r.trade_id, r.original_token_amount);
-    return { version, trades, exitOriginal };
+    const exitRows = hasTable(db, 'exit_state') ? (db.prepare('SELECT * FROM exit_state ORDER BY trade_id').all() as Record<string, unknown>[]) : [];
+    return { version, trades, exitOriginal, exitRows };
 }
 
 /** Schema 11 (D-21): the backfilled links and totals, as counts and the ids left NULL; null before version 11's columns exist. */
@@ -302,7 +305,7 @@ export function R9_PRE_FACTS(db: Database.Database): R9Facts {
 }
 
 /** Rows and a content hash per table, as tableFacts reports them. */
-type TableFactsMap = Record<string, { rows: number; sha256: string }>;
+export type TableFactsMap = Record<string, { rows: number; sha256: string }>;
 
 /**
  * Per schema version, the extra assertions R9 runs when a migration passes through that version:
@@ -484,9 +487,12 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         const captured = PRE_ROWS.get(pre);
         if (!captured) return [...failures, 'the pre-migration version was not captured'];
         if (captured.version === 11) {
+            // A run through version 13 (the exit_state rebuild, D-29, D-30) changes exit_state on purpose;
+            // R9_ASSERTIONS[13] states that change row for row.
+            const through13 = Number(db.pragma('user_version', { simple: true })) >= 13;
             const post = tableFacts(db);
             for (const [t, a] of Object.entries(preTables)) {
-                if (t === 'buy_intents') continue;
+                if (t === 'buy_intents' || (through13 && t === 'exit_state')) continue;
                 const b = post[t];
                 if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 12 step`);
             }
@@ -494,7 +500,79 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         }
         return failures;
     },
+    // Schema 13 (Phase 24 plan 24-17 Task 1, D-29, D-30, OD-35, OD-36): the exit_state rebuild. Always:
+    // exit_state has exactly the version 13 columns in order; entry_price and high_water_mark are
+    // nullable and the other copied columns keep their NOT NULL; every exit_state row that existed
+    // before the migration is present with every value it had (the columns that existed then) and the
+    // three new columns NULL; no row has a NULL entry_price or high_water_mark (the step copies, it
+    // never writes NULL); the rows with no probe data or sell tax are reported (exit_state_probe). When
+    // the copy was at version 12, every other table is unchanged row for row and no table appeared.
+    13: (db, pre, preTables) => {
+        if (!hasTable(db, 'exit_state')) return ['the exit_state table does not exist after the version 13 step'];
+        const failures: string[] = [];
+        const info = db.prepare(`SELECT name, "notnull" AS nn FROM pragma_table_info('exit_state') ORDER BY cid`).all() as { name: string; nn: number }[];
+        const cols = info.map((r) => r.name);
+        if (JSON.stringify(cols) !== JSON.stringify(EXIT_STATE_V13_COLUMNS)) failures.push(`exit_state has the columns ${JSON.stringify(cols)}, not ${JSON.stringify(EXIT_STATE_V13_COLUMNS)}`);
+        const nullable = new Set(['entry_price', 'high_water_mark', 'exit_status', ...EXIT_STATE_V13_NEW]);
+        for (const c of info) {
+            if (c.name === 'trade_id') continue;
+            const want = nullable.has(c.name) ? 0 : 1;
+            if (c.nn !== want) failures.push(`exit_state.${c.name} has notnull ${c.nn}, expected ${want}`);
+        }
+        const captured = PRE_ROWS.get(pre);
+        if (!captured) return [...failures, 'the pre-migration rows were not captured'];
+        const after = db.prepare('SELECT * FROM exit_state ORDER BY trade_id').all() as Record<string, unknown>[];
+        if (after.length !== captured.exitRows.length) failures.push(`exit_state holds ${after.length} rows after the version 13 step, ${captured.exitRows.length} before`);
+        const byId = new Map(after.map((r) => [Number(r.trade_id), r]));
+        for (const old of captured.exitRows) {
+            const now = byId.get(Number(old.trade_id));
+            if (!now) {
+                failures.push(`exit_state row ${String(old.trade_id)} is missing after the version 13 step`);
+                continue;
+            }
+            for (const [k, v] of Object.entries(old)) if (now[k] !== v) failures.push(`exit_state row ${String(old.trade_id)} column ${k} is ${JSON.stringify(now[k])} after the version 13 step, ${JSON.stringify(v)} before`);
+            for (const k of EXIT_STATE_V13_NEW) if (!(k in old) && now[k] !== null) failures.push(`exit_state row ${String(old.trade_id)} column ${k} is ${JSON.stringify(now[k])}, expected NULL for a copied row`);
+        }
+        if (captured.version < 13) {
+            const nullBaseline = Number((db.prepare('SELECT COUNT(*) AS v FROM exit_state WHERE entry_price IS NULL OR high_water_mark IS NULL').get() as { v: number }).v);
+            if (nullBaseline !== 0) failures.push(`${nullBaseline} exit_state row(s) have a NULL entry_price or high_water_mark after the version 13 step, which copies every value`);
+        }
+        if (captured.version === 12) {
+            const post = tableFacts(db);
+            for (const [t, a] of Object.entries(preTables)) {
+                if (t === 'exit_state') continue;
+                const b = post[t];
+                if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 13 step`);
+            }
+            for (const t of Object.keys(post)) if (!(t in preTables)) failures.push(`table ${t} appeared across the version 13 step`);
+        }
+        return failures;
+    },
 };
+
+/** The exit_state columns of schema version 13, in order (R9_ASSERTIONS[13]). */
+const EXIT_STATE_V13_COLUMNS = [
+    'trade_id', 'entry_price', 'high_water_mark', 'trailing_activated', 'partial_tiers_completed', 'original_token_amount', 'urgency_start_ts',
+    'volatility_samples', 'exit_failure_count', 'exit_status', 'probe_amount_raw', 'token_decimals', 'sell_tax_bps',
+];
+
+/** The columns schema version 13 adds to exit_state (NULL on every row the step copies). */
+const EXIT_STATE_V13_NEW = ['probe_amount_raw', 'token_decimals', 'sell_tax_bps'];
+
+/**
+ * Schema 13 (D-29, D-30): the exit_state rows, those with no stored probe data (probe_amount_raw or
+ * token_decimals NULL), which 24-17 Task 3's resume re-baselines, and those with no stored sell tax (which
+ * keep 24-16's maximum-allowed-tax fallback); null before version 13's columns exist.
+ */
+export function exitStateProbeFacts(db: Database.Database): { rows: number; rows_without_probe: number; rows_without_sell_tax: number } | null {
+    if (!EXIT_STATE_V13_NEW.every((c) => hasColumn(db, 'exit_state', c))) return null;
+    const n = (sql: string) => Number((db.prepare(sql).get() as { v: number }).v);
+    return {
+        rows: n('SELECT COUNT(*) AS v FROM exit_state'),
+        rows_without_probe: n('SELECT COUNT(*) AS v FROM exit_state WHERE probe_amount_raw IS NULL OR token_decimals IS NULL'),
+        rows_without_sell_tax: n('SELECT COUNT(*) AS v FROM exit_state WHERE sell_tax_bps IS NULL'),
+    };
+}
 
 /** The buy_intents columns of schema version 12, in order (R9_ASSERTIONS[12]). */
 const BUY_INTENT_COLUMNS = [
@@ -513,10 +591,11 @@ const BUY_INTENT_COLUMNS = [
  * recomputes them and, for a copy already at version 10, states that every other risk fact is unchanged.
  */
 export const R9_RISK_FACTS_CHANGED_BY: ReadonlySet<number> = new Set<number>([9, 10, 11]);
-// Schema 12 (D-12) changes no risk fact: the generic "risk facts unchanged" check applies to it.
+// Schema 12 (D-12) changes no risk fact: the generic "risk facts unchanged" check applies to it. Schema
+// 13 (D-29, D-30, the exit_state rebuild) changes none either.
 
 /** Rows and a content hash per table (rows in rowid order, JSON with BigInt and Buffers as text). */
-function tableFacts(db: Database.Database): TableFactsMap {
+export function tableFacts(db: Database.Database): TableFactsMap {
     const out: TableFactsMap = {};
     for (const t of tableNames(db)) {
         const rows = db.prepare(`SELECT * FROM "${t.replace(/"/g, '""')}" ORDER BY rowid`).all();
@@ -567,6 +646,8 @@ export interface R9Report {
     legacy_mainnet_rows: number | null;
     /** Schema 11 (D-21, AUD-DB-013): the buy links and position totals before and after (counts, and the ids left NULL). */
     links: { pre: LinkFacts | null; post: LinkFacts | null } | null;
+    /** Schema 13 (D-29, D-30): exit_state rows after the migration, and how many have no probe data or no sell tax. */
+    exit_state_probe?: { rows: number; rows_without_probe: number; rows_without_sell_tax: number } | null;
     versions_asserted: number[];
     second_migration_unchanged: boolean | null;
     older_build_refused?: boolean;
@@ -706,6 +787,7 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
         report.exit_state_rows = preFacts.exit_state_rows;
         report.legacy_mainnet_rows = preFacts.legacy_mainnet_rows;
         report.links = { pre: preFacts.links, post: postFacts.links };
+        report.exit_state_probe = exitStateProbeFacts(db);
         // 5. A second migration changes nothing (AC-57).
         const schemaBefore = schemaHash(db);
         const tablesBefore = JSON.stringify(tableFacts(db));
