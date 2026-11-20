@@ -42,6 +42,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             hasUnresolvedExitAttempt: vi.fn(() => false),
             selectOtherExitAttemptsOnChain: vi.fn(() => []),
             parseExitAttemptHashes: vi.fn(() => []),
+            runInTransaction: vi.fn((fn: () => unknown) => fn()),
             recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
                 const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
                 const rowId = Number(r?.lastInsertRowid ?? 1);
@@ -256,6 +257,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             hasUnresolvedExitAttempt: vi.fn(() => false),
             selectOtherExitAttemptsOnChain: vi.fn(() => []),
             parseExitAttemptHashes: vi.fn(() => []),
+            runInTransaction: vi.fn((fn: () => unknown) => fn()),
             recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
                 const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
                 const rowId = Number(r?.lastInsertRowid ?? 1);

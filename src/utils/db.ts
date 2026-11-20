@@ -1333,8 +1333,17 @@ function recordLandedExitSell(attemptId: number | null, row: InsertTradeParams, 
     })();
 }
 
+/**
+ * Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): run `fn`'s writes in one SQLite transaction (all of them
+ * or none; a throw rolls every write back). src/exitEngine.ts runs a genuine close's writes through it.
+ */
+function runInTransaction<T>(fn: () => T): T {
+    return db.transaction(fn)();
+}
+
 export {
     db,
+    runInTransaction,
     insertTrade,
     updateTradeStatus,
     updateTradeStatusById,

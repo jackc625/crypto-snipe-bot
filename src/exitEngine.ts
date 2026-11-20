@@ -15,7 +15,7 @@ import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMon
 import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle';
 import type { NonceTakeoverGrant } from './utils/nonceAuthority';
-import { insertTrade, updateTradeStatus, upsertExitState, rebaselineExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById, insertExitAttempt, appendExitAttemptHash, resolveExitAttempt, markExitAttemptReorgedOut, getExitAttempt, selectUnresolvedExitAttempts, hasUnresolvedExitAttempt, selectOtherExitAttemptsOnChain, recordLandedExitSell, parseExitAttemptHashes } from './utils/db';
+import { insertTrade, runInTransaction, updateTradeStatus, upsertExitState, rebaselineExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById, insertExitAttempt, appendExitAttemptHash, resolveExitAttempt, markExitAttemptReorgedOut, getExitAttempt, selectUnresolvedExitAttempts, hasUnresolvedExitAttempt, selectOtherExitAttemptsOnChain, recordLandedExitSell, parseExitAttemptHashes } from './utils/db';
 import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './utils/db';
 import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types';
 import { TakeoverLostRaceError } from './utils/mevStrategies/types';
@@ -1738,7 +1738,7 @@ function urgencyWithoutPrice(ctx: ChainContext, dex: DexConfig, tokenAddress: st
     if (computeUrgencyMultiplier(state.urgencyStartTs, Date.now()) > 0) return false;
     const detail = 'Urgency market sell at 30min deadline | no usable price quote';
     ctx.log.info({ token: tokenAddress, detail, ...intentLogFields(state), op: 'exit.trigger.urgency' }, 'Urgency hard exit at 30min deadline');
-    enqueueExit({ ctx, dex, tokenAddress, feeTier, ref: stateRef(state), reason: 'urgency-market-sell', reasonDetail: detail });
+    enqueueExit({ ctx, dex, tokenAddress, feeTier, ref: stateRef(state), reason: 'urgency-market-sell', reasonDetail: detail, monitor: state });
     return true;
 }
 
@@ -1820,14 +1820,20 @@ function forgetNonClosingStreak(chainName: string, ref: PositionRef): void {
  * closed (D-BALANCE-IS-TRUTH).
  */
 function teardownGenuineClose(ctx: ChainContext, tokenAddress: string, ref: PositionRef): void {
+    // Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): the position's monitor is marked closed first, so a poll
+    // in flight, a queued exit or a detached partial sell of it does nothing from here on.
+    markMonitorClosed(ref);
     if (ref.kind === 'intent') {
         teardownIntentClose(ctx, tokenAddress, ref);
         return;
     }
     const tradeId = ref.tradeId;
-    updateTradeStatus.run('sold', tokenAddress.toLowerCase(), ctx.chain.name);
+    // AUD-EXIT-023: the close's two writes (the buy row sold, exit_state deleted) in ONE transaction.
+    runInTransaction(() => {
+        updateTradeStatus.run('sold', tokenAddress.toLowerCase(), ctx.chain.name);
+        deleteExitState.run(tradeId);
+    });
     clearAllTimersForToken(ctx.chain.name, tokenAddress);
-    deleteExitState.run(tradeId);
     // Phase 19 / Plan 19-05 — terminate anti-rug subscription ONLY on a genuine
     // full-close (D-TERMINATION applied correctly: the position has CLOSED).
     unsubscribeAntiRug(ctx.chain.name, ref);
@@ -1854,6 +1860,35 @@ function teardownGenuineClose(ctx: ChainContext, tokenAddress: string, ref: Posi
 
 /** The live state of every monitored position, keyed by positionKey (both identities). */
 const liveExitStates = new Map<string, ExitStateData>();
+
+/**
+ * Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): the monitor states whose position was closed (a genuine
+ * close, a close pending at the confirmation depth, a reorged-out buy). The mark is on the state object, so
+ * it is per monitor: a position restored as held after a reorg is re-armed with a fresh state, which is
+ * not marked. A poll in flight across the close, an exit queued by that monitor and a detached partial
+ * sell of it check the mark and do nothing for the closed position (no sale, no exit_state write).
+ */
+const closedMonitors = new WeakSet<ExitStateData>();
+
+/** Mark the position's current monitor closed (AUD-EXIT-023). */
+function markMonitorClosed(ref: PositionRef): void {
+    const state = liveExitStates.get(positionKey(ref));
+    if (state) closedMonitors.add(state);
+}
+
+/** True when this monitor's position was closed (AUD-EXIT-023). */
+function monitorClosed(state: ExitStateData): boolean {
+    return closedMonitors.has(state);
+}
+
+/**
+ * Persist a monitor's state to exit_state (D-23): a trade position's monitor that is not closed. An
+ * intent-identity position keeps its state in memory (plan 24-10); a closed monitor never writes its
+ * closed position's row back (AUD-EXIT-023).
+ */
+function persistMonitorState(state: ExitStateData): void {
+    if (stateRef(state).kind === 'trade' && !monitorClosed(state)) upsertExitState.run(serializeExitState(state));
+}
 
 /** A sell an intent-identity position produced, kept for its closed records (the row it tried to write). */
 export interface IntentSellRecord {
@@ -1883,7 +1918,9 @@ export function registerIntentPosition(intentId: number, onClosed: (sells: Inten
 
 /** The live in-memory exit state of a position, if its monitor has one. */
 export function liveExitState(ref: PositionRef): ExitStateData | undefined {
-    return liveExitStates.get(positionKey(ref));
+    const state = liveExitStates.get(positionKey(ref));
+    // AUD-EXIT-023: a closed monitor's state is not live.
+    return state !== undefined && !monitorClosed(state) ? state : undefined;
 }
 
 /**
@@ -1951,6 +1988,7 @@ function teardownIntentClose(ctx: ChainContext, tokenAddress: string, ref: Extra
  * the buy never landed on the canonical chain).
  */
 export function stopMonitoringReorgedBuy(ctx: ChainContext, tokenAddress: string, tradeId: number): void {
+    markMonitorClosed(tradeRef(tradeId));
     clearAllTimersForToken(ctx.chain.name, tokenAddress);
     deleteExitState.run(tradeId);
     unsubscribeAntiRug(ctx.chain.name, tradeRef(tradeId));
@@ -2439,7 +2477,7 @@ export async function executeFullSell(
     reason: 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'anti-rug',
     ref: PositionRef,
     reasonDetail: string,
-    opts: { signal?: AbortSignal } = {},
+    opts: { signal?: AbortSignal; monitor?: ExitStateData } = {},
 ): Promise<boolean> {
     // Phase 24 plan 24-05 (AUD-TX-003, OD-17, D-06): the caller's give-up signal (the anti-rug
     // dispatch's watchdog, src/anti-rug/exitTrigger.ts; the exit worker's watchdog,
@@ -2471,6 +2509,13 @@ export async function executeFullSell(
         return false;
     }
     try {
+        // Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): an exit queued by a monitor whose position was closed
+        // before it ran does nothing (checked with the sell lock held, so no close of the token runs meanwhile):
+        // no balance read, no sale, no write. A re-entry into the token is never sold under the closed trade.
+        if (opts.monitor !== undefined && monitorClosed(opts.monitor)) {
+            ctx.log.info({ token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.queued.closed-skip' }, 'Queued exit dropped: its position was closed after it was queued');
+            return false;
+        }
         // Finding D bounded-routine-retry gate (D-FAILED-EXIT-KEEP-MONITORING): a position whose routine
         // retries are PAUSED (EXIT_ROUTINE_MAX_FAILURES consecutive failures) submits no ROUTINE exit (no
         // more gas burn); ANTI-RUG exits ALWAYS bypass the pause. Plan 24-17 Task 5 (AUD-EXIT-007, OD-40,
@@ -3101,6 +3146,8 @@ async function fullSellLocked(
                 // depth before its exit_state is deleted (onSellFinality). The private leg's
                 // inclusion is already re-checked by the shared reconciliation; a late-landed private
                 // sell (the guard's reconcile) and a public fallback sell are watched here.
+                // AUD-EXIT-023 (OD-42, D-36): the monitor is closed from here; a restore at depth re-arms a fresh one.
+                markMonitorClosed(ref);
                 updateTradeStatus.run('sold', tokenAddress.toLowerCase(), ctx.chain.name);
                 clearAllTimersForToken(ctx.chain.name, tokenAddress);
                 unsubscribeAntiRug(ctx.chain.name, ref);
@@ -3734,6 +3781,11 @@ export interface ExitWorkItem {
     reason: ExitReason;
     reasonDetail: string;
     priority?: number;         // explicit override; otherwise derived from reason
+    /**
+     * Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): the monitor state that queued this exit. The exit is
+     * dropped when that monitor's position was closed before the exit runs.
+     */
+    monitor?: ExitStateData;
 }
 
 /**
@@ -3784,7 +3836,7 @@ export type ExitWatchdog = (item: ExitWorkItem, op: (signal: AbortSignal) => Pro
 const identityWatchdog: ExitWatchdog = (_item, op) => op(new AbortController().signal);
 
 const realSellExecutor: SellExecutor = (i, signal) =>
-    executeFullSell(i.ctx, i.dex, i.tokenAddress, i.feeTier, i.reason, i.ref, i.reasonDetail, { signal });
+    executeFullSell(i.ctx, i.dex, i.tokenAddress, i.feeTier, i.reason, i.ref, i.reasonDetail, { signal, monitor: i.monitor });
 
 class ExitWorker {
     /** Priority queue kept sorted ascending by rank; stable within a rank (FIFO). */
@@ -4060,6 +4112,12 @@ export async function executePartialSell(
     };
 
     try {
+        // Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): a partial sell dispatched by a monitor whose position was
+        // closed before it got the sell lock does nothing (no balance read, no sale, no write).
+        if (monitorClosed(state)) {
+            ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.closed-skip' }, 'Partial sell dropped: its position was closed after it was dispatched');
+            return false;
+        }
         // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): while an exit attempt of this position is unresolved (its
         // sale may have landed and is not recorded yet), no partial sell is sent: a tier is never sold twice.
         if (hasUnresolvedExitAttempt(ref)) {
@@ -4239,11 +4297,11 @@ export async function executePartialSell(
             const marked = new Set(state.completedTierIndices);
             for (const { index } of tiers) marked.add(index);
             const recorded = txHash
-                ? recordLandedExitSell(pRec.id, partialRow, () => upsertExitState.run(serializeExitState({ ...state, completedTierIndices: marked })))
+                ? recordLandedExitSell(pRec.id, partialRow, () => { if (!monitorClosed(state)) persistMonitorState({ ...state, completedTierIndices: marked }); })
                 : { rowId: Number(insertTrade.run(partialRow).lastInsertRowid) };
             partialRowId = recorded.rowId;
             for (const { index } of tiers) state.completedTierIndices.add(index);
-            if (!txHash) upsertExitState.run(serializeExitState(state));
+            if (!txHash) persistMonitorState(state);
         }
 
         const totalPctSold = tiers.reduce((sum, t) => sum + t.tier.percent, 0);
@@ -4331,7 +4389,7 @@ export function dispatchPartialSell(
                 // restart resumes with them recorded (the poll tick that fired this
                 // already returned; persist here on completion). An intent-identity
                 // position has no exit_state row (plan 24-10).
-                if (stateRef(state).kind === 'trade') upsertExitState.run(serializeExitState(state));
+                persistMonitorState(state);
             }
         })
         .catch((e: unknown) => {
@@ -4403,6 +4461,8 @@ async function pollExitStrategy(
     // the position's stored probe (one-thousandth of the held raw balance at arming) and decimals. Task 3
     // (AUD-EXIT-015, D-30): never the buy amount; a state with no stored probe is re-baselined first.
     void buyAmountWei;
+    // Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): a closed position's monitor does nothing ('exited' clears its timer).
+    if (monitorClosed(state)) return 'exited';
     const ref = stateRef(state);
     if (state.probeAmountRaw === undefined) rebaselineLegacyState(ctx, tokenAddress, state);
     const baselined = state.entryPrice !== null && state.highWaterMark !== null;
@@ -4410,11 +4470,17 @@ async function pollExitStrategy(
     const decimals = state.tokenDecimals ?? (await readProbeDecimals(ctx, tokenAddress, ref));
     if (state.probeAmountRaw !== undefined && state.tokenDecimals === undefined && decimals !== null) {
         state.tokenDecimals = decimals;
-        if (ref.kind === 'trade') upsertExitState.run(serializeExitState(state));
+        persistMonitorState(state);
     }
     // Plan 24-17 Task 4 (AUD-EXIT-005, OD-38, D-33): the quote is bounded by RPC_TIMEOUT_MS; a timeout is a
     // null quote (it counts toward the D-29 streak), so a slow RPC never holds the poll for ethers' 300 s.
     const quoted = decimals === null ? null : await boundedProbePrice(ctx, dex, tokenAddress, feeTier, probe, decimals, ref);
+    // AUD-EXIT-023: the position was closed while this poll awaited its reads: nothing more (no trigger, no
+    // partial sell, no exit_state write for the closed trade).
+    if (monitorClosed(state)) {
+        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.poll.closed-skip' }, 'Exit poll ended: the position was closed while the poll was in flight');
+        return 'exited';
+    }
     // A NaN or Infinity price is no price (D-30); before the baseline, a 0 is not one either.
     const currentPrice = quoted !== null && Number.isFinite(quoted) && (baselined || quoted > 0) ? quoted : null;
     if (currentPrice === null) {
@@ -4435,7 +4501,7 @@ async function pollExitStrategy(
     if (state.entryPrice === null || state.highWaterMark === null) {
         state.entryPrice = currentPrice;
         state.highWaterMark = currentPrice;
-        if (stateRef(state).kind === 'trade') upsertExitState.run(serializeExitState(state));
+        persistMonitorState(state);
         ctx.log.info({ token: tokenAddress, ...positionLogFields(stateRef(state)), entryPrice: currentPrice.toFixed(0), op: 'exit.monitor.baselined' }, 'Exit monitor baselined at the first good price quote');
     }
     const entryPrice = state.entryPrice;
@@ -4497,7 +4563,7 @@ async function pollExitStrategy(
             // until a GENUINE close tears it down (worker/teardown, 21.2-07).
             enqueueExit({
                 ctx, dex, tokenAddress, feeTier,
-                ref: stateRef(state), reason: 'trailing-stop', reasonDetail: detail,
+                ref: stateRef(state), reason: 'trailing-stop', reasonDetail: detail, monitor: state,
             });
             return 'continue';
         }
@@ -4521,7 +4587,7 @@ async function pollExitStrategy(
             // Finding C: enqueue + return 'continue' (see trailing-stop note).
             enqueueExit({
                 ctx, dex, tokenAddress, feeTier,
-                ref: stateRef(state), reason: 'stop-loss', reasonDetail: detail,
+                ref: stateRef(state), reason: 'stop-loss', reasonDetail: detail, monitor: state,
             });
             return 'continue';
         }
@@ -4539,7 +4605,7 @@ async function pollExitStrategy(
         // Finding C: enqueue + return 'continue' (see trailing-stop note).
         enqueueExit({
             ctx, dex, tokenAddress, feeTier,
-            ref: stateRef(state), reason: 'urgency-market-sell', reasonDetail: detail,
+            ref: stateRef(state), reason: 'urgency-market-sell', reasonDetail: detail, monitor: state,
         });
         return 'continue';
     }
@@ -4558,7 +4624,7 @@ async function pollExitStrategy(
     // Step 8: Persist state to DB for restart resilience (D-23). An intent-identity position keeps its
     // state in memory only (plan 24-10: exit_state references trades(id)); it is seeded into exit_state
     // when the position is rebound to its trade row.
-    if (stateRef(state).kind === 'trade') upsertExitState.run(serializeExitState(state));
+    persistMonitorState(state);
 
     ctx.log.debug({
         token: tokenAddress,

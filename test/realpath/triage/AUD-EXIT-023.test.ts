@@ -24,13 +24,18 @@
 //   4. the quote is released: the in-flight poll sees a price above the stop, so no trigger fires,
 //      and it reaches its step-8 persist.
 // Correct: once the trade is closed, an in-flight poll does nothing (no exit_state row is
-// re-created). Today: exit_state is re-written for the closed trade.
+// re-created). Before the fix: exit_state was re-written for the closed trade.
+//
+// Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): fixed. The close marks the position's monitor closed (at
+// the close pending at the sell's block, before the depth-waited teardown); the poll checks the mark once
+// its quote is answered and ends with no trigger and no exit_state write. The claim is fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { type HoldHandle } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
@@ -70,15 +75,14 @@ describe('AUD-EXIT-023: closing a trade does not cancel in-flight exit work', ()
         expect(balanceRead.heldCount).toBe(1);
         expect(quote.heldCount).toBe(1);
 
-        knownBug(ctx, 'AUD-EXIT-023', {
+        // closes-finding: AUD-EXIT-023
+        fixedBug(ctx, 'AUD-EXIT-023', {
             claim: 'closed-trade-state-rewritten',
             correct: { exitStateRewrittenAfterClose: false },
-            observed: { exitStateRewrittenAfterClose: true },
             actual: { exitStateRewrittenAfterClose: exitStateRow(sc, pos.tradeId) !== undefined },
-            expectedPlain: 'Once a trade is closed, exit work still in flight for it (a poll awaiting its quote, a queued exit) does nothing: no exit_state is written back for the closed trade.',
-            actualPlain: 'An exit poll that was awaiting its price quote when the bot tore the position down went on after the teardown and wrote the closed trade\'s exit_state row back.',
         });
-        // Bug detail, after the marker: the row is back while the buy row says sold.
+        // The buy row stays sold, and the in-flight poll logged that it ended on the closed position.
         expect(buyRow(sc)?.status).toBe('sold');
+        expect(recordedLogs().some((l) => l.obj?.op === 'exit.poll.closed-skip')).toBe(true);
     });
 });
