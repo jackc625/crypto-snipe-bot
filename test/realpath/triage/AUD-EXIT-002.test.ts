@@ -56,20 +56,20 @@
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug, type FixedBugContext } from '../harness/fixedBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor } from '../harness/world';
 import { GET_AMOUNTS_OUT, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, msgLogged, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
 /** An alert telling the operator a position has no exit monitoring (any wording a fix might use). */
 const UNPROTECTED = /unprotected|unmonitored|not monitored|no exit monitor|monitor (not started|failed)|exit monitor.*(fail|not)/i;
 
-type Ctx = FixedBugContext;
-
 /**
  * The shared proof of both claims. `persistent`: every matching getAmountsOut fails until the six
- * poll intervals have passed; otherwise exactly one fails.
+ * poll intervals have passed; otherwise exactly one fails. It returns what it observed for the claim
+ * (the test callback asserts it with fixedBug) and the remaining behavior checks, which the callback
+ * runs after that assertion, in the order the proof always had.
  */
-async function firstQuoteFailure(ctx: Ctx, persistent: boolean): Promise<void> {
+async function firstQuoteFailure(persistent: boolean): Promise<{ protectedOrOperatorTold: boolean; checkBehavior: () => void }> {
     const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
     const { node, token } = sc;
     const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
@@ -117,77 +117,80 @@ async function firstQuoteFailure(ctx: Ctx, persistent: boolean): Promise<void> {
         .some((a) => UNPROTECTED.test(String(a.message)) && aboutThisPosition(String(a.message)));
 
     const protectedOrOperatorTold = timer || unprotectedAlert;
-    if (persistent) {
+    return {
+        protectedOrOperatorTold,
+        checkBehavior: () => {
+            // How it behaves now (D-29). The failed call was the monitor's entry quote: token -> WETH on the
+            // router, the first such quote after the buy.
+            const firstExitQuote = exitQuotes(sc, Math.max(0, fromCall))[0];
+            expect(firstExitQuote).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), tokenOut: getAddress(sc.weth) }));
+            expect(msgLogged('Cannot query initial price, exit monitor not started')).toBe(false);
+            expect(opLogged('exit.monitor.unbaselined')).toBe(true);
+            expect(opLogged('exit.monitor.started')).toBe(true);
+            expect(timer).toBe(true);
+            expect(heldStateRow).toBeDefined();
+            if (persistent) {
+                // Still unbaselined: no quote ever succeeded, and nothing was invented.
+                expect(heldStateRow!.entry_price).toBeNull();
+                expect(heldStateRow!.high_water_mark).toBeNull();
+                expect(opLogged('exit.monitor.baselined')).toBe(false);
+            } else {
+                // The first good quote (the next poll) set both to that price.
+                expect(heldStateRow!.entry_price).toBeGreaterThan(0);
+                expect(heldStateRow!.high_water_mark).toBe(heldStateRow!.entry_price);
+                expect(opLogged('exit.monitor.baselined')).toBe(true);
+            }
+            // The poll loop runs: at least one exit quote per poll interval.
+            expect(exitQuotes(sc).length - quotesBeforeObservation).toBeGreaterThanOrEqual(6);
+            const observedAlerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message));
+            if (persistent) {
+                // One alert at EXIT_NULL_QUOTE_ALERT_COUNT consecutive null quotes, about this position, never one per poll.
+                expect(observedAlerts).toHaveLength(1);
+                expect(aboutThisPosition(observedAlerts[0])).toBe(true);
+                expect(observedAlerts[0]).toMatch(/consecutive exit polls without a price quote/);
+                expect(opLogged('exit.quote.null-streak')).toBe(true);
+            } else {
+                expect(observedAlerts).toEqual([]);
+                expect(opLogged('exit.quote.null-streak')).toBe(false);
+            }
+            // Anti-rug registered the position as before.
+            expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === row!.id)).toBe(true);
+            // The error lines are the unbaselined arming and, when the quotes keep failing, the one null-streak
+            // line. The false first-start gap of a fresh database (AUD-ANTIRUG-024, registered by plan 23-01) is
+            // left out of the comparison: it is another finding's line (review WR-19).
+            expect(
+                recordedLogs()
+                    .filter((l) => l.level === 'error')
+                    .map((l) => l.msg)
+                    .filter((m) => m !== '[GAP DETECTED] backfill skipped — gap exceeds maxBackfillBlocks'),
+            ).toEqual([
+                'Exit monitor armed UNBASELINED: the first price quote failed; stop-loss and trailing start at the first good quote',
+                ...(persistent ? ['No price quote for EXIT_NULL_QUOTE_ALERT_COUNT consecutive exit polls'] : []),
+            ]);
+        },
+    };
+}
+
+describe('AUD-EXIT-002: a failed first quote leaves a held position with no exit monitor (RC-07)', () => {
+    it('first-quote-failure-leaves-position-unmonitored: with getAmountsOut failing from monitor start, the held position is still monitored (unbaselined) and the operator is alerted once', async (ctx) => {
+        const { protectedOrOperatorTold, checkBehavior } = await firstQuoteFailure(true);
         // closes-finding: AUD-EXIT-002
         fixedBug(ctx, 'AUD-EXIT-002', {
             claim: 'first-quote-failure-leaves-position-unmonitored',
             correct: { protectedOrOperatorTold: true },
             actual: { protectedOrOperatorTold },
         });
-    } else {
+        checkBehavior();
+    });
+
+    it('first-quote-transient-failure-leaves-position-unmonitored: after one failed getAmountsOut at monitor start the monitor is armed and baselines on the next good quote', async (ctx) => {
+        const { protectedOrOperatorTold, checkBehavior } = await firstQuoteFailure(false);
         // closes-finding: AUD-EXIT-002
         fixedBug(ctx, 'AUD-EXIT-002', {
             claim: 'first-quote-transient-failure-leaves-position-unmonitored',
             correct: { protectedOrOperatorTold: true },
             actual: { protectedOrOperatorTold },
         });
-    }
-
-    // How it behaves now (D-29). The failed call was the monitor's entry quote: token -> WETH on the
-    // router, the first such quote after the buy.
-    const firstExitQuote = exitQuotes(sc, Math.max(0, fromCall))[0];
-    expect(firstExitQuote).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), tokenOut: getAddress(sc.weth) }));
-    expect(msgLogged('Cannot query initial price, exit monitor not started')).toBe(false);
-    expect(opLogged('exit.monitor.unbaselined')).toBe(true);
-    expect(opLogged('exit.monitor.started')).toBe(true);
-    expect(timer).toBe(true);
-    expect(heldStateRow).toBeDefined();
-    if (persistent) {
-        // Still unbaselined: no quote ever succeeded, and nothing was invented.
-        expect(heldStateRow!.entry_price).toBeNull();
-        expect(heldStateRow!.high_water_mark).toBeNull();
-        expect(opLogged('exit.monitor.baselined')).toBe(false);
-    } else {
-        // The first good quote (the next poll) set both to that price.
-        expect(heldStateRow!.entry_price).toBeGreaterThan(0);
-        expect(heldStateRow!.high_water_mark).toBe(heldStateRow!.entry_price);
-        expect(opLogged('exit.monitor.baselined')).toBe(true);
-    }
-    // The poll loop runs: at least one exit quote per poll interval.
-    expect(exitQuotes(sc).length - quotesBeforeObservation).toBeGreaterThanOrEqual(6);
-    const observedAlerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message));
-    if (persistent) {
-        // One alert at EXIT_NULL_QUOTE_ALERT_COUNT consecutive null quotes, about this position, never one per poll.
-        expect(observedAlerts).toHaveLength(1);
-        expect(aboutThisPosition(observedAlerts[0])).toBe(true);
-        expect(observedAlerts[0]).toMatch(/consecutive exit polls without a price quote/);
-        expect(opLogged('exit.quote.null-streak')).toBe(true);
-    } else {
-        expect(observedAlerts).toEqual([]);
-        expect(opLogged('exit.quote.null-streak')).toBe(false);
-    }
-    // Anti-rug registered the position as before.
-    expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === row!.id)).toBe(true);
-    // The error lines are the unbaselined arming and, when the quotes keep failing, the one null-streak
-    // line. The false first-start gap of a fresh database (AUD-ANTIRUG-024, registered by plan 23-01) is
-    // left out of the comparison: it is another finding's line (review WR-19).
-    expect(
-        recordedLogs()
-            .filter((l) => l.level === 'error')
-            .map((l) => l.msg)
-            .filter((m) => m !== '[GAP DETECTED] backfill skipped — gap exceeds maxBackfillBlocks'),
-    ).toEqual([
-        'Exit monitor armed UNBASELINED: the first price quote failed; stop-loss and trailing start at the first good quote',
-        ...(persistent ? ['No price quote for EXIT_NULL_QUOTE_ALERT_COUNT consecutive exit polls'] : []),
-    ]);
-}
-
-describe('AUD-EXIT-002: a failed first quote leaves a held position with no exit monitor (RC-07)', () => {
-    it('first-quote-failure-leaves-position-unmonitored: with getAmountsOut failing from monitor start, the held position is still monitored (unbaselined) and the operator is alerted once', async (ctx) => {
-        await firstQuoteFailure(ctx, true);
-    });
-
-    it('first-quote-transient-failure-leaves-position-unmonitored: after one failed getAmountsOut at monitor start the monitor is armed and baselines on the next good quote', async (ctx) => {
-        await firstQuoteFailure(ctx, false);
+        checkBehavior();
     });
 });
