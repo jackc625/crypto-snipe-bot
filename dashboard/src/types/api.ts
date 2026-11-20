@@ -160,7 +160,7 @@ export interface AntiRugStateUpdate {
 }
 
 export interface ExitStateInfo {
-  highWaterMark: number;
+  highWaterMark: number | null;     // null while the exit monitor has no price baseline yet (plan 24-17, D-29)
   trailingActivated: boolean;
   partialTiersCompleted: number[];
   urgencyStartTs: number;

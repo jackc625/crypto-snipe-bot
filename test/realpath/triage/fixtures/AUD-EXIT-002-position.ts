@@ -205,8 +205,8 @@ export function buyRow(sc: Scenario): TradeRow | undefined {
 
 export interface ExitStateRow {
     trade_id: number;
-    entry_price: number;
-    high_water_mark: number;
+    entry_price: number | null; // NULL while the monitor is unbaselined (schema 13, plan 24-17, D-29)
+    high_water_mark: number | null;
     original_token_amount: string;
     urgency_start_ts: number;
 }

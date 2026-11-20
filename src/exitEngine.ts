@@ -69,8 +69,13 @@ export interface ExitStateData {
      * reference keeps its state in memory only: exit_state references trades(id).
      */
     ref?: PositionRef;
-    entryPrice: number;
-    highWaterMark: number;
+    /**
+     * Plan 24-17 Task 1 (AUD-EXIT-002, OD-35, D-29): the baseline price, null while the monitor is armed
+     * UNBASELINED (its first price quote failed); the first good quote sets it and highWaterMark. While
+     * either is null, stop-loss and trailing are not evaluated.
+     */
+    entryPrice: number | null;
+    highWaterMark: number | null;
     trailingActivated: boolean;
     completedTierIndices: Set<number>;
     originalTokenAmount: bigint;
@@ -88,8 +93,8 @@ export interface ExitStateData {
 // DB row shape for exit_state table
 export interface ExitStateRow {
     trade_id: number;
-    entry_price: number;
-    high_water_mark: number;
+    entry_price: number | null;      // NULL while unbaselined (schema 13, D-29)
+    high_water_mark: number | null;  // NULL while unbaselined (schema 13, D-29)
     trailing_activated: number;  // 0 or 1
     partial_tiers_completed: string;  // JSON array of completed tier indices
     original_token_amount: string;    // BigInt as string
@@ -300,8 +305,8 @@ export function stateRef(state: ExitStateData): PositionRef {
  */
 export function serializeExitState(state: ExitStateData): {
     tradeId: number;
-    entryPrice: number;
-    highWaterMark: number;
+    entryPrice: number | null;
+    highWaterMark: number | null;
     trailingActivated: number;
     partialTiersCompleted: string;
     originalTokenAmount: string;
@@ -953,6 +958,47 @@ async function routineSellNotSent(ctx: ChainContext, tokenAddress: string, ref: 
     }
 }
 
+/**
+ * Plan 24-17 Task 1 (AUD-EXIT-002, OD-35, D-29): consecutive null PRICE PROBE quotes of a position (its
+ * entry quote at arming included), keyed chain:position. Separate from the sell-quote streak above
+ * (D-28); both alert at EXIT_NULL_QUOTE_ALERT_COUNT.
+ */
+const probeNullStreaks = new Map<string, number>();
+
+/**
+ * The position's price probe returned no quote. Counts the streak; when it reaches
+ * EXIT_NULL_QUOTE_ALERT_COUNT, logs op exit.quote.null-streak and sends ONE alert (not one per poll).
+ * The monitor stays armed either way (D-29).
+ */
+async function probeQuoteNull(ctx: ChainContext, tokenAddress: string, ref: PositionRef, baselined: boolean): Promise<void> {
+    const key = floorStateKey(ctx.chain.name, ref);
+    const streak = (probeNullStreaks.get(key) ?? 0) + 1;
+    probeNullStreaks.set(key, streak);
+    const threshold = nullQuoteAlertCount();
+    ctx.log.debug({ token: tokenAddress, ...positionLogFields(ref), streak, baselined, op: 'exit.quote.null' }, 'Price query returned null, skipping cycle');
+    if (streak !== threshold) return;
+    ctx.log.error(
+        { token: tokenAddress, ...positionLogFields(ref), streak, threshold, baselined, op: 'exit.quote.null-streak' },
+        'No price quote for EXIT_NULL_QUOTE_ALERT_COUNT consecutive exit polls',
+    );
+    await sendCtxAlert(
+        ctx,
+        `*[EXIT PRICE]* \`${tokenAddress}\` on ${ctx.chain.name}: ${streak} consecutive exit polls without a price quote (EXIT_NULL_QUOTE_ALERT_COUNT ${threshold}). ` +
+        (baselined
+            ? 'Stop-loss, trailing and partial take-profit cannot trigger until a quote succeeds; the monitor stays armed. Check the chain RPC and the token\'s pool.'
+            : 'The position has NO price baseline yet, so stop-loss, trailing and partial take-profit are not active until a quote succeeds; the monitor stays armed and the 30-minute exit counts from the buy. Check the chain RPC and the token\'s pool.'),
+    );
+}
+
+/** A price probe quote succeeded: the null-probe streak ends (logged when one was running). */
+function probeQuoteOk(ctx: ChainContext, tokenAddress: string, ref: PositionRef): void {
+    const key = floorStateKey(ctx.chain.name, ref);
+    const streak = probeNullStreaks.get(key);
+    if (streak === undefined) return;
+    probeNullStreaks.delete(key);
+    ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), afterPolls: streak, op: 'exit.quote.recovered' }, 'A price quote again: the null-quote streak is reset');
+}
+
 /** A usable sell quote ends the position's no-floor streak (logged when one was running). */
 function sellQuoteUsable(ctx: ChainContext, tokenAddress: string, ref: PositionRef): void {
     const key = floorStateKey(ctx.chain.name, ref);
@@ -966,6 +1012,7 @@ function sellQuoteUsable(ctx: ChainContext, tokenAddress: string, ref: PositionR
 function forgetFloorState(chainName: string, ref: PositionRef): void {
     const key = floorStateKey(chainName, ref);
     noFloorStreaks.delete(key);
+    probeNullStreaks.delete(key);
     sellTaxAssumedLogged.delete(key);
 }
 
@@ -3180,16 +3227,29 @@ async function pollExitStrategy(
     // Step 1: Query price
     const currentPrice = await queryPrice(ctx, dex, tokenAddress, feeTier, buyAmountWei);
     if (currentPrice === null) {
-        ctx.log.debug({ token: tokenAddress }, 'Price query returned null, skipping cycle');
+        // Plan 24-17 Task 1 (AUD-EXIT-002, D-29): counted toward the null-quote streak alert.
+        await probeQuoteNull(ctx, tokenAddress, stateRef(state), state.entryPrice !== null && state.highWaterMark !== null);
         return 'continue';
     }
+    probeQuoteOk(ctx, tokenAddress, stateRef(state));
 
-    const priceMultiple = currentPrice / state.entryPrice;
+    // Plan 24-17 Task 1 (AUD-EXIT-002, OD-35, D-29): an unbaselined monitor takes its baseline from the
+    // first good quote (entry price and high-water mark both that price), persisted at once; the
+    // urgency window keeps counting from the buy (urgencyStartTs is never moved).
+    if (state.entryPrice === null || state.highWaterMark === null) {
+        state.entryPrice = currentPrice;
+        state.highWaterMark = currentPrice;
+        if (stateRef(state).kind === 'trade') upsertExitState.run(serializeExitState(state));
+        ctx.log.info({ token: tokenAddress, ...positionLogFields(stateRef(state)), entryPrice: currentPrice.toFixed(0), op: 'exit.monitor.baselined' }, 'Exit monitor baselined at the first good price quote');
+    }
+    const entryPrice = state.entryPrice;
+    const priceMultiple = currentPrice / entryPrice;
 
     // Step 2: Update high-water mark (D-02) and volatility tracker (D-15)
     if (currentPrice > state.highWaterMark) {
         state.highWaterMark = currentPrice;
     }
+    const highWaterMark = state.highWaterMark;
     state.volatilityTracker.addSample(currentPrice);
 
     // Step 3: Detect partial sell tiers (D-06 through D-11). WR-06: the partial
@@ -3221,11 +3281,11 @@ async function pollExitStrategy(
 
     // Step 5: Check trailing stop (only active at >= 2x per D-01)
     if (state.trailingActivated) {
-        const triggerPrice = state.highWaterMark * (1 - effectivePct / 100);
+        const triggerPrice = highWaterMark * (1 - effectivePct / 100);
         if (currentPrice <= triggerPrice) {
             const detail = formatExitReason('trailing-stop', {
-                entryPrice: state.entryPrice,
-                highWaterMark: state.highWaterMark,
+                entryPrice: entryPrice,
+                highWaterMark: highWaterMark,
                 currentPrice,
                 priceMultiple,
                 effectivePct,
@@ -3252,11 +3312,11 @@ async function pollExitStrategy(
 
     // Step 6: Below 2x: fixed stop-loss (D-01)
     if (!state.trailingActivated) {
-        const fixedStopPrice = state.entryPrice * (1 - exitConfig.stopLossPct / 100);
+        const fixedStopPrice = entryPrice * (1 - exitConfig.stopLossPct / 100);
         if (currentPrice <= fixedStopPrice) {
             const detail = formatExitReason('stop-loss', {
-                entryPrice: state.entryPrice,
-                highWaterMark: state.highWaterMark,
+                entryPrice: entryPrice,
+                highWaterMark: highWaterMark,
                 currentPrice,
                 priceMultiple,
             });
@@ -3273,8 +3333,8 @@ async function pollExitStrategy(
     // Step 7: Urgency hard exit at 30 minutes (D-17, D-20)
     if (urgencyMult <= 0.0) {
         const detail = formatExitReason('urgency-market-sell', {
-            entryPrice: state.entryPrice,
-            highWaterMark: state.highWaterMark,
+            entryPrice: entryPrice,
+            highWaterMark: highWaterMark,
             currentPrice,
             priceMultiple,
         });
@@ -3306,7 +3366,7 @@ async function pollExitStrategy(
     ctx.log.debug({
         token: tokenAddress,
         priceMultiple: priceMultiple.toFixed(3),
-        hwm: state.highWaterMark.toFixed(0),
+        hwm: highWaterMark.toFixed(0),
         trailing: state.trailingActivated,
         effectivePct: effectivePct.toFixed(1),
         volMult: volMultiplier.toFixed(2),
@@ -3347,11 +3407,20 @@ export async function startExitMonitor(
     // writes no exit_state row (it references trades(id)).
     const tradeId = asTradeId(ref) ?? 0;
 
-    // Query initial price for entry_price baseline
+    // Query initial price for entry_price baseline. Plan 24-17 Task 1 (AUD-EXIT-002, OD-35, D-29): a
+    // failed first quote no longer leaves the position unmonitored. The monitor is armed UNBASELINED
+    // (entry price and high-water mark null, saved as NULL), its interval starts, stop-loss and trailing
+    // wait for the first good quote, which sets the baseline, the urgency exit counts from now (the
+    // buy), and EXIT_NULL_QUOTE_ALERT_COUNT consecutive null quotes (this one included) send one alert.
     const entryPrice = await queryPrice(ctx, dex, tokenAddress, feeTier, buyAmountWei);
     if (entryPrice === null) {
-        ctx.log.error({ token: tokenAddress }, 'Cannot query initial price, exit monitor not started');
-        return;
+        ctx.log.error(
+            { token: tokenAddress, ...positionLogFields(ref), op: 'exit.monitor.unbaselined' },
+            'Exit monitor armed UNBASELINED: the first price quote failed; stop-loss and trailing start at the first good quote',
+        );
+        await probeQuoteNull(ctx, tokenAddress, ref, false);
+    } else {
+        probeQuoteOk(ctx, tokenAddress, ref);
     }
 
     // Build initial state
@@ -3368,8 +3437,8 @@ export async function startExitMonitor(
         ...(sellTaxBps !== undefined ? { sellTaxBps } : {}),
     };
 
-    // Seed volatility tracker with first sample
-    state.volatilityTracker.addSample(entryPrice);
+    // Seed volatility tracker with first sample (an unbaselined monitor's first sample is its first good quote)
+    if (entryPrice !== null) state.volatilityTracker.addSample(entryPrice);
 
     // Persist initial state (D-23); an intent-identity state stays in memory.
     if (ref.kind === 'trade') upsertExitState.run(serializeExitState(state));
@@ -3378,7 +3447,7 @@ export async function startExitMonitor(
     ctx.log.info({
         token: tokenAddress,
         ...positionLogFields(ref),
-        entryPrice: entryPrice.toFixed(0),
+        entryPrice: entryPrice === null ? null : entryPrice.toFixed(0),
         dex: dex.name,
         feeTier,
         pollMs: exitConfig.pollIntervalMs,
@@ -3456,23 +3525,29 @@ export async function resumeExitMonitor(
     let state: ExitStateData;
     if (memory) {
         state = memory;
-        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), highWaterMark: state.highWaterMark.toFixed(0), op: 'exit.monitor.resumed' }, 'Resumed exit monitor from its in-memory state');
+        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), highWaterMark: state.highWaterMark === null ? null : state.highWaterMark.toFixed(0), op: 'exit.monitor.resumed' }, 'Resumed exit monitor from its in-memory state');
     } else if (row) {
         state = deserializeExitState(row);
         ctx.log.info({
             token: tokenAddress,
             tradeId,
-            highWaterMark: state.highWaterMark.toFixed(0),
+            highWaterMark: state.highWaterMark === null ? null : state.highWaterMark.toFixed(0),
             trailing: state.trailingActivated,
             completedTiers: Array.from(state.completedTierIndices),
             op: 'exit.monitor.resumed',
         }, 'Resumed exit monitor from DB state');
     } else {
-        // No exit_state row -- trade predates Phase 7. Start fresh.
+        // No exit_state row -- trade predates Phase 7. Start fresh. Plan 24-17 Task 1 (AUD-EXIT-002, D-29):
+        // a failed quote arms the monitor unbaselined here too, never "skipping" the position.
         const entryPrice = await queryPrice(ctx, dex, tokenAddress, feeTier, buyAmountWei);
         if (entryPrice === null) {
-            ctx.log.error({ token: tokenAddress }, 'Cannot query price for resume, skipping');
-            return;
+            ctx.log.error(
+                { token: tokenAddress, ...positionLogFields(ref), op: 'exit.monitor.unbaselined' },
+                'Exit monitor resumed UNBASELINED: the price quote failed; stop-loss and trailing start at the first good quote',
+            );
+            await probeQuoteNull(ctx, tokenAddress, ref, false);
+        } else {
+            probeQuoteOk(ctx, tokenAddress, ref);
         }
 
         // Get original token amount from balance (best available approximation)
@@ -3490,10 +3565,10 @@ export async function resumeExitMonitor(
             urgencyStartTs: Date.now(),
             volatilityTracker: new VolatilityTracker(),
         };
-        state.volatilityTracker.addSample(entryPrice);
+        if (entryPrice !== null) state.volatilityTracker.addSample(entryPrice);
         if (ref.kind === 'trade') upsertExitState.run(serializeExitState(state));
 
-        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), entryPrice: entryPrice.toFixed(0) }, 'Created fresh exit state for pre-Phase7 trade');
+        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), entryPrice: entryPrice === null ? null : entryPrice.toFixed(0) }, 'Created fresh exit state for pre-Phase7 trade');
     }
 
     // Start poll loop (same as startExitMonitor but using loaded/created state)

@@ -396,6 +396,7 @@ const upsertExitStateStmt = db.prepare(`
     INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples)
     VALUES (@tradeId, @entryPrice, @highWaterMark, @trailingActivated, @partialTiersCompleted, @originalTokenAmount, @urgencyStartTs, @volatilitySamples)
     ON CONFLICT(trade_id) DO UPDATE SET
+        entry_price = COALESCE(exit_state.entry_price, @entryPrice),
         high_water_mark = @highWaterMark,
         trailing_activated = @trailingActivated,
         partial_tiers_completed = @partialTiersCompleted,
@@ -414,8 +415,9 @@ const setPositionTokenUnits = db.prepare(`
 
 export interface ExitStateParams {
     tradeId: number;
-    entryPrice: number;
-    highWaterMark: number;
+    /** NULL while the monitor is unbaselined (plan 24-17, D-29); set once by the first good quote, never overwritten. */
+    entryPrice: number | null;
+    highWaterMark: number | null;
     trailingActivated: number;
     partialTiersCompleted: string;
     originalTokenAmount: string;

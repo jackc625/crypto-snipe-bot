@@ -433,9 +433,11 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
             1_000_000_000_000_000_000n,
         );
 
-        // With no getAmountsOut on the mock, price is null → early return, no monitor.
-        // This proves the op is not emitted spuriously before a successful start.
-        expect(opsFromLog(log)).not.toContain('exit.monitor.started');
+        // With no getAmountsOut on the mock, price is null. Plan 24-17 Task 1 (AUD-EXIT-002, OD-35, D-29):
+        // the monitor is no longer abandoned; it is armed UNBASELINED (op exit.monitor.unbaselined) and
+        // starts (op exit.monitor.started), baselining on the first good quote.
+        expect(opsFromLog(log)).toContain('exit.monitor.unbaselined');
+        expect(opsFromLog(log)).toContain('exit.monitor.started');
         routerQuotes.answer = true;
         // Clean up any interval that may have been registered.
         for (const c of registerExitMonitorMock.mock.calls) {

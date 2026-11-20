@@ -44,7 +44,7 @@ export interface LivePosition {
     exitStatus: string | null;
     exitFailureCount: number;
     exitState: {
-        highWaterMark: number;
+        highWaterMark: number | null;
         trailingActivated: boolean;
         partialTiersCompleted: number[];
         urgencyStartTs: number;
