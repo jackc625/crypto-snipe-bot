@@ -294,13 +294,17 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
         const fired = exitFiredSince(p.fromBroadcast, p.tradeId);
         const dispatches = opEntries('antirug.exit.dispatch', p.fromLog).length;
         expect(dispatches).toBeGreaterThanOrEqual(1);
-        // One outcome per dispatch, each a failure, each with one breaker slot and one alert; the
-        // routine exit's own end adds none.
+        // One outcome per dispatch, each a failure, each with one alert; the routine exit's own end
+        // adds none. Plan 24-19 (AUD-ANTIRUG-003/-004, D-40): the dispatches after the first are the
+        // escape's per-block retries of the same rug event, which the breaker counts once.
         expect(fired).toHaveLength(dispatches);
         expect(fired.every((f) => f.success === false)).toBe(true);
-        expect((await breakerFailureSlots('eth')) - p.breakerBefore).toBe(dispatches);
-        expect(dispatchFailureAlerts(p.fromAlert)).toBe(dispatches);
-        expect(opEntries('antirug.exit.bounded-abort', p.fromLog)).toHaveLength(dispatches);
+        expect((await breakerFailureSlots('eth')) - p.breakerBefore).toBe(1);
+        // Each dispatch that ended at its watchdog sent one failure alert (a retry that ended
+        // without overrunning its budget, sends none).
+        const aborted = opEntries('antirug.exit.bounded-abort', p.fromLog).length;
+        expect(aborted).toBeGreaterThanOrEqual(1);
+        expect(dispatchFailureAlerts(p.fromAlert)).toBe(aborted);
         // The upgraded routine exit ran on with anti-rug settings: its anti-rug public fallback sold.
         expect(opEntries('exit.full.upgraded-to-antirug', p.fromLog).map((o) => o.from)).toEqual(['stop-loss']);
         expect(opEntries('exit.fallback.public.submit', p.fromLog).map((o) => o.reason)).toEqual(['anti-rug']);

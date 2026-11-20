@@ -91,7 +91,7 @@ import { isAddressAllowlisted } from './allowlist';
 import type { LpBaselineRow, RugEvaluation, RugSignals } from './types';
 import { PAIR_ABI, V3_POOL_ABI, V3_QUOTER_V2_ABI, ERC20_ABI } from '../utils/abis';
 import { logger } from '../utils/logger';
-import { triggerAntiRugExit } from './exitTrigger';
+import { dispatchAntiRugExit, type AntiRugDispatchOutcome } from './exitTrigger';
 // Plan 19-04c — WS lifecycle dependencies (heartbeat + reconnect + backfill
 // + HTTP polling fallback + tiered D-VIS-WS-HEALTH alerts).
 import { sendCtxAlert } from '../utils/notifier';
@@ -435,6 +435,169 @@ function isRegistered(position: RegisteredPosition): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Phase 24 plan 24-19 Task 2 (AUD-ANTIRUG-004, OD-45, D-40, D-03, D-57): a failed escape is retried
+// ---------------------------------------------------------------------------
+
+/**
+ * The anti-rug escape of one position: started by a confirmed unsafe verdict, kept until the escape
+ * sells or the position genuinely closes (unregister). One attempt is in flight at a time per
+ * position; a failed attempt (refused, timed out at its watchdog, thrown, or behind a stuck nonce it
+ * could not take over, D-57) is retried on each new block, one attempt at a time on the anti-rug
+ * path (executeFullSell 'anti-rug', priority lane), for at most `retryBlocks` blocks counted from
+ * the escape's start, then `antirug.retry.exhausted` alerts and the position stays failed-held and
+ * monitored. Every attempt carries the rug event id that started it, so the breaker counts the event
+ * once however many attempts fail; a later rug event (another removal transaction) takes the escape
+ * over with its own id and restarts the window. Before, the detector discarded the dispatch result
+ * and kept no pending state, so a failed escape was never tried again (only a new LP log could
+ * re-trigger it).
+ */
+interface PendingEscape {
+    position: RegisteredPosition;
+    evaluation: RugEvaluation;
+    rugEventId: string | undefined;
+    attempts: number;
+    blocksSeen: number;
+    lastBlock: number | null;
+    inFlight: boolean;
+}
+
+/** Per chain: the escapes still pending, keyed by the registered record. */
+const pendingEscapes = new Map<string, Map<RegisteredPosition, PendingEscape>>();
+/** Per chain: the block listener that retries pending escapes, installed while any is pending. */
+const escapeTickers = new Map<string, { provider: ChainContext['httpProvider']; handler: (block: number) => void }>();
+
+/** A confirmed unsafe verdict starts (or joins) the position's escape. */
+async function startAntiRugEscape(ctx: ChainContext, position: RegisteredPosition, evaluation: RugEvaluation, rugEventId: string | undefined): Promise<void> {
+    const chainName = ctx.chain.name;
+    let perChain = pendingEscapes.get(chainName);
+    if (!perChain) {
+        perChain = new Map();
+        pendingEscapes.set(chainName, perChain);
+    }
+    let pending = perChain.get(position);
+    if (pending) {
+        // A later rug event takes the escape over: its id, its evidence, a fresh window.
+        if (pending.rugEventId !== rugEventId) {
+            pending.rugEventId = rugEventId;
+            pending.evaluation = evaluation;
+            pending.blocksSeen = 0;
+        }
+        if (pending.inFlight) {
+            log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId, op: 'antirug.escape.in-flight' }, 'Anti-rug escape already in flight for this position — no second attempt');
+            return;
+        }
+    } else {
+        pending = { position, evaluation, rugEventId, attempts: 0, blocksSeen: 0, lastBlock: null, inFlight: false };
+        perChain.set(position, pending);
+    }
+    await attemptAntiRugEscape(ctx, pending);
+}
+
+/** One attempt of a pending escape; on a failure with the position still held it stays pending. */
+async function attemptAntiRugEscape(ctx: ChainContext, pending: PendingEscape): Promise<void> {
+    const chainName = ctx.chain.name;
+    const { position } = pending;
+    pending.inFlight = true;
+    pending.attempts += 1;
+    let outcome: AntiRugDispatchOutcome;
+    try {
+        outcome = await dispatchAntiRugExit(ctx, position.dex, position.tokenAddress, position.feeTier, position.ref, pending.evaluation, {
+            baselineSource: position.baselineSource,
+            rugEventId: pending.rugEventId,
+        });
+    } catch (err) {
+        log.error({ ...positionLogFields(position.ref), chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.escape.threw' }, 'Anti-rug escape threw — treated as a failed attempt');
+        outcome = 'failed';
+    } finally {
+        pending.inFlight = false;
+    }
+    const perChain = pendingEscapes.get(chainName);
+    const stillPending = perChain?.get(position) === pending;
+    // Ended: sold (the sale's own close already unregistered the position and dropped the pending
+    // escape), a deliberate non-sell, or a position no longer held.
+    if (outcome !== 'failed' || !isRegistered(position) || !stillPending) {
+        if (stillPending) perChain!.delete(position);
+        log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId: pending.rugEventId, outcome, attempts: pending.attempts, op: 'antirug.escape.done' }, 'Anti-rug escape ended');
+        stopEscapeTickerIfIdle(chainName);
+        return;
+    }
+    log.warn(
+        { ...positionLogFields(position.ref), chain: chainName, rugEventId: pending.rugEventId, attempts: pending.attempts, blocksSeen: pending.blocksSeen, retryBlocks: ctx.chain.antiRug.retryBlocks, op: 'antirug.escape.retry-pending' },
+        'Anti-rug escape failed with the position still held — retried on the next block',
+    );
+    ensureEscapeTicker(ctx);
+}
+
+/** On each new block: retry every pending escape not in flight, within its window. */
+function onEscapeBlock(ctx: ChainContext, block: number): void {
+    const chainName = ctx.chain.name;
+    const perChain = pendingEscapes.get(chainName);
+    if (!perChain) return;
+    const retryBlocks = ctx.chain.antiRug.retryBlocks;
+    for (const pending of [...perChain.values()]) {
+        if (pending.lastBlock !== null && block <= pending.lastBlock) continue;
+        pending.lastBlock = block;
+        const { position } = pending;
+        if (!isRegistered(position)) {
+            perChain.delete(position);
+            continue;
+        }
+        pending.blocksSeen += 1;
+        if (pending.inFlight) continue;
+        if (pending.blocksSeen > retryBlocks) {
+            perChain.delete(position);
+            log.error(
+                { ...positionLogFields(position.ref), chain: chainName, token: position.tokenAddress, rugEventId: pending.rugEventId, attempts: pending.attempts, retryBlocks, op: 'antirug.retry.exhausted' },
+                'Anti-rug escape retries exhausted — position stays held and monitored',
+            );
+            alertQuietly(
+                ctx,
+                `*[ANTI-RUG RETRY EXHAUSTED]* ${chainName} — token ${position.tokenAddress.toLowerCase()} (${positionLabel(position.ref)}): the anti-rug escape failed ${pending.attempts} time(s) over ${retryBlocks} blocks. The position is still held and the exit monitor still runs; check it now.`,
+            );
+            continue;
+        }
+        log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId: pending.rugEventId, block, attempt: pending.attempts + 1, op: 'antirug.escape.retry' }, 'Anti-rug escape retried on a new block');
+        void attemptAntiRugEscape(ctx, pending);
+    }
+    stopEscapeTickerIfIdle(chainName);
+}
+
+function ensureEscapeTicker(ctx: ChainContext): void {
+    const chainName = ctx.chain.name;
+    if (escapeTickers.has(chainName)) return;
+    const handler = (block: number): void => onEscapeBlock(ctx, block);
+    try {
+        void Promise.resolve(ctx.httpProvider.on('block', handler)).catch((err: unknown) => logEscapeTickerFailed(ctx, err));
+        escapeTickers.set(chainName, { provider: ctx.httpProvider, handler });
+    } catch (err) {
+        logEscapeTickerFailed(ctx, err);
+    }
+}
+
+function logEscapeTickerFailed(ctx: ChainContext, err: unknown): void {
+    log.error({ chain: ctx.chain.name, err: err instanceof Error ? err.message : String(err), op: 'antirug.escape.ticker-failed' }, 'Anti-rug escape block listener could not be installed; a failed escape is not retried');
+    alertQuietly(ctx, `*[ANTI-RUG RETRY UNAVAILABLE]* ${ctx.chain.name} — a failed anti-rug escape cannot be retried (no block listener). Check the held position now.`);
+}
+
+function stopEscapeTickerIfIdle(chainName: string): void {
+    const perChain = pendingEscapes.get(chainName);
+    if (perChain && perChain.size > 0) return;
+    pendingEscapes.delete(chainName);
+    const ticker = escapeTickers.get(chainName);
+    if (!ticker) return;
+    ticker.provider.off('block', ticker.handler);
+    escapeTickers.delete(chainName);
+}
+
+/** Test hook: the pending escape of a position (by position key), if any. */
+export function _getPendingEscapeForTesting(chain: string, key: string): { attempts: number; blocksSeen: number; inFlight: boolean; rugEventId: string | undefined } | undefined {
+    for (const p of pendingEscapes.get(chain)?.values() ?? []) {
+        if (positionKey(p.position.ref) === key) return { attempts: p.attempts, blocksSeen: p.blocksSeen, inFlight: p.inFlight, rugEventId: p.rugEventId };
+    }
+    return undefined;
+}
+
+// ---------------------------------------------------------------------------
 // evaluateRugSignals shim — Plan 19-04b real implementation
 // ---------------------------------------------------------------------------
 
@@ -508,6 +671,9 @@ export function _resetRegistryForTesting(): void {
     for (const t of rugEventTickers.values()) t.provider.off('block', t.handler);
     rugEventTickers.clear();
     rugEvents.clear();
+    for (const t of escapeTickers.values()) t.provider.off('block', t.handler);
+    escapeTickers.clear();
+    pendingEscapes.clear();
 }
 
 /**
@@ -672,6 +838,9 @@ export function unregisterAntiRugPosition(
         if (idx !== -1) {
             const [gone] = bucket.splice(idx, 1);
             forgetRugEvents(chain, gone);
+            // Plan 24-19 Task 2: a genuine close ends the position's pending escape.
+            pendingEscapes.get(chain)?.delete(gone);
+            stopEscapeTickerIfIdle(chain);
             if (bucket.length === 0) {
                 perChain.delete(addr);
             }
@@ -2108,16 +2277,8 @@ async function scheduleConfirmBlocksGate(
 ): Promise<void> {
     const confirmBlocks = ctx.chain.antiRug.confirmBlocks;
     if (confirmBlocks === 0) {
-        // Synchronous dispatch (Test 13).
-        await triggerAntiRugExit(
-            ctx,
-            position.dex,
-            position.tokenAddress,
-            position.feeTier,
-            position.ref,
-            evaluation,
-            { baselineSource: position.baselineSource, rugEventId },
-        );
+        // Synchronous dispatch (Test 13); plan 24-19 Task 2: through the position's escape.
+        await startAntiRugEscape(ctx, position, evaluation, rugEventId);
         return;
     }
 
@@ -2182,16 +2343,9 @@ async function scheduleConfirmBlocksGate(
             return;
         }
 
-        // Still unsafe at confirm block → fire the exit.
-        await triggerAntiRugExit(
-            ctx,
-            position.dex,
-            position.tokenAddress,
-            position.feeTier,
-            position.ref,
-            evaluation,
-            { baselineSource: position.baselineSource, rugEventId },
-        );
+        // Still unsafe at confirm block → fire the exit (plan 24-19 Task 2: through the position's
+        // escape, retried each block while it fails and the position is held).
+        await startAntiRugEscape(ctx, position, evaluation, rugEventId);
     };
     ctx.httpProvider.on('block', blockHandler);
 

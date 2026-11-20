@@ -113,6 +113,8 @@ vi.mock('../../../src/anti-rug/lpBaseline', () => ({
 const triggerAntiRugExitMock = vi.fn().mockResolvedValue(true);
 vi.mock('../../../src/anti-rug/exitTrigger', () => ({
     triggerAntiRugExit: triggerAntiRugExitMock,
+    // Plan 24-19 Task 2: the detector dispatches through dispatchAntiRugExit (the outcome told apart).
+    dispatchAntiRugExit: async (...args: unknown[]) => ((await triggerAntiRugExitMock(...args)) ? 'sold' : 'failed'),
 }));
 
 // db mock — Phase 20 / Plan 20-03 added setAntirugDryRunStarted.run() inside

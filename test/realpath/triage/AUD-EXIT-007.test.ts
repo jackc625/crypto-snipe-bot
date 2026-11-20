@@ -308,7 +308,13 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         expect(privateSells.every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
         expect(sellsByRoute(sc, fromSubmit, 'public')).toEqual([]);
         expect(opEntries('exit.full.submitted', fromLog).map((o) => o.reason)).toEqual(['anti-rug']);
-        expect(exitFiredSince(fromBroadcast, pos.tradeId).map((f) => f.success)).toEqual([false]);
+        // Plan 24-19 Task 2 (AUD-ANTIRUG-004, D-40): the failed escape is retried on each new block;
+        // every attempt fails here (the first attempt's sell still holds the token while its private
+        // escalation runs on), and each reports its failure.
+        const fired = exitFiredSince(fromBroadcast, pos.tradeId).map((f) => f.success);
+        expect(fired.length).toBeGreaterThanOrEqual(1);
+        expect(fired.every((s) => s === false)).toBe(true);
+        expect(fired.length).toBe(opEntries('antirug.exit.dispatch', fromLog).length);
         expect(buyRow(sc)?.status).toBe('pending');
         const timer = sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token);
 

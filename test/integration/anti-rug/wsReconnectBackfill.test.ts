@@ -230,6 +230,8 @@ beforeEach(() => {
 
     vi.doMock('../../../src/anti-rug/exitTrigger', () => ({
         triggerAntiRugExit: triggerAntiRugExitMock,
+        // Plan 24-19 Task 2: the detector dispatches through dispatchAntiRugExit (the outcome told apart).
+        dispatchAntiRugExit: async (...args: unknown[]) => ((await triggerAntiRugExitMock(...args)) ? 'sold' : 'failed'),
     }));
 
     vi.doMock('../../../src/anti-rug/lpBaseline', () => ({

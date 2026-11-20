@@ -142,6 +142,8 @@ export interface AntiRugConfig {
     gasMultiplier: number;
     backfillCapBlocks: number;
     maxBackfillBlocks: number;
+    /** Plan 24-19 Task 2 (AUD-ANTIRUG-004, D-40): blocks a failed anti-rug escape is retried for. */
+    retryBlocks: number;
     allowlistV2: AllowlistEntry[];
     allowlistV3: AllowlistEntry[];
 }

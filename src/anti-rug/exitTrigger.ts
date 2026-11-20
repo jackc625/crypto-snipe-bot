@@ -174,6 +174,26 @@ export async function triggerAntiRugExit(
     evaluation: RugEvaluation,
     opts: { baselineSource?: 'stored' | 'memory'; rugEventId?: string } = {},
 ): Promise<boolean> {
+    return (await dispatchAntiRugExit(ctx, dex, tokenAddress, feeTier, position, evaluation, opts)) === 'sold';
+}
+
+/**
+ * Plan 24-19 Task 2 (AUD-ANTIRUG-004, D-40): how one anti-rug dispatch ended. 'failed' (the sell
+ * returned false, threw or overran its budget, the position still held) is the one outcome the
+ * detector retries on a later block; 'dry-run' and 'breaker-tripped' are deliberate non-sells.
+ */
+export type AntiRugDispatchOutcome = 'sold' | 'failed' | 'dry-run' | 'breaker-tripped';
+
+/** triggerAntiRugExit with the outcome told apart (see AntiRugDispatchOutcome). */
+export async function dispatchAntiRugExit(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    position: PositionRef,
+    evaluation: RugEvaluation,
+    opts: { baselineSource?: 'stored' | 'memory'; rugEventId?: string } = {},
+): Promise<AntiRugDispatchOutcome> {
     // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a trade position logs and broadcasts its
     // tradeId as before; an intent position (no trades row yet) logs tradeId null with its intentId
     // and position key, and its dispatch line names the in-memory baseline it was judged against.
@@ -223,7 +243,7 @@ export async function triggerAntiRugExit(
             lastSignals: 'signals' in evaluation ? evaluation.signals : undefined,
         });
 
-        return false;
+        return 'dry-run';
     }
 
     // -------------------------------------------------------------------
@@ -239,7 +259,7 @@ export async function triggerAntiRugExit(
             },
             'Anti-rug exit suppressed — circuit breaker tripped',
         );
-        return false;
+        return 'breaker-tripped';
     }
 
     // -------------------------------------------------------------------
@@ -339,5 +359,5 @@ export async function triggerAntiRugExit(
         makeTriggerEvent(chain, tokenAddress, pairAddress, evaluation, outcome, opts.rugEventId),
     );
 
-    return success;
+    return success ? 'sold' : 'failed';
 }

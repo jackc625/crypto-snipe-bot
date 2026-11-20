@@ -190,6 +190,8 @@ interface ChainTemplate {
     defaultAntiRugGasMultiplier: number;
     defaultAntiRugBackfillCapBlocks: number;
     defaultAntiRugMaxBackfillBlocks: number;
+    /** Plan 24-19 Task 2 (AUD-ANTIRUG-004): blocks a failed anti-rug escape is retried for (300 s). */
+    defaultAntiRugRetryBlocks: number;
     // Phase 20 / Plan 20-02 / D-GAS-BUFFER: per-chain native-units default for
     // the preflight wallet-balance floor. Operator override via <CHAIN>_GAS_BUFFER
     // (string, native units). Defaults: ETH 0.005, BSC 0.003, Base 0.0005, Arb 0.0005.
@@ -266,6 +268,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         defaultAntiRugGasMultiplier: 2.0,
         defaultAntiRugBackfillCapBlocks: 10,
         defaultAntiRugMaxBackfillBlocks: 7200,
+        defaultAntiRugRetryBlocks: 25,
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: ETH defaults.
         defaultGasBuffer: '0.005',
         defaultBlockAgeToleranceSec: 300,
@@ -331,6 +334,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         defaultAntiRugGasMultiplier: 2.0,
         defaultAntiRugBackfillCapBlocks: 500,
         defaultAntiRugMaxBackfillBlocks: 7200,
+        defaultAntiRugRetryBlocks: 100,
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: BSC defaults.
         defaultGasBuffer: '0.003',
         defaultBlockAgeToleranceSec: 60,
@@ -389,6 +393,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         defaultAntiRugGasMultiplier: 2.0,
         defaultAntiRugBackfillCapBlocks: 500,
         defaultAntiRugMaxBackfillBlocks: 7200,
+        defaultAntiRugRetryBlocks: 150,
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: Base defaults.
         defaultGasBuffer: '0.0005',
         defaultBlockAgeToleranceSec: 30,
@@ -447,6 +452,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         defaultAntiRugGasMultiplier: 2.0,
         defaultAntiRugBackfillCapBlocks: 500,
         defaultAntiRugMaxBackfillBlocks: 7200,
+        defaultAntiRugRetryBlocks: 1000,
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: Arb defaults.
         defaultGasBuffer: '0.0005',
         defaultBlockAgeToleranceSec: 30,
@@ -787,6 +793,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         const antiRugGasMultiplier = chainDefaultChecked(prefix, 'ANTIRUG_GAS_MULTIPLIER', template.defaultAntiRugGasMultiplier);
         const antiRugBackfillCapBlocks = chainDefaultChecked(prefix, 'ANTIRUG_BACKFILL_CAP_BLOCKS', template.defaultAntiRugBackfillCapBlocks);
         const antiRugMaxBackfillBlocks = chainDefaultChecked(prefix, 'ANTIRUG_MAX_BACKFILL_BLOCKS', template.defaultAntiRugMaxBackfillBlocks);
+        const antiRugRetryBlocks = chainDefaultChecked(prefix, 'ANTIRUG_RETRY_BLOCKS', template.defaultAntiRugRetryBlocks);
         // Plan 24-12 Task 5 (AUD-TX-019, OD-55, D-17): the total gas-price ceilings (wei, exact), and the
         // cross-key rules of this prefix (the anti-rug ceiling at least 1.125 x the routine one).
         const maxGasPriceWei = readChainGweiWei(prefix, 'MAX_GAS_PRICE_GWEI');
@@ -953,6 +960,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
                 gasMultiplier: antiRugGasMultiplier,
                 backfillCapBlocks: antiRugBackfillCapBlocks,
                 maxBackfillBlocks: antiRugMaxBackfillBlocks,
+                retryBlocks: antiRugRetryBlocks,
                 // WR-08: per-pool-type allowlist extras feed only their
                 // matching list. The deprecated unified ALLOWLIST_EXTRA
                 // contributes to BOTH (preserved for backward compat).

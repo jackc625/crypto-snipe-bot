@@ -665,6 +665,19 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
         unit: 'blocks',
         description: 'hard ceiling of the anti-rug backfill; a longer gap fires the gap alert for manual review',
     },
+    // Plan 24-19 Task 2 (AUD-ANTIRUG-004, OD-45, D-40, D-03): blocks a failed anti-rug escape is retried
+    // for, sized to 300 s at each chain's template block time (ETH 12 s, BSC 3 s, Base 2 s); Arbitrum
+    // (0.25 s, 1200 blocks for 300 s) is held at the 1000-block maximum, 250 s.
+    ANTIRUG_RETRY_BLOCKS: {
+        default: 25,
+        defaults: { eth: 25, bsc: 100, base: 150, arb: 1000 },
+        min: 1,
+        max: 1000,
+        integer: true,
+        allowZero: false,
+        unit: 'blocks',
+        description: 'blocks a failed anti-rug escape is retried for (one attempt per block while the position is held), then an alert',
+    },
 });
 
 // ---------------------------------------------------------------------------
