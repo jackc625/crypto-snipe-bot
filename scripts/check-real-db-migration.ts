@@ -625,11 +625,45 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
                 const b = post[t];
                 if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 15 step`);
             }
-            for (const t of Object.keys(post)) if (t !== 'exit_attempts' && !(t in preTables)) failures.push(`table ${t} appeared across the version 15 step`);
+            for (const t of Object.keys(post)) if (t !== 'exit_attempts' && !(t in preTables) && !laterStepTable(db, t)) failures.push(`table ${t} appeared across the version 15 step`);
+        }
+        return failures;
+    },
+    // Schema 16 (Phase 24 plan 24-19 Task 9, D-43, OD-50, AUD-ANTIRUG-010): the anti-rug circuit breaker state table.
+    // The step is additive: antirug_breaker exists with exactly its version 16 columns (chain the primary key,
+    // events_json NOT NULL DEFAULT '[]') and holds no row (no trip at migration: the step writes none; the bot writes
+    // a chain's row only when its breaker trips). When version 16 is the only step this run applied (the copy was at
+    // version 15), every table that existed before is unchanged row for row and no other table appeared; a run
+    // through earlier versions leaves those tables to their own entries.
+    16: (db, pre, preTables) => {
+        if (!hasTable(db, 'antirug_breaker')) return ['the antirug_breaker table does not exist after the version 16 step'];
+        const failures: string[] = [];
+        const cols = db.prepare(`SELECT name, type, "notnull" AS nn, dflt_value AS d, pk FROM pragma_table_info('antirug_breaker') ORDER BY cid`).all() as { name: string; type: string; nn: number; d: string | null; pk: number }[];
+        const got = JSON.stringify(cols.map((c) => [c.name, c.type, c.nn, c.d, c.pk]));
+        if (got !== JSON.stringify(ANTIRUG_BREAKER_COLUMNS)) failures.push(`antirug_breaker has the columns ${got}, not ${JSON.stringify(ANTIRUG_BREAKER_COLUMNS)}`);
+        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM antirug_breaker').get() as { v: number }).v);
+        if (rows !== 0) failures.push(`antirug_breaker holds ${rows} row(s) after the version 16 step, which records no trip`);
+        const captured = PRE_ROWS.get(pre);
+        if (!captured) return [...failures, 'the pre-migration version was not captured'];
+        if (captured.version === 15) {
+            const post = tableFacts(db);
+            for (const [t, a] of Object.entries(preTables)) {
+                const b = post[t];
+                if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 16 step`);
+            }
+            for (const t of Object.keys(post)) if (t !== 'antirug_breaker' && !(t in preTables)) failures.push(`table ${t} appeared across the version 16 step`);
         }
         return failures;
     },
 };
+
+/** The antirug_breaker columns of schema version 16, in order: [name, type, notnull, default, pk] (R9_ASSERTIONS[16]). */
+const ANTIRUG_BREAKER_COLUMNS = [
+    ['chain', 'TEXT', 0, null, 1],
+    ['tripped_at', 'INTEGER', 0, null, 0],
+    ['reset_at', 'INTEGER', 0, null, 0],
+    ['events_json', 'TEXT', 1, "'[]'", 0],
+];
 
 /** The exit_attempts columns of schema version 15, in order (R9_ASSERTIONS[15]). */
 const EXIT_ATTEMPT_COLUMNS = [
@@ -638,7 +672,8 @@ const EXIT_ATTEMPT_COLUMNS = [
 
 /** A table a later schema step creates on this same run (its own R9_ASSERTIONS entry states it). */
 function laterStepTable(db: Database.Database, table: string): boolean {
-    return table === 'exit_attempts' && Number(db.pragma('user_version', { simple: true })) >= 15;
+    const v = Number(db.pragma('user_version', { simple: true }));
+    return (table === 'exit_attempts' && v >= 15) || (table === 'antirug_breaker' && v >= 16);
 }
 
 /** The exit_state columns of schema version 13, in order (R9_ASSERTIONS[13]). */

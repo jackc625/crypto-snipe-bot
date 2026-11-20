@@ -40,6 +40,8 @@ interface UseWebSocketResult {
  * - chain_ws_health_change: updates per-chain WS health map (drives 🟢/🟡/🔴 indicator)
  * - cb_tripped: adds chain to circuitBreakerTrips (drives CircuitBreakerBanner + modal)
  * - cb_reset: removes chain from circuitBreakerTrips
+ * - on connect/reconnect, GET /api/anti-rug/circuit-breaker replaces circuitBreakerTrips with the
+ *   server's standing trips (persisted across restarts, plan 24-19 Task 9, AUD-ANTIRUG-010)
  *
  * Auto-reconnects with 3-second delay on disconnect.
  * On reconnect, triggers REST refresh of positions and chain status.
@@ -66,11 +68,17 @@ export function useWebSocket(): UseWebSocketResult {
       // ensures banner reconciles to authoritative server state within one
       // reconnect cycle (in case a pause_state_change event was missed
       // mid-disconnect).
-      const [posRes, chainRes, pauseRes] = await Promise.all([
+      const [posRes, chainRes, pauseRes, cbRes] = await Promise.all([
         fetch('/api/positions', { credentials: 'include' }),
         fetch('/api/chains', { credentials: 'include' }),
         fetch('/api/controls/pause', { credentials: 'include' }),
+        // Plan 24-19 Task 9 (AUD-ANTIRUG-010): the standing breaker trips, persisted across restarts.
+        fetch('/api/anti-rug/circuit-breaker', { credentials: 'include' }),
       ]);
+      if (cbRes.ok) {
+        const cbData = await cbRes.json() as { trips?: Record<string, CbTrippedPayload> };
+        setCircuitBreakerTrips(cbData.trips ?? {});
+      }
       if (posRes.ok) {
         const posData = await posRes.json();
         setPositions(posData.positions || []);

@@ -11,7 +11,7 @@ import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
 import { logger } from './logger';
 
-export const CURRENT_SCHEMA_VERSION = 15;
+export const CURRENT_SCHEMA_VERSION = 16;
 
 export function migrateSchema(db: Database.Database): void {
     const version = db.pragma('user_version', { simple: true }) as number;
@@ -567,6 +567,30 @@ export function migrateSchema(db: Database.Database): void {
             `);
         })();
         logger.info('Created exit_attempts table (schema version 15)');
+    }
+
+    if (version < 16) {
+        // Phase 24 / Plan 24-19 Task 9 / D-43 / OD-50 (AUD-ANTIRUG-010): the anti-rug circuit breaker's state lived only
+        // in module memory, so a restart silently cleared a trip and its trigger evidence. One row per chain whose
+        // breaker has ever tripped (src/anti-rug/circuitBreaker.ts):
+        //   - tripped_at: when the breaker last tripped (ms since the epoch);
+        //   - reset_at: when the operator last reset it on the dashboard (ms); NULL while the trip stands;
+        //   - events_json: the trigger events the trip rests on (the reset modal's evidence), a JSON array.
+        // The chain is tripped while tripped_at is set and reset_at is NULL. Only the dashboard reset sets reset_at.
+        // Additive only: no existing table, row or column changes, and the new table starts empty (no trip at
+        // migration; R9 proves it on a real copy). IF NOT EXISTS makes a re-run a no-op. One-way: the Phase 22
+        // newer-schema guard then refuses a version 15 build on this database.
+        db.transaction(() => {
+            db.exec(`
+                CREATE TABLE IF NOT EXISTS antirug_breaker (
+                    chain TEXT PRIMARY KEY,
+                    tripped_at INTEGER,
+                    reset_at INTEGER,
+                    events_json TEXT NOT NULL DEFAULT '[]'
+                );
+            `);
+        })();
+        logger.info('Created antirug_breaker table (schema version 16)');
     }
 
     // Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54): written only when it changes, so a run on a database

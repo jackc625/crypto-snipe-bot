@@ -1333,6 +1333,56 @@ function recordLandedExitSell(attemptId: number | null, row: InsertTradeParams, 
     })();
 }
 
+// ---------------------------------------------------------------------------
+// Anti-rug circuit breaker state (Phase 24 plan 24-19 Task 9, AUD-ANTIRUG-010; OD-50, D-43; schema version 16)
+//
+// One row per chain whose breaker has ever tripped (src/anti-rug/circuitBreaker.ts). A chain is tripped while
+// tripped_at is set and reset_at is NULL. A trip writes tripped_at and its trigger events and clears reset_at;
+// only the operator's dashboard reset writes reset_at.
+// ---------------------------------------------------------------------------
+
+/** An antirug_breaker row as stored. */
+export interface AntiRugBreakerRow {
+    chain: string;
+    tripped_at: number | null;
+    reset_at: number | null;
+    events_json: string;
+}
+
+const upsertBreakerTripStmt = db.prepare(`
+    INSERT INTO antirug_breaker (chain, tripped_at, reset_at, events_json) VALUES (@chain, @trippedAt, NULL, @eventsJson)
+    ON CONFLICT(chain) DO UPDATE SET tripped_at = excluded.tripped_at, reset_at = NULL, events_json = excluded.events_json
+`);
+const updateBreakerEventsStmt = db.prepare(`UPDATE antirug_breaker SET events_json = @eventsJson WHERE chain = @chain AND tripped_at IS NOT NULL AND reset_at IS NULL`);
+const resetBreakerStmt = db.prepare(`UPDATE antirug_breaker SET reset_at = @resetAt WHERE chain = @chain AND tripped_at IS NOT NULL AND reset_at IS NULL`);
+const selectTrippedBreakersStmt = db.prepare(`SELECT chain, tripped_at, reset_at, events_json FROM antirug_breaker WHERE tripped_at IS NOT NULL AND reset_at IS NULL ORDER BY chain`);
+const getBreakerStmt = db.prepare(`SELECT chain, tripped_at, reset_at, events_json FROM antirug_breaker WHERE chain = ?`);
+
+/** Record a trip of `chain`'s breaker at `trippedAt` (ms) with its trigger events (a JSON array). */
+function recordBreakerTrip(chain: string, trippedAt: number, eventsJson: string): void {
+    upsertBreakerTripStmt.run({ chain, trippedAt, eventsJson });
+}
+
+/** Replace the trigger events of `chain`'s standing trip; no-op when it is not tripped. */
+function updateBreakerTripEvents(chain: string, eventsJson: string): void {
+    updateBreakerEventsStmt.run({ chain, eventsJson });
+}
+
+/** Record the operator's reset of `chain`'s standing trip at `resetAt` (ms). Returns whether a standing trip was reset. */
+function recordBreakerReset(chain: string, resetAt: number): boolean {
+    return resetBreakerStmt.run({ chain, resetAt }).changes > 0;
+}
+
+/** Every chain whose breaker trip stands (tripped_at set, reset_at NULL). */
+function selectTrippedBreakers(): AntiRugBreakerRow[] {
+    return selectTrippedBreakersStmt.all() as AntiRugBreakerRow[];
+}
+
+/** `chain`'s breaker row, if it ever tripped. */
+function getBreakerRow(chain: string): AntiRugBreakerRow | undefined {
+    return getBreakerStmt.get(chain) as AntiRugBreakerRow | undefined;
+}
+
 /**
  * Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): run `fn`'s writes in one SQLite transaction (all of them
  * or none; a throw rolls every write back). src/exitEngine.ts runs a genuine close's writes through it.
@@ -1391,6 +1441,12 @@ export {
     selectOtherExitAttemptsOnChain,
     sellRowIdByHash,
     recordLandedExitSell,
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): anti-rug circuit breaker state (schema version 16)
+    recordBreakerTrip,
+    updateBreakerTripEvents,
+    recordBreakerReset,
+    selectTrippedBreakers,
+    getBreakerRow,
     // WR-06: cached query for preflight checkStaleData
     getStaleTradesQuery,
     // Phase 21.2 / Plan 21.2-11 / STOP-THE-LINE-04-D / S-1 — restart-resume read side

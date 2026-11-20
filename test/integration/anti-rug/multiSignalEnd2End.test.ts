@@ -117,6 +117,12 @@ vi.mock('../../../src/utils/db', () => ({
     // db persistence of the dry-run timestamp.
     setAntirugDryRunStarted: { run: vi.fn() },
     getAntirugDryRunStarted: { get: vi.fn().mockReturnValue(undefined) },
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
 }));
 
 vi.mock('../../../src/utils/provider', () => ({

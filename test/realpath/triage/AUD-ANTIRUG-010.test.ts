@@ -9,14 +9,22 @@
 // distinct rug events as the configured threshold. The bot then restarts on the same database file
 // and the same simulated chain (harness restartGraph) and runs the boot's own steps in order
 // (reconcileBuyIntents, resumeMultiChainMonitoring, resumeAntiRugMonitoring). Correct: eth starts
-// tripped and one boot alert names it. Today: not tripped, no alert.
+// tripped and one boot alert names it. Before the fix: not tripped, no alert.
+//
+// Fixed (plan 24-19 Task 9, schema version 16): a trip and its trigger events are written to the
+// antirug_breaker table and read back at the next start; the boot (resumeAntiRugMonitoring) sends
+// one alert per chain that starts tripped. The claim is fixedBug. A plain case follows the whole
+// cycle through the real dashboard: after the restart GET /api/anti-rug/circuit-breaker shows the
+// persisted trip with its time and evidence (what the banner reads on connect), the dashboard reset
+// clears it with its time recorded, and a second restart starts untripped with no alert.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world';
+import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Contract code for the anti-rug allowlist entries, so the resume's allowlist check passes as on mainnet. */
@@ -79,13 +87,57 @@ describe('AUD-ANTIRUG-010: a restart clears the anti-rug circuit breaker', () =>
         await bootSteps(sc);
         const cb = await breaker();
 
-        knownBug(ctx, 'AUD-ANTIRUG-010', {
+        // closes-finding: AUD-ANTIRUG-010
+        fixedBug(ctx, 'AUD-ANTIRUG-010', {
             claim: 'breaker-trip-cleared-by-restart',
             correct: { trippedAfterRestart: true, bootAlerts: 1 },
-            observed: { trippedAfterRestart: false, bootAlerts: 0 },
             actual: { trippedAfterRestart: cb.isCircuitBreakerTripped('eth'), bootAlerts: stillTrippedAlerts(sc, fromAlert).length },
-            expectedPlain: 'A tripped anti-rug circuit breaker stays tripped across a restart until the operator resets it on the dashboard, and the boot alerts once that the chain is still tripped.',
-            actualPlain: 'The breaker state lived only in memory: after the restart eth was not tripped, its trigger evidence was gone, and nothing alerted.',
         });
+        // Details: the trip's evidence came back with it, and the alert carries the trip's time.
+        expect(cb.getRecentTriggers('eth')).toHaveLength(sc.ctx.chain.antiRug.circuitBreakerTriggers);
+        const row = sc.graph.db.prepare('SELECT tripped_at, reset_at FROM antirug_breaker WHERE chain = ?').get('eth') as { tripped_at: number; reset_at: number | null };
+        expect(row.reset_at).toBeNull();
+        expect(stillTrippedAlerts(sc, fromAlert)[0]).toContain(new Date(row.tripped_at).toISOString());
+    });
+
+    it('the dashboard shows the persisted trip after a restart, its reset clears it with its time, and the next restart starts untripped with no alert', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { ...LOOPBACK_DASHBOARD_ENV } });
+        deployLockers(sc);
+        await tripBreaker(sc);
+        const trippedRow = sc.graph.db.prepare('SELECT tripped_at FROM antirug_breaker WHERE chain = ?').get('eth') as { tripped_at: number };
+
+        await restartGraph(sc);
+        deployLockers(sc);
+        await bootSteps(sc);
+        const { startApiServer } = await import('../../../src/api/server');
+        const dash = await startDashboard(startApiServer as never, [sc.ctx]);
+        const cookie = await stepUntil(dash.login());
+
+        // What the banner reads on connect: the persisted trip, its time and its evidence.
+        const shown = await stepUntil(dash.request('GET', '/api/anti-rug/circuit-breaker', { cookie }));
+        expect(shown.status).toBe(200);
+        const trips = (shown.body as { trips: Record<string, { trippedAt: number; triggerCount: number; triggers: unknown[] }> }).trips;
+        expect(Object.keys(trips)).toEqual(['eth']);
+        expect(trips.eth.trippedAt).toBe(trippedRow.tripped_at);
+        expect(trips.eth.triggerCount).toBe(sc.ctx.chain.antiRug.circuitBreakerTriggers);
+
+        // The dashboard reset (the only way to clear it) records its time.
+        const beforeReset = Date.now();
+        const reset = await stepUntil(dash.request('POST', '/api/anti-rug/circuit-breaker/eth/reset', { cookie }));
+        expect(reset.status).toBe(200);
+        expect((await breaker()).isCircuitBreakerTripped('eth')).toBe(false);
+        const resetRow = sc.graph.db.prepare('SELECT tripped_at, reset_at FROM antirug_breaker WHERE chain = ?').get('eth') as { tripped_at: number; reset_at: number };
+        expect(resetRow.tripped_at).toBe(trippedRow.tripped_at);
+        expect(resetRow.reset_at).toBeGreaterThanOrEqual(beforeReset);
+        const after = await stepUntil(dash.request('GET', '/api/anti-rug/circuit-breaker', { cookie }));
+        expect((after.body as { trips: Record<string, unknown> }).trips).toEqual({});
+
+        // The next start: untripped, and no still-tripped alert.
+        await restartGraph(sc);
+        deployLockers(sc);
+        const fromAlert = recordedAlerts().length;
+        await bootSteps(sc);
+        expect((await breaker()).isCircuitBreakerTripped('eth')).toBe(false);
+        expect(stillTrippedAlerts(sc, fromAlert)).toEqual([]);
     });
 });

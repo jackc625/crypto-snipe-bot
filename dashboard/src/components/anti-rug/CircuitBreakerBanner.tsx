@@ -38,6 +38,9 @@ export function CircuitBreakerBanner({ trips, onResetClick }: CircuitBreakerBann
   // For single-chain trip, headline includes chain + count; for multi, aggregate.
   const isSingle = trippedChains.length === 1;
   const single = isSingle ? trips[trippedChains[0]] : null;
+  // Plan 24-19 Task 9 (AUD-ANTIRUG-010): a trip is persisted, so it can predate this run of the bot.
+  const since = (trip: CbTrippedPayload | undefined): string | null =>
+    trip && typeof trip.trippedAt === 'number' && Number.isFinite(trip.trippedAt) ? new Date(trip.trippedAt).toLocaleString() : null;
 
   return (
     <div className="bg-surface-light border border-loss border-l-4 rounded-lg p-4 mb-6">
@@ -49,6 +52,9 @@ export function CircuitBreakerBanner({ trips, onResetClick }: CircuitBreakerBann
               ? `ANTI-RUG HALTED ON ${trippedChains[0].toUpperCase()} — ${single.triggerCount} triggers in last hour`
               : `ANTI-RUG HALTED ON ${trippedChains.length} CHAINS`}
           </h2>
+          {isSingle && single && since(single) && (
+            <p className="text-sm mt-1 text-loss">Tripped since {since(single)}. It stays tripped across restarts until you reset it.</p>
+          )}
           <p className="text-sm mt-1 text-text-muted">
             Anti-rug monitoring is paused on this chain. New positions will open without anti-rug coverage until you review the triggers and reset the breaker.
           </p>
@@ -61,6 +67,7 @@ export function CircuitBreakerBanner({ trips, onResetClick }: CircuitBreakerBann
                 className="inline-flex items-center gap-2 bg-surface-lighter rounded px-2 py-1 hover:opacity-80 transition-opacity"
               >
                 <ChainBadge chain={chain} />
+                {!isSingle && since(trips[chain]) && <span className="text-xs text-text-muted">since {since(trips[chain])}</span>}
                 <span className="text-xs text-accent">Click to review and reset</span>
               </button>
             ))}

@@ -96,6 +96,11 @@ export interface CbTrippedPayload {
   triggers: TriggerEvent[];
   windowHours: number;
   triggerCount: number;
+  /**
+   * Plan 24-19 Task 9 (AUD-ANTIRUG-010): when the breaker tripped (ms since the epoch). The trip is
+   * persisted, so it can predate the bot's current run; null when the time is unknown.
+   */
+  trippedAt?: number | null;
 }
 
 /**

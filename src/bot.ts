@@ -121,7 +121,7 @@ import { snapshotLpBaseline, readLpBaseline, persistLpBaseline, type LpBaselineR
 import { registerAntiRugPosition, startChainAntiRugListener, rebindAntiRugPosition, getRegisteredPositions } from './anti-rug/detector';
 import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
 import { canSnipe, recordSnipe, reserveRiskBudget, releaseRiskBudget, evaluateDeliberateBuyGuards, DELIBERATE_BUY_GUARDS, type RiskReservation } from "./riskManager";
-import { isCircuitBreakerTripped } from './anti-rug/circuitBreaker';
+import { isCircuitBreakerTripped, restoreCircuitBreakers } from './anti-rug/circuitBreaker';
 import * as readline from 'readline';
 import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './utils/envNumber';
 import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut';
@@ -4887,6 +4887,11 @@ function rebaselineAtRestart(ctx: ChainContext, trade: { id: number; token: stri
 }
 
 export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise<void> {
+    // Step 0 — plan 24-19 Task 9 (AUD-ANTIRUG-010, OD-50, D-43): restore the persisted circuit breaker
+    // trips before any position is re-registered, with one alert per chain that starts tripped. (The
+    // breaker module also reads them on its first gate read, so no dispatch can run ahead of them.)
+    await restoreCircuitBreakers(contexts);
+
     // Step 1 — per-chain allowlist verification per D-LIST-VERIFY. Serial
     // (one chain at a time) keeps the startup log readable + the fail-loud
     // process.exit semantics intact: an entry with no code still refuses the

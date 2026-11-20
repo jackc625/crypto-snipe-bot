@@ -8,6 +8,12 @@
 //     success (calls resetCircuitBreaker(ctx)), 500 if the underlying reset
 //     throws.
 //
+//   GET /api/anti-rug/circuit-breaker
+//     — Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): every enabled chain whose breaker trip stands,
+//     persisted across restarts: { trips: { [chain]: { chain, triggers, windowHours, triggerCount,
+//     trippedAt } } } (the cb_tripped payload shape). The dashboard reads it on connect, so a trip
+//     made before a restart or while no tab was open shows in the banner.
+//
 //   GET /api/anti-rug/events/:chain
 //     — Returns the most recent trigger events from the circuit-breaker ring
 //     buffer for the given chain (Plan 19-05's getRecentTriggers export).
@@ -34,6 +40,7 @@ import {
     resetCircuitBreaker,
     isCircuitBreakerTripped,
     getRecentTriggers,
+    getCircuitBreakerTrip,
 } from '../../anti-rug/circuitBreaker';
 import { logger } from '../../utils/logger';
 
@@ -71,6 +78,30 @@ export function antiRugRoutes(contexts: ChainContext[]): Router {
             log.error({ err, chain: chainName }, 'CB reset failed');
             res.status(500).json({
                 error: 'Reset failed: ' + (err instanceof Error ? err.message : String(err)),
+            });
+        }
+    });
+
+    // ── GET /circuit-breaker ── every standing (persisted) breaker trip, plan 24-19 Task 9 ──
+    router.get('/circuit-breaker', async (_req: Request, res: Response) => {
+        try {
+            const trips: Record<string, { chain: string; triggers: unknown[]; windowHours: number; triggerCount: number; trippedAt: number | null }> = {};
+            for (const ctx of contexts) {
+                const trip = getCircuitBreakerTrip(ctx.chain.name);
+                if (!trip) continue;
+                trips[ctx.chain.name] = {
+                    chain: ctx.chain.name,
+                    triggers: trip.triggers,
+                    windowHours: ctx.chain.antiRug.circuitBreakerWindowHours,
+                    triggerCount: trip.triggers.length,
+                    trippedAt: trip.trippedAt,
+                };
+            }
+            res.json({ trips });
+        } catch (err) {
+            log.error({ err }, 'GET /circuit-breaker failed');
+            res.status(500).json({
+                error: 'Failed to load circuit breaker state: ' + (err instanceof Error ? err.message : String(err)),
             });
         }
     });
