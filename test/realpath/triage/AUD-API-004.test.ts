@@ -56,12 +56,13 @@ import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world';
 import { floorFromQuote } from '../../../src/utils/minOut';
-import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
+import { driveChain, heldPosition, openDashboard, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
 import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
 import {
+    emergencyJobDriven,
     GWEI,
     bumped,
     drivePublic,
@@ -73,6 +74,7 @@ import {
     positionOf,
     readJob,
     senderOf,
+    startRequest,
 } from './fixtures/AUD-API-004-emergency';
 
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
@@ -409,5 +411,102 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
                 alertsNamingBoth: sell === undefined ? 0 : recordedAlerts().slice(alertFrom).filter((a) => String(a.message).includes(uBuy.hash) && String(a.message).includes(sell.hash)).length,
             },
         });
+    });
+});
+
+// Plain cases of the job's mechanisms (plan 24-18 Task 6). Named-mutation RED runs are not done under D-120.
+describe('AUD-API-004 plain cases: what a job position reads, and outcomes that are not failed exits', () => {
+    function failureState(sc: Scenario, tradeId: number): { count: number; status: string | null } {
+        const row = sc.graph.db.prepare('SELECT exit_failure_count AS count, exit_status AS status FROM exit_state WHERE trade_id = ?').get(tradeId) as { count: number; status: string | null } | undefined;
+        return { count: row?.count ?? -1, status: row?.status ?? null };
+    }
+
+    it('(d) a position waiting behind a test op holding the wallet reads waiting-for-wallet naming that op, then sells once the op releases', { timeout: 180_000 }, async () => {
+        const sc = await ethScenario();
+        const pos = await heldPosition(sc);
+        const holder = await holdWalletLock(sc, 'test.holder');
+        await driveChain(sc, { mode: 'land', until: () => holder.holding(), what: 'the test op holding the wallet' });
+        const d = await openEmergencyDash(sc);
+        const from = sc.node.submitted.length;
+        const p = d.press();
+        const at = Date.now();
+        await driveChain(sc, { mode: 'land', until: () => p.done() && Date.now() - at >= 3_000, what: 'three seconds after the press' });
+        const waiting = await readJob(d, jobIdOf(p));
+        expect(positionOf(waiting.job, pos.tradeId)).toEqual(expect.objectContaining({ state: 'waiting-for-wallet', reason: 'test.holder', budgetStartedAt: null }));
+        expect(waiting.job?.status).toBe('running');
+        expect(sc.node.submitted.slice(from)).toEqual([]);
+        holder.release();
+        await driveChain(sc, { mode: 'land', until: () => buyRow(sc)?.status === 'sold', what: 'the emergency sell landing after the release' });
+        await stepFor(3_000);
+        const done = await readJob(d, jobIdOf(p));
+        expect(positionOf(done.job, pos.tradeId)).toEqual(expect.objectContaining({ state: 'sold', late: false, budgetStartedAt: 'sell-acquisition' }));
+        expect(done.job?.status).toBe('finished');
+    });
+
+    it('(i) an unusable emergency sell quote signs nothing: failed-held no-sell-quote, no failure counted, routine exits not paused, the position stays armed', { timeout: 180_000 }, async () => {
+        const sc = await ethScenario();
+        const pos = await heldPosition(sc);
+        const before = failureState(sc, pos.tradeId);
+        const fromLog = recordedLogs().length;
+        // The first held-amount sell quote after the job starts (the emergency floor's) fails.
+        const fault = sc.node.failNext('eth_call', { selector: 'getAmountsOut(uint256,address[])', to: sellRouterOf(sc), after: () => opEntries('operator.emergency.job-started', fromLog).length > 0 });
+        const { dash, cookie } = await openDashboard(sc);
+        const from = sc.node.submitted.length;
+        const { job } = await emergencyJobDriven(sc, dash, cookie, 'land');
+        expect(fault.fired).toBe(1);
+        expect(job.positions.map((x) => [x.tradeId, x.state, x.reason])).toEqual([[pos.tradeId, 'failed-held', 'no-sell-quote']]);
+        expect(sc.node.submitted.slice(from).filter((x) => senderOf(x) === sc.wallet.address.toLowerCase())).toEqual([]);
+        expect(failureState(sc, pos.tradeId)).toEqual(before);
+        expect(sc.graph.exitEngine.isRoutinePaused('eth', sc.token)).toBe(false);
+        expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
+        expect(subscribedTo(sc, sc.pair)).toBe(true);
+        expect(buyRow(sc)?.status).toBe('pending');
+    });
+
+    it('(j) five emergency jobs ending at a held sell quote and five ending wallet-busy sign nothing, count no failure and leave routine exits unpaused', { timeout: 600_000 }, async () => {
+        const sc = await ethScenario();
+        const pos = await heldPosition(sc);
+        const before = failureState(sc, pos.tradeId);
+        const { dash, cookie } = await openDashboard(sc);
+        const port = Number(new URL(dash.baseUrl).port);
+        const wallet = sc.wallet.address.toLowerCase();
+        const from = sc.node.submitted.length;
+        const fromLog = recordedLogs().length;
+        // Run 1: the swap body's fresh sell quote (the next held-amount quote once the sell is submitted to its
+        // escalation) is held by the node past the budget, then answered (the bounded RPC call gives up first).
+        const firstReasons: Array<string | null> = [];
+        for (let i = 0; i < 5; i++) {
+            const jobLog = recordedLogs().length;
+            const hold = sc.node.hold('eth_call', { selector: 'getAmountsOut(uint256,address[])', to: sellRouterOf(sc), after: () => opEntries('exit.full.submitted', jobLog).length > 0 });
+            const press = startRequest(port, 'POST', '/api/controls/emergency-sell', cookie);
+            await driveChain(sc, { mode: 'land', until: () => press.done() && hold.heldCount > 0, what: 'job ' + (i + 1) + ': the swap body quote held' });
+            const heldAt = Date.now();
+            await driveChain(sc, { mode: 'land', until: () => Date.now() - heldAt >= ETH_BUDGET_MS + 5_000, what: 'job ' + (i + 1) + ': the budget passing', maxVirtualMs: ETH_BUDGET_MS + 10_000 });
+            hold.release();
+            await driveChain(sc, { mode: 'land', until: () => opEntries('operator.emergency.finished', jobLog).length > 0, what: 'job ' + (i + 1) + ' finishing' });
+            const finished = opEntries('operator.emergency.finished', jobLog)[0] as { positions: Array<{ reason: string | null }> };
+            firstReasons.push(finished.positions[0].reason);
+        }
+        // Run 2: the job's first acquisition waits behind a test op past NONCE_LOCK_PRIORITY_WAIT_MS.
+        const busyReasons: Array<string | null> = [];
+        for (let i = 0; i < 5; i++) {
+            const holder = await holdWalletLock(sc, 'test.holder');
+            await driveChain(sc, { mode: 'land', until: () => holder.holding(), what: 'busy job ' + (i + 1) + ': the test op holding the wallet' });
+            const { job } = await emergencyJobDriven(sc, dash, cookie, 'land');
+            busyReasons.push(job.positions[0].reason);
+            holder.release();
+            await stepFor(2_000);
+        }
+
+        expect(sc.node.submitted.slice(from).filter((x) => senderOf(x) === wallet)).toEqual([]);
+        // The held quote is cut at RPC_TIMEOUT_MS (every RPC call is bounded, D-04), which is shorter than the budget,
+        // so each run-1 job ends no-sell-quote before its budget can expire: the same enumerated no-signature outcome.
+        expect(firstReasons).toEqual(Array.from({ length: 5 }, () => 'no-sell-quote'));
+        expect(busyReasons).toEqual(Array.from({ length: 5 }, () => 'wallet-busy (test.holder)'));
+        expect(failureState(sc, pos.tradeId)).toEqual(before);
+        expect(failureState(sc, pos.tradeId).status).not.toBe('exit_failed_held');
+        expect(sc.graph.exitEngine.isRoutinePaused('eth', sc.token)).toBe(false);
+        expect(opEntries('exit.routine.paused-skip', fromLog)).toEqual([]);
+        expect(opEntries('exit.failed.held.routine-paused', fromLog)).toEqual([]);
     });
 });
