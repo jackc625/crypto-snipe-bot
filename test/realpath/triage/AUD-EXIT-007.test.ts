@@ -67,6 +67,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world';
 import { driveChain, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
+import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
 import { buyRow, exitStateRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
 import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
@@ -232,7 +233,11 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
     });
 
     it('emergency-sell-v3-not-landed-leaves-no-poll: a dashboard emergency-sell of a V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled', async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
+        // Plan 24-18 Task 6 (AUD-API-004, D-48): Emergency Sell All's per-position budget counts one private window
+        // plus PUBLIC_TX_WAIT_MS; on this drive no block is mined once the private bundle stops being due, so the
+        // no-double-sell guard waits its whole confirm window. A longer PUBLIC_TX_WAIT_MS lets the budget reach
+        // the V3 public fallback this case is about (nothing public is sent here, so nothing settles on it).
+        const sc = await createScenario({ chain: 'eth', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV, PUBLIC_TX_WAIT_MS: '180000' } });
         const pos = await heldPosition(sc);
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
         const { dash, cookie } = await openDashboard(sc);
@@ -240,7 +245,8 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         const fromSubmit = sc.node.submitted.length;
         const fromAlert = recordedAlerts().length;
         failV3QuoteWhile(sc, pos.tradeId, () => opLogged('exit.private.not-landed', fromLog));
-        const reply = await postDriven(sc, dash, '/api/controls/emergency-sell', cookie, 'miss');
+        // Plan 24-18 Task 6 (AUD-API-004): Emergency Sell All is a background job; its finished record is read.
+        const { post, job } = await emergencyJobDriven(sc, dash, cookie, 'miss');
 
         // The private attempts were sent and none landed; nothing public was sent; the row is pending.
         const privateSells = sellsByRoute(sc, fromSubmit, 'bundle');
@@ -263,8 +269,9 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
         expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['v3-fallback-no-floor']);
         expect(alertsSince(fromAlert).filter((m) => m.includes('public fallback not sent') && m.toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(1);
-        expect(reply.status).toBe(200);
-        expect(reply.body).toEqual(expect.objectContaining({ ok: false, sold: 0, failed: 1 }));
+        expect(post.status).toBe(200);
+        expect(job.positions.map((p) => [p.tradeId, p.state])).toEqual([[pos.tradeId, 'failed-held']]);
+        expect(job.positions[0].reason).toMatch(/^v3-fallback-no-floor/);
     });
 
     it('antirug-v3-not-landed-leaves-no-poll: a live anti-rug exit of a rugged V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled', async (ctx) => {

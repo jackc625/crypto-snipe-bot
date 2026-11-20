@@ -27,7 +27,7 @@ import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { subscribedTo } from './fixtures/AUD-EXIT-002-position';
+import { buyRow, subscribedTo } from './fixtures/AUD-EXIT-002-position';
 import { driveChain, heldPosition, openDashboard, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { LOOPBACK_DASHBOARD_ENV, type DashboardReply } from './fixtures/AUD-BUY-011-dashboard';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
@@ -56,11 +56,12 @@ describe('AUD-API-015: Emergency Sell All keeps buying', () => {
         void dash.request('POST', '/api/controls/emergency-sell', { cookie, json: {} }).then((r) => (reply = r));
         await driveChain(sc, { mode: 'miss', until: () => sellsSince(sc, fromSubmit).length > 0, what: 'the emergency sell of the held position being submitted' });
         const pausedAtFirstSell = pausedNow();
-        expect(reply).toBeNull();
+        // Still during Emergency Sell All: its sell is submitted and has not landed.
+        expect(buyRow(sc)?.status).toBe('pending');
 
         // B launches while the emergency sell is still running; bundles land from here on.
         await b.fire();
-        await driveChain(sc, { mode: 'land', until: () => reply !== null, what: 'the answer to Emergency Sell All' });
+        await driveChain(sc, { mode: 'land', until: () => reply !== null && buyRow(sc)?.status === 'sold', what: 'the answer to Emergency Sell All and its sell landing' });
         // Bundles keep landing for a window after the answer (a buy of B in flight lands in it).
         const windowEnd = Date.now() + 90_000;
         await driveChain(sc, { mode: 'land', until: () => buyRowsOfB() > 0 || Date.now() >= windowEnd, what: 'a buy of B, or the end of the window' });
@@ -81,7 +82,7 @@ describe('AUD-API-015: Emergency Sell All keeps buying', () => {
         const ops = recordedLogs().slice(fromLog).map((l) => l.obj?.op);
         expect(ops.indexOf('operator.emergency.paused')).toBeGreaterThanOrEqual(0);
         expect(ops.indexOf('operator.emergency.paused')).toBeLessThan(ops.indexOf('exit.full.submitted'));
-        expect((reply! as DashboardReply).body).toEqual(expect.objectContaining({ ok: true, sold: 1, paused: true }));
+        expect((reply! as DashboardReply).body).toEqual(expect.objectContaining({ jobId: expect.any(String), paused: true }));
         expect(reply!.status).toBe(200);
         expect(pos.tradeId).toBeGreaterThan(0);
     });

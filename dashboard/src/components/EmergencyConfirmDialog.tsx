@@ -11,7 +11,7 @@ export function EmergencyConfirmDialog({ open, onConfirm, onDismiss }: Emergency
     <ConfirmDialog
       open={open}
       title="Emergency Sell All Positions"
-      body="This will immediately market sell ALL open positions across ALL chains. This is irreversible. Type CONFIRM below to proceed."
+      body="This pauses buying, then sells ALL open positions across ALL chains, one after another, each within a time budget; its progress shows on this page. Selling is irreversible. Type CONFIRM below to proceed."
       confirmLabel="Sell All Positions"
       dismissLabel="Abort"
       variant="destructive"

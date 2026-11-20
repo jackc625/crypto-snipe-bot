@@ -49,6 +49,7 @@ import { createScenario, createTempDbFile, restartGraph, stepUntil, type Scenari
 import type { Dashboard } from './fixtures/AUD-BUY-011-dashboard';
 import { dashboardOverrides, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { ERC20, buyRow, opEntries } from './fixtures/AUD-EXIT-002-position';
+import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency';
 
 /** The public fallback's swap (src/exitEngine.ts executePublicFallbackSell). */
 const PUBLIC_FALLBACK_SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
@@ -128,9 +129,10 @@ describe('AUD-API-001: dashboard force-sell and emergency-sell skip a still-held
     it('emergency-sell-skips-failed-held: after the catch path marks the position failed while its tokens are still held, emergency-sell answers "No open positions to sell" and sends no sell', async (ctx) => {
         const { sc, dash, cookie, pos } = await failedHeldPosition();
         const fromSubmit = sc.node.submitted.length;
-        const reply = await postDriven(sc, dash, '/api/controls/emergency-sell', cookie, 'land');
+        // Plan 24-18 Task 6 (AUD-API-004): Emergency Sell All is a background job; its finished record is read.
+        const { post, job } = await emergencyJobDriven(sc, dash, cookie, 'land');
         const newSells = sellsSince(sc, fromSubmit);
-        const namesPosition = JSON.stringify(reply.body).includes(`"tradeId":${pos.tradeId}`);
+        const namesPosition = JSON.stringify(job).includes(`"tradeId":${pos.tradeId}`);
 
         // closes-finding: AUD-API-001
         fixedBug(ctx, 'AUD-API-001', {
@@ -140,10 +142,11 @@ describe('AUD-API-001: dashboard force-sell and emergency-sell skip a still-held
         });
         // Counterparts of the old pins ("No open positions to sell", no send, no initiation, still
         // held): the emergency sell runs, sells the position once, and the wallet no longer holds it.
-        expect(reply).toEqual({ status: 200, body: { ok: true, sold: 1, failed: 0, errors: [], paused: true } });
+        expect(post).toEqual({ status: 200, body: expect.objectContaining({ jobId: job.jobId, reused: false, positionCount: 1, paused: true }) });
+        expect(job.positions.map((p) => [p.tradeId, p.state, p.reason])).toEqual([[pos.tradeId, 'sold', null]]);
         expect(sc.node.submitted.length).toBe(fromSubmit + 1);
         expect(newSells.map((s) => sc.node.statusOf(s.hash))).toEqual(['mined']);
-        expect(recordedLogs().some((l) => l.msg === 'Emergency sell initiated')).toBe(true);
+        expect(recordedLogs().some((l) => l.obj?.op === 'operator.emergency.job-started')).toBe(true);
         expect(await heldBalance(sc)).toBe(0n);
     });
 });

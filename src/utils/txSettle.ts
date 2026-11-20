@@ -118,10 +118,11 @@ export interface SettleOptions {
 
 /**
  * D-58 (a): the lock ops that may take a settling nonce over: the anti-rug exit's two acquisitions
- * (nonceLockOptsForExit('anti-rug', step)). 24-18 adds operator.emergency-approve and
- * operator.emergency-sell.
+ * (nonceLockOptsForExit('anti-rug', step)) and, since plan 24-18 Task 6 (AUD-API-004, OD-65; OD-17, OD-54),
+ * Emergency Sell All's two (nonceLockOptsForExit('operator-emergency', step)): an emergency sell takes over a
+ * settling public buy, approval or fallback sell like an anti-rug sell.
  */
-export const TAKEOVER_ELIGIBLE_OPS: ReadonlySet<string> = new Set(['antirug.approve', 'antirug.sell']);
+export const TAKEOVER_ELIGIBLE_OPS: ReadonlySet<string> = new Set(['antirug.approve', 'antirug.sell', 'operator.emergency-approve', 'operator.emergency-sell']);
 
 /** True for a lock op that may take a settling nonce over (D-57, D-58). */
 export function isTakeoverEligibleOp(op: string): boolean {

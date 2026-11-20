@@ -44,6 +44,7 @@ vi.mock('../../../src/utils/exitManager', () => ({
 vi.mock('../../../src/exitEngine', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: (...args: any[]) => mockExecuteFullSell(...args),
+    privateAttemptBudget: () => 2, // plan 24-18 Task 6: force-sell's budget covers its routine attempts
     exitConfig: {
         trailingStopPct: 15,
         stopLossPct: 25,
@@ -72,6 +73,7 @@ vi.mock('../../../src/utils/logger', () => ({
 
 // Must import after mocks
 import { controlRoutes } from '../../../src/api/routes/controls';
+import { _resetEmergencyJobsForTesting } from '../../../src/api/emergencyJob';
 
 // Helper: create supertest-like request function using raw http
 async function request(app: express.Express, method: 'GET' | 'POST', path: string) {
@@ -181,8 +183,21 @@ describe('Control Routes', () => {
         });
     });
 
-    describe('POST /api/controls/emergency-sell', () => {
-        it('sells all open positions', async () => {
+    // Plan 24-18 Task 6 (AUD-API-004, D-48): Emergency Sell All is one background job: the POST answers its id at
+    // once, a press while it runs answers the same id, GET /jobs/:jobId reports each position.
+    describe('POST /api/controls/emergency-sell (background job)', () => {
+        beforeEach(() => _resetEmergencyJobsForTesting());
+
+        async function finishedJob(app: express.Express, jobId: string): Promise<any> {
+            for (let i = 0; i < 200; i++) {
+                const r = await request(app, 'GET', `/api/controls/jobs/${jobId}`);
+                if (r.status === 200 && r.body.status === 'finished') return r.body;
+                await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+            throw new Error(`job ${jobId} did not finish`);
+        }
+
+        it('answers a job id at once and sells every open position in the background, the pause set first', async () => {
             const trades = [
                 createMockTradeRow({ dex_name: 'uniswap-v2', id: 1, chain: 'eth', token: '0xaaa' }),
                 createMockTradeRow({ dex_name: 'uniswap-v2', id: 2, chain: 'eth', token: '0xbbb' }),
@@ -192,60 +207,66 @@ describe('Control Routes', () => {
 
             const res = await request(app, 'POST', '/api/controls/emergency-sell');
             expect(res.status).toBe(200);
-            expect(res.body.ok).toBe(true);
-            expect(res.body.sold).toBe(2);
-            expect(res.body.failed).toBe(0);
+            expect(res.body).toEqual(expect.objectContaining({ jobId: expect.any(String), reused: false, positionCount: 2, paused: true }));
+            const job = await finishedJob(app, res.body.jobId);
+            expect(job.positions.map((p: any) => [p.tradeId, p.state])).toEqual([[1, 'sold'], [2, 'sold']]);
 
-            // Verify timers cleared for each position
             expect(mockClearAllTimersForToken).toHaveBeenCalledTimes(2);
             expect(mockExecuteFullSell).toHaveBeenCalledTimes(2);
+            expect(mockExecuteFullSell.mock.calls[0][4]).toBe('operator-emergency');
+            expect(mockExecuteFullSell.mock.calls[0][7]).toEqual(expect.objectContaining({ report: expect.any(Object), budget: expect.any(Object) }));
             // Plan 24-18 Task 5 (AUD-API-015): the pause was set once, before the first sell.
             expect(mockSetPauseRun).toHaveBeenCalledTimes(1);
             expect(mockSetPauseRun.mock.calls[0][1]).toBe('emergency-sell');
             expect(mockSetPauseRun.mock.invocationCallOrder[0]).toBeLessThan(mockExecuteFullSell.mock.invocationCallOrder[0]);
-            expect(res.body.paused).toBe(true);
         });
 
-        it('returns success with zero when no positions', async () => {
+        it('a job with no open positions is finished at once', async () => {
             mockGetAllPendingTrades.mockReturnValue([]);
-
             const res = await request(app, 'POST', '/api/controls/emergency-sell');
             expect(res.status).toBe(200);
-            expect(res.body.ok).toBe(true);
-            expect(res.body.sold).toBe(0);
-            expect(res.body.message).toBe('No open positions to sell');
+            expect(res.body.positionCount).toBe(0);
+            const job = await finishedJob(app, res.body.jobId);
+            expect(job.positions).toEqual([]);
         });
 
-        it('tracks errors when some sells fail', async () => {
-            const trades = [
-                createMockTradeRow({ dex_name: 'uniswap-v2', id: 1, chain: 'eth', token: '0xaaa' }),
-                createMockTradeRow({ dex_name: 'uniswap-v2', id: 2, chain: 'eth', token: '0xbbb' }),
-            ];
-            mockGetAllPendingTrades.mockReturnValue(trades);
-            mockExecuteFullSell
-                .mockResolvedValueOnce(true)    // first succeeds
-                .mockResolvedValueOnce(false);   // second fails (lock held)
-
-            const res = await request(app, 'POST', '/api/controls/emergency-sell');
-            expect(res.status).toBe(200);
-            expect(res.body.ok).toBe(false);
-            expect(res.body.sold).toBe(1);
-            expect(res.body.failed).toBe(1);
-            expect(res.body.errors).toHaveLength(1);
-            expect(res.body.message).toContain('Emergency sell encountered errors');
+        it('a second press while the job runs answers the same job id and sells nothing twice', async () => {
+            mockGetAllPendingTrades.mockReturnValue([createMockTradeRow({ dex_name: 'uniswap-v2', id: 1, chain: 'eth', token: '0xaaa' })]);
+            let release!: (v: boolean) => void;
+            mockExecuteFullSell.mockImplementation(() => new Promise<boolean>((r) => (release = r)));
+            const first = await request(app, 'POST', '/api/controls/emergency-sell');
+            const second = await request(app, 'POST', '/api/controls/emergency-sell');
+            expect(second.body.jobId).toBe(first.body.jobId);
+            expect(second.body.reused).toBe(true);
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(mockExecuteFullSell).toHaveBeenCalledTimes(1);
+            release(true);
+            const job = await finishedJob(app, first.body.jobId);
+            expect(job.positions.map((p: any) => p.state)).toEqual(['sold']);
         });
 
-        it('handles chain not available gracefully', async () => {
-            const trades = [
-                createMockTradeRow({ dex_name: 'uniswap-v2', id: 1, chain: 'polygon', token: '0xaaa' }),
-            ];
-            mockGetAllPendingTrades.mockReturnValue(trades);
-
+        it('a position not sold reads failed-held with the reason from the exit report', async () => {
+            mockGetAllPendingTrades.mockReturnValue([createMockTradeRow({ dex_name: 'uniswap-v2', id: 1, chain: 'eth', token: '0xaaa' })]);
+            mockExecuteFullSell.mockImplementation(async (...args: any[]) => {
+                Object.assign(args[7].report, { sold: false, reason: 'sell lock held by the anti-rug exit' });
+                return false;
+            });
             const res = await request(app, 'POST', '/api/controls/emergency-sell');
-            expect(res.status).toBe(200);
-            expect(res.body.ok).toBe(false);
-            expect(res.body.failed).toBe(1);
-            expect(res.body.errors[0].error).toBe('Chain not available');
+            const job = await finishedJob(app, res.body.jobId);
+            expect(job.positions.map((p: any) => [p.state, p.reason])).toEqual([['failed-held', 'sell lock held by the anti-rug exit']]);
+        });
+
+        it('a position whose chain is not running is skipped', async () => {
+            mockGetAllPendingTrades.mockReturnValue([createMockTradeRow({ dex_name: 'uniswap-v2', id: 1, chain: 'polygon', token: '0xaaa' })]);
+            const res = await request(app, 'POST', '/api/controls/emergency-sell');
+            const job = await finishedJob(app, res.body.jobId);
+            expect(job.positions.map((p: any) => [p.state, p.reason])).toEqual([['skipped', 'chain not available']]);
+            expect(mockExecuteFullSell).not.toHaveBeenCalled();
+        });
+
+        it('GET /jobs/:jobId answers 404 for an unknown job', async () => {
+            const res = await request(app, 'GET', '/api/controls/jobs/nope');
+            expect(res.status).toBe(404);
         });
     });
 });

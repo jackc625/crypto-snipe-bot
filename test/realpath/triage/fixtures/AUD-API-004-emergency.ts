@@ -9,7 +9,8 @@ import * as http from 'node:http';
 import { getAddress } from 'ethers';
 import type { Submitted } from '../../harness/chain';
 import { stepFor, type Scenario } from '../../harness/world';
-import { openDashboard } from './AUD-API-001-dashboard-sell';
+import { driveChain, openDashboard, type BundleMode } from './AUD-API-001-dashboard-sell';
+import type { Dashboard } from './AUD-BUY-011-dashboard';
 import { graphWithNonceLock } from './AUD-TX-002-lock';
 
 export const GWEI = 1_000_000_000n;
@@ -211,4 +212,63 @@ export async function drivePublic(
         sc.node.mine({ include });
     }
     return opts.until?.() ?? false;
+}
+
+/**
+ * Press Emergency Sell All on an open dashboard and drive the chain (driveChain, `mode`) until its job reads
+ * finished; returns the press's answer and the finished job record. Throws if the press gives no job id or the
+ * job does not finish within `maxVirtualMs`.
+ */
+export async function emergencyJobDriven(sc: Scenario, dash: Dashboard, cookie: string, mode: BundleMode, maxVirtualMs = 600_000): Promise<{ post: Reply; job: JobRecord }> {
+    const port = Number(new URL(dash.baseUrl).port);
+    const d: Dash = {
+        port,
+        cookie,
+        press: () => startRequest(port, 'POST', '/api/controls/emergency-sell', cookie),
+        get: async (urlPath) => {
+            const p = startRequest(port, 'GET', urlPath, cookie);
+            for (let i = 0; i < 20_000 && !p.done(); i++) {
+                await stepFor(10, 10);
+                await new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
+            }
+            if (!p.done()) throw new Error(`GET ${urlPath}: no answer`);
+            return p.reply()!;
+        },
+    };
+    const p = d.press();
+    await driveChain(sc, { mode, until: () => p.done(), what: 'the Emergency Sell All answer' });
+    const id = jobIdOf(p);
+    if (id === null) throw new Error(`emergencyJobDriven: no job id in ${JSON.stringify(p.reply())}`);
+    // One continuous drive (driveChain tracks each bundle's 12 s slot within one call): the job is read every
+    // virtual second by a plain request answered as real I/O while the drive runs.
+    let finished: JobRecord | null = null;
+    let last: Reply | null = null;
+    let inflight = false;
+    let lastPoll = -Infinity;
+    const poll = (): void => {
+        inflight = true;
+        rawRequest(port, 'GET', `/api/controls/jobs/${id}`, cookie).then(
+            (r) => {
+                inflight = false;
+                last = r;
+                const body = r.body as Partial<JobRecord> | null;
+                if (r.status === 200 && body !== null && body.status === 'finished' && Array.isArray(body.positions)) finished = body as JobRecord;
+            },
+            () => (inflight = false),
+        );
+    };
+    await driveChain(sc, {
+        mode,
+        until: () => {
+            if (finished !== null) return true;
+            if (!inflight && Date.now() - lastPoll >= 1_000) {
+                lastPoll = Date.now();
+                poll();
+            }
+            return false;
+        },
+        what: `job ${id} finishing (last read: ${JSON.stringify(last)})`,
+        maxVirtualMs,
+    });
+    return { post: p.reply()!, job: finished! };
 }

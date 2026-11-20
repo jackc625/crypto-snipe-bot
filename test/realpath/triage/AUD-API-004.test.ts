@@ -44,13 +44,16 @@
 //     buy's nonce at a bid at least 12.5% higher, within the anti-rug ceiling, the buy ends preempted, T is
 //     sold; observed: the emergency sell waits behind the buy's settle and is never signed on its nonce.
 //
+// Plan 24-18 Task 6 fixed it (src/api/emergencyJob.ts, src/utils/exitBudget.ts; operator-emergency at anti-rug
+// speed in src/exitEngine.ts; the two emergency lock ops in TAKEOVER_ELIGIBLE_OPS): the ten claims are fixedBug.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { getAddress, Interface } from 'ethers';
 import { encodeResult, revertWith, type Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world';
 import { floorFromQuote } from '../../../src/utils/minOut';
 import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
@@ -123,13 +126,11 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         const p = d.press();
         await driveChain(sc, { mode: 'miss', until: () => p.done() || Date.now() - at >= 1_000, what: 'one second after the press' });
         const answeredWithin1s = p.done() && Date.now() - at <= 1_000;
-        knownBug(ctx, 'AUD-API-004', {
+        // closes-finding: AUD-API-004
+        fixedBug(ctx, 'AUD-API-004', {
             claim: 'emergency-sell-runs-in-request',
             correct: { answeredWithin1s: true, jobId: true },
-            observed: { answeredWithin1s: false, jobId: false },
             actual: { answeredWithin1s, jobId: jobIdOf(p) !== null },
-            expectedPlain: 'Emergency Sell All answers at once with a job id and sells in the background.',
-            actualPlain: 'With the sell held, the request had not answered after 1 s and carried no job id: the sells run inside the request.',
         });
         await driveChain(sc, { mode: 'land', until: () => p.done() && buyRow(sc)?.status === 'sold', what: 'the sell landing and the request answering' });
     });
@@ -145,13 +146,11 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         await stepFor(30_000);
         const ids = [jobIdOf(p1), jobIdOf(p2)];
         const sells = new Set(decodedSells(sc, from).map((x) => x.s.tx.nonce)).size;
-        knownBug(ctx, 'AUD-API-004', {
+        // closes-finding: AUD-API-004
+        fixedBug(ctx, 'AUD-API-004', {
             claim: 'double-submit-sells-twice',
             correct: { oneJob: true, sellsOfPosition: 1 },
-            observed: { oneJob: false, sellsOfPosition: 1 },
             actual: { oneJob: ids[0] !== null && ids[0] === ids[1], sellsOfPosition: sells },
-            expectedPlain: 'A second press while the job runs returns the same job; the position is sold once.',
-            actualPlain: 'Two presses ran two request loops with no shared job (the second was refused only by the token sell lock).',
         });
     });
 
@@ -165,17 +164,17 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         const from = sc.node.submitted.length;
         const fromLog = recordedLogs().length;
         const p = d.press();
-        // Every bundle misses: the private attempts are counted, then the public fallback sells.
-        await driveChain(sc, { mode: 'miss', until: () => buyRow(sc)?.status === 'sold' || p.done(), what: 'the emergency sell closing the position', maxVirtualMs: 400_000 });
+        // Every bundle misses: the private attempts are counted up to the end of the private escalation.
+        await driveChain(sc, { mode: 'miss', until: () => opEntries('exit.private.not-landed', fromLog).length > 0, what: 'the private escalation of the emergency sell ending', maxVirtualMs: 400_000 });
         const sells = decodedSells(sc, from);
         const first = sells[0];
         const privateAttempts = sells.filter((x) => x.s.route === 'bundle').length;
         const dispatch = recordedLogs().slice(fromLog).find((l) => l.msg === 'Dispatching TX via MEV strategy');
         const exit = sc.graph.exitEngine;
-        knownBug(ctx, 'AUD-API-004', {
+        // closes-finding: AUD-API-004
+        fixedBug(ctx, 'AUD-API-004', {
             claim: 'emergency-sell-uses-routine-settings',
             correct: { floorIs15Pct: true, privateAttempts: 1, gasMultiplier: sc.ctx.chain.antiRug.gasMultiplier, leg: 'antirug-sell', lane: 'priority' },
-            observed: { floorIs15Pct: false, privateAttempts: 2, gasMultiplier: 1, leg: 'sell', lane: 'routine' },
             actual: {
                 floorIs15Pct: first?.d.minOut === expectedFloor,
                 privateAttempts,
@@ -183,10 +182,8 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
                 leg: exit.exitLegForReason('operator-emergency' as never),
                 lane: exit.nonceLockOptsForExit('operator-emergency' as never, 'sell').lane,
             },
-            expectedPlain: 'The emergency sell uses anti-rug speed: a 15% floor from the net sell quote, one private attempt, the anti-rug gas multiplier, the anti-rug ceiling leg and the priority lane.',
-            actualPlain: 'The emergency sell ran with the routine 5% floor, two private attempts, no gas multiplier, the routine leg and the routine lane.',
         });
-        await driveChain(sc, { mode: 'land', until: () => p.done(), what: 'the request answering' });
+        expect(p.done()).toBe(true);
     });
 
     it('emergency-taxed-v2-floor-not-net: a V2 position with a measured 5% sell tax gets the routine floor of the net quote, not the 15% one', { timeout: 120_000 }, async (ctx) => {
@@ -202,13 +199,11 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         const p = d.press();
         await driveChain(sc, { mode: 'land', until: () => p.done() && buyRow(sc)?.status === 'sold', what: 'the emergency sell landing' });
         const first = decodedSells(sc, from)[0];
-        knownBug(ctx, 'AUD-API-004', {
+        // closes-finding: AUD-API-004
+        fixedBug(ctx, 'AUD-API-004', {
             claim: 'emergency-taxed-v2-floor-not-net',
             correct: { minOut: floorFromQuote(net, EMERGENCY_SLIPPAGE_BPS).toString() },
-            observed: { minOut: ((net * 9_500n) / 10_000n).toString() },
             actual: { minOut: first?.d.minOut.toString() ?? null },
-            expectedPlain: 'A taxed V2 position\'s emergency sell floor is 15% under the quote of the net amount the pair receives.',
-            actualPlain: 'The emergency sell of a taxed V2 position carried the routine 5% floor of the net quote.',
         });
     });
 
@@ -231,13 +226,11 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         await driveChain(sc, { mode: 'land', until: () => p.done() && (atExpiry.job !== null || buyRow(sc)?.status === 'sold'), what: 'the request or job going on after the holder released', maxVirtualMs: 300_000 });
         await stepFor(30_000);
         const aSells = sellsOfToken(sc, sc.token, sellRouterOf(sc), from).length - aSellsBefore;
-        knownBug(ctx, 'AUD-API-004', {
+        // closes-finding: AUD-API-004
+        fixedBug(ctx, 'AUD-API-004', {
             claim: 'no-per-position-budget',
             correct: { aState: 'failed-held', aReason: 'budget-expired', jobFinishedWhileWalletHeld: true, aSellsAfterExpiry: 0 },
-            observed: { aState: null, aReason: null, jobFinishedWhileWalletHeld: false, aSellsAfterExpiry: 1 },
             actual: { aState: aAtExpiry?.state ?? null, aReason: aAtExpiry?.reason ?? null, jobFinishedWhileWalletHeld: atExpiry.job?.status === 'finished', aSellsAfterExpiry: aSells },
-            expectedPlain: 'Each position has a wall-clock budget: past it the position is failed-held (budget-expired), the job moves on (here: finishes, the wallet still held), and its sell never signs later.',
-            actualPlain: 'No job and no budget: the position waited past any bound and its sell signed once the wallet freed.',
         });
     });
 
@@ -258,13 +251,11 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         await driveChain(sc, { mode: 'land', until: () => p.done() && (job.job !== null || buyRow(sc)?.status === 'sold'), what: 'the request or job going on', maxVirtualMs: 300_000 });
         await stepFor(30_000);
         const swapSigned = sellsOfToken(sc, sc.token, sellRouterOf(sc), from).length > 0;
-        knownBug(ctx, 'AUD-API-004', {
+        // closes-finding: AUD-API-004
+        fixedBug(ctx, 'AUD-API-004', {
             claim: 'budget-runs-from-first-acquisition',
             correct: { budgetStartedAt: 'approval-acquisition', swapSigned: false, state: 'failed-held', reason: 'budget-expired' },
-            observed: { budgetStartedAt: null, swapSigned: true, state: null, reason: null },
             actual: { budgetStartedAt: pos?.budgetStartedAt ?? null, swapSigned, state: pos?.state ?? null, reason: pos?.reason ?? null },
-            expectedPlain: 'The budget starts at the first lock acquisition the exit makes (its approval); a swap whose acquisition comes after the budget never signs.',
-            actualPlain: 'No job and no budget: the swap signed once the holder released, long after the approval.',
         });
     });
 
@@ -300,13 +291,11 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         await drivePublic(sc, { forMs: 10_000, blockMs: BASE_BLOCK_MS, held, seenAt });
         const final = await readJob(d, jobIdOf(p));
         const pos = positionOf(final.job, tradeId);
-        knownBug(ctx, 'AUD-API-004', {
+        // closes-finding: AUD-API-004
+        fixedBug(ctx, 'AUD-API-004', {
             claim: 'budget-expiry-after-broadcast-final',
             correct: { jobRead: true, atExpiry: 'settling', finalState: 'sold', late: true },
-            observed: { jobRead: false, atExpiry: null, finalState: null, late: null },
             actual: { jobRead: final.job !== null, atExpiry: positionOf(atExpiry.job, tradeId)?.state ?? null, finalState: pos?.state ?? null, late: pos?.late ?? null },
-            expectedPlain: 'A sell already broadcast when its budget expires reads settling, and its late outcome (sold, late) is written into the job.',
-            actualPlain: 'There is no job: GET /api/controls/jobs/:jobId reads no job record (no such route; the dashboard page answers the path).',
         });
     });
 
@@ -319,13 +308,11 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         await driveChain(sc, { mode: 'miss', until: () => p.done() || Date.now() - at >= 2_000, what: 'two seconds after the press' });
         const r = await readJob(d, jobIdOf(p));
         const states = r.job?.positions.filter((x) => x.tradeId === pos.tradeId).map((x) => typeof x.state === 'string') ?? [];
-        knownBug(ctx, 'AUD-API-004', {
+        // closes-finding: AUD-API-004
+        fixedBug(ctx, 'AUD-API-004', {
             claim: 'no-job-progress',
             correct: { jobRead: true, positionReported: [true] },
-            observed: { jobRead: false, positionReported: [] },
             actual: { jobRead: r.job !== null, positionReported: states },
-            expectedPlain: 'GET /api/controls/jobs/:jobId answers each position\'s state and reason while the job runs.',
-            actualPlain: 'There is no job to read: no such route (the dashboard page answers the path).',
         });
         await driveChain(sc, { mode: 'land', until: () => p.done() && buyRow(sc)?.status === 'sold', what: 'the sell landing' });
     });
@@ -344,23 +331,21 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         const spike = (): void => void sc.node.mine({ include: [], baseFeePerGas: 200n * GWEI });
         await driveChain(sc, {
             mode: 'land',
-            until: () => p.done() || Date.now() - at >= 120_000 || sellsOfToken(sc, sc.token, sellRouterOf(sc), from).length > 0,
+            until: () => Date.now() - at >= 120_000 || sellsOfToken(sc, sc.token, sellRouterOf(sc), from).length > 0,
             what: 'the emergency approval and sell, or two minutes',
             maxVirtualMs: 130_000,
         });
         spike();
         const approvals = approvalsOf(sc, sc.token, from);
-        knownBug(ctx, 'AUD-API-004', {
+        // closes-finding: AUD-API-004
+        fixedBug(ctx, 'AUD-API-004', {
             claim: 'emergency-approval-uses-routine-leg',
             correct: { approvalSent: true, approvalMaxFeeAboveRoutineCeiling: true, sellSent: true },
-            observed: { approvalSent: false, approvalMaxFeeAboveRoutineCeiling: false, sellSent: false },
             actual: {
                 approvalSent: approvals.length > 0,
                 approvalMaxFeeAboveRoutineCeiling: approvals.some((s) => (s.tx.maxFeePerGas ?? s.tx.gasPrice ?? 0n) > routineCeiling),
                 sellSent: sellsOfToken(sc, sc.token, sellRouterOf(sc), from).length > 0,
             },
-            expectedPlain: 'An Emergency Sell All approval is priced on the anti-rug leg, so in a base-fee spike between the two ceilings it is sent and its sell goes out.',
-            actualPlain: 'The emergency approval was refused at the routine ceiling and the sell never went out.',
         });
     });
 
@@ -410,10 +395,10 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         const job = await readJob(d, jobIdOf(p));
         const intent = sc.graph.db.prepare('SELECT state FROM buy_intents WHERE token = ? ORDER BY id DESC').get(u.token) as { state: string } | undefined;
         const preempted = opEntries('buy.preempted-by-antirug').find((o) => String(o.token).toLowerCase() === u.token.toLowerCase());
-        knownBug(ctx, 'AUD-API-004', {
+        // closes-finding: AUD-API-004
+        fixedBug(ctx, 'AUD-API-004', {
             claim: 'emergency-takes-over-settling-public-buy',
             correct: { emergencySellSignedOnBuyNonce: true, bidAtLeast1125: true, withinAntirugCeiling: true, buyPreempted: true, intentState: 'not-landed', positionState: 'sold', alertsNamingBoth: 1 },
-            observed: { emergencySellSignedOnBuyNonce: false, bidAtLeast1125: false, withinAntirugCeiling: false, buyPreempted: false, intentState: 'signed', positionState: null, alertsNamingBoth: 0 },
             actual: {
                 emergencySellSignedOnBuyNonce: sell?.tx.nonce === uBuy.tx.nonce,
                 bidAtLeast1125: sell !== undefined && bumped(uBuy.tx.maxFeePerGas, sell.tx.maxFeePerGas) && bumped(uBuy.tx.maxPriorityFeePerGas, sell.tx.maxPriorityFeePerGas),
@@ -423,8 +408,6 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
                 positionState: positionOf(job.job, tTradeId)?.state ?? null,
                 alertsNamingBoth: sell === undefined ? 0 : recordedAlerts().slice(alertFrom).filter((a) => String(a.message).includes(uBuy.hash) && String(a.message).includes(sell.hash)).length,
             },
-            expectedPlain: 'An Emergency Sell All sell takes over a settling public buy\'s nonce like an anti-rug sell (D-58): signed on that nonce at a bid at least 12.5% higher, within the anti-rug ceiling; the buy ends preempted and the position is sold.',
-            actualPlain: 'The emergency sell waited behind the buy\'s settle and was never signed on its nonce.',
         });
     });
 });

@@ -127,6 +127,12 @@ export interface NonceLockOptions {
      * queued, {@link NonceLockTicket.promote} moves it to the priority queue in one synchronous step.
      */
     ticket?: NonceLockTicket;
+    /**
+     * Plan 24-18 Task 6 (AUD-API-004, D-48): called once the lock is granted, inside the hold and before `op`'s
+     * first statement, with this acquisition's op name. A throw ends the hold without running `op` (a takeover
+     * taker's grant is left unsettled and passes on, as when `op` throws): a dashboard sell's budget checks there.
+     */
+    atBody?: (op: string) => void;
 }
 
 /**
@@ -839,8 +845,17 @@ export async function withNonceLock<T>(walletAddress: string, op: () => Promise<
     }
     const store = new Map(held.getStore() ?? []);
     store.set(key, holder);
+    const atBody = opts.atBody;
     try {
-        return await held.run(store, op);
+        return await held.run(
+            store,
+            atBody === undefined
+                ? op
+                : async () => {
+                      atBody(opName);
+                      return op();
+                  },
+        );
     } finally {
         // A continuation created inside op that runs after this point must not
         // count as holding the lock.
@@ -891,6 +906,14 @@ export function currentNonceLockScope(walletAddress: string): NonceLockScope | n
         lendToPriority: (grant: { nonce: number; payload: unknown }, eligible: (op: string) => boolean) => lendToPriorityFor(key, holder, grant, eligible),
         takeoverGrant: () => holder.grant?.view ?? null,
     };
+}
+
+/**
+ * Plan 24-18 Task 6 (AUD-API-004, D-48): the op holding `walletAddress`'s lock now, or null when it is free (an
+ * Emergency Sell All position waiting for the wallet names it).
+ */
+export function nonceLockHolderOp(walletAddress: string): string | null {
+    return locks.get(walletAddress.toLowerCase())?.holder?.op ?? null;
 }
 
 /**

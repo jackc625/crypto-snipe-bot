@@ -8,6 +8,7 @@ import type { ChainContext, DexConfig } from '../../chainRegistry';
 import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../utils/db';
 import { clearAllTimersForToken } from '../../utils/exitManager';
 import { executeFullSell, type FullSellReport } from '../../exitEngine';
+import { getEmergencyJob, startEmergencyJob } from '../emergencyJob';
 import { positionDexUnresolved, storedPositionDex } from '../../utils/positionDex';
 import { tradeRef } from '../../utils/positionRef';
 import { logger } from '../../utils/logger';
@@ -126,6 +127,9 @@ export function controlRoutes(contexts: ChainContext[]): Router {
             // 2. Execute the sell (executeFullSell handles its own lock acquisition/release). Plan 24-18 Task 4
             // (AUD-EXIT-008, OD-41, D-47): an operator sell, never skipped by the routine retry pause; when it does
             // not sell, the reply and the log name the real reason from executeFullSell's report.
+            // Plan 24-18 Task 6 (AUD-API-004, D-48): force-sell keeps its routine ladder with no job budget: a budget cut
+            // off its public fallback (the guaranteed exit) in the real-path run; every step of it is bounded on its
+            // own (the per-call RPC timeouts, the PUBLIC_TX_WAIT_MS settle, the lock-wait bounds).
             const report: FullSellReport = { sold: null, reason: null };
             const success = await executeFullSell(
                 ctx,
@@ -155,7 +159,10 @@ export function controlRoutes(contexts: ChainContext[]): Router {
     });
 
     // ── POST /emergency-sell ── sell ALL open positions (D-15) ───────────
-    router.post('/emergency-sell', async (_req: Request, res: Response) => {
+    // Plan 24-18 Task 6 (AUD-API-004, OD-65, D-48): one bounded, idempotent background job (src/api/emergencyJob.ts).
+    // The answer comes at once with the job id; a press while a job runs answers the same job id. Progress:
+    // GET /jobs/:jobId.
+    router.post('/emergency-sell', (_req: Request, res: Response) => {
         const emergencyLog = log.child({ action: 'emergency-sell' });
 
         // Plan 24-18 Task 5 (AUD-API-015, OD-65, D-48): Emergency Sell All stops buying first. The global pause is
@@ -166,116 +173,26 @@ export function controlRoutes(contexts: ChainContext[]): Router {
         const pause = pauseForEmergency(emergencyLog);
 
         try {
-            const trades = getAllPendingTrades.all('pending', 'buy') as PendingTradeRow[];
-
-            if (trades.length === 0) {
-                res.json({ ok: true, sold: 0, failed: 0, message: 'No open positions to sell', paused: pause.ok, ...(pause.ok ? {} : { pauseError: pause.error }) });
-                return;
-            }
-
-            emergencyLog.info({ positionCount: trades.length }, 'Emergency sell initiated');
-
-            let successes = 0;
-            let failures = 0;
-            const errorDetails: Array<{ tradeId: number; token: string; chain: string; error: string }> = [];
-
-            // Sequential execution is safer for sell mutex management (avoids lock contention)
-            for (const trade of trades) {
-                try {
-                    const ctx = contexts.find((c) => c.chain.name === trade.chain);
-                    if (!ctx) {
-                        failures++;
-                        errorDetails.push({
-                            tradeId: trade.id,
-                            token: trade.token,
-                            chain: trade.chain,
-                            error: 'Chain not available',
-                        });
-                        continue;
-                    }
-
-                    const dex = findDex(ctx, trade, 'dashboard emergency-sell');
-                    if (!dex) {
-                        failures++;
-                        errorDetails.push({
-                            tradeId: trade.id,
-                            token: trade.token,
-                            chain: trade.chain,
-                            error: DEX_UNRESOLVED_ERROR,
-                        });
-                        continue;
-                    }
-
-                    // Pitfall 3: clear timers first, then sell
-                    clearAllTimersForToken(trade.chain, trade.token);
-
-                    // Plan 24-18 Task 4 (AUD-EXIT-008, OD-41, D-47): an operator sell, never skipped by the routine
-                    // retry pause; a position not sold reports executeFullSell's real reason.
-                    const report: FullSellReport = { sold: null, reason: null };
-                    const success = await executeFullSell(
-                        ctx,
-                        dex,
-                        trade.token,
-                        trade.fee_tier,
-                        'operator-emergency',
-                        tradeRef(trade.id),
-                        'Emergency sell-all triggered via dashboard',
-                        { report },
-                    );
-
-                    if (success) {
-                        successes++;
-                    } else {
-                        failures++;
-                        const why = report.reason ?? 'not sold (see the log)';
-                        emergencyLog.warn({ tradeId: trade.id, token: trade.token, chain: trade.chain, reason: why, op: 'operator.emergency.not-sold' }, 'Emergency sell did not sell a position');
-                        errorDetails.push({
-                            tradeId: trade.id,
-                            token: trade.token,
-                            chain: trade.chain,
-                            error: why,
-                        });
-                    }
-                } catch (err) {
-                    failures++;
-                    errorDetails.push({
-                        tradeId: trade.id,
-                        token: trade.token,
-                        chain: trade.chain,
-                        error: err instanceof Error ? err.message : String(err),
-                    });
-                }
-            }
-
-            emergencyLog.info({ successes, failures }, 'Emergency sell completed');
-
-            if (failures > 0) {
-                // Per UI-SPEC error state copy
-                res.json({
-                    ok: false,
-                    sold: successes,
-                    failed: failures,
-                    errors: errorDetails,
-                    message: `Emergency sell encountered errors. ${failures} of ${trades.length} positions may not have been sold. Check the bot logs immediately.`,
-                    paused: pause.ok,
-                    ...(pause.ok ? {} : { pauseError: pause.error }),
-                });
-            } else {
-                res.json({
-                    ok: true,
-                    sold: successes,
-                    failed: 0,
-                    errors: [],
-                    paused: pause.ok,
-                    ...(pause.ok ? {} : { pauseError: pause.error }),
-                });
-            }
+            const { job, reused } = startEmergencyJob(contexts, () => getAllPendingTrades.all('pending', 'buy') as PendingTradeRow[]);
+            emergencyLog.info({ jobId: job.jobId, reused, positionCount: job.positions.length }, reused ? 'Emergency sell: the running job answers this press' : 'Emergency sell job started');
+            res.json({ jobId: job.jobId, reused, positionCount: job.positions.length, paused: pause.ok, ...(pause.ok ? {} : { pauseError: pause.error }) });
         } catch (err) {
-            emergencyLog.error({ err }, 'Emergency sell failed');
+            emergencyLog.error({ err }, 'Emergency sell failed to start');
             res.status(500).json({
-                error: 'Emergency sell failed: ' + (err instanceof Error ? err.message : String(err)),
+                error: 'Emergency sell failed to start: ' + (err instanceof Error ? err.message : String(err)),
+                paused: pause.ok,
             });
         }
+    });
+
+    // ── GET /jobs/:jobId ── the Emergency Sell All job's progress (plan 24-18 Task 6, D-48) ──
+    router.get('/jobs/:jobId', (req: Request, res: Response) => {
+        const job = getEmergencyJob(String(req.params.jobId));
+        if (!job) {
+            res.status(404).json({ error: 'No such job' });
+            return;
+        }
+        res.json(job);
     });
 
     // ── POST /pause ── flip global pause flag (Phase 20 / OPS-LIVE-09) ────

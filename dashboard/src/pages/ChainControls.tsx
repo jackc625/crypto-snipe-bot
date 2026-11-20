@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChainStatus } from '../types/api';
 import { ChainStatusCard } from '../components/ChainStatusCard';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmergencyConfirmDialog } from '../components/EmergencyConfirmDialog';
+import { EmergencyJobPanel } from '../components/EmergencyJobPanel';
+import { nextPoll, startOrReuse, type HttpAnswer, type JobView } from '../lib/emergencyJob';
 import { useApi } from '../hooks/useApi';
 import { useWebSocket } from '../hooks/useWebSocket';
 
@@ -23,6 +25,35 @@ export function ChainControls() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [emergencyError, setEmergencyError] = useState<string | null>(null);
   const [chainWarnings, setChainWarnings] = useState<Record<string, string[]>>({});
+  // Plan 24-18 Task 6 (AUD-API-004, D-48): the Emergency Sell All job shown (polled every second while it runs).
+  const [jobView, setJobView] = useState<JobView | null>(null);
+  const pollingJobId = useRef<string | null>(null);
+  const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (pollTimer.current) clearTimeout(pollTimer.current);
+  }, []);
+
+  const pollJob = (jobId: string, prev: JobView | null) => {
+    void (async () => {
+      let answer: HttpAnswer;
+      try {
+        const res = await fetch(`/api/controls/jobs/${encodeURIComponent(jobId)}`, { credentials: 'include' });
+        answer = { status: res.status, body: await res.json().catch(() => null) };
+      } catch {
+        answer = { status: 0, body: null };
+      }
+      if (pollingJobId.current !== jobId) return;
+      const view = nextPoll(prev ?? { jobId, keepPolling: true, rows: [], summary: null, error: null }, answer);
+      setJobView(view);
+      if (view.keepPolling) {
+        pollTimer.current = setTimeout(() => pollJob(jobId, view), 1000);
+      } else {
+        pollingJobId.current = null;
+        refetch();
+      }
+    })();
+  };
 
   const handleStopConfirm = async () => {
     if (dialog.type !== 'stop') return;
@@ -86,27 +117,28 @@ export function ChainControls() {
     setDialog({ type: 'none' });
     setEmergencyError(null);
 
+    // Plan 24-18 Task 6 (AUD-API-004, D-48): the POST answers a job id at once (the same id while a job runs);
+    // the job is polled every second until it reads finished.
+    let answer: HttpAnswer;
     try {
       const res = await fetch('/api/controls/emergency-sell', {
         method: 'POST',
         credentials: 'include',
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({ error: 'Unknown error' }));
-        throw new Error(body.error || 'Unknown error');
-      }
-      const result = await res.json();
-      if (result.failed > 0) {
-        setEmergencyError(
-          `Emergency sell encountered errors. ${result.failed} of ${result.sold + result.failed} positions may not have been sold. Check the bot logs immediately.`
-        );
-      }
-      refetch();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      setEmergencyError(
-        `Emergency sell encountered errors. ${message}. Check the bot logs immediately.`
-      );
+      answer = { status: res.status, body: await res.json().catch(() => null) };
+    } catch {
+      answer = { status: 0, body: null };
+    }
+    const decision = startOrReuse(pollingJobId.current, answer);
+    if (decision.error) {
+      setEmergencyError(`Emergency sell encountered errors. ${decision.error}. Check the bot logs immediately.`);
+      return;
+    }
+    if (decision.startPolling && decision.jobId) {
+      pollingJobId.current = decision.jobId;
+      if (pollTimer.current) clearTimeout(pollTimer.current);
+      setJobView({ jobId: decision.jobId, keepPolling: true, rows: [], summary: null, error: null });
+      pollJob(decision.jobId, null);
     }
   };
 
@@ -145,6 +177,7 @@ export function ChainControls() {
           <p className="text-sm text-text">{actionError}</p>
         </div>
       )}
+      {jobView && <EmergencyJobPanel view={jobView} onClose={() => setJobView(null)} />}
       {emergencyError && (
         <div className="p-4 mb-4 border-l-4 border-loss bg-surface-light rounded">
           <p className="text-sm text-text">{emergencyError}</p>

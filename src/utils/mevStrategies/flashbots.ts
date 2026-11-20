@@ -113,6 +113,15 @@ function parseBuilders(raw: string | undefined): string[] {
 /** Never-NaN/never-negative positive-int parse, clamped to [min, max]. Used for
  *  MEV_BUY_TARGET_BLOCKS (default 3, clamp 1..8) so a malformed/over-broad value
  *  can never produce 0 targets or an unbounded fanout. */
+/**
+ * Plan 24-18 Task 6 (AUD-API-004, D-48): the number of consecutive blocks one private attempt targets
+ * (MEV_BUY_TARGET_BLOCKS, default 3, clamp 1..8), read the same way the strategy reads it, for the dashboard
+ * sell budget (src/utils/exitBudget.ts).
+ */
+export function bundleTargetBlocks(): number {
+  return parsePositiveIntClamped(process.env.MEV_BUY_TARGET_BLOCKS, 3, 1, 8);
+}
+
 function parsePositiveIntClamped(raw: string | undefined, fallback: number, min: number, max: number): number {
   let n = fallback;
   if (raw !== undefined && raw.trim() !== '') {

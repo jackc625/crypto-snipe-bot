@@ -13,6 +13,7 @@ import type { MevStrategy, BroadcastHandle, FinalityHandler, TakeoverInput } fro
 import { BuyGasAboveMaxError, EscalationUpgradedError } from './mevStrategies/types';
 import { sendCtxAlert } from './notifier';
 import { NonceLockError } from './nonceAuthority';
+import { isExitAbort } from './exitAbort';
 import { FlashbotsMevStrategy } from './mevStrategies/flashbots';
 import { BloxrouteMevStrategy } from './mevStrategies/bloxroute';
 import { PassthroughMevStrategy } from './mevStrategies/passthrough';
@@ -239,6 +240,10 @@ export async function escalatePrivateSell(
         const txHash = await sendTxWithRetry(txBuilder, ctx, maxRetries, undefined, undefined, gasMultiplier, broadcast);
         return { landed: true, txHash };
     } catch (e) {
+        // Plan 24-18 Task 6 (AUD-API-004, D-48): a dashboard sell's locked body ended without signing (its
+        // budget expired, or no fresh floor quote): not a not-landed attempt, so it is never followed by the
+        // no-double-sell guard and the public fallback; executeFullSell records it by name.
+        if (isExitAbort(e)) throw e;
         // Genuine not-landed / ceiling-hit (the strategy threw). This is NOT a
         // hard error for the ladder — the public-mempool fallback is the
         // guaranteed exit. PRESERVE the bare-string guard (Flashbots bundle.wait()

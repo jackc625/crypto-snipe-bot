@@ -479,11 +479,13 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
         expect(v.grant.ceilings.totalWei).toBe(sc.ctx.chain.gas.antiRugMaxGasPriceWei);
     });
 
-    it('TAKEOVER_ELIGIBLE_OPS equals the ops nonceLockOptsForExit gives the anti-rug reason on the priority lane, both steps', { timeout: 60_000 }, async () => {
+    // Plan 24-18 Task 6 (AUD-API-004, D-58 (a)): Emergency Sell All's two acquisitions are eligible too.
+    it('TAKEOVER_ELIGIBLE_OPS equals the ops nonceLockOptsForExit gives the anti-rug and operator-emergency reasons on the priority lane, both steps', { timeout: 60_000 }, async () => {
         await createScenario({ chain: 'eth', dexType: 'v2' });
         const { settle } = await graphModules();
         const exit = await import('../../src/exitEngine');
-        const ops = (['approve', 'sell'] as const).map((step) => exit.nonceLockOptsForExit('anti-rug', step));
+        const ops = (['anti-rug', 'operator-emergency'] as const).flatMap((reason) => (['approve', 'sell'] as const).map((step) => exit.nonceLockOptsForExit(reason, step)));
+        expect(ops.map((o) => o.op)).toEqual(['antirug.approve', 'antirug.sell', 'operator.emergency-approve', 'operator.emergency-sell']);
         expect(ops.every((o) => o.lane === 'priority')).toBe(true);
         expect(new Set(ops.map((o) => o.op))).toEqual(new Set(settle.TAKEOVER_ELIGIBLE_OPS));
     });

@@ -52,6 +52,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { exitStatusOf, heldPosition, incomingHolder, openDashboard, postDriven, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
+import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
 import { buyRow, opEntries } from './fixtures/AUD-EXIT-002-position';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
@@ -130,7 +131,8 @@ describe('AUD-EXIT-008: dashboard sells are refused once routine retries are pau
         const { dash, cookie } = await openDashboard(sc);
         const fromRequest = node.submitted.length;
         const fromLog = recordedLogs().length;
-        const reply = await postDriven(sc, dash, '/api/controls/emergency-sell', cookie, 'land');
+        // Plan 24-18 Task 6 (AUD-API-004): Emergency Sell All is a background job; its finished record is read.
+        const { post, job } = await emergencyJobDriven(sc, dash, cookie, 'land');
         const newSells = sellsSince(sc, fromRequest);
 
         // closes-finding: AUD-EXIT-008
@@ -140,7 +142,8 @@ describe('AUD-EXIT-008: dashboard sells are refused once routine retries are pau
             actual: { operatorSellRuns: newSells.length > 0 },
         });
         // The emergency sell ran under its own reason, was not skipped by the pause, and landed.
-        expect(reply.status).toBe(200);
+        expect(post.status).toBe(200);
+        expect(job.positions.map((p) => [p.tradeId, p.state])).toEqual([[tradeId, 'sold']]);
         expect(opEntries('exit.routine.paused-skip', fromLog)).toEqual([]);
         expect(opEntries('exit.full.submitted', fromLog).map((o) => o.reason)).toContain('operator-emergency');
         expect(buyRow(sc)?.status).toBe('sold');
@@ -164,11 +167,9 @@ describe('AUD-EXIT-008: dashboard sells are refused once routine retries are pau
             expect(node.submitted.slice(fromRequest)).toEqual([]);
 
             // Emergency Sell All reports the same reason for the position.
-            const fromLog2 = recordedLogs().length;
-            const em = await postDriven(sc, dash, '/api/controls/emergency-sell', cookie, 'land');
-            expect(em.status).toBe(200);
-            expect(em.body).toEqual(expect.objectContaining({ ok: false, failed: 1, errors: [expect.objectContaining({ tradeId: pos.tradeId, error: why })] }));
-            expect(opEntries('operator.emergency.not-sold', fromLog2).map((o) => o.reason)).toEqual([why]);
+            const em = await emergencyJobDriven(sc, dash, cookie, 'land');
+            expect(em.post.status).toBe(200);
+            expect(em.job.positions.map((p) => [p.tradeId, p.state, p.reason])).toEqual([[pos.tradeId, 'failed-held', why]]);
         } finally {
             sc.graph.exitManager.releaseSellLock('eth', sc.token);
         }

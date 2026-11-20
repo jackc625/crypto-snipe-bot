@@ -1,0 +1,92 @@
+// src/utils/exitBudget.ts
+// Phase 24 plan 24-18 Task 6 (AUD-API-004, OD-65, D-48): the per-position wall-clock budget of a dashboard
+// sell (Emergency Sell All, force-sell), passed to executeFullSell as a function parameter.
+//
+// The clock starts when the FIRST lock acquisition executeFullSell makes for the position begins its body: the
+// exit-time approval wrap when the allowance is short (started right before the approval would be signed), else
+// the swap's acquisition (started at its body's first statement). Time spent waiting for the wallet lock before
+// that never counts. Every locked body of the exit checks the budget at its start (withNonceLock's atBody hook)
+// and again right before each signature (the approval, the private sell's build); once it has expired the body
+// returns without signing ({@link ExitAbort} 'budget-expired'), so a step not yet broadcast never runs later. A
+// takeover body counts like any other: an expired budget leaves its grant unsettled (24-05 passes the nonce on).
+
+import type { ChainContext } from '../chainRegistry';
+import { readEnvNumber } from './envNumber';
+import { bundleTargetBlocks } from './mevStrategies/flashbots';
+import { publicTxWaitMs } from './txSettle';
+
+import { ExitAbort } from './exitAbort';
+
+export { ExitAbort, isExitAbort, type ExitAbortWhy } from './exitAbort';
+
+export interface ExitBudget {
+    /** The budget's length in ms. */
+    readonly ms: number;
+    /** Epoch ms the clock started, or null while no body has started it. */
+    readonly startedAt: number | null;
+    /** Which acquisition started the clock. */
+    readonly startedBy: 'approval-acquisition' | 'sell-acquisition' | null;
+    /** True once any locked body of the exit ran (the position is no longer waiting for the wallet). */
+    readonly bodyEntered: boolean;
+    /** True once a sell (private or public) of the exit was signed: from then on an expiry means settling. */
+    readonly sellSigned: boolean;
+    /** True once the clock started and `ms` has passed. */
+    expired(): boolean;
+    /** Start the clock (a repeat call changes nothing). */
+    begin(by: 'approval-acquisition' | 'sell-acquisition'): void;
+    /** Throw ExitAbort('budget-expired') when expired. */
+    check(): void;
+    /** Mark a locked body entered. */
+    enter(): void;
+    /** Mark a sell signed. */
+    markSellSigned(): void;
+}
+
+export function createExitBudget(ms: number): ExitBudget {
+    let startedAt: number | null = null;
+    let startedBy: ExitBudget['startedBy'] = null;
+    let bodyEntered = false;
+    let sellSigned = false;
+    const budget: ExitBudget = {
+        ms,
+        get startedAt() {
+            return startedAt;
+        },
+        get startedBy() {
+            return startedBy;
+        },
+        get bodyEntered() {
+            return bodyEntered;
+        },
+        get sellSigned() {
+            return sellSigned;
+        },
+        expired: () => startedAt !== null && Date.now() - startedAt >= ms,
+        begin: (by) => {
+            if (startedAt !== null) return;
+            startedAt = Date.now();
+            startedBy = by;
+        },
+        check: () => {
+            if (budget.expired()) throw new ExitAbort('budget-expired', `the position's ${ms} ms budget expired before this step was signed`);
+        },
+        enter: () => {
+            bodyEntered = true;
+        },
+        markSellSigned: () => {
+            sellSigned = true;
+        },
+    };
+    return budget;
+}
+
+/**
+ * The budget of one dashboard sell on `ctx`'s chain (D-48), from existing keys only (no new key): `attempts`
+ * private attempt windows (the sell's bundle target blocks x the chain's block time + RPC_TIMEOUT_MS each) plus
+ * one public-fallback settle (PUBLIC_TX_WAIT_MS). Emergency Sell All passes 1 (its anti-rug speed: one private
+ * attempt); force-sell passes its routine attempt budget, so the bound never cuts its routine ladder short.
+ */
+export function dashboardSellBudgetMs(ctx: ChainContext, attempts = 1): number {
+    const window = bundleTargetBlocks() * ctx.chain.blockTimeMs + readEnvNumber('RPC_TIMEOUT_MS');
+    return attempts * window + publicTxWaitMs();
+}
