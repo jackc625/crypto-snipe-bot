@@ -16,7 +16,7 @@ You are a fresh sequential executor on the main working tree. Operator ruling D-
 
 <per_bug>
 For each finding your slice fixes (D-120):
-1. `test(@@PLAN@@): <ID> RED ...`: a real-path test that fails on the bug (a knownBug claim), committed alone.
+1. A real-path test that fails on the bug (a knownBug claim naming the ID). If the finding already has one in the tree (most do, from Phase 23: grep test/ for `knownBug(` with its ID), that IS this step: write no new test. Otherwise commit one alone as `test(@@PLAN@@): <ID> RED ...` before the fix.
 2. `behavior(@@PLAN@@): <what the fix does>`: the fix. Plain message. Final trailer block, no blank line inside it: one `Fixes: <ID>` line per finding, then the Co-Authored-By and Claude-Session lines. A behavior commit that fixes no finding names one test with `Pinned-by: <test file>` instead.
 3. Convert the claim to fixedBug (the fixedBug call directly inside the `it` callback, not in a helper, with a `// closes-finding: <ID>` comment next to it) and add the extra edge-case tests the plan's task asks for. Run that finding's test files plus `vitest run --project unit --project integration`: all green, 0 unhandled. Commit (with the fix, or as a test commit right after it).
 4. Record the fix (no proof record): `node node_modules/ts-node/dist/bin.js .planning/audit/tools/set-triage.ts --id <ID> --phase 24 --outcome fixed --test-id <ID> --fix-commit <full sha of the fix commit> --note "<one line>"`, commit the finding file as docs(@@PLAN@@), then `node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage triage` must print RESULT PASS. Nothing else in the register.
