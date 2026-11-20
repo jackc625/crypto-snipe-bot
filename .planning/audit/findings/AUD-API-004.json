@@ -152,5 +152,11 @@
       ],
       "status": "confirmed"
     }
-  ]
+  ],
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Emergency Sell All runs in the request with no job, no budget, no progress and routine settings; ten real-path claims RED",
+    "test_id": "AUD-API-004"
+  }
 }
