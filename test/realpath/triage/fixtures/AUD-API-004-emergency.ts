@@ -1,0 +1,214 @@
+// test/realpath/triage/fixtures/AUD-API-004-emergency.ts
+// Phase 24 plan 24-18 Task 6 (AUD-API-004, OD-65, D-48): helpers for the Emergency Sell All job claims
+// and cases. Lives beside its tests (the harness is read-only for triage plans). Everything goes through
+// the public harness API: the real dashboard server on loopback (fixtures/AUD-BUY-011-dashboard.ts), the
+// real login, plain node:http requests (so the caller drives the fake clock itself), the graph's own
+// nonce lock (fixtures/AUD-TX-002-lock.ts) for a test op that holds the wallet.
+
+import * as http from 'node:http';
+import { getAddress } from 'ethers';
+import type { Submitted } from '../../harness/chain';
+import { stepFor, type Scenario } from '../../harness/world';
+import { openDashboard } from './AUD-API-001-dashboard-sell';
+import { graphWithNonceLock } from './AUD-TX-002-lock';
+
+export const GWEI = 1_000_000_000n;
+const APPROVE_SELECTOR = '0x095ea7b3';
+
+export interface Reply {
+    status: number;
+    body: unknown;
+}
+
+/** One HTTP request to the real dashboard, answered as real I/O (the caller keeps the clock moving). */
+export function rawRequest(port: number, method: 'GET' | 'POST', urlPath: string, cookie: string): Promise<Reply> {
+    return new Promise((resolve, reject) => {
+        const body = method === 'POST' ? '{}' : '';
+        const headers: Record<string, string | number> = { connection: 'close', cookie };
+        if (method === 'POST') Object.assign(headers, { 'content-type': 'application/json', 'content-length': body.length });
+        const req = http.request({ host: '127.0.0.1', port, path: urlPath, method, agent: false, headers }, (res) => {
+            let text = '';
+            res.on('data', (c: Buffer) => (text += c.toString('utf8')));
+            res.on('end', () => {
+                let parsed: unknown = text;
+                try {
+                    parsed = text === '' ? null : JSON.parse(text);
+                } catch {
+                    /* keep the text */
+                }
+                resolve({ status: res.statusCode ?? 0, body: parsed });
+            });
+        });
+        req.on('error', reject);
+        req.end(body);
+    });
+}
+
+export interface Pending {
+    done(): boolean;
+    reply(): Reply | null;
+}
+
+/** Start a request without waiting for it; the caller drives the chain until done(). */
+export function startRequest(port: number, method: 'GET' | 'POST', urlPath: string, cookie: string): Pending {
+    let r: Reply | null = null;
+    rawRequest(port, method, urlPath, cookie).then(
+        (v) => (r = v),
+        (e: unknown) => (r = { status: -1, body: String(e) }),
+    );
+    return { done: () => r !== null, reply: () => r };
+}
+
+export interface Dash {
+    port: number;
+    cookie: string;
+    /** POST /api/controls/emergency-sell, not awaited. */
+    press(): Pending;
+    /** GET a path, stepping the fake clock 10 ms per real turn until the answer arrives. */
+    get(urlPath: string): Promise<Reply>;
+}
+
+/** The job id in an Emergency Sell All reply, or null (no reply yet, or no job). */
+export function jobIdOf(p: Pending | Reply | null): string | null {
+    const r = p === null ? null : 'done' in p ? p.reply() : p;
+    const id = (r?.body as { jobId?: unknown } | null | undefined)?.jobId;
+    return typeof id === 'string' ? id : null;
+}
+
+export async function openEmergencyDash(sc: Scenario): Promise<Dash> {
+    const { dash, cookie } = await openDashboard(sc);
+    const port = Number(new URL(dash.baseUrl).port);
+    return {
+        port,
+        cookie,
+        press: () => startRequest(port, 'POST', '/api/controls/emergency-sell', cookie),
+        get: async (urlPath) => {
+            const p = startRequest(port, 'GET', urlPath, cookie);
+            for (let i = 0; i < 20_000 && !p.done(); i++) {
+                await stepFor(10, 10);
+                await new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
+            }
+            if (!p.done()) throw new Error(`GET ${urlPath}: no answer`);
+            return p.reply()!;
+        },
+    };
+}
+
+const REAL_SET_IMMEDIATE: (cb: () => void) => unknown = globalThis.setImmediate;
+
+/** The job record at GET /api/controls/jobs/:id (null id: a path no job has). */
+export interface JobPosition {
+    tradeId: number;
+    token: string;
+    state: string;
+    reason: string | null;
+    late: boolean;
+    txHash: string | null;
+    budgetStartedAt?: string | null;
+}
+export interface JobRecord {
+    jobId: string;
+    status: string;
+    positions: JobPosition[];
+}
+
+/**
+ * GET /api/controls/jobs/:jobId. `job` is the record only when the answer is one (status 200 and a JSON body
+ * with a positions array); before plan 24-18 Task 6 there is no such route and the dashboard's SPA catch-all
+ * answers the path with its index page.
+ */
+export async function readJob(d: Dash, jobId: string | null): Promise<{ status: number; job: JobRecord | null }> {
+    const r = await d.get(`/api/controls/jobs/${jobId ?? 'no-job'}`);
+    const body = r.body as Partial<JobRecord> | null;
+    const isJob = r.status === 200 && body !== null && typeof body === 'object' && Array.isArray(body.positions);
+    return { status: r.status, job: isJob ? (body as JobRecord) : null };
+}
+
+export function positionOf(job: JobRecord | null, tradeId: number): JobPosition | null {
+    return job?.positions.find((p) => p.tradeId === tradeId) ?? null;
+}
+
+const SENDER = new WeakMap<Submitted, string>();
+/** Transaction.from recovers the sender on every read: read it once per submission. */
+export function senderOf(s: Submitted): string {
+    let from = SENDER.get(s);
+    if (from === undefined) {
+        from = (s.tx.from ?? '').toLowerCase();
+        SENDER.set(s, from);
+    }
+    return from;
+}
+
+export function isApproveOf(s: Submitted, token: string): boolean {
+    return s.tx.to !== null && getAddress(s.tx.to) === getAddress(token) && s.tx.data.startsWith(APPROVE_SELECTOR);
+}
+
+/** At least 12.5% higher (the D-57/D-58 takeover bid floor). */
+export function bumped(prev: bigint | null | undefined, next: bigint | null | undefined): boolean {
+    return prev !== null && prev !== undefined && next !== null && next !== undefined && next * 8n >= prev * 9n;
+}
+
+export function gweiWei(text: string): bigint {
+    const [i, f = ''] = text.split('.');
+    return BigInt(i) * GWEI + BigInt((f + '000000000').slice(0, 9));
+}
+
+export interface LockHolder {
+    /** True once the test op holds the wallet's lock. */
+    holding(): boolean;
+    /** End the test op's hold. */
+    release(): void;
+}
+
+/**
+ * Queue a test op on the graph's own nonce lock for the scenario wallet (priority lane, op `opName`). It
+ * holds the lock from its grant until release(), signing nothing.
+ */
+export async function holdWalletLock(sc: Scenario, opName = 'test.holder', lane: 'priority' | 'routine' = 'priority'): Promise<LockHolder> {
+    const withNonceLock = await graphWithNonceLock();
+    let granted = false;
+    let free!: () => void;
+    const gate = new Promise<void>((r) => (free = r));
+    void withNonceLock(
+        sc.wallet.address,
+        async () => {
+            granted = true;
+            await gate;
+        },
+        { lane, op: opName },
+    ).catch(() => undefined);
+    return { holding: () => granted, release: () => free() };
+}
+
+/**
+ * A public-only chain at the network's pace: one block per `blockMs`, holding every accepted public
+ * transaction of the wallet except the `held` ones (copied from AUD-EXIT-004.test.ts drivePublic).
+ */
+export async function drivePublic(
+    sc: Scenario,
+    opts: { forMs: number; blockMs: number; held: Set<string>; seenAt: Map<string, number>; until?: () => boolean; holdIf?: (s: Submitted) => boolean },
+): Promise<boolean> {
+    const wallet = sc.wallet.address.toLowerCase();
+    const end = Date.now() + opts.forMs;
+    while (Date.now() < end) {
+        if (opts.until?.()) return true;
+        await stepFor(opts.blockMs, 50);
+        const used = sc.node.minedCount(sc.wallet.address);
+        const ready: Submitted[] = [];
+        for (const s of sc.node.submitted) {
+            if (!opts.seenAt.has(s.hash)) opts.seenAt.set(s.hash, Date.now());
+            if (s.status !== 'accepted' || s.route !== 'public' || senderOf(s) !== wallet || s.tx.nonce < used) continue;
+            if (opts.holdIf?.(s)) opts.held.add(s.hash);
+            if (!opts.held.has(s.hash)) ready.push(s);
+        }
+        const nonces = new Set(ready.map((s) => s.tx.nonce));
+        const include = ready
+            .filter((s) => {
+                for (let n = used; n < s.tx.nonce; n++) if (!nonces.has(n)) return false;
+                return true;
+            })
+            .map((s) => s.hash);
+        sc.node.mine({ include });
+    }
+    return opts.until?.() ?? false;
+}
