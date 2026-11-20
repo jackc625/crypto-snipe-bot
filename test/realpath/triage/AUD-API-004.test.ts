@@ -74,6 +74,7 @@ import {
     positionOf,
     readJob,
     senderOf,
+    settleTestTx,
     startRequest,
 } from './fixtures/AUD-API-004-emergency';
 
@@ -117,6 +118,78 @@ function sellsOfToken(sc: Scenario, token: string, router: string, from: number)
 function approvalsOf(sc: Scenario, token: string, from: number): Submitted[] {
     const wallet = sc.wallet.address.toLowerCase();
     return sc.node.submitted.slice(from).filter((s) => senderOf(s) === wallet && isApproveOf(s, token));
+}
+
+/** An unsafe three-signal anti-rug evaluation (the shape src/anti-rug/detector.ts hands triggerAntiRugExit). */
+const RUG = {
+    verdict: 'unsafe' as const,
+    reason: 'three-signal-trigger' as const,
+    signals: { lpRemovedPct: 80, destination: '0x000000000000000000000000000000000000dead', allowlistHit: 'unsafe' as const, sellSimSlippagePct: 90, v2ReservePctBelow: null },
+};
+
+/** Dispatch the real anti-rug exit of one position through exitTrigger.ts (as AUD-EXIT-004.test.ts does). */
+async function dispatchAntiRug(sc: Scenario, dex: Scenario['dex'], token: string, feeTier: number | null, tradeId: number) {
+    const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+    let result: boolean | 'threw' | undefined;
+    triggerAntiRugExit(sc.ctx, dex, token, feeTier, { kind: 'trade', tradeId }, RUG).then(
+        (v) => (result = v),
+        () => (result = 'threw'),
+    );
+    return { settled: () => result !== undefined, result: () => result };
+}
+
+/** Mine an empty block every 12 s of fake time (at `baseFeeGwei` when given) until `pred()` holds or `windowMs` passed. */
+async function blocksAt(sc: Scenario, pred: () => boolean, windowMs: number, baseFeeGwei?: bigint): Promise<void> {
+    const end = Date.now() + windowMs;
+    let next = Date.now() + 12_000;
+    while (!pred() && Date.now() < end) {
+        await stepFor(250, 50);
+        if (Date.now() >= next) {
+            sc.node.mine({ include: [], ...(baseFeeGwei !== undefined ? { baseFeePerGas: baseFeeGwei * GWEI } : {}) });
+            next = Date.now() + 12_000;
+        }
+    }
+}
+
+/** The graph's own getStuckWallets (the graph loaded its own module instances). */
+async function stuckWallets(): Promise<() => Array<{ nonce: number; takeoverBlocked: boolean; ownerOp: string }>> {
+    const m = await import('../../../src/utils/nonceAuthority');
+    return () => m.getStuckWallets() as Array<{ nonce: number; takeoverBlocked: boolean; ownerOp: string }>;
+}
+
+/**
+ * Base (passthrough: every send is a public settle), two held positions on one wallet: T, the scenario token on
+ * base's V3 DEX (trade 1, the job's first position), and U, a second token on base's V2 DEX sniped 31 s later
+ * (trade 2). Both approve-at-buys landed, both sell paths installed.
+ */
+async function twoBasePositions() {
+    const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV, BASE_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v3'>;
+    const { node } = sc;
+    expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
+    const seenAt = new Map<string, number>();
+    const held = new Set<string>();
+    node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+    await listen(sc);
+    const { buy } = await buyAndMine(sc);
+    node.mine({ include: [] });
+    node.mine({ include: [] });
+    await waitAntiRugArmed(sc);
+    const tTradeId = buyRow(sc)!.id;
+    installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+    const u = secondV2Launch(sc);
+    node.setRead(u.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+    await u.listen();
+    await drivePublic(sc, { forMs: 31_000, blockMs: BASE_BLOCK_MS, held, seenAt });
+    await u.fire();
+    const uApproved = (): boolean => node.submitted.some((x) => isApproveOf(x, u.token) && x.status === 'mined');
+    await drivePublic(sc, { forMs: 120_000, blockMs: BASE_BLOCK_MS, held, seenAt, until: uApproved });
+    expect(uApproved()).toBe(true);
+    const uTradeId = (sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { id: number }).id;
+    const tRouter = getAddress(sc.dex.swapRouterAddress);
+    const uRouter = getAddress(u.dex.routerAddress);
+    const tSells = (from: number): Submitted[] => node.submitted.slice(from).filter((x) => x.tx.to !== null && getAddress(x.tx.to) === tRouter && decodeSellRaw(x.raw, tRouter, sc.token) !== null);
+    const uSells = (from: number): Submitted[] => node.submitted.slice(from).filter((x) => x.tx.to !== null && getAddress(x.tx.to) === uRouter && decodeSellRaw(x.raw, uRouter, u.token) !== null);
+    return { sc, node, u, tTradeId, uTradeId, seenAt, held, tSells, uSells };
 }
 
 /** A held V2 position whose allowance to its router is short (approve-at-buy refused), so its exit needs an approval. */
@@ -433,6 +506,259 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
         const row = sc.graph.db.prepare('SELECT exit_failure_count AS count, exit_status AS status FROM exit_state WHERE trade_id = ?').get(tradeId) as { count: number; status: string | null } | undefined;
         return { count: row?.count ?? -1, status: row?.status ?? null };
     }
+
+    it('(a) with the wallet stuck takeoverBlocked behind an anti-rug transaction, the position reads blocked with the stuck nonce and owner op and spends no budget; (b) it sells once the mark clears', { timeout: 300_000 }, async () => {
+        const sc = await ethScenario({ NONCE_LOCK_PRIORITY_WAIT_MS: '600000' });
+        const pos = await heldPosition(sc);
+        const getStuck = await stuckWallets();
+        const d = await openEmergencyDash(sc);
+        const wallet = sc.wallet.address.toLowerCase();
+        const from = sc.node.submitted.length;
+        const walletSends = (): Submitted[] => sc.node.submitted.slice(from).filter((x) => senderOf(x) === wallet);
+        // A test op holding the wallet as antirug.sell settles a public transaction on the anti-rug leg that never
+        // mines: its first wait, a valid self-replacement (never mined either), then a base fee of 400 gwei, above
+        // ETH_ANTIRUG_MAX_GAS_PRICE_GWEI (300): no valid replacement fits and 24-12 marks the wallet takeoverBlocked.
+        const op = await settleTestTx(sc, { op: 'antirug.sell', lane: 'priority', leg: 'antirug-sell', maxFeeWei: 30n * GWEI, tipWei: 2n * GWEI });
+        await blocksAt(sc, () => op.sent() !== null, 10_000);
+        const stuck = op.sent()!;
+        sc.node.neverMine(stuck.hash);
+        await blocksAt(sc, () => walletSends().length === 2, 90_000);
+        sc.node.neverMine(walletSends()[1].hash);
+        await blocksAt(sc, () => getStuck().some((w) => w.takeoverBlocked), 120_000, 400n);
+        expect(getStuck()).toEqual([expect.objectContaining({ nonce: stuck.nonce, takeoverBlocked: true, ownerOp: 'antirug.sell' })]);
+
+        const p = d.press();
+        const at = Date.now();
+        await blocksAt(sc, () => p.done() && Date.now() - at >= 20_000, 30_000, 400n);
+        const blocked = await readJob(d, jobIdOf(p));
+        expect(positionOf(blocked.job, pos.tradeId)).toEqual(expect.objectContaining({ state: 'blocked', reason: `wallet-stuck on nonce ${stuck.nonce} (held by antirug.sell)`, budgetStartedAt: null }));
+        expect(blocked.job?.status).toBe('running');
+        expect(sellsSince(sc, from)).toEqual([]);
+
+        // (b) The base fee falls to 20 gwei: the settle's next replacement is valid, takeoverBlocked turns false,
+        // the replacement mines and the mark is dropped; the job attempts the position again and sells it.
+        await blocksAt(sc, () => walletSends().length === 3, 60_000, 20n);
+        expect(getStuck()).toEqual([expect.objectContaining({ nonce: stuck.nonce, takeoverBlocked: false })]);
+        await driveChain(sc, { mode: 'land', until: () => buyRow(sc)?.status === 'sold', what: 'the blocked position selling once the mark cleared' });
+        await stepFor(3_000);
+        const done = await readJob(d, jobIdOf(p));
+        expect(positionOf(done.job, pos.tradeId)).toEqual(expect.objectContaining({ state: 'sold', budgetStartedAt: 'sell-acquisition' }));
+        expect(done.job?.status).toBe('finished');
+        expect(op.value()).toMatchObject({ kind: 'mined', hash: walletSends()[2].hash });
+        expect(sellsSince(sc, from).map((x) => x.tx.nonce)).toEqual([stuck.nonce + 1]);
+        expect(getStuck()).toEqual([]);
+    });
+
+    it('(c) a public buy stuck at the routine ceiling (takeoverBlocked false) blocks no position: the job\'s sell takes the stuck nonce over', { timeout: 300_000 }, async () => {
+        const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v3'>;
+        const { node } = sc;
+        expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
+        const routineCeiling = gweiWei(process.env.BASE_MAX_GAS_PRICE_GWEI!);
+        const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+        const seenAt = new Map<string, number>();
+        const held = new Set<string>();
+        node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+        await listen(sc);
+        const { buy } = await buyAndMine(sc);
+        node.mine({ include: [] });
+        node.mine({ include: [] });
+        await waitAntiRugArmed(sc);
+        const tradeId = buyRow(sc)!.id;
+        installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+        const getStuck = await stuckWallets();
+        // A test op settles a public buy-leg transaction at 4.8 gwei, held unmined, and the base fee rises to 6 gwei,
+        // above BASE_MAX_GAS_PRICE_GWEI (5) and below BASE_ANTIRUG_MAX_GAS_PRICE_GWEI (15): no valid replacement fits
+        // under the routine ceiling, so at its wait bound the wallet is marked stuck, with takeoverBlocked false (only
+        // an anti-rug-leg transaction blocks takeovers).
+        const op = await settleTestTx(sc, { op: 'test.buy', lane: 'routine', leg: 'buy', kind: 'buy', maxFeeWei: 4_800_000_000n, tipWei: 500_000_000n });
+        const holdStuck = (x: Submitted): boolean => x.hash === op.sent()?.hash;
+        await drivePublic(sc, { forMs: 10_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdStuck, until: () => op.sent() !== null });
+        node.mine({ include: [], baseFeePerGas: 6n * GWEI });
+        await drivePublic(sc, { forMs: 90_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdStuck, until: () => getStuck().length > 0 });
+        expect((op.sent()!.maxFeePerGas! * 1125n) / 1000n).toBeGreaterThan(routineCeiling);
+        expect(getStuck()).toEqual([expect.objectContaining({ nonce: op.sent()!.nonce, takeoverBlocked: false })]);
+
+        const d = await openEmergencyDash(sc);
+        const from = node.submitted.length;
+        const p = d.press();
+        const router = getAddress(sc.dex.swapRouterAddress);
+        const tSell = (): Submitted | undefined => node.submitted.slice(from).find((x) => x.tx.to !== null && getAddress(x.tx.to) === router && decodeSellRaw(x.raw, router, sc.token) !== null);
+        await drivePublic(sc, { forMs: 60_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdStuck, until: () => tSell() !== undefined });
+        const early = await readJob(d, jobIdOf(p));
+        await drivePublic(sc, { forMs: 60_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdStuck, until: () => buyRow(sc)?.status === 'sold' && op.done() });
+        await drivePublic(sc, { forMs: 4_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdStuck });
+        const done = await readJob(d, jobIdOf(p));
+        const sell = tSell()!;
+        expect(sell.tx.nonce).toBe(op.sent()!.nonce);
+        expect(bumped(op.sent()!.maxFeePerGas, sell.tx.maxFeePerGas) && bumped(op.sent()!.maxPriorityFeePerGas, sell.tx.maxPriorityFeePerGas)).toBe(true);
+        expect(sell.tx.maxFeePerGas!).toBeLessThanOrEqual(antiRugCeiling);
+        expect(node.statusOf(sell.hash)).toBe('mined');
+        expect(positionOf(early.job, tradeId)?.state).not.toBe('blocked');
+        expect(positionOf(done.job, tradeId)).toEqual(expect.objectContaining({ state: 'sold', txHash: sell.hash }));
+        expect(op.value()).toMatchObject({ kind: 'preempted-by-antirug', takeoverHash: sell.hash, takenBy: 'operator.emergency-sell' });
+    });
+
+    it('(e) a budget expired before a takeover body runs: the body signs nothing, the grant is left unsettled and the settling transaction keeps its nonce', { timeout: 300_000 }, async () => {
+        const sc = await ethScenario(SWAP_WAIT_OUTLASTS_BUDGET);
+        const a = await heldShortAllowance(sc);
+        const d = await openEmergencyDash(sc);
+        const wallet = sc.wallet.address.toLowerCase();
+        const from = sc.node.submitted.length;
+        const fromLog = recordedLogs().length;
+        const p = d.press();
+        // T's approval wrap runs first (its budget starts there) and its approval lands; a test op queued meanwhile
+        // then holds the wallet, so T's swap acquisition (operator.emergency-sell) waits behind it past the budget.
+        await driveChain(sc, { mode: 'land', until: () => approvalsOf(sc, sc.token, from).length > 0, what: "T's exit-time approval" });
+        let open!: () => void;
+        const gate = new Promise<void>((r) => (open = r));
+        const op = await settleTestTx(sc, { op: 'test.holder', lane: 'priority', leg: 'buy', kind: 'buy', maxFeeWei: 30n * GWEI, tipWei: 2n * GWEI, gate });
+        await driveChain(sc, { mode: 'land', until: () => op.holding(), what: 'the test op holding the wallet after the approval' });
+        const heldAt = Date.now();
+        await driveChain(sc, { mode: 'land', until: () => Date.now() - heldAt >= ETH_BUDGET_MS + 5_000, what: "T's budget passing", maxVirtualMs: ETH_BUDGET_MS + 10_000 });
+        const expired = await readJob(d, jobIdOf(p));
+        expect(positionOf(expired.job, a.tradeId)).toEqual(expect.objectContaining({ state: 'failed-held', reason: 'budget-expired', budgetStartedAt: 'approval-acquisition' }));
+        // The test op now sends its public transaction; its settle's first wait lends the nonce to T's queued
+        // eligible acquisition, whose body finds the budget expired and returns without signing.
+        open();
+        await blocksAt(sc, () => opEntries('tx.takeover.returned', fromLog).length > 0, 30_000);
+        const sent = op.sent()!;
+        sc.node.mine({ include: [sent.hash] });
+        await blocksAt(sc, () => op.done(), 60_000);
+        await stepFor(3_000);
+        expect(opEntries('tx.takeover.lend', fromLog).length).toBeGreaterThanOrEqual(1);
+        expect(opEntries('tx.takeover.returned', fromLog).map((o) => o.status)).toEqual(['unused']);
+        expect(sellsOfToken(sc, sc.token, sellRouterOf(sc), from)).toEqual([]);
+        expect(sc.node.submitted.filter((x) => senderOf(x) === wallet && x.tx.nonce === sent.nonce).map((x) => x.hash)).toEqual([sent.hash]);
+        expect(op.value()).toMatchObject({ kind: 'mined', hash: sent.hash });
+        const final = await readJob(d, jobIdOf(p));
+        expect(positionOf(final.job, a.tradeId)).toEqual(expect.objectContaining({ state: 'failed-held', reason: 'budget-expired' }));
+        expect(opEntries('nonce.lock.reentrant', fromLog)).toEqual([]);
+    });
+
+    it('(f) AC-24: a job position queued behind a settling anti-rug sell reads waiting-for-wallet naming antirug.sell, never blocked, and signs on the next nonce once that sell mines', { timeout: 400_000 }, async () => {
+        const { sc, node, u, tTradeId, uTradeId, seenAt, held, tSells, uSells } = await twoBasePositions();
+        const getStuck = await stuckWallets();
+        const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+        const from = node.submitted.length;
+        // U's anti-rug sell goes out public, below the anti-rug ceiling, and is held unmined in its first wait.
+        const ar = await dispatchAntiRug(sc, u.dex as unknown as Scenario['dex'], u.token, null, uTradeId);
+        let holding = true;
+        const holdU = (x: Submitted): boolean => holding && uSells(from).some((y) => y.hash === x.hash);
+        await drivePublic(sc, { forMs: 30_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdU, until: () => uSells(from).length > 0 });
+        const uSell = uSells(from)[0];
+        expect(uSell.route).toBe('public');
+        expect(uSell.tx.maxFeePerGas!).toBeLessThan(antiRugCeiling);
+        const d = await openEmergencyDash(sc);
+        const p = d.press();
+        const states: string[] = [];
+        let waiting: { state: string; reason: string | null } | null = null;
+        for (let i = 0; i < 4; i++) {
+            await drivePublic(sc, { forMs: 4_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdU });
+            const r = await readJob(d, jobIdOf(p));
+            const t = positionOf(r.job, tTradeId);
+            if (t) states.push(t.state);
+            if (t?.state === 'waiting-for-wallet') waiting = t;
+        }
+        expect(Date.now() - seenAt.get(uSell.hash)!).toBeLessThan(60_000);
+        expect(waiting).toEqual(expect.objectContaining({ state: 'waiting-for-wallet', reason: 'antirug.sell' }));
+        expect(getStuck()).toEqual([]);
+        expect(tSells(from)).toEqual([]);
+        // U's sell mines; T's sell is signed on the next nonce and T sells.
+        holding = false;
+        held.clear();
+        await drivePublic(sc, { forMs: 240_000, blockMs: BASE_BLOCK_MS, held, seenAt, until: () => buyRow(sc)?.status === 'sold' && ar.settled() });
+        await drivePublic(sc, { forMs: 4_000, blockMs: BASE_BLOCK_MS, held, seenAt });
+        const done = await readJob(d, jobIdOf(p));
+        expect(states).not.toContain('blocked');
+        expect(node.statusOf(uSell.hash)).toBe('mined');
+        expect(tSells(from).map((x) => x.tx.nonce)).toEqual([uSell.tx.nonce + 1]);
+        expect(positionOf(done.job, tTradeId)).toEqual(expect.objectContaining({ state: 'sold', txHash: tSells(from)[0].hash }));
+        expect(ar.result()).toBe(true);
+    });
+
+    it('(g) AC-24 mirror: an anti-rug exit dispatched while the job\'s sell settles signs nothing on that nonce and sells on the next one after it', { timeout: 400_000 }, async () => {
+        const { sc, node, u, tTradeId, uTradeId, seenAt, held, tSells, uSells } = await twoBasePositions();
+        const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+        const wallet = sc.wallet.address.toLowerCase();
+        const d = await openEmergencyDash(sc);
+        const from = node.submitted.length;
+        const p = d.press();
+        // The job's sell of T goes out public, below the anti-rug ceiling, and is held unmined in its first wait.
+        let holding = true;
+        const holdT = (x: Submitted): boolean => holding && tSells(from).some((y) => y.hash === x.hash);
+        await drivePublic(sc, { forMs: 60_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdT, until: () => tSells(from).length > 0 });
+        const tSell = tSells(from)[0];
+        expect(tSell.route).toBe('public');
+        expect(tSell.tx.maxFeePerGas!).toBeLessThan(antiRugCeiling);
+        // Then the anti-rug exit of U, through exitTrigger.ts, on the same wallet.
+        const ar = await dispatchAntiRug(sc, u.dex as unknown as Scenario['dex'], u.token, null, uTradeId);
+        await drivePublic(sc, { forMs: 20_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdT });
+        expect(Date.now() - seenAt.get(tSell.hash)!).toBeLessThan(60_000);
+        expect(uSells(from)).toEqual([]);
+        expect(node.submitted.slice(from).filter((x) => senderOf(x) === wallet && x.tx.nonce === tSell.tx.nonce).map((x) => x.hash)).toEqual([tSell.hash]);
+        holding = false;
+        held.clear();
+        await drivePublic(sc, { forMs: 240_000, blockMs: BASE_BLOCK_MS, held, seenAt, until: () => ar.settled() && uSells(from).some((x) => node.statusOf(x.hash) === 'mined') });
+        await drivePublic(sc, { forMs: 4_000, blockMs: BASE_BLOCK_MS, held, seenAt });
+        const done = await readJob(d, jobIdOf(p));
+        expect(node.statusOf(tSell.hash)).toBe('mined');
+        expect(positionOf(done.job, tTradeId)).toEqual(expect.objectContaining({ state: 'sold', txHash: tSell.hash }));
+        expect(uSells(from).map((x) => x.tx.nonce)).toEqual([tSell.tx.nonce + 1]);
+        expect(ar.result()).toBe(true);
+    });
+
+    it('(h) an Emergency Sell All approval wrap is lent the nonce of a settling approve-at-buy: it re-sends the approval on it, approve-at-buy ends preempted with no failure and no retry, and the sell follows on the next nonce', { timeout: 300_000 }, async () => {
+        const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v3'>;
+        const { node } = sc;
+        expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
+        const routineCeiling = gweiWei(process.env.BASE_MAX_GAS_PRICE_GWEI!);
+        const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+        node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+        const seenAt = new Map<string, number>();
+        const held = new Set<string>();
+        await listen(sc);
+        const fromLog = recordedLogs().length;
+        const { buy } = await buyAndMine(sc);
+        node.mine({ include: [] });
+        node.mine({ include: [] });
+        await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
+        const tradeId = buyRow(sc)!.id;
+        installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+        const tApprovals = (): Submitted[] => node.submitted.filter((x) => isApproveOf(x, sc.token));
+        let holding = true;
+        const holdAtBuy = (x: Submitted): boolean => holding && tApprovals()[0]?.hash === x.hash;
+        await drivePublic(sc, { forMs: 30_000, blockMs: BASE_BLOCK_MS, held, seenAt, until: () => tApprovals().length > 0, holdIf: holdAtBuy });
+        const atBuy = tApprovals()[0];
+        expect(atBuy.route).toBe('public');
+        expect(atBuy.tx.maxFeePerGas! * 4n).toBeLessThan(routineCeiling);
+        expect(node.minedCount(sc.wallet.address)).toBe(atBuy.tx.nonce);
+        const failures = (): number => (sc.graph.db.prepare('SELECT exit_failure_count AS n FROM exit_state WHERE trade_id = ?').get(tradeId) as { n: number | null } | undefined)?.n ?? 0;
+        const failuresBefore = failures();
+        const d = await openEmergencyDash(sc);
+        const from = node.submitted.length;
+        const p = d.press();
+        await drivePublic(sc, { forMs: 40_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdAtBuy, until: () => tApprovals().some((x) => x.tx.nonce === atBuy.tx.nonce && x.hash !== atBuy.hash) });
+        const resent = tApprovals().find((x) => x.tx.nonce === atBuy.tx.nonce && x.hash !== atBuy.hash);
+        expect(resent).toBeDefined();
+        expect(Date.now() - seenAt.get(atBuy.hash)!).toBeLessThan(60_000);
+        holding = false;
+        held.clear();
+        await drivePublic(sc, { forMs: 240_000, blockMs: BASE_BLOCK_MS, held, seenAt, until: () => buyRow(sc)?.status === 'sold' && opEntries('approval.preempted-by-antirug', fromLog).length + opEntries('approval.at-buy.failed', fromLog).length > 0 });
+        await drivePublic(sc, { forMs: 4_000, blockMs: BASE_BLOCK_MS, held, seenAt });
+        const router = getAddress(sc.dex.swapRouterAddress);
+        const sell = node.submitted.slice(from).find((x) => x.tx.to !== null && getAddress(x.tx.to) === router && decodeSellRaw(x.raw, router, sc.token) !== null);
+        const done = await readJob(d, jobIdOf(p));
+        expect(bumped(atBuy.tx.maxFeePerGas, resent!.tx.maxFeePerGas) && bumped(atBuy.tx.maxPriorityFeePerGas, resent!.tx.maxPriorityFeePerGas)).toBe(true);
+        expect(resent!.tx.maxFeePerGas!).toBeLessThanOrEqual(antiRugCeiling);
+        expect(node.statusOf(resent!.hash)).toBe('mined');
+        expect(opEntries('approval.preempted-by-antirug', fromLog)).toEqual([expect.objectContaining({ tradeId, nonce: atBuy.tx.nonce })]);
+        expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
+        expect(tApprovals().filter((x) => node.submitted.indexOf(x) >= from && x.hash !== resent!.hash)).toEqual([]);
+        expect(sell?.tx.nonce).toBe(atBuy.tx.nonce + 1);
+        expect(positionOf(done.job, tradeId)).toEqual(expect.objectContaining({ state: 'sold', txHash: sell!.hash, budgetStartedAt: 'approval-acquisition' }));
+        expect(failures()).toBe(failuresBefore);
+        expect(opEntries('nonce.lock.reentrant')).toEqual([]);
+    });
 
     it('(d) a position waiting behind a test op holding the wallet reads waiting-for-wallet naming that op, then sells once the op releases', { timeout: 180_000 }, async () => {
         const sc = await ethScenario();

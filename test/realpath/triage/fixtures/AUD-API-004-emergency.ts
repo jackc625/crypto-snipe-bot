@@ -6,8 +6,8 @@
 // nonce lock (fixtures/AUD-TX-002-lock.ts) for a test op that holds the wallet.
 
 import * as http from 'node:http';
-import { getAddress } from 'ethers';
-import type { Submitted } from '../../harness/chain';
+import { getAddress, parseEther, type TransactionResponse } from 'ethers';
+import { labelAddress, type Submitted } from '../../harness/chain';
 import { stepFor, type Scenario } from '../../harness/world';
 import { driveChain, openDashboard, type BundleMode } from './AUD-API-001-dashboard-sell';
 import type { Dashboard } from './AUD-BUY-011-dashboard';
@@ -180,6 +180,59 @@ export async function holdWalletLock(sc: Scenario, opName = 'test.holder', lane:
     ).catch(() => undefined);
     return { holding: () => granted, release: () => free() };
 }
+
+/** A plain public transaction a test op sends from the bot wallet and settles inside the wallet lock. */
+export interface TestSettle {
+    /** True once the test op holds the wallet's lock. */
+    holding(): boolean;
+    /** The sent transaction, once sent. */
+    sent(): TransactionResponse | null;
+    /** True once the settle (and the op) ended. */
+    done(): boolean;
+    /** The settle outcome, or the error the op ended with. */
+    value(): unknown;
+}
+
+/**
+ * Queue a test op (lock op `op`, lane `lane`) on the graph's own nonce lock for the scenario wallet. Once granted
+ * (and once `gate` resolves, when given) it sends one plain public transaction (0.001 native to a labelled
+ * address, the given fees) and settles it with the graph's own settleUnderLock on `leg` (kind `kind`), so the
+ * real settle decides its replacements, its stuck mark and any takeover lending.
+ */
+export async function settleTestTx(
+    sc: Scenario,
+    opts: { op: string; lane: 'priority' | 'routine'; leg: 'buy' | 'sell' | 'antirug-sell'; kind?: 'buy' | 'approval' | 'sell'; maxFeeWei: bigint; tipWei: bigint; gate?: Promise<void> },
+): Promise<TestSettle> {
+    const withNonceLock = await graphWithNonceLock();
+    const { settleUnderLock } = await import('../../../../src/utils/txSettle');
+    let granted = false;
+    let sent: TransactionResponse | null = null;
+    let done = false;
+    let value: unknown;
+    void withNonceLock(
+        sc.wallet.address,
+        async () => {
+            granted = true;
+            if (opts.gate) await opts.gate;
+            // The wallet's next nonce inside its lock: every lower nonce is mined (the caller's precondition).
+            sent = await sc.ctx.wallet.sendTransaction({ to: TEST_SETTLE_TARGET, nonce: sc.node.minedCount(sc.wallet.address), value: parseEther('0.001'), gasLimit: 21_000n, type: 2, maxFeePerGas: opts.maxFeeWei, maxPriorityFeePerGas: opts.tipWei });
+            return settleUnderLock(sent, sc.ctx.wallet, sc.ctx, opts.leg, { kind: opts.kind, what: `test ${opts.op}` });
+        },
+        { lane: opts.lane, op: opts.op },
+    ).then(
+        (v) => {
+            done = true;
+            value = v;
+        },
+        (e: unknown) => {
+            done = true;
+            value = e;
+        },
+    );
+    return { holding: () => granted, sent: () => sent, done: () => done, value: () => value };
+}
+
+const TEST_SETTLE_TARGET = labelAddress('emergency.test-settle.target');
 
 /**
  * A public-only chain at the network's pace: one block per `blockMs`, holding every accepted public
