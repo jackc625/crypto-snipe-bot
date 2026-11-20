@@ -1,0 +1,16 @@
+{
+  "tool": "scripts/check-real-db-migration.ts",
+  "mode": "preflight-rehearsal",
+  "backup_folder": "2026-11-14",
+  "userVersion": 7,
+  "legacy_mainnet_rows": 0,
+  "pendingNotes": [
+    "schema upgrade pending: 7 → 17; run npm run db:upgrade (it takes a fresh backup first) before starting the bot"
+  ],
+  "copyUnchanged": true,
+  "preflightExit": 1,
+  "secretValuesSeen": 0,
+  "work_folder_removed": true,
+  "failures": [],
+  "result": "pass"
+}
