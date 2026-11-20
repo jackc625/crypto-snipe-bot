@@ -63,3 +63,54 @@ None.
 - [Rule 3] The first `--phase-scan` attempt was refused with exit 2 because `--requirement` was missing. I re-ran it with the requirement, so the cause was known and fixed.
 - [Rule 3] The record's backup_line was first written with its Windows backslashes stripped by shell quoting. I repaired it with a computed backslash before the commit, and the committed text matches the paste.
 - Task 8 is incomplete: SEAL-24 is blocked on the operator ruling above.
+
+---
+
+# 24-21 slice 2 continuation (Task 8b: the seal ruling, SEAL-24, SUMMARY, ROADMAP)
+
+Executor: the second slice 2 agent. It changed no src/, scripts/, test/ or dashboard/ file. The only code it touched is the audit tool `.planning/audit/tools/seal-verify.ts`.
+
+## Result
+
+- The operator's ruling is recorded word for word as `.planning/audit/escalations/ESC-SECRET-04.json`: operator_response "Rule all 32 not secrets (Recommended)", with the option text kept as operator_option_text. All 32 exact locations are listed under `resolution.reviewed_hits` (rule id, file, 40-hex commit, line, column, why). `items` points each hit at its index in `inputs/phase-scan-24-pre-ruling.json`, a byte-identical committed copy of the first agent's 007fc32 scan record (sha256 2114cd37...).
+- `seal-verify.ts` REVIEWED_HITS gained only those 32 locations, each citing ESC-SECRET-04, beside the 2 ESC-SECRET-03 entries. No broad pattern was added. `--self-test` printed RESULT PASS (394 PASS, 0 FAIL).
+- Re-scan `--phase-scan --sealed cc9ce1e --start bd35d87` (654 commits): 7208 hits, non-public 0, reviewed-inert 32 (entries matched 32 of 34), public-address 7176. RESULT CLEAN, exit 0.
+- `check.ts --stage phase24` at cc9ce1e: `RESULT PASS stage=phase24 through=D fail=0 pending=0 warn=0` (exit 0, no other lines).
+- SEAL-24.json is in the SEAL-23b shape: sealed_sha cc9ce1e, previous SEAL-23b (bd35d87), 231 changed_since_previous paths, render hashes at cc9ce1e. It was committed together with `inputs/phase-scan-24.json` (206671c). `seal-verify.ts --seal .planning/audit/SEAL-24.json` printed SEAL VALID, and the full Task 8 automated verify passed.
+- 24-21-SUMMARY.md is written. ROADMAP shows 24-21 [x] and 21/21 through `roadmap.update-plan-progress 24`. The phase stays "In Progress": no phase.complete. The STATE.md position, the close blocker line, the session and the frontmatter were updated by hand edits. The Operating Notes were already final (first agent) and are unchanged.
+
+## Commits
+
+- cc9ce1ef docs(24-21): operator ruling ESC-SECRET-04 (the 32 Phase 24 scan hits are not secrets) and their exact locations in seal-verify.ts
+- 206671c1 docs(24-21): successor seal SEAL-24
+- (this file, SUMMARY, STATE, ROADMAP) docs(24-21): complete plan 24-21
+
+## Findings fixed
+
+None. No new bug was found or registered.
+
+## Tests run
+
+- `seal-verify.ts --self-test`: RESULT PASS, 394 PASS, 0 FAIL, exit 0.
+- No vitest run: no src/ or test/ file changed.
+
+## New and converted test files
+
+None.
+
+## What the next step needs
+
+Only the orchestrator's phase gates (code review, verification), then phase.complete. Any later edit under `.planning/audit/` outside SEAL-24.json and inputs/phase-scan-24.json invalidates SEAL-24. A new seal would then need a successor record.
+
+## Decisions
+
+- D-244: ESC-SECRET-04 `items` uses input aliases into a committed copy of the pre-ruling scan record (the ESC-SECRET-01 precedent). check.ts requires non-empty items, and the final scan record cannot be named at the ruling commit because it is written after it. No findings were registered for the 32 (same as the first agent).
+- D-245: the seal-verify.ts self-test now builds its Phase 23 fixture cases on the two ESC-SECRET-03 entries. New cases cover ESC-SECRET-04: the whole list is accepted when each record lists its entries; an entry is refused when ESC-SECRET-04 is missing; an entry is refused when its own record does not list it, even if another record does. In the variant loop, a variant that lands on another listed location (wave-B RERUN.md lines 17 and 18) counts as listed, and a variant that does not change the location fails. The "another file" variant now also changes .json and .md paths.
+- D-246: the orchestrator's question counted the hits as 14/3/2/13. The per-location count is 12 digests and commit ids, 3 copies of ESC-SECRET-03 values, 2 made-up test values and 15 placeholder URLs. Both cover the same 32 locations. This is recorded in the ESC-SECRET-04 summary. It is not a stop: the operator ruled on all 32, and it has no money effect.
+- D-247: before committing, the three new files were scanned with the verified betterleaks binary in dir mode, with a positive control (redactForkUrl.test.ts produced its known hit). The commits after 007fc32 were scanned in git mode. This made sure the ruling commit could not add an unruled hit to the sealed history.
+- D-248: ROADMAP was updated with `roadmap.update-plan-progress 24` (21/21, phase still In Progress). STATE.md was updated by hand edits (as in D-235), with no state.advance-plan or record-metric. ESC-SECRET-04 values are never printed: the why texts describe each value and avoid the scanner's keyword-plus-assignment shape.
+
+## Deviations
+
+- [Rule 3] The seal-verify.ts self-test assumed exactly two reviewed entries. It was updated (D-245), not bypassed.
+- [Rule 3] One shell chain lost its root-pin guard because an earlier `grep -c` in the chain returned 1. That write was to SEAL-24.json in the pinned checkout. The guard was re-run (PIN-OK) before the edit that fixed the record's decision text and before its commit.
