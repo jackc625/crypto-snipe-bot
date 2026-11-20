@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: Completed 24-15-PLAN.md
-last_updated: "2026-11-19T04:55:07.727Z"
+stopped_at: Completed 24-16-PLAN.md
+last_updated: "2026-11-20T01:27:12.695Z"
 last_activity: 2026-11-18
 last_activity_desc: Phase 24 execution started
-state_head: 31780751dce0c24a05f7d2956836021c0fc5d19f
+state_head: 14828c570ef065a20aee6f412dc80b20c2a5547d
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 83
-  completed_plans: 77
+  completed_plans: 78
   percent: 9
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 16 of 21
+Plan: 17 of 21
 Status: Ready to execute
 Last activity: 2026-11-18 — Phase 24 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -63,6 +63,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - **AUD-ANTIRUG-025 (new S1, found by 23-06):** every boot that resumes an open position drops the anti-rug WebSocket subscription, so the ESC-BUY-01 interim rule for AUD-BUY-001 ("restart the main bot right after a deliberate buy") restores the exit monitor only, not anti-rug. Acknowledged and ruled at 23-16 (TRIAGE-REVIEW-01, operator "3. ANTIRUG-025: option 1"): the interim rule is now "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" (decision TRIAGE-REVIEW-01-D1; card OD-26 and ESC-BUY-01 still show the old rule, the review record supersedes them). Phase 24 should fix it with or before AUD-BUY-001. Bot is OFF, so no exposure today. **Fixed by plan 24-07 in 89cb72d** (proof provedAt 89cb72d: the anti-rug re-arm runs in the chain WebSocket owner's queue, a live filter is not re-armed and off() is awaited before on(), so a resume boot keeps the subscription). The Operating Notes rule "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" stays until AUD-BUY-001 (24-13) is fixed. **AUD-BUY-001 is fixed by plan 24-13 in a833e59** (proof provedAt a833e59: the deliberate buy runs inside the main bot, which keeps monitoring the position). **Verified at the Wave B gate (24-15):** both records PROOF VALID and both findings `verified`, so the AC-35 update is done (the Operating Notes line now names the run command; the bot stays OFF for v7.0).
 - **Operator ruling D-70 (plan 24-13), decided and implemented:** a deliberate buy is refused while the chain still holds the token: an open position in it (a buy row with status `pending`, a held position after a failed exit included) or a buy of it still in flight (an unresolved buy intent). Checked before the typed confirmation and again inside the nonce lock; logged `deliberate.skip.held` and alerted, nothing sent, not overridable; a token whose buys are all closed or never landed can be bought again. Operator answers: "C: refuse while open" (recorded bae865c) and, for AUD-BUY-020's test, "A: test injects the row" (recorded de62d0e). Test setups moved first (efb3cd6, 62b9a6e); **the refusal is fe7f936** (containment commit, pinned proof cd009c6, PROOF VALID). **Verified at the Wave B gate (24-15):** `proofs/wave-B/pinned-fe7f936.json` re-validated PROOF VALID (the gate's full-suite result is `proofs/wave-B/GATE-RESULT.json`).
 - **23-25 limit raised for an operator ruling (commit taxonomy check):** the check protects recording files, not which file a scenario compares against. A commit that edits a scenario test to compare against a NEW recording name and adds that file passes as a brand-new add, and the old recording stays unchanged and unread (recordingsGuard.test.ts does not fail on an unread recording). Closing it needs a rule about tests (run-level "every recording was compared" record, or a static name check), a design choice outside D-12 and 23-25's files. Recorded in the phase deferred-items.md (status open); candidate owners a Phase 23 follow-up or Phase 28. **Resolved 2026-11-12 by plan 23-33** under the operator ruling "Fix now, small plan (Recommended)" (the label was the orchestrator's): compareRecording records each comparison per run and `npm run check:recordings-compared` fails naming any tracked recording a full run did not compare (CI step "Recordings compared gate (AUDIT-06)" right after `npm run test:realpath`, and the wave gate after its full suite); the deferred-items.md entry is closed (see the 23-33 Decisions lines).
+- **Plan 24-16 (2026-11-20): AUD-TX-032 (new S1, D-93) fixed in 6aa4148, and the post-fix production-sell fork replay recorded:** the anti-rug exit now keeps the wallet across its approval check and its sell (bounded by its 60 s watchdog), so a routine sell or approve-at-buy that stepped aside cannot sign in between; proof a9467e6 (PROOF VALID), to be validated by the Wave C gate (24-20). The operator ran the bot's real sell code twice on the mainnet fork (both 6/6, data/ untouched); all six premise rows in 24-FORK-POSTFIX.json agree (the HORSE and V3 rug anti-rug sells revert in the drained pools exactly as D-59 accepted), so no fork re-ruling is pending before 24-20. Test defect AUD-TESTI-038 (S4, Phase 29) noted in that record.
 
 ## Operating Notes (carry to next session)
 
@@ -167,11 +168,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P13 | 2h 5m | 3 tasks | 29 files |
 | Phase 24 P14 | 2h18m | 6 tasks | 46 files |
 | Phase 24 P15 | 1h46m | 3 tasks | 62 files |
+| Phase 24 P16 | 20h13m (wall, six agents) | 9 tasks | 114 files |
 
 ## Session
 
-**Last session:** 2026-11-19T04:55:07.052Z
-**Stopped at:** Completed 24-15-PLAN.md
+**Last session:** 2026-11-20T01:27:12.097Z
+**Stopped at:** Completed 24-16-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -440,3 +442,15 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-15 D-87 (gate executor, AC-10, D-68): the repeat run covered every listed new or converted test file plus the users of each new or changed fixture or helper (102 files); for fixtures/AUD-EXIT-002-position.ts only the two callers of its new optional cursorAtLeast parameter, both listed; 677/677 three times, identical.
 - [Phase 24]: 24-15 D-88 (gate executor): going-live.md section 10 (guard prompts, typed BUY confirmation, the D-70 open-row-or-intent refusal) and the Operational notes "delete data/" line were corrected with section 7; docs/ is in no audit-ledger slice, so no re-audit row applies.
 - [Phase 24]: 24-15 D-89 (gate executor): AUD-TESTI-037 registered (S4, capital none, candidate, Phase 29): the sentinel-wallet test mutex's wait (up to 10 min) counts inside each user's own Vitest limit; dbUpgrade's 'mainnet' case used 152 s of 240 s in the gate run, mostly waiting; a false-timeout risk with no money effect.
+- [Phase 24]: 24-16 D-90 (executor, AUD-EXIT-026): the claim runs at the anti-rug fallback slippage MEV_SELL_ANTIRUG_SLIPPAGE_PCT 12.4 %, because the plan's 2.4 % cannot be configured (routine exit slippage is a hard-coded 5 % in src/config.ts).
+- [Phase 24]: 24-16 D-91 (executor, AUD-EXIT-026, D-59): computePublicMinOut delegates to floorFromQuote for every real quote; a 0 quote and a floor rounding to 0 keep today's 0, since refusing would skip a sell into a drained pool (the option D-59 rejected).
+- [Phase 24]: 24-16 D-92 (operator, OD-37, exception to D-31): the public-fallback sell's own approval goes in the public mempool, fee-capped (publicFeeOverrides), right before the public sell; every other approval stays private and capped. Operator selected "Public, capped (Recommended)"; record reviews/FALLBACK-APPROVAL-REVIEW-01.json.
+- [Phase 24]: 24-16 D-93 (operator, OD-45, ESC-TX-02): AUD-TX-032 (new S1) joins Phase 24 wave C and is fixed in the nonce lock before approve-at-buy: a routine op that stepped aside for an anti-rug exit resumes only after that exit's approval and sell, bounded by its 60 s watchdog. Operator selected "Fix now, in the lock (Recommended)"; fixed 6aa4148, proof a9467e6; record reviews/TX032-REVIEW-01.json.
+- [Phase 24]: 24-16 D-94 (executor, AUD-TX-032): the run hold covers every release of an unfinished priority exit run (no routine op, a new buy included, starts between an anti-rug exit's approval check and its sell); a settled D-57 lending turn releases as usual, so the lender resumes after the exit.
+- [Phase 24]: 24-16 D-95 (executor, AUD-EXIT-024): approve-at-buy reads no allowance; it estimates the direct approval and resets to 0 first only if that estimate fails; exit-time approvals use the allowance ensureApproval just read (non-zero and short, then estimate).
+- [Phase 24]: 24-16 D-96 (executor, Task 7): the fork replay's capture seam is the MEV strategy's relay endpoint (mevConfig.relayUrl -> test/fork/phase24/forkCaptureRelay.ts), because production has no slot for an injected strategy; it runs the bot's own Flashbots strategy, with no src switch, flag or env key.
+- [Phase 24]: 24-16 D-97 (executor, Task 7, AC-53): after each fork pin the next block's base fee is set to 10 gwei, so the production fee ceilings are not refused by the pinned block's own fee market and both runs price alike; pinned and set base fees are recorded.
+- [Phase 24]: 24-16 D-98 (executor, Task 8): the operator fork line adds cd to the repo, rm -f of stale postfix reports and fork-results-extract --check-secrets on both reports before any agent reads them (the safety parts of the 24-04 commands).
+- [Phase 24]: 24-16 D-99 (executor, Task 9 repair 687485a): fork run 1's two failures were one test defect (test-side buys priced from the pinned block, below the set 10 gwei base fee); repaired with explicit test-side send fees (forkSendFees), not by dropping D-97 or mining a block after the pin.
+- [Phase 24]: 24-16 D-100 (executor, Task 9): 24-FORK-POSTFIX.json compares the two runs by result, not transaction hash: every hash moves into each row's txHashes, because the production swap deadline is the wall clock (all 38 swap hashes differ, all 30 approval hashes match, every amount, floor, fee, block and status is identical); recorded in the file's comparison note; no third run asked for.
+- [Phase 24]: 24-16 D-101 (executor, Task 9): AUD-TESTI-038 registered (S4, capital none, confirmed, Phase 29): the fork capture relay forwards identical signed bytes once per file, so POSTFIX-APPROVAL's approve-at-buy and the four chain-max-tax exit approvals landed one attempt late at 22/2 gwei in both runs; not fixed here (would need the end gate and a third operator replay), no premise verdict changes.
