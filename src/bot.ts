@@ -87,6 +87,7 @@ import {
     hasExitMonitorTimer,
 } from "./utils/exitManager";
 import { startExitMonitor, resumeExitMonitor, setExitWorkerWatchdog, stopMonitoringReorgedBuy, registerIntentPosition, rebindExitPosition, liveExitState, serializeExitState, type IntentSellRecord } from './exitEngine';
+import { positionDexUnresolved, storedPositionDex } from './utils/positionDex';
 import { approvePrivately } from './utils/privateApproval';
 import { intentRef, positionKey, tradeRef } from './utils/positionRef';
 import { decodeReceipt } from './utils/receiptDecoder';
@@ -3693,8 +3694,13 @@ function alertOnce(ctx: ChainContext, id: number, key: string, message: string):
     sendCtxAlert(ctx, message).catch((err: unknown) => ctx.log.warn({ err, op: 'buy.intent.alert-failed', intentId: id }, 'A buy-intent alert could not be sent'));
 }
 
+/**
+ * Plan 24-17 Task 8 (AUD-EXIT-013, OD-44, D-37): the DEX the intent's buy was sent through (its stored
+ * dex_name), never the chain's first DEX of the type; undefined when it is not configured (every caller
+ * escalates loudly and arms nothing through another DEX).
+ */
 function intentDex(ctx: ChainContext, row: BuyIntentRow): DexConfig | undefined {
-    return ctx.chain.dexes.find((d) => d.name === row.dex_name) ?? ctx.chain.dexes.find((d) => (row.pool_type === 'v3' ? isDexV3(d) : isDexV2(d)));
+    return storedPositionDex(ctx, row) ?? undefined;
 }
 
 /** The token units the wallet received in this receipt (its Transfer logs to the wallet), or null. */
@@ -4481,6 +4487,7 @@ export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Prom
         pool_type: string;
         fee_tier: number | null;
         id: number;
+        dex_name: string | null;
         is_failed_held: number;
     }[];
 
@@ -4528,22 +4535,16 @@ export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Prom
                 return;
             }
 
-            // Find appropriate DEX for this position
-            if (trade.pool_type === 'v3' && trade.fee_tier != null) {
-                const v3Dex = ctx.chain.dexes.find(d => isDexV3(d)) as DexConfigV3 | undefined;
-                if (!v3Dex) {
-                    ctx.log.warn({ token }, 'No V3 DEX configured for chain, skipping resume');
-                    return;
-                }
-                await resumeExitMonitor(ctx, v3Dex, token, trade.fee_tier, ctx.chain.snipeAmount, tradeRef(trade.id));
-            } else {
-                const v2Dex = ctx.chain.dexes.find(d => isDexV2(d)) as DexConfigV2 | undefined;
-                if (!v2Dex) {
-                    ctx.log.warn({ token }, 'No V2 DEX configured for chain, skipping resume');
-                    return;
-                }
-                await resumeExitMonitor(ctx, v2Dex, token, null, ctx.chain.snipeAmount, tradeRef(trade.id));
+            // Plan 24-17 Task 8 (AUD-EXIT-013, OD-44, D-37): the DEX the position was bought on, from its
+            // stored dex_name (and its stored fee tier for V3), never the chain's first DEX of the type. A
+            // missing or unconfigured DEX is alerted loudly and the position left failed-held for a manual
+            // decision; nothing quotes or sells it through another DEX.
+            const dex = storedPositionDex(ctx, trade);
+            if (!dex) {
+                positionDexUnresolved(ctx, { tradeId: trade.id, token, dexName: trade.dex_name, poolType: trade.pool_type, where: 'resume (exit monitor)' });
+                return;
             }
+            await resumeExitMonitor(ctx, dex, token, dex.dexType === 'v3' ? trade.fee_tier : null, ctx.chain.snipeAmount, tradeRef(trade.id));
         });
         steps.push({ ctx, token, tradeId: trade.id, step });
     }
@@ -4683,8 +4684,12 @@ function rebaselineAtRestart(ctx: ChainContext, trade: { id: number; token: stri
         if (!row || row.action !== 'buy' || row.status !== 'pending') return;
         if (getRegisteredPositions(ctx.chain.name).some((p) => positionKey(p.ref) === positionKey(ref))) return;
         const poolType: 'v2' | 'v3' = row.pool_type === 'v3' ? 'v3' : 'v2';
-        const dex = ctx.chain.dexes.find((d) => d.dexType === poolType && d.name === row.dex_name) ?? ctx.chain.dexes.find((d) => d.dexType === poolType);
-        if (!dex) throw new Error(`no configured ${poolType} DEX (the trade names ${String(row.dex_name)})`);
+        // Plan 24-17 Task 8 (AUD-EXIT-013, OD-44, D-37): the stored DEX only, never the first of its type.
+        const dex = storedPositionDex(ctx, { dex_name: row.dex_name, pool_type: poolType });
+        if (!dex) {
+            positionDexUnresolved(ctx, { tradeId: trade.id, token: trade.token, dexName: row.dex_name, poolType, where: 'resume (anti-rug re-baseline)' });
+            return;
+        }
         const feeTier = poolType === 'v3' ? row.fee_tier : null;
         const stored = getLpBaseline.get(trade.id) as { pair_or_pool_address: string; snapshot_block: number } | undefined;
         let pool: string;
@@ -4788,6 +4793,7 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
         chain: string;
         pool_type: 'v2' | 'v3';
         fee_tier: number | null;
+        dex_name: string | null;
         pair_or_pool_address: string;
         is_failed_held: number;
     }>;
@@ -4835,10 +4841,12 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
             );
             continue;
         }
-        // Find the DexConfig matching pool_type — first V2 dex for V2
-        // positions, the V3 dex for V3 positions.
-        const dex = ctx.chain.dexes.find(d => d.dexType === trade.pool_type);
+        // Plan 24-17 Task 8 (AUD-EXIT-013, OD-44, D-37): the DEX the position was bought on (its stored
+        // dex_name), never the chain's first DEX of the type; a missing or unconfigured one is alerted
+        // loudly (exit.dex.unresolved) and the position is not registered through another DEX.
+        const dex = storedPositionDex(ctx, trade);
         if (!dex) {
+            positionDexUnresolved(ctx, { tradeId: trade.id, token: trade.token, dexName: trade.dex_name, poolType: trade.pool_type, where: 'resume (anti-rug)' });
             ctx.log.error(
                 {
                     tradeId: trade.id,

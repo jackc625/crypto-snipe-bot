@@ -8,6 +8,7 @@ import type { ChainContext, DexConfig } from '../../chainRegistry';
 import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../utils/db';
 import { clearAllTimersForToken } from '../../utils/exitManager';
 import { executeFullSell } from '../../exitEngine';
+import { positionDexUnresolved, storedPositionDex } from '../../utils/positionDex';
 import { tradeRef } from '../../utils/positionRef';
 import { logger } from '../../utils/logger';
 // Phase 20 / Plan 20-05 / OPS-LIVE-09 — re-uses the shared sanitizer (already
@@ -28,17 +29,22 @@ interface PendingTradeRow {
     chain: string;
     pool_type: string;
     fee_tier: number | null;
+    dex_name: string | null;
 }
 
-/** Find the DexConfig that matches the trade's pool_type (and fee_tier for V3) */
-function findDex(ctx: ChainContext, poolType: string, feeTier: number | null): DexConfig | undefined {
-    if (poolType === 'v3') {
-        // For V3, prefer the first V3 DEX on this chain (fee tier is per-pool, not per-DEX)
-        return ctx.chain.dexes.find((d) => d.dexType === 'v3');
-    }
-    // For V2, return the first V2 DEX
-    return ctx.chain.dexes.find((d) => d.dexType === 'v2');
+/**
+ * Plan 24-17 Task 8 (AUD-EXIT-013, OD-44, D-37): the DEX the position was bought on, from its stored
+ * dex_name (storedPositionDex); a missing or unconfigured DEX is reported loudly and the sell is refused
+ * (positionDexUnresolved), never routed through the chain's first DEX of the type.
+ */
+function findDex(ctx: ChainContext, trade: PendingTradeRow, where: string): DexConfig | null {
+    const dex = storedPositionDex(ctx, trade);
+    if (!dex) positionDexUnresolved(ctx, { tradeId: trade.id, token: trade.token, dexName: trade.dex_name, poolType: trade.pool_type, where });
+    return dex;
 }
+
+/** The reply when the position's DEX is missing or not configured (D-37). */
+const DEX_UNRESOLVED_ERROR = 'The position\'s stored DEX is missing or not configured on this chain; it is not sold through any other DEX (see the alert)';
 
 /**
  * Build control routes for force sell and emergency sell.
@@ -50,10 +56,10 @@ export function controlRoutes(contexts: ChainContext[]): Router {
 
     // Prepared statements for trade queries
     const getPendingTrade = db.prepare(
-        'SELECT id, token, chain, pool_type, fee_tier FROM trades WHERE id = ? AND status = ? AND action = ?',
+        'SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE id = ? AND status = ? AND action = ?',
     );
     const getAllPendingTrades = db.prepare(
-        'SELECT id, token, chain, pool_type, fee_tier FROM trades WHERE status = ? AND action = ?',
+        'SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE status = ? AND action = ?',
     );
 
     // ── POST /force-sell/:tradeId ── force sell a specific position (D-16) ──
@@ -82,9 +88,9 @@ export function controlRoutes(contexts: ChainContext[]): Router {
             }
 
             // Find appropriate DexConfig
-            const dex = findDex(ctx, trade.pool_type, trade.fee_tier);
+            const dex = findDex(ctx, trade, 'dashboard force-sell');
             if (!dex) {
-                res.status(500).json({ error: 'No DEX configuration found for this trade' });
+                res.status(409).json({ error: DEX_UNRESOLVED_ERROR });
                 return;
             }
 
@@ -152,14 +158,14 @@ export function controlRoutes(contexts: ChainContext[]): Router {
                         continue;
                     }
 
-                    const dex = findDex(ctx, trade.pool_type, trade.fee_tier);
+                    const dex = findDex(ctx, trade, 'dashboard emergency-sell');
                     if (!dex) {
                         failures++;
                         errorDetails.push({
                             tradeId: trade.id,
                             token: trade.token,
                             chain: trade.chain,
-                            error: 'No DEX configuration found',
+                            error: DEX_UNRESOLVED_ERROR,
                         });
                         continue;
                     }

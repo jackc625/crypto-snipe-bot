@@ -248,7 +248,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         // is_failed_held discriminator set — exactly what getResumeExitMonitorTrades
         // yields for a catch-path exit_failed_held position (trades.status='failed').
         getResumeExitMonitorAllMock.mockReturnValue([
-            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, id: 77, is_failed_held: 1 },
+            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', id: 77, is_failed_held: 1 },
         ]);
         // Still held on-chain (the LADYS-class evidence: a non-zero balance).
         balanceOfMock.mockResolvedValue(252_930_777_000_000_000_000n);
@@ -279,6 +279,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
                 chain: 'eth',
                 pool_type: 'v2',
                 fee_tier: null,
+                dex_name: 'uniswap-v2', // Plan 24-17 Task 8 (AUD-EXIT-013, D-37): rows carry the stored dex_name the resume resolves the DEX from
                 pair_or_pool_address: '0xpair0000000000000000000000000000000000aa',
                 is_failed_held: 1,
             },
@@ -306,7 +307,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         const ctx = buildChainCtx('eth');
 
         getResumeExitMonitorAllMock.mockReturnValue([
-            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, id: 88, is_failed_held: 1 },
+            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', id: 88, is_failed_held: 1 },
         ]);
         // The position is genuinely closed since (balance ~0) → the balanceOf
         // guard must win and the row must NOT be resurrected.
@@ -340,7 +341,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
 
         // A healthy open buy: is_failed_held=0 (no exit_state / not failed-held).
         getResumeExitMonitorAllMock.mockReturnValue([
-            { token: PENDING_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, id: 5, is_failed_held: 0 },
+            { token: PENDING_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', id: 5, is_failed_held: 0 },
         ]);
         balanceOfMock.mockResolvedValue(1_000n);
 
@@ -366,12 +367,13 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
                 chain: 'eth',
                 pool_type: 'v2',
                 fee_tier: null,
+                dex_name: 'uniswap-v2', // Plan 24-17 Task 8 (AUD-EXIT-013, D-37): rows carry the stored dex_name the resume resolves the DEX from
                 pair_or_pool_address: '0xpair0000000000000000000000000000000000bb',
                 is_failed_held: 0,
             },
         ]);
         getResumeExitMonitorAllMock.mockReturnValue([
-            { token: PENDING_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, id: 5, is_failed_held: 0 },
+            { token: PENDING_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', id: 5, is_failed_held: 0 },
         ]);
 
         await resumeAntiRugMonitoring([ctx as unknown as Parameters<typeof resumeAntiRugMonitoring>[0][number]]);
@@ -386,7 +388,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         const ctx = buildChainCtx('eth');
 
         getResumeExitMonitorAllMock.mockReturnValue([
-            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, id: 77, is_failed_held: 1 },
+            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', id: 77, is_failed_held: 1 },
         ]);
         balanceOfMock.mockResolvedValue(252_930_777_000_000_000_000n);
 

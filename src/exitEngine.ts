@@ -31,6 +31,7 @@ import { unregisterAntiRugPosition as unsubscribeAntiRug, registerAntiRugPositio
 import { EPOCH } from './guards/epoch';
 import { registerSingleton } from './guards/singleton';
 import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from './utils/positionRef';
+import { positionDexUnresolved, storedPositionDex } from './utils/positionDex';
 import type { InsertTradeParams } from './utils/db';
 
 // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, OD-6, D-12): the position reference every exit link
@@ -1968,10 +1969,12 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     const tokenAddress = row.token;
     const feeTier = row.pool_type === 'v3' ? row.fee_tier : null;
     const poolType = row.pool_type ?? 'v2';
-    const dex = ctx.chain.dexes.find((d) => d.name === row.dex_name && d.dexType === poolType) ?? ctx.chain.dexes.find((d) => d.dexType === poolType);
+    // Plan 24-17 Task 8 (AUD-EXIT-013, OD-44, D-37): the stored DEX only, never the first of its type.
+    const dex = storedPositionDex(ctx, { dex_name: row.dex_name, pool_type: poolType });
     updateTradeStatusById.run('pending', tradeId);
     if (!dex) {
-        ctx.log.error({ tradeId, reason, dexName: row.dex_name, op: 'exit.sell.reorged-restore-failed' }, 'Reorg restore: the position DEX is not configured on this chain');
+        ctx.log.error({ tradeId, reason, dexName: row.dex_name, op: 'exit.sell.reorged-restore-failed' }, 'Reorg restore: the position DEX is missing or not configured on this chain');
+        positionDexUnresolved(ctx, { tradeId, token: tokenAddress, dexName: row.dex_name, poolType, where: 'reorg restore' });
         alertNoWait(ctx, `*[REORG]* ${tokenAddress} sell was reorged out and the wallet still holds the position; it is recorded pending again, but its DEX is not configured, so it is NOT monitored. Inspect it by hand.${note}`);
         return;
     }

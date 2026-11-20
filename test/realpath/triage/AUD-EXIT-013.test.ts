@@ -29,6 +29,15 @@
 // Plan 24-17 Task 8: the two claims sat in one test; they are split, one claim per test, over a shared
 // setup (restartedSushiPosition), so each fails RED on its own label once converted (24-02 Task 3).
 //
+// Plan 24-17 Task 8 (OD-44, D-37 "stored-dex"): resume, re-arm, anti-rug registration, the reorg restore,
+// the buy-intent recovery and the dashboard sells resolve the DEX from the stored dex_name
+// (storedPositionDex, src/exitEngine.ts); a missing or unconfigured DEX alerts loudly
+// (exit.dex.unresolved) and leaves the position failed-held, never the chain's first DEX. Both claims are
+// converted (correct unchanged). The D-37 data check (r9/dex-name-check.json) found 0 rows without
+// dex_name, so the alert-only path applies as written; the plain case missing-dex-alerts-never-guesses
+// shows it (RED under the named mutation "an unresolved DEX falls back to the first DEX of its type",
+// 24-17 SUMMARY).
+//
 // Not proven here (code read, recorded in the finding): the dashboard force/emergency sells
 // (src/api/routes/controls.ts findDex, the same first-of-type rule) and the re-arm after a failed
 // dashboard sell, which keeps whatever dex the failed sell had (src/exitEngine.ts
@@ -43,10 +52,12 @@
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
 import { REVERT_EMPTY } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { recordedAlerts, recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue } from '../harness/world';
 import { buyAndMine, buyRow, exitQuotes, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { exitStatusOf, openDashboard, postDriven } from './fixtures/AUD-API-001-dashboard-sell';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for an allowlisted locker: deployed contracts on mainnet, so getCode is non-empty. */
@@ -68,7 +79,30 @@ interface RestartedPosition {
  * has no pair for the token: its quote reverts with no data.
  */
 async function restartedSushiPosition(): Promise<RestartedPosition> {
-    const sc = await createScenario({ chain: 'eth', dexType: 'v2', dexName: 'sushiswap-v2', db: { file: createTempDbFile() } });
+    const { sc, tradeId, sushiRouter, uniRouter, savedState } = await armedSushiPosition();
+    const { node } = sc;
+    const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
+
+    // Restart on the same file, then the real boot resume paths.
+    await restartGraph(sc);
+    expect(exitStateRow(sc, tradeId)).toEqual(savedState);
+    const fromLog = recordedLogs().length;
+    const fromCall = node.callLog.length;
+    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+    await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
+    await stepUntilTrue(() => opLogged('exit.monitor.resumed', fromLog), { what: 'the restarted bot resuming the exit monitor' });
+    // Three poll intervals: every quote the resumed monitor makes, and every request the
+    // anti-rug resume queued (including the eth_unsubscribe of AUD-ANTIRUG-025), reach the node.
+    await stepFor(3 * pollMs, 50);
+
+    // Setup fact, true under the bug and a fix: the stored row names the dex.
+    expect(buyRow(sc)!.dex_name).toBe('sushiswap-v2');
+    return { sc, tradeId, sushiRouter, uniRouter, fromLog, fromCall };
+}
+
+/** The sushiswap-v2 snipe, armed in the running bot (the control quotes the sushiswap router). */
+async function armedSushiPosition(overrides: Record<string, string> = {}): Promise<{ sc: Awaited<ReturnType<typeof createScenario>>; tradeId: number; sushiRouter: string; uniRouter: string; savedState: NonNullable<ReturnType<typeof exitStateRow>> }> {
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2', dexName: 'sushiswap-v2', db: { file: createTempDbFile() }, overrides });
     const { node } = sc;
     const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
     // The anti-rug allowlist lockers are deployed contracts (verifyAllowlistAtStartup reads them).
@@ -99,22 +133,7 @@ async function restartedSushiPosition(): Promise<RestartedPosition> {
 
     // The real uniswap-v2 router has no pair for this token: its quote reverts with no data.
     node.setRead(uniRouter, 'getAmountsOut(uint256,address[])', REVERT_EMPTY);
-
-    // Restart on the same file, then the real boot resume paths.
-    await restartGraph(sc);
-    expect(exitStateRow(sc, row.id)).toEqual(savedState);
-    const fromLog = recordedLogs().length;
-    const fromCall = node.callLog.length;
-    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
-    await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
-    await stepUntilTrue(() => opLogged('exit.monitor.resumed', fromLog), { what: 'the restarted bot resuming the exit monitor' });
-    // Three poll intervals: every quote the resumed monitor makes, and every request the
-    // anti-rug resume queued (including the eth_unsubscribe of AUD-ANTIRUG-025), reach the node.
-    await stepFor(3 * pollMs, 50);
-
-    // Setup fact, true under the bug and a fix: the stored row names the dex.
-    expect(buyRow(sc)!.dex_name).toBe('sushiswap-v2');
-    return { sc, tradeId: row.id, sushiRouter, uniRouter, fromLog, fromCall };
+    return { sc, tradeId: row.id, sushiRouter, uniRouter, savedState };
 }
 
 describe('AUD-EXIT-013: after a restart a position bought on a second dex is quoted and anti-rug-routed through the first dex of its type', () => {
@@ -125,32 +144,70 @@ describe('AUD-EXIT-013: after a restart a position bought on a second dex is quo
         expect(after.length).toBeGreaterThanOrEqual(2);
         const routersQuoted = [...new Set(after.map((q) => q.to))];
 
-        knownBug(ctx, 'AUD-EXIT-013', {
+        // closes-finding: AUD-EXIT-013
+        fixedBug(ctx, 'AUD-EXIT-013', {
             claim: 'resume-quotes-first-v2-dex',
             correct: { routersQuoted: [sushiRouter] },
-            observed: { routersQuoted: [uniRouter] },
             actual: { routersQuoted },
-            expectedPlain: 'After a restart the bot quotes (and would sell) a position through the dex it was bought on, the one stored on its trade row.',
-            actualPlain: 'After a restart a position bought on sushiswap-v2 is quoted through the uniswap-v2 router, the first V2 dex of the chain, where the token has no pair, so every quote fails.',
         });
-        // Bug details: every resumed quote reverted, so the position is never evaluated (no tick
-        // completes, no exit can trigger; AUD-EXIT-003's null-quote path).
+        // Counterparts of the old details (every resumed quote reverted, so no tick completed): the
+        // resumed quotes answer, so no null-quote cycle and the position is evaluated on every tick; the
+        // uniswap-v2 router is never asked.
         expect(opEntries('exit.poll.cycle', fromLog).length).toBeGreaterThanOrEqual(2);
-        expect(recordedLogs().slice(fromLog).filter((l) => l.msg === 'Price query returned null, skipping cycle').length).toBe(after.length);
-        expect(recordedLogs().slice(fromLog).some((l) => l.msg === 'Exit engine tick')).toBe(false);
+        expect(recordedLogs().slice(fromLog).filter((l) => l.msg === 'Price query returned null, skipping cycle').length).toBe(0);
+        expect(recordedLogs().slice(fromLog).some((l) => l.msg === 'Exit engine tick')).toBe(true);
+        expect(after.some((q) => q.to === uniRouter)).toBe(false);
+        expect(opEntries('exit.dex.unresolved', fromLog)).toEqual([]);
     });
 
     it('antirug-resume-registers-first-v2-dex: a sushiswap-v2 position is re-registered with anti-rug on uniswap-v2 after a restart', async (ctx) => {
         const { sc, tradeId } = await restartedSushiPosition();
         const registered = sc.graph.detector.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId);
         expect(registered).toHaveLength(1);
-        knownBug(ctx, 'AUD-EXIT-013', {
+        // closes-finding: AUD-EXIT-013
+        fixedBug(ctx, 'AUD-EXIT-013', {
             claim: 'antirug-resume-registers-first-v2-dex',
             correct: { antiRugDex: 'sushiswap-v2' },
-            observed: { antiRugDex: 'uniswap-v2' },
             actual: { antiRugDex: registered[0].dex.name },
-            expectedPlain: 'After a restart anti-rug re-registers the position with the dex it was bought on, so an anti-rug exit sells through that router.',
-            actualPlain: 'After a restart anti-rug re-registers the sushiswap-v2 position with uniswap-v2, so an anti-rug exit would sell through a router that has no pair for the token.',
         });
+    });
+
+    // Plain case (a mechanism the fix creates): a held row with NO dex_name (as a pre-schema-4 build wrote
+    // them; the D-37 check found none in the real database) is never quoted, monitored, registered or sold
+    // through a guessed DEX: the resume and the dashboard force-sell each log exit.dex.unresolved, the
+    // position is left failed-held, and one loud alert is sent for it. RED under the named mutation "an
+    // unresolved DEX falls back to the first DEX of its type" (24-17 SUMMARY).
+    it('missing-dex-alerts-never-guesses: a held position with no stored DEX is alerted and left failed-held, and is not resumed, registered or sold through the first DEX', async () => {
+        const { sc, tradeId } = await armedSushiPosition({ ...LOOPBACK_DASHBOARD_ENV });
+        const { node } = sc;
+        const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
+        sc.graph.db.prepare('UPDATE trades SET dex_name = NULL WHERE id = ?').run(tradeId);
+        await restartGraph(sc);
+        const fromLog = recordedLogs().length;
+        const fromCall = node.callLog.length;
+        const fromAlert = recordedAlerts().length;
+        const fromSubmit = node.submitted.length;
+        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+        await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
+        await stepUntilTrue(() => opEntries('exit.dex.unresolved', fromLog).length >= 2, { what: 'both resume paths reporting the unresolved DEX' });
+        await stepFor(3 * pollMs, 50);
+
+        expect(opEntries('exit.dex.unresolved', fromLog).map((o) => o.where).sort()).toEqual(['resume (anti-rug)', 'resume (exit monitor)']);
+        expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(false);
+        expect(exitQuotes(sc, fromCall)).toEqual([]);
+        expect(sc.graph.detector.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId)).toEqual([]);
+        expect(exitStatusOf(sc, tradeId)?.exit_status).toBe('exit_failed_held');
+
+        // The dashboard force-sell refuses it too, and no second alert is sent for the same position.
+        const { dash, cookie } = await openDashboard(sc);
+        const reply = await postDriven(sc, dash, `/api/controls/force-sell/${tradeId}`, cookie, 'miss');
+        expect(reply.status).toBe(409);
+        expect(String((reply.body as { error?: string }).error)).toContain('stored DEX is missing or not configured');
+        expect(opEntries('exit.dex.unresolved', fromLog).map((o) => o.where)).toContain('dashboard force-sell');
+        expect(node.submitted.slice(fromSubmit)).toEqual([]);
+        const alerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message)).filter((m) => m.includes('[EXIT DEX UNRESOLVED]'));
+        expect(alerts).toHaveLength(1);
+        expect(alerts[0]).toContain('dex_name missing');
+        expect(buyRow(sc)?.status).toBe('pending');
     });
 });

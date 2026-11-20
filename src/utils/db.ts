@@ -927,7 +927,7 @@ const getStaleTradesQuery = db.prepare(
 // loop via resumeExitMonitor; the balanceOf guard stays the source of truth so a
 // genuinely-closed position is never resurrected).
 const getResumeExitMonitorTrades = db.prepare(`
-    SELECT DISTINCT t.token, t.chain, t.pool_type, t.fee_tier, t.id,
+    SELECT DISTINCT t.token, t.chain, t.pool_type, t.fee_tier, t.id, t.dex_name,
         COALESCE(e.exit_status = 'exit_failed_held', 0) AS is_failed_held
     FROM trades t
     LEFT JOIN exit_state e ON e.trade_id = t.id
@@ -941,7 +941,7 @@ const getResumeExitMonitorTrades = db.prepare(`
 // which resumeAntiRugMonitoring logs (NOT silently drops) before this query, so
 // the exclusion is operator-visible rather than invisible.
 const getResumeAntiRugTrades = db.prepare(`
-    SELECT DISTINCT t.id, t.token, t.chain, t.pool_type, t.fee_tier, b.pair_or_pool_address,
+    SELECT DISTINCT t.id, t.token, t.chain, t.pool_type, t.fee_tier, t.dex_name, b.pair_or_pool_address,
         COALESCE(e.exit_status = 'exit_failed_held', 0) AS is_failed_held
     FROM trades t
     INNER JOIN lp_baseline b ON b.trade_id = t.id

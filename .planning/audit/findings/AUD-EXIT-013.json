@@ -106,7 +106,7 @@
     }
   ],
   "sibling_sites_checked": "Every place a dex is chosen for an existing position: bot.ts resume (:1940-1956, first of type), controls.ts findDex (:33-40, first of type), exitEngine.ts re-arm (:731, passes through whatever dex the failed exit had), the in-process monitor started at buy time (correct dex). If the wrong router has no pair for the token the quote reverts (null every tick, no exit at all, not even urgency, AUD-EXIT-003) and the sell reverts. If it has a different pool, exits run on that pool. Sibling noted for the BUY/DB slices: the aerodrome router (chainRegistry.ts:315-318) is typed v2 but its router takes Route[] rather than address[] paths, so the V2 ROUTER_ABI calls cannot match it (candidate, not verified against its ABI here). Sibling added at 22-28 from AUD-ANTIRUG-011: resumeAntiRugMonitoring (bot.ts:2096-2098) picks ctx.chain.dexes.find by pool type the same way, so the anti-rug exit routes through the wrong router after a restart.",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S1. Proven by the code: the dex identity is stored but not used on resume or in the dashboard sells. Plausible condition: any restart while a position bought on a non-first dex is open. Not S0 because it needs that restart (or a dashboard sell) and anti-rug resumes separately. Merged at 22-28 with AUD-ANTIRUG-011 (the anti-rug re-registration site bot.ts:2096-2098), both S1 STRAND; one finding, one fix, one card (EXIT-10).",
   "recommendation": "Resolve the dex by the stored dex_name (fail loud if it is missing or not configured) in the resume path and the dashboard sells. Card EXIT-10. Phase 24.",
   "traces": [
@@ -126,9 +126,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path (plan 23-07): a real ETH snipe on sushiswap-v2 (dex_name stored) is restarted on its temp-file database; the real resumeMultiChainMonitoring quotes only the uniswap-v2 router (no pair for the token, every quote reverts, no tick completes) and the real resumeAntiRugMonitoring re-registers the position with uniswap-v2. Claims resume-quotes-first-v2-dex and antirug-resume-registers-first-v2-dex; each reads looks fixed under its own dex_name fix. The dashboard findDex sells and the failed-sell re-arm stay code-read.",
-    "test_id": "AUD-EXIT-013"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "24-17 Task 8 (OD-44, D-37 alert-only; 0 rows lack dex_name): resume, re-arm, anti-rug registration, reorg restore, intent recovery and dashboard sells use the stored dex_name; a missing or unconfigured DEX alerts (exit.dex.unresolved) and stays failed-held, never the first DEX",
+    "test_id": "AUD-EXIT-013",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-EXIT-013.json"
   }
 }

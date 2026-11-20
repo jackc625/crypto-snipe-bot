@@ -700,6 +700,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
                     chain: 'eth',
                     pool_type: 'v2',
                     fee_tier: null,
+                    dex_name: 'uniswap-v2', // Plan 24-17 Task 8 (AUD-EXIT-013, D-37): rows carry the stored dex_name the resume resolves the DEX from
                     pair_or_pool_address: '0xPair01',
                 },
                 {
@@ -708,6 +709,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
                     chain: 'eth',
                     pool_type: 'v3',
                     fee_tier: 3000,
+                    dex_name: 'uniswap-v3', // Plan 24-17 Task 8 (AUD-EXIT-013, D-37): rows carry the stored dex_name the resume resolves the DEX from
                     pair_or_pool_address: '0xPool02',
                 },
             ];
@@ -791,6 +793,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
                     chain: 'eth',
                     pool_type: 'v2',
                     fee_tier: null,
+                    dex_name: 'uniswap-v2', // Plan 24-17 Task 8 (AUD-EXIT-013, D-37): rows carry the stored dex_name the resume resolves the DEX from
                     pair_or_pool_address: '0xPairH',
                     is_failed_held: 0,
                 },

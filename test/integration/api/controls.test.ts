@@ -114,7 +114,7 @@ describe('Control Routes', () => {
 
     describe('POST /api/controls/force-sell/:tradeId', () => {
         it('triggers sell for a pending trade', async () => {
-            const trade = createMockTradeRow({ id: 42, chain: 'eth' });
+            const trade = createMockTradeRow({ dex_name: 'uniswap-v2', id: 42, chain: 'eth' });
             mockGetPendingTrade.mockReturnValue(trade);
             mockExecuteFullSell.mockResolvedValue(true);
 
@@ -147,7 +147,7 @@ describe('Control Routes', () => {
         });
 
         it('returns 409 when sell lock held', async () => {
-            const trade = createMockTradeRow({ id: 42, chain: 'eth' });
+            const trade = createMockTradeRow({ dex_name: 'uniswap-v2', id: 42, chain: 'eth' });
             mockGetPendingTrade.mockReturnValue(trade);
             mockExecuteFullSell.mockResolvedValue(false);
 
@@ -163,7 +163,7 @@ describe('Control Routes', () => {
         });
 
         it('returns 500 when sell throws', async () => {
-            const trade = createMockTradeRow({ id: 42, chain: 'eth' });
+            const trade = createMockTradeRow({ dex_name: 'uniswap-v2', id: 42, chain: 'eth' });
             mockGetPendingTrade.mockReturnValue(trade);
             mockExecuteFullSell.mockRejectedValue(new Error('Transaction reverted'));
 
@@ -176,8 +176,8 @@ describe('Control Routes', () => {
     describe('POST /api/controls/emergency-sell', () => {
         it('sells all open positions', async () => {
             const trades = [
-                createMockTradeRow({ id: 1, chain: 'eth', token: '0xaaa' }),
-                createMockTradeRow({ id: 2, chain: 'eth', token: '0xbbb' }),
+                createMockTradeRow({ dex_name: 'uniswap-v2', id: 1, chain: 'eth', token: '0xaaa' }),
+                createMockTradeRow({ dex_name: 'uniswap-v2', id: 2, chain: 'eth', token: '0xbbb' }),
             ];
             mockGetAllPendingTrades.mockReturnValue(trades);
             mockExecuteFullSell.mockResolvedValue(true);
@@ -205,8 +205,8 @@ describe('Control Routes', () => {
 
         it('tracks errors when some sells fail', async () => {
             const trades = [
-                createMockTradeRow({ id: 1, chain: 'eth', token: '0xaaa' }),
-                createMockTradeRow({ id: 2, chain: 'eth', token: '0xbbb' }),
+                createMockTradeRow({ dex_name: 'uniswap-v2', id: 1, chain: 'eth', token: '0xaaa' }),
+                createMockTradeRow({ dex_name: 'uniswap-v2', id: 2, chain: 'eth', token: '0xbbb' }),
             ];
             mockGetAllPendingTrades.mockReturnValue(trades);
             mockExecuteFullSell
@@ -224,7 +224,7 @@ describe('Control Routes', () => {
 
         it('handles chain not available gracefully', async () => {
             const trades = [
-                createMockTradeRow({ id: 1, chain: 'polygon', token: '0xaaa' }),
+                createMockTradeRow({ dex_name: 'uniswap-v2', id: 1, chain: 'polygon', token: '0xaaa' }),
             ];
             mockGetAllPendingTrades.mockReturnValue(trades);
 
