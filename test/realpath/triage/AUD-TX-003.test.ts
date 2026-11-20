@@ -179,6 +179,9 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
         expect(bBuys()).toHaveLength(1);
         expect(opLogged('buy.snipe.fail-clean')).toBe(false);
         const bNonce = node.submitted.find((s) => s.hash === bBuys()[0])!.tx.nonce;
+        // Plan 24-19 (AUD-ANTIRUG-003): the one dispatch's sell is logged (exit.full.submitted, which
+        // ended the wait above) a step before its submission reaches the node; wait for that send.
+        await missBundlesUntil(sc, { until: () => submitsAt(sc, fromEntry).some(classify), what: "A's first emergency send reaching the node", maxVirtualMs: 10_000 });
         const firstASend = submitsAt(sc, fromEntry).filter(classify).sort((x, y) => x.at - y.at)[0];
         expect(firstASend.nonce).toBe(bNonce);
         // The one "can no longer land" window: B's first submission to its yield, at most 3 target
