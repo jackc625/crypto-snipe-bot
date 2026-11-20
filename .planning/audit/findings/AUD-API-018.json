@@ -1,0 +1,46 @@
+{
+  "kind": "finding",
+  "area": "src",
+  "slice": "API",
+  "duplicate_of": null,
+  "related": [
+    "AUD-API-004"
+  ],
+  "tags": [],
+  "escalation_ref": null,
+  "od_ref": null,
+  "reported_by": [
+    "claude (24-18 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "f094a58849737cb6725deb3502c2ef5ab3b400c2",
+  "rc": [],
+  "research_suggested_severity": null,
+  "origin": "independent",
+  "id": "AUD-API-018",
+  "title": "An unknown /api path (a route that does not exist, or a mistyped one) is answered by the dashboard's SPA catch-all with HTTP 200 and the index page instead of a JSON 404, so an API client cannot tell a missing route from a working one",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C01"
+  ],
+  "files": [
+    "src/api/server.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/api/server.ts:158-174@f094a58849737cb6725deb3502c2ef5ab3b400c2",
+      "note": "app.use('/api', authMiddleware, apiRouter) has no 404 for unmatched /api paths; the request falls through to app.get('/{*path}'), which sends dashboard/dist/index.html with status 200 when the dashboard is built"
+    },
+    {
+      "type": "code",
+      "ref": "test/realpath/triage/fixtures/AUD-API-004-emergency.ts:115-126@f094a58849737cb6725deb3502c2ef5ab3b400c2",
+      "note": "before plan 24-18 Task 6 added GET /api/controls/jobs/:jobId, a GET of that path on the real dashboard server answered 200 with the index page (seen in the AUD-API-004 RED run); readJob now treats only a JSON body with positions as a job"
+    }
+  ],
+  "sibling_sites_checked": "Every router mounted under /api in src/api/server.ts (positions, trades, risk, chains, controls, anti-rug): none ends with a JSON 404 handler; /api/auth is mounted before the auth middleware and falls through the same way.",
+  "status": "candidate",
+  "severity_rationale": "S3: no capital path; the dashboard's own fetches parse JSON and fail on the HTML, so the failure is visible but misnamed (a missing route reads as a parse error instead of 404).",
+  "recommendation": "Add a JSON 404 handler after the /api routers (app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }))) before the static files and the SPA catch-all. Phase 29 with the dashboard trust boundary (OD-66)."
+}
