@@ -393,9 +393,11 @@ const setBuyGasWei = db.prepare(`
 
 // --- Exit State Prepared Statements (Phase 7) ---
 const upsertExitStateStmt = db.prepare(`
-    INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, probe_amount_raw, token_decimals, sell_tax_bps)
-    VALUES (@tradeId, @entryPrice, @highWaterMark, @trailingActivated, @partialTiersCompleted, @originalTokenAmount, @urgencyStartTs, @volatilitySamples, @probeAmountRaw, @tokenDecimals, @sellTaxBps)
+    INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, probe_amount_raw, token_decimals, sell_tax_bps, partial_tiers_completed_targets, tiers_legacy)
+    VALUES (@tradeId, @entryPrice, @highWaterMark, @trailingActivated, @partialTiersCompleted, @originalTokenAmount, @urgencyStartTs, @volatilitySamples, @probeAmountRaw, @tokenDecimals, @sellTaxBps, @partialTiersCompletedTargets, COALESCE(@tiersLegacy, 0))
     ON CONFLICT(trade_id) DO UPDATE SET
+        partial_tiers_completed_targets = COALESCE(@partialTiersCompletedTargets, exit_state.partial_tiers_completed_targets),
+        tiers_legacy = COALESCE(@tiersLegacy, exit_state.tiers_legacy),
         entry_price = COALESCE(exit_state.entry_price, @entryPrice),
         probe_amount_raw = COALESCE(exit_state.probe_amount_raw, @probeAmountRaw),
         token_decimals = COALESCE(exit_state.token_decimals, @tokenDecimals),
@@ -431,12 +433,19 @@ export interface ExitStateParams {
     tokenDecimals?: number | null;
     /** Plan 24-17 Task 3 (D-28, 24-16): the buy's measured sell tax in bps, kept once set. Omitted means NULL. */
     sellTaxBps?: number | null;
+    /**
+     * Plan 24-17 Task 9 (AUD-EXIT-025, D-36): the completed partial-sell tiers by target value (a JSON array of
+     * decimal strings) and the legacy flag of a row whose pre-upgrade index list cannot be matched to targets.
+     * Omitted (NULL) keeps the stored values; a new row gets NULL and 0.
+     */
+    partialTiersCompletedTargets?: string | null;
+    tiersLegacy?: number | null;
 }
 
 const upsertExitState = {
     run(params: ExitStateParams): Database.RunResult {
         return db.transaction((): Database.RunResult => {
-            const r = upsertExitStateStmt.run({ ...params, probeAmountRaw: params.probeAmountRaw ?? null, tokenDecimals: params.tokenDecimals ?? null, sellTaxBps: params.sellTaxBps ?? null });
+            const r = upsertExitStateStmt.run({ ...params, probeAmountRaw: params.probeAmountRaw ?? null, tokenDecimals: params.tokenDecimals ?? null, sellTaxBps: params.sellTaxBps ?? null, partialTiersCompletedTargets: params.partialTiersCompletedTargets ?? null, tiersLegacy: params.tiersLegacy ?? null });
             setPositionTokenUnits.run({ tradeId: params.tradeId, originalTokenAmount: params.originalTokenAmount });
             return r;
         })();

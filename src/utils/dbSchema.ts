@@ -11,7 +11,7 @@ import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
 import { logger } from './logger';
 
-export const CURRENT_SCHEMA_VERSION = 13;
+export const CURRENT_SCHEMA_VERSION = 14;
 
 export function migrateSchema(db: Database.Database): void {
     const version = db.pragma('user_version', { simple: true }) as number;
@@ -494,6 +494,33 @@ export function migrateSchema(db: Database.Database): void {
             }
         })();
         logger.info('Rebuilt exit_state with a nullable entry price and high-water mark and the probe and sell-tax columns (schema version 13)');
+    }
+
+    if (version < 14) {
+        // Phase 24 / Plan 24-17 Task 9 / D-36 / OD-42 (AUD-EXIT-025): completed partial-sell tiers were stored
+        // as indices into PARTIAL_SELL_TARGETS (exit_state.partial_tiers_completed), and the targets in force
+        // when a row was written were never stored, so a changed target list re-read old indices against new
+        // tiers and could repeat a sale. From this version completed tiers are stored by target value:
+        //   - partial_tiers_completed_targets TEXT: a JSON array of the completed targets as decimal strings
+        //     (the multiple, e.g. "2", "1.5"); NULL for every existing row (no target was ever stored);
+        //   - tiers_legacy INTEGER NOT NULL DEFAULT 0: 1 on every row whose legacy index list is not empty
+        //     (any text other than '[]'). A migration has no access to the targets that wrote a list, so a
+        //     legacy list is NEVER converted or reinterpreted: it stays byte for byte, and at resume a flagged
+        //     row keeps its stop-loss, trailing and urgency exits and anti-rug while its partial-tier sells
+        //     are suspended, with one alert (until the position closes).
+        // Additive, one transaction; the column guard makes a re-run a no-op. One-way (D-36): the Phase 22
+        // newer-schema guard then refuses a version 13 build on this database.
+        db.transaction(() => {
+            const columns = db.prepare("PRAGMA table_info('exit_state')").all() as Array<{ name: string }>;
+            if (!columns.some((c) => c.name === 'partial_tiers_completed_targets')) {
+                db.exec(`
+                    ALTER TABLE exit_state ADD COLUMN partial_tiers_completed_targets TEXT;
+                    ALTER TABLE exit_state ADD COLUMN tiers_legacy INTEGER NOT NULL DEFAULT 0;
+                    UPDATE exit_state SET tiers_legacy = 1 WHERE TRIM(partial_tiers_completed) <> '[]';
+                `);
+            }
+        })();
+        logger.info('Added exit_state.partial_tiers_completed_targets and tiers_legacy; legacy completed-tier lists are kept and flagged (schema version 14)');
     }
 
     // Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54): written only when it changes, so a run on a database

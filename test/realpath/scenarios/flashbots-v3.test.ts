@@ -326,7 +326,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v3-partial',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-025,AUD-EXIT-027)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-027)',
             chain: 'eth',
             dexType: 'v3',
             overrides: { PARTIAL_SELL_TARGETS: '2x:25' },
@@ -352,8 +352,9 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
                 expect(partial).toEqual([expect.objectContaining({ tx_hash: sell.hash, amount_in: quarter.toString(), amount_out: out.toString(), status: 'sold', pool_type: 'v3', fee_tier: sc.feeTier })]);
                 // The position stays open with its tier recorded; no full exit fired.
                 expect(rowsOf(sc, 'buy')[0].status).toBe('pending');
-                const st = sc.graph.db.prepare('SELECT partial_tiers_completed FROM exit_state WHERE trade_id = ?').get(held.tradeId) as { partial_tiers_completed: string } | undefined;
-                expect(st?.partial_tiers_completed).toBe('[0]');
+                // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): the completed tier is stored by target value (was the index '[0]').
+                const st = sc.graph.db.prepare('SELECT partial_tiers_completed, partial_tiers_completed_targets FROM exit_state WHERE trade_id = ?').get(held.tradeId) as { partial_tiers_completed: string; partial_tiers_completed_targets: string } | undefined;
+                expect(st).toEqual({ partial_tiers_completed: '[]', partial_tiers_completed_targets: '["2"]' });
                 expect(rowsOf(sc, 'sell')).toEqual([]);
                 for (const op of ['exit.trigger.trailing-stop', 'exit.trigger.stop-loss', 'exit.trigger.urgency']) expect(opLogged(op)).toBe(false);
             },

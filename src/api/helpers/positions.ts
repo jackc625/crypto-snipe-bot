@@ -98,7 +98,14 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
                 exitStatus = row.exit_status ?? null;
                 exitFailureCount = row.exit_failure_count ?? 0;
                 let partialTiersCompleted: number[] = [];
-                try { partialTiersCompleted = JSON.parse(row.partial_tiers_completed); } catch { /* empty */ }
+                // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): completed tiers are stored by target value (their
+                // multiples); a pre-upgrade row (tiers_legacy) keeps its index list. The dashboard shows the count.
+                const r14 = row as ExitStateRow & { partial_tiers_completed_targets?: string | null; tiers_legacy?: number };
+                try {
+                    partialTiersCompleted = r14.tiers_legacy === 1 || !r14.partial_tiers_completed_targets
+                        ? JSON.parse(row.partial_tiers_completed)
+                        : (JSON.parse(r14.partial_tiers_completed_targets) as unknown[]).map((t) => Number(t));
+                } catch { /* empty */ }
 
                 let volatilitySamples: number[] = [];
                 try { volatilitySamples = JSON.parse(row.volatility_samples); } catch { /* empty */ }

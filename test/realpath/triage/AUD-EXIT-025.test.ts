@@ -22,13 +22,18 @@
 // The observation window is bounded: three poll intervals after the resume, plus a slot to land a
 // sell (40 s of fake time).
 //
+// Plan 24-17 Task 9 fix (OD-42, D-36): completed tiers are stored by target value
+// (exit_state.partial_tiers_completed_targets, schema 14); a legacy index list is never reinterpreted: a
+// flagged row (tiers_legacy) keeps its stop-loss, trailing, urgency and anti-rug and has its partial tiers
+// suspended with one alert. Both claims are converted with `correct` unchanged.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { driveExits, foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
 
 const OLD_TARGETS = '2x:20,5x:20';
@@ -93,35 +98,47 @@ async function tierSoldThenRestart(beforeRestart?: (sc: Scenario, tradeId: numbe
 }
 
 describe('AUD-EXIT-025: completed partial-sell tiers are stored as array indices', () => {
-    // Own limit: about 3 minutes of fake time. Measured on Node 22.16.0: see the 24-17 SUMMARY.
+    // Own limit: a restart and about 3 minutes of fake time. Measured on Node 22.16.0: 9.8 s alone (7.7 s with the fix reversed).
     it('tier-index-resold-after-targets-change: a completed 2x tier is sold again after the targets change from 2x,5x to 1.5x,2x,5x across a restart', { timeout: 60_000 }, async (ctx) => {
-        const { sc, bought, fromSubmit } = await tierSoldThenRestart();
+        const { sc, tradeId, bought, fromSubmit } = await tierSoldThenRestart();
         const sells = await driveExits(sc, { fromSubmit, forMs: 40_000 });
         const secondTierSoldAgain = sells.some((s) => s.amountIn === (bought * 20n) / 100n);
 
-        knownBug(ctx, 'AUD-EXIT-025', {
+        // closes-finding: AUD-EXIT-025
+        fixedBug(ctx, 'AUD-EXIT-025', {
             claim: 'tier-index-resold-after-targets-change',
             correct: { secondTierSoldAgain: false },
-            observed: { secondTierSoldAgain: true },
             actual: { secondTierSoldAgain },
-            expectedPlain: 'After the take-profit targets change while a position is open, a tier the position already sold (2x) is never sold again.',
-            actualPlain: 'The completed tier is stored as the array index 0; after the targets change to 1.5x,2x,5x index 0 names 1.5x, so the 2x tier reads unfilled and its 20 percent is sold a second time.',
         });
+        // The new 1.5x tier (10 percent) is the one sold; the row records both targets by value.
+        expect(sells.map((s) => s.amountIn)).toEqual([(bought * 10n) / 100n]);
+        const row = sc.graph.db.prepare('SELECT partial_tiers_completed AS legacy, partial_tiers_completed_targets AS targets, tiers_legacy AS flagged FROM exit_state WHERE trade_id = ?').get(tradeId) as { legacy: string; targets: string; flagged: number };
+        expect({ legacy: row.legacy, targets: (JSON.parse(row.targets) as string[]).sort(), flagged: row.flagged }).toEqual({ legacy: '[]', targets: ['1.5', '2'], flagged: 0 });
     });
 
-    // Own limit: about 3 minutes of fake time. Measured on Node 22.16.0: see the 24-17 SUMMARY.
+    // Own limit: a restart and about 3 minutes of fake time. Measured on Node 22.16.0: 2.1 s alone (5.0 s with the fix reversed).
     it('legacy-tier-row-reinterpreted: a position whose stored completed-tier list predates the upgrade gets its partial tiers suspended with one alert after the targets change', { timeout: 60_000 }, async (ctx) => {
-        const { sc, fromSubmit, fromAlert } = await tierSoldThenRestart((s, tradeId) => writeLegacyTierRow(s, tradeId, '[0]'));
+        const { sc, tradeId, fromSubmit, fromAlert, fromLog } = await tierSoldThenRestart((s, id) => writeLegacyTierRow(s, id, '[0]'));
         const sells = await driveExits(sc, { fromSubmit, forMs: 40_000 });
         const suspendedAlerts = recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes(SUSPENDED_TEXT)).length;
 
-        knownBug(ctx, 'AUD-EXIT-025', {
+        // closes-finding: AUD-EXIT-025
+        fixedBug(ctx, 'AUD-EXIT-025', {
             claim: 'legacy-tier-row-reinterpreted',
             correct: { tierSellsAfterRestart: 0, suspendedAlerts: 1 },
-            observed: { tierSellsAfterRestart: 1, suspendedAlerts: 0 },
             actual: { tierSellsAfterRestart: sells.length, suspendedAlerts },
-            expectedPlain: 'A completed-tier record written before the upgrade is never re-read against new targets: the position\'s partial take-profit sells are suspended until it closes, with one alert that says so.',
-            actualPlain: 'The legacy index list [0] is read against the new targets 1.5x,2x,5x, so the 2x tier reads unfilled and a tier sell fires, with no alert.',
         });
+        // The alert names the token and chain, says partial take-profit is suspended, that the other exits
+        // still protect it, how to take partial profit by hand, and that the suspension ends at the close.
+        const alert = recordedAlerts().slice(fromAlert).map((a) => String(a.message)).find((m) => m.includes(SUSPENDED_TEXT))!;
+        expect(alert.toLowerCase()).toContain(sc.token.toLowerCase());
+        expect(alert).toContain('on eth');
+        expect(alert).toContain('stop-loss, trailing, urgency and anti-rug still protect it');
+        expect(alert).toContain('sell from the dashboard (single sell)');
+        expect(alert).toContain('the suspension ends when the position closes');
+        expect(opEntries('exit.tiers.legacy-suspended', fromLog)).toHaveLength(1);
+        // The legacy list is kept byte for byte and the row stays flagged; the monitor still runs.
+        expect(sc.graph.db.prepare('SELECT partial_tiers_completed AS legacy, tiers_legacy AS flagged FROM exit_state WHERE trade_id = ?').get(tradeId)).toEqual({ legacy: '[0]', flagged: 1 });
+        expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
     });
 });

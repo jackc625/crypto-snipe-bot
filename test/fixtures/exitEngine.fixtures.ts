@@ -66,7 +66,7 @@ export function createMockExitStateRow() {
         entry_price: 1000,
         high_water_mark: 2500,
         trailing_activated: 1,
-        partial_tiers_completed: JSON.stringify([0]),
+        partial_tiers_completed: '[]', // version 14 (D-36): the legacy index list, '[]' on every row written since
         original_token_amount: '1000000000000000000',
         urgency_start_ts: Date.now() - 10 * 60 * 1000, // 10 min ago
         volatility_samples: JSON.stringify([1000, 1200, 1800, 2200, 2500]),
@@ -75,5 +75,7 @@ export function createMockExitStateRow() {
         probe_amount_raw: null as string | null, // version 13 (D-30): the stored probe amount, NULL on a row from before it
         token_decimals: null as number | null, // version 13 (D-30): the token's decimals, NULL on a row from before it
         sell_tax_bps: null as number | null, // version 13 (D-28, 24-16): the measured sell tax, NULL when none was stored
+        partial_tiers_completed_targets: JSON.stringify(['2']) as string | null, // version 14 (D-36): completed tiers by target value
+        tiers_legacy: 0, // version 14 (D-36): 1 for a pre-upgrade non-empty index list
     };
 }

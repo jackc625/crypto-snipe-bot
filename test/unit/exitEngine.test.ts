@@ -75,6 +75,7 @@ let calculatePartialSellAmount: typeof import('../../src/exitEngine')['calculate
 let VolatilityTracker: typeof import('../../src/exitEngine')['VolatilityTracker'];
 let serializeExitState: typeof import('../../src/exitEngine')['serializeExitState'];
 let deserializeExitState: typeof import('../../src/exitEngine')['deserializeExitState'];
+let exitConfig: typeof import('../../src/exitEngine')['exitConfig'];
 
 beforeEach(async () => {
     const mod = await import('../../src/exitEngine');
@@ -86,6 +87,7 @@ beforeEach(async () => {
     VolatilityTracker = mod.VolatilityTracker;
     serializeExitState = mod.serializeExitState;
     deserializeExitState = mod.deserializeExitState;
+    exitConfig = mod.exitConfig;
 });
 
 // ============================================================
@@ -333,10 +335,17 @@ describe('State persistence', () => {
             volatilityTracker: tracker,
         };
 
+        // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): completed tiers are stored by target value against the
+        // targets in force, so this test runs with one tier configured (2x) and restores the list after.
+        const savedTiers = exitConfig.partialSellTiers;
+        exitConfig.partialSellTiers = [{ multiple: 2, percent: 50 }];
+        try {
         const serialized = serializeExitState(state);
         expect(serialized.tradeId).toBe(42);
         expect(serialized.trailingActivated).toBe(1);
-        expect(serialized.partialTiersCompleted).toBe('[0]');
+        expect(serialized.partialTiersCompleted).toBe('[]');
+        expect(serialized.partialTiersCompletedTargets).toBe('["2"]');
+        expect(serialized.tiersLegacy).toBe(0);
         expect(serialized.originalTokenAmount).toBe('1000000000000000000');
 
         // Deserialize as if from DB
@@ -346,6 +355,8 @@ describe('State persistence', () => {
             high_water_mark: serialized.highWaterMark,
             trailing_activated: serialized.trailingActivated,
             partial_tiers_completed: serialized.partialTiersCompleted,
+            partial_tiers_completed_targets: serialized.partialTiersCompletedTargets,
+            tiers_legacy: serialized.tiersLegacy,
             original_token_amount: serialized.originalTokenAmount,
             urgency_start_ts: serialized.urgencyStartTs,
             volatility_samples: serialized.volatilitySamples,
@@ -358,12 +369,17 @@ describe('State persistence', () => {
         expect(deserialized.trailingActivated).toBe(true);
         expect(deserialized.completedTierIndices.has(0)).toBe(true);
         expect(deserialized.completedTierIndices.size).toBe(1);
+        expect(deserialized.tiersLegacy).toBe(false);
         expect(deserialized.originalTokenAmount).toBe(1000000000000000000n);
+        } finally {
+            exitConfig.partialSellTiers = savedTiers;
+        }
     });
 
     it('handles empty completedTierIndices', () => {
         const row = createMockExitStateRow();
         row.partial_tiers_completed = '[]';
+        row.partial_tiers_completed_targets = '[]'; // plan 24-17 Task 9 (D-36): completed tiers are read by target value
         const deserialized = deserializeExitState(row);
         expect(deserialized.completedTierIndices.size).toBe(0);
     });
@@ -376,10 +392,19 @@ describe('State persistence', () => {
     });
 
     it('handles corrupt JSON gracefully in partial_tiers_completed', () => {
+        // Plan 24-17 Task 9 (D-36): completed tiers are read from the target list; a corrupt one reads as
+        // none. A corrupt legacy list on a row with no target list (pre-upgrade) is never read as indices:
+        // the row's partial tiers are suspended.
         const row = createMockExitStateRow();
-        row.partial_tiers_completed = 'not-json';
+        row.partial_tiers_completed_targets = 'not-json';
         const deserialized = deserializeExitState(row);
         expect(deserialized.completedTierIndices.size).toBe(0);
+        const legacy = createMockExitStateRow();
+        legacy.partial_tiers_completed = 'not-json';
+        legacy.partial_tiers_completed_targets = null;
+        const fromLegacy = deserializeExitState(legacy);
+        expect(fromLegacy.completedTierIndices.size).toBe(0);
+        expect(fromLegacy.tiersLegacy).toBe(true);
     });
 });
 

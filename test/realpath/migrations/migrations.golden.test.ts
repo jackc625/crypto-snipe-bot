@@ -4,7 +4,8 @@
 //
 // Each test runs src/utils/dbSchema.ts migrateSchema itself (never a mirror of it) on an
 // in-memory database and compares the result with the recording of the current schema version,
-// fixtures/schema-v13.json (Phase 24 plan 24-17 Task 1, D-29, D-30: schema-v12.json with exit_state rebuilt,
+// fixtures/schema-v14.json (Phase 24 plan 24-17 Task 9, D-36: schema-v13.json plus
+// exit_state.partial_tiers_completed_targets and tiers_legacy; schema-v13.json (Phase 24 plan 24-17 Task 1, D-29, D-30: schema-v12.json with exit_state rebuilt,
 // entry_price and high_water_mark nullable plus probe_amount_raw, token_decimals and sell_tax_bps;
 // schema-v12.json (Phase 24 plan 24-10 Task 2, D-12: schema-v11.json plus the buy_intents table) and
 // schema-v11.json (Phase 24 plan 24-09 Task 9, D-21: schema-v10.json plus trades.buy_gas_wei,
@@ -40,11 +41,11 @@ import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { R9_ASSERTIONS, R9_PRE_FACTS, exitStateProbeFacts, tableFacts } from '../../../scripts/check-real-db-migration';
+import { R9_ASSERTIONS, R9_PRE_FACTS, exitStateProbeFacts, tableFacts, tiersLegacyFacts } from '../../../scripts/check-real-db-migration';
 import { applyV4Schema } from './fixtures/v4Schema';
 import { V11_EXIT_STATE, V11_EXPECTED_LINKS, V11_EXPECTED_TOTALS, V11_TRADES } from './fixtures/v11-backfill';
 
-const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v13.json');
+const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v14.json');
 
 type Row = Record<string, unknown>;
 
@@ -265,6 +266,14 @@ const V4_EXIT_STATE: Row = {
 /** The exit_state columns schema version 13 adds (D-29, D-30), NULL on every row the step copies. */
 const V13_NULLS: Row = { probe_amount_raw: null, token_decimals: null, sell_tax_bps: null };
 
+/**
+ * The exit_state columns schema version 14 adds (D-36, AUD-EXIT-025) on a row the step copies: no target
+ * list, and tiers_legacy 1 exactly when the row's legacy index list is not '[]'.
+ */
+function v14(r: Row): Row {
+    return { ...r, partial_tiers_completed_targets: null, tiers_legacy: String(r.partial_tiers_completed ?? '[]').trim() !== '[]' ? 1 : 0 };
+}
+
 function insertRow(db: Database.Database, table: string, row: Row): void {
     const cols = Object.keys(row);
     db.prepare(`INSERT INTO ${quoteIdent(table)} (${cols.map(quoteIdent).join(', ')}) VALUES (${cols.map((c) => `@${c}`).join(', ')})`).run(row);
@@ -413,7 +422,7 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             // The seeded exit_state row keeps its values; the columns added at version 7 hold
             // their defaults (exit_failure_count 0, exit_status NULL) and those added at version 13
             // (D-29, D-30) are NULL.
-            expect(after.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 0, exit_status: null, ...V13_NULLS }]);
+            expect(after.exit_state).toEqual([v14({ ...V4_EXIT_STATE, exit_failure_count: 0, exit_status: null, ...V13_NULLS })]);
             // Tables added after version 4: empty, apart from the default unpaused row.
             expect(after.lp_baseline).toEqual([]);
             expect(after.chain_state).toEqual([]);
@@ -460,7 +469,8 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             migrateSchema(db);
             const rows = allRows(db);
             expect(rows.pause_state).toEqual([{ id: 1, paused: 1, paused_at: 1700001300, paused_by: 'cli', reason: 'golden test' }]);
-            expect(rows.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 2, exit_status: 'exit_failed_held', ...V13_NULLS }]);
+            // The row was written after the first run (the version 14 step never saw it), so it is not flagged.
+            expect(rows.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 2, exit_status: 'exit_failed_held', ...V13_NULLS, partial_tiers_completed_targets: null, tiers_legacy: 0 }]);
             expect(rows.chain_state).toEqual([{ chain: 'eth', last_seen_block: 18000100, last_updated_ts: 1700001200, antirug_dry_run_started: 1699000000 }]);
             expect(rows.trades).toEqual(V4_TRADES.map((r) => ({ ...r, close_kind: null, buy_gas_wei: null, position_token_units: null, buy_trade_id: null })));
             expect(rows.lp_baseline).toHaveLength(1);
@@ -748,7 +758,7 @@ describe('version 13 exit_state rebuild (Phase 24 plan 24-17 Task 1, D-29, D-30,
             expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
             expect(describeSchema(db)).toEqual(loadRecording());
             const after = allRows(db);
-            expect(after.exit_state).toEqual(before.exit_state.map((r) => ({ ...r, ...V13_NULLS })));
+            expect(after.exit_state).toEqual(before.exit_state.map((r) => v14({ ...r, ...V13_NULLS })));
             const { exit_state: _a, ...restAfter } = after;
             const { exit_state: _b, ...restBefore } = before;
             expect(restAfter).toEqual(restBefore);
@@ -788,6 +798,75 @@ describe('version 13 exit_state rebuild (Phase 24 plan 24-17 Task 1, D-29, D-30,
             db.prepare('UPDATE exit_state SET high_water_mark = NULL WHERE trade_id = 3').run();
             const failures = R9_ASSERTIONS[13](db, pre, preTables);
             expect(failures).toEqual(expect.arrayContaining([expect.stringContaining('exit_state row 3 column high_water_mark is null'), expect.stringContaining('NULL entry_price or high_water_mark')]));
+        } finally {
+            db.close();
+        }
+    });
+});
+
+describe('version 14 completed tiers by target value (Phase 24 plan 24-17 Task 9, D-36, OD-42, AUD-EXIT-025)', () => {
+    /** A copy at version 13: two exit_state rows, one with a legacy index list ('[1]') and one empty ('[]'). */
+    function v13Populated(): Database.Database {
+        const db = new Database(':memory:');
+        migrateSchema(db);
+        insertRow(db, 'trades', V4_TRADES[0]);
+        insertRow(db, 'trades', { ...V4_TRADES[0], id: 3, token: '0x7777777777777777777777777777777777777777', tx_hash: null });
+        insertRow(db, 'exit_state', { ...V4_EXIT_STATE, partial_tiers_completed: '[1]' });
+        insertRow(db, 'exit_state', { ...V4_EXIT_STATE, trade_id: 3, partial_tiers_completed: '[]' });
+        db.exec('ALTER TABLE exit_state DROP COLUMN tiers_legacy; ALTER TABLE exit_state DROP COLUMN partial_tiers_completed_targets;');
+        db.pragma('user_version = 13');
+        return db;
+    }
+
+    it('keeps every exit_state row with every value (the legacy list byte for byte), adds the target list as NULL, flags only the non-empty legacy list, and leaves every other table unchanged', () => {
+        const db = v13Populated();
+        try {
+            const before = allRows(db);
+            expect(before.exit_state).toHaveLength(2);
+            const pre = R9_PRE_FACTS(db);
+            const preTables = tableFacts(db);
+
+            migrateSchema(db);
+
+            expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
+            expect(describeSchema(db)).toEqual(loadRecording());
+            const after = allRows(db);
+            expect(after.exit_state).toEqual(before.exit_state.map((r) => v14(r)));
+            expect(after.exit_state.map((r) => [r.trade_id, r.partial_tiers_completed, r.tiers_legacy])).toEqual([[1, '[1]', 1], [3, '[]', 0]]);
+            const { exit_state: _a, ...restAfter } = after;
+            const { exit_state: _b, ...restBefore } = before;
+            expect(restAfter).toEqual(restBefore);
+            // The R9 entry for this step agrees on the same copy, and reports the flagged row (held: its buy is pending).
+            expect(R9_ASSERTIONS[14](db, pre, preTables)).toEqual([]);
+            expect(tiersLegacyFacts(db)).toEqual({ tiers_legacy_rows: 1, tiers_legacy_held: 1 });
+        } finally {
+            db.close();
+        }
+    });
+
+    it('a row written after the step stores its targets and is not legacy; tiers_legacy refuses NULL', () => {
+        const db = new Database(':memory:');
+        try {
+            migrateSchema(db);
+            insertRow(db, 'trades', V4_TRADES[0]);
+            insertRow(db, 'exit_state', { ...V4_EXIT_STATE, partial_tiers_completed: '[]', partial_tiers_completed_targets: '["2","1.5"]' });
+            expect(db.prepare('SELECT partial_tiers_completed_targets AS t, tiers_legacy AS l FROM exit_state').get()).toEqual({ t: '["2","1.5"]', l: 0 });
+            expect(() => db.prepare('UPDATE exit_state SET tiers_legacy = NULL').run()).toThrow(/NOT NULL constraint failed: exit_state.tiers_legacy/);
+        } finally {
+            db.close();
+        }
+    });
+
+    it('R9_ASSERTIONS[14] fails a copy whose step changed a legacy list or flagged a row wrongly, naming the row', () => {
+        const db = v13Populated();
+        try {
+            const pre = R9_PRE_FACTS(db);
+            const preTables = tableFacts(db);
+            migrateSchema(db);
+            db.prepare("UPDATE exit_state SET partial_tiers_completed = '[0]' WHERE trade_id = 1").run();
+            db.prepare('UPDATE exit_state SET tiers_legacy = 1 WHERE trade_id = 3').run();
+            const failures = R9_ASSERTIONS[14](db, pre, preTables);
+            expect(failures).toEqual(expect.arrayContaining([expect.stringContaining('exit_state row 1 column partial_tiers_completed is "[0]"'), expect.stringContaining('exit_state row 3 has tiers_legacy 1, expected 0')]));
         } finally {
             db.close();
         }

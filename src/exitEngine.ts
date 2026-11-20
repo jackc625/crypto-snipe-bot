@@ -98,6 +98,27 @@ export interface ExitStateData {
      */
     probeAmountRaw?: bigint;
     tokenDecimals?: number;
+    /**
+     * Plan 24-17 Task 9 (AUD-EXIT-025, OD-42, D-36): completed partial-sell tiers are stored by target value
+     * (exit_state.partial_tiers_completed_targets); completedTierIndices above stays the in-memory view
+     * relative to the CURRENT targets (deserializeExitState maps stored targets onto them). Stored targets
+     * that are not in the current targets are kept here and written back (a tier sold before a target was
+     * removed stays sold if it is added again).
+     */
+    extraCompletedTargets?: string[];
+    /** The legacy index list as stored (written back byte for byte; '[]' on every row written since). */
+    legacyTierList?: string;
+    /**
+     * A row written before schema 14 with a non-empty index list (tiers_legacy 1): it cannot be matched to
+     * targets, so its partial-tier sells are suspended until the position closes (one alert at resume);
+     * stop-loss, trailing, urgency and anti-rug still run.
+     */
+    tiersLegacy?: boolean;
+}
+
+/** Plan 24-17 Task 9 (AUD-EXIT-025, D-36): a partial-sell target's stored key, its multiple as a decimal string. */
+export function tierTargetKey(multiple: number): string {
+    return String(multiple);
 }
 
 // DB row shape for exit_state table
@@ -113,6 +134,8 @@ export interface ExitStateRow {
     probe_amount_raw?: string | null; // schema 13 (D-30): the stored probe, raw token units
     token_decimals?: number | null;   // schema 13 (D-30): the token's decimals
     sell_tax_bps?: number | null;     // schema 13 (D-28, 24-16): the buy's measured sell tax
+    partial_tiers_completed_targets?: string | null; // schema 14 (D-36): completed tiers by target value (JSON of decimal strings)
+    tiers_legacy?: number;            // schema 14 (D-36): 1 for a pre-upgrade non-empty index list (partial tiers suspended)
 }
 
 // ---------------------------------------------------------------------------
@@ -328,20 +351,31 @@ export function serializeExitState(state: ExitStateData): {
     probeAmountRaw: string | null;
     tokenDecimals: number | null;
     sellTaxBps: number | null;
+    partialTiersCompletedTargets: string;
+    tiersLegacy: number;
 } {
     if (state.ref?.kind === 'intent') throw new Error(`serializeExitState: ${positionKey(state.ref)} has no trades row, so it has no exit_state row`);
+    // Plan 24-17 Task 9 (AUD-EXIT-025, OD-42, D-36): the completed tiers are written by target value; the
+    // legacy index list is written back as it was stored ('[]' for every row written since schema 14).
+    const targets = new Set<string>(state.extraCompletedTargets ?? []);
+    for (const i of state.completedTierIndices) {
+        const tier = exitConfig.partialSellTiers[i];
+        if (tier) targets.add(tierTargetKey(tier.multiple));
+    }
     return {
         tradeId: state.tradeId,
         entryPrice: state.entryPrice,
         highWaterMark: state.highWaterMark,
         trailingActivated: state.trailingActivated ? 1 : 0,
-        partialTiersCompleted: JSON.stringify(Array.from(state.completedTierIndices)),
+        partialTiersCompleted: state.legacyTierList ?? '[]',
         originalTokenAmount: state.originalTokenAmount.toString(),
         urgencyStartTs: state.urgencyStartTs,
         volatilitySamples: state.volatilityTracker.toJSON(),
         probeAmountRaw: state.probeAmountRaw === undefined ? null : state.probeAmountRaw.toString(),
         tokenDecimals: state.tokenDecimals === undefined ? null : state.tokenDecimals,
         sellTaxBps: state.sellTaxBps === undefined ? null : state.sellTaxBps,
+        partialTiersCompletedTargets: JSON.stringify(Array.from(targets)),
+        tiersLegacy: state.tiersLegacy === true ? 1 : 0,
     };
 }
 
@@ -349,11 +383,30 @@ export function serializeExitState(state: ExitStateData): {
  * Deserialize DB row to ExitStateData.
  */
 export function deserializeExitState(row: ExitStateRow): ExitStateData {
-    let completedSet = new Set<number>();
+    // Plan 24-17 Task 9 (AUD-EXIT-025, OD-42, D-36): completed tiers are read by target value and mapped onto
+    // the CURRENT targets (completedTierIndices); stored targets not in the current list are kept
+    // (extraCompletedTargets). A legacy index list is never read as indices: a row flagged tiers_legacy (or
+    // one with a non-empty list and no target list, as only a pre-schema-14 row can be) has its partial
+    // tiers suspended (tiersLegacy) and its list kept byte for byte.
+    const legacyTierList = row.partial_tiers_completed ?? '[]';
+    const storedTargets: string[] = [];
     try {
-        const parsed = JSON.parse(row.partial_tiers_completed);
-        if (Array.isArray(parsed)) completedSet = new Set(parsed);
-    } catch { /* empty set on corrupt data */ }
+        const parsed = row.partial_tiers_completed_targets ? JSON.parse(row.partial_tiers_completed_targets) : [];
+        if (Array.isArray(parsed)) for (const t of parsed) storedTargets.push(String(t));
+    } catch { /* no targets on corrupt data */ }
+    const tiersLegacy = row.tiers_legacy === 1 || ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList.trim() !== '[]');
+    const completedSet = new Set<number>();
+    const matched = new Set<string>();
+    if (!tiersLegacy) {
+        exitConfig.partialSellTiers.forEach((tier, index) => {
+            const key = tierTargetKey(tier.multiple);
+            if (storedTargets.includes(key)) {
+                completedSet.add(index);
+                matched.add(key);
+            }
+        });
+    }
+    const extraCompletedTargets = storedTargets.filter((t) => !matched.has(t));
 
     return {
         tradeId: row.trade_id,
@@ -361,6 +414,9 @@ export function deserializeExitState(row: ExitStateRow): ExitStateData {
         highWaterMark: row.high_water_mark,
         trailingActivated: row.trailing_activated === 1,
         completedTierIndices: completedSet,
+        extraCompletedTargets,
+        legacyTierList,
+        tiersLegacy,
         originalTokenAmount: BigInt(row.original_token_amount),
         urgencyStartTs: row.urgency_start_ts,
         volatilityTracker: VolatilityTracker.fromJSON(row.volatility_samples),
@@ -1546,6 +1602,23 @@ async function readProbeDecimals(ctx: ChainContext, tokenAddress: string, ref: P
  * amount) is set and the next good quote is the new baseline. The row is rewritten in place and ONE
  * alert names the token. Completed partial tiers are kept.
  */
+/**
+ * Plan 24-17 Task 9 (AUD-EXIT-025, OD-42, D-36): a resumed position whose completed-tier record predates
+ * schema 14 (tiers_legacy): its partial take-profit sells are suspended until it closes; one alert at
+ * resume says so in plain words, with the manual route. Stop-loss, trailing, urgency and anti-rug run.
+ */
+function legacyTiersSuspended(ctx: ChainContext, tokenAddress: string, state: ExitStateData): void {
+    ctx.log.warn(
+        { token: tokenAddress, ...positionLogFields(stateRef(state)), legacyTierList: state.legacyTierList, op: 'exit.tiers.legacy-suspended' },
+        'Partial take-profit sells suspended: the completed-tier record predates the upgrade and cannot be matched to target values',
+    );
+    alertNoWait(
+        ctx,
+        `\`${tokenAddress}\` on ${ctx.chain.name}: partial take-profit sells are suspended because its completed-tier record from before this upgrade cannot be matched to target values; ` +
+        `stop-loss, trailing, urgency and anti-rug still protect it; to take partial profit, sell from the dashboard (single sell); the suspension ends when the position closes`,
+    );
+}
+
 function rebaselineLegacyState(ctx: ChainContext, tokenAddress: string, state: ExitStateData): void {
     const ref = stateRef(state);
     state.entryPrice = null;
@@ -3867,7 +3940,8 @@ async function pollExitStrategy(
     // sell-lock, which was the prior same-tick behavior).
     let pendingPartial: { sellAmount: bigint; unfilledTiers: { tier: PartialTier; index: number }[] } | null = null;
     if (exitConfig.partialSellTiers.length > 0) {
-        const unfilledTiers = getUnfilledTiers(exitConfig.partialSellTiers, state.completedTierIndices, priceMultiple);
+        // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): a legacy tier row's partial-tier sells are suspended.
+        const unfilledTiers = state.tiersLegacy === true ? [] : getUnfilledTiers(exitConfig.partialSellTiers, state.completedTierIndices, priceMultiple);
         if (unfilledTiers.length > 0) {
             // D-08: combine all missed tiers into a single transaction.
             pendingPartial = {
@@ -4113,6 +4187,7 @@ export async function resumeExitMonitor(
         // comes through here) uses the stored probe, decimals and sell tax, never the current snipe
         // amount; a row with no stored probe (written before schema 13) is re-baselined unbaselined.
         if (state.probeAmountRaw === undefined) rebaselineLegacyState(ctx, tokenAddress, state);
+        if (state.tiersLegacy === true) legacyTiersSuspended(ctx, tokenAddress, state);
         ctx.log.info({
             token: tokenAddress,
             tradeId,

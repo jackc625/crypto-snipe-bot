@@ -99,9 +99,22 @@ function rowById(sc: Scenario, id: number): Row | undefined {
     return sc.graph.db.prepare('SELECT id, action, status, tx_hash FROM trades WHERE id = ?').get(id) as Row | undefined;
 }
 
+/**
+ * The completed partial-sell tiers stored for the position, as indices into the configured targets. Plan
+ * 24-17 Task 9 (AUD-EXIT-025, D-36, schema 14): completed tiers are stored by target value
+ * (partial_tiers_completed_targets), mapped here onto the configured targets; a row without that column
+ * or with it NULL holds the index list (partial_tiers_completed) as before.
+ */
 function storedTiers(sc: Scenario, tradeId: number): number[] | null {
-    const r = sc.graph.db.prepare('SELECT partial_tiers_completed AS t FROM exit_state WHERE trade_id = ?').get(tradeId) as { t: string } | undefined;
-    return r ? (JSON.parse(r.t) as number[]) : null;
+    const cols = (sc.graph.db.prepare("SELECT name FROM pragma_table_info('exit_state')").all() as { name: string }[]).map((c) => c.name);
+    const sql = cols.includes('partial_tiers_completed_targets')
+        ? 'SELECT partial_tiers_completed AS t, partial_tiers_completed_targets AS v FROM exit_state WHERE trade_id = ?'
+        : 'SELECT partial_tiers_completed AS t, NULL AS v FROM exit_state WHERE trade_id = ?';
+    const r = sc.graph.db.prepare(sql).get(tradeId) as { t: string; v: string | null } | undefined;
+    if (!r) return null;
+    if (r.v === null) return JSON.parse(r.t) as number[];
+    const targets = JSON.parse(r.v) as string[];
+    return sc.graph.exitEngine.exitConfig.partialSellTiers.flatMap((tier, i) => (targets.includes(String(tier.multiple)) ? [i] : []));
 }
 
 /** A log record of a removed trade row that holds every column of that row. */

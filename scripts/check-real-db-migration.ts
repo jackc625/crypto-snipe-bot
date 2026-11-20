@@ -511,11 +511,14 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         if (!hasTable(db, 'exit_state')) return ['the exit_state table does not exist after the version 13 step'];
         const failures: string[] = [];
         const info = db.prepare(`SELECT name, "notnull" AS nn FROM pragma_table_info('exit_state') ORDER BY cid`).all() as { name: string; nn: number }[];
-        const cols = info.map((r) => r.name);
+        // A run through version 14 (tier targets, D-36) adds its two columns after these; R9_ASSERTIONS[14]
+        // states them.
+        const through14 = Number(db.pragma('user_version', { simple: true })) >= 14;
+        const cols = info.map((r) => r.name).slice(0, through14 ? EXIT_STATE_V13_COLUMNS.length : undefined);
         if (JSON.stringify(cols) !== JSON.stringify(EXIT_STATE_V13_COLUMNS)) failures.push(`exit_state has the columns ${JSON.stringify(cols)}, not ${JSON.stringify(EXIT_STATE_V13_COLUMNS)}`);
         const nullable = new Set(['entry_price', 'high_water_mark', 'exit_status', ...EXIT_STATE_V13_NEW]);
         for (const c of info) {
-            if (c.name === 'trade_id') continue;
+            if (c.name === 'trade_id' || (through14 && EXIT_STATE_V14_NEW.includes(c.name))) continue;
             const want = nullable.has(c.name) ? 0 : 1;
             if (c.nn !== want) failures.push(`exit_state.${c.name} has notnull ${c.nn}, expected ${want}`);
         }
@@ -530,7 +533,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
                 failures.push(`exit_state row ${String(old.trade_id)} is missing after the version 13 step`);
                 continue;
             }
-            for (const [k, v] of Object.entries(old)) if (now[k] !== v) failures.push(`exit_state row ${String(old.trade_id)} column ${k} is ${JSON.stringify(now[k])} after the version 13 step, ${JSON.stringify(v)} before`);
+            for (const [k, v] of Object.entries(old)) if (now[k] !== v && !(through14 && k === 'tiers_legacy')) failures.push(`exit_state row ${String(old.trade_id)} column ${k} is ${JSON.stringify(now[k])} after the version 13 step, ${JSON.stringify(v)} before`);
             for (const k of EXIT_STATE_V13_NEW) if (!(k in old) && now[k] !== null) failures.push(`exit_state row ${String(old.trade_id)} column ${k} is ${JSON.stringify(now[k])}, expected NULL for a copied row`);
         }
         if (captured.version < 13) {
@@ -548,6 +551,55 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         }
         return failures;
     },
+    // Schema 14 (Phase 24 plan 24-17 Task 9, D-36, OD-42, AUD-EXIT-025): completed partial-sell tiers by
+    // target value. Always: exit_state has the version 13 columns then partial_tiers_completed_targets
+    // (nullable) and tiers_legacy (NOT NULL, default 0); every exit_state row that existed before is present
+    // with every value it had, its legacy index list byte for byte, partial_tiers_completed_targets NULL
+    // (no target was ever stored) and tiers_legacy 1 exactly when its legacy list is not '[]'; the flagged
+    // rows (and how many are still held) are reported (tiers_legacy). When the copy was at version 13, every
+    // other table is unchanged row for row and no table appeared.
+    14: (db, pre, preTables) => {
+        if (!hasTable(db, 'exit_state')) return ['the exit_state table does not exist after the version 14 step'];
+        const failures: string[] = [];
+        const info = db.prepare(`SELECT name, "notnull" AS nn, dflt_value AS d FROM pragma_table_info('exit_state') ORDER BY cid`).all() as { name: string; nn: number; d: string | null }[];
+        const cols = info.map((r) => r.name);
+        const want = [...EXIT_STATE_V13_COLUMNS, ...EXIT_STATE_V14_NEW];
+        if (JSON.stringify(cols) !== JSON.stringify(want)) failures.push(`exit_state has the columns ${JSON.stringify(cols)}, not ${JSON.stringify(want)}`);
+        const targetsCol = info.find((r) => r.name === 'partial_tiers_completed_targets');
+        if (targetsCol && targetsCol.nn !== 0) failures.push('exit_state.partial_tiers_completed_targets is NOT NULL, expected nullable');
+        const legacyCol = info.find((r) => r.name === 'tiers_legacy');
+        if (legacyCol && (legacyCol.nn !== 1 || legacyCol.d !== '0')) failures.push(`exit_state.tiers_legacy has notnull ${legacyCol.nn} default ${String(legacyCol.d)}, expected NOT NULL default 0`);
+        const captured = PRE_ROWS.get(pre);
+        if (!captured) return [...failures, 'the pre-migration rows were not captured'];
+        if (captured.version < 14) {
+            const after = db.prepare('SELECT * FROM exit_state ORDER BY trade_id').all() as Record<string, unknown>[];
+            if (after.length !== captured.exitRows.length) failures.push(`exit_state holds ${after.length} rows after the version 14 step, ${captured.exitRows.length} before`);
+            const byId = new Map(after.map((r) => [Number(r.trade_id), r]));
+            for (const old of captured.exitRows) {
+                const now = byId.get(Number(old.trade_id));
+                if (!now) {
+                    failures.push(`exit_state row ${String(old.trade_id)} is missing after the version 14 step`);
+                    continue;
+                }
+                // Columns the version 13 step added on this same run are R9_ASSERTIONS[13]'s; every value the
+                // row had before this run is compared (the legacy list byte for byte).
+                for (const [k, v] of Object.entries(old)) if (now[k] !== v) failures.push(`exit_state row ${String(old.trade_id)} column ${k} is ${JSON.stringify(now[k])} after the version 14 step, ${JSON.stringify(v)} before`);
+                if (now.partial_tiers_completed_targets !== null) failures.push(`exit_state row ${String(old.trade_id)} has partial_tiers_completed_targets ${JSON.stringify(now.partial_tiers_completed_targets)}, expected NULL for a copied row`);
+                const legacy = String(old.partial_tiers_completed ?? '[]').trim() !== '[]';
+                if (Number(now.tiers_legacy) !== (legacy ? 1 : 0)) failures.push(`exit_state row ${String(old.trade_id)} has tiers_legacy ${String(now.tiers_legacy)}, expected ${legacy ? 1 : 0} for the legacy list ${JSON.stringify(old.partial_tiers_completed)}`);
+            }
+        }
+        if (captured.version === 13) {
+            const post = tableFacts(db);
+            for (const [t, a] of Object.entries(preTables)) {
+                if (t === 'exit_state') continue;
+                const b = post[t];
+                if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 14 step`);
+            }
+            for (const t of Object.keys(post)) if (!(t in preTables)) failures.push(`table ${t} appeared across the version 14 step`);
+        }
+        return failures;
+    },
 };
 
 /** The exit_state columns of schema version 13, in order (R9_ASSERTIONS[13]). */
@@ -558,6 +610,23 @@ const EXIT_STATE_V13_COLUMNS = [
 
 /** The columns schema version 13 adds to exit_state (NULL on every row the step copies). */
 const EXIT_STATE_V13_NEW = ['probe_amount_raw', 'token_decimals', 'sell_tax_bps'];
+
+/** The columns schema version 14 adds to exit_state (D-36, R9_ASSERTIONS[14]), after the version 13 ones. */
+const EXIT_STATE_V14_NEW = ['partial_tiers_completed_targets', 'tiers_legacy'];
+
+/**
+ * Schema 14 (D-36, AUD-EXIT-025): the exit_state rows flagged tiers_legacy (a pre-upgrade completed-tier
+ * index list that cannot be matched to targets; their partial-tier sells are suspended until they close)
+ * and how many of them are still held (their buy row pending). Null before version 14.
+ */
+export function tiersLegacyFacts(db: Database.Database): { tiers_legacy_rows: number; tiers_legacy_held: number } | null {
+    if (!hasColumn(db, 'exit_state', 'tiers_legacy')) return null;
+    const n = (sql: string) => Number((db.prepare(sql).get() as { v: number }).v);
+    return {
+        tiers_legacy_rows: n('SELECT COUNT(*) AS v FROM exit_state WHERE tiers_legacy = 1'),
+        tiers_legacy_held: n("SELECT COUNT(*) AS v FROM exit_state e JOIN trades t ON t.id = e.trade_id WHERE e.tiers_legacy = 1 AND t.status = 'pending'"),
+    };
+}
 
 /**
  * Schema 13 (D-29, D-30): the exit_state rows, those with no stored probe data (probe_amount_raw or
@@ -648,6 +717,8 @@ export interface R9Report {
     links: { pre: LinkFacts | null; post: LinkFacts | null } | null;
     /** Schema 13 (D-29, D-30): exit_state rows after the migration, and how many have no probe data or no sell tax. */
     exit_state_probe?: { rows: number; rows_without_probe: number; rows_without_sell_tax: number } | null;
+    /** Schema 14 (D-36, AUD-EXIT-025): exit_state rows flagged tiers_legacy (partial tiers suspended), and how many are held. */
+    tiers_legacy?: { tiers_legacy_rows: number; tiers_legacy_held: number } | null;
     versions_asserted: number[];
     second_migration_unchanged: boolean | null;
     older_build_refused?: boolean;
@@ -788,6 +859,7 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
         report.legacy_mainnet_rows = preFacts.legacy_mainnet_rows;
         report.links = { pre: preFacts.links, post: postFacts.links };
         report.exit_state_probe = exitStateProbeFacts(db);
+        report.tiers_legacy = tiersLegacyFacts(db);
         // 5. A second migration changes nothing (AC-57).
         const schemaBefore = schemaHash(db);
         const tablesBefore = JSON.stringify(tableFacts(db));

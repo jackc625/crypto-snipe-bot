@@ -131,8 +131,9 @@ describe('realpath harness', () => {
         // Plan 24-09 Task 6 (AUD-DB-003, D-23): schema 9, the status lifecycle and trades.close_kind; Task 8
         // (AUD-DB-002, D-21): schema 10, wei units; Task 9 (AUD-DB-013, D-21): schema 11, buy gas and links;
         // plan 24-10 Task 2 (D-12): schema 12, the write-ahead buy intents table; plan 24-17 Task 1 (D-29,
-        // D-30): schema 13, the exit_state rebuild (nullable entry price, probe and sell-tax columns).
-        expect(graph.db.pragma('user_version', { simple: true })).toBe(13);
+        // D-30): schema 13, the exit_state rebuild (nullable entry price, probe and sell-tax columns); Task 9
+        // (D-36): schema 14, completed tiers by target value.
+        expect(graph.db.pragma('user_version', { simple: true })).toBe(14);
 
         await graph.bot.startDexListener(ctx, dex, sc.registry);
         await stepUntilTrue(

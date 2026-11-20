@@ -48,16 +48,17 @@
     }
   ],
   "sibling_sites_checked": "exitEngine.ts:243 (completion check by current index) and :291 (restore). Crash-window re-sale is AUD-EXIT-017.",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S2: needs an operator to change the tier list while positions are open. The over-sale is bounded by the position.",
   "recommendation": "Store each completed tier by its target and size, or a hash of the tier list; decide in card EXIT-08. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-EXIT-15"
   ],
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "24-17 Task 9 RED: a completed 2x tier is re-sold after PARTIAL_SELL_TARGETS changes 2x,5x -> 1.5x,2x,5x across a restart, and a pre-upgrade index list is re-read against new targets (real ETH V2 path, restart on a temp-file database)",
-    "test_id": "AUD-EXIT-025"
+    "note": "24-17 Task 9 (OD-42, D-36): completed tiers stored by target value (schema 14, partial_tiers_completed_targets); legacy index lists kept byte for byte and flagged tiers_legacy, whose partial tiers are suspended with one alert",
+    "test_id": "AUD-EXIT-025",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-EXIT-025.json"
   }
 }

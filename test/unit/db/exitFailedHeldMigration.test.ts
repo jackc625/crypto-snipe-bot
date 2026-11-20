@@ -262,11 +262,11 @@ describe('Phase 21.2 — Schema v6→v7 exit_failed_held + exit_failure_count mi
         // Task 6 (AUD-DB-003, D-23) adds schema 9 (the status lifecycle and trades.close_kind), Task 8
         // (AUD-DB-002, D-21) schema 10 (wei units) and Task 9 (AUD-DB-013, D-21) schema 11 (buy gas,
         // position totals and buy links); plan 24-10 Task 2 (D-12) schema 12 (the buy intents table); plan
-        // 24-17 Task 1 (D-29, D-30) schema 13 (the exit_state rebuild).
-        it('production user_version pragma reports 13 after module load', async () => {
+        // 24-17 Task 1 (D-29, D-30) schema 13 (the exit_state rebuild); Task 9 (D-36) schema 14 (tier targets).
+        it('production user_version pragma reports 14 after module load', async () => {
             const dbModule = await import('../../../src/utils/db');
             const version = dbModule.db.pragma('user_version', { simple: true }) as number;
-            expect(version).toBe(13);
+            expect(version).toBe(14);
         });
 
         it("production exit_state table has exit_failure_count + exit_status columns after module load", async () => {
