@@ -45,13 +45,18 @@
 // rug mined during the downtime would be lost for good on an HTTP-only chain.
 // The stacked pollers every registration starts are AUD-ANTIRUG-007's claim and are not counted.
 //
+// Phase 24 plan 24-19 Task 5 (OD-48, D-41): fixed. The poller reads [stored block + 1, head] in chunks
+// of ETH_ANTIRUG_BACKFILL_CAP_BLOCKS (10, the limit here) and advances the stored block chunk by
+// chunk, so after the restart it catches up: the downtime log and the pull are evaluated, the cursor
+// reaches the pull's block, and no request wider than the limit reaches the provider.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, parseEther } from 'ethers';
 import { harnessState } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { FREE_TIER_LOG_RANGE, limitLogRange, logQueriesFor } from './fixtures/AUD-ANTIRUG-018-range-limit';
 import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
@@ -156,25 +161,26 @@ describe('AUD-ANTIRUG-018: the HTTP anti-rug poller asks for its whole outstandi
         const evaluated = opEntries('antirug.confirm-gate.scheduled', fromPull).some((o) => o.tradeId === tradeId);
         const gapLogEvaluated = opEntries('antirug.allowlist-hit', fromRestartLog).some((o) => o.tradeId === tradeId && String(o.destination).toLowerCase() === locker.toLowerCase());
 
-        knownBug(ctx, 'AUD-ANTIRUG-018', {
+        // closes-finding: AUD-ANTIRUG-018
+        fixedBug(ctx, 'AUD-ANTIRUG-018', {
             claim: 'restart-gap-blinds-http-poller',
             correct: { gapLogEvaluated: true, rugEvaluated: true, cursorReachedRugBlock: true, healthShown: 'connected' },
-            observed: { gapLogEvaluated: false, rugEvaluated: false, cursorReachedRugBlock: false, healthShown: 'connected' },
             actual: { gapLogEvaluated, rugEvaluated: evaluated, cursorReachedRugBlock: (cursor(sc) ?? -1) >= pull.block, healthShown: healthShown(fromBroadcast) },
-            expectedPlain: 'After a restart on a chain without a WebSocket URL, the anti-rug poller catches up the missed blocks in provider-sized requests, evaluating the logs mined during the downtime, and then evaluates a liquidity pull on a held position.',
-            actualPlain: 'After 6 minutes of downtime the poller asked for the whole 30-plus-block gap in one eth_getLogs every 2 seconds; the provider refused every request (10-block limit), the cursor never moved, neither an LP log mined during the downtime nor a 95 percent liquidity pull after it was ever evaluated, and the dashboard was told the chain was connected.',
         });
-        // Bug details, after the marker. Every anti-rug query since the restart started at the
-        // stored block + 1 and was wider than the limit; the provider refused each one and the bot
-        // only logged antirug.http-polling.error; the cursor is still the pre-restart block.
+        // Details: since the restart every anti-rug query fits the provider limit and none was
+        // refused; the first one starts right after the pre-restart cursor and the queries cover the
+        // whole gap; no poll failed; the position is still registered (dry run sells nothing).
         const queries = logQueriesFor(sc.node, sc.pair, fromRestartCall);
-        expect(queries.length).toBeGreaterThanOrEqual(60);
-        expect(queries.every((q) => q.from === storedBeforeRestart + 1 && q.span > FREE_TIER_LOG_RANGE)).toBe(true);
-        expect(limit.fired - refusedBeforeRestart).toBeGreaterThanOrEqual(queries.length);
-        const errors = opEntries('antirug.http-polling.error', fromRestartLog);
-        expect(errors.length).toBeGreaterThanOrEqual(queries.length);
-        expect(errors.every((o) => String(o.err).includes(`up to a ${FREE_TIER_LOG_RANGE} block range`))).toBe(true);
-        expect(cursor(sc)).toBe(storedBeforeRestart);
+        expect(queries.length).toBeGreaterThanOrEqual(4);
+        expect(queries.every((q) => q.span <= FREE_TIER_LOG_RANGE)).toBe(true);
+        expect(limit.fired - refusedBeforeRestart).toBe(0);
+        // Control: the provider limit is live; a request one block wider than it is refused.
+        const control = await stepUntil(sc.ctx.httpProvider.getLogs({ address: sc.pair, fromBlock: sc.node.head - FREE_TIER_LOG_RANGE, toBlock: sc.node.head }).then(() => 'answered', (e: unknown) => String(e)));
+        expect(control).toContain(`up to a ${FREE_TIER_LOG_RANGE} block range`);
+        expect(limit.fired - refusedBeforeRestart).toBe(1);
+        expect(queries[0].from).toBe(storedBeforeRestart + 1);
+        expect(queries.some((q) => q.from <= gapLogBlock && q.to >= gapLogBlock)).toBe(true);
+        expect(opEntries('antirug.http-polling.error', fromRestartLog)).toEqual([]);
         expect(opEntries('antirug.http-polling.started', fromRestartLog).every((o) => o.startBlock === storedBeforeRestart)).toBe(true);
         expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
     });

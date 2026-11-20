@@ -1679,6 +1679,15 @@ function backfillFailed(ctx: ChainContext, cp: CheckpointState, fromBlock: numbe
  * Unlike the WS path, HTTP polling has no heartbeat — the loop self-detects
  * RPC issues via the try/catch on getBlockNumber+getLogs. Errors are logged
  * but the interval continues.
+ *
+ * Phase 24 plan 24-19 Task 5 (AUD-ANTIRUG-018, OD-48, D-41): the outstanding range
+ * [lastBlock + 1, head] is read in chunks of backfillCapBlocks (the provider's log-range
+ * limit; logRange.ts), each chunk's logs dispatched and its events closed before the next,
+ * and lastBlock and the processed checkpoint advance chunk by chunk, so a restart after a
+ * long gap catches up in provider-sized requests and a failed chunk resumes from the last
+ * finished one (before: one eth_getLogs over the whole range, refused on every tick once
+ * the gap was wider than the provider limit). One tick runs at a time per poller (a
+ * catch-up over many chunks can outlast the interval).
  */
 async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
     const chainName = ctx.chain.name;
@@ -1718,7 +1727,10 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
         'Anti-rug HTTP polling fallback started',
     );
 
+    let tickRunning = false;
     setInterval(async () => {
+        if (tickRunning) return;
+        tickRunning = true;
         try {
             const currentBlock = await ctx.httpProvider.getBlockNumber();
             if (!state.httpPollCompleted) {
@@ -1743,36 +1755,26 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
                 return;
             }
 
-            const events = await ctx.httpProvider.getLogs({
-                address: addresses,
-                fromBlock: lastBlock + 1,
-                toBlock: currentBlock,
-                topics: [
-                    [
-                        PAIR_BURN_TOPIC,
-                        PAIR_TRANSFER_TOPIC,
-                        POOL_BURN_TOPIC,
-                        POOL_COLLECT_TOPIC,
-                    ],
-                ],
-            });
-
-            for (const event of events) {
-                // HTTP polling is LIVE — events through this path can fire
-                // triggerAntiRugExit (via the evaluator's confirm-blocks gate).
-                // dispatchEvent is the same router the WS path uses.
-                await dispatchEvent(ctx, event);
+            const filter = { address: addresses, topics: [[PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC]] };
+            const cap = ctx.chain.antiRug.backfillCapBlocks;
+            for (const [from, to] of chunkRanges(lastBlock + 1, currentBlock, cap)) {
+                const events = await getLogsChunked(ctx.httpProvider, filter, from, to, cap);
+                events.sort((x, y) => x.blockNumber - y.blockNumber || x.index - y.index);
+                for (const event of events) {
+                    // HTTP polling is LIVE — events through this path can fire
+                    // triggerAntiRugExit (via the evaluator's confirm-blocks gate).
+                    // dispatchEvent is the same router the WS path uses.
+                    await dispatchEvent(ctx, event);
+                }
+                // Plan 24-19 Task 1 (D-40): the chunk returned whole blocks, so their events are complete.
+                closeCompleteRugEvents(ctx, to + 1);
+                lastBlock = to;
+                state.lastSeenBlock = to;
+                // Task 5: the processed checkpoint (held below a V3 Burn still waiting for its Collect),
+                // never moved backwards.
+                const stored = persistedCheckpoint(chainName) ?? 0;
+                writeCheckpoint(chainName, Math.max(stored, fullyEvaluatedThrough(chainName, to)));
             }
-            // Plan 24-19 Task 1 (D-40): the poll returned whole blocks, so their events are complete.
-            closeCompleteRugEvents(ctx, currentBlock + 1);
-
-            lastBlock = currentBlock;
-            state.lastSeenBlock = currentBlock;
-            upsertChainState.run(
-                chainName,
-                currentBlock,
-                Math.floor(Date.now() / 1000),
-            );
         } catch (err) {
             log.error(
                 {
@@ -1782,6 +1784,8 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
                 },
                 'Anti-rug HTTP polling cycle failed — will retry next tick',
             );
+        } finally {
+            tickRunning = false;
         }
     }, HTTP_POLL_INTERVAL_MS);
 }
