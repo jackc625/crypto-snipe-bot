@@ -82,6 +82,14 @@ const trippedChains = new Set<string>();
  */
 const recentTriggerEvents = new Map<string, TriggerEvent[]>();
 
+/**
+ * Phase 24 plan 24-19 Task 1 (AUD-ANTIRUG-003, OD-47, D-40): the rug events already counted in the
+ * window, per chain (rug event id -> when it was counted). One rug event counts once however many
+ * dispatches or retries it causes; before, every triggerAntiRugExit call counted, so the three
+ * matched logs of one removal tripped the default threshold of 3 on their own.
+ */
+const countedRugEvents = new Map<string, Map<string, number>>();
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -106,6 +114,19 @@ export function incrementCircuitBreaker(
     const now = Date.now();
     const windowMs = ctx.chain.antiRug.circuitBreakerWindowHours * 3600 * 1000;
     const threshold = ctx.chain.antiRug.circuitBreakerTriggers;
+
+    // 0. Once per rug event (AUD-ANTIRUG-003, D-40): an event already counted in the window is not
+    //    counted again.
+    if (evt.rugEventId !== undefined) {
+        const counted = countedRugEvents.get(chain) ?? new Map<string, number>();
+        for (const [id, at] of counted) if (now - at >= windowMs) counted.delete(id);
+        countedRugEvents.set(chain, counted);
+        if (counted.has(evt.rugEventId)) {
+            log.info({ chain, rugEventId: evt.rugEventId, outcome: evt.outcome, op: 'antirug.cb.event-already-counted' }, 'Anti-rug trigger of a rug event already counted toward the breaker; not counted again');
+            return;
+        }
+        counted.set(evt.rugEventId, now);
+    }
 
     // 1. Update the rolling-window timestamp history — drop entries older
     //    than `windowMs`, then append the current timestamp.
@@ -186,6 +207,7 @@ export function resetCircuitBreaker(ctx: ChainContext): void {
     triggerHistory.delete(chain);
     trippedChains.delete(chain);
     recentTriggerEvents.delete(chain);
+    countedRugEvents.delete(chain);
 
     log.info(
         {
@@ -229,4 +251,5 @@ export function _resetForTesting(): void {
     triggerHistory.clear();
     trippedChains.clear();
     recentTriggerEvents.clear();
+    countedRugEvents.clear();
 }

@@ -185,6 +185,11 @@ export interface TriggerEvent {
     outcome: string;
     timestamp: number;
     chain: string;
+    /**
+     * Phase 24 plan 24-19 Task 1 (AUD-ANTIRUG-003, D-40): the rug event this trigger belongs to
+     * (events.ts rugEventIdOf). The breaker counts one id once in its window.
+     */
+    rugEventId?: string;
 }
 
 /**

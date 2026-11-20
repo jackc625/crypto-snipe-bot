@@ -38,7 +38,7 @@ import { afterExitPoll, liveGates, liveOverrides } from '../triage/fixtures/AUD-
 import { pullLiquidity } from '../triage/fixtures/AUD-EXIT-014-rug';
 import { driveSlots, runScenario } from './driver';
 
-/** A breaker threshold the one rug's dispatches cannot reach (AUD-ANTIRUG-003 counts each one). */
+/** A breaker threshold the rug cannot reach (one rug counts once since plan 24-19, AUD-ANTIRUG-003). */
 const ANTIRUG_BREAKER_TRIGGERS = 10;
 
 const WETH_EVENTS = new Interface(['event Withdrawal(address indexed src, uint256 wad)']);
@@ -270,7 +270,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-anti-rug',
-            tag: 'SUSPECT(AUD-ANTIRUG-003,AUD-ANTIRUG-015,AUD-ANTIRUG-024)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024)',
             chain: 'eth',
             dexType: 'v2',
             // Live execution, one confirm block, and a breaker threshold the rug cannot reach,

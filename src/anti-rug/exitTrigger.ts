@@ -120,6 +120,7 @@ function makeTriggerEvent(
     pairAddress: string,
     evaluation: RugEvaluation,
     outcome: string,
+    rugEventId?: string,
 ): TriggerEvent {
     const signals = 'signals' in evaluation
         ? evaluation.signals
@@ -140,6 +141,7 @@ function makeTriggerEvent(
         outcome,
         timestamp: Date.now(),
         chain,
+        ...(rugEventId !== undefined ? { rugEventId } : {}),
     };
 }
 
@@ -170,7 +172,7 @@ export async function triggerAntiRugExit(
     feeTier: number | null,
     position: PositionRef,
     evaluation: RugEvaluation,
-    opts: { baselineSource?: 'stored' | 'memory' } = {},
+    opts: { baselineSource?: 'stored' | 'memory'; rugEventId?: string } = {},
 ): Promise<boolean> {
     // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a trade position logs and broadcasts its
     // tradeId as before; an intent position (no trades row yet) logs tradeId null with its intentId
@@ -257,6 +259,7 @@ export async function triggerAntiRugExit(
             feeTier,
             verdict: evaluation.verdict,
             ...intentFields,
+            rugEventId: opts.rugEventId,
             op: 'antirug.exit.dispatch',
         },
         'Anti-rug exit dispatched to executeFullSell',
@@ -333,7 +336,7 @@ export async function triggerAntiRugExit(
     const outcome = success ? 'exit-fired-success' : 'exit-fired-failure';
     incrementCircuitBreaker(
         ctx,
-        makeTriggerEvent(chain, tokenAddress, pairAddress, evaluation, outcome),
+        makeTriggerEvent(chain, tokenAddress, pairAddress, evaluation, outcome, opts.rugEventId),
     );
 
     return success;

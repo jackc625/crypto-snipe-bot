@@ -83,6 +83,7 @@ import {
     PAIR_TRANSFER_TOPIC,
     POOL_BURN_TOPIC,
     POOL_COLLECT_TOPIC,
+    rugEventIdOf,
 } from './events';
 import { loadLpBaseline, type LpBaselineReading } from './lpBaseline';
 import { asTradeId, positionKey, positionLabel, positionLogFields, type PositionRef } from '../utils/positionRef';
@@ -251,6 +252,8 @@ interface PendingV3Burn {
     // blockHandler), causing it to tick forever once its `pending` entry
     // no longer matched its burnBlockNumber.
     blockHandler: (currentBlock: number) => void | Promise<void>;
+    /** Plan 24-19 Task 1 (D-40): the Burn's rug event, claimed by a grace-timeout unsafe verdict. */
+    event?: RugEventHandle;
 }
 
 /**
@@ -269,6 +272,147 @@ interface PendingV3Burn {
  *     in unit tests.
  */
 const pendingV3Burn = new Map<string, PendingV3Burn>();
+
+// ---------------------------------------------------------------------------
+// Phase 24 plan 24-19 Task 1 (AUD-ANTIRUG-003, OD-47, D-40): one rug event, one action
+// ---------------------------------------------------------------------------
+
+/**
+ * The matched logs of one transaction, for one position: one rug event (events.ts rugEventIdOf).
+ *
+ * Each log is evaluated ON ARRIVAL together with every earlier log of its event (no wait for the
+ * block's other logs or the next block header: at confirmBlocks 0 the exit is dispatched from the
+ * log whose evidence makes the verdict unsafe, as the per-log dispatch did). The first unsafe
+ * verdict claims the event ('unsafe'): it starts the event's one confirm gate (or exit), and a
+ * later log of the event is logged and ignored. A safe, allowlisted or unknown verdict leaves the
+ * event open, so a later log of the same transaction re-evaluates with all the evidence; the event
+ * is closed as handled-safe only once its block's logs are complete (the next block the detector
+ * sees, or the end of an HTTP poll, which returns whole blocks). Before, every matched log started
+ * its own confirm gate and exit and each counted toward the breaker, so one real removal (three
+ * matched logs, UFV-06) tripped the default threshold of 3 by itself.
+ */
+interface RugEventState {
+    id: string;
+    txHash: string;
+    blockNumber: number;
+    logs: Log[];
+    status: 'open' | 'unsafe' | 'closed-safe';
+}
+
+/** What an evaluation is told about the rug event of the log it evaluates. */
+export interface RugEventHandle {
+    readonly id: string;
+    /** The event's logs seen so far, the evaluated one included, in arrival order. */
+    readonly logs: readonly Log[];
+    /** Take the event's one unsafe action; false when an earlier log of the event already took it. */
+    claim(): boolean;
+}
+
+/** Per chain: position -> (event id -> event). Keyed by the record, so a rebind keeps its events. */
+const rugEvents = new Map<string, Map<RegisteredPosition, Map<string, RugEventState>>>();
+
+/** Per chain: the block listener that closes complete events, installed while any event is kept. */
+const rugEventTickers = new Map<string, { provider: ChainContext['httpProvider']; handler: (block: number) => void }>();
+
+function rugEventHandle(ev: RugEventState): RugEventHandle {
+    return {
+        id: ev.id,
+        logs: ev.logs,
+        claim: () => {
+            if (ev.status === 'unsafe') return false;
+            ev.status = 'unsafe';
+            return true;
+        },
+    };
+}
+
+/** The log's event for the position, created on its first log. */
+function rugEventFor(ctx: ChainContext, position: RegisteredPosition, logEvent: Log): RugEventState {
+    const chainName = ctx.chain.name;
+    let perChain = rugEvents.get(chainName);
+    if (!perChain) {
+        perChain = new Map();
+        rugEvents.set(chainName, perChain);
+    }
+    let perPosition = perChain.get(position);
+    if (!perPosition) {
+        perPosition = new Map();
+        perChain.set(position, perPosition);
+    }
+    const id = rugEventIdOf(positionKey(position.ref), logEvent);
+    let ev = perPosition.get(id);
+    if (!ev) {
+        ev = { id, txHash: (logEvent.transactionHash ?? '').toLowerCase(), blockNumber: logEvent.blockNumber, logs: [], status: 'open' };
+        perPosition.set(id, ev);
+    }
+    ensureRugEventTicker(ctx);
+    return ev;
+}
+
+/** The same log (a duplicate delivery): same transaction, same position in the block. */
+function sameLog(a: Log, b: Log): boolean {
+    return a.transactionHash === b.transactionHash && a.index === b.index && a.blockHash === b.blockHash;
+}
+
+/**
+ * Close every open event whose block is below `block` (its block's logs are complete) as
+ * handled-safe, and forget handled events older than the backfill ceiling (no replay reaches them).
+ * An event whose V3 Burn still waits for its Collect or grace timeout stays open.
+ */
+function closeCompleteRugEvents(ctx: ChainContext, block: number): void {
+    const chainName = ctx.chain.name;
+    const perChain = rugEvents.get(chainName);
+    if (!perChain) return;
+    const retention = Math.max(ctx.chain.antiRug.maxBackfillBlocks, 1);
+    const waitingV3 = new Set<string>();
+    for (const p of pendingV3Burn.values()) waitingV3.add((p.burnEvent.transactionHash ?? '').toLowerCase());
+    for (const [position, perPosition] of perChain) {
+        for (const [id, ev] of perPosition) {
+            if (ev.status === 'open' && ev.blockNumber < block && !waitingV3.has(ev.txHash)) {
+                ev.status = 'closed-safe';
+                log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId: id, blockNumber: ev.blockNumber, logs: ev.logs.length, op: 'antirug.event.closed-safe' }, 'Anti-rug event complete with no unsafe verdict; later logs of it are ignored');
+            }
+            if (ev.status !== 'open' && block - ev.blockNumber > retention) perPosition.delete(id);
+        }
+        if (perPosition.size === 0) perChain.delete(position);
+    }
+    if (perChain.size === 0) {
+        rugEvents.delete(chainName);
+        const ticker = rugEventTickers.get(chainName);
+        if (ticker) {
+            ticker.provider.off('block', ticker.handler);
+            rugEventTickers.delete(chainName);
+        }
+    }
+}
+
+function ensureRugEventTicker(ctx: ChainContext): void {
+    const chainName = ctx.chain.name;
+    if (rugEventTickers.has(chainName)) return;
+    const handler = (block: number): void => closeCompleteRugEvents(ctx, block);
+    // The ticker only closes complete events; a provider that cannot deliver blocks must never stop
+    // the log from being evaluated (its events then stay open, so later logs are still evaluated).
+    try {
+        void Promise.resolve(ctx.httpProvider.on('block', handler)).catch((err: unknown) => logTickerFailed(ctx, err));
+        rugEventTickers.set(chainName, { provider: ctx.httpProvider, handler });
+    } catch (err) {
+        logTickerFailed(ctx, err);
+    }
+}
+
+function logTickerFailed(ctx: ChainContext, err: unknown): void {
+    log.error({ chain: ctx.chain.name, err: err instanceof Error ? err.message : String(err), op: 'antirug.event.ticker-failed' }, 'Anti-rug event block listener could not be installed; events stay open');
+}
+
+/** Forget a position's events (its registration ended). */
+function forgetRugEvents(chain: string, position: RegisteredPosition): void {
+    rugEvents.get(chain)?.delete(position);
+}
+
+/** The position is still registered (held and monitored). */
+function isRegistered(position: RegisteredPosition): boolean {
+    return positionRegistry.get(position.chain)?.get(position.pairOrPoolAddress)?.includes(position) ?? false;
+}
 
 // ---------------------------------------------------------------------------
 // evaluateRugSignals shim — Plan 19-04b real implementation
@@ -290,6 +434,7 @@ let evaluateRugSignalsShim: (
     ctx: ChainContext,
     position: RegisteredPosition,
     logEvent: Log,
+    event?: RugEventHandle,
 ) => Promise<unknown>;
 
 // ---------------------------------------------------------------------------
@@ -309,6 +454,7 @@ export function _setEvaluateRugSignalsForTesting(
         ctx: ChainContext,
         position: RegisteredPosition,
         logEvent: Log,
+        event?: RugEventHandle,
     ) => Promise<unknown>,
 ): void {
     evaluateRugSignalsShim = fn;
@@ -339,6 +485,9 @@ export function _resetRegistryForTesting(): void {
     positionRegistry.clear();
     chainState.clear();
     pendingV3Burn.clear();
+    for (const t of rugEventTickers.values()) t.provider.off('block', t.handler);
+    rugEventTickers.clear();
+    rugEvents.clear();
 }
 
 /**
@@ -501,7 +650,8 @@ export function unregisterAntiRugPosition(
     for (const [addr, bucket] of perChain.entries()) {
         const idx = bucket.findIndex((p) => positionKey(p.ref) === key);
         if (idx !== -1) {
-            bucket.splice(idx, 1);
+            const [gone] = bucket.splice(idx, 1);
+            forgetRugEvents(chain, gone);
             if (bucket.length === 0) {
                 perChain.delete(addr);
             }
@@ -1388,6 +1538,8 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
                 // dispatchEvent is the same router the WS path uses.
                 await dispatchEvent(ctx, event);
             }
+            // Plan 24-19 Task 1 (D-40): the poll returned whole blocks, so their events are complete.
+            closeCompleteRugEvents(ctx, currentBlock + 1);
 
             lastBlock = currentBlock;
             state.lastSeenBlock = currentBlock;
@@ -1467,11 +1619,24 @@ async function dispatchEvent(
     // idiom below for that exact race.
     const positionsSnapshot = positions.slice();
     for (const position of positionsSnapshot) {
+        // Plan 24-19 Task 1 (AUD-ANTIRUG-003, D-40): the log joins its rug event's evidence, read
+        // synchronously here (before any await), and is evaluated at once with every earlier log of
+        // the event; a log of an event already handled is logged and ignored.
+        const ev = rugEventFor(ctx, position, logEvent);
+        if (ev.status !== 'open') {
+            log.info(
+                { ...positionLogFields(position.ref), chain: chainName, pair: lcAddress, rugEventId: ev.id, status: ev.status, logIndex: logEvent.index, op: 'antirug.event.log-ignored' },
+                'Anti-rug log of a rug event already handled — ignored',
+            );
+            continue;
+        }
+        if (!ev.logs.some((l) => sameLog(l, logEvent))) ev.logs.push(logEvent);
+        const handle = rugEventHandle(ev);
         try {
             // Plan 19-04b lands the actual evaluator; the let-shim above
             // routes through it. Failure is logged but does not break the
             // dispatch loop for sibling positions on the same pair.
-            await evaluateRugSignalsShim(ctx, position, logEvent);
+            await evaluateRugSignalsShim(ctx, position, logEvent, handle);
         } catch (err) {
             log.error(
                 {
@@ -1919,6 +2084,7 @@ async function scheduleConfirmBlocksGate(
     evaluation: RugEvaluation,
     poolType: 'v2' | 'v3',
     destination: string,
+    rugEventId?: string,
 ): Promise<void> {
     const confirmBlocks = ctx.chain.antiRug.confirmBlocks;
     if (confirmBlocks === 0) {
@@ -1930,7 +2096,7 @@ async function scheduleConfirmBlocksGate(
             position.feeTier,
             position.ref,
             evaluation,
-            { baselineSource: position.baselineSource },
+            { baselineSource: position.baselineSource, rugEventId },
         );
         return;
     }
@@ -1941,6 +2107,13 @@ async function scheduleConfirmBlocksGate(
     const blockHandler = async (currentBlock: number) => {
         if (currentBlock < confirmBlock) return;
         ctx.httpProvider.off('block', blockHandler);
+
+        // Plan 24-19 Task 1 (AUD-ANTIRUG-003 sub-claim 3): a gate of a position that closed meanwhile
+        // dispatches nothing (before, it still fired an exit for the closed position and counted).
+        if (!isRegistered(position)) {
+            log.info({ ...positionLogFields(position.ref), chain: ctx.chain.name, rugEventId, op: 'antirug.confirm-gate.position-gone' }, 'Confirm-blocks gate of a position no longer registered — nothing dispatched');
+            return;
+        }
 
         // Re-evaluate against live state.
         let reTripped: boolean;
@@ -1997,7 +2170,7 @@ async function scheduleConfirmBlocksGate(
             position.feeTier,
             position.ref,
             evaluation,
-            { baselineSource: position.baselineSource },
+            { baselineSource: position.baselineSource, rugEventId },
         );
     };
     ctx.httpProvider.on('block', blockHandler);
@@ -2009,6 +2182,7 @@ async function scheduleConfirmBlocksGate(
             triggerBlock,
             confirmBlock,
             confirmBlocks,
+            rugEventId,
             op: 'antirug.confirm-gate.scheduled',
         },
         'Anti-rug confirm-blocks gate scheduled',
@@ -2019,10 +2193,19 @@ async function scheduleConfirmBlocksGate(
 // V2 multi-signal AND chain evaluator
 // ---------------------------------------------------------------------------
 
+/** An unsafe verdict for a rug event whose one action an earlier log already took. */
+function logEventAlreadyHandled(ctx: ChainContext, position: RegisteredPosition, event: RugEventHandle, logEvent: Log): void {
+    log.info(
+        { ...positionLogFields(position.ref), chain: ctx.chain.name, pair: position.pairOrPoolAddress, rugEventId: event.id, logIndex: logEvent.index, op: 'antirug.event.already-handled' },
+        'Unsafe verdict for a rug event already handled — no second gate or exit',
+    );
+}
+
 async function evaluateV2MultiSignal(
     ctx: ChainContext,
     position: RegisteredPosition,
     logEvent: Log,
+    event?: RugEventHandle,
 ): Promise<RugEvaluation> {
     const destination = decodeDestination(logEvent);
     if (!destination) {
@@ -2064,6 +2247,11 @@ async function evaluateV2MultiSignal(
                 reason: 'three-signal-trigger',
                 signals: sig.signals,
             };
+            // Plan 24-19 Task 1 (D-40): the event's first unsafe verdict takes its one action.
+            if (event && !event.claim()) {
+                logEventAlreadyHandled(ctx, position, event, logEvent);
+                return evaluation;
+            }
             // Schedule confirm-blocks gate (synchronous dispatch when
             // confirmBlocks=0). Fire-and-forget at this layer; the gate
             // function handles the dispatch.
@@ -2073,6 +2261,7 @@ async function evaluateV2MultiSignal(
                 evaluation,
                 'v2',
                 destination,
+                event?.id,
             );
             return evaluation;
         }
@@ -2113,6 +2302,7 @@ async function evaluateV3MultiSignal(
     position: RegisteredPosition,
     logEvent: Log,
     triggerSource: 'collect-arrival' | 'grace-timeout',
+    event?: RugEventHandle,
 ): Promise<RugEvaluation> {
     const destination = decodeDestination(logEvent);
     if (!destination) {
@@ -2154,12 +2344,18 @@ async function evaluateV3MultiSignal(
                 reason: 'three-signal-trigger',
                 signals: sig.signals,
             };
+            // Plan 24-19 Task 1 (D-40): the event's first unsafe verdict takes its one action.
+            if (event && !event.claim()) {
+                logEventAlreadyHandled(ctx, position, event, logEvent);
+                return evaluation;
+            }
             await scheduleConfirmBlocksGate(
                 ctx,
                 position,
                 evaluation,
                 'v3',
                 destination,
+                event?.id,
             );
             return evaluation;
         }
@@ -2196,6 +2392,7 @@ async function handleV3BurnArrival(
     ctx: ChainContext,
     position: RegisteredPosition,
     burnEvent: Log,
+    event?: RugEventHandle,
 ): Promise<void> {
     const poolKey = burnEvent.address.toLowerCase();
     const burnBlockNumber = burnEvent.blockNumber;
@@ -2231,7 +2428,9 @@ async function handleV3BurnArrival(
         // Grace timeout fired — re-evaluate against current pool state.
         ctx.httpProvider.off('block', blockHandler);
         pendingV3Burn.delete(poolKey);
-        await evaluateV3MultiSignal(ctx, position, burnEvent, 'grace-timeout');
+        // Plan 24-19 Task 1 (AUD-ANTIRUG-003 sub-claim 3): nothing for a position that closed meanwhile.
+        if (!isRegistered(position)) return;
+        await evaluateV3MultiSignal(ctx, position, burnEvent, 'grace-timeout', event);
     };
 
     // LAST-WINS: latest burn replaces any prior pending entry. Store the
@@ -2244,6 +2443,7 @@ async function handleV3BurnArrival(
         burnBlockNumber,
         timeoutBlockNumber,
         blockHandler,
+        event,
     });
 
     log.info(
@@ -2269,6 +2469,7 @@ async function handleV3CollectArrival(
     ctx: ChainContext,
     position: RegisteredPosition,
     collectEvent: Log,
+    event?: RugEventHandle,
 ): Promise<RugEvaluation> {
     const poolKey = collectEvent.address.toLowerCase();
     const pending = pendingV3Burn.get(poolKey);
@@ -2294,7 +2495,7 @@ async function handleV3CollectArrival(
             'V3 Burn paired with Collect within grace window',
         );
     }
-    return evaluateV3MultiSignal(ctx, position, collectEvent, 'collect-arrival');
+    return evaluateV3MultiSignal(ctx, position, collectEvent, 'collect-arrival', event);
 }
 
 // ---------------------------------------------------------------------------
@@ -2339,15 +2540,16 @@ export async function evaluateRugSignals(
     ctx: ChainContext,
     position: RegisteredPosition,
     logEvent: Log,
+    event?: RugEventHandle,
 ): Promise<RugEvaluation> {
     const topic0 = logEvent.topics[0];
 
     if (topic0 === PAIR_BURN_TOPIC || topic0 === PAIR_TRANSFER_TOPIC) {
-        return evaluateV2MultiSignal(ctx, position, logEvent);
+        return evaluateV2MultiSignal(ctx, position, logEvent, event);
     }
 
     if (topic0 === POOL_BURN_TOPIC) {
-        await handleV3BurnArrival(ctx, position, logEvent);
+        await handleV3BurnArrival(ctx, position, logEvent, event);
         // Held pending Collect / grace-timeout. The actual verdict fires
         // asynchronously through the block watcher; we return a placeholder
         // 'safe' / 'partial-signal' here.
@@ -2366,7 +2568,7 @@ export async function evaluateRugSignals(
     }
 
     if (topic0 === POOL_COLLECT_TOPIC) {
-        return handleV3CollectArrival(ctx, position, logEvent);
+        return handleV3CollectArrival(ctx, position, logEvent, event);
     }
 
     log.warn(
