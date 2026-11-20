@@ -258,21 +258,34 @@ interface PendingV3Burn {
 }
 
 /**
- * Per-pool pending V3 Burn entries keyed by lowercased pool address. The
- * value is the MOST RECENT Burn event held pending re-evaluation per planner
- * discretion (LAST-WINS — see SUMMARY §"Multiple Burns within grace window").
+ * Pending V3 Burn entries keyed by the V3 position the Burn names (v3PositionKey: pool, owner,
+ * tickLower, tickUpper; plan 24-19 Task 8, AUD-ANTIRUG-019). The value is the MOST RECENT Burn of
+ * that position held pending re-evaluation (LAST-WINS — see SUMMARY §"Multiple Burns within grace
+ * window").
  *
  * pendingV3Burn lifecycle:
  *   - Set in handleV3BurnArrival when a Pool.Burn arrives.
- *   - Cleared in handleV3CollectArrival when a Pool.Collect for the same
- *     pool arrives within the grace window (the Collect's evaluation
- *     supersedes the held Burn).
+ *   - Cleared in handleV3CollectArrival when a Pool.Collect of the SAME position (same pool, owner
+ *     and tick range) arrives within the grace window (the Collect's evaluation supersedes the
+ *     held Burn). A Collect of another position leaves it pending.
  *   - Cleared in the grace-timeout block-watcher's `evaluateV3MultiSignal`
  *     call when the grace window elapses without a Collect.
  *   - Cleared by `_clearPendingV3BurnForTesting` / `_resetRegistryForTesting`
  *     in unit tests.
  */
 const pendingV3Burn = new Map<string, PendingV3Burn>();
+
+/**
+ * Plan 24-19 Task 8 (AUD-ANTIRUG-019, D-42): the V3 position a Pool.Burn or Pool.Collect names.
+ * Both events index owner, tickLower and tickUpper as topics[1..3], so the key is the pool plus
+ * those three topics, lower-cased as they appear in the log. Before, pending Burns were keyed by
+ * pool alone, so any Collect on the pool (another owner's fee collection on another range)
+ * consumed a rug's pending Burn and the Burn was never evaluated.
+ */
+function v3PositionKey(logEvent: Log): string {
+    const t = logEvent.topics;
+    return [logEvent.address, t[1] ?? '', t[2] ?? '', t[3] ?? ''].map((part) => part.toLowerCase()).join('|');
+}
 
 // ---------------------------------------------------------------------------
 // Phase 24 plan 24-19 Task 1 (AUD-ANTIRUG-003, OD-47, D-40): one rug event, one action
@@ -689,13 +702,17 @@ export function _clearPendingV3BurnForTesting(): void {
 
 /**
  * Plan 19-04b test hook: inspect a pendingV3Burn entry by pool address
- * (lowercased). Returns the entry or undefined. Used by Test 10d
- * (LAST-WINS verification) to confirm the latest Burn replaces the prior.
+ * (lowercased). Returns the newest pending entry on the pool (entries are keyed per V3 position
+ * since plan 24-19 Task 8), or undefined. Used by Test 10d (LAST-WINS verification) to confirm the
+ * latest Burn replaces the prior.
  */
 export function _getPendingV3BurnForTesting(
     poolAddress: string,
 ): PendingV3Burn | undefined {
-    return pendingV3Burn.get(poolAddress.toLowerCase());
+    const pool = poolAddress.toLowerCase();
+    let found: PendingV3Burn | undefined;
+    for (const p of pendingV3Burn.values()) if (p.poolAddress === pool && (!found || p.burnBlockNumber >= found.burnBlockNumber)) found = p;
+    return found;
 }
 
 // ---------------------------------------------------------------------------
@@ -2646,7 +2663,7 @@ async function evaluateV3MultiSignal(
  * V3 Burn arrival: hold the burn pending Collect or grace-timeout.
  *
  * Per the LAST-WINS planner discretion (CONTEXT.md D-V3-EVENTS + Test 10d),
- * multiple Burns for the same pool within the grace window OVERWRITE the
+ * multiple Burns of the same V3 position (v3PositionKey) within the grace window OVERWRITE the
  * pending entry. The latest Burn's block governs the timeout watcher.
  */
 async function handleV3BurnArrival(
@@ -2656,6 +2673,7 @@ async function handleV3BurnArrival(
     event?: RugEventHandle,
 ): Promise<void> {
     const poolKey = burnEvent.address.toLowerCase();
+    const burnKey = v3PositionKey(burnEvent);
     const burnBlockNumber = burnEvent.blockNumber;
     const timeoutBlockNumber = burnBlockNumber + V3_BURN_GRACE_BLOCKS;
 
@@ -2666,7 +2684,7 @@ async function handleV3BurnArrival(
     // replace, but its self-cleanup logic only removes itself when it
     // matches OR when the pending entry is gone — neither of which fires
     // in the LAST-WINS replacement case).
-    const priorPending = pendingV3Burn.get(poolKey);
+    const priorPending = pendingV3Burn.get(burnKey);
     if (priorPending) {
         ctx.httpProvider.off('block', priorPending.blockHandler);
     }
@@ -2678,7 +2696,7 @@ async function handleV3BurnArrival(
         // Check pending entry still here AND matches THIS burn (LAST-WINS
         // semantics — if a later burn replaced this entry, only THE latest
         // burn's handler should fire).
-        const pending = pendingV3Burn.get(poolKey);
+        const pending = pendingV3Burn.get(burnKey);
         if (!pending || pending.burnBlockNumber !== burnBlockNumber) {
             // Collect consumed the entry, OR a later Burn replaced it. Either
             // way, this handler has nothing to do.
@@ -2688,7 +2706,7 @@ async function handleV3BurnArrival(
 
         // Grace timeout fired — re-evaluate against current pool state.
         ctx.httpProvider.off('block', blockHandler);
-        pendingV3Burn.delete(poolKey);
+        pendingV3Burn.delete(burnKey);
         // Plan 24-19 Task 1 (AUD-ANTIRUG-003 sub-claim 3): nothing for a position that closed meanwhile.
         if (!isRegistered(position)) return;
         await evaluateV3MultiSignal(ctx, position, burnEvent, 'grace-timeout', event);
@@ -2697,7 +2715,7 @@ async function handleV3BurnArrival(
     // LAST-WINS: latest burn replaces any prior pending entry. Store the
     // blockHandler so handleV3CollectArrival (and future replacements)
     // can remove it explicitly. WR-06.
-    pendingV3Burn.set(poolKey, {
+    pendingV3Burn.set(burnKey, {
         poolAddress: poolKey,
         position,
         burnEvent,
@@ -2723,8 +2741,9 @@ async function handleV3BurnArrival(
 }
 
 /**
- * V3 Collect arrival: consume the pending Burn (if any within grace window)
- * and synchronously evaluate the AND chain against current pool state.
+ * V3 Collect arrival: consume the pending Burn of the SAME V3 position (if any within grace window;
+ * plan 24-19 Task 8, AUD-ANTIRUG-019) and synchronously evaluate the AND chain against current pool
+ * state. A pending Burn of another position on the pool stays pending.
  */
 async function handleV3CollectArrival(
     ctx: ChainContext,
@@ -2733,7 +2752,8 @@ async function handleV3CollectArrival(
     event?: RugEventHandle,
 ): Promise<RugEvaluation> {
     const poolKey = collectEvent.address.toLowerCase();
-    const pending = pendingV3Burn.get(poolKey);
+    const collectKey = v3PositionKey(collectEvent);
+    const pending = pendingV3Burn.get(collectKey);
     if (pending) {
         // WR-06: explicitly remove the pending Burn's block-watcher so it
         // does not tick forever after the Collect supersedes it. The
@@ -2743,7 +2763,7 @@ async function handleV3CollectArrival(
         // still tick once or twice before realising. Explicit off is the
         // safer pattern.
         ctx.httpProvider.off('block', pending.blockHandler);
-        pendingV3Burn.delete(poolKey);
+        pendingV3Burn.delete(collectKey);
         log.info(
             {
                 ...positionLogFields(position.ref),
@@ -2755,6 +2775,21 @@ async function handleV3CollectArrival(
             },
             'V3 Burn paired with Collect within grace window',
         );
+    } else {
+        const waiting = [...pendingV3Burn.values()].filter((p) => p.poolAddress === poolKey).map((p) => p.burnBlockNumber);
+        if (waiting.length > 0) {
+            log.info(
+                {
+                    ...positionLogFields(position.ref),
+                    chain: ctx.chain.name,
+                    pool: poolKey,
+                    collectBlock: collectEvent.blockNumber,
+                    pendingBurnBlocks: waiting,
+                    op: 'antirug.v3-collect-unpaired',
+                },
+                'V3 Collect of another position: the pending Burn on this pool stays pending',
+            );
+        }
     }
     return evaluateV3MultiSignal(ctx, position, collectEvent, 'collect-arrival', event);
 }

@@ -35,6 +35,9 @@
 //     dry run still dispatches once (for B's event): what the bug loses here is A's own evaluation
 //     and its attribution, not the dispatch. A case where B's evaluation differs from A's needs a
 //     destination that signal 2 treats differently, which D-42 removes on V3.
+//     Fixed in plan 24-19 Task 8: pending Burns are keyed by (pool, owner, tickLower, tickUpper)
+//     and a Collect consumes only the pending Burn with its own key (matching-collect-pairs-with-
+//     its-burn guards the pairing that remains).
 //   - repeated-burns-extend-grace (AUD-ANTIRUG-020): A burns every 3 blocks, no Collect. Correct:
 //     the held Burn is evaluated no later than a bound from the FIRST Burn (here: within 10 blocks =
 //     grace 5 + confirm 1 + 4 blocks of margin). Today: each Burn restarts the 5-block timer, so
@@ -47,6 +50,7 @@ import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers } from 'ethers';
 import { encodeResult, labelAddress } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, stepFor, type Scenario } from '../harness/world';
 import { buyAndMine, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
@@ -133,17 +137,38 @@ describe('AUD-ANTIRUG-019 / AUD-ANTIRUG-020: V3 pending-Burn bookkeeping', () =>
         // Reachability: the detector saw A's Burn and held it.
         expect(opEntries('antirug.v3-burn-grace-window', fromLog).map((e) => e.burnBlock)).toContain(burnBlock);
 
-        knownBug(ctx, 'AUD-ANTIRUG-019', {
+        // closes-finding: AUD-ANTIRUG-019
+        fixedBug(ctx, 'AUD-ANTIRUG-019', {
             claim: 'unrelated-collect-consumes-pending-burn',
             correct: { burnOfOwnerAEvaluated: true },
-            observed: { burnOfOwnerAEvaluated: false },
             actual: { burnOfOwnerAEvaluated: destinations.includes(OWNER_A.toLowerCase()) },
-            expectedPlain: 'A Collect of another position (another owner, another tick range) leaves a pending V3 Burn in place, so the Burn is still evaluated at its own Collect or its grace timeout.',
-            actualPlain: 'Owner B\'s fee Collect on another range deleted owner A\'s pending Burn of a 99.9 percent liquidity pull; A\'s Burn was never evaluated within 10 blocks, and only B\'s event was.',
         });
-        // Bug detail, after the marker: the Collect "paired" with A's Burn, and the one dispatch was B's.
+        // Details: B's Collect did not pair with A's Burn (it is logged as unpaired, naming A's
+        // pending Burn block), and both events were evaluated, each as its own.
+        expect(opEntries('antirug.v3-burn-collect-paired', fromLog)).toEqual([]);
+        expect(opEntries('antirug.v3-collect-unpaired', fromLog)).toEqual([expect.objectContaining({ collectBlock, pendingBurnBlocks: [burnBlock] })]);
+        expect([...destinations].sort()).toEqual([OWNER_A.toLowerCase(), OWNER_B.toLowerCase()].sort());
+    });
+
+    it('matching-collect-pairs-with-its-burn: a Collect of the SAME position (owner and tick range) consumes the pending Burn; a Collect of the same owner on another range does not', { timeout: 60_000 }, async () => {
+        const { sc, baselineLiquidity } = await armedV3();
+        const fromLog = recordedLogs().length;
+        drain(sc, baselineLiquidity);
+        const burnBlock = await poolEvent(sc, 'Burn', OWNER_A, RANGE_A);
+        await stepFor(SLOT_MS);
+        // Same owner, another range: another position, so it does not pair.
+        const otherRangeBlock = await poolEvent(sc, 'Collect', OWNER_A, RANGE_B);
+        await stepFor(SLOT_MS);
+        const collectBlock = await poolEvent(sc, 'Collect', OWNER_A, RANGE_A);
+        while (sc.node.head < burnBlock + 10) await nextBlock(sc);
+        await stepFor(SLOT_MS);
+        expect(opEntries('antirug.v3-collect-unpaired', fromLog)).toEqual([expect.objectContaining({ collectBlock: otherRangeBlock, pendingBurnBlocks: [burnBlock] })]);
         expect(opEntries('antirug.v3-burn-collect-paired', fromLog)).toEqual([expect.objectContaining({ burnBlock, collectBlock })]);
-        expect(destinations).toEqual([OWNER_B.toLowerCase()]);
+        // Nothing is left pending after the matching Collect, and every dispatch names owner A.
+        expect(sc.graph.detector._getPendingV3BurnForTesting(sc.pair)).toBeUndefined();
+        const destinations = dispatchedFor(fromLog);
+        expect(destinations.length).toBeGreaterThan(0);
+        expect(destinations.every((d) => d === OWNER_A.toLowerCase())).toBe(true);
     });
 
     it('repeated-burns-extend-grace: Burns of one owner every 3 blocks keep restarting the 5-block grace window, so nothing is evaluated while they continue', { timeout: 60_000 }, async (ctx) => {
