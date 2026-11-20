@@ -169,6 +169,12 @@ export interface HarnessState {
      * nothing (Phase 23 review WR-06).
      */
     stoppingGraph: boolean;
+    /**
+     * Plan 24-17 Task 4 (AUD-EXIT-021): while set and not released, every notifier call is recorded at
+     * once (recordedAlerts) but its promise stays pending until release(), as a Telegram endpoint that
+     * never answers (capture.ts holdAlerts). Released and cleared at every test's teardown.
+     */
+    alertHold: { parked: Array<() => void>; released: boolean } | null;
 }
 
 export function harnessState(): HarnessState {
@@ -194,6 +200,7 @@ export function harnessState(): HarnessState {
             violations: [],
             tempDbDirs: [],
             stoppingGraph: false,
+            alertHold: null,
         };
         g[HARNESS_KEY] = st;
     }

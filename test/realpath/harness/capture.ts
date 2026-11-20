@@ -401,6 +401,35 @@ export function takeViolations(): Violation[] {
     return taken;
 }
 
+/** A held alert channel (holdAlerts). */
+export interface AlertHoldHandle {
+    /** Notifier calls whose promise is still pending. */
+    readonly heldCount: number;
+    /** Answer every held call and stop holding. */
+    release(): void;
+}
+
+/**
+ * Plan 24-17 Task 4 (AUD-EXIT-021): from now until release() (or the test's teardown), every notifier
+ * call (sendCtxAlert, sendChainAlert, sendTelegramAlert) is recorded at once but its promise stays
+ * pending, as a Telegram endpoint that never answers; an awaited alert then blocks its caller.
+ */
+export function holdAlerts(): AlertHoldHandle {
+    const st = harnessState();
+    const hold = { parked: [] as Array<() => void>, released: false };
+    st.alertHold = hold;
+    return {
+        get heldCount() {
+            return hold.parked.length;
+        },
+        release() {
+            hold.released = true;
+            for (const resolve of hold.parked.splice(0)) resolve();
+            if (st.alertHold === hold) st.alertHold = null;
+        },
+    };
+}
+
 /** Every alert the bot sent through the notifier, in call order, with its exact text. */
 export function recordedAlerts(): readonly AlertEntry[] {
     return harnessState().alerts;

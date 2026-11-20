@@ -79,11 +79,16 @@ vi.mock('../../../src/utils/logger', () => {
 vi.mock('../../../src/utils/notifier', () => {
     const KEY = Symbol.for('csb.realpath.harness');
     type Alert = { via: 'telegram' | 'chain' | 'ctx'; chain: string | null; message: unknown };
+    type Hold = { parked: Array<() => void>; released: boolean } | null;
     const record = (via: Alert['via'], chain: string | null, message: unknown): Promise<void> => {
-        const s = (globalThis as unknown as Record<symbol, { alerts: Alert[]; stoppingGraph: boolean } | undefined>)[KEY];
+        const s = (globalThis as unknown as Record<symbol, { alerts: Alert[]; stoppingGraph: boolean; alertHold: Hold } | undefined>)[KEY];
         if (!s) throw new Error('realpath harness: state missing when the notifier was called');
         if (s.stoppingGraph) return Promise.resolve();
         s.alerts.push({ via, chain, message });
+        // Plan 24-17 Task 4 (AUD-EXIT-021): a held alert channel (capture.ts holdAlerts) records the
+        // alert now and answers only on release, as a Telegram endpoint that never answers.
+        const hold = s.alertHold;
+        if (hold && !hold.released) return new Promise<void>((resolve) => hold.parked.push(resolve));
         return Promise.resolve();
     };
     return {
@@ -237,6 +242,13 @@ beforeEach(() => {
 // state is cleared whatever happened.
 afterEach(async () => {
     const errors: unknown[] = [];
+    // Plan 24-17 Task 4: a held alert channel is released first, so no awaited alert is left pending
+    // across the teardown.
+    const hold = harnessState().alertHold;
+    if (hold) {
+        hold.released = true;
+        for (const resolve of hold.parked.splice(0)) resolve();
+    }
     for (const ev of PROCESS_BACKSTOP_EVENTS) {
         const before = backstopListenersBefore.get(ev) ?? [];
         for (const l of process.listeners(ev)) {

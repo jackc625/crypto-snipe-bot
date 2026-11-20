@@ -464,6 +464,7 @@ export function resetTestState(): void {
     st.orphanStrays = [];
     st.logs = [];
     st.alerts = [];
+    st.alertHold = null;
     st.broadcasts = [];
     st.httpRoutes = [];
     st.httpLog = [];
