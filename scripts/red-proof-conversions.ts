@@ -427,9 +427,10 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     entryRow({
         name: 'bot-guard-not-first',
         file: 'src/bot.ts',
+        // Plan 24-20: the ethers import no longer names EventLog (a Wave C change); same mutation on the new text.
         edits: [{
-            find: 'import \'./guards/directEntry\';\nimport { ethers, Contract, WebSocketProvider, EventLog } from "ethers";',
-            replace: 'import { ethers, Contract, WebSocketProvider, EventLog } from "ethers";\nimport \'./guards/directEntry\';',
+            find: 'import \'./guards/directEntry\';\nimport { ethers, Contract, WebSocketProvider } from "ethers";',
+            replace: 'import { ethers, Contract, WebSocketProvider } from "ethers";\nimport \'./guards/directEntry\';',
         }],
         reach: 'worker',
         expected: [ENTRY_TEST_5],
@@ -559,11 +560,15 @@ const reasonRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file
     file: 'src/exitEngine.ts',
     ...row,
 });
-const GAS_LINE = "const gasMultiplier = reason === 'anti-rug' ? ctx.chain.antiRug.gasMultiplier : undefined;";
+// Plan 24-20: Wave C (24-18, Emergency Sell All) gives operator-emergency the anti-rug multiplier too; the
+// rows keep their mutations (the multiplier never computed; computed for every reason) on the new text.
+const GAS_LINE = "const gasMultiplier = reason === 'anti-rug' || reason === 'operator-emergency' ? ctx.chain.antiRug.gasMultiplier : undefined;";
 // Plan 24-12 (AUD-TX-010): the call gained the sell's leg as its last argument.
 // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): the call gained its trailing onSigned hook (the exit's signedAny
 // flag); the row keeps its mutation (the multiplier not passed), on the new text.
-const PRIV_LINE = "const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason), () => markSigned());";
+// Plan 24-20: Wave C renamed the builder (sellBuilder) and gave the call multi-line signed and contest
+// callbacks, so the find is the call's stable head; the mutation (the multiplier not passed) is unchanged.
+const PRIV_LINE = "const priv = await submitPrivateSell(ctx, sellBuilder, attempts, gasMultiplier, onSellFinality,";
 const PARTIAL_D10 = '// D-10: Record each partial sell as separate trade row';
 // Tests 2, 3 and 3b each select themselves (Test 3 alone would also match Test 3b).
 const ONLY_T2_T3_T3B = 'Test (2: when reason=|3: when reason !==|3b: gasMultiplier is threaded)';
@@ -572,9 +577,11 @@ const REASON_MUTANTS: MutantRow[] = [
         name: 'reason-union-drops-antirug',
         only: "Test 1: the reason parameter type includes 'anti-rug'",
         edits: [
+            // Plan 24-20: Wave C moved the parameter's union into the FullSellReason alias (with the
+            // operator reasons); the row still drops 'anti-rug' from the type of executeFullSell's reason.
             {
-                find: "    reason: 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'anti-rug',",
-                replace: "    reason: 'trailing-stop' | 'stop-loss' | 'urgency-market-sell',",
+                find: "export type FullSellReason = 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'anti-rug' | 'operator-sell' | 'operator-emergency';",
+                replace: "export type FullSellReason = 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'operator-sell' | 'operator-emergency';",
             },
         ],
         reach: 'worker',
@@ -587,7 +594,7 @@ const REASON_MUTANTS: MutantRow[] = [
     reasonRow({
         name: 'antirug-gas-dropped',
         only: ONLY_T2_T3_T3B,
-        edits: [{ find: GAS_LINE, replace: "const gasMultiplier = reason === 'anti-rug' ? undefined : undefined;" }],
+        edits: [{ find: GAS_LINE, replace: "const gasMultiplier = reason === 'anti-rug' || reason === 'operator-emergency' ? undefined : undefined;" }],
         reach: 'vite',
         expected: [REASON_T2, REASON_T3B],
         messageIncludes: 'undefined',
@@ -603,7 +610,7 @@ const REASON_MUTANTS: MutantRow[] = [
     reasonRow({
         name: 'multiplier-not-threaded',
         only: ONLY_T2_T3_T3B,
-        edits: [{ find: PRIV_LINE, replace: "const priv = await submitPrivateSell(ctx, txBuilder, attempts, undefined, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason), () => markSigned());" }],
+        edits: [{ find: PRIV_LINE, replace: "const priv = await submitPrivateSell(ctx, sellBuilder, attempts, undefined, onSellFinality," }],
         reach: 'vite',
         expected: [REASON_T2, REASON_T3B],
         messageIncludes: 'undefined',
@@ -712,7 +719,12 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     inclusionRow({
         name: 'buy-submit-outside-lock',
         file: 'src/bot.ts',
-        edits: [{ find: "return withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle), { op: 'buy.snipe' });", replace: 'return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle);' }],
+        // Plan 24-20: Wave C (24-18, AUD-BUY-011) added the stop/pause re-check inside the lock; the row
+        // still submits the intent-less buy outside the wallet lock, keeping the re-check before it.
+        edits: [{
+            find: "return withNonceLock(ctx.wallet.address, async () => {\n            refuseIfStoppedOrPaused(ctx);\n            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle);\n        }, { op: 'buy.snipe' });",
+            replace: 'refuseIfStoppedOrPaused(ctx);\n        return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle);',
+        }],
         reach: 'vite',
         expected: [D_RECORD_TITLE],
         messageIncludes: 'buy submits while the wallet lock is held: expected "vi.fn()" to not be called at all, but actually been called 1 times',
