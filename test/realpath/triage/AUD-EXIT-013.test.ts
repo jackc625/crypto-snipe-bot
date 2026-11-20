@@ -26,6 +26,9 @@
 // Plus, after the first marker: with every quote reverting, the resumed monitor never evaluates
 // the position at all (AUD-EXIT-003's null-quote path).
 //
+// Plan 24-17 Task 8: the two claims sat in one test; they are split, one claim per test, over a shared
+// setup (restartedSushiPosition), so each fails RED on its own label once converted (24-02 Task 3).
+//
 // Not proven here (code read, recorded in the finding): the dashboard force/emergency sells
 // (src/api/routes/controls.ts findDex, the same first-of-type rule) and the re-arm after a failed
 // dashboard sell, which keeps whatever dex the failed sell had (src/exitEngine.ts
@@ -49,55 +52,75 @@ const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for an allowlisted locker: deployed contracts on mainnet, so getCode is non-empty. */
 const LOCKER_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
 
+interface RestartedPosition {
+    sc: Awaited<ReturnType<typeof createScenario>>;
+    tradeId: number;
+    sushiRouter: string;
+    uniRouter: string;
+    fromLog: number;
+    fromCall: number;
+}
+
+/**
+ * A real snipe on sushiswap-v2 (the second V2 dex of the ETH template), armed in the running bot, then
+ * the bot restarted on the same temp-file database and the real boot resume paths run
+ * (resumeMultiChainMonitoring, resumeAntiRugMonitoring) for three poll intervals. The uniswap-v2 router
+ * has no pair for the token: its quote reverts with no data.
+ */
+async function restartedSushiPosition(): Promise<RestartedPosition> {
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2', dexName: 'sushiswap-v2', db: { file: createTempDbFile() } });
+    const { node } = sc;
+    const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
+    // The anti-rug allowlist lockers are deployed contracts (verifyAllowlistAtStartup reads them).
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, LOCKER_CODE);
+    const v2Dexes = sc.ctx.chain.dexes.filter((d) => d.dexType === 'v2');
+    expect(v2Dexes.map((d) => d.name)).toEqual(['uniswap-v2', 'sushiswap-v2']);
+    const sushiRouter = getAddress(sc.dex.routerAddress);
+    const uniRouter = getAddress((v2Dexes[0] as { routerAddress: string }).routerAddress);
+    expect(sc.dex.name).toBe('sushiswap-v2');
+
+    // A real snipe on the second V2 dex, armed in the running bot.
+    await listen(sc);
+    const { buy } = await buyAndMine(sc);
+    expect(getAddress(buy.tx.to!)).toBe(sushiRouter);
+    // The arming wait first: it mines any public transaction of the wallet, so a fix that
+    // approves at buy time does not stall the setup of this file.
+    await waitAntiRugArmed(sc);
+    expect(opLogged('exit.monitor.started')).toBe(true);
+    const row = buyRow(sc)!;
+    expect(row).toEqual(expect.objectContaining({ status: 'pending', dex_name: 'sushiswap-v2', pool_type: 'v2' }));
+    // Control, before the restart: the in-process monitor quotes the dex the position was bought on.
+    await stepFor(2 * pollMs, 50);
+    const before = exitQuotes(sc);
+    expect(before.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(before.map((q) => q.to))).toEqual(new Set([sushiRouter]));
+    const savedState = exitStateRow(sc, row.id)!;
+    expect(savedState).toBeDefined();
+
+    // The real uniswap-v2 router has no pair for this token: its quote reverts with no data.
+    node.setRead(uniRouter, 'getAmountsOut(uint256,address[])', REVERT_EMPTY);
+
+    // Restart on the same file, then the real boot resume paths.
+    await restartGraph(sc);
+    expect(exitStateRow(sc, row.id)).toEqual(savedState);
+    const fromLog = recordedLogs().length;
+    const fromCall = node.callLog.length;
+    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+    await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
+    await stepUntilTrue(() => opLogged('exit.monitor.resumed', fromLog), { what: 'the restarted bot resuming the exit monitor' });
+    // Three poll intervals: every quote the resumed monitor makes, and every request the
+    // anti-rug resume queued (including the eth_unsubscribe of AUD-ANTIRUG-025), reach the node.
+    await stepFor(3 * pollMs, 50);
+
+    // Setup fact, true under the bug and a fix: the stored row names the dex.
+    expect(buyRow(sc)!.dex_name).toBe('sushiswap-v2');
+    return { sc, tradeId: row.id, sushiRouter, uniRouter, fromLog, fromCall };
+}
+
 describe('AUD-EXIT-013: after a restart a position bought on a second dex is quoted and anti-rug-routed through the first dex of its type', () => {
-    it('resume-quotes-first-v2-dex: a sushiswap-v2 position resumes quoting the uniswap-v2 router, and anti-rug re-registers it on uniswap-v2', async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', dexName: 'sushiswap-v2', db: { file: createTempDbFile() } });
-        const { node } = sc;
-        const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
-        // The anti-rug allowlist lockers are deployed contracts (verifyAllowlistAtStartup reads them).
-        for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, LOCKER_CODE);
-        const v2Dexes = sc.ctx.chain.dexes.filter((d) => d.dexType === 'v2');
-        expect(v2Dexes.map((d) => d.name)).toEqual(['uniswap-v2', 'sushiswap-v2']);
-        const sushiRouter = getAddress(sc.dex.routerAddress);
-        const uniRouter = getAddress((v2Dexes[0] as { routerAddress: string }).routerAddress);
-        expect(sc.dex.name).toBe('sushiswap-v2');
-
-        // A real snipe on the second V2 dex, armed in the running bot.
-        await listen(sc);
-        const { buy } = await buyAndMine(sc);
-        expect(getAddress(buy.tx.to!)).toBe(sushiRouter);
-        // The arming wait first: it mines any public transaction of the wallet, so a fix that
-        // approves at buy time does not stall the setup of this file.
-        await waitAntiRugArmed(sc);
-        expect(opLogged('exit.monitor.started')).toBe(true);
-        const row = buyRow(sc)!;
-        expect(row).toEqual(expect.objectContaining({ status: 'pending', dex_name: 'sushiswap-v2', pool_type: 'v2' }));
-        // Control, before the restart: the in-process monitor quotes the dex the position was bought on.
-        await stepFor(2 * pollMs, 50);
-        const before = exitQuotes(sc);
-        expect(before.length).toBeGreaterThanOrEqual(2);
-        expect(new Set(before.map((q) => q.to))).toEqual(new Set([sushiRouter]));
-        const savedState = exitStateRow(sc, row.id)!;
-        expect(savedState).toBeDefined();
-
-        // The real uniswap-v2 router has no pair for this token: its quote reverts with no data.
-        node.setRead(uniRouter, 'getAmountsOut(uint256,address[])', REVERT_EMPTY);
-
-        // Restart on the same file, then the real boot resume paths.
-        await restartGraph(sc);
-        expect(exitStateRow(sc, row.id)).toEqual(savedState);
-        const fromLog = recordedLogs().length;
-        const fromCall = node.callLog.length;
-        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
-        await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
-        await stepUntilTrue(() => opLogged('exit.monitor.resumed', fromLog), { what: 'the restarted bot resuming the exit monitor' });
-        // Three poll intervals: every quote the resumed monitor makes, and every request the
-        // anti-rug resume queued (including the eth_unsubscribe of AUD-ANTIRUG-025), reach the node.
-        await stepFor(3 * pollMs, 50);
-
-        // Setup facts, true under the bug and a fix: the stored row names the dex and the resumed
-        // monitor did quote.
-        expect(buyRow(sc)!.dex_name).toBe('sushiswap-v2');
+    it('resume-quotes-first-v2-dex: a sushiswap-v2 position resumes quoting the uniswap-v2 router', async (ctx) => {
+        const { sc, sushiRouter, uniRouter, fromLog, fromCall } = await restartedSushiPosition();
+        // Setup fact, true under the bug and a fix: the resumed monitor did quote.
         const after = exitQuotes(sc, fromCall);
         expect(after.length).toBeGreaterThanOrEqual(2);
         const routersQuoted = [...new Set(after.map((q) => q.to))];
@@ -115,8 +138,11 @@ describe('AUD-EXIT-013: after a restart a position bought on a second dex is quo
         expect(opEntries('exit.poll.cycle', fromLog).length).toBeGreaterThanOrEqual(2);
         expect(recordedLogs().slice(fromLog).filter((l) => l.msg === 'Price query returned null, skipping cycle').length).toBe(after.length);
         expect(recordedLogs().slice(fromLog).some((l) => l.msg === 'Exit engine tick')).toBe(false);
+    });
 
-        const registered = sc.graph.detector.getRegisteredPositions('eth').filter((p) => p.tradeId === row.id);
+    it('antirug-resume-registers-first-v2-dex: a sushiswap-v2 position is re-registered with anti-rug on uniswap-v2 after a restart', async (ctx) => {
+        const { sc, tradeId } = await restartedSushiPosition();
+        const registered = sc.graph.detector.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId);
         expect(registered).toHaveLength(1);
         knownBug(ctx, 'AUD-EXIT-013', {
             claim: 'antirug-resume-registers-first-v2-dex',
