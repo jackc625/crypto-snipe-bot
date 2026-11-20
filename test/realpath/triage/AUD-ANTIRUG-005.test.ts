@@ -134,4 +134,47 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         expect(opEntries('antirug.backfill.window', fromLog)).toEqual([]);
         expect(opLogged('antirug.backfill.too-late', fromLog)).toBe(false);
     });
+
+    it('failed-backfill-gap-skipped: a reconnect backfill that fails leaves the checkpoint at the pre-gap block, and the rug log inside the gap is acted on once after the retry', async (ctx) => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
+        const { node } = sc;
+        liveGates(sc, TRIGGERS);
+        const pos = await heldPosition(sc);
+
+        await afterExitPoll(sc);
+        const fromLog = recordedLogs().length;
+        const fromSubmit = node.submitted.length;
+        const preGap = cursor(sc)!;
+        node.dropSocket();
+        const pull = await pullLiquidity(sc, { removeBps: 9_500n });
+        expect(node.subscriptions).toEqual([]);
+        // The reconnect's own backfill read of the gap fails once (the anti-rug backfill starts right
+        // after its reconnected line).
+        const fault = node.failNext('eth_getLogs', { after: () => opLogged('antirug.ws.reconnected', fromLog) });
+        await stepUntilTrue(() => opLogged('antirug.backfill.getlogs-failed', fromLog), { what: 'the reconnect backfill failing', maxSteps: 2_000 });
+        const checkpointAtFailure = cursor(sc);
+        // Live blocks arrive on the new socket and are evaluated meanwhile.
+        for (let i = 0; i < 3; i++) {
+            node.mine({ include: [] });
+            await afterExitPoll(sc);
+        }
+        const lastLiveBlock = node.head;
+        const exited = (): boolean => sellsSince(sc, fromSubmit).length > 0 && (cursor(sc) ?? -1) >= lastLiveBlock;
+        await driveFor(sc, exited, 120_000);
+
+        knownBug(ctx, 'AUD-ANTIRUG-005', {
+            claim: 'failed-backfill-gap-skipped',
+            correct: { checkpointAtFailure: preGap, exitsForGapRug: 1, checkpointPastLiveBlocks: true },
+            observed: { checkpointAtFailure: preGap, exitsForGapRug: 0, checkpointPastLiveBlocks: false },
+            actual: { checkpointAtFailure, exitsForGapRug: sellsSince(sc, fromSubmit).length, checkpointPastLiveBlocks: (cursor(sc) ?? -1) >= lastLiveBlock },
+            expectedPlain: 'A failed reconnect backfill leaves chain_state.last_seen_block where it was and is retried; the rug log mined during the outage is then acted on exactly once, and the checkpoint moves past the live blocks only after the gap is closed.',
+            actualPlain: 'The reconnect backfill failed and was never retried: the rug log mined while the socket was down was never acted on, and the checkpoint stayed at the pre-gap block.',
+        });
+        // Bug details, after the marker: the injected failure hit the anti-rug backfill, the pull sits
+        // inside the gap, and the position is still held.
+        expect(fault.fired).toBe(1);
+        expect(preGap).toBeLessThan(pull.block);
+        expect(opEntries('antirug.exit.dispatch', fromLog).filter((o) => o.tradeId === pos.tradeId)).toEqual([]);
+        expect(buyRow(sc)!.status).toBe('pending');
+    });
 });
