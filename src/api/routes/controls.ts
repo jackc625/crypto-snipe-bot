@@ -46,6 +46,30 @@ function findDex(ctx: ChainContext, trade: PendingTradeRow, where: string): DexC
 /** The reply when the position's DEX is missing or not configured (D-37). */
 const DEX_UNRESOLVED_ERROR = 'The position\'s stored DEX is missing or not configured on this chain; it is not sold through any other DEX (see the alert)';
 
+/** The paused_by value Emergency Sell All writes (the banner names it, plan 24-18 Task 5). */
+export const EMERGENCY_PAUSED_BY = 'emergency-sell';
+
+/**
+ * Plan 24-18 Task 5 (AUD-API-015, OD-65, D-48): set the global pause for Emergency Sell All, persisted like
+ * POST /pause (the row, a WAL fsync so it survives a crash and restart) and broadcast with its time so the
+ * banner reads "Paused by Emergency Sell All at <time>; press Resume to buy again". Never throws.
+ */
+function pauseForEmergency(emergencyLog: typeof log): { ok: true } | { ok: false; error: string } {
+    try {
+        const ts = Math.floor(Date.now() / 1000);
+        const reason = 'Emergency Sell All pressed on the dashboard';
+        setPauseState.run(ts, EMERGENCY_PAUSED_BY, reason);
+        forceWalCheckpoint();
+        broadcast('pause_state_change', { paused: true, pausedBy: EMERGENCY_PAUSED_BY, reason, pausedAt: ts });
+        emergencyLog.warn({ pausedAt: ts, op: 'operator.emergency.paused' }, 'Emergency Sell All: buying paused before any position is selected');
+        return { ok: true };
+    } catch (err) {
+        const error = err instanceof Error ? err.message : String(err);
+        emergencyLog.error({ err, op: 'operator.emergency.pause-failed' }, 'Emergency Sell All could not set the pause; selling anyway');
+        return { ok: false, error };
+    }
+}
+
 /**
  * Build control routes for force sell and emergency sell.
  *
@@ -134,11 +158,18 @@ export function controlRoutes(contexts: ChainContext[]): Router {
     router.post('/emergency-sell', async (_req: Request, res: Response) => {
         const emergencyLog = log.child({ action: 'emergency-sell' });
 
+        // Plan 24-18 Task 5 (AUD-API-015, OD-65, D-48): Emergency Sell All stops buying first. The global pause is
+        // set (persisted and fsynced like POST /pause, broadcast to the banner) before any position is selected, so
+        // a launch that arrives while the sells run is not bought: every buy path re-reads the pause (the kill-switch
+        // checkpoints and the re-check inside the nonce lock right before signing). A failed pause write never holds
+        // the sells back: selling what is held comes first, and the reply and the log name the failure.
+        const pause = pauseForEmergency(emergencyLog);
+
         try {
             const trades = getAllPendingTrades.all('pending', 'buy') as PendingTradeRow[];
 
             if (trades.length === 0) {
-                res.json({ ok: true, sold: 0, failed: 0, message: 'No open positions to sell' });
+                res.json({ ok: true, sold: 0, failed: 0, message: 'No open positions to sell', paused: pause.ok, ...(pause.ok ? {} : { pauseError: pause.error }) });
                 return;
             }
 
@@ -226,6 +257,8 @@ export function controlRoutes(contexts: ChainContext[]): Router {
                     failed: failures,
                     errors: errorDetails,
                     message: `Emergency sell encountered errors. ${failures} of ${trades.length} positions may not have been sold. Check the bot logs immediately.`,
+                    paused: pause.ok,
+                    ...(pause.ok ? {} : { pauseError: pause.error }),
                 });
             } else {
                 res.json({
@@ -233,6 +266,8 @@ export function controlRoutes(contexts: ChainContext[]): Router {
                     sold: successes,
                     failed: 0,
                     errors: [],
+                    paused: pause.ok,
+                    ...(pause.ok ? {} : { pauseError: pause.error }),
                 });
             }
         } catch (err) {

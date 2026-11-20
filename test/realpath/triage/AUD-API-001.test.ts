@@ -140,7 +140,7 @@ describe('AUD-API-001: dashboard force-sell and emergency-sell skip a still-held
         });
         // Counterparts of the old pins ("No open positions to sell", no send, no initiation, still
         // held): the emergency sell runs, sells the position once, and the wallet no longer holds it.
-        expect(reply).toEqual({ status: 200, body: { ok: true, sold: 1, failed: 0, errors: [] } });
+        expect(reply).toEqual({ status: 200, body: { ok: true, sold: 1, failed: 0, errors: [], paused: true } });
         expect(sc.node.submitted.length).toBe(fromSubmit + 1);
         expect(newSells.map((s) => sc.node.statusOf(s.hash))).toEqual(['mined']);
         expect(recordedLogs().some((l) => l.msg === 'Emergency sell initiated')).toBe(true);

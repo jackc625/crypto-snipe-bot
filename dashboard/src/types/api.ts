@@ -118,12 +118,13 @@ export interface CbResetPayload {
  * Sentinel union for `pausedBy` mirrors the canonical paused_by set from
  * Plan 20-04 / D-PAUSE-SHAPE: 'dashboard' (Resume button), 'cli' (operator
  * `npm run pause`), 'preflight' (mid-run wallet undercut handler), 'manual'
- * (default for unattributed pauses).
+ * (default for unattributed pauses), 'emergency-sell' (Emergency Sell All, plan 24-18 Task 5:
+ * it pauses buying before it sells).
  */
 export interface PauseState {
   paused: boolean;
   pausedAt: number | null;  // unix seconds
-  pausedBy: 'dashboard' | 'cli' | 'preflight' | 'manual' | null;
+  pausedBy: 'dashboard' | 'cli' | 'preflight' | 'manual' | 'emergency-sell' | null;
   reason: string | null;
 }
 
@@ -134,7 +135,7 @@ export interface PauseState {
  */
 export interface PauseStateChangePayload {
   paused: boolean;
-  pausedBy?: 'dashboard' | 'cli' | 'preflight' | 'manual';
+  pausedBy?: 'dashboard' | 'cli' | 'preflight' | 'manual' | 'emergency-sell';
   reason?: string;
   pausedAt?: number;
 }

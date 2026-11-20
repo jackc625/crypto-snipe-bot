@@ -10,6 +10,7 @@ const mockGetPendingTrade = vi.fn();
 const mockGetAllPendingTrades = vi.fn();
 const mockClearAllTimersForToken = vi.fn();
 const mockExecuteFullSell = vi.fn();
+const mockSetPauseRun = vi.fn();
 
 // Mock db module -- must be before import
 vi.mock('../../../src/utils/db', () => ({
@@ -24,6 +25,11 @@ vi.mock('../../../src/utils/db', () => ({
             return { get: vi.fn(), all: vi.fn() };
         },
     },
+    // Plan 24-18 Task 5 (AUD-API-015): Emergency Sell All sets the global pause first.
+    setPauseState: { run: (...args: any[]) => mockSetPauseRun(...args) },
+    getPauseState: { get: vi.fn() },
+    clearPauseState: { run: vi.fn() },
+    forceWalCheckpoint: vi.fn(),
 }));
 
 // Mock exitManager
@@ -193,6 +199,11 @@ describe('Control Routes', () => {
             // Verify timers cleared for each position
             expect(mockClearAllTimersForToken).toHaveBeenCalledTimes(2);
             expect(mockExecuteFullSell).toHaveBeenCalledTimes(2);
+            // Plan 24-18 Task 5 (AUD-API-015): the pause was set once, before the first sell.
+            expect(mockSetPauseRun).toHaveBeenCalledTimes(1);
+            expect(mockSetPauseRun.mock.calls[0][1]).toBe('emergency-sell');
+            expect(mockSetPauseRun.mock.invocationCallOrder[0]).toBeLessThan(mockExecuteFullSell.mock.invocationCallOrder[0]);
+            expect(res.body.paused).toBe(true);
         });
 
         it('returns success with zero when no positions', async () => {

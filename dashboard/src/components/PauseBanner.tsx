@@ -75,10 +75,22 @@ export function PauseBanner() {
       <div className="flex items-start gap-3">
         <PauseCircle className="w-5 h-5 shrink-0 mt-0.5 text-loss" />
         <div className="flex-1">
-          <h2 className="text-xl font-bold leading-[1.2] text-loss">
-            BOT PAUSED — since {formatTs(pauseState.pausedAt)} by {pauseState.pausedBy ?? 'unknown'}
-          </h2>
-          <p className="text-sm mt-1 text-text-muted">{pauseState.reason ?? 'No reason provided.'}</p>
+          {pauseState.pausedBy === 'emergency-sell' ? (
+            <>
+              {/* Plan 24-18 Task 5 (AUD-API-015, D-48): Emergency Sell All paused buying before it sold. */}
+              <h2 className="text-xl font-bold leading-[1.2] text-loss">BOT PAUSED</h2>
+              <p className="text-sm mt-1 text-text-muted">
+                Paused by Emergency Sell All at {formatTs(pauseState.pausedAt)}; press Resume to buy again
+              </p>
+            </>
+          ) : (
+            <>
+              <h2 className="text-xl font-bold leading-[1.2] text-loss">
+                BOT PAUSED — since {formatTs(pauseState.pausedAt)} by {pauseState.pausedBy ?? 'unknown'}
+              </h2>
+              <p className="text-sm mt-1 text-text-muted">{pauseState.reason ?? 'No reason provided.'}</p>
+            </>
+          )}
           <button
             type="button"
             onClick={handleResume}
