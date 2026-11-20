@@ -447,6 +447,11 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
         await waitAntiRugArmed(sc);
         const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
         installSellPath(sc, { bought });
+        // Plan 24-17 Task 3 (D-30): arming now stores the buy's measured sell tax (exit_state.sell_tax_bps)
+        // and resume reads it back; this case's position is one with none stored (a row from before 24-17,
+        // or a buy with no verdict), so the test clears it in its own temp database before the restart.
+        const tradeId = buyRow(sc)!.id;
+        sc.graph.db.prepare('UPDATE exit_state SET sell_tax_bps = NULL WHERE trade_id = ?').run(tradeId);
         await restartGraph(sc);
         const fromLog = recordedLogs().length;
         await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]));

@@ -80,6 +80,7 @@ vi.mock('../../../src/utils/db', () => ({
     insertTrade: { run: insertTradeRun },
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: vi.fn() },
+    rebaselineExitState: { run: vi.fn() }, // plan 24-17 Task 3 (D-30): the legacy-row re-baseline statement
     getExitState: { get: () => exitStateRow },
     deleteExitState: { run: deleteExitStateRun },
     markExitFailedHeld: { run: markExitFailedHeldRun },
@@ -533,6 +534,8 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             setExitStateRow({
                 trade_id: 44,
                 entry_price: 1,
+                probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+                token_decimals: 16,
                 high_water_mark: 1,
                 trailing_activated: 0,
                 partial_tiers_completed: '[]',

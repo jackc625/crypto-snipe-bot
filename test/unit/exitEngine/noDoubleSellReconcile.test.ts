@@ -66,6 +66,7 @@ vi.mock('../../../src/utils/db', () => ({
     insertTrade: { run: insertTradeRun },
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: vi.fn() },
+    rebaselineExitState: { run: vi.fn() }, // plan 24-17 Task 3 (D-30): the legacy-row re-baseline statement
     getExitState: { get: () => ({
         trade_id: 1, entry_price: 1, high_water_mark: 1, trailing_activated: 0,
         partial_tiers_completed: '[]', original_token_amount: '1000000',

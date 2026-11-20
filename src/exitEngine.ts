@@ -14,7 +14,7 @@ import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMon
 import { withNonceLock, createNonceLockTicket, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle';
 import type { NonceTakeoverGrant } from './utils/nonceAuthority';
-import { insertTrade, updateTradeStatus, upsertExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById } from './utils/db';
+import { insertTrade, updateTradeStatus, upsertExitState, rebaselineExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById } from './utils/db';
 import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types';
 import { TakeoverLostRaceError } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
@@ -325,6 +325,7 @@ export function serializeExitState(state: ExitStateData): {
     volatilitySamples: string;
     probeAmountRaw: string | null;
     tokenDecimals: number | null;
+    sellTaxBps: number | null;
 } {
     if (state.ref?.kind === 'intent') throw new Error(`serializeExitState: ${positionKey(state.ref)} has no trades row, so it has no exit_state row`);
     return {
@@ -338,6 +339,7 @@ export function serializeExitState(state: ExitStateData): {
         volatilitySamples: state.volatilityTracker.toJSON(),
         probeAmountRaw: state.probeAmountRaw === undefined ? null : state.probeAmountRaw.toString(),
         tokenDecimals: state.tokenDecimals === undefined ? null : state.tokenDecimals,
+        sellTaxBps: state.sellTaxBps === undefined ? null : state.sellTaxBps,
     };
 }
 
@@ -360,6 +362,12 @@ export function deserializeExitState(row: ExitStateRow): ExitStateData {
         originalTokenAmount: BigInt(row.original_token_amount),
         urgencyStartTs: row.urgency_start_ts,
         volatilityTracker: VolatilityTracker.fromJSON(row.volatility_samples),
+        // Plan 24-17 Task 3 (AUD-EXIT-015, OD-36, D-30): the probe and decimals the entry was measured with,
+        // and the buy's measured sell tax (24-16's net-of-tax V2 floor), as stored at arming. Absent on a
+        // row from before schema 13 (resumeExitMonitor re-baselines it).
+        ...(row.probe_amount_raw ? { probeAmountRaw: BigInt(row.probe_amount_raw) } : {}),
+        ...(row.token_decimals !== null && row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
+        ...(row.sell_tax_bps !== null && row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
     };
 }
 
@@ -1344,6 +1352,30 @@ async function readProbeDecimals(ctx: ChainContext, tokenAddress: string, ref: P
         ctx.log.warn({ err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.price.decimals-unknown' }, 'Could not read the token decimals for the exit price: no usable price this poll');
         return null;
     }
+}
+
+/**
+ * Plan 24-17 Task 3 (AUD-EXIT-015, OD-36, D-30): a position whose state carries no stored probe (an
+ * exit_state row written before schema 13) is re-armed UNBASELINED (D-29): its old entry price and
+ * high-water mark were measured with an unknown probe in another unit, so they are dropped, with the
+ * trailing activation and the volatility samples; a new probe (one-thousandth of the original token
+ * amount) is set and the next good quote is the new baseline. The row is rewritten in place and ONE
+ * alert names the token. Completed partial tiers are kept.
+ */
+function rebaselineLegacyState(ctx: ChainContext, tokenAddress: string, state: ExitStateData): void {
+    const ref = stateRef(state);
+    state.entryPrice = null;
+    state.highWaterMark = null;
+    state.trailingActivated = false;
+    state.volatilityTracker = new VolatilityTracker();
+    state.probeAmountRaw = probeAmountFor(state.originalTokenAmount);
+    delete state.tokenDecimals;
+    if (ref.kind === 'trade') rebaselineExitState.run({ tradeId: ref.tradeId, probeAmountRaw: state.probeAmountRaw.toString() });
+    ctx.log.warn(
+        { token: tokenAddress, ...positionLogFields(ref), probeAmountRaw: state.probeAmountRaw.toString(), op: 'exit.monitor.legacy-rebaselined' },
+        'Exit state from before the Phase 24 price fix: re-armed unbaselined with a stored probe; stop-loss and trailing start at the next good quote',
+    );
+    void sendCtxAlert(ctx, `${tokenAddress}: stop-loss history reset after the Phase 24 price fix; new baseline at the next good quote`);
 }
 
 /** A baseline must be a positive finite price (D-30): a 0, NaN or Infinity probe price is rejected and re-probed. */
@@ -3335,12 +3367,13 @@ async function pollExitStrategy(
     state: ExitStateData,
 ): Promise<'continue' | 'exited'> {
     // Step 1: Query price. Plan 24-17 Task 2 (AUD-EXIT-003, OD-36, D-30): WETH wei per whole token from
-    // the position's stored probe (one-thousandth of the held raw balance at arming) and decimals. A
-    // state without a stored probe (one resumed from a row that does not carry it) probes with the
-    // buy amount, as before (AUD-EXIT-015, plan 24-17 Task 3).
+    // the position's stored probe (one-thousandth of the held raw balance at arming) and decimals. Task 3
+    // (AUD-EXIT-015, D-30): never the buy amount; a state with no stored probe is re-baselined first.
+    void buyAmountWei;
     const ref = stateRef(state);
+    if (state.probeAmountRaw === undefined) rebaselineLegacyState(ctx, tokenAddress, state);
     const baselined = state.entryPrice !== null && state.highWaterMark !== null;
-    const probe = state.probeAmountRaw ?? buyAmountWei;
+    const probe = state.probeAmountRaw ?? probeAmountFor(state.originalTokenAmount);
     const decimals = state.tokenDecimals ?? (await readProbeDecimals(ctx, tokenAddress, ref));
     if (state.probeAmountRaw !== undefined && state.tokenDecimals === undefined && decimals !== null) {
         state.tokenDecimals = decimals;
@@ -3667,6 +3700,10 @@ export async function resumeExitMonitor(
         ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), highWaterMark: state.highWaterMark === null ? null : state.highWaterMark.toFixed(0), op: 'exit.monitor.resumed' }, 'Resumed exit monitor from its in-memory state');
     } else if (row) {
         state = deserializeExitState(row);
+        // Plan 24-17 Task 3 (AUD-EXIT-015, OD-36, D-30): resume (and the re-arm after a failed exit, which
+        // comes through here) uses the stored probe, decimals and sell tax, never the current snipe
+        // amount; a row with no stored probe (written before schema 13) is re-baselined unbaselined.
+        if (state.probeAmountRaw === undefined) rebaselineLegacyState(ctx, tokenAddress, state);
         ctx.log.info({
             token: tokenAddress,
             tradeId,

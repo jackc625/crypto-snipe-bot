@@ -36,6 +36,7 @@ vi.mock('../../../src/utils/db', () => ({
     insertTrade: { run: vi.fn() },
     updateTradeStatus: { run: vi.fn() },
     upsertExitState: { run: upsertExitStateRun },
+    rebaselineExitState: { run: vi.fn() }, // plan 24-17 Task 3 (D-30): the legacy-row re-baseline statement
     getExitState: { get: getExitStateGet },
     deleteExitState: { run: vi.fn() },
     getTradeIdForPendingToken: { get: vi.fn() },
@@ -154,6 +155,8 @@ const V2_DEX = {
 const STATE_ROW = {
     trade_id: 300,
     entry_price: 1000,
+    probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+    token_decimals: 16,
     high_water_mark: 1000,
     trailing_activated: 0,
     partial_tiers_completed: '[]',

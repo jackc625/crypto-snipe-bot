@@ -53,6 +53,7 @@ vi.mock('../../../src/utils/db', () => ({
     insertTrade: { run: insertTradeRun },
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: upsertExitStateRun },
+    rebaselineExitState: { run: vi.fn() }, // plan 24-17 Task 3 (D-30): the legacy-row re-baseline statement
     getExitState: { get: getExitStateGet },
     deleteExitState: { run: deleteExitStateRun },
     markExitFailedHeld: { run: markExitFailedHeldRun },
@@ -456,6 +457,8 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
         getExitStateGet.mockReturnValueOnce({
             trade_id: 107,
             entry_price: 100,
+            probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+            token_decimals: 16,
             high_water_mark: 250,
             trailing_activated: 1,
             partial_tiers_completed: '[0]',
@@ -526,6 +529,8 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         getExitStateGet.mockReturnValue({
             trade_id: 108,
             entry_price: 1000,
+            probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+            token_decimals: 16,
             high_water_mark: 1000,
             trailing_activated: 0,
             partial_tiers_completed: '[]',
@@ -562,6 +567,8 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         getExitStateGet.mockReturnValue({
             trade_id: 109,
             entry_price: 1000,
+            probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+            token_decimals: 16,
             high_water_mark: 1000,
             trailing_activated: 0,
             partial_tiers_completed: '[0]', // mark the 2x partial tier done so no partial sell fires
@@ -595,6 +602,8 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         getExitStateGet.mockReturnValue({
             trade_id: 110,
             entry_price: 1000,
+            probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+            token_decimals: 16,
             high_water_mark: 1500,
             trailing_activated: 0,
             partial_tiers_completed: '[0]',

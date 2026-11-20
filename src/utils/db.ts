@@ -393,12 +393,13 @@ const setBuyGasWei = db.prepare(`
 
 // --- Exit State Prepared Statements (Phase 7) ---
 const upsertExitStateStmt = db.prepare(`
-    INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, probe_amount_raw, token_decimals)
-    VALUES (@tradeId, @entryPrice, @highWaterMark, @trailingActivated, @partialTiersCompleted, @originalTokenAmount, @urgencyStartTs, @volatilitySamples, @probeAmountRaw, @tokenDecimals)
+    INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, probe_amount_raw, token_decimals, sell_tax_bps)
+    VALUES (@tradeId, @entryPrice, @highWaterMark, @trailingActivated, @partialTiersCompleted, @originalTokenAmount, @urgencyStartTs, @volatilitySamples, @probeAmountRaw, @tokenDecimals, @sellTaxBps)
     ON CONFLICT(trade_id) DO UPDATE SET
         entry_price = COALESCE(exit_state.entry_price, @entryPrice),
         probe_amount_raw = COALESCE(exit_state.probe_amount_raw, @probeAmountRaw),
         token_decimals = COALESCE(exit_state.token_decimals, @tokenDecimals),
+        sell_tax_bps = COALESCE(exit_state.sell_tax_bps, @sellTaxBps),
         high_water_mark = @highWaterMark,
         trailing_activated = @trailingActivated,
         partial_tiers_completed = @partialTiersCompleted,
@@ -428,17 +429,30 @@ export interface ExitStateParams {
     /** Plan 24-17 Task 2 (D-30): the stored price probe (raw token units) and the token's decimals; kept once set. Omitted means NULL. */
     probeAmountRaw?: string | null;
     tokenDecimals?: number | null;
+    /** Plan 24-17 Task 3 (D-28, 24-16): the buy's measured sell tax in bps, kept once set. Omitted means NULL. */
+    sellTaxBps?: number | null;
 }
 
 const upsertExitState = {
     run(params: ExitStateParams): Database.RunResult {
         return db.transaction((): Database.RunResult => {
-            const r = upsertExitStateStmt.run({ ...params, probeAmountRaw: params.probeAmountRaw ?? null, tokenDecimals: params.tokenDecimals ?? null });
+            const r = upsertExitStateStmt.run({ ...params, probeAmountRaw: params.probeAmountRaw ?? null, tokenDecimals: params.tokenDecimals ?? null, sellTaxBps: params.sellTaxBps ?? null });
             setPositionTokenUnits.run({ tradeId: params.tradeId, originalTokenAmount: params.originalTokenAmount });
             return r;
         })();
     },
 };
+
+// Plan 24-17 Task 3 (AUD-EXIT-015, OD-36, D-30): a row written before schema 13 (no stored probe) is
+// re-armed unbaselined: its entry price and high-water mark (measured with an unknown probe, in another
+// unit), its trailing activation and volatility samples are cleared and the new probe is stored; the
+// first good quote then sets the baseline through upsertExitState (entry_price is set while NULL).
+const rebaselineExitState = db.prepare(`
+    UPDATE exit_state
+    SET entry_price = NULL, high_water_mark = NULL, trailing_activated = 0, volatility_samples = '[]',
+        probe_amount_raw = @probeAmountRaw, token_decimals = NULL
+    WHERE trade_id = @tradeId
+`);
 
 // getExitState returns the FULL row including the v7 columns (exit_failure_count +
 // exit_status). The restart-resume path (21.2-10) reads exit_status to decide
@@ -1132,6 +1146,7 @@ export {
     // Phase 24 plan 24-09 Task 9 (AUD-DB-013): a landed buy's receipt gas
     setBuyGasWei,
     upsertExitState,
+    rebaselineExitState,
     getExitState,
     // Phase 21.2 / Plan 21.2-03 / D-PERSIST-FAILED-HELD
     markExitFailedHeld,
