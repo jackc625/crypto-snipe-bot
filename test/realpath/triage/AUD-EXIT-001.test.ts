@@ -49,14 +49,20 @@ import { REVERT_EMPTY, encodeResult, revertReason, revertWith } from '../harness
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { decodeSellRaw, foreignTrade, installSellPath, landNextSell, sellRouterOf, sellsSubmitted, type DecodedSell } from './fixtures/AUD-EXIT-001-sell-path';
 
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
 
-/** The price probe's amount (src/exitEngine.ts queryPrice): the snipe amount's wei, read as raw token units. */
+/**
+ * The price probe's amount. Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the probe the position's monitor
+ * stored with its entry (one-thousandth of the held raw balance at arming), read from its exit_state row.
+ */
 function probeAmount(sc: Scenario): bigint {
-    return parseEther(sc.ctx.chain.snipeAmount);
+    const row = buyRow(sc);
+    const stored = row ? exitStateRow(sc, row.id)?.probe_amount_raw : undefined;
+    if (!stored) throw new Error('probeAmount: the position has no stored price probe yet');
+    return BigInt(stored);
 }
 
 /**

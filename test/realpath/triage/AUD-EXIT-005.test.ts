@@ -33,12 +33,12 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { getAddress, parseEther } from 'ethers';
+import { getAddress } from 'ethers';
 import type { HoldHandle, LogSinkEntry } from '../harness/chain';
 import { recordedLogs, type DbEntry } from '../harness/capture';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { GET_AMOUNTS_OUT, buyAndMine, buyRow, exitQuotes, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { GET_AMOUNTS_OUT, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
 
 /** The position's exit_state writes recorded on the timeline from entry `from`. */
@@ -63,7 +63,11 @@ describe('AUD-EXIT-005: overlapping exit-poll cycles on one shared state (RC-21)
         await waitAntiRugArmed(sc);
         expect(opLogged('exit.monitor.started')).toBe(true);
         const tradeId = buyRow(sc)!.id;
-        const probe = parseEther(sc.ctx.chain.snipeAmount);
+        // Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the probe the monitor stored with its entry, and its price
+        // unit, WETH wei per whole token (src/exitEngine.ts probePricePerToken).
+        const stored = exitStateRow(sc, tradeId)!;
+        const probe = BigInt(stored.probe_amount_raw!);
+        const perToken = (out: bigint): number => (Number(out) / Number(probe)) * 10 ** stored.token_decimals!;
 
         // The next exit quote on the router is held: only the first such call (the poll's own).
         let held: HoldHandle | undefined;
@@ -75,7 +79,7 @@ describe('AUD-EXIT-005: overlapping exit-poll cycles on one shared state (RC-21)
         const heldQuote = exitQuotes(sc, fromCall);
         expect(heldQuote).toHaveLength(1);
         expect(heldQuote[0]).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), amountIn: probe, tokenOut: getAddress(sc.weth) }));
-        const priceBeforeMove = Number(v2AmountOut(probe, sc.reserves.token, sc.reserves.weth));
+        const priceBeforeMove = perToken(v2AmountOut(probe, sc.reserves.token, sc.reserves.weth));
 
         // Past the next poll interval, short of the one after; the first quote is still held.
         await stepFor(pollMs + 2_000);
@@ -107,7 +111,7 @@ describe('AUD-EXIT-005: overlapping exit-poll cycles on one shared state (RC-21)
 
         // Another wallet moves the price, then the held quote is answered on the moved pool.
         await foreignTrade(sc, { buyEth: sc.reserves.weth / 100n });
-        const priceAfterMove = Number(v2AmountOut(probe, sc.reserves.token, sc.reserves.weth));
+        const priceAfterMove = perToken(v2AmountOut(probe, sc.reserves.token, sc.reserves.weth));
         expect(priceAfterMove).not.toBe(priceBeforeMove);
         held!.release();
         await stepFor(1_000);

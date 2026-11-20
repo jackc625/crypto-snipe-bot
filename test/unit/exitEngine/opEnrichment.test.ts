@@ -160,6 +160,10 @@ vi.mock('ethers', async () => {
         interface: { encodeFunctionData: () => string };
     }) {
         // Plan 24-16 (AUD-EXIT-001, D-28): the router's quote of the amount sold, which a routine sell's floor needs.
+// Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the exit price is WETH wei per whole token from the probe quote and
+        // the token's decimals; a resumed position probes with the buy amount (1e16), so 16 decimals keep this mock's
+        // price equal to its quote, as before.
+        (this as unknown as { decimals: () => Promise<bigint> }).decimals = () => Promise.resolve(16n);
         this.getAmountsOut = (amountIn: bigint) => (routerQuotes.answer ? Promise.resolve([amountIn, 1_000_000_000_000_000n]) : Promise.reject(new Error('no pair')));
         this.balanceOf = () => {
             // First read = the initial balance gate; any subsequent read = the
@@ -495,6 +499,9 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
                 this.allowance = () => Promise.resolve(0n);
                 this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
                 this.getAmountsOut = () => Promise.resolve([0n, priceWei]);
+                // Plan 24-17 Task 2 (D-30): per-whole-token price from the probe (the resumed buy amount, 1e16)
+                // and 16 decimals equals this mock's quote, as before.
+                this.decimals = () => Promise.resolve(16n);
                 this.interface = { encodeFunctionData: () => '0xdeadbeef' };
             }
             return { ...actual, Contract: PricedContract };

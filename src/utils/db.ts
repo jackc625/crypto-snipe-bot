@@ -393,10 +393,12 @@ const setBuyGasWei = db.prepare(`
 
 // --- Exit State Prepared Statements (Phase 7) ---
 const upsertExitStateStmt = db.prepare(`
-    INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples)
-    VALUES (@tradeId, @entryPrice, @highWaterMark, @trailingActivated, @partialTiersCompleted, @originalTokenAmount, @urgencyStartTs, @volatilitySamples)
+    INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, probe_amount_raw, token_decimals)
+    VALUES (@tradeId, @entryPrice, @highWaterMark, @trailingActivated, @partialTiersCompleted, @originalTokenAmount, @urgencyStartTs, @volatilitySamples, @probeAmountRaw, @tokenDecimals)
     ON CONFLICT(trade_id) DO UPDATE SET
         entry_price = COALESCE(exit_state.entry_price, @entryPrice),
+        probe_amount_raw = COALESCE(exit_state.probe_amount_raw, @probeAmountRaw),
+        token_decimals = COALESCE(exit_state.token_decimals, @tokenDecimals),
         high_water_mark = @highWaterMark,
         trailing_activated = @trailingActivated,
         partial_tiers_completed = @partialTiersCompleted,
@@ -423,12 +425,15 @@ export interface ExitStateParams {
     originalTokenAmount: string;
     urgencyStartTs: number;
     volatilitySamples: string;
+    /** Plan 24-17 Task 2 (D-30): the stored price probe (raw token units) and the token's decimals; kept once set. Omitted means NULL. */
+    probeAmountRaw?: string | null;
+    tokenDecimals?: number | null;
 }
 
 const upsertExitState = {
     run(params: ExitStateParams): Database.RunResult {
         return db.transaction((): Database.RunResult => {
-            const r = upsertExitStateStmt.run(params);
+            const r = upsertExitStateStmt.run({ ...params, probeAmountRaw: params.probeAmountRaw ?? null, tokenDecimals: params.tokenDecimals ?? null });
             setPositionTokenUnits.run({ tradeId: params.tradeId, originalTokenAmount: params.originalTokenAmount });
             return r;
         })();

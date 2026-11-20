@@ -446,7 +446,7 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
         let held!: Bought;
         await runScenario({
             name: 'fee-gas-eth-v2',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024)',
             chain: 'eth',
             dexType: 'v2',
             async steps(sc) {
@@ -499,14 +499,14 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
     });
 
     it('fee-gas-eth-v2-reserve-above: one wei above what the affordability clamp needs, the buy is sent with the priority fee the clamp leaves (zero)', async () => {
-        await reserveScenario('above', 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003)');
+        await reserveScenario('above', 'SUSPECT(AUD-ANTIRUG-024)');
     });
 
     it('fee-gas-eth-v2-legacy: on a legacy-fee node the ETH V2 Flashbots buy is a type-0 transaction priced by gasPrice, with no EIP-1559 fee field', async (ctx) => {
         let held!: Bought;
         await runScenario({
             name: 'fee-gas-eth-v2-legacy',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-003)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024)',
             chain: 'eth',
             dexType: 'v2',
             async steps(sc) {

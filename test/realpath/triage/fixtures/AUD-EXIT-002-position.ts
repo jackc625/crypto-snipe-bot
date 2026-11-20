@@ -209,10 +209,12 @@ export interface ExitStateRow {
     high_water_mark: number | null;
     original_token_amount: string;
     urgency_start_ts: number;
+    probe_amount_raw: string | null; // schema 13 (plan 24-17 Task 2, D-30): the stored price probe, raw token units
+    token_decimals: number | null;
 }
 
 export function exitStateRow(sc: Scenario, tradeId: number): ExitStateRow | undefined {
-    return sc.graph.db.prepare('SELECT trade_id, entry_price, high_water_mark, original_token_amount, urgency_start_ts FROM exit_state WHERE trade_id = ?').get(tradeId) as
+    return sc.graph.db.prepare('SELECT trade_id, entry_price, high_water_mark, original_token_amount, urgency_start_ts, probe_amount_raw, token_decimals FROM exit_state WHERE trade_id = ?').get(tradeId) as
         | ExitStateRow
         | undefined;
 }

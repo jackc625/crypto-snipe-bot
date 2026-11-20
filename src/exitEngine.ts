@@ -88,6 +88,14 @@ export interface ExitStateData {
      * no verdict): its V2 sell floor then assumes the chain's <PREFIX>_MAX_SELL_TAX_BPS.
      */
     sellTaxBps?: number;
+    /**
+     * Plan 24-17 Task 2 (AUD-EXIT-003, OD-36, D-30): the price probe, one-thousandth of the held raw
+     * balance at arming (at least 1 raw unit), and the token's decimals, read once; both persisted
+     * with the entry (exit_state.probe_amount_raw, token_decimals). Absent on a state resumed from a
+     * row that does not carry them.
+     */
+    probeAmountRaw?: bigint;
+    tokenDecimals?: number;
 }
 
 // DB row shape for exit_state table
@@ -100,6 +108,9 @@ export interface ExitStateRow {
     original_token_amount: string;    // BigInt as string
     urgency_start_ts: number;
     volatility_samples: string;       // JSON array of price samples
+    probe_amount_raw?: string | null; // schema 13 (D-30): the stored probe, raw token units
+    token_decimals?: number | null;   // schema 13 (D-30): the token's decimals
+    sell_tax_bps?: number | null;     // schema 13 (D-28, 24-16): the buy's measured sell tax
 }
 
 // ---------------------------------------------------------------------------
@@ -312,6 +323,8 @@ export function serializeExitState(state: ExitStateData): {
     originalTokenAmount: string;
     urgencyStartTs: number;
     volatilitySamples: string;
+    probeAmountRaw: string | null;
+    tokenDecimals: number | null;
 } {
     if (state.ref?.kind === 'intent') throw new Error(`serializeExitState: ${positionKey(state.ref)} has no trades row, so it has no exit_state row`);
     return {
@@ -323,6 +336,8 @@ export function serializeExitState(state: ExitStateData): {
         originalTokenAmount: state.originalTokenAmount.toString(),
         urgencyStartTs: state.urgencyStartTs,
         volatilitySamples: state.volatilityTracker.toJSON(),
+        probeAmountRaw: state.probeAmountRaw === undefined ? null : state.probeAmountRaw.toString(),
+        tokenDecimals: state.tokenDecimals === undefined ? null : state.tokenDecimals,
     };
 }
 
@@ -383,6 +398,57 @@ export async function queryPrice(
             return Number(amounts[1]);
         }
         return null;
+    } catch (e) {
+        log.debug({ err: e, token: tokenAddress }, 'Price query failed');
+        return null;
+    }
+}
+
+/**
+ * Plan 24-17 Task 2 (AUD-EXIT-003, OD-36, D-30): the price probe's size, one-thousandth of the held raw
+ * balance, at least 1 raw unit.
+ */
+export function probeAmountFor(heldRaw: bigint): bigint {
+    const p = heldRaw / 1000n;
+    return p > 0n ? p : 1n;
+}
+
+/**
+ * Plan 24-17 Task 2 (AUD-EXIT-003, OD-36, D-30; review L403@0b6e6a0): the exit monitor's price, in WETH
+ * wei per WHOLE token, from one token -> WETH quote of `probeAmountRaw` raw units and the token's
+ * `decimals`. Null when the quote fails. A separate function from queryPrice, whose contract ("total
+ * WETH wei out for the given raw token amount") the dashboard depends on and which is unchanged; only
+ * the exit monitor's entry, current and resume prices use this one.
+ */
+export async function probePricePerToken(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    probeAmountRaw: bigint,
+    decimals: number,
+): Promise<number | null> {
+    if (probeAmountRaw <= 0n) return null;
+    try {
+        let amountOut: bigint;
+        if (dex.dexType === 'v3' && feeTier != null) {
+            const quoter = new Contract(dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
+            const [out] = await quoter.quoteExactInputSingle.staticCall({
+                tokenIn: tokenAddress,
+                tokenOut: ctx.chain.wethAddress,
+                amountIn: probeAmountRaw,
+                fee: feeTier,
+                sqrtPriceLimitX96: 0n,
+            });
+            amountOut = BigInt(out);
+        } else if (dex.dexType === 'v2') {
+            const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.httpProvider);
+            const amounts = await router.getAmountsOut(probeAmountRaw, [tokenAddress, ctx.chain.wethAddress]);
+            amountOut = BigInt(amounts[1]);
+        } else {
+            return null;
+        }
+        return (Number(amountOut) / Number(probeAmountRaw)) * 10 ** decimals;
     } catch (e) {
         log.debug({ err: e, token: tokenAddress }, 'Price query failed');
         return null;
@@ -1221,6 +1287,7 @@ function forgetPositionDecimals(chainName: string, ref: PositionRef): void {
     const key = positionDecimalsKey(chainName, ref);
     positionDecimals.delete(key);
     positionDecimalsAlerted.delete(key);
+    probeDecimals.delete(key);
     // Plan 24-16 Task 1 (AUD-EXIT-001): the position's floor state goes with it.
     forgetFloorState(chainName, ref);
 }
@@ -1252,6 +1319,49 @@ async function readPositionDecimals(ctx: ChainContext, tokenAddress: string, ref
         }
         return null;
     }
+}
+
+/**
+ * Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the token decimals for the price probe, read once per position
+ * and then kept with the entry (exit_state.token_decimals). Its own cache, separate from the dust check's
+ * (readPositionDecimals, 24-09), so the dust check's read and its fail-safe stay exactly as they were.
+ * Null when decimals() cannot be read or is not 0..255; the caller then has no usable price this poll
+ * (counted toward the null-quote streak, which alerts) and reads again next poll. Logged, not alerted.
+ */
+const probeDecimals = new Map<string, number>();
+
+async function readProbeDecimals(ctx: ChainContext, tokenAddress: string, ref: PositionRef): Promise<number | null> {
+    const key = positionDecimalsKey(ctx.chain.name, ref);
+    const cached = probeDecimals.get(key);
+    if (cached !== undefined) return cached;
+    try {
+        const raw: unknown = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).decimals();
+        const decimals = Number(raw);
+        if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) throw new Error(`decimals() answered ${String(raw)}`);
+        probeDecimals.set(key, decimals);
+        return decimals;
+    } catch (err) {
+        ctx.log.warn({ err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.price.decimals-unknown' }, 'Could not read the token decimals for the exit price: no usable price this poll');
+        return null;
+    }
+}
+
+/** A baseline must be a positive finite price (D-30): a 0, NaN or Infinity probe price is rejected and re-probed. */
+function usableBaseline(price: number | null): price is number {
+    return price !== null && Number.isFinite(price) && price > 0;
+}
+
+/**
+ * Plan 24-17 Task 2 (AUD-EXIT-003, OD-36, D-30): with no usable price this poll, the urgency exit still
+ * fires on schedule (its sell's floor comes from the separate held-amount sell quote, D-28; with that
+ * unusable too, 24-16's no-floor outcome applies). Returns whether it was enqueued.
+ */
+function urgencyWithoutPrice(ctx: ChainContext, dex: DexConfig, tokenAddress: string, feeTier: number | null, state: ExitStateData): boolean {
+    if (computeUrgencyMultiplier(state.urgencyStartTs, Date.now()) > 0) return false;
+    const detail = 'Urgency market sell at 30min deadline | no usable price quote';
+    ctx.log.info({ token: tokenAddress, detail, ...intentLogFields(state), op: 'exit.trigger.urgency' }, 'Urgency hard exit at 30min deadline');
+    enqueueExit({ ctx, dex, tokenAddress, feeTier, ref: stateRef(state), reason: 'urgency-market-sell', reasonDetail: detail });
+    return true;
 }
 
 /** The dust threshold of a position (AUD-EXIT-022): its original amount from exit_state, its decimals. */
@@ -3224,14 +3334,32 @@ async function pollExitStrategy(
     buyAmountWei: bigint,
     state: ExitStateData,
 ): Promise<'continue' | 'exited'> {
-    // Step 1: Query price
-    const currentPrice = await queryPrice(ctx, dex, tokenAddress, feeTier, buyAmountWei);
+    // Step 1: Query price. Plan 24-17 Task 2 (AUD-EXIT-003, OD-36, D-30): WETH wei per whole token from
+    // the position's stored probe (one-thousandth of the held raw balance at arming) and decimals. A
+    // state without a stored probe (one resumed from a row that does not carry it) probes with the
+    // buy amount, as before (AUD-EXIT-015, plan 24-17 Task 3).
+    const ref = stateRef(state);
+    const baselined = state.entryPrice !== null && state.highWaterMark !== null;
+    const probe = state.probeAmountRaw ?? buyAmountWei;
+    const decimals = state.tokenDecimals ?? (await readProbeDecimals(ctx, tokenAddress, ref));
+    if (state.probeAmountRaw !== undefined && state.tokenDecimals === undefined && decimals !== null) {
+        state.tokenDecimals = decimals;
+        if (ref.kind === 'trade') upsertExitState.run(serializeExitState(state));
+    }
+    const quoted = decimals === null ? null : await probePricePerToken(ctx, dex, tokenAddress, feeTier, probe, decimals);
+    // A NaN or Infinity price is no price (D-30); before the baseline, a 0 is not one either.
+    const currentPrice = quoted !== null && Number.isFinite(quoted) && (baselined || quoted > 0) ? quoted : null;
     if (currentPrice === null) {
-        // Plan 24-17 Task 1 (AUD-EXIT-002, D-29): counted toward the null-quote streak alert.
-        await probeQuoteNull(ctx, tokenAddress, stateRef(state), state.entryPrice !== null && state.highWaterMark !== null);
+        if (quoted !== null) {
+            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), price: String(quoted), op: 'exit.baseline.rejected' }, 'Probe price rejected (0 or not finite): no baseline yet, re-probing next poll');
+        }
+        // Plan 24-17 Task 1 (AUD-EXIT-002, D-29): counted toward the null-quote streak alert. Task 2
+        // (D-30): the urgency exit still fires on schedule without a price.
+        await probeQuoteNull(ctx, tokenAddress, ref, baselined);
+        urgencyWithoutPrice(ctx, dex, tokenAddress, feeTier, state);
         return 'continue';
     }
-    probeQuoteOk(ctx, tokenAddress, stateRef(state));
+    probeQuoteOk(ctx, tokenAddress, ref);
 
     // Plan 24-17 Task 1 (AUD-EXIT-002, OD-35, D-29): an unbaselined monitor takes its baseline from the
     // first good quote (entry price and high-water mark both that price), persisted at once; the
@@ -3412,8 +3540,17 @@ export async function startExitMonitor(
     // (entry price and high-water mark null, saved as NULL), its interval starts, stop-loss and trailing
     // wait for the first good quote, which sets the baseline, the urgency exit counts from now (the
     // buy), and EXIT_NULL_QUOTE_ALERT_COUNT consecutive null quotes (this one included) send one alert.
-    const entryPrice = await queryPrice(ctx, dex, tokenAddress, feeTier, buyAmountWei);
+    // Plan 24-17 Task 2 (AUD-EXIT-003, OD-36, D-30): the price is WETH wei per whole token from a probe of
+    // one-thousandth of the held raw balance, with the token's decimals read once; both are kept with
+    // the entry. A 0, NaN or Infinity probe price is rejected (unbaselined, re-probed next poll).
+    const probeAmountRaw = probeAmountFor(originalTokenAmount);
+    const tokenDecimals = await readProbeDecimals(ctx, tokenAddress, ref);
+    const entryQuote = tokenDecimals === null ? null : await probePricePerToken(ctx, dex, tokenAddress, feeTier, probeAmountRaw, tokenDecimals);
+    const entryPrice = usableBaseline(entryQuote) ? entryQuote : null;
     if (entryPrice === null) {
+        if (entryQuote !== null) {
+            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), price: String(entryQuote), op: 'exit.baseline.rejected' }, 'Probe price rejected (0 or not finite): no baseline yet, re-probing next poll');
+        }
         ctx.log.error(
             { token: tokenAddress, ...positionLogFields(ref), op: 'exit.monitor.unbaselined' },
             'Exit monitor armed UNBASELINED: the first price quote failed; stop-loss and trailing start at the first good quote',
@@ -3435,6 +3572,8 @@ export async function startExitMonitor(
         urgencyStartTs: Date.now(),
         volatilityTracker: new VolatilityTracker(),
         ...(sellTaxBps !== undefined ? { sellTaxBps } : {}),
+        probeAmountRaw,
+        ...(tokenDecimals !== null ? { tokenDecimals } : {}),
     };
 
     // Seed volatility tracker with first sample (an unbaselined monitor's first sample is its first good quote)
@@ -3538,8 +3677,14 @@ export async function resumeExitMonitor(
         }, 'Resumed exit monitor from DB state');
     } else {
         // No exit_state row -- trade predates Phase 7. Start fresh. Plan 24-17 Task 1 (AUD-EXIT-002, D-29):
-        // a failed quote arms the monitor unbaselined here too, never "skipping" the position.
-        const entryPrice = await queryPrice(ctx, dex, tokenAddress, feeTier, buyAmountWei);
+        // a failed quote arms the monitor unbaselined here too, never "skipping" the position. Task 2 (D-30):
+        // the probe is one-thousandth of the held balance, with the decimals read once.
+        const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
+        const balance: bigint = await token.balanceOf(ctx.wallet.address);
+        const probeAmountRaw = probeAmountFor(balance);
+        const tokenDecimals = await readProbeDecimals(ctx, tokenAddress, ref);
+        const entryQuote = tokenDecimals === null ? null : await probePricePerToken(ctx, dex, tokenAddress, feeTier, probeAmountRaw, tokenDecimals);
+        const entryPrice = usableBaseline(entryQuote) ? entryQuote : null;
         if (entryPrice === null) {
             ctx.log.error(
                 { token: tokenAddress, ...positionLogFields(ref), op: 'exit.monitor.unbaselined' },
@@ -3550,10 +3695,7 @@ export async function resumeExitMonitor(
             probeQuoteOk(ctx, tokenAddress, ref);
         }
 
-        // Get original token amount from balance (best available approximation)
-        const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
-        const balance: bigint = await token.balanceOf(ctx.wallet.address);
-
+        // The original token amount is the balance (best available approximation), read above.
         state = {
             tradeId,
             ...(ref.kind === 'intent' ? { ref } : {}),
@@ -3564,6 +3706,8 @@ export async function resumeExitMonitor(
             originalTokenAmount: balance,
             urgencyStartTs: Date.now(),
             volatilityTracker: new VolatilityTracker(),
+            probeAmountRaw,
+            ...(tokenDecimals !== null ? { tokenDecimals } : {}),
         };
         if (entryPrice !== null) state.volatilityTracker.addSample(entryPrice);
         if (ref.kind === 'trade') upsertExitState.run(serializeExitState(state));

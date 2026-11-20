@@ -108,6 +108,10 @@ vi.mock('ethers', async () => {
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
         // price == entry (default) so no trigger fires; a test sets priceState
         // below to force a stop-loss trigger.
+// Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the exit price is WETH wei per whole token from the probe quote and
+        // the token's decimals; a resumed position probes with the buy amount (1e16), so 16 decimals keep this mock's
+        // price equal to its quote, as before.
+        (this as unknown as { decimals: () => Promise<bigint> }).decimals = () => Promise.resolve(16n);
         this.getAmountsOut = () => Promise.resolve([0n, priceState.amountOut]);
         this.interface = { encodeFunctionData: () => '0xdeadbeef' };
     }

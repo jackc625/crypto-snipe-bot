@@ -21,7 +21,11 @@
 //   - resume-probes-with-current-snipe-amount: the probe amounts of the resumed monitor's quotes,
 //     decoded with real ethers from each eth_call's data in the node's call log. Correct: the
 //     probe that produced the stored entry price (0.01). Today: the current setting (0.002).
-//   - stop-loss-fires-without-price-change: whether an exit triggers in the first three poll
+//   - stop-loss-fires-without-price-change (fixed by plan 24-17 Task 2's AUD-EXIT-003 commit, D-30: the
+//     price is WETH wei per whole token, so the probe size no longer moves it; converted to fixedBug
+//     there, `correct` unchanged; the details after its marker, old -> new: the stop-loss at 0.20x and a
+//     landed market sell of the whole position closing it -> no trigger, nothing sent, the position
+//     pending with its exit_state row and monitor): whether an exit triggers in the first three poll
 //     intervals after the restart, with the pool unchanged. Correct: none. Today: the 0.002 probe
 //     answers about a fifth of the stored 0.01 output, priceMultiple about 0.2, and the 25 percent
 //     stop-loss fires on the first tick. After the marker the market sell is landed and decoded:
@@ -42,12 +46,13 @@
 // restartWithSmallerSnipe below, run by each test on its own scenario.
 
 import { describe, expect, it } from 'vitest';
-import { getAddress, parseEther } from 'ethers';
+import { parseEther } from 'ethers';
 import { recordedLogs } from '../harness/capture';
 import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntilTrue, v2AmountOut } from '../harness/world';
 import { buyAndMine, buyRow, exitQuotes, exitStateRow, listen, msgLogged, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { installSellPath, landNextSell, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
+import { installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
 
 /** The snipe at 0.01, a restart on the same file at 0.002 with the pool unchanged, the real resume, and its first poll interval. */
 async function restartWithSmallerSnipe() {
@@ -55,12 +60,12 @@ async function restartWithSmallerSnipe() {
     const { node } = sc;
     const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
     expect(sc.ctx.chain.snipeAmount).toBe('0.01');
-    const entryProbe = parseEther('0.01');
+    const buyValue = parseEther('0.01');
 
     // A real snipe at 0.01, armed in the running bot.
     await listen(sc);
     const { buy } = await buyAndMine(sc);
-    expect(buy.tx.value).toBe(entryProbe);
+    expect(buy.tx.value).toBe(buyValue);
     // The arming wait first: it mines any public transaction of the wallet, so a fix that
     // approves at buy time does not stall the setup of this file.
     await waitAntiRugArmed(sc);
@@ -69,8 +74,14 @@ async function restartWithSmallerSnipe() {
     const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
     const saved = exitStateRow(sc, row.id)!;
     expect(saved.original_token_amount).toBe(bought.toString());
+    // Plan 24-17 Task 2 (AUD-EXIT-003, OD-36, D-30): the probe behind the stored entry price is the one
+    // the monitor stored with it, one-thousandth of the held raw balance, and the entry price is WETH wei
+    // per whole token (src/exitEngine.ts probePricePerToken).
+    const entryProbe = BigInt(saved.probe_amount_raw!);
+    expect(entryProbe).toBe(bought / 1000n);
+    const perToken = (out: bigint): number => (Number(out) / Number(entryProbe)) * 10 ** saved.token_decimals!;
     installSellPath(sc, { bought });
-    // Control, before the restart: the running monitor probes with the buy amount.
+    // Control, before the restart: the running monitor probes with its stored probe.
     await stepFor(pollMs, 50);
     expect(new Set(exitQuotes(sc).map((q) => q.amountIn))).toEqual(new Set([entryProbe]));
     expect(opLogged('exit.trigger.stop-loss')).toBe(false);
@@ -81,7 +92,7 @@ async function restartWithSmallerSnipe() {
     expect(sc.ctx.chain.snipeAmount).toBe('0.002');
     // Before evaluating anything: the original row is on the new connection, entry price included.
     expect(exitStateRow(sc, row.id)).toEqual(saved);
-    expect(saved.entry_price).toBe(Number(v2AmountOut(entryProbe, sc.reserves.token, sc.reserves.weth)));
+    expect(saved.entry_price).toBe(perToken(v2AmountOut(entryProbe, sc.reserves.token, sc.reserves.weth)));
     const fromLog = recordedLogs().length;
     const fromCall = node.callLog.length;
     const fromSubmit = node.submitted.length;
@@ -118,7 +129,7 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
 
     // Own limit: the same as the test above (a restart plus a driven stop-loss sell).
     it('stop-loss-fires-without-price-change: after the same restart, with the pool unchanged, the stop-loss fires in the first three poll intervals', { timeout: 60_000 }, async (ctx) => {
-        const { sc, pollMs, row, bought, reservesBefore, fromLog, fromSubmit } = await restartWithSmallerSnipe();
+        const { sc, pollMs, row, reservesBefore, fromLog, fromSubmit } = await restartWithSmallerSnipe();
         // Three poll intervals with the pool unchanged.
         await stepFor(2 * pollMs - 1_000, 50);
         expect(sc.reserves).toEqual(reservesBefore);
@@ -126,30 +137,21 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
             .slice(fromLog)
             .filter((l) => /^exit\.trigger\./.test(String(l.obj?.op ?? '')))
             .map((l) => String(l.obj!.op));
-        knownBug(ctx, 'AUD-EXIT-015', {
+        // closes-finding: AUD-EXIT-015
+        fixedBug(ctx, 'AUD-EXIT-015', {
             claim: 'stop-loss-fires-without-price-change',
             correct: { exitTriggered: false },
-            observed: { exitTriggered: true },
             actual: { exitTriggered: triggers.length > 0 },
-            expectedPlain: 'A restart with a changed snipe amount, and no price change, triggers no exit.',
-            actualPlain: 'With the pool unchanged, the resumed monitor read about a fifth of the entry price and the 25 percent stop-loss fired on its first tick, selling the whole position at market.',
         });
 
-        // How it fails: the stop-loss, at about 0.2x, and a market sell of the whole position.
-        expect(new Set(triggers)).toEqual(new Set(['exit.trigger.stop-loss']));
-        const detail = String(opEntries('exit.trigger.stop-loss', fromLog)[0].detail);
-        expect(detail).toBe('Fixed stop-loss at 0.20x (-80.0%)');
-        const { sell } = await landNextSell(sc, { fromSubmit });
-        // (Its output floor is AUD-EXIT-001's claim, proven in that file.)
-        expect(sell).toEqual(expect.objectContaining({ to: sellRouterOf(sc), call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: bought, tokenOut: getAddress(sc.weth) }));
-        await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing after the stop-loss sell', maxSteps: 20_000 });
-        // Since plan 24-05 (AUD-EXIT-020, OD-42, D-36) the exit_state row is deleted only once the
-        // sell is final at the confirmation depth: two more blocks, 12 s apart.
-        for (let i = 0; i < 2; i++) {
-            await stepFor(12_000, 50);
-            sc.node.mine({ include: [] });
-        }
-        await stepUntilTrue(() => exitStateRow(sc, row.id) === undefined, { what: 'the close becoming final at the confirmation depth', maxSteps: 20_000 });
-        expect(exitStateRow(sc, row.id)).toBeUndefined();
+        // How it behaves now (plan 24-17 Task 2, D-30): the price is per whole token, so a probe of
+        // another size reads the same price on an unchanged pool. No trigger, nothing sent, the
+        // position still open and monitored.
+        expect(triggers).toEqual([]);
+        expect(sellsSubmitted(sc).length).toBe(0);
+        expect(sc.node.submitted.length).toBe(fromSubmit);
+        expect(buyRow(sc)!.status).toBe('pending');
+        expect(exitStateRow(sc, row.id)).toBeDefined();
+        expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
     });
 });
