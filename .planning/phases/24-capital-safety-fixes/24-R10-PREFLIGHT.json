@@ -1,5 +1,7 @@
 {
-  "status": "awaiting-operator",
+  "status": "pass",
+  "status_note": "one operator run (2026-11-20, 15:34 UTC); every setting valid, every enabled chain passed, data/ untouched; no failing key, so no re-run",
+  "recorded_by": "plan 24-21 Task 8 (slice 2 executor, an agent that wrote no Phase 24 fix), 2026-11-20",
   "prepared_by": "plan 24-21 Task 4 (slice 1 executor, an agent that wrote no Phase 24 fix), 2026-11-20",
   "prepared_at_head": "203e1595",
   "command": "cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && export PATH=\"/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH\" && node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --source . --dest /c/Users/jackc/crypto-snipe-bot-backups && node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" -- npm run preflight",
@@ -87,5 +89,64 @@
     "pre_run_backup": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-20 (BACKUP OK, 17 entries, 17 PRESENT; MANIFEST.json sha256 dd9ff4cf1a9c908803b83ff1a6f824f7205382b8529d8a1bc08de598c1158c78; archive crypto-snipe-bot-state-2026-11-20.tar.gz sha256 30d788578d9fb97ca2009366fe3f85a73ee3a4185fd7c46dd9f03387f5bb15fa)",
     "agent_cross_check": "read-only, by the slice 2 executor: the MANIFEST.json and archive sha256 recomputed from the files equal the pasted values (the archive also equals its .sha256 side file); all 17 entries of the 2026-11-20 MANIFEST equal the 2026-11-14 baseline MANIFEST in sha256, size and mtime (data/bot.db 57344 961aa822, -shm 32768 bed233e3, -wal 168952 e865b967). Only the two MANIFEST.json files were read; data/ was not opened.",
     "task7": "skipped: data/ unchanged; no recovery decision needed"
+  },
+  "operator_run": {
+    "ran_at": "2026-11-20T15:34Z (wrapper run id vpu-20261120T153434-13504-790074)",
+    "source": "the lines the operator pasted, relayed by the execute-phase orchestrator in the 24-21 slice 2 notes (orchestrator/notes/24-21-s2.md); no secret value was printed or pasted",
+    "env_edits_before_run": "the operator edited the real .env in a guided walk-through with the orchestrator before running the Task 5 line",
+    "backup_line": "BACKUP OK; verified folder C:\\Users\\jackc\\crypto-snipe-bot-backups\\2026-11-20; archive crypto-snipe-bot-state-2026-11-20.tar.gz sha256 30d788578d9fb97ca2009366fe3f85a73ee3a4185fd7c46dd9f03387f5bb15fa; MANIFEST sha256 dd9ff4cf1a9c908803b83ff1a6f824f7205382b8529d8a1bc08de598c1158c78; 17 entries (17 PRESENT)",
+    "new_backup_folder": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-20",
+    "settings_stage": "--- SETTINGS --- every setting is valid (no WARN setting or FAIL setting line)",
+    "chain_registry": "enabledChains [\"eth\"] of 4",
+    "per_chain": {
+      "GLOBAL": "1 passed 0 failed (NOTE db-schema)",
+      "ETH": "6 passed 0 failed: rpc-chainid, rpc-block-age, wallet-balance, mev-health, honeypot-checker-code, antirug-live-gate"
+    },
+    "flashbots": "health check passed",
+    "summary_line": "Preflight passed: 7 checks across 2 chains (GLOBAL and ETH)",
+    "pending_upgrade_line": "NOTE db-schema: schema upgrade pending: 7 -> 17; run npm run db:upgrade (it takes a fresh backup first) before starting the bot",
+    "wrapper_verdict": "verdict: untouched | run vpu-20261120T153434-13504-790074 | child exit 0 | manifest: equal | ledger: not required",
+    "failing_keys": []
+  },
+  "setting_lines": {
+    "TELEGRAM_ALLOW_MODE": "both (set)",
+    "ETH_MAX_GAS_PRICE_GWEI": "20 (set)",
+    "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "50 (set)",
+    "ETH_PRIORITY_FEE_FLOOR_GWEI": "1 (set)",
+    "ETH_PRIORITY_FEE_STEP_GWEI": "1 (set)",
+    "PUBLIC_TX_WAIT_MS": "60000 (default)",
+    "NONCE_LOCK_WAIT_MS": "450000 (default)",
+    "NONCE_LOCK_PRIORITY_WAIT_MS": "150000 (default)",
+    "ETH_ANTIRUG_RETRY_BLOCKS": "25 (default)",
+    "ETH_CONFIRM_DEPTH": "3 (default)",
+    "LP_LOCK_MIN_PCT": "80 (default)",
+    "ETH_FACTORY_RESCAN_BLOCKS": "3 (default)",
+    "ETH_SNIPE_AMOUNT": "0.001 (set)",
+    "ETH_MAX_CAPITAL": "0.009 (set)",
+    "MAX_POSITION_SIZE": "0.003 (set)",
+    "MAX_TOTAL_EXPOSURE": "0.009 (set)",
+    "MAX_OPEN_POSITIONS": "1 (set)",
+    "non_eth_chains": "BSC, Base and Arbitrum gas ceilings and tip floor/step at their defaults (those chains are not enabled)"
+  },
+  "operator_answers": {
+    "source": "the operator answers as relayed verbatim in substance by the execute-phase orchestrator (24-21 slice 2 notes); recorded as given",
+    "ETH_MAX_GAS_PRICE_GWEI": "set to 20 (default 100); reason: with ETH_SNIPE_AMOUNT 0.001 one buy's gas at 100 gwei is 15-20x the position",
+    "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "set to 50 (default 300); worst-case emergency sell gas bounded at about 0.01 ETH",
+    "ETH_PRIORITY_FEE_FLOOR_GWEI": "written as 1 (same as default)",
+    "ETH_PRIORITY_FEE_STEP_GWEI": "written as 1 (same as default)",
+    "PUBLIC_TX_WAIT_MS": "keep the default",
+    "NONCE_LOCK_WAIT_MS": "keep the default",
+    "NONCE_LOCK_PRIORITY_WAIT_MS": "keep the default",
+    "ETH_ANTIRUG_RETRY_BLOCKS": "keep the default",
+    "ETH_CONFIRM_DEPTH": "keep the default",
+    "LP_LOCK_MIN_PCT": "keep the default",
+    "ETH_FACTORY_RESCAN_BLOCKS": "keep the default",
+    "TELEGRAM_ALLOW_MODE": "both (both allowlists are empty, so no Telegram message triggers a buy; alerts are unaffected)",
+    "MEV_MAX_PRIORITY_FEE_GWEI": "deleted from .env",
+    "MEV_PRIORITY_FEE_STEP_GWEI": "was not present",
+    "non_eth_chains": "the BSC, Base and Arbitrum gas ceilings and tip floor/step stay to confirm before enabling those chains"
+  },
+  "after_run_change": {
+    "STOP_LOSS_PCT": "after the run the operator changed STOP_LOSS_PCT from 0.3 to 25 in .env: the orchestrator flagged 0.3 as 0.3% below entry, which would sell almost every position right after its buy; 25 is the default and inside the key range 0-99, so the run's \"every setting is valid\" still holds for the edited file. Not re-run (the bot stays off; the next preflight before a real start shows it)"
   }
 }
