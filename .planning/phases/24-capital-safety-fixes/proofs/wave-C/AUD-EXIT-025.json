@@ -1,0 +1,129 @@
+{
+  "id": "AUD-EXIT-025",
+  "kind": "finding",
+  "head": "19c2d80dd8a407e3336658f527321761217dbf4a",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "d56adbba975e59aca3b64178c9f22a36510bb167"
+  ],
+  "codeCommits": [],
+  "provedAt": "d56adbba975e59aca3b64178c9f22a36510bb167",
+  "revertedPaths": [
+    "scripts/check-real-db-migration.ts",
+    "src/api/helpers/positions.ts",
+    "src/exitEngine.ts",
+    "src/utils/db.ts",
+    "src/utils/dbSchema.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-025.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-025.test.ts": "119cab7ce1870d1f0f232b919ad96c3c4a92a34bff9e22b2728bb3832c68454f"
+  },
+  "tests": [
+    "legacy-tier-row-reinterpreted: a position whose stored completed-tier list predates the upgrade gets its partial tiers suspended with one alert after the targets change",
+    "tier-index-resold-after-targets-change: a completed 2x tier is sold again after the targets change from 2x,5x to 1.5x,2x,5x across a restart"
+  ],
+  "claims": [
+    "legacy-tier-row-reinterpreted",
+    "tier-index-resold-after-targets-change"
+  ],
+  "assertions": [
+    {
+      "claim": "legacy-tier-row-reinterpreted",
+      "file": "test/realpath/triage/AUD-EXIT-025.test.ts",
+      "testTitle": "legacy-tier-row-reinterpreted: a position whose stored completed-tier list predates the upgrade gets its partial tiers suspended with one alert after the targets change",
+      "correctSha256": "6d5ce58b39e348dea137f73527a432ce9ad67fb55608c4282c7e84c4c5c97433",
+      "actualSha256": "7f9b65f789cae420fd0a7325a52246c859482190b6562c9105a40590751e2c11"
+    },
+    {
+      "claim": "tier-index-resold-after-targets-change",
+      "file": "test/realpath/triage/AUD-EXIT-025.test.ts",
+      "testTitle": "tier-index-resold-after-targets-change: a completed 2x tier is sold again after the targets change from 2x,5x to 1.5x,2x,5x across a restart",
+      "correctSha256": "9d421d5423de0949f26830c2dc3aaa86aad7f9ae99b398c4a5765f977d6efcaa",
+      "actualSha256": "b2b05d62a833988e6877f2d90b2e4a86361c2b7d9679a04410860d133d20f643"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T051057-24612-2b01bd"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "tier-index-resold-after-targets-change",
+        "legacy-tier-row-reinterpreted"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T051117-24392-691d1a"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "tier-index-resold-after-targets-change",
+        "legacy-tier-row-reinterpreted"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T051138-22764-bf9aa6"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T051151-15708-81298e"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-20T05:09:56.421Z",
+  "finishedAt": "2026-11-20T05:12:05.504Z"
+}
