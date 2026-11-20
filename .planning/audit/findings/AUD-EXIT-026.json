@@ -42,7 +42,7 @@
     }
   ],
   "sibling_sites_checked": "The buy side rounds the same way (TH-BUY-03).",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S4: at most half a percent either way, reachable only with a fractional anti-rug slippage setting.",
   "recommendation": "Use basis points. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [

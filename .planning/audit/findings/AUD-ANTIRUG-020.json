@@ -41,7 +41,7 @@
     }
   ],
   "sibling_sites_checked": "Same pendingV3Burn state as AUD-ANTIRUG-012.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S3 candidate: an attacker gains delay only, since the Collect that releases funds is evaluated.",
   "recommendation": "Measure the timeout from the first pending Burn; decide in card ANTIRUG-03. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [

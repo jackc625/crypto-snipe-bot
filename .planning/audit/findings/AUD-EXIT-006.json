@@ -65,7 +65,7 @@
     }
   ],
   "sibling_sites_checked": "All three sell builders: buildV2SellTx (:351-372, non-FoT), buildV3SellTx (:378-407, exactInputSingle), executePublicFallbackSell (:508-564, FoT-safe). The buy side allows taxed tokens up to the per-chain max sell tax (TH-BUY-19), so taxed positions are reachable. Simulate-before-submit in all three strategies means no gas is burned on the reverting private attempts.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S2. The router choice is a code fact. That swapExactTokensForETH and exactInputSingle revert for a transfer-taxed token is standard Uniswap router behaviour, not provable from library source in this repo, so the entry stays candidate for a Phase 23 fork check. Effect if confirmed: V2 full exits of a taxed token always lose MEV protection (they go to the public fallback, sandwichable on ETH at 5% slippage), V2 partial take-profit sells never succeed and re-alert every cycle, and V3 taxed positions can never exit (the strand itself is recorded in AUD-EXIT-007).",
   "recommendation": "Use the supporting-fee-on-transfer variant on the private V2 leg and partial sells, and decide what a V3 taxed position does (refuse at buy time, or route its exit through a V2 pool). Card EXIT-05 (Phase 24, fork-proven).",
   "traces": [

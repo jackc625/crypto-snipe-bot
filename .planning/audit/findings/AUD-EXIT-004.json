@@ -87,7 +87,7 @@
     }
   ],
   "sibling_sites_checked": "All five approve sites in the slice (:421 via :871/:874/:1509/:1512, and :544). The public fallback swap (:553-555) is also sent with ethers default fees and no ceiling or anti-rug gas multiplier (the multiplier at :862 is passed only to the private leg, :909). Because each approve is exactly the amount sold, a completed sell leaves allowance 0 and the next exit approves again. The buy-side dead simulateSell approve is AUD-BUY-007.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S2, equal to the research suggestion. Proven: approvals are public, uncapped and per-exit. The capital effect is indirect and bounded: a public approve signals an imminent sell (another holder can sell first), costs gas outside the ceiling, and adds a mined public tx before every first exit, including anti-rug exits, whose private sell cannot start until the approve is mined (the wait has no timeout, AUD-EXIT-009).",
   "recommendation": "Decide on card EXIT-03: approve at buy time (bounded or max allowance to the one router used), or bundle the approve with the private sell, and apply the sell fee ceiling to approvals and the public fallback. Phase 24.",
   "triage": {

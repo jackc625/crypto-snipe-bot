@@ -75,7 +75,7 @@
     }
   ],
   "sibling_sites_checked": "Every swap builder in the slice: buildV2SellTx (:351-372, minOut 0), buildV3SellTx (:378-407, minOut 0), executePublicFallbackSell (:508-564, bounded minOut via computePublicMinOut, :520-523). Callers: executeFullSell V3 (:871-872) and V2 (:874-875), executePartialSell V3 (:1509-1510) and V2 (:1512-1513). No other amountOutMin/minOut in the slice (sweep C04). The buy-side sibling (snipe minOut 0 on a failed quote) is AUD-BUY-003 / card OD-15; the deliberate private buy leg with a documented 0 floor is recorded there too.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S1, equal to the research suggestion. The code alone proves every private sell (full and partial, V2 and V3) is sent with no minimum output. A loss needs a condition: the price moving between the trigger and inclusion (a bundle can land blocks later, up to the confirm window per attempt), a sell-tax raised by the token owner so the swap succeeds with almost nothing instead of reverting, or a chain where the private route is a plain sequencer submission (Base, Arbitrum passthrough). Not S0: the private routing removes the ordinary public sandwich on ETH and BSC, and the loss is bounded by the position. Whether 0 is deliberate for anti-rug exits is a decision (card OD-14).",
   "recommendation": "Decide on card OD-14 whether private sells keep a zero floor, use a bounded floor from a fresh quote (computePublicMinOut), or use a bounded floor for routine exits and keep 0 only for anti-rug exits. Phase 24, after a Phase 23 real-path proof (fork replay of a rug and a taxed token). Nothing is changed in Phase 22.",
   "traces": [

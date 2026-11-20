@@ -99,7 +99,7 @@
     }
   ],
   "sibling_sites_checked": "Every caller of backfillSinceLastSeen (detector.ts:718 only) and every caller of startChainAntiRugListener (detector.ts:447, :943; bot.ts:2144). Every writer of chain_state.last_seen_block (detector.ts:1018, :1040, :1079, :1093, :1199, :1235, :1271, :1302 and db.ts setAntirugDryRunStarted, which inserts 0 on first insert). The HTTP poller is LIVE by design and advances the block every tick; its own defects are AUD-ANTIRUG-007. The restart window has the same bound: it starts at the last subscription of the previous run, not at shutdown.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S1. Sub-claim 3 is the capital case: a rug during a WebSocket outage that follows a long connected period is never evaluated, so no anti-rug exit fires for it; the GAP DETECTED alert only says that blocks were missed, with a count measured from the last subscription rather than the outage. At typical block times (12 s ETH, about 2 s Base, about 0.25 s Arbitrum; block times are not in the repo) 7200 blocks is about 24 h, 4 h and 30 min, so on Arbitrum any reconnect more than half an hour after the last registration skips the replay. Sub-claim 1 partly helps (a still-held position does get an exit attempt) but contradicts the documented rule and adds breaker counts (AUD-ANTIRUG-003).",
   "sub_claims": [
     {

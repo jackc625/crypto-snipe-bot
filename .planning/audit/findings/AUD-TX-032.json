@@ -48,7 +48,7 @@
     }
   ],
   "sibling_sites_checked": "Every holder that steps aside (git grep -n \"stepAside\" -- src at be9ea85): only the routine sell escalation (reconciliation.ts sellBoundary, sellEscalation true), which plan 24-16's approve-at-buy would reuse. A buy escalation yields instead (NONCE_LOCK_PREEMPTED, preemptIfCannotLand): the buy gives the lock up and does not resume, so an anti-rug exit's approval wrap and sell both run before any further buy attempt (test/realpath/nonceLock.test.ts AC-24 cases). A D-57/D-58 takeover keeps an unsettled grant with the lender and lends it again when the exit's sell acquisition queues, so the lent case is not affected. 24-05's step-aside tests (test/realpath/nonceLock.test.ts) model the priority side as one test acquisition ('antirug.sell'), never a real two-acquisition anti-rug exit.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

@@ -110,7 +110,7 @@
     }
   ],
   "sibling_sites_checked": "Every way a dispatch can end without a sell: sell-lock refusal (exitEngine.ts:832), routine-pause check (bypassed for anti-rug, :824), budget overrun (exitTrigger.ts:263-296), executeFullSell returning false on its own paths (AUD-EXIT-007), confirm re-read error (detector.ts:1871), evaluator error (:1991, :2078), circuit breaker (exitTrigger.ts:221) and dry-run (:179). Every way a dispatch can recur: a new matching log on the pair or pool (dispatchEvent :1341), a backfill replay (:1007, AUD-ANTIRUG-005), the V3 grace timeout (:2123-2141, once per Burn). No other trigger exists in the slice.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S1, confirmed by code reading; this also confirms the mechanism AUD-EXIT-014 left as a candidate (that entry is EXIT-owned; its status is for the 22-28 consolidation to update). Plausible conditions: a rug that starts while another exit of the token is in flight (stop-loss firing on the first dumps), a 60 s budget overrun behind the wallet nonce lock, or one RPC error during the evaluation or the confirm re-read. The emergency exit is then lost, and in the partial-sell case the routine exit too.",
   "sub_claims": [
     {

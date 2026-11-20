@@ -43,7 +43,7 @@
     }
   ],
   "sibling_sites_checked": "Every dashboard control that could halt entries: chain Stop (does not stop buying, AUD-BUY-011), pause (no dashboard button; CLI scripts/pause.ts and the API route only), CB reset (anti-rug only). The pause flag is honoured by the buy handlers (AUD-BUY-011 evidence bot.ts:1034-1040, :1351-1357). Emergency-sell selects its rows once at the start (controls.ts:126), so a buy that lands during the loop is never in it.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

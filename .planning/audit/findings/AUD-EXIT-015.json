@@ -71,7 +71,7 @@
     }
   ],
   "sibling_sites_checked": "All probe sources: startExitMonitor via bot.ts:422 (buy amount) and :1483 (snipeAmount), resume via bot.ts:1948/:1955 (snipeAmount), re-arm via exitEngine.ts:731 (snipeAmount). For snipes the entry probe is the snipe amount at buy time, so only a changed <PREFIX>_SNIPE_AMOUNT between runs breaks them; for a deliberate buy any amount other than the snipe amount breaks the first resume or re-arm.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S1. Proven by the code: the probe that produced the stored baseline is not the probe used afterwards. Plausible condition: a deliberate buy of 0.05 on a chain whose snipe amount is 0.01, then a restart or one failed exit. The output then falls to about a fifth, priceMultiple about 0.2, and stop-loss fires at once: an unwanted market sell with no output floor on the private leg (AUD-EXIT-001). The other direction (larger probe) activates trailing at once, disables stop-loss and fires every partial tier. The re-arm path makes this reachable without a restart, right after a failed anti-rug exit.",
   "recommendation": "Persist the probe definition with the entry price (or switch to a probe-independent price, card EXIT-02) and always re-quote with the persisted probe. Phase 24 together with RC-08.",
   "triage": {

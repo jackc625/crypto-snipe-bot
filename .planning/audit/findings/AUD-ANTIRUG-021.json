@@ -46,7 +46,7 @@
     }
   ],
   "sibling_sites_checked": "AUD-ANTIRUG-003 records that each log counts separately. An LP lock to a locker does not reduce supply, so signal 1 does not trip on it (AUD-ANTIRUG-006).",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S3 candidate: a false positive selling a position that did not need to exit, and only for allowlisted withdrawals.",
   "recommendation": "Take the allowlist destination from the Burn of the same removal; decide in card ANTIRUG-01. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [

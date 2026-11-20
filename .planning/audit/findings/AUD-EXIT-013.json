@@ -106,7 +106,7 @@
     }
   ],
   "sibling_sites_checked": "Every place a dex is chosen for an existing position: bot.ts resume (:1940-1956, first of type), controls.ts findDex (:33-40, first of type), exitEngine.ts re-arm (:731, passes through whatever dex the failed exit had), the in-process monitor started at buy time (correct dex). If the wrong router has no pair for the token the quote reverts (null every tick, no exit at all, not even urgency, AUD-EXIT-003) and the sell reverts. If it has a different pool, exits run on that pool. Sibling noted for the BUY/DB slices: the aerodrome router (chainRegistry.ts:315-318) is typed v2 but its router takes Route[] rather than address[] paths, so the V2 ROUTER_ABI calls cannot match it (candidate, not verified against its ABI here). Sibling added at 22-28 from AUD-ANTIRUG-011: resumeAntiRugMonitoring (bot.ts:2096-2098) picks ctx.chain.dexes.find by pool type the same way, so the anti-rug exit routes through the wrong router after a restart.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S1. Proven by the code: the dex identity is stored but not used on resume or in the dashboard sells. Plausible condition: any restart while a position bought on a non-first dex is open. Not S0 because it needs that restart (or a dashboard sell) and anti-rug resumes separately. Merged at 22-28 with AUD-ANTIRUG-011 (the anti-rug re-registration site bot.ts:2096-2098), both S1 STRAND; one finding, one fix, one card (EXIT-10).",
   "recommendation": "Resolve the dex by the stored dex_name (fail loud if it is missing or not configured) in the resume path and the dashboard sells. Card EXIT-10. Phase 24.",
   "traces": [

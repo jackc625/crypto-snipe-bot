@@ -125,7 +125,7 @@
     }
   ],
   "sibling_sites_checked": "Every consumer of queryPrice: startExitMonitor (:1869), resumeExitMonitor no-row branch (:1980), pollExitStrategy (:1708). Every consumer of priceMultiple: getUnfilledTiers (:1732), trailing activation (:1774), formatExitReason (:1661-1680), the partial alert (:1521). The probe amount source differs per entry: bot.ts:422 (buyAmountNative of the buy), bot.ts:1483 and :1948/:1955 and exitEngine.ts:731 (ctx.chain.snipeAmount); the consequence of that difference is AUD-EXIT-015. The anti-rug slice measures the pool by reserves, not by this probe (not re-audited here).",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S1, equal to the research suggestion. Sub-claims 1 and 4 are proven by the code; 2 and 3 are proven as mechanisms, but their size for real tokens needs a Phase 23 measurement, so they stay candidate. The entry stays confirmed because the defect itself (the signal is a fixed-probe output ratio, not a decimals-aware price) is a code fact. Capital class STRAND for the null-quote path (no exit at all, not even urgency); the zero/non-finite paths instead sell at the wrong time (LOSS), noted in the sub-claims.",
   "recommendation": "Replace the probe with a decimals-aware spot price (read decimals once, quote a small fixed fraction of the position or read reserves/slot0), persist the probe definition with the entry, reject a 0 or non-finite entry, and let the 30-minute urgency exit fire even when the quote is null. Decide on card EXIT-02 (Phase 24, after a Phase 23 fork measurement on real low-decimal and high-supply tokens).",
   "triage": {

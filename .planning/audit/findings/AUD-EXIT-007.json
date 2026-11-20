@@ -82,7 +82,7 @@
     }
   ],
   "sibling_sites_checked": "Every return false in executeFullSell: :829 (routine pause), :834 (sell lock held by another exit; the in-flight exit owns the outcome), :878 (unknown dex), :996 (inconclusive, goes through keepMonitoringFailedHeld, correct), :1036 (V3 no fallback), :1111 and :1167 (both through keepMonitoringFailedHeld, correct), :1156 (closed, correct). Callers that clear timers first: exitTrigger.ts:240, controls.ts:92, controls.ts:167. The worker path (routine triggers) never clears the timer, so for it the timer survives. The dashboard emergency-sell / force-sell selection gap for failed-held positions is the sibling owned by 22-22 under ESC-PRE-04 (key:API:failed-held-sell-selection); it is referenced here and not escalated again.",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S1. Proven by the code. Plausible condition: an anti-rug or dashboard exit of a V3 position whose private sell does not land (no relay inclusion, or a transfer-taxed V3 token, AUD-EXIT-006). The position is then held with anti-rug still registered but no routine poll at all, while the alert says it stays monitored. Bounded below S0 because a restart resumes it (the trade row is still pending) and anti-rug stays registered.",
   "recommendation": "Route every non-closing return through the same balance-truth handling as the catch (persist exit_failed_held, re-arm the timer, alert truthfully), or make the callers re-arm when the sell returns false. Card EXIT-06 decides what a V3 position with no fallback should do. Phase 24.",
   "traces": [

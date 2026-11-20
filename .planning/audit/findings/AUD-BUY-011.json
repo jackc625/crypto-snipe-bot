@@ -63,7 +63,7 @@
     }
   ],
   "sibling_sites_checked": "Every buy entry point checked for a stop check: V2 WS listener, V3 WS listener, both HTTP pollers, Telegram -> alphaDrop -> both handlers, onRestart. None checks stoppedChains. The pause flag is checked at CP1/CP2 in both handlers (bot.ts:1034-1040, :1066-1072, :1351-1357, :1401-1407). The API slice owns chains.ts; it is read, not edited.",
-  "status": "fixed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,

@@ -61,7 +61,7 @@
     }
   ],
   "sibling_sites_checked": "Only one public sell exists (:508-564). The private legs have no floor at all (AUD-EXIT-001). After a revert the catch keeps the position monitored and re-arms the timer; the retry then runs as a routine exit (routine slippage, two private attempts first), because anti-rug fires again only on a new pool event (ANTIRUG slice).",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S2: the order is a code fact; whether the approve wait is long enough for the floor to go stale during a real drain needs a Phase 23 measurement. Effect: the guaranteed exit can revert exactly when liquidity is leaving, costing a full retry cycle at routine parameters.",
   "recommendation": "Re-quote after the approve (or approve earlier, card EXIT-03) so the floor is computed right before the swap. Card EXIT-09. Phase 24.",
   "triage": {

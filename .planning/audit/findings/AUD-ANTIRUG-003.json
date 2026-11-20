@@ -120,7 +120,7 @@
     }
   ],
   "sibling_sites_checked": "Every path into triggerAntiRugExit: the confirm gate (detector.ts:1834, :1900) reached from the live WS dispatcher (:652), the HTTP poller (:1297), the backfill replay (:1155, AUD-ANTIRUG-005) and the V3 grace watcher (:2140). Every call site of incrementCircuitBreaker (exitTrigger.ts:316 only) and isCircuitBreakerTripped (exitTrigger.ts:221, api/routes/antiRug.ts:59). Multipliers of the count: duplicate subscriptions (AUD-ANTIRUG-001), stacked HTTP pollers (AUD-ANTIRUG-007), backfill replays (AUD-ANTIRUG-005), stale gates of closed positions (this entry).",
-  "status": "fixed",
+  "status": "verified",
   "severity_rationale": "S1 candidate. The counting rule is a code fact (sub-claims 1, 3, 4). Whether one real rug reaches three dispatches depends on how many matched logs one removal emits (sub-claim 2), which needs a Phase 23 fork replay of a complete removal transaction; with two per removal, two rugs within an hour trip the breaker, which is the serial-rugger case. After a trip, every other open position on the chain has no anti-rug exit until the operator resets the breaker or restarts. Live mode only: in dry-run (the default) the breaker is never reached (exitTrigger.ts:179-216).",
   "sub_claims": [
     {
