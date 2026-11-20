@@ -695,6 +695,7 @@ export function _resetRegistryForTesting(): void {
     positionRegistry.clear();
     chainState.clear();
     pendingV3Burn.clear();
+    v3NoLockSuppressionLogged.clear();
     for (const t of rugEventTickers.values()) t.provider.off('block', t.handler);
     rugEventTickers.clear();
     rugEvents.clear();
@@ -1996,15 +1997,18 @@ export async function getLogsForBackfill(
 //     vs `baseline.v2_lp_total_supply`. For V3, percent drop in
 //     `pool.liquidity()` vs `baseline.v3_active_liquidity`. Trips if
 //     drop > `ctx.chain.antiRug.lpRemovalPct` (default 50%).
-//   - Signal 2 (allowlist): destination address (V2 Burn `to` / V2 Transfer
-//     `to` / V3 Burn `owner` / V3 Collect `owner` per D-V3-ALLOWLIST) NOT in
-//     the chain's V2 or V3 allowlist. Trips when allowlist miss.
+//   - Signal 2 (allowlist, V2 only): destination address (V2 Burn `to` / V2
+//     Transfer `to`) NOT in the chain's V2 allowlist. Trips when allowlist miss.
 //     **Allowlist HIT short-circuits the AND chain → verdict='allowlisted'.**
+//     V3 has no lock suppression (plan 24-19 Task 7, D-42): signal 2 is not
+//     evaluated on V3 and counts as tripped.
 //   - Signal 3 (sell-feasibility): for V2, current reserves below 50% of
-//     baseline (i.e. `currentReserves / baselineReserves < 0.5`). For V3,
-//     `QuoterV2.quoteExactInputSingle.staticCall(...)` returns a quoted
-//     output < 50% of baseline expected. QuoterV2 revert = signal-3 trips
-//     per fail-closed discipline (sell-impossible IS the rug condition).
+//     baseline (i.e. `currentReserves / baselineReserves < 0.5`). For V3
+//     (plan 24-19 Task 7, D-42), the QuoterV2 WETH out for the whole held
+//     amount is below 50% of the held amount's value at the pool's current
+//     price (a reference amount's quote, scaled; both in WETH). QuoterV2
+//     revert = signal-3 trips per fail-closed discipline (sell-impossible IS
+//     the rug condition).
 //
 // VERDICT DISCRIMINATED UNION:
 //   - 'allowlisted' — destination in allowlist (short-circuit; signals carried).
@@ -2180,6 +2184,37 @@ async function evaluateV2Signals(
 // ---------------------------------------------------------------------------
 
 /**
+ * Plan 24-19 Task 7 (AUD-ANTIRUG-006, D-42): V3 signal 3 trips when selling the whole held amount
+ * would return less than this percentage of the held amount's value at the pool's current price.
+ */
+export const V3_SIGNAL3_MIN_VALUE_PCT = 50;
+
+/**
+ * Plan 24-19 Task 7: the reference amount whose quote prices the held amount at the pool's current
+ * price, one-thousandth of the held raw balance (the size of the exit engine's price probe), at
+ * least 1 raw unit and never more than the held amount.
+ */
+export function v3Signal3ReferenceAmount(heldRaw: bigint): bigint {
+    const r = heldRaw / 1000n;
+    if (r > 0n) return r;
+    return heldRaw > 0n ? 1n : 0n;
+}
+
+/** Pools (`<chain>:<pool>`) whose `antirug.v3.no-lock-suppression` line was already logged. */
+const v3NoLockSuppressionLogged = new Set<string>();
+
+/** Plan 24-19 Task 7 (D-42): V3 signal 2 is not evaluated; say so once per pool. */
+function noteV3NoLockSuppression(ctx: ChainContext, position: RegisteredPosition): void {
+    const key = `${ctx.chain.name}:${position.pairOrPoolAddress.toLowerCase()}`;
+    if (v3NoLockSuppressionLogged.has(key)) return;
+    v3NoLockSuppressionLogged.add(key);
+    log.info(
+        { ...positionLogFields(position.ref), chain: ctx.chain.name, pool: position.pairOrPoolAddress, op: 'antirug.v3.no-lock-suppression' },
+        'V3 has no lock suppression: signal 2 (the locker allowlist) is not evaluated on V3 pools and counts as tripped',
+    );
+}
+
+/**
  * Compute V3 signal evidence by reading current pool state + simulating sell
  * via QuoterV2.quoteExactInputSingle.staticCall. Returns signal-evidence and
  * trip flags. Throws on non-revert RPC error so the caller catches → 'unknown'.
@@ -2222,18 +2257,23 @@ async function evaluateV3Signals(
     const lpRemovedPct = Number(drainedBps) / 100;
     const signal1Tripped = lpRemovedPct > ctx.chain.antiRug.lpRemovalPct;
 
-    // Signal 2: destination (owner) NOT in V3 allowlist
-    const hit = isAddressAllowlisted(
-        ctx.chain.antiRug.allowlistV3,
-        destination,
-    );
-    const allowlistHit = hit.hit;
-    const signal2Tripped = !allowlistHit;
+    // Signal 2 (plan 24-19 Task 7, AUD-ANTIRUG-006, D-42): not evaluated on V3. V3 has no lock
+    // suppression: a position managed through the NonfungiblePositionManager (how the V3 lockers
+    // hold positions) emits Burn and Collect with owner = the position manager, never the locker,
+    // and locking is an NFT transfer that emits no pool log, so the owner field cannot tell a locked
+    // position from an unlocked one. Signal 2 counts as tripped on every V3 event (logged once per
+    // pool as `antirug.v3.no-lock-suppression`); the V3 allowlist is still code-checked at startup.
+    noteV3NoLockSuppression(ctx, position);
+    const allowlistHit = false;
+    const signal2Tripped = true;
 
-    // Signal 3: V3 sell-sim via QuoterV2.staticCall
-    // Resolve the V3 dex's quoterAddress from ChainConfig.dexes — finding the
-    // first V3 dex on the chain (the position's `dex` field carries V3 dex,
-    // so we use that quoterAddress directly).
+    // Signal 3 (plan 24-19 Task 7, AUD-ANTIRUG-006, D-42): a real sell-impact quote in one unit.
+    // QuoterV2 quotes the WETH out for selling the whole held amount now, and the WETH out for a
+    // small reference amount (one-thousandth of the held amount, at least 1 raw unit) scaled up to
+    // the held amount, which is the held amount's value at the pool's current price. Both are WETH
+    // and both pay the same fee tier, so the ratio is the sale's price impact alone. Signal 3 trips
+    // when the held amount can no longer be sold for half its current value. A price move with the
+    // pool still deep does not trip it; a liquidity pull at an unchanged price does.
     let sellSimSlippagePct: number = 0;
     let signal3Tripped: boolean;
     try {
@@ -2247,48 +2287,47 @@ async function evaluateV3Signals(
             V3_QUOTER_V2_ABI,
             ctx.httpProvider,
         );
-        // WR-03: probe amount is the bot's actual token balance, NOT the
-        // pool's baseline active liquidity. The previous implementation
-        // used `baselineLiquidity` as a proxy (acknowledged as
-        // dimensionally wrong in the inline SUMMARY note) — V3 pool
-        // active-liquidity is NOT denominated in the same unit as the
-        // token amount, so selling "1e18 liquidity worth of token" would
-        // drain almost all WETH from a balanced pool and yield
-        // quotedRatioBps < 50% on every benign pool, tripping signal-3
-        // on every benign V3 position with ANY size mismatch. The fix
-        // queries the position's actual token balance held by
-        // ctx.wallet and uses that as the QuoterV2 amountIn — the only
-        // amount that matches what executeFullSell would actually swap.
+        // WR-03: the amount sold is the bot's actual token balance (what executeFullSell would swap).
         const tokenContract = new Contract(
             position.tokenAddress,
             ERC20_ABI,
             ctx.httpProvider,
         );
-        const probeAmount = BigInt(
+        const heldAmount = BigInt(
             (await tokenContract.balanceOf(ctx.wallet.address)).toString(),
         );
-        const quoteParams = {
-            tokenIn: position.tokenAddress,
-            tokenOut: ctx.chain.wethAddress,
-            amountIn: probeAmount,
-            fee: position.feeTier ?? position.baseline.v3FeeTier ?? 3000,
-            sqrtPriceLimitX96: 0n,
-        };
-        const result = await quoter.quoteExactInputSingle.staticCall(
-            quoteParams,
-        );
-        const quotedOut = BigInt(result[0].toString());
-        // WR-03: the ratio denominator is now the probe amount the
-        // operator would actually sell. quotedRatioBps reflects the
-        // realised quote-out divided by the input amount; <50% indicates
-        // > 50% slippage on the would-be sell (the real anti-rug signal).
-        const quotedRatioBps =
-            probeAmount === 0n
-                ? 10000n
-                : (quotedOut * 10000n) / probeAmount;
-        const quotedRatioPct = Number(quotedRatioBps) / 100;
-        sellSimSlippagePct = 100 - quotedRatioPct;
-        signal3Tripped = quotedRatioPct < 50;
+        if (heldAmount === 0n) {
+            // Nothing held: no sale to lose value on.
+            sellSimSlippagePct = 0;
+            signal3Tripped = false;
+        } else {
+            const fee = position.feeTier ?? position.baseline.v3FeeTier ?? 3000;
+            const quote = async (amountIn: bigint): Promise<bigint> => {
+                const result = await quoter.quoteExactInputSingle.staticCall({
+                    tokenIn: position.tokenAddress,
+                    tokenOut: ctx.chain.wethAddress,
+                    amountIn,
+                    fee,
+                    sqrtPriceLimitX96: 0n,
+                });
+                return BigInt(result[0].toString());
+            };
+            const referenceAmount = v3Signal3ReferenceAmount(heldAmount);
+            const referenceOut = await quote(referenceAmount);
+            const heldOut = referenceAmount === heldAmount ? referenceOut : await quote(heldAmount);
+            if (referenceOut === 0n) {
+                // The pool gives nothing for even a small sale: it cannot price the token, so the
+                // held amount cannot be sold for any part of its value (fail-closed, D-V3-SIGNAL3).
+                sellSimSlippagePct = 100;
+                signal3Tripped = true;
+            } else {
+                // heldOut / (referenceOut x heldAmount / referenceAmount), in basis points.
+                const valueRatioBps = (heldOut * referenceAmount * 10000n) / (referenceOut * heldAmount);
+                const valueRatioPct = Number(valueRatioBps) / 100;
+                sellSimSlippagePct = 100 - valueRatioPct;
+                signal3Tripped = valueRatioPct < V3_SIGNAL3_MIN_VALUE_PCT;
+            }
+        }
     } catch (err) {
         // QuoterV2 revert (typically "execution reverted: insufficient liquidity")
         // is treated as signal-3 TRIP per fail-closed (D-V3-SIGNAL3).
@@ -2327,7 +2366,7 @@ async function evaluateV3Signals(
         signal2Tripped,
         signal3Tripped,
         allowlistHit,
-        lockerName: hit.lockerName,
+        lockerName: undefined,
         signals,
     };
 }
@@ -2604,27 +2643,8 @@ async function evaluateV3MultiSignal(
     }
 
     try {
+        // Plan 24-19 Task 7 (D-42): V3 has no lock suppression, so there is no allowlisted verdict here.
         const sig = await evaluateV3Signals(ctx, position, destination);
-
-        if (sig.allowlistHit) {
-            log.info(
-                {
-                    ...positionLogFields(position.ref),
-                    chain: ctx.chain.name,
-                    pool: position.pairOrPoolAddress,
-                    owner: destination.toLowerCase(),
-                    lockerName: sig.lockerName,
-                    triggerSource,
-                    op: 'antirug.allowlist-hit',
-                },
-                'V3 owner is allowlisted — suppressed',
-            );
-            return {
-                verdict: 'allowlisted',
-                signals: sig.signals,
-                lockerName: sig.lockerName ?? '',
-            };
-        }
 
         const allTripped =
             sig.signal1Tripped && sig.signal2Tripped && sig.signal3Tripped;
@@ -2664,6 +2684,7 @@ async function evaluateV3MultiSignal(
                 ...positionLogFields(position.ref),
                 chain: ctx.chain.name,
                 pool: position.pairOrPoolAddress,
+                triggerSource,
                 op: 'antirug.evaluator.v3-error',
             },
             'V3 evaluator threw — verdict=unknown (fail-closed)',
@@ -2840,7 +2861,9 @@ async function handleV3CollectArrival(
  *   - Otherwise → verdict='safe' / 'partial-signal'.
  *
  * On the V3 path (Collect arrival):
- *   - Same as V2 path (signal-3 is QuoterV2 sell-sim instead of V2 reserves).
+ *   - Same as V2 path (signal-3 is QuoterV2 sell-sim instead of V2 reserves),
+ *     except that there is no allowlisted verdict: V3 has no lock suppression
+ *     (plan 24-19 Task 7, D-42).
  *
  * On the V3 path (Burn arrival):
  *   - Sets pendingV3Burn entry + schedules grace-timeout block watcher.

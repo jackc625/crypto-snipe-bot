@@ -40,14 +40,23 @@
 // tells the current check from the ruled one, so no RED test can be written for it; its removal is
 // D-42's cleanup in 24-19. The mechanism itself (sub-claim 2) is recorded in the triage note.
 //
+// Plan 24-19 Task 7 (D-42): fixed. Signal 3 compares the WETH out for selling the whole held amount
+// with the held amount's value at the pool's current price (the quote of one-thousandth of it,
+// scaled), both WETH, and trips below half. The claim is fixedBug; its correct and actual are
+// unchanged. Two plain cases guard the mechanism: the threshold sits at half the held value (a pull
+// that leaves 60 percent does not trip, one that leaves 44 percent does, a full drain does), and V3
+// has no lock suppression (a Collect whose owner is a V3 allowlisted locker is not suppressed, and
+// the once-per-pool log line says so).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, type Log } from 'ethers';
 import { encodeResult, labelAddress } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, v3AmountOut, type Scenario } from '../harness/world';
-import { buyAndMine, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { buyAndMine, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
 const V3_POOL = new Interface(['event Collect(address indexed owner, address recipient, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount0, uint128 amount1)']);
 const ERC20 = new Interface(['function balanceOf(address) view returns (uint256)']);
@@ -75,12 +84,12 @@ function setPool(sc: Scenario<'v3'>, reserves: { weth: bigint; token: bigint }, 
 }
 
 /** A real Collect on the pool, from another actor's transaction mined in a block, read back as the bot reads logs. */
-async function collectLog(sc: Scenario<'v3'>): Promise<Log> {
+async function collectLog(sc: Scenario<'v3'>, owner: string = ACTOR.address): Promise<Log> {
     const { node } = sc;
     node.setBalance(ACTOR.address, ethers.parseEther('1'));
     const raw = await ACTOR.signTransaction({ chainId: 1, nonce: node.minedCount(ACTOR.address), to: labelAddress('AUD-ANTIRUG-006.position-holder'), value: 0n, gasLimit: 100_000n, type: 2, maxFeePerGas: 100_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n });
     const hash = node.addForeignTransaction(raw);
-    const ev = V3_POOL.encodeEventLog('Collect', [ACTOR.address, ACTOR.address, -887220, 887220, 1_000n, 1_000n]);
+    const ev = V3_POOL.encodeEventLog('Collect', [owner, ACTOR.address, -887220, 887220, 1_000n, 1_000n]);
     const block = node.mine({ include: [hash], logs: [{ address: sc.pair, topics: ev.topics, data: ev.data, transactionHash: hash }] });
     const logs = await stepUntil(sc.ctx.httpProvider.getLogs({ address: sc.pair, fromBlock: block, toBlock: block }));
     expect(logs).toHaveLength(1);
@@ -94,17 +103,42 @@ interface Signal3 {
     realImpactPct: number;
 }
 
-async function signal3(sc: Scenario<'v3'>): Promise<Signal3> {
+interface Evaluation {
+    verdict: string;
+    signals?: { sellSimSlippagePct: number | null; allowlistHit: string; lpRemovedPct: number };
+}
+
+/** The real detector evaluation of a real Collect (owner `owner`) on the bot's registered position. */
+async function evaluate(sc: Scenario<'v3'>, owner?: string): Promise<Evaluation> {
     const position = sc.graph.detector.getRegisteredPositions('eth').find((p) => p.tokenAddress.toLowerCase() === sc.token.toLowerCase());
     expect(position, 'the bot registered the position with anti-rug').toBeDefined();
-    const log = await collectLog(sc);
-    const evaluation = (await stepUntil(sc.graph.detector.evaluateRugSignals(sc.ctx, position!, log))) as { verdict: string; signals?: { sellSimSlippagePct: number | null } };
+    const log = await collectLog(sc, owner);
+    const evaluation = (await stepUntil(sc.graph.detector.evaluateRugSignals(sc.ctx, position!, log))) as Evaluation;
     expect(evaluation.signals?.sellSimSlippagePct, `the evaluation reports signal 3 (verdict ${evaluation.verdict})`).not.toBeNull();
+    return evaluation;
+}
+
+/** The wallet's token balance, read as the detector reads it. */
+async function heldRaw(sc: Scenario<'v3'>): Promise<bigint> {
+    return BigInt(ERC20.decodeFunctionResult('balanceOf', (await stepUntil(sc.ctx.httpProvider.call({ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [sc.wallet.address]) }))))[0] as bigint);
+}
+
+async function signal3(sc: Scenario<'v3'>): Promise<Signal3> {
+    const evaluation = await evaluate(sc);
     // The same inputs the detector used: the wallet's balance, the quote for it, the pool's reserves.
-    const probe = BigInt(ERC20.decodeFunctionResult('balanceOf', (await stepUntil(sc.ctx.httpProvider.call({ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [sc.wallet.address]) }))))[0] as bigint);
+    const probe = await heldRaw(sc);
     const out = v3AmountOut(probe, sc.reserves.token, sc.reserves.weth, sc.feeTier!);
     const spotValue = (probe * sc.reserves.weth) / sc.reserves.token;
     return { detectorSlippagePct: evaluation.signals!.sellSimSlippagePct!, realImpactPct: 100 - Number((out * 10_000n) / spotValue) / 100 };
+}
+
+/** Arm a bought V3 position on eth at the launch reserves; returns the baseline active liquidity. */
+async function armedPosition(sc: Scenario<'v3'>, launch: { weth: bigint; token: bigint }): Promise<bigint> {
+    setPool(sc, launch);
+    await listen(sc);
+    await buyAndMine(sc);
+    await waitAntiRugArmed(sc);
+    return isqrt(launch.weth * launch.token);
 }
 
 describe('AUD-ANTIRUG-006: V3 anti-rug signal 3 compares raw units', () => {
@@ -132,17 +166,64 @@ describe('AUD-ANTIRUG-006: V3 anti-rug signal 3 compares raw units', () => {
         expect(a.realImpactPct).toBeLessThan(5);
         expect(b.realImpactPct).toBeGreaterThan(50);
 
-        knownBug(ctx, 'AUD-ANTIRUG-006', {
+        // closes-finding: AUD-ANTIRUG-006
+        fixedBug(ctx, 'AUD-ANTIRUG-006', {
             claim: 'v3-signal3-compares-raw-units',
             correct: { smallImpactTripsSignal3: false, largeImpactTripsSignal3: true },
-            observed: { smallImpactTripsSignal3: true, largeImpactTripsSignal3: false },
             actual: { smallImpactTripsSignal3: a.detectorSlippagePct > 50, largeImpactTripsSignal3: b.detectorSlippagePct > 50 },
-            expectedPlain: 'V3 signal 3 measures what selling the held tokens would lose, in one unit: a sale that barely moves the price does not trip it, and a rug that would cost most of the value does.',
-            actualPlain: 'For a 9-decimal token, signal 3 divided raw WETH out by raw tokens in: after a price crash it read about 90 percent slippage for a sale with under 1 percent impact, and on a 99.9 percent liquidity pull it read a large negative slippage for a sale losing about two thirds, so a real V3 rug never trips it.',
         });
-        // Bug detail, after the marker: the detector's values are the raw price ratio, not an impact.
-        expect(a.detectorSlippagePct).toBeGreaterThan(89);
-        expect(a.detectorSlippagePct).toBeLessThan(91);
-        expect(b.detectorSlippagePct).toBeLessThan(-1_000);
+        // Details: the detector's value is the sale's impact in one unit. It leaves out the pool fee
+        // (both of its quotes pay it) and the reference amount's own impact, which the impact
+        // computed beside it counts, so the two agree within one percentage point.
+        expect(Math.abs(a.detectorSlippagePct - a.realImpactPct)).toBeLessThan(1);
+        expect(Math.abs(b.detectorSlippagePct - b.realImpactPct)).toBeLessThan(1);
+    });
+
+    it('signal 3 trips below half of the held value at the pool price: a pull leaving 60 percent does not trip it, one leaving 44 percent does, a full drain does', async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        // An 18-decimal token (the scenario default) at 1e-3 WETH per whole token.
+        const launch = { weth: sc.reserves.weth, token: sc.reserves.weth * 1_000n };
+        const baselineLiquidity = await armedPosition(sc, launch);
+        const held = await heldRaw(sc);
+        expect(held > 0n, 'the bot holds the bought tokens').toBe(true);
+        // Pool states at the launch price with token reserve R: a sale of h tokens returns about
+        // R / (R + h) of its value at the pool price (constant product). The active liquidity read
+        // stays at the baseline, so only signal 3 is judged.
+        const atLaunchPrice = (tokenReserve: bigint) => ({ weth: (tokenReserve * launch.weth) / launch.token, token: tokenReserve });
+
+        setPool(sc, atLaunchPrice((held * 3n) / 2n), baselineLiquidity);
+        const keeps60 = await evaluate(sc);
+        setPool(sc, atLaunchPrice((held * 4n) / 5n), baselineLiquidity);
+        const keeps44 = await evaluate(sc);
+        // A full drain: the pool holds no WETH (the quoter's pool model returns nothing for any sale).
+        sc.reserves.weth = 0n;
+        const drained = await evaluate(sc);
+
+        expect(keeps60.signals!.sellSimSlippagePct).toBeGreaterThan(39);
+        expect(keeps60.signals!.sellSimSlippagePct).toBeLessThan(41);
+        expect(keeps44.signals!.sellSimSlippagePct).toBeGreaterThan(55);
+        expect(keeps44.signals!.sellSimSlippagePct).toBeLessThan(57);
+        expect(drained.signals!.sellSimSlippagePct).toBe(100);
+        // Signal 1 never trips here, so every verdict is the partial-signal safe one.
+        expect([keeps60.verdict, keeps44.verdict, drained.verdict]).toEqual(['safe', 'safe', 'safe']);
+    });
+
+    it('V3 has no lock suppression: a Collect whose owner is a V3 allowlisted locker is evaluated, not suppressed, and the pool says so once', async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        const launch = { weth: sc.reserves.weth, token: sc.reserves.weth * 1_000n };
+        await armedPosition(sc, launch);
+        const locker = sc.ctx.chain.antiRug.allowlistV3.find((e) => e.address.toLowerCase() !== '0x000000000000000000000000000000000000dead');
+        expect(locker, 'the eth V3 allowlist names a locker').toBeDefined();
+        const fromLog = recordedLogs().length;
+
+        const first = await evaluate(sc, locker!.address);
+        const second = await evaluate(sc, locker!.address);
+
+        expect([first.verdict, second.verdict]).toEqual(['safe', 'safe']);
+        expect([first.signals!.allowlistHit, second.signals!.allowlistHit]).toEqual(['unsafe', 'unsafe']);
+        expect(opEntries('antirug.allowlist-hit', fromLog)).toEqual([]);
+        const notes = opEntries('antirug.v3.no-lock-suppression', fromLog);
+        expect(notes).toHaveLength(1);
+        expect(String(notes[0].pool).toLowerCase()).toBe(sc.pair.toLowerCase());
     });
 });

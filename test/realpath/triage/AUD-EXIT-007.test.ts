@@ -34,7 +34,9 @@
 //   - emergency-sell-v3-not-landed-leaves-no-poll: the dashboard's emergency-sell, the same miss and
 //     the same refused fallback.
 //   - antirug-v3-not-landed-leaves-no-poll: a real V3 rug on a live anti-rug position (the deployer
-//     pulls 95 percent of the pool's liquidity through the real position manager,
+//     pulls 99.9 percent of the pool's liquidity through the real position manager (95 percent until
+//     plan 24-19 Task 7: since AUD-ANTIRUG-006's fix a 95 percent pull leaves the held tokens about
+//     96 percent of their value, and signal 3 trips only below half),
 //     fixtures/AUD-EXIT-014-rug.ts pullV3Liquidity); the real detector's confirm gate passes and the real
 //     triggerAntiRugExit clears the timers and runs executeFullSell(..., 'anti-rug'); the private
 //     attempt misses and the fallback is refused the same way.
@@ -282,12 +284,14 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
         expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
 
-        // The rug: 95 percent of the pool's liquidity pulled through the position manager.
+        // The rug: 99.9 percent of the pool's liquidity pulled through the position manager, deep enough
+        // that the held tokens sell for under half their value at the pool price (V3 signal 3, plan 24-19
+        // Task 7).
         const fromLog = recordedLogs().length;
         const fromBroadcast = harnessState().broadcasts.length;
         const fromSubmit = node.submitted.length;
         failV3QuoteWhile(sc, pos.tradeId, () => opLogged('exit.private.not-landed', fromLog));
-        await pullV3Liquidity(sc, { removeBps: 9_500n });
+        await pullV3Liquidity(sc, { removeBps: 9_990n });
         await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromLog), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
         node.mine({ include: [] });
         await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
