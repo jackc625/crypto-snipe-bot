@@ -15,7 +15,8 @@ import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMon
 import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle';
 import type { NonceTakeoverGrant } from './utils/nonceAuthority';
-import { insertTrade, updateTradeStatus, upsertExitState, rebaselineExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById } from './utils/db';
+import { insertTrade, updateTradeStatus, upsertExitState, rebaselineExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById, insertExitAttempt, appendExitAttemptHash, resolveExitAttempt, markExitAttemptReorgedOut, getExitAttempt, selectUnresolvedExitAttempts, hasUnresolvedExitAttempt, selectOtherExitAttemptsOnChain, recordLandedExitSell, parseExitAttemptHashes } from './utils/db';
+import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './utils/db';
 import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types';
 import { TakeoverLostRaceError } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
@@ -625,7 +626,7 @@ function takeoverInput(t: ExitTakeover, token?: string): TakeoverInput {
  * executePublicFallbackSell send these transactions straight to the node on a Flashbots or bloXroute chain too); a
  * private sell's takeover goes through the chain's own strategy (submitPrivateSell; the Flashbots and bloXroute takers).
  */
-async function sendAsTakeover(ctx: ChainContext, t: ExitTakeover | null, build: () => Promise<TransactionRequest>, token: string, what: 'approval' | 'sell'): Promise<string | null> {
+async function sendAsTakeover(ctx: ChainContext, t: ExitTakeover | null, build: () => Promise<TransactionRequest>, token: string, what: 'approval' | 'sell', onSigned?: BroadcastHandle['onSigned']): Promise<string | null> {
     if (t === null) return null;
     // Read past ethers' 250 ms identical-request cache (the lender's own reads of the same nonce may be cached).
     const latest = Number(BigInt(String(await ctx.httpProvider.send('eth_getTransactionCount', [ctx.wallet.address, 'latest']))));
@@ -634,7 +635,8 @@ async function sendAsTakeover(ctx: ChainContext, t: ExitTakeover | null, build: 
         ctx.log.warn({ op: 'tx.takeover.lost-race', token, nonce: t.grant.nonce, latest, what }, 'The lent nonce was consumed before this exit signed (the settling transaction mined): signing on the next nonce at the normal bid');
         return null;
     }
-    const handle: BroadcastHandle = { leg: 'antirug-sell', takeover: takeoverInput(t, token), publicRoute: true };
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): a sell's takeover hash reaches its exit attempt before any send.
+    const handle: BroadcastHandle = { leg: 'antirug-sell', takeover: takeoverInput(t, token), publicRoute: true, ...(onSigned ? { onSigned } : {}) };
     return sendTxWithRetry(build, ctx, 0, undefined, undefined, undefined, handle);
 }
 
@@ -703,10 +705,13 @@ function exitSettleLeg(o: ExitSettleOpts): 'sell' | 'antirug-sell' {
 async function settleExitSend(
     ctx: ChainContext,
     sent: SentTransaction,
-    o: ExitSettleOpts & { what: 'approval' | 'sell'; tokenAddress: string; spender?: string; rebuild: () => Promise<TransactionRequest> },
+    o: ExitSettleOpts & { what: 'approval' | 'sell'; tokenAddress: string; spender?: string; rebuild: () => Promise<TransactionRequest>; onSigned?: ExitAttemptRecorder['onSettleSigned'] },
 ): Promise<string> {
     const leg = exitSettleLeg(o);
     const outcome = await settleUnderLock(sent, ctx.wallet, ctx, leg, {
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36; D-57): a sell's exit attempt records each replacement, and an
+        // anti-rug takeover of its nonce (tagged takeover), before it is broadcast.
+        onSigned: o.onSigned,
         kind: o.what,
         token: o.tokenAddress,
         spender: o.spender,
@@ -1183,6 +1188,7 @@ async function executePublicFallbackSell(
     reason: FullSellReason,
     lockOpts: NonceLockOptions = {},
     onSent: () => void = () => undefined,
+    rec?: ExitAttemptRecorder,
 ): Promise<string> {
     const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.wallet);
     const path = [tokenAddress, ctx.chain.wethAddress];
@@ -1273,7 +1279,10 @@ async function executePublicFallbackSell(
         // Plan 24-12 Task 10 (D-57): the takeover grant first (see the approval body above).
         const takeover = currentTakeover(ctx.wallet.address);
         if (takeover !== null) {
-            const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(heldBalance, minOut, path, ctx.wallet.address, deadline)), from: undefined }), tokenAddress, 'sell');
+            // Plan 24-17 Task 10 (D-57): the taker's attempt records the stuck hashes it races (contested).
+            rec?.contest(takeover.payload.hashes);
+            const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(heldBalance, minOut, path, ctx.wallet.address, deadline)), from: undefined }), tokenAddress, 'sell', rec?.onSigned);
+            rec?.clearContest();
             if (taken !== null) {
                 sent();
                 ctx.log.info({ token: tokenAddress, reason, txHash: taken, op: 'exit.fallback.public.mined' }, 'Public-mempool fallback sell mined (on the lent nonce)');
@@ -1283,9 +1292,17 @@ async function executePublicFallbackSell(
         // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the leg's total gas-price
         // ceiling (the anti-rug one for an anti-rug exit); above it the sell is not sent (alerted).
         const feeOverrides = await publicFeeOverrides(ctx, exitLegForReason(reason), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-        const stx = await router.swapExactTokensForETHSupportingFeeOnTransferTokens(
-            heldBalance, minOut, path, ctx.wallet.address, deadline, feeOverrides,
-        );
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): signed, recorded in the exit attempt, then broadcast.
+        // The steps the wallet's own sendTransaction runs (populate, drop `from`, sign, broadcast through the
+        // wallet's provider), so the signed bytes and the RPC calls are the same, with the signed hash reported to
+        // the exit attempt in between (a throw there broadcasts nothing).
+        const swapReq = await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(heldBalance, minOut, path, ctx.wallet.address, deadline, feeOverrides);
+        const swapPop = await ctx.wallet.populateTransaction(swapReq);
+        delete swapPop.from;
+        const swapRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(swapPop));
+        rec?.onSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
+        if (!ctx.wallet.provider) throw new Error('the wallet has no provider to broadcast the fallback sell through');
+        const stx = await ctx.wallet.provider.broadcastTransaction(swapRaw);
         sent();
         // Plan 24-12 Task 12 (AUD-EXIT-009, AUD-EXIT-010; OD-54, OD-42; D-04, D-05, D-36, D-57, D-58): the
         // fallback sell settles through the settle helper (was an unbounded wait() whose errors fell into
@@ -1300,7 +1317,7 @@ async function executePublicFallbackSell(
             const antiRugDeadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
             return { ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(held, antiRugMinOut, path, ctx.wallet.address, antiRugDeadline)), from: undefined };
         };
-        const minedHash = await settleExitSend(ctx, stx, { reason, ticket: lockOpts.ticket, what: 'sell', tokenAddress, rebuild: rebuildAntiRug });
+        const minedHash = await settleExitSend(ctx, stx, { reason, ticket: lockOpts.ticket, what: 'sell', tokenAddress, rebuild: rebuildAntiRug, onSigned: rec?.onSettleSigned });
         ctx.log.info(
             { token: tokenAddress, reason, txHash: minedHash, signedTxHash: stx.hash, op: 'exit.fallback.public.mined' },
             'Public-mempool fallback sell mined',
@@ -1336,6 +1353,7 @@ async function executePublicFallbackSellV3(
     ref: PositionRef,
     lockOpts: NonceLockOptions,
     onSent: () => void,
+    rec?: ExitAttemptRecorder,
 ): Promise<{ sent: true; hash: string } | { sent: false; cause: string }> {
     const slippagePct = fallbackSlippagePct(reason);
     const slippageBps = pctToBps(Math.min(Math.max(0, slippagePct), 99));
@@ -1430,7 +1448,9 @@ async function executePublicFallbackSellV3(
         // D-57: the takeover grant first, whatever the call-time reason.
         const takeover = currentTakeover(ctx.wallet.address);
         if (takeover !== null) {
-            const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)])), from: undefined }), tokenAddress, 'sell');
+            rec?.contest(takeover.payload.hashes);
+            const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)])), from: undefined }), tokenAddress, 'sell', rec?.onSigned);
+            rec?.clearContest();
             if (taken !== null) {
                 sent();
                 ctx.log.info({ token: tokenAddress, reason, dexType: 'v3', txHash: taken, op: 'exit.fallback.public.mined' }, 'V3 public-mempool fallback sell mined (on the lent nonce)');
@@ -1438,7 +1458,15 @@ async function executePublicFallbackSellV3(
             }
         }
         const feeOverrides = await publicFeeOverrides(ctx, exitLegForReason(reason), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-        const stx = await swapRouter.multicall(deadline, [swapData(heldBalance, minOut)], feeOverrides);
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): signed, recorded in the exit attempt, then broadcast (the wallet's
+        // own sendTransaction steps, as the V2 fallback).
+        const swapReq = await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)], feeOverrides);
+        const swapPop = await ctx.wallet.populateTransaction(swapReq);
+        delete swapPop.from;
+        const swapRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(swapPop));
+        rec?.onSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
+        if (!ctx.wallet.provider) throw new Error('the wallet has no provider to broadcast the V3 fallback sell through');
+        const stx = await ctx.wallet.provider.broadcastTransaction(swapRaw);
         sent();
         // An upgraded routine exit takes its own stuck sell over with a sell rebuilt with anti-rug
         // settings: the balance still held, a fresh quote, the anti-rug slippage floor (never 0: no
@@ -1451,7 +1479,7 @@ async function executePublicFallbackSellV3(
             const antiRugDeadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
             return { ...(await swapRouter.multicall.populateTransaction(antiRugDeadline, [swapData(held, antiRugFloor)])), from: undefined };
         };
-        const minedHash = await settleExitSend(ctx, stx, { reason, ticket: lockOpts.ticket, what: 'sell', tokenAddress, rebuild: rebuildAntiRug });
+        const minedHash = await settleExitSend(ctx, stx, { reason, ticket: lockOpts.ticket, what: 'sell', tokenAddress, rebuild: rebuildAntiRug, onSigned: rec?.onSettleSigned });
         ctx.log.info({ token: tokenAddress, reason, dexType: 'v3', txHash: minedHash, signedTxHash: stx.hash, op: 'exit.fallback.public.mined' }, 'V3 public-mempool fallback sell mined');
         return minedHash;
     }, { ...nonceLockOptsForExit(reason, 'sell', lockOpts.ticket), ...lockOpts });
@@ -2340,6 +2368,7 @@ export function submitPrivateSell(
     upgrade?: PrivateSellUpgrade,
     leg: 'sell' | 'antirug-sell' = 'sell',
     onSigned?: BroadcastHandle['onSigned'],
+    onTakeover?: (priorHashes: readonly string[]) => void,
 ): Promise<PrivateSellResult> {
     return withNonceLock(ctx.wallet.address, async () => {
         // Plan 24-12 Task 10 (D-57, D-58; plan check round 3): the takeover grant first, whatever the
@@ -2347,6 +2376,8 @@ export function submitPrivateSell(
         // the first attempt then signs on the lent nonce at the takeover bid.
         const takeover = currentTakeover(ctx.wallet.address);
         let takeoverFirst: TakeoverInput | undefined = takeover !== null ? takeoverInput(takeover) : undefined;
+        // Plan 24-17 Task 10 (D-57): the taker's exit attempt records the stuck hashes it races (contested).
+        if (takeoverFirst !== undefined) onTakeover?.(takeoverFirst.priorHashes);
         // AUD-EXIT-014 (OD-45, D-03): a routine exit upgraded by an anti-rug exit of the same token
         // switches to the anti-rug attempt budget and gas multiplier: at once when the upgrade came
         // before this body's first attempt, else at the attempt boundary where the escalation ends
@@ -2585,6 +2616,11 @@ async function fullSellLocked(
     const originalAtSell = readOriginalTokenAmount(ref);
     const dustAtSell = (): Promise<bigint> => dustThresholdFor(ctx, tokenAddress, ref, originalAtSell);
     let sellRowId: number | null = null;
+    // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): the exit attempts of this run (the private sell, the public
+    // fallback), each recorded before its first send; one still unresolved at the end is re-checked each block.
+    let privRec: ExitAttemptRecorder | null = null;
+    let fallbackRec: ExitAttemptRecorder | null = null;
+    const recOf = (hash: string | null): ExitAttemptRecorder | null => [fallbackRec, privRec].find((r) => r !== null && r.owns(hash)) ?? null;
     // An upper bound of the landed sell's signed swap deadline (set once the ladder knows its leg).
     let sellDeadlineSec: number | null = null;
     let sellRowSettled!: () => void;
@@ -2640,6 +2676,8 @@ async function fullSellLocked(
         await restoreHeldOrAlert(ctx, ref, tokenAddress, 'reorged-out', savedExitState, note);
         if (removable) {
             deleteRemovedSellRow(ctx, removable);
+            const r = recOf(info.hash);
+            if (r?.id != null) markExitAttemptReorgedOut(r.id, { hash: info.hash });
             return;
         }
         if (state !== 'can-land' || sellRowId === null) return;
@@ -2656,6 +2694,8 @@ async function fullSellLocked(
         logRemovedSellRow(ctx, later, 'reorged-out', info.hash);
         alertNoWait(ctx, `*[REORG]* ${tokenAddress} sell ${info.hash} was reorged out and can no longer land: ${removedRowText(later)}`);
         deleteRemovedSellRow(ctx, later);
+        const r = recOf(info.hash);
+        if (r?.id != null) markExitAttemptReorgedOut(r.id, { hash: info.hash });
     };
 
     try {
@@ -2807,7 +2847,15 @@ async function fullSellLocked(
             }
             : undefined;
         // AUD-TX-010 (OD-55, D-17): the sell is priced on its leg (the anti-rug leg for an anti-rug exit).
-        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason), () => markSigned());
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the private sell's exit attempt, recorded synchronously with its
+        // first signed hash before any send (the strategy's onSigned).
+        const createdBlock = await attemptCreatedBlock(ctx);
+        const pRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, reason === 'anti-rug' ? 'antirug' : 'full', balance, createdBlock, SELL_TX_DEADLINE_SEC);
+        privRec = pRec;
+        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason), (a) => {
+            pRec.onSigned(a);
+            markSigned();
+        }, (prior) => pRec.contest(prior));
         adoptUpgrade();
 
         if (priv.landed && priv.txHash) {
@@ -2922,7 +2970,8 @@ async function fullSellLocked(
                     // re-fetched held balance via the fee-on-transfer-safe router call,
                     // reason-aware slippage, every submit nonce-locked.
                     soldAmountIn = held;
-                    txHash = await executePublicFallbackSell(ctx, dex, token, tokenAddress, held, reason, lockOpts, markSigned);
+                    fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
+                    txHash = await executePublicFallbackSell(ctx, dex, token, tokenAddress, held, reason, lockOpts, markSigned, fallbackRec);
                     sellDeadlineSec = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
                 } else {
                     // Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35): the V3 public fallback, one
@@ -2931,7 +2980,8 @@ async function fullSellLocked(
                     // (D-17, D-57/D-58 as the V2 fallback). Refused (exit.sell.no-floor) when that quote
                     // fails or the floor would be 0: nothing is sent and the position stays held and
                     // armed; the private sends already signed make it count once (case (b)).
-                    const v3 = await executePublicFallbackSellV3(ctx, dex as DexConfigV3, token, tokenAddress, held, feeTier as number, reason, ref, lockOpts, markSigned);
+                    fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
+                    const v3 = await executePublicFallbackSellV3(ctx, dex as DexConfigV3, token, tokenAddress, held, feeTier as number, reason, ref, lockOpts, markSigned, fallbackRec);
                     if (!v3.sent) {
                         await handleNonClosingExit(ctx, position, reason, 'v3-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v3.cause });
                         return false;
@@ -2974,11 +3024,23 @@ async function fullSellLocked(
             }, 'Exit sell receipt decoded');
         }
 
+        // Finding D balance-truth teardown (D-BALANCE-IS-TRUTH). Even on the "success" path the submit-report
+        // can lie (a fee-on-transfer remainder, a partial fill, a late-landed bundle that only sold part).
+        // Re-fetch balanceOf and let it, not the report, decide teardown. Plan 24-17 Task 10 (AUD-EXIT-017,
+        // OD-42, D-36): read BEFORE the sell row is written, so the row says what happened: a sell that left
+        // the position held above dust is recorded as the partial sale it was (action 'partial_sell'), never
+        // as a 'sell' of a closed position; the buy row is set 'sold' only by the close below.
+        const postSellBalance: bigint = await token.balanceOf(ctx.wallet.address);
+        const dust = await dustThresholdFor(ctx, tokenAddress, ref);
+        const stillHeldAfterSell = postSellBalance > dust;
+        // The exit attempt whose hash landed (the private sell or the public fallback).
+        const landedRec = recOf(txHash);
+
         // Record sell trade
         const sellRow: InsertTradeParams = {
             token: tokenAddress.toLowerCase(),
             chain: ctx.chain.name,
-            action: 'sell',
+            action: txHash && stillHeldAfterSell ? 'partial_sell' : 'sell',
             txHash: txHash || null,
             block: receiptData.blockNumber,
             timestamp: Math.floor(Date.now() / 1000),
@@ -3000,16 +3062,23 @@ async function fullSellLocked(
         // Plan 24-10 Task 4 (AUD-BUY-002, D-12): a position monitored under its buy intent (no trades
         // row yet) keeps the sell for its closed records before the row write is tried; a refused
         // write (the trades fault) is alerted and the exit carries on (the sell landed).
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): a landed sell's row is written in ONE transaction with its exit
+        // attempt's resolution, keyed by the transaction hash (a second write of the hash is a no-op).
         const intentSell = recordIntentSell(ref, sellRow);
         if (intentSell) {
             try {
-                const ins = insertTrade.run(sellRow) as { lastInsertRowid?: number | bigint } | undefined;
-                if (ins?.lastInsertRowid !== undefined) intentSell.rowId = Number(ins.lastInsertRowid);
+                if (txHash) intentSell.rowId = recordLandedExitSell(landedRec?.id ?? null, sellRow).rowId;
+                else {
+                    const ins = insertTrade.run(sellRow) as { lastInsertRowid?: number | bigint } | undefined;
+                    if (ins?.lastInsertRowid !== undefined) intentSell.rowId = Number(ins.lastInsertRowid);
+                }
             } catch (writeErr) {
                 ctx.log.error({ err: writeErr, token: tokenAddress, ...positionLogFields(ref), txHash, op: 'exit.sell.row-write-failed' }, 'The sell landed, but its trades row could not be written: kept in memory for the position\'s closed records');
                 void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); it is kept in memory and written with the position's closed records.`);
             }
             sellRowId = intentSell.rowId;
+        } else if (txHash) {
+            sellRowId = recordLandedExitSell(landedRec?.id ?? null, sellRow).rowId;
         } else {
             const sellInsert = insertTrade.run(sellRow);
             const sellRowid = (sellInsert as { lastInsertRowid?: number | bigint } | undefined)?.lastInsertRowid;
@@ -3018,15 +3087,9 @@ async function fullSellLocked(
         // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): a sell of the position landed, so its non-closing alert
         // streak ends (a later non-closing reason alerts again).
         if (txHash) forgetNonClosingStreak(ctx.chain.name, ref);
-        // Finding D balance-truth teardown (D-BALANCE-IS-TRUTH) — SUCCESS PATH.
-        // Even on the "success" path the submit-report can lie (a fee-on-transfer
-        // remainder, a partial fill, a late-landed bundle that only sold part).
-        // Re-fetch balanceOf and let it — not the report — decide teardown. <=
-        // dust → genuine close; > dust → still held (keep anti-rug + re-arm
-        // timer + persist exit_failed_held).
-        const postSellBalance: bigint = await token.balanceOf(ctx.wallet.address);
-        const dust = await dustThresholdFor(ctx, tokenAddress, ref);
-        if (postSellBalance <= dust) {
+        // Finding D balance-truth teardown (D-BALANCE-IS-TRUTH), SUCCESS PATH, decided by the balance read above:
+        // <= dust: genuine close; > dust: still held (keep anti-rug, re-arm the timer, persist exit_failed_held).
+        if (!stillHeldAfterSell) {
             if (ref.kind === 'intent') {
                 // No exit_state row to keep until the confirmation depth: the close of an intent-identity
                 // position resolves its buy intent closed-before-row at once (teardownIntentClose).
@@ -3098,6 +3161,10 @@ async function fullSellLocked(
                 { token: tokenAddress, reason, ...positionLogFields(ref), what: e.what, nonce: e.outcome.nonce, takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, op: 'exit.preempted-by-antirug' },
                 'Exit attempt cancelled: an anti-rug op took its settling nonce over; the position stays pending and armed (not a failed exit)',
             );
+            // Plan 24-17 Task 10 (D-57, OD-17, OD-54): the attempt whose transaction was taken over resolves
+            // preempted-by-antirug, the takeover hash in its outcome (never failed or not-landed, no failure count).
+            const taken = [fallbackRec, privRec].find((r) => r !== null && e.outcome.cancelledHashes.some((h) => r.owns(h)));
+            taken?.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce, cancelledHashes: e.outcome.cancelledHashes });
             // Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35; D-57, D-58, OD-17, OD-54): the takeover cancel
             // gets the balance-truth handling but is never a failed exit, signed or not.
             await handleNonClosingExit(ctx, position, reason, 'preempted-by-antirug', { countsAsFailure: false });
@@ -3170,6 +3237,433 @@ async function fullSellLocked(
         return false;
     } finally {
         sellRowSettled();
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): an attempt this run did not settle is decided from chain truth,
+        // re-checked each block.
+        for (const r of [privRec as ExitAttemptRecorder | null, fallbackRec as ExitAttemptRecorder | null]) if (r !== null && r.id !== null && r.unresolved()) watchExitAttempt(ctx, r.id);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Exit attempts: a durable identity for every exit transaction before it is broadcast (Phase 24 plan 24-17
+// Task 10, AUD-EXIT-017; OD-42, D-36, the buy side's D-12 pattern applied to exits; D-57, OD-17, OD-54)
+//
+// Every exit sell attempt (a private sell, a public fallback sell, a partial take-profit sell, an anti-rug
+// sell) owns an ExitAttemptRecorder. Its exit_attempts row is inserted synchronously when the attempt's first
+// transaction is signed, BEFORE any send (the strategies' BroadcastHandle.onSigned, the settle helper's
+// onSigned for each replacement, the public fallback's own sign-then-broadcast), so an attempt that signs
+// nothing writes no row, and a crash after the broadcast always leaves the hash. Every later signed hash is
+// appended before its own send; an anti-rug transaction that takes the attempt's settling nonce over reaches
+// the row through the settle's lender hook, tagged takeover, before it is broadcast; a taker's row records the
+// stuck hashes it races, tagged contested. The landed record (the sell-side trades row, a partial sell's tier
+// completion) is written in ONE transaction with the attempt's resolution, keyed by the transaction hash
+// (recordLandedExitSell), so the live path, the per-block re-check and a restart can never write it twice.
+// An attempt whose outcome the live path did not settle is decided from chain truth only, live and at boot
+// (decideExitAttempt), with the buy intents' rules: a status-1 receipt of its own hash is recorded once from
+// chain truth; status 0 is resolved reverted; a receipt of a takeover hash (none of its own) is resolved
+// preempted-by-antirug, unless that receipt sold this position's token (an upgraded exit's own takeover of its
+// stuck sell, recorded as its landed sale); a receipt of a contested hash resolves a taker's attempt not-landed
+// (lost race); the nonce consumed by another of our attempts' transactions resolves it not-landed; the nonce
+// consumed with no receipt of any hash leaves it unresolved, re-checked each block (never resolved from the
+// missing receipt alone); the nonce unconsumed with every recorded window passed resolves it not-landed.
+// ---------------------------------------------------------------------------
+
+/** A signed transaction reported to an attempt (the strategies' SignedAttempt shape). */
+interface AttemptSigned {
+    hash: string;
+    nonce: number;
+    lastTargetBlock?: number;
+    takeover?: { by: string };
+}
+
+/** Seconds added to an attempt's own deadline bound for the window check (clock skew between the bot and the chain). */
+const EXIT_ATTEMPT_DEADLINE_MARGIN_SEC = 60;
+
+/** The chain head as a lower bound for an attempt's nonce checks; 0 when it cannot be read (never blocks a sell). */
+async function attemptCreatedBlock(ctx: ChainContext): Promise<number> {
+    try {
+        return await ctx.httpProvider.getBlockNumber();
+    } catch {
+        return 0;
+    }
+}
+
+export class ExitAttemptRecorder {
+    id: number | null = null;
+    private rowNonce: number | null = null;
+    private rowContested = false;
+    private contested: string[] = [];
+    private readonly own = new Set<string>();
+    private alerted = false;
+
+    constructor(
+        private readonly ctx: ChainContext,
+        private readonly tokenAddress: string,
+        private readonly ref: PositionRef,
+        readonly kind: ExitAttemptKind,
+        private readonly amountRaw: bigint,
+        private readonly createdBlock: number,
+        private readonly deadlineSec: number,
+        private readonly opts: { tierTarget?: string | null; failClosed?: boolean } = {},
+    ) {}
+
+    /** D-57: the stuck hashes this taker attempt races at the lent nonce (recorded with its first hash, tagged contested). */
+    contest(hashes: readonly string[]): void {
+        this.contested = [...hashes];
+    }
+
+    clearContest(): void {
+        this.contested = [];
+    }
+
+    /** BroadcastHandle.onSigned: called synchronously after signing and before any send. */
+    readonly onSigned = (a: AttemptSigned): void => {
+        this.record(a);
+    };
+
+    /** The settle helper's onSigned (each replacement, and a takeover of the nonce tagged takeover). */
+    readonly onSettleSigned = (hash: string, nonce: number, validity: { deadlineTs?: number; takeover?: { by: string } }): void => {
+        this.record(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce }, validity.deadlineTs);
+    };
+
+    /** True when `hash` is one of this attempt's own signed hashes (not a takeover or contested one). */
+    owns(hash: string | null): boolean {
+        return hash !== null && this.own.has(hash.toLowerCase());
+    }
+
+    /** True when the row exists and is not resolved yet. */
+    unresolved(): boolean {
+        if (this.id === null) return false;
+        return getExitAttempt(this.id)?.resolved_at === null;
+    }
+
+    resolve(state: Exclude<ExitAttemptState, 'signed'>, outcome: Record<string, unknown>): boolean {
+        if (this.id === null) return false;
+        try {
+            const done = resolveExitAttempt(this.id, state, outcome);
+            if (done) this.ctx.log.info({ token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, kind: this.kind, state, outcome, op: 'exit.attempt.resolved' }, `Exit attempt resolved ${state}`);
+            return done;
+        } catch (err) {
+            this.ctx.log.error({ err, token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, state, op: 'exit.attempt.write-failed' }, 'Exit attempt resolution could not be written; chain truth decides it at the next re-check');
+            return false;
+        }
+    }
+
+    private record(a: AttemptSigned, deadlineTs?: number): void {
+        try {
+            if (this.id !== null && this.rowContested && !a.takeover && this.rowNonce !== null && a.nonce !== this.rowNonce) {
+                // D-57: the stuck transaction this taker raced mined first (lost race); its re-sign on the next
+                // nonce is a fresh attempt.
+                this.resolve('not-landed', { reason: 'lost-race', nonce: this.rowNonce });
+                this.id = null;
+            }
+            const el: ExitAttemptHash = a.takeover
+                ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
+                : a.lastTargetBlock !== undefined
+                  ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
+                  : { hash: a.hash, nonce: a.nonce, deadlineTs: deadlineTs ?? Math.floor(Date.now() / 1000) + this.deadlineSec + EXIT_ATTEMPT_DEADLINE_MARGIN_SEC };
+            if (!a.takeover) this.own.add(a.hash.toLowerCase());
+            if (this.id === null) {
+                const contested: ExitAttemptHash[] = this.contested.map((hash) => ({ hash, nonce: a.nonce, contested: true }));
+                this.id = insertExitAttempt({
+                    tradeId: this.ref.kind === 'trade' ? this.ref.tradeId : null,
+                    intentId: this.ref.kind === 'intent' ? this.ref.intentId : null,
+                    kind: this.kind,
+                    tierTarget: this.opts.tierTarget ?? null,
+                    amountRaw: this.amountRaw.toString(),
+                    nonce: a.nonce,
+                    hashes: [...contested, el],
+                    createdBlock: this.createdBlock,
+                });
+                this.rowNonce = a.nonce;
+                this.rowContested = contested.length > 0;
+                this.contested = [];
+                this.ctx.log.info({ token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, kind: this.kind, hash: a.hash, nonce: a.nonce, contested: contested.length, op: 'exit.attempt.recorded' }, 'Exit attempt recorded before its first send');
+            } else {
+                appendExitAttemptHash(this.id, el);
+            }
+        } catch (err) {
+            // A partial take-profit sell sends nothing it could not record (a throw here stops the send). A
+            // protective sell (stop-loss, trailing, urgency, anti-rug, its fallback) still goes: a sale the bot
+            // cannot record is safer than a stop-loss or rug exit that does not run (D-122).
+            if (this.opts.failClosed) throw err;
+            this.ctx.log.error({ err, token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, hash: a.hash, op: 'exit.attempt.write-failed' }, 'Exit attempt record could not be written; the sell is sent anyway (a protective exit)');
+            if (!this.alerted) {
+                this.alerted = true;
+                alertNoWait(this.ctx, `*[EXIT RECORD]* \`${this.tokenAddress}\` (${positionLabel(this.ref)}): the exit attempt record could not be written (${err instanceof Error ? err.message : String(err)}); the sell is sent anyway. If the bot restarts before it records the sale, check the wallet by hand.`);
+            }
+        }
+    }
+}
+
+/** Mark partial-sell tier targets completed on a state (current targets as indices, others kept as extra targets). */
+function markTargetsCompleted(state: ExitStateData, targets: readonly string[]): void {
+    for (const t of targets) {
+        const index = exitConfig.partialSellTiers.findIndex((tier) => tierTargetKey(tier.multiple) === t);
+        if (index >= 0) state.completedTierIndices.add(index);
+        else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
+    }
+}
+
+/** The tier targets a partial attempt sells (its tier_target JSON). */
+function attemptTargets(row: Pick<ExitAttemptRow, 'tier_target'>): string[] {
+    try {
+        const v: unknown = row.tier_target ? JSON.parse(row.tier_target) : [];
+        return Array.isArray(v) ? v.map((x) => String(x)) : [];
+    } catch {
+        return [];
+    }
+}
+
+/** An attempt's position. */
+function attemptRef(row: Pick<ExitAttemptRow, 'trade_id' | 'intent_id'>): PositionRef {
+    return row.trade_id !== null ? tradeRef(row.trade_id) : { kind: 'intent', intentId: row.intent_id as number };
+}
+
+type ExitAttemptDecision = { kind: 'resolved'; state: Exclude<ExitAttemptState, 'signed'> } | { kind: 'open'; why: string };
+
+/** Attempts whose re-check loop is running, and the head when each was first seen with its nonce used and no receipt. */
+const watchedExitAttempts = new Set<number>();
+const exitAttemptUnresolvedSince = new Map<number, number>();
+const exitAttemptAlerted = new Map<number, Set<string>>();
+
+function exitAttemptAlertOnce(ctx: ChainContext, id: number, key: string, message: string): void {
+    let keys = exitAttemptAlerted.get(id);
+    if (!keys) exitAttemptAlerted.set(id, (keys = new Set()));
+    if (keys.has(key)) return;
+    keys.add(key);
+    alertNoWait(ctx, message);
+}
+
+/** The token units this receipt moved out of the wallet (a Transfer of the token from the wallet). */
+function receiptSoldToken(receipt: ethers.TransactionReceipt, token: string, wallet: string): boolean {
+    const topic = ethers.id('Transfer(address,address,uint256)');
+    return receipt.logs.some((l) => l.address.toLowerCase() === token.toLowerCase() && l.topics[0] === topic && l.topics.length >= 3 && `0x${l.topics[1].slice(26)}`.toLowerCase() === wallet.toLowerCase());
+}
+
+/**
+ * Record a landed attempt from chain truth (its receipt), once: a partial sell's partial_sell row and its
+ * tier completion; a full, fallback or anti-rug sell's sell row (action 'sell' when the re-read balance is at
+ * or below dust, then the position is closed: its buy row 'sold' and, once the sale is final at the
+ * confirmation depth, the teardown; 'partial_sell' when the wallet still holds the position, which stays
+ * monitored), each in one transaction with the attempt's resolution.
+ */
+async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAttempt, hash: string, receipt: ethers.TransactionReceipt): Promise<ExitAttemptDecision> {
+    const ref = attemptRef(row);
+    const tokenAddress = row.token;
+    const trade = row.trade_id !== null ? (getTradeById.get(row.trade_id) as { pool_type: string | null; fee_tier: number | null; dex_name: string | null } | undefined) : undefined;
+    const decoded = await decodeReceipt(hash, ctx.httpProvider, ctx.chain.wethAddress, ctx.wallet.address);
+    const base: Omit<InsertTradeParams, 'action'> = {
+        token: tokenAddress.toLowerCase(),
+        chain: ctx.chain.name,
+        txHash: hash,
+        block: receipt.blockNumber,
+        timestamp: Math.floor(Date.now() / 1000),
+        amountIn: row.amount_raw,
+        amountOut: decoded.amountOut,
+        gasCost: decoded.gasCost,
+        priceAtAction: null,
+        status: 'sold',
+        poolType: trade?.pool_type ?? 'v2',
+        feeTier: trade?.fee_tier ?? null,
+        dexName: trade?.dex_name ?? null,
+        buyTradeId: row.trade_id,
+    };
+    if (row.kind === 'partial') {
+        const targets = attemptTargets(row);
+        const live = liveExitState(ref);
+        const rec = recordLandedExitSell(row.id, { ...base, action: 'partial_sell' }, () => {
+            if (row.trade_id === null) return;
+            if (live) {
+                const copy: ExitStateData = { ...live, completedTierIndices: new Set(live.completedTierIndices), extraCompletedTargets: [...(live.extraCompletedTargets ?? [])] };
+                markTargetsCompleted(copy, targets);
+                upsertExitState.run(serializeExitState(copy));
+                return;
+            }
+            const stored = getExitState.get(row.trade_id) as ExitStateRow | undefined;
+            if (!stored) return;
+            const fresh = deserializeExitState(stored);
+            markTargetsCompleted(fresh, targets);
+            upsertExitState.run(serializeExitState(fresh));
+        });
+        if (live) markTargetsCompleted(live, targets);
+        ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, hash, block: receipt.blockNumber, targets, sellRowId: rec.rowId, inserted: rec.inserted, op: 'exit.attempt.recovered-partial' }, 'A landed partial sell recorded from chain truth: its row and its tiers completed, once');
+        if (rec.inserted) alertNoWait(ctx, `*[EXIT RECOVERED]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${hash} landed while the bot was not tracking it; recorded from the chain (tiers ${targets.join(', ')} completed), it is not sold again.`);
+        return { kind: 'resolved', state: 'landed' };
+    }
+    const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+    const dust = await dustThresholdFor(ctx, tokenAddress, ref);
+    const closed = held <= dust;
+    const rec = recordLandedExitSell(row.id, { ...base, action: closed ? 'sell' : 'partial_sell' }, () => {
+        if (closed && row.trade_id !== null) {
+            const buy = getTradeById.get(row.trade_id) as { status: string } | undefined;
+            if (buy && buy.status === 'pending') updateTradeStatusById.run('sold', row.trade_id);
+        }
+    });
+    ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, hash, block: receipt.blockNumber, held: held.toString(), closed, sellRowId: rec.rowId, inserted: rec.inserted, op: 'exit.attempt.recovered-sell' }, closed ? 'A landed sell recorded from chain truth: the position is closed (sold), once' : 'A landed sell recorded from chain truth: the wallet still holds the position, which stays monitored');
+    if (rec.inserted) alertNoWait(ctx, `*[EXIT RECOVERED]* \`${tokenAddress}\` (${positionLabel(ref)}): the sell ${hash} landed while the bot was not tracking it; recorded from the chain${closed ? ' and the position closed (sold)' : '; the wallet still holds part of the position, which stays monitored'}.`);
+    if (!closed || ref.kind !== 'trade') return { kind: 'resolved', state: 'landed' };
+    const depth = ctx.chain.confirmDepth ?? 3;
+    const head = await ctx.httpProvider.getBlockNumber();
+    if (head - receipt.blockNumber + 1 >= depth) {
+        teardownGenuineClose(ctx, tokenAddress, ref);
+        return { kind: 'resolved', state: 'landed' };
+    }
+    // AUD-EXIT-020 (D-36): the exit_state row stays until the sale is final at the confirmation depth.
+    const saved = getExitState.get(ref.tradeId) as ExitStateRow | undefined;
+    const sellRowId = rec.rowId;
+    startInclusionRecheck({
+        hash,
+        submittedNonce: (await ctx.httpProvider.getTransaction(hash))?.nonce ?? row.nonce ?? 0,
+        receipt: null,
+        lastTargetBlock: null,
+        wallet: ctx.wallet,
+        provider: ctx.httpProvider,
+        finality: { depth, blockTimeMs: ctx.chain.blockTimeMs ?? 12_000, alert: (m: string) => sendCtxAlert(ctx, m) },
+        onFinality: async (outcome, info) => {
+            if (outcome.kind === 'relanded') {
+                updateTradeBlockById.run(outcome.blockNumber, sellRowId);
+                return;
+            }
+            const nowHeld: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+            if (nowHeld <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
+                if (outcome.kind === 'final') teardownGenuineClose(ctx, tokenAddress, ref);
+                return;
+            }
+            const removable = await sellRowForRemoval(ctx, sellRowId);
+            markExitAttemptReorgedOut(row.id, { hash: info.hash, reason: outcome.kind });
+            await restoreHeldAfterReorg(ctx, ref.tradeId, outcome.kind === 'final' ? 'held-at-depth' : 'reorged-out', saved, removable ? `The sell can no longer land: ${removedRowText(removable)}` : '');
+            if (removable && outcome.kind !== 'final') {
+                logRemovedSellRow(ctx, removable, 'reorged-out', info.hash);
+                deleteRemovedSellRow(ctx, removable);
+            }
+        },
+    });
+    return { kind: 'resolved', state: 'landed' };
+}
+
+/**
+ * One chain-truth decision for one unresolved exit attempt (no throw: a failed read is 'open'). Used by the
+ * boot pass (reconcileExitAttempts) and by every per-block re-check (watchExitAttempt).
+ */
+export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAttempt): Promise<ExitAttemptDecision> {
+    const ref = attemptRef(row);
+    let hashes: ExitAttemptHash[];
+    try {
+        hashes = parseExitAttemptHashes(row);
+    } catch (err) {
+        ctx.log.error({ err, attemptId: row.id, token: row.token, op: 'exit.attempt.unreadable' }, 'Exit attempt unreadable: its signed hashes cannot be parsed');
+        exitAttemptAlertOnce(ctx, row.id, 'unreadable', `*[EXIT ATTEMPT UNREADABLE]* \`${row.token}\` attempt ${row.id}: its signed hashes cannot be parsed; check the wallet by hand.`);
+        return { kind: 'open', why: 'unreadable' };
+    }
+    const own = hashes.filter((h) => !h.takeover && !h.contested);
+    const takeovers = hashes.filter((h) => h.takeover);
+    const contested = hashes.filter((h) => h.contested);
+    const done = (state: Exclude<ExitAttemptState, 'signed'>, outcome: Record<string, unknown>): ExitAttemptDecision => {
+        if (resolveExitAttempt(row.id, state, outcome)) ctx.log.info({ token: row.token, ...positionLogFields(ref), attemptId: row.id, kind: row.kind, state, outcome, op: 'exit.attempt.resolved' }, `Exit attempt resolved ${state} from chain truth`);
+        return { kind: 'resolved', state };
+    };
+    try {
+        for (const h of own) {
+            const receipt = await ctx.httpProvider.getTransactionReceipt(h.hash);
+            if (!receipt) continue;
+            if (receipt.status === 1) return await recordAttemptFromChain(ctx, row, h.hash, receipt);
+            return done('reverted', { hash: h.hash, block: receipt.blockNumber });
+        }
+        for (const t of takeovers) {
+            const receipt = await ctx.httpProvider.getTransactionReceipt(t.hash);
+            if (!receipt) continue;
+            // An upgraded exit's own takeover of its stuck sell (it sold this position's token) is this attempt's sale.
+            if (receipt.status === 1 && receiptSoldToken(receipt, row.token, ctx.wallet.address)) return await recordAttemptFromChain(ctx, row, t.hash, receipt);
+            // D-57 (OD-17, OD-54): an anti-rug transaction took this attempt's nonce over and mined; nothing of the
+            // attempt executed and it is not a failed exit.
+            return done('preempted-by-antirug', { takeoverHash: t.hash, takenBy: t.takeover?.by ?? null, nonce: row.nonce, block: receipt.blockNumber });
+        }
+        for (const c of contested) {
+            const receipt = await ctx.httpProvider.getTransactionReceipt(c.hash);
+            if (!receipt) continue;
+            return done('not-landed', { reason: 'lost-race', minedHash: c.hash, nonce: row.nonce });
+        }
+        if (row.nonce === null) return { kind: 'open', why: 'no nonce recorded' };
+        const latest = await ctx.httpProvider.getTransactionCount(ctx.wallet.address, 'latest');
+        const head = await ctx.httpProvider.getBlockNumber();
+        if (latest > row.nonce) {
+            // Another of our own exit transactions at this nonce mined: this attempt cannot land.
+            const ownHashes = new Set(own.map((h) => h.hash.toLowerCase()));
+            for (const other of selectOtherExitAttemptsOnChain(row.id, row.chain, Math.max(0, row.created_block - 10_000))) {
+                let theirs: ExitAttemptHash[];
+                try {
+                    theirs = parseExitAttemptHashes(other);
+                } catch {
+                    continue;
+                }
+                for (const h of theirs) {
+                    if (h.nonce !== row.nonce || ownHashes.has(h.hash.toLowerCase())) continue;
+                    const receipt = await ctx.httpProvider.getTransactionReceipt(h.hash);
+                    if (receipt) return done('not-landed', { reason: 'nonce-used-by-attempt', attemptId: other.id, hash: h.hash, nonce: row.nonce });
+                }
+            }
+            const depth = ctx.chain.confirmDepth ?? 3;
+            const since = exitAttemptUnresolvedSince.get(row.id) ?? head;
+            exitAttemptUnresolvedSince.set(row.id, since);
+            if (head - since >= 2 * depth) {
+                exitAttemptAlertOnce(ctx, row.id, 'by-hand', `*[EXIT UNRESOLVED]* \`${row.token}\` (${positionLabel(ref)}): the exit attempt ${row.id}'s nonce ${row.nonce} is used but no receipt of its hashes is visible; the bot keeps checking each block and does not sell this attempt's tokens again meanwhile. Check the wallet by hand.`);
+            }
+            return { kind: 'open', why: 'nonce used, no receipt visible yet' };
+        }
+        const latestBlock = await ctx.httpProvider.getBlock('latest');
+        const windowed = own.filter((h) => h.lastTargetBlock !== undefined || h.deadlineTs !== undefined);
+        const passed = windowed.length > 0 && windowed.every((h) => (h.lastTargetBlock === undefined || head > h.lastTargetBlock) && (h.deadlineTs === undefined || (latestBlock !== null && latestBlock.timestamp > h.deadlineTs)));
+        if (passed) return done('not-landed', { reason: 'window-passed', head });
+        return { kind: 'open', why: 'window open' };
+    } catch (err) {
+        ctx.log.warn({ err, attemptId: row.id, token: row.token, op: 'exit.attempt.inconclusive' }, 'Exit attempt re-check inconclusive (a chain read or a write failed): left open, re-checked at the next block');
+        return { kind: 'open', why: 'inconclusive' };
+    }
+}
+
+/** Re-check an unresolved attempt once per chain block time until it is resolved. */
+export function watchExitAttempt(ctx: ChainContext, id: number): void {
+    if (watchedExitAttempts.has(id)) return;
+    watchedExitAttempts.add(id);
+    const tick = (): void => {
+        const t = setTimeout(() => {
+            void (async () => {
+                const row = selectUnresolvedExitAttempts().find((r) => r.id === id);
+                if (!row) return void watchedExitAttempts.delete(id);
+                const d = await decideExitAttempt(ctx, row);
+                if (d.kind === 'resolved') return void watchedExitAttempts.delete(id);
+                tick();
+            })().catch((err: unknown) => {
+                ctx.log.error({ err, attemptId: id, op: 'exit.attempt.watch-failed' }, 'Exit attempt re-check failed: retried at the next block');
+                tick();
+            });
+        }, ctx.chain.blockTimeMs ?? 12_000);
+        if (t.unref) t.unref();
+    };
+    tick();
+}
+
+/**
+ * The boot pass (D-36): every unresolved exit attempt decided once from chain truth, after the buy-intent
+ * reconciliation and before the exit-monitor resume, so the resume sees the true state (a tier whose sale
+ * landed is completed; a position whose sale landed is sold, with the landed sale's row, never failed). The
+ * attempts left open are re-checked each block. A failure of one attempt never stops the others.
+ */
+export async function reconcileExitAttempts(contexts: ChainContext[]): Promise<void> {
+    const rows = selectUnresolvedExitAttempts();
+    if (rows.length === 0) return;
+    logger.info({ op: 'exit.attempt.reconcile', count: rows.length }, 'Reconciling unresolved exit attempts against the chain before the resume');
+    for (const row of rows) {
+        const ctx = contexts.find((c) => c.chain.name === row.chain);
+        if (!ctx) {
+            logger.warn({ op: 'exit.attempt.no-chain', attemptId: row.id, chain: row.chain, token: row.token }, 'An unresolved exit attempt names a chain that is not enabled: left open');
+            continue;
+        }
+        const d = await decideExitAttempt(ctx, row);
+        if (d.kind === 'open') {
+            ctx.log.warn({ op: 'exit.attempt.open', attemptId: row.id, token: row.token, why: d.why }, 'An exit attempt is still unresolved after the boot check: re-checked each block');
+            watchExitAttempt(ctx, row.id);
+        }
     }
 }
 
@@ -3514,6 +4008,8 @@ export async function executePartialSell(
     const ref = stateRef(state);
     const tierIndices = tiers.map((t) => t.index);
     let partialRowId: number | null = null;
+    // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): the partial sell's exit attempt (recorded before its first send).
+    let partialRec: ExitAttemptRecorder | null = null;
     let partialDeadlineSec: number | null = null;
     let partialRowSettled!: () => void;
     const partialRowReady = new Promise<void>((r) => (partialRowSettled = r));
@@ -3545,6 +4041,7 @@ export async function executePartialSell(
         const row = await sellRowForRemoval(ctx, rowId);
         if (!row) return;
         logRemovedSellRow(ctx, row, 'reorged-out', info.hash);
+        if (partialRec?.id != null) markExitAttemptReorgedOut(partialRec.id, { hash: info.hash });
         const labels = tiers.map((t) => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
         alertNoWait(ctx, `*[REORG]* \`${tokenAddress}\` partial sell (${labels}) was reorged out of the chain and can no longer land: ${removedRowText(row)}; the take-profit target(s) can be sold again.`);
         deleteRemovedSellRow(ctx, row);
@@ -3559,6 +4056,12 @@ export async function executePartialSell(
     };
 
     try {
+        // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): while an exit attempt of this position is unresolved (its
+        // sale may have landed and is not recorded yet), no partial sell is sent: a tier is never sold twice.
+        if (hasUnresolvedExitAttempt(ref)) {
+            ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.attempt-unresolved' }, 'An exit attempt of this position is still unresolved: no partial sell this cycle');
+            return false;
+        }
         const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
         const balance: bigint = await token.balanceOf(ctx.wallet.address);
 
@@ -3652,6 +4155,10 @@ export async function executePartialSell(
         // partial sell simply retries on the next poll cycle (the clamp to the
         // re-fetched balance prevents selling more than is held). Verified by
         // antiRugReason.test.ts Test 7 (source) + Test 8 (runtime).
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the attempt row is written with the first signed hash, before any
+        // send; a write that fails sends nothing (a take-profit is not a protective sell).
+        const pRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'partial', actualSellAmount, await attemptCreatedBlock(ctx), SELL_TX_DEADLINE_SEC, { tierTarget: JSON.stringify(tiers.map((t) => tierTargetKey(t.tier.multiple))), failClosed: true });
+        partialRec = pRec;
         const txHash = await withNonceLock(ctx.wallet.address, async () => {
             // Plan 24-12 Task 10 (D-57): the grant first (a partial sell holds one only once promoted, and
             // a promoted body returns here without signing, leaving it unsettled).
@@ -3661,7 +4168,8 @@ export async function executePartialSell(
                 return null;
             }
             // AUD-TX-010 (OD-55, D-17): a partial sell is a sell: the sell tip ceiling, no further sell reserved.
-            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality, leg: takeover !== null ? 'antirug-sell' : 'sell', ...(takeover !== null ? { takeover: takeoverInput(takeover, tokenAddress) } : {}) });
+            if (takeover !== null) pRec.contest(takeover.payload.hashes);
+            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality, onSigned: pRec.onSigned, leg: takeover !== null ? 'antirug-sell' : 'sell', ...(takeover !== null ? { takeover: takeoverInput(takeover, tokenAddress) } : {}) });
         }, nonceLockOptsForExit('partial-sell', 'sell', ticket));
         if (yielded || txHash === null) return yieldToAntiRug('sell');
         partialDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
@@ -3709,27 +4217,29 @@ export async function executePartialSell(
         if (intentPartial) {
             for (const { index } of tiers) state.completedTierIndices.add(index);
             try {
-                const ins = insertTrade.run(partialRow) as { lastInsertRowid?: number | bigint } | undefined;
-                if (ins?.lastInsertRowid !== undefined) intentPartial.rowId = Number(ins.lastInsertRowid);
+                if (txHash) intentPartial.rowId = recordLandedExitSell(pRec.id, partialRow).rowId;
+                else {
+                    const ins = insertTrade.run(partialRow) as { lastInsertRowid?: number | bigint } | undefined;
+                    if (ins?.lastInsertRowid !== undefined) intentPartial.rowId = Number(ins.lastInsertRowid);
+                }
             } catch (writeErr) {
                 ctx.log.error({ err: writeErr, token: tokenAddress, ...positionLogFields(ref), txHash, op: 'exit.partial.row-write-failed' }, 'The partial sell landed, but its trades row could not be written: kept in memory for the position\'s closed records');
                 void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); its tiers are marked sold and it is written with the position's closed records.`);
             }
             partialRowId = intentPartial.rowId;
         } else {
-            const partialInsert = insertTrade.run(partialRow);
-            const partialRowid = (partialInsert as { lastInsertRowid?: number | bigint } | undefined)?.lastInsertRowid;
-            partialRowId = partialRowid === undefined ? null : Number(partialRowid);
-
-            // Mark tiers as completed (D-11: high-water mark NOT reset)
-            for (const { index } of tiers) {
-                state.completedTierIndices.add(index);
-            }
-            // NF-03: persist the completed tiers SYNCHRONOUSLY here — in the same
-            // continuation as the on-chain confirm + the in-memory mutation above —
-            // so a crash before the detached dispatcher's `.then` (or the next poll
-            // tick's step-8 persist) cannot re-sell an already-completed tier on restart.
-            upsertExitState.run(serializeExitState(state));
+            // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): the partial_sell row, the completed tiers (D-11: the
+            // high-water mark is NOT reset) and the attempt's resolution in ONE transaction, keyed by the hash; the
+            // in-memory tiers are marked once it committed. A crash before it leaves the attempt for boot
+            // reconciliation, which records the tier from chain truth (it is never sold again).
+            const marked = new Set(state.completedTierIndices);
+            for (const { index } of tiers) marked.add(index);
+            const recorded = txHash
+                ? recordLandedExitSell(pRec.id, partialRow, () => upsertExitState.run(serializeExitState({ ...state, completedTierIndices: marked })))
+                : { rowId: Number(insertTrade.run(partialRow).lastInsertRowid) };
+            partialRowId = recorded.rowId;
+            for (const { index } of tiers) state.completedTierIndices.add(index);
+            if (!txHash) upsertExitState.run(serializeExitState(state));
         }
 
         const totalPctSold = tiers.reduce((sum, t) => sum + t.tier.percent, 0);
@@ -3745,6 +4255,7 @@ export async function executePartialSell(
             // Plan 24-12 Task 12 (D-57): the partial sell's settling approval was taken over by an anti-rug op;
             // nothing executed, nothing is counted, the next poll re-evaluates (the settle sent the one alert).
             ctx.log.warn({ token: tokenAddress, what: e.what, nonce: e.outcome.nonce, takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, op: 'exit.preempted-by-antirug' }, 'Partial sell cancelled: an anti-rug op took its settling nonce over');
+            if (partialRec !== null && e.outcome.cancelledHashes.some((h) => partialRec!.owns(h))) partialRec.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce });
             return false;
         }
         // Pitfall 6: partial sell failure does NOT kill exit monitor
@@ -3752,6 +4263,9 @@ export async function executePartialSell(
         return false;
     } finally {
         partialRowSettled();
+        // Plan 24-17 Task 10 (D-36): an attempt this sell did not settle is decided from chain truth each block.
+        const pr = partialRec as ExitAttemptRecorder | null;
+        if (pr !== null && pr.id !== null && pr.unresolved()) watchExitAttempt(ctx, pr.id);
         const released: SellLockRelease = releaseSellLock(ctx.chain.name, tokenAddress);
         // AUD-TX-032 (D-93): as in executeFullSell, the run's wallet hold ends here unless it passed
         // to the waiting anti-rug dispatch with the sell lock.

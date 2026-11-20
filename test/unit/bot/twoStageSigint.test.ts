@@ -327,6 +327,22 @@ function installBootMocks(): void {
     vi.doMock('../../../src/utils/db', () => ({
         db: { prepare: () => stmt, pragma: noop, exec: noop, transaction: (fn: unknown) => fn },
         insertTrade: { run: noop },
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+        insertExitAttempt: vi.fn(() => 1),
+        appendExitAttemptHash: vi.fn(),
+        resolveExitAttempt: vi.fn(() => true),
+        markExitAttemptReorgedOut: vi.fn(() => true),
+        getExitAttempt: vi.fn(() => undefined),
+        selectUnresolvedExitAttempts: vi.fn(() => []),
+        hasUnresolvedExitAttempt: vi.fn(() => false),
+        selectOtherExitAttemptsOnChain: vi.fn(() => []),
+        parseExitAttemptHashes: vi.fn(() => []),
+        recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+            const r = (noop as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+            const rowId = Number(r?.lastInsertRowid ?? 1);
+            also?.(rowId, true);
+            return { rowId, inserted: true };
+        }),
         updateTradeStatus: { run: noop },
         isTokenSniped: { get: () => undefined },
         getTradeIdForPendingToken: { get: () => undefined },

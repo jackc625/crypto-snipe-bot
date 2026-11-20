@@ -758,6 +758,8 @@ function insertTradeAndLinkIntent(intentId: number, params: InsertTradeParams, a
         const tradeId = Number(insertTrade.run(params).lastInsertRowid);
         const linked = resolveBuyIntentStmt.run({ id: intentId, state: 'landed', reason: null, tradeId, resolvedTs: Math.floor(Date.now() / 1000) });
         if (linked.changes !== 1) throw new Error(`insertTradeAndLinkIntent: buy intent ${intentId} is not unresolved; no trades row written`);
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the position's exit attempts move to its trades row.
+        relinkExitAttemptsStmt.run({ tradeId, intentId });
         // Plan 24-10 Task 4 (AUD-BUY-002, D-12): the rebind of a position armed under its intent
         // identity seeds its exit_state and stores its LP baseline here, in the same transaction.
         alsoInTransaction?.(tradeId);
@@ -776,6 +778,8 @@ function insertTradeAndHoldIntent(intentId: number, params: InsertTradeParams, a
         const tradeId = Number(insertTrade.run(params).lastInsertRowid);
         const held = markIntentHeldStmt.run({ id: intentId, tradeId });
         if (held.changes !== 1) throw new Error(`insertTradeAndHoldIntent: buy intent ${intentId} is not claimed or signed; no trades row written`);
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the position's exit attempts move to its trades row.
+        relinkExitAttemptsStmt.run({ tradeId, intentId });
         alsoInTransaction?.(tradeId);
         return tradeId;
     })();
@@ -857,6 +861,8 @@ function writeClosedBeforeRowRecords(intentId: number, buyRow: InsertTradeParams
         }
         const linked = linkClosedIntentStmt.run({ id: intentId, tradeId });
         if (linked.changes !== 1) throw new Error(`writeClosedBeforeRowRecords: buy intent ${intentId} is not a closed-before-row intent without a trade row; nothing written`);
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the position's exit attempts move to its trades row.
+        relinkExitAttemptsStmt.run({ tradeId, intentId });
         return tradeId;
     })();
 }
@@ -1140,6 +1146,193 @@ export function claimOrCheckDbOwner(walletAddress: string): DbOwnerResult {
     return result;
 }
 
+// ---------------------------------------------------------------------------
+// Exit attempts (Phase 24 plan 24-17 Task 10, AUD-EXIT-017; OD-42, D-36; schema version 15)
+//
+// One row per exit sell attempt, written synchronously when its first transaction is signed and before
+// any send (src/exitEngine.ts ExitAttemptRecorder), so every exit transaction has a durable identity
+// before it can reach the chain. Each later signed hash (a replacement, a takeover of its nonce) is
+// appended before its own send. An attempt is resolved once: live when its outcome is known, else by
+// chain truth (reconcileExitAttempts at boot and its per-block re-check). Its landed record (the sell-side
+// trades row, a partial sell's tier completion) is written in ONE transaction with its resolution, keyed
+// by the transaction hash, so a second write of the same hash is a no-op.
+// ---------------------------------------------------------------------------
+
+export type ExitAttemptKind = 'full' | 'partial' | 'fallback' | 'antirug';
+export type ExitAttemptState = 'signed' | 'landed' | 'reverted' | 'not-landed' | 'preempted-by-antirug' | 'reorged-out';
+
+/** One element of exit_attempts.signed_hashes. */
+export interface ExitAttemptHash {
+    hash: string;
+    nonce: number;
+    /** A Flashbots bundle's last target block (it cannot land after it). */
+    lastTargetBlock?: number;
+    /** An upper bound of the signed swap deadline (unix seconds). */
+    deadlineTs?: number;
+    /** D-57: an anti-rug transaction that took this attempt's settling nonce over (extends no window). */
+    takeover?: { by: string };
+    /** D-57: a stuck transaction of another op this taker attempt races at the same nonce (not ours to record). */
+    contested?: true;
+}
+
+/** An exit_attempts row as stored. */
+export interface ExitAttemptRow {
+    id: number;
+    trade_id: number | null;
+    intent_id: number | null;
+    kind: ExitAttemptKind;
+    tier_target: string | null;
+    amount_raw: string;
+    nonce: number | null;
+    signed_hashes: string;
+    state: ExitAttemptState;
+    created_block: number;
+    created_at: number;
+    resolved_at: number | null;
+    outcome_json: string | null;
+}
+
+/** An unresolved attempt with its position's chain and token (from its trades row or its buy intent). */
+export interface UnresolvedExitAttempt extends ExitAttemptRow {
+    chain: string;
+    token: string;
+}
+
+const insertExitAttemptStmt = db.prepare(`
+    INSERT INTO exit_attempts (trade_id, intent_id, kind, tier_target, amount_raw, nonce, signed_hashes, state, created_block, created_at)
+    VALUES (@tradeId, @intentId, @kind, @tierTarget, @amountRaw, @nonce, @signedHashes, 'signed', @createdBlock, @createdAt)
+`);
+const getExitAttemptStmt = db.prepare(`SELECT * FROM exit_attempts WHERE id = ?`);
+const setExitAttemptHashesStmt = db.prepare(`UPDATE exit_attempts SET signed_hashes = @signedHashes WHERE id = @id AND resolved_at IS NULL`);
+const resolveExitAttemptStmt = db.prepare(`
+    UPDATE exit_attempts SET state = @state, outcome_json = @outcome, resolved_at = @resolvedAt WHERE id = @id AND resolved_at IS NULL
+`);
+const markExitAttemptReorgedOutStmt = db.prepare(`
+    UPDATE exit_attempts SET state = 'reorged-out', outcome_json = @outcome, resolved_at = @resolvedAt WHERE id = @id AND state = 'landed'
+`);
+const selectUnresolvedExitAttemptsStmt = db.prepare(`
+    SELECT a.*, COALESCE(t.chain, i.chain) AS chain, COALESCE(t.token, i.token) AS token
+    FROM exit_attempts a
+    LEFT JOIN trades t ON t.id = a.trade_id
+    LEFT JOIN buy_intents i ON i.id = a.intent_id
+    WHERE a.resolved_at IS NULL ORDER BY a.id
+`);
+const countUnresolvedExitAttemptsForTradeStmt = db.prepare(`SELECT COUNT(*) AS n FROM exit_attempts WHERE trade_id = ? AND resolved_at IS NULL`);
+const countUnresolvedExitAttemptsForIntentStmt = db.prepare(`SELECT COUNT(*) AS n FROM exit_attempts WHERE intent_id = ? AND resolved_at IS NULL`);
+const selectAttemptsAtNonceStmt = db.prepare(`
+    SELECT a.* FROM exit_attempts a
+    LEFT JOIN trades t ON t.id = a.trade_id
+    LEFT JOIN buy_intents i ON i.id = a.intent_id
+    WHERE a.id <> @id AND COALESCE(t.chain, i.chain) = @chain AND a.created_block >= @fromBlock ORDER BY a.id
+`);
+const sellRowByHashStmt = db.prepare(`SELECT id FROM trades WHERE tx_hash = ? COLLATE NOCASE AND action IN ('sell', 'partial_sell') ORDER BY id LIMIT 1`);
+// Plan 24-10 Task 4's rebind and closed-before-row writer move an intent-identity position's attempts to its
+// trades row in the same transaction that links the intent (the CHECK allows exactly one of the two).
+const relinkExitAttemptsStmt = db.prepare(`UPDATE exit_attempts SET trade_id = @tradeId, intent_id = NULL WHERE intent_id = @intentId`);
+
+/** Parse an attempt's signed_hashes (throws on a value that is not a JSON array). */
+export function parseExitAttemptHashes(row: Pick<ExitAttemptRow, 'id' | 'signed_hashes'>): ExitAttemptHash[] {
+    const v: unknown = JSON.parse(row.signed_hashes);
+    if (!Array.isArray(v)) throw new Error(`exit_attempts row ${row.id}: signed_hashes is not a JSON array`);
+    return v as ExitAttemptHash[];
+}
+
+/** The named parameters of insertExitAttempt. */
+export interface InsertExitAttemptParams {
+    tradeId: number | null;
+    intentId: number | null;
+    kind: ExitAttemptKind;
+    tierTarget: string | null;
+    amountRaw: string;
+    nonce: number | null;
+    hashes: readonly ExitAttemptHash[];
+    createdBlock: number;
+}
+
+/** Insert one attempt (state 'signed', with its first hashes); returns its id. */
+function insertExitAttempt(p: InsertExitAttemptParams, nowSec: number = Math.floor(Date.now() / 1000)): number {
+    return Number(
+        insertExitAttemptStmt.run({
+            tradeId: p.tradeId,
+            intentId: p.intentId,
+            kind: p.kind,
+            tierTarget: p.tierTarget,
+            amountRaw: p.amountRaw,
+            nonce: p.nonce,
+            signedHashes: JSON.stringify(p.hashes),
+            createdBlock: p.createdBlock,
+            createdAt: nowSec,
+        }).lastInsertRowid,
+    );
+}
+
+/** Append one signed hash to an unresolved attempt (synchronous, before the hash is sent). */
+function appendExitAttemptHash(id: number, h: ExitAttemptHash): void {
+    db.transaction(() => {
+        const row = getExitAttemptStmt.get(id) as ExitAttemptRow | undefined;
+        if (!row) throw new Error(`appendExitAttemptHash: exit attempt ${id} does not exist`);
+        if (row.resolved_at !== null) throw new Error(`appendExitAttemptHash: exit attempt ${id} is already resolved (${row.state})`);
+        const hashes = parseExitAttemptHashes(row);
+        if (hashes.some((x) => x.hash.toLowerCase() === h.hash.toLowerCase())) return;
+        hashes.push(h);
+        setExitAttemptHashesStmt.run({ id, signedHashes: JSON.stringify(hashes) });
+    })();
+}
+
+/** Resolve an unresolved attempt; returns false (writing nothing) when it was already resolved. */
+function resolveExitAttempt(id: number, state: Exclude<ExitAttemptState, 'signed'>, outcome: Record<string, unknown>, nowSec: number = Math.floor(Date.now() / 1000)): boolean {
+    return resolveExitAttemptStmt.run({ id, state, outcome: JSON.stringify(outcome), resolvedAt: nowSec }).changes === 1;
+}
+
+/** A landed attempt whose sell was reorged out and can no longer land (its sell row removed). */
+function markExitAttemptReorgedOut(id: number, outcome: Record<string, unknown>, nowSec: number = Math.floor(Date.now() / 1000)): boolean {
+    return markExitAttemptReorgedOutStmt.run({ id, outcome: JSON.stringify(outcome), resolvedAt: nowSec }).changes === 1;
+}
+
+function getExitAttempt(id: number): ExitAttemptRow | undefined {
+    return getExitAttemptStmt.get(id) as ExitAttemptRow | undefined;
+}
+
+function selectUnresolvedExitAttempts(): UnresolvedExitAttempt[] {
+    return selectUnresolvedExitAttemptsStmt.all() as UnresolvedExitAttempt[];
+}
+
+/** True while the position (its trades row or its buy intent) has an unresolved exit attempt. */
+function hasUnresolvedExitAttempt(ref: { kind: 'trade'; tradeId: number } | { kind: 'intent'; intentId: number }): boolean {
+    const r = (ref.kind === 'trade' ? countUnresolvedExitAttemptsForTradeStmt.get(ref.tradeId) : countUnresolvedExitAttemptsForIntentStmt.get(ref.intentId)) as { n: number };
+    return Number(r.n) > 0;
+}
+
+/** The other attempts of the chain created at or after `fromBlock` (a nonce-identity check of our own transactions). */
+function selectOtherExitAttemptsOnChain(id: number, chain: string, fromBlock: number): ExitAttemptRow[] {
+    return selectAttemptsAtNonceStmt.all({ id, chain, fromBlock }) as ExitAttemptRow[];
+}
+
+/** The id of the sell-side trades row that records this transaction hash, if one does. */
+function sellRowIdByHash(hash: string): number | null {
+    const r = sellRowByHashStmt.get(hash) as { id: number } | undefined;
+    return r ? Number(r.id) : null;
+}
+
+/**
+ * A landed exit sell's records in ONE transaction, keyed by its transaction hash: its sell-side trades row
+ * (inserted only when no sell-side row records that hash yet), then `alsoInTransaction` (a partial sell's
+ * tier completion, a closed position's buy row), then the attempt's resolution 'landed' (when an attempt is
+ * named and still unresolved). A second call for the same hash inserts nothing. Returns the sell row's id
+ * and whether this call inserted it.
+ */
+function recordLandedExitSell(attemptId: number | null, row: InsertTradeParams, alsoInTransaction?: (rowId: number, inserted: boolean) => void, nowSec: number = Math.floor(Date.now() / 1000)): { rowId: number; inserted: boolean } {
+    if (!row.txHash) throw new Error('recordLandedExitSell: a landed sell has a transaction hash');
+    const hash = row.txHash;
+    return db.transaction((): { rowId: number; inserted: boolean } => {
+        const existing = sellRowIdByHash(hash);
+        const rowId = existing ?? Number(insertTrade.run(row).lastInsertRowid);
+        alsoInTransaction?.(rowId, existing === null);
+        if (attemptId !== null) resolveExitAttemptStmt.run({ id: attemptId, state: 'landed', outcome: JSON.stringify({ hash, sellRowId: rowId, action: row.action }), resolvedAt: nowSec });
+        return { rowId, inserted: existing === null };
+    })();
+}
+
 export {
     db,
     insertTrade,
@@ -1178,6 +1371,17 @@ export {
     // Plan 24-10 Task 4 (AUD-BUY-002, D-12): positions closed before their trades row was written
     selectClosedBeforeRowIntents,
     writeClosedBeforeRowRecords,
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): exit attempts (schema version 15)
+    insertExitAttempt,
+    appendExitAttemptHash,
+    resolveExitAttempt,
+    markExitAttemptReorgedOut,
+    getExitAttempt,
+    selectUnresolvedExitAttempts,
+    hasUnresolvedExitAttempt,
+    selectOtherExitAttemptsOnChain,
+    sellRowIdByHash,
+    recordLandedExitSell,
     // WR-06: cached query for preflight checkStaleData
     getStaleTradesQuery,
     // Phase 21.2 / Plan 21.2-11 / STOP-THE-LINE-04-D / S-1 — restart-resume read side

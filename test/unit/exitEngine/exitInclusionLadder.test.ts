@@ -48,6 +48,22 @@ vi.mock('../../../src/utils/txSettle', async () => {
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: vi.fn() },
     // A row with a modest original so the dust threshold is well below the test
@@ -198,7 +214,12 @@ vi.mock('ethers', async () => {
         this.allowance = () => Promise.resolve(allowanceValue);
         this.approve = approveMock;
         this.getAmountsOut = getAmountsOutMock;
-        this.swapExactTokensForETHSupportingFeeOnTransferTokens = swapFeeOnTransferMock;
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the public fallback populates its swap, signs it, reports
+        // the hash to its exit attempt and then broadcasts it (the wallet's own sendTransaction steps); the
+        // populated request carries the call's arguments to the wallet stub, whose broadcast calls the mock.
+        this.swapExactTokensForETHSupportingFeeOnTransferTokens = Object.assign((...a: unknown[]) => swapFeeOnTransferMock(...a), {
+            populateTransaction: async (...a: unknown[]) => ({ to: '0x2222222222222222222222222222222222222222', data: '0x', swapArgs: a }),
+        });
         this.interface = { encodeFunctionData: () => '0xdeadbeef' };
     }
     return { ...actual, Contract: MockContract };
@@ -209,6 +230,23 @@ vi.mock('ethers', async () => {
 // -----------------------------------------------------------------------------
 
 const WALLET = '0x1111111111111111111111111111111111111111';
+
+/**
+ * Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the wallet steps of the public fallback's own send (populate,
+ * sign, broadcast). The broadcast calls swapFeeOnTransferMock with the arguments the swap was populated
+ * with, so it is called once per sent fallback sell, exactly where the contract call was before.
+ */
+function fallbackSigner(): { provider: { broadcastTransaction: () => Promise<unknown> }; populateTransaction: (req: { swapArgs?: unknown[] }) => Promise<Record<string, unknown>>; signTransaction: () => Promise<string> } {
+    let last: unknown[] = [];
+    return {
+        provider: { broadcastTransaction: async () => swapFeeOnTransferMock(...last) },
+        populateTransaction: async (req) => {
+            last = req.swapArgs ?? [];
+            return { type: 2, chainId: 1n, nonce: 7, gasLimit: 300_000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, to: '0x2222222222222222222222222222222222222222', data: '0x', value: 0n };
+        },
+        signTransaction: async () => '0x02f8',
+    };
+}
 
 function buildCtx() {
     return {
@@ -223,7 +261,7 @@ function buildCtx() {
             honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
-        wallet: { address: WALLET },
+        wallet: { address: WALLET, ...fallbackSigner() },
         httpProvider: {
             getTransactionCount: vi.fn().mockResolvedValue(7),
             // AUD-TX-019: the public fallback reads the fee market before it sends.

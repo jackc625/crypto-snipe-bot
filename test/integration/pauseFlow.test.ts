@@ -228,6 +228,7 @@ vi.mock('../../src/utils/exitManager', () => ({
 }));
 
 vi.mock('../../src/exitEngine', () => ({
+    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: vi.fn(),
     // Phase 21.2-09: bot.ts now imports setExitWorkerWatchdog from ./exitEngine
     // (alongside startExitMonitor/resumeExitMonitor). Mocked here so importing
@@ -517,6 +518,22 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             return {
                 db: { prepare: vi.fn().mockReturnValue(stmt), pragma: vi.fn(), exec: vi.fn(), transaction: vi.fn().mockImplementation((fn: any) => fn) },
                 insertTrade: { run: vi.fn() },
+                // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+                insertExitAttempt: vi.fn(() => 1),
+                appendExitAttemptHash: vi.fn(),
+                resolveExitAttempt: vi.fn(() => true),
+                markExitAttemptReorgedOut: vi.fn(() => true),
+                getExitAttempt: vi.fn(() => undefined),
+                selectUnresolvedExitAttempts: vi.fn(() => []),
+                hasUnresolvedExitAttempt: vi.fn(() => false),
+                selectOtherExitAttemptsOnChain: vi.fn(() => []),
+                parseExitAttemptHashes: vi.fn(() => []),
+                recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+                    const r = undefined as { lastInsertRowid?: number | bigint } | undefined;
+                    const rowId = Number(r?.lastInsertRowid ?? 1);
+                    also?.(rowId, true);
+                    return { rowId, inserted: true };
+                }),
                 updateTradeStatus: { run: vi.fn() },
                 isTokenSniped: { get: vi.fn().mockReturnValue(undefined) },
                 getTradeIdForPendingToken: { get: vi.fn() },

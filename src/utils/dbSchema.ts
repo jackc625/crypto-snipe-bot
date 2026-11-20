@@ -11,7 +11,7 @@ import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
 import { logger } from './logger';
 
-export const CURRENT_SCHEMA_VERSION = 14;
+export const CURRENT_SCHEMA_VERSION = 15;
 
 export function migrateSchema(db: Database.Database): void {
     const version = db.pragma('user_version', { simple: true }) as number;
@@ -521,6 +521,52 @@ export function migrateSchema(db: Database.Database): void {
             }
         })();
         logger.info('Added exit_state.partial_tiers_completed_targets and tiers_legacy; legacy completed-tier lists are kept and flagged (schema version 14)');
+    }
+
+    if (version < 15) {
+        // Phase 24 / Plan 24-17 Task 10 / D-36 / OD-42 (AUD-EXIT-017): every exit sell transaction gets a durable
+        // identity before it is broadcast (the buy side's D-12 write-ahead pattern applied to exits). One row per
+        // exit sell attempt (a private sell, a public fallback sell, a partial take-profit sell, an anti-rug sell),
+        // written synchronously when its first transaction is signed and before any send, so a crash between the
+        // broadcast and the bot's own record still leaves the hash for boot reconciliation
+        // (src/exitEngine.ts reconcileExitAttempts):
+        //   - trade_id / intent_id: the position (its trades row, or, while its trades write keeps failing, its buy
+        //     intent, 24-10 Task 4); exactly one is set (CHECK). The intent's rebind moves its rows to the trade.
+        //   - kind: full (a routine private sell) | partial | fallback (the public fallback) | antirug.
+        //   - tier_target: a partial sell's tier targets (a JSON array of tierTargetKey strings); NULL otherwise.
+        //   - amount_raw: the token units the attempt sells (an integer string).
+        //   - nonce, signed_hashes: the first nonce and every signed hash with its nonce and validity window
+        //     (JSON array; an anti-rug takeover of the attempt's nonce is tagged takeover, the stuck hashes a
+        //     taker watches are tagged contested).
+        //   - state: signed (unresolved) | landed | reverted | not-landed | preempted-by-antirug | reorged-out.
+        //   - created_block: the head before the attempt signed (the lower bound of any nonce scan).
+        //   - outcome_json: what resolved it (the landed hash and its trades row, the takeover hash, the reason).
+        // Additive only: no existing table, row or column changes, and the new table starts empty (R9 proves it on
+        // a real copy). DDL in one transaction; IF NOT EXISTS makes a re-run a no-op. One-way (D-36): the Phase 22
+        // newer-schema guard then refuses a version 14 build on this database.
+        db.transaction(() => {
+            db.exec(`
+                CREATE TABLE IF NOT EXISTS exit_attempts (
+                    id INTEGER PRIMARY KEY,
+                    trade_id INTEGER REFERENCES trades(id),
+                    intent_id INTEGER REFERENCES buy_intents(id),
+                    kind TEXT NOT NULL CHECK(kind IN ('full', 'partial', 'fallback', 'antirug')),
+                    tier_target TEXT,
+                    amount_raw TEXT NOT NULL,
+                    nonce INTEGER,
+                    signed_hashes TEXT NOT NULL DEFAULT '[]',
+                    state TEXT NOT NULL CHECK(state IN ('signed', 'landed', 'reverted', 'not-landed', 'preempted-by-antirug', 'reorged-out')),
+                    created_block INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    resolved_at INTEGER,
+                    outcome_json TEXT,
+                    CHECK((trade_id IS NULL) <> (intent_id IS NULL))
+                );
+                CREATE INDEX IF NOT EXISTS idx_exit_attempts_unresolved ON exit_attempts(resolved_at);
+                CREATE INDEX IF NOT EXISTS idx_exit_attempts_trade ON exit_attempts(trade_id);
+            `);
+        })();
+        logger.info('Created exit_attempts table (schema version 15)');
     }
 
     // Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54): written only when it changes, so a run on a database

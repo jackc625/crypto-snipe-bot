@@ -52,7 +52,7 @@ import { sanitizeReason } from "./utils/honeypot/sanitize";
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
 import { sendTelegramAlert } from "./utils/notifier";
 import { sendCtxAlert } from "./utils/notifier";
-import { db, insertTradeInTransaction, isTokenSniped, selectOpenBuyOfToken, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
+import { db, insertTradeInTransaction, isTokenSniped, selectOpenBuyOfToken, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, hasUnresolvedExitAttempt, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
 import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from "./utils/db";
 import type { BroadcastHandle, FinalityHandler, SignedAttempt } from "./utils/mevStrategies/types";
 import { BuyGasAboveMaxError } from "./utils/mevStrategies/types";
@@ -86,7 +86,7 @@ import {
     clearAllTimers,
     hasExitMonitorTimer,
 } from "./utils/exitManager";
-import { startExitMonitor, resumeExitMonitor, setExitWorkerWatchdog, stopMonitoringReorgedBuy, registerIntentPosition, rebindExitPosition, liveExitState, serializeExitState, type IntentSellRecord } from './exitEngine';
+import { startExitMonitor, resumeExitMonitor, setExitWorkerWatchdog, stopMonitoringReorgedBuy, registerIntentPosition, rebindExitPosition, liveExitState, serializeExitState, reconcileExitAttempts, type IntentSellRecord } from './exitEngine';
 import { positionDexUnresolved, storedPositionDex } from './utils/positionDex';
 import { approvePrivately } from './utils/privateApproval';
 import { intentRef, positionKey, tradeRef } from './utils/positionRef';
@@ -3524,6 +3524,18 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
             escalate(ctx, 'buy.intent.reconcile-failed', err, 'BUY INTENT RECONCILIATION FAILED: unresolved buys are not tracked until the next start', { chain: ctx.chain.name });
         }
     }
+    // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): every unresolved exit attempt is decided from chain truth
+    // before the resume, so the resume sees the true state: a tier whose sale landed is completed (never sold
+    // again), a position whose sale landed is sold with the landed sale's row (never failed). A failure of the
+    // pass as a whole is escalated per chain; the resume still runs.
+    if (stopped('exit attempt reconciliation')) return;
+    try {
+        await reconcileExitAttempts(contexts);
+    } catch (err) {
+        for (const ctx of contexts) {
+            escalate(ctx, 'exit.attempt.reconcile-failed', err, 'EXIT ATTEMPT RECONCILIATION FAILED: unresolved exit sells are not recorded until the next start', { chain: ctx.chain.name });
+        }
+    }
     if (stopped('exit-monitor resume')) return;
     try {
         await resumeMultiChainMonitoring(contexts);
@@ -4516,6 +4528,13 @@ export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Prom
         ctx.log.info({ token, poolType: trade.pool_type, tradeId: trade.id }, 'Resuming exit monitor for pending token');
         const tokenContract = new Contract(token, ERC20_ABI, ctx.wallet);
         const step = tokenContract.balanceOf(ctx.wallet.address).then(async (balance: bigint) => {
+            if (balance === 0n && hasUnresolvedExitAttempt({ kind: 'trade', tradeId: trade.id })) {
+                // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): a sell of this position is still unresolved (its
+                // receipt not visible yet): the position is not closed with a zero-proceeds placeholder; the
+                // attempt's per-block re-check records the landed sale from chain truth when its receipt appears.
+                ctx.log.warn({ token, tradeId: trade.id, op: 'resume.zero-balance.exit-attempt-unresolved' }, 'Zero balance at resume while a sell of this position is unresolved: its record waits for chain truth');
+                return;
+            }
             if (balance === 0n) {
                 // Phase 24 plan 24-09 Task 6 (AUD-DB-003, OD-64, OD-58, D-23): a landed position the
                 // wallet no longer holds (sold or drained outside the bot) is recorded CLOSED, never

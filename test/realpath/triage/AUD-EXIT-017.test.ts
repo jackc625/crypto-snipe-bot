@@ -50,14 +50,21 @@
 // not recorded 'sold' while the position is still held. Today: the sell row is inserted 'sold'
 // before the balance check, which then keeps the position monitored as exit_failed_held.
 //
+// Fixed by plan 24-17 Task 10 (OD-42, D-36): every exit transaction has a durable identity before it is
+// broadcast (exit_attempts, schema 15), a landed sale's record is written in one transaction with its
+// attempt's resolution keyed by the transaction hash, the boot reconciles every unresolved attempt from chain
+// truth before the resume (reconcileExitAttempts), and a full sell's row is written after the still-held
+// check (a sell that left the position held is recorded as the partial sale it was). The restarts below run
+// the boot's order: reconcileExitAttempts, then resumeMultiChainMonitoring. Each claim is a fixedBug.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it, vi } from 'vitest';
 import { Transaction, id } from 'ethers';
 import { harnessState, type HoldHandle } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { serveLoopback, type RailedChild } from '../harness/loopback';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
 import { killProcessTree, spawnRailedChildAsync } from '../../rails/spawnRailedChild';
 import { expectRailedLoopbackOnly, newCaseId } from './fixtures/crashRun';
 import { driveChain, heldPosition, incomingHolder } from './fixtures/AUD-API-001-dashboard-sell';
@@ -215,25 +222,28 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             // What the crash left in the database: no partial_sell row, no tier completed.
             expect(sc.graph.db.prepare("SELECT count(*) AS n FROM trades WHERE action = 'partial_sell'").get()).toEqual({ n: 0 });
 
-            // The restart, in this process, on the same database and chain; the price is still above 2x.
+            // The restart, in this process, on the same database and chain, in the boot's order (the exit-attempt
+            // pass, then the resume); the price is still above 2x.
             await restartGraph(sc);
+            await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
             const fromSubmit = sc.node.submitted.length;
             sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
             await stepUntilTrue(() => opLogged('exit.monitor.resumed'), { what: 'the restarted bot resuming the position', maxSteps: 20_000 });
             await stepFor(30_000);
             const resold = walletSells(sc, fromSubmit).filter((x) => x.amountIn === (bought * 25n) / 100n);
 
-            knownBug(ctx, 'AUD-EXIT-017', {
+            // closes-finding: AUD-EXIT-017
+            fixedBug(ctx, 'AUD-EXIT-017', {
                 claim: 'partial-tier-resold-after-crash',
                 correct: { tierSoldAgainAfterRestart: false },
-                observed: { tierSoldAgainAfterRestart: true },
                 actual: { tierSoldAgainAfterRestart: resold.length > 0 },
-                expectedPlain: 'A partial take-profit tier whose sell has landed is never sold again, even when the bot dies before it saved the tier and then restarts.',
-                actualPlain: 'The bot was killed after its 2x partial sell landed and before it saved the tier; after the restart it resumed the position with no tier completed and sold the same quarter again.',
             });
-            // Bug detail, after the marker: the restarted bot's own record of it.
+            // How it behaves now: the landed partial sale is recorded once from the chain (its row with the landed
+            // hash) and its tier completed by target; the position stays held and monitored.
+            expect(sc.graph.db.prepare("SELECT tx_hash, amount_in FROM trades WHERE action = 'partial_sell'").all()).toEqual([{ tx_hash: firstSale[0].hash, amount_in: ((bought * 25n) / 100n).toString() }]);
             expect(exitStateRow(sc, tradeId)).toBeDefined();
-            await stepUntilTrue(() => opLogged('exit.partial.executed'), { what: 'the second partial sell confirming', maxSteps: 20_000 });
+            expect((sc.graph.db.prepare('SELECT partial_tiers_completed_targets AS t FROM exit_state WHERE trade_id = ?').get(tradeId) as { t: string }).t).toBe('["2"]');
+            expect(walletSells(sc, fromSubmit)).toEqual([]);
         },
         CRASH_TEST_TIMEOUT_MS,
     );
@@ -273,20 +283,21 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             expect(landedProceeds).toBeGreaterThan(0n);
 
             await restartGraph(sc);
+            await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
             sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
             await stepFor(10_000);
             const sellRows = sc.graph.db.prepare("SELECT tx_hash, amount_out FROM trades WHERE token = ? AND action = 'sell'").all(sc.token.toLowerCase()) as Array<{ tx_hash: string | null; amount_out: string | null }>;
             const landedSaleRecorded = sellRows.some((r) => (r.tx_hash ?? '').toLowerCase() === landedHash.toLowerCase() && r.amount_out === landedProceeds.toString());
 
             // D-65 (stricter correct, 2026-11-16): sold AND the landed sale recorded from the chain.
-            knownBug(ctx, 'AUD-EXIT-017', {
+            // closes-finding: AUD-EXIT-017
+            fixedBug(ctx, 'AUD-EXIT-017', {
                 claim: 'sold-position-resumed-as-failed',
                 correct: { recordedSoldWithLandedSaleFromChain: true },
-                observed: { recordedSoldWithLandedSaleFromChain: false },
                 actual: { recordedSoldWithLandedSaleFromChain: buyRow(sc)?.status === 'sold' && landedSaleRecorded },
-                expectedPlain: 'A position whose sell landed is recorded sold, and the landed sale is recorded from the chain (a sell row with the sale\'s transaction hash and the proceeds its receipt paid the wallet), even when the bot dies before it finished closing it and then restarts.',
-                actualPlain: 'The bot was killed after its full sell landed and before teardown; after the restart no sell row records the landed sale: the resume read a zero balance and marked the buy row failed (before plan 24-09) or recorded the position sold with a zero-proceeds placeholder sell row and no hash (after it), so the proceeds and P&L of the real sale are lost.',
             });
+            // How it behaves now: one sell row, the landed one (no zero-proceeds placeholder beside it).
+            expect(sellRows).toHaveLength(1);
         },
         CRASH_TEST_TIMEOUT_MS,
     );
@@ -310,15 +321,16 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
         expect(decodeSellRaw(landed[0].raw, sellRouterOf(sc), sc.token)!.amountIn).toBe(pos.bought);
         expect(Transaction.from(landed[0].raw).from).toBe(sc.wallet.address);
 
-        knownBug(ctx, 'AUD-EXIT-017', {
+        // closes-finding: AUD-EXIT-017
+        fixedBug(ctx, 'AUD-EXIT-017', {
             claim: 'sold-row-before-still-held-check',
             correct: { stillHeldPositionRecordedSold: false },
-            observed: { stillHeldPositionRecordedSold: true },
             actual: { stillHeldPositionRecordedSold: sell?.status === 'sold' },
-            expectedPlain: 'A full sell after which the wallet still holds the token is not recorded as a sold trade; its record waits for the balance check and says the position is still held.',
-            actualPlain: 'The stop-loss sold the balance it had read, the wallet still held the tokens another holder sent meanwhile, and the sell row was already inserted with status sold before the balance check kept the position monitored as exit_failed_held.',
         });
-        expect(sell).toEqual({ status: 'sold', amount_in: pos.bought.toString() });
+        // How it behaves now: the row is written after the balance check and records the partial sale it was.
+        expect(sell).toBeUndefined();
+        expect(sc.graph.db.prepare("SELECT status, amount_in, tx_hash FROM trades WHERE token = ? AND action = 'partial_sell'").all(sc.token.toLowerCase())).toEqual([{ status: 'sold', amount_in: pos.bought.toString(), tx_hash: landed[0].hash }]);
+        expect(buyRow(sc)?.status).toBe('pending');
         expect(sc.graph.db.prepare('SELECT exit_status FROM exit_state WHERE trade_id = ?').get(pos.tradeId)).toEqual({ exit_status: 'exit_failed_held' });
         // Let the next poll sell the rest, so nothing is in flight at teardown. Since plan 24-05
         // (AUD-EXIT-020, OD-42, D-36) the exit_state row is deleted only once that sell is final at the

@@ -208,6 +208,22 @@ const resumeExitMonitorAllMock = vi.fn().mockReturnValue([]);
 vi.mock('../../../src/utils/db', () => ({
     db: { prepare: prepareSpy },
     insertTrade: { run: vi.fn() },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = undefined as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     // Plan 24-10 (AUD-DB-004, D-12): the buy writes its write-ahead intent row and links its trades row to
     // it in one transaction; the boot reconciles unresolved intents (none here) before the resume.
     insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
@@ -345,6 +361,7 @@ vi.mock('../../../src/utils/exitManager', () => ({
 
 const startExitMonitorMock = vi.fn().mockResolvedValue(undefined);
 vi.mock('../../../src/exitEngine', () => ({
+    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: vi.fn().mockResolvedValue(undefined),
     executeFullSell: vi.fn(),

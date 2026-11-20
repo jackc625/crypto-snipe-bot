@@ -496,7 +496,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
                 const b = post[t];
                 if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 12 step`);
             }
-            for (const t of Object.keys(post)) if (t !== 'buy_intents' && !(t in preTables)) failures.push(`table ${t} appeared across the version 12 step`);
+            for (const t of Object.keys(post)) if (t !== 'buy_intents' && !(t in preTables) && !laterStepTable(db, t)) failures.push(`table ${t} appeared across the version 12 step`);
         }
         return failures;
     },
@@ -547,7 +547,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
                 const b = post[t];
                 if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 13 step`);
             }
-            for (const t of Object.keys(post)) if (!(t in preTables)) failures.push(`table ${t} appeared across the version 13 step`);
+            for (const t of Object.keys(post)) if (!(t in preTables) && !laterStepTable(db, t)) failures.push(`table ${t} appeared across the version 13 step`);
         }
         return failures;
     },
@@ -596,11 +596,50 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
                 const b = post[t];
                 if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 14 step`);
             }
-            for (const t of Object.keys(post)) if (!(t in preTables)) failures.push(`table ${t} appeared across the version 14 step`);
+            for (const t of Object.keys(post)) if (!(t in preTables) && !laterStepTable(db, t)) failures.push(`table ${t} appeared across the version 14 step`);
+        }
+        return failures;
+    },
+    // Schema 15 (Phase 24 plan 24-17 Task 10, D-36, OD-42, AUD-EXIT-017): the exit attempts table. The step is
+    // additive: exit_attempts exists with exactly its version 15 columns, its kind and state CHECKs and its
+    // one-of trade_id / intent_id CHECK, and holds no row (the step writes none; the bot inserts an attempt only
+    // when an exit signs). When version 15 is the only step this run applied (the copy was at version 14), every
+    // table that existed before is unchanged row for row and no other table appeared; a run through earlier
+    // versions leaves those tables to their own entries.
+    15: (db, pre, preTables) => {
+        if (!hasTable(db, 'exit_attempts')) return ['the exit_attempts table does not exist after the version 15 step'];
+        const failures: string[] = [];
+        const cols = (db.prepare("SELECT name FROM pragma_table_info('exit_attempts') ORDER BY cid").all() as { name: string }[]).map((r) => r.name);
+        if (JSON.stringify(cols) !== JSON.stringify(EXIT_ATTEMPT_COLUMNS)) failures.push(`exit_attempts has the columns ${JSON.stringify(cols)}, not ${JSON.stringify(EXIT_ATTEMPT_COLUMNS)}`);
+        const sql = String((db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'exit_attempts'").get() as { sql: string }).sql).replace(/\s+/g, ' ');
+        for (const want of ["CHECK(kind IN ('full', 'partial', 'fallback', 'antirug'))", 'CHECK((trade_id IS NULL) <> (intent_id IS NULL))', 'REFERENCES trades(id)', 'REFERENCES buy_intents(id)']) {
+            if (!sql.includes(want)) failures.push(`exit_attempts is missing ${want}`);
+        }
+        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM exit_attempts').get() as { v: number }).v);
+        if (rows !== 0) failures.push(`exit_attempts holds ${rows} row(s) after the version 15 step, which writes none`);
+        const captured = PRE_ROWS.get(pre);
+        if (!captured) return [...failures, 'the pre-migration version was not captured'];
+        if (captured.version === 14) {
+            const post = tableFacts(db);
+            for (const [t, a] of Object.entries(preTables)) {
+                const b = post[t];
+                if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 15 step`);
+            }
+            for (const t of Object.keys(post)) if (t !== 'exit_attempts' && !(t in preTables)) failures.push(`table ${t} appeared across the version 15 step`);
         }
         return failures;
     },
 };
+
+/** The exit_attempts columns of schema version 15, in order (R9_ASSERTIONS[15]). */
+const EXIT_ATTEMPT_COLUMNS = [
+    'id', 'trade_id', 'intent_id', 'kind', 'tier_target', 'amount_raw', 'nonce', 'signed_hashes', 'state', 'created_block', 'created_at', 'resolved_at', 'outcome_json',
+];
+
+/** A table a later schema step creates on this same run (its own R9_ASSERTIONS entry states it). */
+function laterStepTable(db: Database.Database, table: string): boolean {
+    return table === 'exit_attempts' && Number(db.pragma('user_version', { simple: true })) >= 15;
+}
 
 /** The exit_state columns of schema version 13, in order (R9_ASSERTIONS[13]). */
 const EXIT_STATE_V13_COLUMNS = [

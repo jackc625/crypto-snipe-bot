@@ -75,6 +75,7 @@ vi.mock('../../../src/utils/logger', () => ({
 }));
 
 vi.mock('../../../src/exitEngine', () => ({
+    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     startExitMonitor: vi.fn().mockResolvedValue(undefined),
     resumeExitMonitor: resumeExitMonitorMock,
     executeFullSell: vi.fn(),
@@ -103,6 +104,22 @@ vi.mock('../../../src/anti-rug/lpBaseline', () => ({
 vi.mock('../../../src/utils/db', () => ({
     db: { prepare: vi.fn().mockReturnValue({ all: vi.fn().mockReturnValue([]), get: vi.fn(), run: vi.fn() }) },
     insertTrade: { run: vi.fn() },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = undefined as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     isTokenSniped: { get: vi.fn().mockReturnValue(undefined) },
     updateTradeStatus: { run: updateTradeStatusRunMock },
     // Phase 24 plan 24-09 Task 6 (AUD-DB-003, D-23): the resume's zero-balance close.

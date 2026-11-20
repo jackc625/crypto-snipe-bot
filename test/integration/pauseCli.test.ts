@@ -63,6 +63,7 @@ vi.mock('../../src/utils/exitManager', () => ({
 }));
 
 vi.mock('../../src/exitEngine', () => ({
+    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: vi.fn(),
     exitConfig: {
         trailingStopPct: 15,

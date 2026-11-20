@@ -81,6 +81,22 @@ vi.doMock('../../../src/utils/notifier', () => ({ sendTelegramAlert: vi.fn(), se
 vi.doMock('../../../src/utils/db', () => ({
     db: { prepare: vi.fn(), pragma: vi.fn(), exec: vi.fn(), transaction: vi.fn() },
     insertTrade: { run: insertTradeRunMock },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = (insertTradeRunMock as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     // Plan 24-10 (AUD-DB-004, D-12): the buy writes its write-ahead intent row and links its trades row
     // to it in one transaction (insertTradeAndLinkIntent); the link calls the same insertTrade spy.
     insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },

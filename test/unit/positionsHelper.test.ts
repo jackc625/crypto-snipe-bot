@@ -9,6 +9,7 @@ vi.mock('../../src/utils/db', () => ({
 
 // Mock exitEngine (queryPrice + exitConfig)
 vi.mock('../../src/exitEngine', () => ({
+    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     queryPrice: vi.fn(),
     exitConfig: {
         urgencyWindowMs: 3600000,

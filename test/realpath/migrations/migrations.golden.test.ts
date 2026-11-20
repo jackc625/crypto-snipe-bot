@@ -4,7 +4,8 @@
 //
 // Each test runs src/utils/dbSchema.ts migrateSchema itself (never a mirror of it) on an
 // in-memory database and compares the result with the recording of the current schema version,
-// fixtures/schema-v14.json (Phase 24 plan 24-17 Task 9, D-36: schema-v13.json plus
+// fixtures/schema-v15.json (Phase 24 plan 24-17 Task 10, D-36: schema-v14.json plus the exit_attempts table);
+// schema-v14.json (Phase 24 plan 24-17 Task 9, D-36: schema-v13.json plus
 // exit_state.partial_tiers_completed_targets and tiers_legacy; schema-v13.json (Phase 24 plan 24-17 Task 1, D-29, D-30: schema-v12.json with exit_state rebuilt,
 // entry_price and high_water_mark nullable plus probe_amount_raw, token_decimals and sell_tax_bps;
 // schema-v12.json (Phase 24 plan 24-10 Task 2, D-12: schema-v11.json plus the buy_intents table) and
@@ -45,7 +46,7 @@ import { R9_ASSERTIONS, R9_PRE_FACTS, exitStateProbeFacts, tableFacts, tiersLega
 import { applyV4Schema } from './fixtures/v4Schema';
 import { V11_EXIT_STATE, V11_EXPECTED_LINKS, V11_EXPECTED_TOTALS, V11_TRADES } from './fixtures/v11-backfill';
 
-const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v14.json');
+const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v15.json');
 
 type Row = Record<string, unknown>;
 
@@ -381,6 +382,7 @@ describe('real migrations, golden schema (CHAR-05)', () => {
                 buy_intents: [],
                 chain_state: [],
                 db_meta: [{ id: 1, owner_wallet: null }],
+                exit_attempts: [],
                 exit_state: [],
                 lp_baseline: [],
                 pause_state: [{ id: 1, paused: 0, paused_at: null, paused_by: null, reason: null }],
