@@ -5,7 +5,7 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: "Completed 24-21-PLAN.md (Phase 24 plans 21/21; SEAL-24 VALID); phase gates (code review, verification) next"
+stopped_at: "Phase 24 gates run 2026-11-20: verification gaps_found (18 code-review criticals verified real: 7 confirmed, 11 narrower, 0 refuted); next /gsd-plan-phase 24 --gaps"
 last_updated: "2026-11-20T16:37:35.384Z"
 last_activity: 2026-11-20
 last_activity_desc: 24-21 complete (R10 PASS; operator ruling ESC-SECRET-04 on 32 inert scan hits; successor seal SEAL-24 VALID)
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
 Plan: 21 of 21 complete (all 21 Phase 24 plans have a SUMMARY)
-Status: Phase 24 plans complete; the orchestrator's phase gates (code review, verification) run next; the phase is not yet marked complete
+Status: Phase 24 plans complete; phase gates ran 2026-11-20 and verification is **gaps_found** (24-VERIFICATION.md); gap-closure fix plans next (`/gsd-plan-phase 24 --gaps`); the phase is not marked complete
 Last activity: 2026-11-20 — 24-21 complete: R10 operator preflight PASS on the real .env (data/ untouched, manifest equal); operator ruling ESC-SECRET-04 (the 32 inert scan hits are not secrets, exact locations only); phase scan bd35d87..cc9ce1e non-public 0; SEAL-24 written at 206671c and SEAL VALID
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
@@ -65,6 +65,29 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - **23-25 limit raised for an operator ruling (commit taxonomy check):** the check protects recording files, not which file a scenario compares against. A commit that edits a scenario test to compare against a NEW recording name and adds that file passes as a brand-new add, and the old recording stays unchanged and unread (recordingsGuard.test.ts does not fail on an unread recording). Closing it needs a rule about tests (run-level "every recording was compared" record, or a static name check), a design choice outside D-12 and 23-25's files. Recorded in the phase deferred-items.md (status open); candidate owners a Phase 23 follow-up or Phase 28. **Resolved 2026-11-12 by plan 23-33** under the operator ruling "Fix now, small plan (Recommended)" (the label was the orchestrator's): compareRecording records each comparison per run and `npm run check:recordings-compared` fails naming any tracked recording a full run did not compare (CI step "Recordings compared gate (AUDIT-06)" right after `npm run test:realpath`, and the wave gate after its full suite); the deferred-items.md entry is closed (see the 23-33 Decisions lines).
 - **Plan 24-16 (2026-11-20): AUD-TX-032 (new S1, D-93) fixed in 6aa4148, and the post-fix production-sell fork replay recorded:** the anti-rug exit now keeps the wallet across its approval check and its sell (bounded by its 60 s watchdog), so a routine sell or approve-at-buy that stepped aside cannot sign in between; proof a9467e6 (PROOF VALID); **verified at the Wave C gate (24-20)**: `.planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-TX-032.json`, gate pass at 4fd260b (314 files, 2363/2363). The operator ran the bot's real sell code twice on the mainnet fork (both 6/6, data/ untouched); all six premise rows in 24-FORK-POSTFIX.json agree (the HORSE and V3 rug anti-rug sells revert in the drained pools exactly as D-59 accepted), so no fork re-ruling is pending before 24-20. Test defect AUD-TESTI-038 (S4, Phase 29) noted in that record.
 - **Phase 24 close (24-21, 2026-11-20), plans done; phase gates next:** plans 24-17 to 24-20 are done (D-120 process: a failing `test(24-NN)` commit before each fix, no proof records, one full suite at the Wave C gate). Waves A, B and C are verified. The Wave C gate passed at 4fd260b (314 files, 2363/2363, rails 0/0). 24-21 slice 1 did these: final R9 7 to 17 PASS (`r9/final-7-to-current.json`, data/ untouched); `check.ts --stage phase24` (through D) RESULT PASS fail=0 pending=0; every proof record under `proofs/wave-A..D` validated; AUD-SCRIPTS-002 closed as no-fix-commit through ESC-SCRIPTS-01 (Phase 29); the R10 step prepared and rehearsed on a schema-7 copy. **Done at the close (slice 2):** the operator ran the R10 read-only preflight on the real `.env` and confirmed each money setting (`24-R10-PREFLIGHT.json`, status pass, data/ unchanged, so no restore); the operator ruled the 32 inert secret-scan hits not secrets (ESC-SECRET-04, exact locations only); SEAL-24 (sealed cc9ce1e, chained to SEAL-23b) prints SEAL VALID. Open: only the orchestrator's phase gates (code review, verification). New bugs registered in 24-17 to 24-19, none S0/S1: AUD-EXIT-028 (S2, Phase 29; selling the other trade's tokens is an operator question), AUD-API-018 (S3 candidate), AUD-DASH-011 (S3 candidate). Signing census: 28 sites against a recorded floor of 24, 0 problems, 0 unlocked src/ sites (the 12 unlocked sites are AUD-SCRIPTS-002's scripts); the floor ratchet was cut under D-120.
+- **Phase 24 gates (2026-11-20, `/gsd-execute-phase 24` after 24-21): gaps_found, so gap-closure fix plans come next.** Results:
+  - Nyquist: 24-VALIDATION.md validated, 0 gaps.
+  - Security: 24-SECURITY.md has 263 threats and 0 open at or above high. Two medium rows are open with operator rulings, T-24-11805 and T-24-12002.
+  - UI: 24-UI-REVIEW.md scores 17/24 from a code-only audit.
+  - Code review: 24-REVIEW.md covers the whole 98-file production diff in 7 parallel deep slices and found 18 critical, 57 warning and 59 info.
+  - Criticals check: 24-REVIEW-VERIFY.md found the 18 criticals 7 confirmed, 11 narrower and 0 refuted, so all are real. Examples: CR-07, where the 60 s exit watchdog makes the public fallback unreachable after a missed Flashbots sell, and CR-10..12, where anti-rug misses or drops rugs after a restart or on one RPC error.
+  - Regression gate: met by the recorded Wave C run at 4fd260b (2363/2363) under D-61 option 1; nothing the suite reads changed since.
+  - Verifier: 24-VERIFICATION.md is gaps_found. The 18 criticals and 48 money-relevant warnings are gaps, grouped G1..G7 by subsystem. The other 9 warnings and the 59 info items are carried by ID.
+  - Requirements: REQUIREMENTS.md reverted CAP-05, CAP-11 and CAP-18 out of Complete.
+
+  Operator rulings from the gates are D-249 to D-252 in 24-CONTEXT.md:
+  - D-249 accepts option A for V3 signal 3.
+  - D-250: the V2 public fallback refuses a 0 floor like V3 (this is CR-05).
+  - D-251: code review read the two Wave C gate-tool commits; both are sound, with one gap, WR-57.
+  - D-252 records the D-61/D-120 process cuts as accepted risks.
+
+  Items for the gap planning:
+  1. The new criticals are not in the audit register yet. `check.ts --stage phase24` still passes. Registering them changes `.planning/audit/`, which SEAL-24 covers, so a successor seal is needed.
+  2. The CR-05..07 fix changes the V2 fallback again, so `24-FORK-POSTFIX.json` is stale and a new operator fork replay is needed afterward.
+  3. Fix WR-31 and WR-32 before the live `npm run db:upgrade` (7 to 17).
+  4. `dashboard/dist` is a May build. It must be rebuilt, and the cause fixed (WR-53: `dashboard/tsconfig.json` emits `.js` into src), before the dashboard UAT.
+  5. The verifier recorded an override for SC1's "a separate reviewer re-runs that proof independently", resting on D-61/D-120/D-252, with the ROADMAP wording not amended. The operator should confirm or reword it.
+  6. Re-verify after the fixes in parallel slices; this verifier read only the plans' must_haves.
 - **Operator checks pending from 24-18 and 24-19 (24-20 SUMMARY checklist; no agent can do them):** (1) before any dashboard visual check, delete the 38 stale git-ignored `.js` build copies in dashboard/src (`git ls-files --others --ignored --exclude-standard dashboard/src` lists them; Vite resolves `.js` first). (2) Dashboard: the Stop/Start note, the Emergency Sell All pause banner and the job panel states. (3) The circuit-breaker banner and reset dialog on a seeded test database. (4) The dry-run review panel (seven columns, counts strip) on a seeded test database at 127.0.0.1.
 
 ## Operating Notes (carry to next session)
