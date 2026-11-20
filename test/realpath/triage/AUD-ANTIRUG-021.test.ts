@@ -34,7 +34,7 @@ import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ZeroAddress, ethers, getAddress } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, type Scenario } from '../harness/world';
 import { buyAndMine, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { lpTotalSupply } from './fixtures/AUD-EXIT-014-rug';
@@ -97,17 +97,16 @@ describe('AUD-ANTIRUG-021: the V2 LP Transfer destination', () => {
         expect(opEntries('antirug.allowlist-hit', fromLog).some((e) => e.destination === UNICRYPT_V2_ETH.toLowerCase())).toBe(true);
         expect(sc.node.logs.filter((l) => l.transactionHash === removal.hash && l.address === sc.pair.toLowerCase())).toHaveLength(4);
 
-        knownBug(ctx, 'AUD-ANTIRUG-021', {
+        // closes-finding: AUD-ANTIRUG-021
+        fixedBug(ctx, 'AUD-ANTIRUG-021', {
             claim: 'lp-transfer-to-used-as-destination',
             correct: { allowlistedWithdrawalDispatched: false },
-            observed: { allowlistedWithdrawalDispatched: true },
             actual: { allowlistedWithdrawalDispatched: dispatched.length > 0 },
-            expectedPlain: 'Every log of one liquidity removal is judged by where the withdrawn tokens go (the removal\'s Burn `to`), so a withdrawal to an allowlisted locker is suppressed for all of its logs.',
-            actualPlain: 'The removal\'s Burn went to the allowlisted Unicrypt locker and was suppressed, but its two LP Transfer logs were judged by their own `to` (the pair and the zero address) and each dispatched an anti-rug exit.',
         });
-        // Bug detail, after the marker: one dispatch per LP Transfer, named by that Transfer's `to`,
-        // and the one allowlist hit is the Burn's.
-        expect(dispatched).toEqual([sc.pair.toLowerCase(), ZeroAddress]);
+        // Details (plan 24-19 Task 3): both LP Transfers waited for the Burn, and the one allowlist
+        // hit is the Burn's, which judged the whole removal.
+        expect(opEntries('antirug.event.awaiting-burn', fromLog)).toHaveLength(2);
         expect(opEntries('antirug.allowlist-hit', fromLog)).toHaveLength(1);
+        expect(ZeroAddress).toBe('0x0000000000000000000000000000000000000000');
     });
 });

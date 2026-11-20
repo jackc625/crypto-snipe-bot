@@ -297,6 +297,11 @@ interface RugEventState {
     blockNumber: number;
     logs: Log[];
     status: 'open' | 'unsafe' | 'closed-safe';
+    /**
+     * Plan 24-19 Task 3 (AUD-ANTIRUG-021): an LP Transfer into the pair or to 0x0 (a step of a
+     * burn) that waited for its Burn. Judged by its own `to` when the block closes without one.
+     */
+    awaitingBurn: Log | null;
 }
 
 /** What an evaluation is told about the rug event of the log it evaluates. */
@@ -306,6 +311,8 @@ export interface RugEventHandle {
     readonly logs: readonly Log[];
     /** Take the event's one unsafe action; false when an earlier log of the event already took it. */
     claim(): boolean;
+    /** Plan 24-19 Task 3: this LP Transfer waits for the Burn that names the withdrawal's destination. */
+    awaitBurn(transfer: Log): void;
 }
 
 /** Per chain: position -> (event id -> event). Keyed by the record, so a rebind keeps its events. */
@@ -322,6 +329,9 @@ function rugEventHandle(ev: RugEventState): RugEventHandle {
             if (ev.status === 'unsafe') return false;
             ev.status = 'unsafe';
             return true;
+        },
+        awaitBurn: (transfer: Log) => {
+            ev.awaitingBurn = transfer;
         },
     };
 }
@@ -342,7 +352,7 @@ function rugEventFor(ctx: ChainContext, position: RegisteredPosition, logEvent: 
     const id = rugEventIdOf(positionKey(position.ref), logEvent);
     let ev = perPosition.get(id);
     if (!ev) {
-        ev = { id, txHash: (logEvent.transactionHash ?? '').toLowerCase(), blockNumber: logEvent.blockNumber, logs: [], status: 'open' };
+        ev = { id, txHash: (logEvent.transactionHash ?? '').toLowerCase(), blockNumber: logEvent.blockNumber, logs: [], status: 'open', awaitingBurn: null };
         perPosition.set(id, ev);
     }
     ensureRugEventTicker(ctx);
@@ -369,7 +379,17 @@ function closeCompleteRugEvents(ctx: ChainContext, block: number): void {
     for (const [position, perPosition] of perChain) {
         for (const [id, ev] of perPosition) {
             if (ev.status === 'open' && ev.blockNumber < block && !waitingV3.has(ev.txHash)) {
-                ev.status = 'closed-safe';
+                // Plan 24-19 Task 3 (AUD-ANTIRUG-021): an LP Transfer that waited for a Burn which never
+                // came is judged by its own `to`, as every Transfer was before (fail-closed).
+                const transfer = ev.awaitingBurn;
+                if (transfer && !ev.logs.some((l) => l.topics[0] === PAIR_BURN_TOPIC)) {
+                    ev.awaitingBurn = null;
+                    const handle = rugEventHandle(ev);
+                    void evaluateV2MultiSignal(ctx, position, transfer, handle, { ownDestination: true }).catch((err: unknown) => {
+                        log.error({ ...positionLogFields(position.ref), chain: chainName, rugEventId: id, err: err instanceof Error ? err.message : String(err), op: 'antirug.event.no-burn-eval-failed' }, 'Anti-rug evaluation of an LP Transfer without a Burn failed');
+                    });
+                }
+                ev.status = ev.status === 'open' ? 'closed-safe' : ev.status;
                 log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId: id, blockNumber: ev.blockNumber, logs: ev.logs.length, op: 'antirug.event.closed-safe' }, 'Anti-rug event complete with no unsafe verdict; later logs of it are ignored');
             }
             if (ev.status !== 'open' && block - ev.blockNumber > retention) perPosition.delete(id);
@@ -2201,17 +2221,53 @@ function logEventAlreadyHandled(ctx: ChainContext, position: RegisteredPosition,
     );
 }
 
+/** The zero address: the `to` of the LP Transfer burn() makes. */
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+
+/**
+ * Plan 24-19 Task 3 (AUD-ANTIRUG-021, OD-47, D-40): where a V2 log's withdrawal goes. One removal
+ * emits Transfer(holder -> pair), Transfer(pair -> 0x0) and Burn(sender, amount0, amount1, to);
+ * only the Burn names where the withdrawn tokens go. So once the rug event holds the pair's Burn,
+ * every log of the event is judged by that Burn's `to`; an LP Transfer into the pair or to 0x0 (a
+ * step of a burn) whose Burn has not arrived yet waits for it ('awaiting-burn'); any other LP
+ * Transfer (an LP move to a third party) is judged by its own `to`. Before, each Transfer was
+ * judged by its own `to` (the pair, 0x0), so a withdrawal to an allowlisted locker still tripped
+ * through its two LP Transfers. Without a rug event (a direct evaluation) or with
+ * `ownDestination`, the log's own destination is used.
+ */
+function resolveV2Destination(position: RegisteredPosition, logEvent: Log, event: RugEventHandle | undefined, ownDestination: boolean): string | null | 'awaiting-burn' {
+    const own = decodeDestination(logEvent);
+    if (!own || !event || ownDestination) return own;
+    const burn = event.logs.find((l) => l.topics[0] === PAIR_BURN_TOPIC && l.address.toLowerCase() === position.pairOrPoolAddress);
+    if (burn) return decodeDestination(burn);
+    if (logEvent.topics[0] === PAIR_TRANSFER_TOPIC && (own === position.pairOrPoolAddress || own === ZERO_ADDRESS)) return 'awaiting-burn';
+    return own;
+}
+
 async function evaluateV2MultiSignal(
     ctx: ChainContext,
     position: RegisteredPosition,
     logEvent: Log,
     event?: RugEventHandle,
+    opts: { ownDestination?: boolean } = {},
 ): Promise<RugEvaluation> {
-    const destination = decodeDestination(logEvent);
+    const destination = resolveV2Destination(position, logEvent, event, opts.ownDestination === true);
     if (!destination) {
         return {
             verdict: 'unknown',
             reason: 'topic-not-recognized',
+        };
+    }
+    if (destination === 'awaiting-burn') {
+        event?.awaitBurn(logEvent);
+        log.info(
+            { ...positionLogFields(position.ref), chain: ctx.chain.name, pair: position.pairOrPoolAddress, rugEventId: event?.id, logIndex: logEvent.index, op: 'antirug.event.awaiting-burn' },
+            'LP Transfer of a burn: judged by the destination its Burn names, which has not arrived yet',
+        );
+        return {
+            verdict: 'safe',
+            reason: 'partial-signal',
+            signals: { lpRemovedPct: 0, destination: '', allowlistHit: 'unknown', sellSimSlippagePct: null, v2ReservePctBelow: null },
         };
     }
 

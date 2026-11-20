@@ -86,8 +86,10 @@ describe('AUD-ANTIRUG-003: the anti-rug circuit breaker counts each rug once', (
         expect(cb.getRecentTriggers('eth')[0].rugEventId).toBe(`trade:${pos.tradeId}@${pull.hash.toLowerCase().slice(0, 18)}`);
         expect(exitFiredSince(fromBroadcast, pos.tradeId).map((f) => f.success)).toEqual([true]);
         expect(opEntries('antirug.cb-tripped', fromLog)).toHaveLength(0);
-        const ignored = [...opEntries('antirug.event.log-ignored', fromLog), ...opEntries('antirug.event.already-handled', fromLog)];
-        expect(ignored).toHaveLength(2);
+        // The two LP Transfers waited for the Burn (plan 24-19 Task 3, AUD-ANTIRUG-021), which made
+        // the one unsafe verdict.
+        expect(opEntries('antirug.event.awaiting-burn', fromLog)).toHaveLength(2);
+        expect([...opEntries('antirug.event.log-ignored', fromLog), ...opEntries('antirug.event.already-handled', fromLog)]).toHaveLength(0);
         const pairLogs = node.logs.filter((l) => l.transactionHash === pull.hash && l.address.toLowerCase() === sc.pair.toLowerCase());
         expect(pairLogs).toHaveLength(4);
     });
