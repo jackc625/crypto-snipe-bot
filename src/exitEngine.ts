@@ -6,6 +6,7 @@ import { ethers, Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
 import { CONFIG } from './config';
 import { readEnvNumber } from './utils/envNumber';
+import { withTimeout } from './utils/withTimeout';
 import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut';
 import { logger } from './utils/logger';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry';
@@ -1376,6 +1377,67 @@ function rebaselineLegacyState(ctx: ChainContext, tokenAddress: string, state: E
         'Exit state from before the Phase 24 price fix: re-armed unbaselined with a stored probe; stop-loss and trailing start at the next good quote',
     );
     void sendCtxAlert(ctx, `${tokenAddress}: stop-loss history reset after the Phase 24 price fix; new baseline at the next good quote`);
+}
+
+/**
+ * Plan 24-17 Task 4 (AUD-EXIT-005, OD-38, D-33): probePricePerToken bounded by RPC_TIMEOUT_MS (label
+ * exit.quote); a timeout answers null, logged at warn.
+ */
+async function boundedProbePrice(ctx: ChainContext, dex: DexConfig, tokenAddress: string, feeTier: number | null, probe: bigint, decimals: number, ref: PositionRef): Promise<number | null> {
+    try {
+        return await withTimeout(() => probePricePerToken(ctx, dex, tokenAddress, feeTier, probe, decimals), readEnvNumber('RPC_TIMEOUT_MS'), 'exit.quote');
+    } catch (err) {
+        ctx.log.warn({ err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.quote.timeout' }, 'Exit price quote timed out (RPC_TIMEOUT_MS): no price this poll');
+        return null;
+    }
+}
+
+/**
+ * Plan 24-17 Task 4 (AUD-EXIT-005, OD-38, D-33): one poll cycle at a time per position. A tick that
+ * comes while the previous cycle of the same position is still running is skipped (logged at debug,
+ * op exit.poll.skipped-in-flight), so a slow quote or sell decision can never stack overlapping cycles
+ * on the one shared state.
+ */
+function pollTick(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    buyAmountWei: bigint,
+    state: ExitStateData,
+    clear: () => void,
+): () => Promise<void> {
+    let inFlight = false;
+    return async () => {
+        if (inFlight) {
+            ctx.log.debug({ token: tokenAddress, ...positionLogFields(stateRef(state)), op: 'exit.poll.skipped-in-flight' }, 'Exit poll tick skipped: the previous cycle is still running');
+            return;
+        }
+        inFlight = true;
+        try {
+            // EXIT-LIVE-01: budget-vs-actual poll telemetry. The engine runs ONE setInterval PER open
+            // position, so each cycle evaluates exactly one position → positions:1. `overruns` (plural —
+            // locked CONTEXT schema) is durationMs > the configured pollIntervalMs budget.
+            const t0 = performance.now();
+            const result = await pollExitStrategy(ctx, dex, tokenAddress, feeTier, buyAmountWei, state);
+            const durationMs = performance.now() - t0;
+            ctx.log.info({
+                op: 'exit.poll.cycle',
+                token: tokenAddress,
+                positions: 1,
+                durationMs,
+                budgetMs: exitConfig.pollIntervalMs,
+                overruns: durationMs > exitConfig.pollIntervalMs,
+            }, 'Exit poll cycle');
+            // Finding C: a trigger ENQUEUES on the serial worker and returns 'continue', so the interval
+            // stays armed; it is cleared only on a genuine close (the 'exited' seam).
+            if (result === 'exited') clear();
+        } catch (e) {
+            ctx.log.error({ err: e, token: tokenAddress }, 'Exit engine poll error');
+        } finally {
+            inFlight = false;
+        }
+    };
 }
 
 /** A baseline must be a positive finite price (D-30): a 0, NaN or Infinity probe price is rejected and re-probed. */
@@ -3379,7 +3441,9 @@ async function pollExitStrategy(
         state.tokenDecimals = decimals;
         if (ref.kind === 'trade') upsertExitState.run(serializeExitState(state));
     }
-    const quoted = decimals === null ? null : await probePricePerToken(ctx, dex, tokenAddress, feeTier, probe, decimals);
+    // Plan 24-17 Task 4 (AUD-EXIT-005, OD-38, D-33): the quote is bounded by RPC_TIMEOUT_MS; a timeout is a
+    // null quote (it counts toward the D-29 streak), so a slow RPC never holds the poll for ethers' 300 s.
+    const quoted = decimals === null ? null : await boundedProbePrice(ctx, dex, tokenAddress, feeTier, probe, decimals, ref);
     // A NaN or Infinity price is no price (D-30); before the baseline, a 0 is not one either.
     const currentPrice = quoted !== null && Number.isFinite(quoted) && (baselined || quoted > 0) ? quoted : null;
     if (currentPrice === null) {
@@ -3628,44 +3692,9 @@ export async function startExitMonitor(
         op: 'exit.monitor.started',
     }, 'Exit monitor started');
 
-    // Create the unified poll interval (D-04: 5s, D-21: single loop)
-    const interval = setInterval(async () => {
-        try {
-            // EXIT-LIVE-01: budget-vs-actual poll telemetry. The engine runs ONE
-            // setInterval PER open position, so each cycle evaluates exactly one
-            // position → positions:1 (read from this loop's own scope, NOT a
-            // fleet aggregate; no new module-level timer). The timing wraps the
-            // EXISTING pollExitStrategy call only — no added await, no latency,
-            // no control-flow change. `overruns` (plural — locked CONTEXT schema)
-            // is durationMs > the configured pollIntervalMs budget.
-            const t0 = performance.now();
-            const result = await pollExitStrategy(ctx, dex, tokenAddress, feeTier, buyAmountWei, state);
-            const durationMs = performance.now() - t0;
-            ctx.log.info({
-                op: 'exit.poll.cycle',
-                token: tokenAddress,
-                positions: 1,
-                durationMs,
-                budgetMs: exitConfig.pollIntervalMs,
-                overruns: durationMs > exitConfig.pollIntervalMs,
-            }, 'Exit poll cycle');
-            // Finding C: a trigger now ENQUEUES on the serial worker and returns
-            // 'continue' — so the interval STAYS ARMED (the position keeps
-            // polling; the per-position lock prevents a duplicate re-enqueue
-            // while the sell is queued/in-flight). The interval is cleared ONLY
-            // on a GENUINE close, which becomes the worker's/teardown's job in
-            // 21.2-07 (balance-is-truth catch). The 'exited' guard is retained as
-            // the seam that genuine-close path will drive; on the current
-            // contract pollExitStrategy returns 'continue' on every trigger so
-            // this no longer fires on a sell submission (no more poll-loop
-            // starvation — overruns stays false).
-            if (result === 'exited') {
-                clearInterval(interval);
-            }
-        } catch (e) {
-            ctx.log.error({ err: e, token: tokenAddress }, 'Exit engine poll error');
-        }
-    }, exitConfig.pollIntervalMs);
+    // Create the unified poll interval (D-04: 5s, D-21: single loop); plan 24-17 Task 4 (AUD-EXIT-005):
+    // one cycle at a time (pollTick).
+    const interval: ReturnType<typeof setInterval> = setInterval(pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearInterval(interval)), exitConfig.pollIntervalMs);
 
     // Register in timer registry for cleanup on shutdown/external sell
     // Plan 24-10 Task 8 (AUD-EXIT-018, OD-28, D-13): one monitor per position, never one per token.
@@ -3752,43 +3781,9 @@ export async function resumeExitMonitor(
         ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), entryPrice: entryPrice === null ? null : entryPrice.toFixed(0) }, 'Created fresh exit state for pre-Phase7 trade');
     }
 
-    // Start poll loop (same as startExitMonitor but using loaded/created state)
-    const interval = setInterval(async () => {
-        try {
-            // EXIT-LIVE-01: identical budget-vs-actual poll telemetry to the
-            // startExitMonitor body — one setInterval per position → positions:1,
-            // durationMs measured around the existing pollExitStrategy call,
-            // budgetMs = the configured pollIntervalMs, overruns (plural) =
-            // durationMs > budgetMs. Additive logging only; timing/control flow
-            // unchanged.
-            const t0 = performance.now();
-            const result = await pollExitStrategy(ctx, dex, tokenAddress, feeTier, buyAmountWei, state);
-            const durationMs = performance.now() - t0;
-            ctx.log.info({
-                op: 'exit.poll.cycle',
-                token: tokenAddress,
-                positions: 1,
-                durationMs,
-                budgetMs: exitConfig.pollIntervalMs,
-                overruns: durationMs > exitConfig.pollIntervalMs,
-            }, 'Exit poll cycle');
-            // Finding C: a trigger now ENQUEUES on the serial worker and returns
-            // 'continue' — so the interval STAYS ARMED (the position keeps
-            // polling; the per-position lock prevents a duplicate re-enqueue
-            // while the sell is queued/in-flight). The interval is cleared ONLY
-            // on a GENUINE close, which becomes the worker's/teardown's job in
-            // 21.2-07 (balance-is-truth catch). The 'exited' guard is retained as
-            // the seam that genuine-close path will drive; on the current
-            // contract pollExitStrategy returns 'continue' on every trigger so
-            // this no longer fires on a sell submission (no more poll-loop
-            // starvation — overruns stays false).
-            if (result === 'exited') {
-                clearInterval(interval);
-            }
-        } catch (e) {
-            ctx.log.error({ err: e, token: tokenAddress }, 'Exit engine poll error');
-        }
-    }, exitConfig.pollIntervalMs);
+    // Start poll loop (same as startExitMonitor but using loaded/created state); plan 24-17 Task 4
+    // (AUD-EXIT-005): one cycle at a time (pollTick).
+    const interval: ReturnType<typeof setInterval> = setInterval(pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearInterval(interval)), exitConfig.pollIntervalMs);
 
     liveExitStates.set(positionKey(ref), state);
     // Plan 24-10 Task 8 (AUD-EXIT-018, OD-28, D-13): one monitor per position, never one per token.

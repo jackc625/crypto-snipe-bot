@@ -31,12 +31,20 @@
 // hold either way.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
+//
+// Phase 24 plan 24-17 Task 4 (OD-38, D-33): fixed. Each position's poll skips a tick while its previous
+// cycle runs (op exit.poll.skipped-in-flight) and its quote is bounded by RPC_TIMEOUT_MS (label
+// exit.quote). The claim is converted to fixedBug with `correct` unchanged. Details after the marker,
+// old -> new: the second cycle's quote reached the node ([probe, probe]) -> only the first cycle's
+// quote, and the skipped tick is logged; two exit_state writes carrying both cycles' prices -> one
+// write, from the one cycle, with the price of the moved pool; two exit.poll.cycle entries (the first
+// overran) -> one, which overran.
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
 import type { HoldHandle, LogSinkEntry } from '../harness/chain';
 import { recordedLogs, type DbEntry } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { GET_AMOUNTS_OUT, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
@@ -96,18 +104,18 @@ describe('AUD-EXIT-005: overlapping exit-poll cycles on one shared state (RC-21)
             maxInFlight = Math.max(maxInFlight, inFlight);
         }
 
-        knownBug(ctx, 'AUD-EXIT-005', {
+        // closes-finding: AUD-EXIT-005
+        fixedBug(ctx, 'AUD-EXIT-005', {
             claim: 'poll-cycles-overlap-on-slow-quote',
             correct: { cyclesInFlightTogether: 1 },
-            observed: { cyclesInFlightTogether: 2 },
             actual: { cyclesInFlightTogether: maxInFlight },
-            expectedPlain: 'A position runs one exit-poll cycle at a time: while a price quote is still pending, the next tick does not start another cycle.',
-            actualPlain: 'While one exit quote was held, the next 5 s tick started a second poll cycle on the same position, and both cycles then wrote the one shared exit state.',
         });
 
-        // Held-call count: only the first quote was parked; the second cycle's quote reached the node.
+        // Held-call count: only the first quote was parked, and no second cycle's quote reached the
+        // node: the tick that came while it was pending was skipped.
         expect(held!.heldCount).toBe(1);
-        expect(exitQuotes(sc, fromCall).map((q) => q.amountIn)).toEqual([probe, probe]);
+        expect(exitQuotes(sc, fromCall).map((q) => q.amountIn)).toEqual([probe]);
+        expect(opEntries('exit.poll.skipped-in-flight', fromLog).length).toBeGreaterThanOrEqual(1);
 
         // Another wallet moves the price, then the held quote is answered on the moved pool.
         await foreignTrade(sc, { buyEth: sc.reserves.weth / 100n });
@@ -116,18 +124,15 @@ describe('AUD-EXIT-005: overlapping exit-poll cycles on one shared state (RC-21)
         held!.release();
         await stepFor(1_000);
 
-        // Both cycles persisted the one state object: two writes, the later carrying every sample of
-        // the earlier plus one more, and between them both cycles' prices (the second cycle's quote
-        // was answered before the move, the first cycle's after it).
+        // One cycle persisted the state: one write, whose last sample is the price of the moved pool (its
+        // held quote was answered after the move).
         const writes = exitStateWrites(sc, tradeId, fromTimeline);
-        expect(writes).toHaveLength(2);
-        const [earlier, later] = writes.map(samplesOf);
-        expect(later.length).toBeGreaterThanOrEqual(earlier.length);
-        expect(later).toEqual([...earlier, later[later.length - 1]].slice(-later.length));
-        expect([...later.slice(-2)].sort((a, b) => a - b)).toEqual([priceBeforeMove, priceAfterMove].sort((a, b) => a - b));
-        // Each cycle's telemetry appears when it completes; only the first one overran the budget.
+        expect(writes).toHaveLength(1);
+        const [only] = writes.map(samplesOf);
+        expect(only[only.length - 1]).toBe(priceAfterMove);
+        // One cycle's telemetry, when it completed; it overran the budget.
         const cycles = opEntries('exit.poll.cycle', fromLog);
-        expect(cycles).toHaveLength(2);
-        expect(cycles.filter((o) => o.overruns === true).map((o) => Number(o.durationMs) > pollMs + 2_000)).toEqual([true]);
+        expect(cycles).toHaveLength(1);
+        expect(cycles.map((o) => o.overruns === true && Number(o.durationMs) > pollMs + 2_000)).toEqual([true]);
     });
 });
