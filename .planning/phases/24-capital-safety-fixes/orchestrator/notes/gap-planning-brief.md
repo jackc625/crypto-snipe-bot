@@ -1,5 +1,7 @@
 # Phase 24 gap planning brief (`/gsd-plan-phase 24 --gaps`, 2026-11-20)
 
+**D-260 OVERRIDES everything below on plan shape and size (24-CONTEXT.md):** plans are short lists, ~1 KB per finding (register ID, file:line, the reviewer's failing case, a 1-2 line fix, a pointer to the 24-REVIEW.md entry); one failing test per bug on the reviewer's case; no extra edge tests, harness modes, new tables, refusal paths or duplicate runs; each bug runs only its own tests; unit+integration once per slice; one full suite at the end. Where the text below asks for more detail or more tests, D-260 wins.
+
 Read this first. Every gap planner (outline and per-plan) follows it. It records the operator's rules for this round and what the sources already decided; it does not replace them.
 
 ## What is being planned
