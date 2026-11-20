@@ -206,6 +206,7 @@ export async function escalatePrivateSell(
     upgradeRequested?: () => boolean,
     leg: 'sell' | 'antirug-sell' = 'sell',
     takeover?: TakeoverInput,
+    onSigned?: BroadcastHandle['onSigned'],
 ): Promise<PrivateSellResult> {
     // The side-channel the strategy populates with the ACTUALLY-BROADCAST signed-
     // tx hash + submitted nonce of its LAST attempt — even when it throws (genuine
@@ -218,7 +219,10 @@ export async function escalatePrivateSell(
     // the sell (the sell tip ceiling, no further sell reserved; 'antirug-sell' for an anti-rug exit).
     // Plan 24-12 Task 10 (D-57, D-58): a sell acquisition handed a takeover grant signs its first attempt on
     // the lent nonce (BroadcastHandle.takeover).
-    const broadcast: BroadcastHandle = { onFinality, leg, sellEscalation: true, upgradeRequested, ...(takeover ? { takeover } : {}) };
+    // Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35): an exit passes `onSigned`, which the strategy calls
+    // synchronously for each attempt's signed transaction before any send (BroadcastHandle.onSigned), so
+    // the exit knows whether anything of its attempt was signed (its per-attempt signedAny flag).
+    const broadcast: BroadcastHandle = { onFinality, leg, sellEscalation: true, upgradeRequested, ...(takeover ? { takeover } : {}), ...(onSigned ? { onSigned } : {}) };
 
     // WR-05: budget (submissions) → maxRetries. A budget of 0 maps to -1, which
     // the WR-04-fixed sendTxWithRetry honors verbatim (NOT promoted to 3): the

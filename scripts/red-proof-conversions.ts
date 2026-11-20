@@ -561,7 +561,9 @@ const reasonRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file
 });
 const GAS_LINE = "const gasMultiplier = reason === 'anti-rug' ? ctx.chain.antiRug.gasMultiplier : undefined;";
 // Plan 24-12 (AUD-TX-010): the call gained the sell's leg as its last argument.
-const PRIV_LINE = "const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason));";
+// Plan 24-17 Task 5 (AUD-EXIT-007, D-35): the call gained its trailing onSigned hook (the exit's signedAny
+// flag); the row keeps its mutation (the multiplier not passed), on the new text.
+const PRIV_LINE = "const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason), () => markSigned());";
 const PARTIAL_D10 = '// D-10: Record each partial sell as separate trade row';
 // Tests 2, 3 and 3b each select themselves (Test 3 alone would also match Test 3b).
 const ONLY_T2_T3_T3B = 'Test (2: when reason=|3: when reason !==|3b: gasMultiplier is threaded)';
@@ -601,7 +603,7 @@ const REASON_MUTANTS: MutantRow[] = [
     reasonRow({
         name: 'multiplier-not-threaded',
         only: ONLY_T2_T3_T3B,
-        edits: [{ find: PRIV_LINE, replace: "const priv = await submitPrivateSell(ctx, txBuilder, attempts, undefined, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason));" }],
+        edits: [{ find: PRIV_LINE, replace: "const priv = await submitPrivateSell(ctx, txBuilder, attempts, undefined, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason), () => markSigned());" }],
         reach: 'vite',
         expected: [REASON_T2, REASON_T3B],
         messageIncludes: 'undefined',

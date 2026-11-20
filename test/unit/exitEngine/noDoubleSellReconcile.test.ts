@@ -222,6 +222,16 @@ function makeWallet() {
         signTransaction: vi.fn().mockResolvedValue(
             '0xf86b808504a817c80082520894deadbeefdeadbeefdeadbeefdeadbeefdeadbeef880de0b6b3a764000080',
         ),
+        // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): an exit passes the strategy an onSigned hook (its
+        // signedAny flag), so the passthrough strategy signs, reports the hash, then broadcasts through
+        // the wallet's provider (the path buys already take). The broadcast answers the REAL broadcast
+        // hash H, which the guard must reconcile, as wallet.sendTransaction did.
+        provider: {
+            broadcastTransaction: vi.fn().mockResolvedValue({
+                hash: BROADCAST_HASH_H,
+                wait: vi.fn().mockRejectedValue(new Error('wait timeout — defer to reconcile')),
+            }),
+        },
     };
 }
 

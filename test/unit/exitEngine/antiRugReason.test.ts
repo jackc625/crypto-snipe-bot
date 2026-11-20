@@ -451,11 +451,13 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // hook, which an anti-rug exit never gets (it cannot be upgraded). Plan 24-12 (AUD-TX-010,
             // OD-55, D-17): a seventh, the sell's leg, 'antirug-sell' for an anti-rug exit. Plan 24-12
             // Task 10 (D-57): an eighth, the takeover input, unset with no takeover grant (this exit was
-            // not lent a settling nonce).
-            expect(call).toHaveLength(8);
+            // not lent a settling nonce). Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35): a ninth, the
+            // exit's onSigned hook (its per-attempt signedAny flag), always passed.
+            expect(call).toHaveLength(9);
             expect(call[5]).toBeUndefined();
             expect(call[6]).toBe('antirug-sell');
             expect(call[7]).toBeUndefined();
+            expect(typeof call[8]).toBe('function');
             expect(typeof call[0]).toBe('function');
             expect(call[1]).toBe(ctx);
             expect(typeof call[2]).toBe('number');
