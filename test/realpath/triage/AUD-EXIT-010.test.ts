@@ -124,8 +124,11 @@ async function blocksUntil(sc: Scenario, done: () => boolean, windowMs = WINDOW_
     }
 }
 
+// The latest sell-side row's hash. From plan 24-17 Task 10 (AUD-EXIT-017) a full sell's row is written after the
+// post-sell balance check, as action 'partial_sell' when the read balance is still above dust (this file's
+// balance model reads the position as still held after the repriced copy mined), so both sell-side actions count.
 function sellRowHash(sc: Scenario): string | null {
-    const r = sc.graph.db.prepare("SELECT tx_hash FROM trades WHERE token = ? AND chain = ? AND action = 'sell' ORDER BY id DESC LIMIT 1").get(sc.token.toLowerCase(), sc.chain) as { tx_hash: string | null } | undefined;
+    const r = sc.graph.db.prepare("SELECT tx_hash FROM trades WHERE token = ? AND chain = ? AND action IN ('sell', 'partial_sell') ORDER BY id DESC LIMIT 1").get(sc.token.toLowerCase(), sc.chain) as { tx_hash: string | null } | undefined;
     return r?.tx_hash ?? null;
 }
 
@@ -172,6 +175,17 @@ describe('AUD-EXIT-010: wait() errors on exit paths are not classified', () => {
         expect(calls.some((c) => c.method === 'eth_getTransactionCount')).toBe(true);
         expect(opEntries('tx.settle.repriced-landed', fromLog).map((o) => o.hash)).toEqual([replacementHash]);
         expect(opEntries('exit.fallback.public.mined', fromLog).map((o) => o.txHash)).toEqual([replacementHash]);
+        // Plan 24-17 Task 10 (AUD-EXIT-017): the fallback's exit attempt is resolved landed under the hash the settle
+        // reported (the repriced copy), and the private attempt at the same nonce resolves not-landed from that at its
+        // next re-check; neither is left open.
+        type Att = { kind: string; state: string; outcome_json: string | null };
+        const atts = (): Att[] => sc.graph.db.prepare('SELECT kind, state, outcome_json FROM exit_attempts ORDER BY id').all() as Att[];
+        const fallbackAtt = atts().find((a) => a.kind === 'fallback');
+        expect(fallbackAtt?.state).toBe('landed');
+        expect(JSON.parse(fallbackAtt?.outcome_json ?? '{}')).toMatchObject({ hash: replacementHash, action: 'partial_sell' });
+        await blocksUntil(sc, () => atts().every((a) => a.state !== 'signed'), 60_000);
+        expect(atts().map((a) => [a.kind, a.state])).toEqual([['full', 'not-landed'], ['fallback', 'landed']]);
+        expect(JSON.parse(atts()[0].outcome_json ?? '{}')).toMatchObject({ reason: 'nonce-used-by-attempt' });
     });
 
     it('exit-status0-receipt-unclassified: an exit\'s public fallback sell that mines with status 0 falls into the generic catch with nothing naming the reverted transaction', { timeout: 120_000 }, async (ctx) => {

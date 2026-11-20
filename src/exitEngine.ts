@@ -3033,8 +3033,10 @@ async function fullSellLocked(
         const postSellBalance: bigint = await token.balanceOf(ctx.wallet.address);
         const dust = await dustThresholdFor(ctx, tokenAddress, ref);
         const stillHeldAfterSell = postSellBalance > dust;
-        // The exit attempt whose hash landed (the private sell or the public fallback).
-        const landedRec = recOf(txHash);
+        // The exit attempt whose hash landed: the one that recorded it, else the step that returned it (the public
+        // fallback when it ran, else the private sell): a settle can report our own repriced copy of the sell,
+        // signed outside this run, as the sell that mined.
+        const landedRec = recOf(txHash) ?? fallbackRec ?? privRec;
 
         // Record sell trade
         const sellRow: InsertTradeParams = {
@@ -3590,6 +3592,8 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
             // Another of our own exit transactions at this nonce mined: this attempt cannot land.
             const ownHashes = new Set(own.map((h) => h.hash.toLowerCase()));
             for (const other of selectOtherExitAttemptsOnChain(row.id, row.chain, Math.max(0, row.created_block - 10_000))) {
+                // Another attempt at this nonce already recorded as landed (its sale consumed the nonce).
+                if (other.state === 'landed' && other.nonce === row.nonce) return done('not-landed', { reason: 'nonce-used-by-attempt', attemptId: other.id, nonce: row.nonce });
                 let theirs: ExitAttemptHash[];
                 try {
                     theirs = parseExitAttemptHashes(other);
