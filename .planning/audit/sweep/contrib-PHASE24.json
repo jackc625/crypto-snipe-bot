@@ -160,6 +160,14 @@
         "AUD-TX-032"
       ],
       "search": "24-16 executor (continuation 1) while proving approve-at-buy's step-aside (plan 24-16 Task 4): read of every stepAside caller and of the lock's release and re-queue order (git grep -n \"stepAside\" -- src; src/utils/nonceAuthority.ts stepAsideFor and release; src/utils/mevStrategies/reconciliation.ts sellBoundary and preemptIfCannotLand) and of the exit engine's approval and sell acquisitions (src/exitEngine.ts nonceLockOptsForExit call sites), at be9ea85"
+    },
+    {
+      "class": "C06",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-038"
+      ],
+      "search": "24-16 executor (continuation 5, Task 9): grep -rn ForkCaptureRelay test at 687485a (users: test/fork/phase24/production-sell-replay.fork.test.ts, test/unit/forkCaptureRelay.test.ts), read of test/fork/phase24/forkCaptureRelay.ts 100-108 and 151-160 and of the replay's beforeAll (502-516), pinFork calls and the taxed exits' evm_revert (706-724), and the attempt count (callBundle, sendBundle, forwarded transactions) and fees of every relay-routed send in both operator reports (24-FORK-POSTFIX.json)"
     }
   ]
 }
