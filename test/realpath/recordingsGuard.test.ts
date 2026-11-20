@@ -262,6 +262,11 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
             'intent-hashes-planted.jsonl': { text: recording('intent-hashes-planted', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify([{ hash: ethers.id('realpath.plan-24-10.intent'), nonce: 1, note: PLANTED_KEY }]) } })), rule: /64-hex run outside a named hash field/ },
             'intent-hashes-not-json.jsonl': { text: recording('intent-hashes-not-json', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: '[{' } })), rule: /signed_hashes is not JSON text/ },
             'intent-hashes-not-array.jsonl': { text: recording('intent-hashes-not-array', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify({ hash: ethers.id('x') }) } })), rule: /signed_hashes is not a JSON array of objects/ },
+            // Plan 24-19: an exit_attempts row's outcome_json is JSON text walked with every rule; a 64-hex run
+            // outside its hash field, text that is not JSON, or JSON that is not an object fails.
+            'outcome-planted.jsonl': { text: recording('outcome-planted', JSON.stringify({ kind: 'db', at: 1, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: JSON.stringify({ hash: ethers.id('realpath.plan-24-19.outcome'), sellRowId: 2, note: PLANTED_KEY }) } })), rule: /64-hex run outside a named hash field/ },
+            'outcome-not-json.jsonl': { text: recording('outcome-not-json', JSON.stringify({ kind: 'db', at: 1, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: '{' } })), rule: /outcome_json is not JSON text/ },
+            'outcome-not-object.jsonl': { text: recording('outcome-not-object', JSON.stringify({ kind: 'db', at: 1, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: JSON.stringify([{ hash: ethers.id('x') }]) } })), rule: /outcome_json is not a JSON object/ },
         };
         const dir = tempRecordings(Object.fromEntries(Object.entries(cases).map(([k, v]) => [k, v.text])));
         const findings = knownFindingIds();
@@ -305,6 +310,9 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
                 JSON.stringify({ kind: 'db', at: 4, table: 'trades', op: 'insert', inTransaction: false, row: { tx_hash: ethers.id('realpath.plan-23-20.seeded-row'), status: 'pending' } }),
                 // Plan 24-10 (D-12): a buy_intents row's signed hashes, JSON text whose elements carry a hash field.
                 JSON.stringify({ kind: 'db', at: 5, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify([{ hash: tx.hash, nonce: 0, lastTargetBlock: 3 }, { hash: tx2.hash, nonce: 1, deadlineTs: 1700000060 }]), state: 'signed' } }),
+                // Plan 24-19: an exit_attempts row's outcome, JSON text whose object carries a hash field (or null).
+                JSON.stringify({ kind: 'db', at: 6, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: JSON.stringify({ hash: tx.hash, sellRowId: 2, action: 'sell' }), state: 'landed' } }),
+                JSON.stringify({ kind: 'db', at: 7, table: 'exit_attempts', op: 'insert', inTransaction: false, row: { outcome_json: null, state: 'signed' } }),
             ].join('\n')}\n`,
             // bloXroute's answer (hex without 0x) beside the hash the bot signed (the plan 23-22 rule),
             // each after the relay body that carried that signed transaction.

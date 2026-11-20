@@ -372,6 +372,26 @@ function checkString(value: string, key: string | null, parent: Record<string, u
         walk(parsed, 'signed_hashes', parent, c, null);
         return;
     }
+    // Plan 24-19 (24-17's AUD-EXIT-017): a db row of exit_attempts stores what resolved it as JSON text
+    // (outcome_json, src/utils/dbSchema.ts; written as JSON.stringify of an object such as
+    // { hash, sellRowId, action }). The text must be a JSON object, and the parsed object is walked with
+    // every rule here, so its `hash` is a named hash field and anything else in it meets the 64-hex,
+    // sentinel and secret-shape rules like any value.
+    if (key === 'outcome_json' && c.kind === 'db') {
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(value);
+        } catch {
+            c.out.push(`${at}: outcome_json is not JSON text`);
+            return;
+        }
+        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            c.out.push(`${at}: outcome_json is not a JSON object`);
+            return;
+        }
+        walk(parsed, 'outcome_json', parent, c, null);
+        return;
+    }
     // AC-26.
     if (value.includes('\\')) c.out.push(`${at}: a backslash in a parsed value`);
     if (FILE_LINE.test(value)) c.out.push(`${at}: a file:line fragment`);
