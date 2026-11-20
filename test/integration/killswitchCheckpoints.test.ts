@@ -475,11 +475,12 @@ describe('killswitch CP3 (V2 path)', () => {
     });
 
     it('paused=1 ONLY at CP3 (post-submit) → pino info { op: killswitch.cp3 } + insertTrade STILL called + startExitMonitor STILL called', async () => {
-        // CP1 and CP2 see paused=0; CP3 sees paused=1. Three sequential reads.
+        // CP1, CP2 and the re-check inside the nonce lock before signing (plan 24-18 Task 2, D-46)
+        // see paused=0; CP3 sees paused=1. Four sequential reads.
         let getCallCount = 0;
         getPauseStateGetMock.mockImplementation(() => {
             getCallCount += 1;
-            if (getCallCount <= 2) return { paused: 0 };
+            if (getCallCount <= 3) return { paused: 0 };
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'post-submit' };
         });
 
@@ -621,10 +622,12 @@ describe('killswitch CP3 (V3 path)', () => {
     });
 
     it('paused=1 ONLY at V3 CP3 (post-submit) → pino info { op: killswitch.cp3, feeTier } + insertTrade STILL called', async () => {
+        // CP1, CP2 and the re-check inside the nonce lock before signing (plan 24-18 Task 2, D-46)
+        // see paused=0; CP3 sees paused=1.
         let getCallCount = 0;
         getPauseStateGetMock.mockImplementation(() => {
             getCallCount += 1;
-            if (getCallCount <= 2) return { paused: 0 };
+            if (getCallCount <= 3) return { paused: 0 };
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'post-submit' };
         });
 

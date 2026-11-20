@@ -11,6 +11,7 @@ import { exitConfig } from '../../exitEngine';
 import { getRiskLimits } from '../../riskManager';
 import { broadcast } from '../ws/broadcaster';
 import { logger } from '../../utils/logger';
+import { isChainStopped, markChainStarted, markChainStopped } from '../../chainStop';
 
 const log = logger.child({ module: 'api:chains' });
 
@@ -34,13 +35,14 @@ export type RestartChainListenersCallback = (ctx: ChainContext) => Promise<{ war
 /**
  * Build chain control routes.
  *
+ * The stopped state is src/chainStop.ts (plan 24-18 Task 2, AUD-BUY-011, D-46): the one state every
+ * buy entry point reads, so a chain shown stopped buys nothing.
+ *
  * @param contexts   -- Array of ChainContext for all enabled chains.
- * @param stoppedChains -- Module-level Set shared with server.ts; chain names in set have listeners stopped.
  * @param onRestart  -- Optional callback to re-subscribe factory events after start.
  */
 export function chainRoutes(
     contexts: ChainContext[],
-    stoppedChains: Set<string>,
     onRestart?: RestartChainListenersCallback,
 ): Router {
     const router = Router();
@@ -59,7 +61,7 @@ export function chainRoutes(
                 let status: 'running' | 'stopped' | 'disconnected';
                 let blockNumber: number | null = null;
 
-                if (stoppedChains.has(name)) {
+                if (isChainStopped(name)) {
                     status = 'stopped';
                     try {
                         blockNumber = await ctx.httpProvider.getBlockNumber();
@@ -135,12 +137,13 @@ export function chainRoutes(
             return;
         }
 
-        if (stoppedChains.has(ctx.chain.name)) {
+        // Phase 24 plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): marking the chain stopped stops its
+        // HTTP pollers in the same synchronous step, and from here every buy entry point refuses on it
+        // (the claim step, the Telegram routing, and the re-check inside the nonce lock before signing).
+        if (!markChainStopped(ctx.chain.name)) {
             res.status(400).json({ error: 'Chain already stopped' });
             return;
         }
-
-        stoppedChains.add(ctx.chain.name);
 
         // Phase 24 plan 24-18 (AUD-API-002, OD-51, OD-11, D-39): Stop detaches only the chain's DEX
         // factory subscribers, through the WebSocket owner's serialized pause('dex'): a paused
@@ -175,12 +178,12 @@ export function chainRoutes(
             return;
         }
 
-        if (!stoppedChains.has(ctx.chain.name)) {
+        // Idempotent (D-46): a second Start is refused here, and onRestart attaches nothing twice and
+        // starts no second poller.
+        if (!markChainStarted(ctx.chain.name)) {
             res.status(400).json({ error: 'Chain is already running' });
             return;
         }
-
-        stoppedChains.delete(ctx.chain.name);
 
         if (onRestart) {
             try {

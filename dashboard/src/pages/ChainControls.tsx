@@ -18,7 +18,7 @@ type DialogState =
 
 export function ChainControls() {
   const { data, error, refetch } = useApi<ChainsResponse>('/api/chains');
-  const { chainStatuses: wsChainStatuses } = useWebSocket();
+  const { chainStatuses: wsChainStatuses, positions } = useWebSocket();
   const [dialog, setDialog] = useState<DialogState>({ type: 'none' });
   const [actionError, setActionError] = useState<string | null>(null);
   const [emergencyError, setEmergencyError] = useState<string | null>(null);
@@ -114,6 +114,14 @@ export function ChainControls() {
   // D-11: useApi provides initial REST load; WS provides real-time updates after hydration.
   const chains = wsChainStatuses.length > 0 ? wsChainStatuses : (data?.chains || []);
 
+  // Plan 24-18 Task 2 (AUD-BUY-011, D-46): a stopped chain buys nothing from any source, while anti-rug
+  // and the exit engine keep protecting what it holds. N is the chain's open positions from the
+  // positions endpoint (GET /api/positions, kept current by the WebSocket push).
+  const stoppedNote = (chainName: string): string => {
+    const held = positions.filter((p) => p.chain === chainName).length;
+    return `Stopped: no new buys. Anti-rug still protects ${held} held positions.`;
+  };
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -152,6 +160,7 @@ export function ChainControls() {
             onStop={() => setDialog({ type: 'stop', chain })}
             onStart={() => setDialog({ type: 'start', chain })}
             warnings={chainWarnings[chain.name]}
+            stoppedNote={stoppedNote(chain.name)}
             onDismissWarnings={() => setChainWarnings(prev => {
               const next = { ...prev };
               delete next[chain.name];
@@ -172,7 +181,7 @@ export function ChainControls() {
         <ConfirmDialog
           open={true}
           title={`Stop ${dialog.chain.displayName}?`}
-          body="New pair and pool listeners will stop. Existing positions will continue being monitored by the exit engine."
+          body="No new buys on this chain from any source (pair and pool listeners, HTTP polling, Telegram drops). Anti-rug and the exit engine keep protecting the positions it holds."
           confirmLabel={`Stop ${dialog.chain.displayName}`}
           dismissLabel="Keep Running"
           variant="destructive"

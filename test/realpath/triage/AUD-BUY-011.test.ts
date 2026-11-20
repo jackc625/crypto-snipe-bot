@@ -1,28 +1,31 @@
 // test/realpath/triage/AUD-BUY-011.test.ts
-// Phase 23 plan 23-06 Task 3 (AUDIT-02): AUD-BUY-011, dashboard "stop chain" does not stop
-// buying. The real stop route (src/api/routes/chains.ts POST /:name/stop) only adds the chain to
-// stoppedChains and calls ctx.wsProvider.removeAllListeners() when a WebSocket provider exists.
-// Nothing that buys reads stoppedChains: the HTTP pollers (src/bot.ts startHttpPollingListener,
-// a setInterval whose handle is discarded) keep polling and buying, and Telegram alpha drops
-// (src/telegramListener.ts) still route to the stopped chain.
+// Phase 23 plan 23-06 Task 3 (AUDIT-02): AUD-BUY-011, dashboard "stop chain" did not stop buying.
+// The stop route only marked the chain stopped (and removed the WebSocket listeners); nothing that
+// buys read the mark: the HTTP pollers (a setInterval whose handle was discarded) kept polling and
+// buying, Telegram alpha drops still routed to the stopped chain, and a buy already waiting for the
+// wallet's nonce lock when Stop was pressed signed once the lock freed.
+//
+// Phase 24 plan 24-18 Task 2 (OD-29, D-46) fixed it: the stopped state is src/chainStop.ts, read by
+// every buy entry point (the claim step of both buy handlers, the Telegram routing, a re-check inside
+// the nonce lock right before the intent row and the first signature); Stop stops the chain's HTTP
+// pollers and Start starts the same poller again (never a second one). The three claims are fixedBug.
 //
 // Proof on the real path: the real dashboard server (src/api/server.ts startApiServer) on a
 // loopback port, the real login flow (POST /api/auth/login with DASHBOARD_API_KEY, the session
 // cookie), and the real POST /api/chains/eth/stop, called with node:http (fixtures/
-// AUD-BUY-011-dashboard.ts). GET /api/chains then reports the chain "stopped". Then a real ETH
-// V2 launch is mined:
+// AUD-BUY-011-dashboard.ts). GET /api/chains then reports the chain "stopped". Then:
 //   - http-poller-buys-after-stop: on a chain configured without a WebSocket URL (ETH_WS_URL
-//     empty), the real listener is the HTTP poller; it still finds the PairCreated through
-//     eth_getLogs and the bot submits a buy.
-//   - telegram-routes-to-stopped-chain: on a WebSocket chain, stop does remove the factory
-//     listener (the launch's PairCreated buys nothing, which holds either way); a Telegram message
-//     from an allowlisted sender naming the token still routes to the stopped chain and the bot
-//     submits a buy.
-// Not proven here: "start" adding a second poller (its onRestart callback is private to
-// startMultiChainBot); it stays code-read in the finding.
-//
-// Fix signal (D-08): a stopped-chain check at the top of handleNewPairForChain reads "looks
-// fixed" on both claims (fix-shaped src mutation, restored).
+//     empty), the real listener is the HTTP poller; after Stop it makes no factory query, so a
+//     real V2 launch is never seen and nothing is bought.
+//   - telegram-routes-to-stopped-chain: on a WebSocket chain, a Telegram message from an
+//     allowlisted sender naming the token is not routed to the stopped chain; nothing is bought.
+//   - queued-buy-signs-after-stop: a buy for eth passes every gate and waits behind a test op
+//     holding the graph's own nonce lock; Stop is pressed; when the holder releases, the buy is
+//     dropped inside the lock before anything is written or signed, and its claim and risk
+//     reservation are released.
+// Plain cases (D-46): a stopped HTTP chain started again (the Start route, then the HTTP half of
+// onRestart, twice) runs one poller and does not buy a pair launched while it was stopped; a buy
+// waiting for the lock when the bot is paused is dropped the same way (buy.skip.paused-at-sign).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
@@ -30,7 +33,7 @@ import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
 import { recordedLogs } from '../harness/capture';
 import { encodeResult } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from './fixtures/AUD-BUY-011-dashboard';
@@ -39,6 +42,13 @@ import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
 function logged(msg: string): Array<Record<string, unknown> | undefined> {
     return recordedLogs()
         .filter((l) => l.msg === msg)
+        .map((l) => l.obj);
+}
+
+function opLogged(op: string, from = 0): Array<Record<string, unknown> | undefined> {
+    return recordedLogs()
+        .slice(from)
+        .filter((l) => l.obj?.op === op)
         .map((l) => l.obj);
 }
 
@@ -70,17 +80,42 @@ async function stopChain(dash: Dashboard, cookie: string): Promise<void> {
     expect(logged('Chain listeners stopped via dashboard')).toHaveLength(1);
 }
 
-/** Land the buy and wait until it is armed, so teardown cancels nothing. */
-async function finishBuy(sc: Scenario<'v2'>, armedWhen: () => boolean): Promise<void> {
-    const { node, graph } = sc;
-    await stepFor(12_000);
-    node.mine({ include: [node.submitted[0].hash] });
-    await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row for the buy', maxSteps: 20_000 });
-    await stepUntilTrue(() => recordedLogs().some((l) => l.obj?.op === 'exit.monitor.started') && armedWhen(), { what: 'the position being armed', maxSteps: 20_000 });
+/** The node's eth_getLogs calls on the scenario factory, from callLog index `from`. */
+function factoryQueries(sc: Scenario<'v2'>, from: number): Array<{ fromBlock: number; toBlock: number }> {
+    return sc.node.callLog
+        .slice(from)
+        .filter((c) => c.method === 'eth_getLogs' && JSON.stringify(c.params).toLowerCase().includes(sc.dex.factoryAddress.toLowerCase()))
+        .map((c) => {
+            const f = (c.params as Array<{ fromBlock?: string; toBlock?: string }>)[0];
+            return { fromBlock: Number(f.fromBlock), toBlock: Number(f.toBlock) };
+        });
 }
 
-describe('AUD-BUY-011: dashboard Stop does not stop buying on the chain', () => {
-    it('http-poller-buys-after-stop: on a chain without a WebSocket URL, after the real stop route the HTTP poller still finds a new pair and the bot buys', async (ctx) => {
+/** A buy for eth past every gate, waiting behind a test op holding the graph's own nonce lock. */
+async function queuedBuy(sc: Scenario<'v2'>): Promise<{ release: () => void; lockHeld: Promise<void>; handlerSettled: () => boolean; handler: Promise<void>; token0: string; token1: string }> {
+    const withNonceLock = await graphWithNonceLock();
+    let entered = false;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+        release = r;
+    });
+    const lockHeld = withNonceLock(sc.wallet.address, async () => {
+        entered = true;
+        await gate;
+    });
+    await stepUntilTrue(() => entered, { what: 'the test taking the wallet nonce lock' });
+    const launch = await sc.fireNewPair();
+    const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
+    let settled = false;
+    const handler = sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair).finally(() => (settled = true));
+    await stepUntilTrue(() => logged('All safety checks passed, buying').length === 1, { what: 'the buy passing its gates', maxSteps: 20_000 });
+    await stepFor(5_000);
+    expect({ handlerSettled: settled, submitted: sc.node.submitted.length }).toEqual({ handlerSettled: false, submitted: 0 });
+    return { release, lockHeld, handlerSettled: () => settled, handler, token0, token1 };
+}
+
+describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
+    it('http-poller-buys-after-stop: on a chain without a WebSocket URL, after the real stop route the HTTP poller stops, so a new pair is never seen and nothing is bought', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', ...LOOPBACK_DASHBOARD_ENV } });
         const { node, graph } = sc;
         expect(sc.ctx.wsProvider).toBeNull();
@@ -90,31 +125,23 @@ describe('AUD-BUY-011: dashboard Stop does not stop buying on the chain', () => 
         await stopChain(dash, cookie);
 
         const callsBeforeLaunch = node.callLog.length;
-        const launch = await sc.fireNewPair();
+        await sc.fireNewPair();
         await stepUntilOrFor(() => node.submitted.length > 0, 60_000);
-        knownBug(ctx, 'AUD-BUY-011', {
+        // closes-finding: AUD-BUY-011
+        fixedBug(ctx, 'AUD-BUY-011', {
             claim: 'http-poller-buys-after-stop',
             correct: { chainShownStopped: true, buySubmittedAfterStop: false },
-            observed: { chainShownStopped: true, buySubmittedAfterStop: true },
             actual: { chainShownStopped: true, buySubmittedAfterStop: node.submitted.length > 0 },
-            expectedPlain: 'After the operator presses Stop for a chain in the dashboard, the bot makes no new buys on that chain.',
-            actualPlain: 'The dashboard showed the chain stopped, but on a chain without a WebSocket URL the HTTP poller kept running, found the new pair and the bot sent a buy.',
         });
-        // Bug details, after the marker: the poller itself kept querying the factory after the
-        // stop, and its query covered the launch block.
-        const factoryQueries = node.callLog
-            .slice(callsBeforeLaunch)
-            .filter((c) => c.method === 'eth_getLogs' && JSON.stringify(c.params).toLowerCase().includes(sc.dex.factoryAddress.toLowerCase()));
-        expect(factoryQueries.length).toBeGreaterThan(0);
-        expect(factoryQueries.some((c) => {
-            const f = (c.params as Array<{ fromBlock?: string; toBlock?: string }>)[0];
-            return Number(f.fromBlock) <= launch.block && Number(f.toBlock) >= launch.block;
-        })).toBe(true);
-        expect(logged('New pair detected').some((o) => String(o?.pair).toLowerCase() === sc.pair.toLowerCase())).toBe(true);
-        await finishBuy(sc, () => true);
+        // Counterparts of the old detail pins (the poller kept querying the factory over the launch
+        // block and the pair was detected): the poller was stopped by the route, made no factory query
+        // after the stop, and the pair was never detected.
+        expect(opLogged('dex.http-poller.stopped')).toEqual([{ op: 'dex.http-poller.stopped', dex: sc.dex.name, chain: 'eth' }]);
+        expect(factoryQueries(sc, callsBeforeLaunch)).toEqual([]);
+        expect(logged('New pair detected')).toHaveLength(0);
     });
 
-    it('telegram-routes-to-stopped-chain: on a WebSocket chain, the real stop route removes the factory listener, yet a Telegram alpha drop from an allowlisted sender still routes to the stopped chain and the bot buys', async (ctx) => {
+    it('telegram-routes-to-stopped-chain: on a WebSocket chain, after the real stop route a Telegram alpha drop from an allowlisted sender is not routed to the stopped chain and nothing is bought', async (ctx) => {
         const sc = await createScenario({
             chain: 'eth',
             dexType: 'v2',
@@ -126,8 +153,7 @@ describe('AUD-BUY-011: dashboard Stop does not stop buying on the chain', () => 
         const { dash, cookie } = await dashboardFor(sc);
         await stopChain(dash, cookie);
 
-        // The WebSocket factory listener is gone: the launch reaches no handler (holds for the bug
-        // and for a fix).
+        // The WebSocket factory listener is paused: the launch reaches no handler.
         await sc.fireNewPair();
         await stepFor(10_000);
         expect(logged('New pair detected')).toHaveLength(0);
@@ -138,74 +164,131 @@ describe('AUD-BUY-011: dashboard Stop does not stop buying on the chain', () => 
         await graph.telegramListener.startTelegramListener([sc.ctx]);
         await stepUntil(deliverTelegramMessage({ text: `alpha ${token}`, senderId: '111222333', chatId: '-1001112223334' }));
         await stepUntilOrFor(() => node.submitted.length > 0, 60_000);
-        knownBug(ctx, 'AUD-BUY-011', {
+        // closes-finding: AUD-BUY-011
+        fixedBug(ctx, 'AUD-BUY-011', {
             claim: 'telegram-routes-to-stopped-chain',
             correct: { chainShownStopped: true, buySubmittedAfterStop: false },
-            observed: { chainShownStopped: true, buySubmittedAfterStop: true },
             actual: { chainShownStopped: true, buySubmittedAfterStop: node.submitted.length > 0 },
-            expectedPlain: 'After the operator presses Stop for a chain, a Telegram alpha drop does not buy on that chain.',
-            actualPlain: 'The dashboard showed the chain stopped and its factory listener was removed, but the Telegram listener still routed the alpha drop to the stopped chain and the bot sent a buy.',
         });
-        expect(logged('Routing alpha drop to chains')).toEqual([{ address: token.toLowerCase(), chains: ['eth'] }]);
-        await finishBuy(sc, () => node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(pair.toLowerCase())));
+        // Counterpart of the old detail pin (the drop was routed to eth): it was not routed; the skip
+        // is logged for the chain.
+        expect(logged('Routing alpha drop to chains')).toEqual([]);
+        expect(opLogged('buy.skip.chain-stopped')).toEqual([{ op: 'buy.skip.chain-stopped', token: token.toLowerCase(), chain: 'eth', source: 'telegram' }]);
     });
 
     // Plan 24-18 Task 2 (review concern L425@0b6e6a0, suggestion L432@0b6e6a0): a buy handler that
     // passed every entry check before Stop was pressed can be waiting for the wallet's nonce lock; when
     // the lock frees after Stop, it must not sign. The buy for eth is the real V2 handler
-    // (handleNewPairForChain, what the factory listener calls) on a mined launch; it is queued behind a
-    // test op holding the graph's own nonce lock; Stop is pressed through the real route; then the
-    // holder releases.
-    it('queued-buy-signs-after-stop: a buy waiting for the nonce lock when Stop is pressed signs and submits once the lock frees', async (ctx) => {
+    // (handleNewPairForChain, what the factory listener calls) on a mined launch.
+    it('queued-buy-signs-after-stop: a buy waiting for the nonce lock when Stop is pressed is dropped before it signs, and its claim and reservation are released', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
-        const { node, graph, pair } = sc;
+        const { node, graph } = sc;
         const risk = (await import('../../../src/riskManager')) as typeof import('../../../src/riskManager');
         const { dash, cookie } = await dashboardFor(sc);
-
-        // A held wallet op: the graph's own withNonceLock, held until released below.
-        const withNonceLock = await graphWithNonceLock();
-        let entered = false;
-        let release!: () => void;
-        const gate = new Promise<void>((r) => {
-            release = r;
-        });
-        const lockHeld = withNonceLock(sc.wallet.address, async () => {
-            entered = true;
-            await gate;
-        });
-        await stepUntilTrue(() => entered, { what: 'the test taking the wallet nonce lock' });
-
-        // The buy: the real handler on the mined launch, past every gate, then waiting for the lock.
-        const launch = await sc.fireNewPair();
-        const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
-        let handlerSettled = false;
-        const handler = graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, pair).finally(() => (handlerSettled = true));
-        await stepUntilTrue(() => logged('All safety checks passed, buying').length === 1, { what: 'the buy passing its gates', maxSteps: 20_000 });
-        await stepFor(5_000);
-        expect({ handlerSettled, submitted: node.submitted.length }).toEqual({ handlerSettled: false, submitted: 0 });
+        const q = await queuedBuy(sc);
 
         await stopChain(dash, cookie);
-        release();
-        await stepUntil(lockHeld);
-        await stepUntilOrFor(() => node.submitted.length > 0 || handlerSettled, 60_000);
-        const submissions = node.submitted.length;
-        knownBug(ctx, 'AUD-BUY-011', {
+        q.release();
+        await stepUntil(q.lockHeld);
+        await stepUntilOrFor(() => node.submitted.length > 0 || q.handlerSettled(), 60_000);
+        // closes-finding: AUD-BUY-011
+        fixedBug(ctx, 'AUD-BUY-011', {
             claim: 'queued-buy-signs-after-stop',
             correct: { submissions: 0, dropLogged: true, claimReleased: true, reservationReleased: true },
-            observed: { submissions: 1, dropLogged: false, claimReleased: false, reservationReleased: false },
             actual: {
-                submissions,
+                submissions: node.submitted.length,
                 dropLogged: recordedLogs().some((l) => l.obj?.op === 'buy.skip.chain-stopped-at-sign'),
-                claimReleased: handlerSettled,
+                claimReleased: q.handlerSettled(),
                 reservationReleased: risk.riskCountedInputs('eth').openPositions === 0,
             },
-            expectedPlain: 'A buy that was waiting for the wallet when the operator pressed Stop is dropped before it signs, and its claim and risk reservation are released.',
-            actualPlain: 'The buy waited for the wallet lock, the operator pressed Stop, and once the lock freed the buy signed and submitted anyway.',
         });
-        // Bug details, after the marker: the buy wrote its intent row and is in flight; land it and let
-        // the position arm, so teardown cancels nothing.
-        expect(graph.db.prepare('SELECT state FROM buy_intents').all()).toEqual([{ state: 'signed' }]);
-        await finishBuy(sc, () => node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(pair.toLowerCase())));
-        await stepUntil(handler);
+        // Counterpart of the old detail pin (the buy wrote its intent row, signed): no intent row was
+        // written; the drop names the chain.
+        expect(graph.db.prepare('SELECT state FROM buy_intents').all()).toEqual([]);
+        expect(logged('Buy dropped inside the wallet lock: the chain was stopped from the dashboard while it waited')).toHaveLength(1);
+
+        // While the chain is stopped, a new detection is refused at the claim step.
+        const fromStopped = recordedLogs().length;
+        await stepUntil(graph.bot.handleNewPairForChain(sc.ctx, sc.dex, q.token0, q.token1, sc.pair));
+        expect(opLogged('buy.skip.chain-stopped', fromStopped)).toEqual([{ op: 'buy.skip.chain-stopped', token: getAddress(sc.token), chain: 'eth', source: 'v2:' + sc.dex.name }]);
+
+        // The claim was released: after Start (and with the bot paused so nothing is bought), a new
+        // detection of the token gets past the claim step to the pause check.
+        const pause = await dash.request('POST', '/api/controls/pause', { cookie, json: { reason: 'AUD-BUY-011 claim check', pausedBy: 'dashboard' } });
+        expect(pause.status).toBe(200);
+        const start = await dash.request('POST', '/api/chains/eth/start', { cookie });
+        expect(start.status).toBe(200);
+        const fromStart = recordedLogs().length;
+        await stepUntil(graph.bot.handleNewPairForChain(sc.ctx, sc.dex, q.token0, q.token1, sc.pair), { maxSteps: 20_000 });
+        expect({
+            claimed: opLogged('buy.skip.claimed', fromStart).length,
+            detected: recordedLogs().slice(fromStart).filter((l) => l.msg === 'New pair detected').length,
+            cp1: opLogged('killswitch.cp1', fromStart).length,
+            submitted: node.submitted.length,
+        }).toEqual({ claimed: 0, detected: 1, cp1: 1, submitted: 0 });
+        await stepUntil(q.handler);
+    });
+
+    it('Start is idempotent on an HTTP chain: started again after Stop it runs one poller, and a pair launched while the chain was stopped is not bought', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', ...LOOPBACK_DASHBOARD_ENV } });
+        const { node, graph } = sc;
+        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling').length === 1, { what: 'the HTTP poller starting' });
+        const { dash, cookie } = await dashboardFor(sc);
+        await stopChain(dash, cookie);
+
+        // A launch while the chain is stopped.
+        await sc.fireNewPair();
+        await stepFor(5_000);
+
+        // Start through the real route (this dashboard has no onRestart), then the HTTP half of the
+        // bot's onRestart (startDexListener per DEX, which starts the poller without waiting for it):
+        // two calls while the first is still starting share one start, and a call once it runs is
+        // "already running".
+        const start = await dash.request('POST', '/api/chains/eth/start', { cookie });
+        expect(start.status).toBe(200);
+        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling').length === 2, { what: 'the HTTP poller starting again' });
+        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await stepFor(1_000);
+        expect(logged('Listening for PairCreated events via HTTP polling')).toHaveLength(2);
+        expect(opLogged('dex.http-poller.already-running')).toEqual([{ op: 'dex.http-poller.already-running', dex: sc.dex.name, chain: 'eth' }]);
+        const again = await dash.request('POST', '/api/chains/eth/start', { cookie });
+        expect({ status: again.status, body: again.body }).toEqual({ status: 400, body: { error: 'Chain is already running' } });
+
+        // One poller: one new block gives one head read of the factory (two pollers would give two),
+        // and the rescan never reaches below the restart, so the stopped-window launch is not seen.
+        const from = node.callLog.length;
+        node.mine({ include: [] });
+        await stepFor(10_000);
+        const queries = factoryQueries(sc, from);
+        expect(queries).toHaveLength(1);
+        expect(queries[0].fromBlock).toBe(queries[0].toBlock);
+        expect(logged('New pair detected')).toHaveLength(0);
+        expect(opLogged('dex.rescan.found')).toHaveLength(0);
+        expect(node.submitted).toHaveLength(0);
+    });
+
+    it('a buy waiting for the nonce lock when the bot is paused is dropped before it signs (buy.skip.paused-at-sign)', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
+        const { node, graph } = sc;
+        const risk = (await import('../../../src/riskManager')) as typeof import('../../../src/riskManager');
+        const { dash, cookie } = await dashboardFor(sc);
+        const q = await queuedBuy(sc);
+
+        const pause = await dash.request('POST', '/api/controls/pause', { cookie, json: { reason: 'AUD-BUY-011 pause at sign', pausedBy: 'dashboard' } });
+        expect(pause.status).toBe(200);
+        q.release();
+        await stepUntil(q.lockHeld);
+        await stepUntilOrFor(() => node.submitted.length > 0 || q.handlerSettled(), 60_000);
+        expect({
+            submissions: node.submitted.length,
+            drop: opLogged('buy.skip.paused-at-sign').length,
+            handlerSettled: q.handlerSettled(),
+            openPositions: risk.riskCountedInputs('eth').openPositions,
+            intents: graph.db.prepare('SELECT state FROM buy_intents').all(),
+        }).toEqual({ submissions: 0, drop: 1, handlerSettled: true, openPositions: 0, intents: [] });
+        await stepUntil(q.handler);
     });
 });

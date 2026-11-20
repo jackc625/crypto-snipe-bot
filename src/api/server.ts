@@ -29,9 +29,6 @@ import { readEnvNumber } from '../utils/envNumber';
 
 const log = logger.child({ module: 'api' });
 
-/** Module-level set tracking which chains have had their listeners stopped */
-const stoppedChains = new Set<string>();
-
 /**
  * Start the Express + WebSocket API server.
  * Binds to DASHBOARD_HOST:DASHBOARD_PORT (default 127.0.0.1:8080).
@@ -157,7 +154,7 @@ export function startApiServer(
     apiRouter.use('/positions', positionRoutes(contexts));
     apiRouter.use('/trades', tradeRoutes());
     apiRouter.use('/risk', riskRoutes(contexts));
-    apiRouter.use('/chains', chainRoutes(contexts, stoppedChains, onRestart));
+    apiRouter.use('/chains', chainRoutes(contexts, onRestart));
     apiRouter.use('/controls', controlRoutes(contexts));
     apiRouter.use('/anti-rug', antiRugRoutes(contexts));
     app.use('/api', authMiddleware, apiRouter);

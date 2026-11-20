@@ -7,6 +7,7 @@ import { StringSession } from 'telegram/sessions';
 import { NewMessage, NewMessageEvent } from 'telegram/events';
 import type { ChainContext } from './chainRegistry';
 import { handleAlphaDropForChain, type AlphaRoutingOutcome } from './alphaDrop';
+import { isChainStopped } from './chainStop';
 import { logger } from './utils/logger';
 import { readTelegramAllowMode, telegramListenerConfigured, type TelegramAllowMode } from './utils/envNumber';
 
@@ -187,8 +188,16 @@ export async function startTelegramListener(contexts: ChainContext[], opts: Tele
 
                 for (const raw of matches) {
                     const address = raw.toLowerCase();
+                    // Plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): a chain stopped from the dashboard is
+                    // not routed to (and the address is not marked processed on it, so a drop after Start
+                    // routes). The buy handler's claim step refuses too, for a Stop pressed after this.
+                    const running = contexts.filter((ctx) => {
+                        if (!isChainStopped(ctx.chain.name)) return true;
+                        ctx.log.info({ op: 'buy.skip.chain-stopped', token: address, chain: ctx.chain.name, source: 'telegram' }, 'Chain stopped from the dashboard, alpha drop not routed to it');
+                        return false;
+                    });
                     // D-11: chains this address was already routed on are not routed again.
-                    const pending = contexts.filter((ctx) => !processedContracts.has(processedKey(ctx, address)));
+                    const pending = running.filter((ctx) => !processedContracts.has(processedKey(ctx, address)));
                     if (pending.length === 0) continue;
                     // A duplicate while this address's routing is still running is skipped.
                     if (inFlight.has(address)) {
@@ -219,7 +228,7 @@ export async function startTelegramListener(contexts: ChainContext[], opts: Tele
                                     return null;
                                 }
                             })
-                        )).filter((c): c is ChainContext => c !== null);
+                        )).filter((c): c is ChainContext => c !== null && !isChainStopped(c.chain.name));
 
                         if (matchingContexts.length === 0) {
                             log.warn({ address }, 'Contract not found on any chain');
