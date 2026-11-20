@@ -39,7 +39,9 @@
 // Fork environment, recorded in every result: after each pin the next block's base fee is set to
 // FORK_BASE_FEE_WEI (10 gwei), so the production fee ceilings (ETH routine total 100 gwei) never refuse
 // a send because of the pinned block's own fee market (May 2023 fees ran above 100 gwei) and both runs
-// price identically (AC-53); pool and token state are the pinned block's. The wallet is the fork-only
+// price identically (AC-53); pool and token state are the pinned block's. The test's own sends (the
+// buys) carry fee fields built on that set base fee (testSendFees), never ethers' estimate from the
+// pinned block, which at a low-fee pin is below it (run 1's repair). The wallet is the fork-only
 // Hardhat key (D-TEST-WALLET-FORKONLY); every read and transaction goes to 127.0.0.1:8545 (AC-73).
 // Each case first validates its fixtures (validateForkFixture) and pins with pinFork, which throws by
 // name without ETH_FORK_RPC_URL (AC-52).
@@ -74,6 +76,7 @@ import {
     blockTimestamp,
     setNextTimestamp,
     v2Buy,
+    forkSendFees,
     evmSnapshot,
     evmRevert,
     sendAndWait,
@@ -455,19 +458,30 @@ function finalizeExitRecord(run: ExitRun): Record<string, unknown> {
     return { ...run.rec, sellFinality: run.finality() };
 }
 
+/**
+ * The fee fields of every send the test itself makes (the buys, the WETH wrap and approve): forkSendFees
+ * with this file's set base fee as the floor. Repair after the operator's run 1 (2026-11-19): without
+ * them ethers capped a test-side send at 2 x the pinned block's base fee + 1 gwei, which at the low-fee
+ * pins (every captured V3 rug, every taxed candidate) was below the 10 gwei set for the next block, so
+ * the node refused the buy before it ran and those cases never reached their exits. Production sends
+ * price themselves (unchanged); they run after the buy's block, whose base fee is the set one.
+ */
+const testSendFees = () => forkSendFees(provider, FORK_BASE_FEE_WEI);
+
 /** A V3 buy through SwapRouter02 exactInputSingle (WETH in), as 24-04 bought; returns the tokens received. */
 async function v3Buy(token: string, fee: number, amountIn: bigint, label: string): Promise<bigint> {
     const weth = new ethers.Contract(WETH, WETH_RW_ABI, wallet);
     const router = new ethers.Contract(V3_SWAP_ROUTER02, V3_ROUTER02_ABI, wallet);
     const tok = new ethers.Contract(token, ERC20_RW_ABI, wallet);
-    await (await weth.getFunction('deposit')({ value: amountIn })).wait();
-    await (await weth.getFunction('approve')(V3_SWAP_ROUTER02, amountIn)).wait();
+    await (await weth.getFunction('deposit')({ value: amountIn, ...(await testSendFees()) })).wait();
+    await (await weth.getFunction('approve')(V3_SWAP_ROUTER02, amountIn, await testSendFees())).wait();
     const before = (await tok.getFunction('balanceOf')(wallet.address)) as bigint;
+    const fees = await testSendFees();
     const buy = await sendAndWait(
         () =>
             router.getFunction('exactInputSingle')(
                 { tokenIn: WETH, tokenOut: token, fee, recipient: wallet.address, amountIn, amountOutMinimum: 0n, sqrtPriceLimitX96: 0n },
-                { gasLimit: 1_500_000n },
+                { gasLimit: 1_500_000n, ...fees },
             ) as Promise<ethers.TransactionResponse>,
     );
     if (buy.reverted) throw new Error(`${label}: the V3 buy reverted: ${buy.reason ?? 'status 0'}`);
@@ -522,7 +536,7 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
         const forkBlock = await pinFork(provider, f.settledForkBlock, 'POSTFIX-LADYS-routine');
         const fees = await preparePinned();
         const env = buildEnv();
-        const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'POSTFIX-LADYS-routine');
+        const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'POSTFIX-LADYS-routine', await testSendFees());
         const exit = await productionExit(env, { dex: env.v2, tokenAddress: f.tokenAddress, feeTier: null, ref: freshRef() }, ROUTINE_REASON, held);
         await settleRechecks(env);
         recordForkResult(ctx, {
@@ -568,7 +582,7 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
         const env = buildEnv();
         const t0 = await blockTimestamp(provider, f.forkBlockNumber);
         await setNextTimestamp(provider, t0 + 1);
-        const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'POSTFIX-HORSE-antirug');
+        const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'POSTFIX-HORSE-antirug', await testSendFees());
         // Approve-at-buy right after the buy, before the rug, as the bot does it.
         await setNextTimestamp(provider, t0 + 2);
         const atBuy = await approveAtBuy(env, env.v2, f.tokenAddress, held);
@@ -684,7 +698,7 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
             let held: bigint;
             try {
                 quotedBuy = ((await quoter.getFunction('getAmountsOut')(TAXED_BUY_ETH, [WETH, c.token])) as bigint[])[1];
-                held = await v2Buy(wallet, c.token, TAXED_BUY_ETH, label);
+                held = await v2Buy(wallet, c.token, TAXED_BUY_ETH, label, await testSendFees());
             } catch (err) {
                 recordForkResult(ctx, { id: 'POSTFIX-TAXED-routine', forkBlock, result: { token: c.token, pair: c.pair, outcome: 'buy-failed', reason: safeReason(err), fork: fees }, detail: 'the candidate could not be bought at its block' });
                 continue;
@@ -731,7 +745,7 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
         const forkBlock = await pinFork(provider, f.settledForkBlock, 'POSTFIX-APPROVAL');
         const fees = await preparePinned();
         const env = buildEnv();
-        const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'POSTFIX-APPROVAL');
+        const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'POSTFIX-APPROVAL', await testSendFees());
         const atBuy = await approveAtBuy(env, env.v2, f.tokenAddress, held);
         await settleRechecks(env);
         recordForkResult(ctx, {

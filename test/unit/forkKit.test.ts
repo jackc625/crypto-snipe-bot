@@ -33,6 +33,9 @@ import {
     replayFeeFields,
     nextBlockBaseFee,
     FORK_DEFAULT_PRIORITY_FEE,
+    forkSendFees,
+    v2Buy,
+    V2_ROUTER,
 } from '../fork/phase24/forkKit';
 import { refusalReason } from '../../scripts/fork-results-extract';
 
@@ -52,7 +55,7 @@ const calls: RpcCall[] = [];
 let sendError: { code: number; message: string; data?: unknown } | null = null;
 /** The raw blocks eth_getBlockByNumber answers for 'pending' and 'latest' (fee cases); null refuses the tag. */
 let pendingBlock: { baseFeePerGas?: string } | null = null;
-let latestBlock: { baseFeePerGas?: string } | null = null;
+let latestBlock: Record<string, unknown> | null = null;
 /** ERC-20 storage for the seedTokenBalance cases: balances live in mapping slot BALANCE_SLOT. */
 const storage = new Map<string, string>();
 const BALANCE_SLOT = 3;
@@ -88,6 +91,11 @@ function answer(c: RpcCall): unknown {
         case 'hardhat_setBalance':
         case 'hardhat_stopImpersonatingAccount':
             return true;
+        case 'eth_getTransactionCount':
+            return '0x0';
+        case 'eth_sendRawTransaction':
+            // The v2Buy fee case reads the signed bytes from `calls`; refusing the broadcast ends the buy there.
+            return new RpcErrorAnswer({ code: -32000, message: 'fake node: raw transactions are recorded, not mined' });
         case 'eth_sendTransaction':
             if (sendError) return new RpcErrorAnswer(sendError);
             return TX_HASH;
@@ -447,5 +455,83 @@ describe('forkKit fee fields of impersonated sends (24-04 repair: the node-fille
             { gasPrice: null, maxFeePerGas: 30n * GWEI, maxPriorityFeePerGas: GWEI },
             { gasPrice: 11n * GWEI, maxFeePerGas: null, maxPriorityFeePerGas: null },
         ]);
+    });
+});
+
+// 24-16 repair (the post-fix replay's run 1, 2026-11-19): every captured V3 rug and every taxed
+// candidate stopped at its buy, refused by the node ("Transaction maxFeePerGas (1328283430) is too low
+// for the next block, which has a baseFeePerGas of 10000000000"). The replay sets the next block's base
+// fee to 10 gwei after each pin; the buy named no fee, so ethers capped it at 2 x the pinned block's
+// base fee + 1 gwei (164141715 wei at eth-v3-agi.json's block -> 1328283430). The pinned blocks of the
+// cases that passed (8.4 to 88 gwei) cleared 10 gwei by luck. A test-side send now carries fee fields
+// built on the set base fee. These are its pieces.
+describe('forkKit fee fields of test-side sends (24-16 repair: a buy priced from the pinned block was below the set base fee)', () => {
+    const GWEI = 1_000_000_000n;
+    const SET = 10n * GWEI;
+    const AGI_PINNED_BASE = 164_141_715n;
+
+    it('forkSendFees takes the set base fee as the floor when the pending block still shows the pinned one (the run 1 refusal)', async () => {
+        const provider = freshProvider();
+        try {
+            pendingBlock = { baseFeePerGas: ethers.toQuantity(AGI_PINNED_BASE) };
+            const fees = await forkSendFees(provider, SET);
+            expect(fees).toEqual({ maxFeePerGas: 2n * SET + FORK_DEFAULT_PRIORITY_FEE, maxPriorityFeePerGas: FORK_DEFAULT_PRIORITY_FEE });
+            // The node refuses a send whose maxFeePerGas is below the next block's base fee; run 1's cap was.
+            expect(fees.maxFeePerGas >= SET + FORK_DEFAULT_PRIORITY_FEE, 'the cap covers the set base fee and the tip').toBe(true);
+            expect(2n * AGI_PINNED_BASE + FORK_DEFAULT_PRIORITY_FEE, 'run 1: ethers\' cap from the pinned block').toBe(1_328_283_430n);
+            expect(2n * AGI_PINNED_BASE + FORK_DEFAULT_PRIORITY_FEE < SET, 'run 1: that cap was below the set base fee').toBe(true);
+        } finally {
+            pendingBlock = null;
+            provider.destroy();
+        }
+    });
+
+    it('forkSendFees follows the next block\'s base fee when it is above the floor, and with no floor', async () => {
+        const provider = freshProvider();
+        try {
+            pendingBlock = { baseFeePerGas: ethers.toQuantity(88n * GWEI) };
+            expect((await forkSendFees(provider, SET)).maxFeePerGas).toBe(176n * GWEI + FORK_DEFAULT_PRIORITY_FEE);
+            pendingBlock = { baseFeePerGas: ethers.toQuantity(AGI_PINNED_BASE) };
+            expect((await forkSendFees(provider)).maxFeePerGas).toBe(2n * AGI_PINNED_BASE + FORK_DEFAULT_PRIORITY_FEE);
+        } finally {
+            pendingBlock = null;
+            provider.destroy();
+        }
+    });
+
+    it('v2Buy signs the fee fields it is given (the replay\'s buys), not an estimate from the pinned block', async () => {
+        const provider = freshProvider();
+        try {
+            latestBlock = {
+                hash: '0x' + '22'.repeat(32),
+                parentHash: '0x' + '33'.repeat(32),
+                number: '0x1',
+                timestamp: ethers.toQuantity(1_700_000_000),
+                nonce: '0x0000000000000000',
+                difficulty: '0x0',
+                gasLimit: ethers.toQuantity(30_000_000),
+                gasUsed: '0x0',
+                miner: ethers.ZeroAddress,
+                extraData: '0x',
+                baseFeePerGas: ethers.toQuantity(AGI_PINNED_BASE),
+                transactions: [],
+            };
+            pendingBlock = { baseFeePerGas: ethers.toQuantity(AGI_PINNED_BASE) };
+            const wallet = new ethers.Wallet(ethers.Wallet.createRandom().privateKey, provider);
+            const fees = await forkSendFees(provider, SET);
+            // The fake node records the signed bytes and refuses the broadcast, so the buy ends there by name.
+            await expect(v2Buy(wallet, TOKEN, 50_000_000_000_000_000n, 'unit-buy', fees)).rejects.toThrow(/unit-buy: the V2 buy reverted/);
+            const raws = calls.filter((c) => c.method === 'eth_sendRawTransaction');
+            expect(raws.length, 'the buy was signed and broadcast once').toBe(1);
+            const tx = ethers.Transaction.from(raws[0].params[0] as string);
+            expect(tx.to).toBe(V2_ROUTER);
+            expect(tx.maxFeePerGas).toBe(2n * SET + FORK_DEFAULT_PRIORITY_FEE);
+            expect(tx.maxPriorityFeePerGas).toBe(FORK_DEFAULT_PRIORITY_FEE);
+            expect(tx.gasLimit).toBe(1_500_000n);
+        } finally {
+            pendingBlock = null;
+            latestBlock = null;
+            provider.destroy();
+        }
     });
 });

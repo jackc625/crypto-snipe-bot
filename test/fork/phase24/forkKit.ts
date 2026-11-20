@@ -261,6 +261,29 @@ export async function nextBlockBaseFee(provider: { send(method: string, params: 
 }
 
 /**
+ * The fee fields of a send the test itself makes from the fork wallet (a buy, a WETH wrap or approve):
+ * 2 x the next block's base fee + FORK_DEFAULT_PRIORITY_FEE (replayFeeFields with no fees), where the
+ * next block's base fee is the larger of nextBlockBaseFee and `setNextBaseFee`, the base fee a
+ * hardhat_setNextBlockBaseFeePerGas set for the next block (0n when the test set none). The price the
+ * send pays is still the block's base fee + the priority fee; only the cap moves.
+ *
+ * 24-16 repair (the post-fix replay's run 1, 2026-11-19): with no fee fields, ethers prices a wallet
+ * send at 2 x the LATEST block's base fee + 1 gwei. Right after a pin whose next block's base fee was
+ * set to 10 gwei, the latest block is the pinned one: at the low-fee pins (0.045 to 0.575 gwei) that
+ * cap was 1.09 to 2.15 gwei and the node refused every buy before it ran ("maxFeePerGas (...) is too
+ * low for the next block, which has a baseFeePerGas of 10000000000"). The set value is a floor, so the
+ * cap covers the next block whether or not the node's pending block reflects the set base fee.
+ */
+export async function forkSendFees(
+    provider: { send(method: string, params: unknown[]): Promise<unknown> },
+    setNextBaseFee: bigint = 0n,
+): Promise<{ maxFeePerGas: bigint; maxPriorityFeePerGas: bigint }> {
+    const next = await nextBlockBaseFee(provider);
+    const base = next > setNextBaseFee ? next : setNextBaseFee;
+    return { maxFeePerGas: 2n * base + FORK_DEFAULT_PRIORITY_FEE, maxPriorityFeePerGas: FORK_DEFAULT_PRIORITY_FEE };
+}
+
+/**
  * The impersonated signer: a JsonRpcSigner (see impersonate) whose sends that name no fee field get
  * one from the pinned state (replayFeeFields with no fees, on nextBlockBaseFee), instead of leaving
  * the fee for the node to fill in. A send that names any fee field is sent unchanged.
@@ -707,14 +730,26 @@ export async function evmRevert(provider: ethers.JsonRpcProvider, id: string): P
 }
 
 /** Buy `token` with `ethIn` through the V2 router (fee-on-transfer-safe variant, no minimum). Returns the tokens received. */
-export async function v2Buy(wallet: ethers.Wallet, token: string, ethIn: bigint, label: string): Promise<bigint> {
+export async function v2Buy(
+    wallet: ethers.Wallet,
+    token: string,
+    ethIn: bigint,
+    label: string,
+    /** Explicit fee fields for the buy (forkSendFees); without them ethers prices it (the 24-04 callers). */
+    fees?: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint },
+): Promise<bigint> {
     const provider = wallet.provider as ethers.JsonRpcProvider;
     const router = new ethers.Contract(V2_ROUTER, V2_ROUTER_RW_ABI, wallet);
     const erc = new ethers.Contract(token, ERC20_RW_ABI, wallet);
     const before = (await erc.getFunction('balanceOf')(wallet.address)) as bigint;
     const deadline = await deadlineFrom(provider);
     const r = await sendAndWait(
-        () => router.getFunction('swapExactETHForTokensSupportingFeeOnTransferTokens')(0n, [WETH, token], wallet.address, deadline, { value: ethIn, gasLimit: 1_500_000n }) as Promise<ethers.TransactionResponse>,
+        () =>
+            router.getFunction('swapExactETHForTokensSupportingFeeOnTransferTokens')(0n, [WETH, token], wallet.address, deadline, {
+                value: ethIn,
+                gasLimit: 1_500_000n,
+                ...(fees ?? {}),
+            }) as Promise<ethers.TransactionResponse>,
     );
     if (r.reverted) throw new Error(`${label}: the V2 buy reverted: ${r.reason ?? 'status 0'}`);
     const got = ((await erc.getFunction('balanceOf')(wallet.address)) as bigint) - before;
