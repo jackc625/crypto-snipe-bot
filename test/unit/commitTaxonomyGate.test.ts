@@ -17,6 +17,12 @@ const CASES = [
     'AC-44-commits-before-the-first-recording-commit-are-not-judged',
     'AC-39-edit-by-any-non-behavior-type-fails',
     'AC-39-edit-as-behavior-citing-a-real-id-passes',
+    // Plan 24-20: ratification of a mislabelled re-record by a later behavior: commit.
+    '24-20-ratify-a-non-behavior-re-record-citing-the-same-id-passes',
+    '24-20-ratify-without-a-shared-id-fails-and-keeps-the-violation',
+    '24-20-ratify-by-an-id-registered-after-the-ratified-commit-fails',
+    '24-20-ratify-of-nothing-unknown-or-repeated-fails',
+    '24-20-a-ratifies-line-on-a-non-behavior-commit-is-ignored',
     'AC-41-behavior-without-an-id-fails',
     'AC-41-behavior-citing-an-id-absent-from-the-register-fails',
     'AC-41-an-id-inside-a-longer-token-is-not-an-id',
