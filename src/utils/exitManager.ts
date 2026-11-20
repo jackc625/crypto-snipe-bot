@@ -55,6 +55,8 @@ interface SellLockEntry {
     ticket: NonceLockTicket | null;
     antiRugAttempted: boolean;
     upgrade: UpgradeRequest | null;
+    /** Plan 24-18 Task 4 (AUD-EXIT-008, D-47): the exit holding the lock (its reason), for a refused caller's report. */
+    holder: string;
 }
 
 const sellingTokens = new Map<string, SellLockEntry>();
@@ -66,12 +68,17 @@ function sellLockKey(chainOrToken: string, tokenAddress?: string): string {
 }
 
 export function tryAcquireSellLock(tokenAddress: string): boolean;
-export function tryAcquireSellLock(chainName: string, tokenAddress: string, opts?: { ticket?: NonceLockTicket }): boolean;
-export function tryAcquireSellLock(chainOrToken: string, tokenAddress?: string, opts: { ticket?: NonceLockTicket } = {}): boolean {
+export function tryAcquireSellLock(chainName: string, tokenAddress: string, opts?: { ticket?: NonceLockTicket; holder?: string }): boolean;
+export function tryAcquireSellLock(chainOrToken: string, tokenAddress?: string, opts: { ticket?: NonceLockTicket; holder?: string } = {}): boolean {
     const key = sellLockKey(chainOrToken, tokenAddress);
     if (sellingTokens.has(key)) return false;
-    sellingTokens.set(key, { ticket: opts.ticket ?? null, antiRugAttempted: false, upgrade: null });
+    sellingTokens.set(key, { ticket: opts.ticket ?? null, antiRugAttempted: false, upgrade: null, holder: opts.holder ?? 'exit' });
     return true;
+}
+
+/** Plan 24-18 Task 4 (AUD-EXIT-008, D-47): the exit holding the token's sell lock (its reason), or null when free. */
+export function sellLockHolder(chainName: string, tokenAddress: string): string | null {
+    return sellingTokens.get(sellLockKey(chainName, tokenAddress))?.holder ?? null;
 }
 
 /**
@@ -101,7 +108,7 @@ export function releaseSellLock(chainOrToken: string, tokenAddress?: string): Se
     const handoff: SellLockHandoff = { antiRugAttempted: entry.antiRugAttempted, run: entry.ticket };
     // The dispatch owns the lock now (no ticket: an upgrade cannot reach it, and a second anti-rug
     // dispatch arriving now is refused as before).
-    sellingTokens.set(key, { ticket: null, antiRugAttempted: false, upgrade: null });
+    sellingTokens.set(key, { ticket: null, antiRugAttempted: false, upgrade: null, holder: 'anti-rug' });
     log.info({ key, antiRugAttempted: handoff.antiRugAttempted, op: 'exit.antirug.handoff' }, 'Sell lock handed straight to the waiting anti-rug dispatch');
     void Promise.resolve()
         .then(() => up.handoff(handoff))

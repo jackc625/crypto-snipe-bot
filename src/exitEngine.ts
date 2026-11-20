@@ -11,7 +11,7 @@ import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut';
 import { logger } from './utils/logger';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry';
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
-import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue, requestAntiRugUpgrade, markAntiRugAttempt, antiRugUpgradeRequested, whenAntiRugUpgradeRequested, type SellLockHandoff, type SellLockRelease } from './utils/exitManager';
+import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue, requestAntiRugUpgrade, markAntiRugAttempt, sellLockHolder, antiRugUpgradeRequested, whenAntiRugUpgradeRequested, type SellLockHandoff, type SellLockRelease } from './utils/exitManager';
 import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle';
 import type { NonceTakeoverGrant } from './utils/nonceAuthority';
@@ -833,7 +833,29 @@ export async function ensureApproval(
 // D-EXIT-INCLUSION + D-FALLBACK-TRIGGER + D-FALLBACK-NO-DOUBLE-SELL
 // ---------------------------------------------------------------------------
 
-type FullSellReason = 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'anti-rug';
+/**
+ * The reasons of a full exit. Plan 24-18 Task 4 (AUD-EXIT-008, OD-41, D-47): `operator-sell` (one dashboard
+ * force-sell) and `operator-emergency` (Emergency Sell All) are operator sells: they bypass the routine retry
+ * pause (the pause alert tells the operator to act manually), and still take the per-token sell lock and the
+ * wallet nonce lock. Every other setting follows the reason's own branch (routine unless named).
+ */
+export type FullSellReason = 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'anti-rug' | 'operator-sell' | 'operator-emergency';
+
+/** Plan 24-18 Task 4 (AUD-EXIT-008, D-47): an operator sell from the dashboard (never skipped by the routine pause). */
+export function isOperatorSellReason(reason: FullSellReason | 'partial-sell'): reason is 'operator-sell' | 'operator-emergency' {
+    return reason === 'operator-sell' || reason === 'operator-emergency';
+}
+
+/**
+ * Plan 24-18 Task 4 (AUD-EXIT-008, D-47): what one executeFullSell call did, filled by it for a caller that asks
+ * (the dashboard routes), so an operator always learns why a sell did not run. `sold` true: the position is
+ * closed (sold, or nothing was left to sell); false: still held, `reason` names why (the sell lock held by
+ * another exit, the routine pause, no sell quote, a ceiling or error message, ...).
+ */
+export interface FullSellReport {
+    sold: boolean | null;
+    reason: string | null;
+}
 
 // Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): the fail-open parse helpers that lived here
 // (parsePositiveIntEnv, parsePositiveNumberEnv, parsePositiveIntDefault: a malformed value fell back
@@ -2474,11 +2496,12 @@ export async function executeFullSell(
     dex: DexConfig,
     tokenAddress: string,
     feeTier: number | null,
-    reason: 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'anti-rug',
+    reason: FullSellReason,
     ref: PositionRef,
     reasonDetail: string,
-    opts: { signal?: AbortSignal; monitor?: ExitStateData } = {},
+    opts: { signal?: AbortSignal; monitor?: ExitStateData; report?: FullSellReport } = {},
 ): Promise<boolean> {
+    const report = opts.report;
     // Phase 24 plan 24-05 (AUD-TX-003, OD-17, D-06): the caller's give-up signal (the anti-rug
     // dispatch's watchdog, src/anti-rug/exitTrigger.ts; the exit worker's watchdog,
     // src/utils/exitWatchdog.ts) goes to every wallet nonce-lock acquire of this exit: the approval
@@ -2490,7 +2513,7 @@ export async function executeFullSell(
     const lockOpts: NonceLockOptions = { signal: opts.signal, ticket };
     // An anti-rug exit's own run cannot be upgraded (no ticket on its sell-lock entry), so a second
     // anti-rug dispatch of the token while it runs is refused as before (AUD-ANTIRUG-003's claim).
-    if (!tryAcquireSellLock(ctx.chain.name, tokenAddress, { ticket: reason === 'anti-rug' ? undefined : ticket })) {
+    if (!tryAcquireSellLock(ctx.chain.name, tokenAddress, { ticket: reason === 'anti-rug' ? undefined : ticket, holder: reason })) {
         // AUD-EXIT-014 (OD-45, D-03; AC-40): an anti-rug exit is no longer refused while a routine
         // exit of the same token holds the sell lock. It upgrades that exit (anti-rug settings,
         // priority lane, a partial sell yields) and reports the POSITION's result: the in-flight exit
@@ -2502,10 +2525,14 @@ export async function executeFullSell(
             const upgraded = requestAntiRugUpgrade(ctx.chain.name, tokenAddress, (h) => antiRugHandoff(ctx, dex, tokenAddress, feeTier, ref, reasonDetail, h, lockOpts), opts.signal);
             if (upgraded !== null) {
                 ctx.log.info({ token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.antirug.upgraded-inflight' }, 'Anti-rug exit upgraded the in-flight exit of the same token; waiting for the position\'s result');
-                return await upgraded;
+                const done = await upgraded;
+                if (report) Object.assign(report, { sold: done, reason: done ? null : 'the in-flight exit it upgraded left the position held' });
+                return done;
             }
         }
-        ctx.log.info({ token: tokenAddress, reason }, 'Another exit already handling token, skipping');
+        const holder = sellLockHolder(ctx.chain.name, tokenAddress) ?? 'another';
+        ctx.log.info({ token: tokenAddress, reason, holder, op: 'exit.sell-lock.held' }, 'Another exit already handling token, skipping');
+        if (report) Object.assign(report, { sold: false, reason: `sell lock held by the ${holder} exit` });
         return false;
     }
     try {
@@ -2514,6 +2541,7 @@ export async function executeFullSell(
         // no balance read, no sale, no write. A re-entry into the token is never sold under the closed trade.
         if (opts.monitor !== undefined && monitorClosed(opts.monitor)) {
             ctx.log.info({ token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.queued.closed-skip' }, 'Queued exit dropped: its position was closed after it was queued');
+            if (report) Object.assign(report, { sold: false, reason: 'position already closed' });
             return false;
         }
         // Finding D bounded-routine-retry gate (D-FAILED-EXIT-KEEP-MONITORING): a position whose routine
@@ -2523,11 +2551,17 @@ export async function executeFullSell(
         // down) and keeps the monitor armed, with no failure write, no count and no alert
         // (routinePausedSkip). It runs with the token's sell lock held, so its teardown can never race an
         // in-flight exit of the token (whose close waits for the confirmation depth, AUD-EXIT-020).
-        if (reason !== 'anti-rug' && isRoutinePaused(ctx.chain.name, tokenAddress)) {
+        // Plan 24-18 Task 4 (AUD-EXIT-008, OD-41, D-47): an operator sell (dashboard force-sell, Emergency Sell
+        // All) bypasses the pause too: the pause alert tells the operator to act manually, and this is the act.
+        if (reason !== 'anti-rug' && !isOperatorSellReason(reason) && isRoutinePaused(ctx.chain.name, tokenAddress)) {
             await routinePausedSkip(ctx, { dex, tokenAddress, feeTier, ref }, reason);
+            if (report) Object.assign(report, { sold: false, reason: 'routine retries paused' });
             return false;
         }
-        return await fullSellLocked(ctx, dex, tokenAddress, feeTier, reason, ref, reasonDetail, lockOpts);
+        const done = await fullSellLocked(ctx, dex, tokenAddress, feeTier, reason, ref, reasonDetail, lockOpts, report);
+        if (report && done) Object.assign(report, { sold: true, reason: null });
+        else if (report && report.sold === null) Object.assign(report, { sold: false, reason: report.reason ?? 'not sold (see the log)' });
+        return done;
     } finally {
         const released: SellLockRelease = releaseSellLock(ctx.chain.name, tokenAddress);
         // AUD-TX-032 (OD-45, D-03, D-93): the run has made its last acquisition, so its wallet hold
@@ -2624,8 +2658,17 @@ async function fullSellLocked(
     ref: PositionRef,
     reasonDetail: string,
     lockOpts: NonceLockOptions,
+    report?: FullSellReport,
 ): Promise<boolean> {
     const ticket = lockOpts.ticket;
+    // Plan 24-18 Task 4 (AUD-EXIT-008, D-47): every outcome that leaves the position held names its reason in
+    // the caller's report (the same name handleNonClosingExit logs, with its detail).
+    const nonClosing = async (p: NonClosingPosition, r: FullSellReason, why: NonClosingReason, o: NonClosingOpts = {}): Promise<'closed' | 'held'> => {
+        if (report) Object.assign(report, { sold: false, reason: o.detail !== undefined ? `${why}: ${o.detail}` : why });
+        const v = await handleNonClosingExit(ctx, p, r, why, o);
+        if (report && v === 'closed') report.sold = true;
+        return v;
+    };
     // Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35): the attempt's signedAny flag, set synchronously when
     // any transaction of this attempt (an exit-time approval, a private sell, the public fallback's
     // approval or sell, a takeover send) is signed, before its broadcast. An enumerated no-signature
@@ -2777,7 +2820,7 @@ async function fullSellLocked(
             ctx.log.error({ token: tokenAddress, dexType: dex.dexType }, 'Unknown DEX type for sell');
             // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): a refusal, so a failed exit (counted, alerted once per
             // streak, routine-paused at EXIT_ROUTINE_MAX_FAILURES), with the position kept armed.
-            await handleNonClosingExit(ctx, position, reason, 'unknown-dex', { detail: `${dex.name}, ${dex.dexType}${dex.dexType === 'v3' ? ', no fee tier' : ''}` });
+            await nonClosing(position, reason, 'unknown-dex', { detail: `${dex.name}, ${dex.dexType}${dex.dexType === 'v3' ? ', no fee tier' : ''}` });
             return false;
         }
 
@@ -2792,7 +2835,7 @@ async function fullSellLocked(
                 await routineSellNotSent(ctx, tokenAddress, ref, reason, balance, f.cause);
                 // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): the enumerated no-floor outcome; nothing of this
                 // attempt is signed yet, so it is not a failed exit (24-16's rule; plan check round 3).
-                await handleNonClosingExit(ctx, position, reason, 'no-floor', { countsAsFailure: attempt.signedAny, detail: f.cause });
+                await nonClosing(position, reason, 'no-floor', { countsAsFailure: attempt.signedAny, detail: f.cause });
                 return false;
             }
             sellQuoteUsable(ctx, tokenAddress, ref);
@@ -2842,7 +2885,7 @@ async function fullSellLocked(
                 await routineSellNotSent(ctx, tokenAddress, ref, reason, balance, g.cause);
                 // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): the no-floor outcome after this attempt signed its
                 // exit-time approval: an attempt that signed counts once (the default through signedAny).
-                await handleNonClosingExit(ctx, position, reason, 'no-floor', { countsAsFailure: attempt.signedAny, detail: g.cause });
+                await nonClosing(position, reason, 'no-floor', { countsAsFailure: attempt.signedAny, detail: g.cause });
                 return false;
             }
             routineFloor = g.floor;
@@ -2989,7 +3032,7 @@ async function fullSellLocked(
                 }
                 // Still held → KEEP anti-rug + re-arm the poll timer + persist
                 // exit_failed_held (restart-resumable), exactly like the still-held path.
-                await handleNonClosingExit(ctx, position, reason, 'private-inconclusive', { heldBalance: heldNow, heldAboveDust: true });
+                await nonClosing(position, reason, 'private-inconclusive', { heldBalance: heldNow, heldAboveDust: true });
                 return false;
             }
 
@@ -3028,7 +3071,7 @@ async function fullSellLocked(
                     fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
                     const v3 = await executePublicFallbackSellV3(ctx, dex as DexConfigV3, token, tokenAddress, held, feeTier as number, reason, ref, lockOpts, markSigned, fallbackRec);
                     if (!v3.sent) {
-                        await handleNonClosingExit(ctx, position, reason, 'v3-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v3.cause });
+                        await nonClosing(position, reason, 'v3-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v3.cause });
                         return false;
                     }
                     soldAmountIn = held;
@@ -3194,7 +3237,7 @@ async function fullSellLocked(
         // The sell "succeeded" but the position is STILL HELD (dust check). Keep
         // monitoring rather than tear down — the trade row already recorded the
         // partial sell above; the position keeps anti-rug + a poll timer.
-        await handleNonClosingExit(ctx, position, reason, 'still-held-after-sell', { heldBalance: postSellBalance, heldAboveDust: true });
+        await nonClosing(position, reason, 'still-held-after-sell', { heldBalance: postSellBalance, heldAboveDust: true });
         return false;
     } catch (e) {
         if (e instanceof ExitPreemptedByAntiRug) {
@@ -3216,7 +3259,7 @@ async function fullSellLocked(
             taken?.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce, cancelledHashes: e.outcome.cancelledHashes });
             // Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35; D-57, D-58, OD-17, OD-54): the takeover cancel
             // gets the balance-truth handling but is never a failed exit, signed or not.
-            await handleNonClosingExit(ctx, position, reason, 'preempted-by-antirug', { countsAsFailure: false });
+            await nonClosing(position, reason, 'preempted-by-antirug', { countsAsFailure: false });
             return false;
         }
         // Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35, D-06): a wallet lock wait that ended
@@ -3226,7 +3269,7 @@ async function fullSellLocked(
         // re-evaluates. Any other exception, one before the first signature included, is counted below.
         if (lockWaitEnded(e) && !attempt.signedAny) {
             ctx.log.warn({ token: tokenAddress, reason, ...positionLogFields(ref), code: (e as { code: NonceLockErrorCode }).code, op: 'exit.lock-wait.not-counted' }, 'Exit ended at a wallet lock wait before anything was signed: not a failed exit');
-            await handleNonClosingExit(ctx, position, reason, 'lock-wait-ended', { countsAsFailure: false });
+            await nonClosing(position, reason, 'lock-wait-ended', { countsAsFailure: false });
             return false;
         }
         ctx.log.error({ err: e, token: tokenAddress, reason, op: 'exit.full.failed' }, 'Exit sell failed');
@@ -3272,6 +3315,7 @@ async function fullSellLocked(
             teardownGenuineClose(ctx, tokenAddress, ref);
             const failHeader = reason === 'anti-rug' ? '*[ANTI-RUG EXIT]* sell reported failure but position closed' : `*${reason}* sell reported failure but position closed`;
             alertNoWait(ctx, `${failHeader}: ${errMsg}`);
+            if (report) Object.assign(report, { sold: true, reason: `the sell reported failure but the balance shows the position closed: ${errMsg}` });
             return false;
         }
 
@@ -3282,7 +3326,7 @@ async function fullSellLocked(
         // still holds is open, so every risk limit, the dashboard and resume see it); the
         // exit failure is shown from exit_state (exit_status 'exit_failed_held').
         // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): counted, the error named in the one alert of its streak.
-        await handleNonClosingExit(ctx, position, reason, 'exit-error', { heldBalance, heldAboveDust: true, detail: errMsg });
+        await nonClosing(position, reason, 'exit-error', { heldBalance, heldAboveDust: true, detail: errMsg });
         return false;
     } finally {
         sellRowSettled();
@@ -4044,7 +4088,7 @@ export async function executePartialSell(
     // sold, no tier completed, no failure recorded) and the anti-rug dispatch, handed the sell lock,
     // sells the position.
     const ticket = createNonceLockTicket();
-    if (!tryAcquireSellLock(ctx.chain.name, tokenAddress, { ticket })) {
+    if (!tryAcquireSellLock(ctx.chain.name, tokenAddress, { ticket, holder: 'partial-sell' })) {
         ctx.log.info({ token: tokenAddress }, 'Sell lock held, skipping partial sell this cycle');
         return false;
     }

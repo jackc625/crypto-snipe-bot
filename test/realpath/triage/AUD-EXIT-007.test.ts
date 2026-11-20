@@ -190,12 +190,13 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         // exit.fallback.unsupported-dex); the failed exit is recorded once (was exit_status null, count 0,
         // no exit.failed.held); the alert names the refused fallback (was "[EXIT FALLBACK UNAVAILABLE] ...
         // stays held + monitored", which was not true).
-        expect(opEntries('exit.sell.no-floor', fromLog).map((o) => [o.reason, o.stage])).toEqual([['urgency-market-sell', 'v3-public-fallback']]);
+        expect(opEntries('exit.sell.no-floor', fromLog).map((o) => [o.reason, o.stage])).toEqual([['operator-sell', 'v3-public-fallback']]);
         expect(opEntries('exit.fallback.unsupported-dex', fromLog)).toEqual([]);
         expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
         expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['v3-fallback-no-floor']);
         expect(alertsSince(fromAlert).filter((m) => m.includes('public fallback not sent') && m.toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(1);
-        expect(reply).toEqual({ status: 409, body: { error: 'Sell already in progress for this position' } });
+        // Plan 24-18 Task 4 (AUD-EXIT-008, D-47): the reply names the real reason (was 409 "Sell already in progress").
+        expect(reply).toEqual({ status: 409, body: { error: expect.stringMatching(/^Force sell did not sell the position: v3-fallback-no-floor/), reason: expect.stringMatching(/^v3-fallback-no-floor/), closed: false } });
     });
 
     it('unknown-dex-leaves-no-poll: a dashboard force-sell that reaches the unknown-dex return (a V3 row with no fee tier) keeps the position polled and records the failed exit', async (ctx) => {
@@ -227,7 +228,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
         expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['unknown-dex']);
         expect(alertsSince(fromAlert).filter((m) => m.includes('unknown DEX or fee tier'))).toHaveLength(1);
-        expect(reply).toEqual({ status: 409, body: { error: 'Sell already in progress for this position' } });
+        expect(reply).toEqual({ status: 409, body: { error: 'Force sell did not sell the position: unknown-dex: uniswap-v3, v3, no fee tier', reason: 'unknown-dex: uniswap-v3, v3, no fee tier', closed: false } });
     });
 
     it('emergency-sell-v3-not-landed-leaves-no-poll: a dashboard emergency-sell of a V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled', async (ctx) => {
@@ -257,7 +258,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
             actual: { stillPolled: timer },
         });
         // Counterparts (see the force-sell claim).
-        expect(opEntries('exit.sell.no-floor', fromLog).map((o) => [o.reason, o.stage])).toEqual([['urgency-market-sell', 'v3-public-fallback']]);
+        expect(opEntries('exit.sell.no-floor', fromLog).map((o) => [o.reason, o.stage])).toEqual([['operator-emergency', 'v3-public-fallback']]);
         expect(opEntries('exit.fallback.unsupported-dex', fromLog)).toEqual([]);
         expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
         expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['v3-fallback-no-floor']);

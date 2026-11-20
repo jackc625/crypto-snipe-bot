@@ -7,7 +7,7 @@ import { Router, Request, Response } from 'express';
 import type { ChainContext, DexConfig } from '../../chainRegistry';
 import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../utils/db';
 import { clearAllTimersForToken } from '../../utils/exitManager';
-import { executeFullSell } from '../../exitEngine';
+import { executeFullSell, type FullSellReport } from '../../exitEngine';
 import { positionDexUnresolved, storedPositionDex } from '../../utils/positionDex';
 import { tradeRef } from '../../utils/positionRef';
 import { logger } from '../../utils/logger';
@@ -99,23 +99,28 @@ export function controlRoutes(contexts: ChainContext[]): Router {
             clearAllTimersForToken(trade.chain, trade.token);
             sellLog.info({ token: trade.token, chain: trade.chain }, 'Cleared exit timers for force sell');
 
-            // 2. Execute the sell (executeFullSell handles its own lock acquisition/release)
+            // 2. Execute the sell (executeFullSell handles its own lock acquisition/release). Plan 24-18 Task 4
+            // (AUD-EXIT-008, OD-41, D-47): an operator sell, never skipped by the routine retry pause; when it does
+            // not sell, the reply and the log name the real reason from executeFullSell's report.
+            const report: FullSellReport = { sold: null, reason: null };
             const success = await executeFullSell(
                 ctx,
                 dex,
                 trade.token,
                 trade.fee_tier,
-                'urgency-market-sell',
+                'operator-sell',
                 tradeRef(tradeId),
                 'Force sell triggered via dashboard',
+                { report },
             );
 
             if (success) {
                 sellLog.info({ token: trade.token, chain: trade.chain }, 'Force sell completed');
                 res.json({ ok: true, tradeId, token: trade.token, chain: trade.chain });
             } else {
-                // executeFullSell returns false when sell lock is held by another operation
-                res.status(409).json({ error: 'Sell already in progress for this position' });
+                const why = report.reason ?? 'not sold (see the log)';
+                sellLog.warn({ token: trade.token, chain: trade.chain, reason: why, closed: report.sold === true, op: 'operator.sell.not-sold' }, 'Force sell did not sell the position');
+                res.status(409).json({ error: `Force sell did not sell the position: ${why}`, reason: why, closed: report.sold === true });
             }
         } catch (err) {
             sellLog.error({ err }, 'Force sell failed');
@@ -173,25 +178,31 @@ export function controlRoutes(contexts: ChainContext[]): Router {
                     // Pitfall 3: clear timers first, then sell
                     clearAllTimersForToken(trade.chain, trade.token);
 
+                    // Plan 24-18 Task 4 (AUD-EXIT-008, OD-41, D-47): an operator sell, never skipped by the routine
+                    // retry pause; a position not sold reports executeFullSell's real reason.
+                    const report: FullSellReport = { sold: null, reason: null };
                     const success = await executeFullSell(
                         ctx,
                         dex,
                         trade.token,
                         trade.fee_tier,
-                        'urgency-market-sell',
+                        'operator-emergency',
                         tradeRef(trade.id),
                         'Emergency sell-all triggered via dashboard',
+                        { report },
                     );
 
                     if (success) {
                         successes++;
                     } else {
                         failures++;
+                        const why = report.reason ?? 'not sold (see the log)';
+                        emergencyLog.warn({ tradeId: trade.id, token: trade.token, chain: trade.chain, reason: why, op: 'operator.emergency.not-sold' }, 'Emergency sell did not sell a position');
                         errorDetails.push({
                             tradeId: trade.id,
                             token: trade.token,
                             chain: trade.chain,
-                            error: 'Sell lock held by another operation',
+                            error: why,
                         });
                     }
                 } catch (err) {

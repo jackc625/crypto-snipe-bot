@@ -133,9 +133,10 @@ describe('Control Routes', () => {
                 expect.any(Object), // DexConfig
                 trade.token,
                 trade.fee_tier,
-                'urgency-market-sell',
+                'operator-sell',
                 { kind: 'trade', tradeId: 42 },
                 'Force sell triggered via dashboard',
+                { report: expect.any(Object) },
             );
         });
 
@@ -154,7 +155,7 @@ describe('Control Routes', () => {
 
             const res = await request(app, 'POST', '/api/controls/force-sell/42');
             expect(res.status).toBe(409);
-            expect(res.body.error).toBe('Sell already in progress for this position');
+            expect(res.body.error).toBe('Force sell did not sell the position: not sold (see the log)');
         });
 
         it('returns 400 for invalid trade ID', async () => {
