@@ -14,6 +14,7 @@
     "ARB_ANTIRUG_LP_REMOVAL_PCT": "50",
     "ARB_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
     "ARB_ANTIRUG_MAX_GAS_PRICE_GWEI": "15",
+    "ARB_ANTIRUG_RETRY_BLOCKS": "1000",
     "ARB_BLOCK_AGE_TOLERANCE_SEC": "30",
     "ARB_CONFIRM_DEPTH": "3",
     "ARB_FACTORY_RESCAN_BLOCKS": "144",
@@ -41,6 +42,7 @@
     "BASE_ANTIRUG_LP_REMOVAL_PCT": "50",
     "BASE_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
     "BASE_ANTIRUG_MAX_GAS_PRICE_GWEI": "15",
+    "BASE_ANTIRUG_RETRY_BLOCKS": "150",
     "BASE_BLOCK_AGE_TOLERANCE_SEC": "30",
     "BASE_CONFIRM_DEPTH": "3",
     "BASE_FACTORY_RESCAN_BLOCKS": "18",
@@ -69,6 +71,7 @@
     "BSC_ANTIRUG_LP_REMOVAL_PCT": "50",
     "BSC_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
     "BSC_ANTIRUG_MAX_GAS_PRICE_GWEI": "60",
+    "BSC_ANTIRUG_RETRY_BLOCKS": "100",
     "BSC_BLOCK_AGE_TOLERANCE_SEC": "60",
     "BSC_CONFIRM_DEPTH": "3",
     "BSC_FACTORY_RESCAN_BLOCKS": "12",
@@ -99,6 +102,7 @@
     "ETH_ANTIRUG_LP_REMOVAL_PCT": "50",
     "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS": "7200",
     "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "300",
+    "ETH_ANTIRUG_RETRY_BLOCKS": "25",
     "ETH_BLOCK_AGE_TOLERANCE_SEC": "300",
     "ETH_CONFIRM_DEPTH": "3",
     "ETH_FACTORY_RESCAN_BLOCKS": "3",
@@ -283,7 +287,8 @@
             "gasMultiplier": 2,
             "liveExecute": false,
             "lpRemovalPct": 50,
-            "maxBackfillBlocks": 7200
+            "maxBackfillBlocks": 7200,
+            "retryBlocks": 1000
           },
           "blockAgeToleranceSec": 30,
           "blockTimeMs": 250,
@@ -394,7 +399,8 @@
             "gasMultiplier": 2,
             "liveExecute": false,
             "lpRemovalPct": 50,
-            "maxBackfillBlocks": 7200
+            "maxBackfillBlocks": 7200,
+            "retryBlocks": 150
           },
           "blockAgeToleranceSec": 30,
           "blockTimeMs": 2000,
@@ -510,7 +516,8 @@
             "gasMultiplier": 2,
             "liveExecute": false,
             "lpRemovalPct": 50,
-            "maxBackfillBlocks": 7200
+            "maxBackfillBlocks": 7200,
+            "retryBlocks": 100
           },
           "blockAgeToleranceSec": 60,
           "blockTimeMs": 3000,
@@ -646,7 +653,8 @@
             "gasMultiplier": 2,
             "liveExecute": false,
             "lpRemovalPct": 50,
-            "maxBackfillBlocks": 7200
+            "maxBackfillBlocks": 7200,
+            "retryBlocks": 25
           },
           "blockAgeToleranceSec": 300,
           "blockTimeMs": 12000,
