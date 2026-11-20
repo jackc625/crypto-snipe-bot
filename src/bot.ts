@@ -1,6 +1,6 @@
 // SAFE-04 / D-07: must stay the FIRST statement; a direct start refuses here, before any stateful import runs (start via src/main.ts).
 import './guards/directEntry';
-import { ethers, Contract, WebSocketProvider, EventLog } from "ethers";
+import { ethers, Contract, WebSocketProvider } from "ethers";
 import { CONFIG } from "./config";
 import { getGasOptions } from "./utils/gasManager";
 import {
@@ -65,7 +65,7 @@ import { preflight, checkWalletBalance, checkEntryExitAffordability } from "./pr
 import { broadcast } from "./api/ws/broadcaster";
 import { logger } from "./utils/logger";
 import { getProvider, getWallet, type WsSubscriber } from "./utils/provider";
-import { getLogsChunked } from "./utils/logRange";
+import { chunkRanges, getLogsChunked } from "./utils/logRange";
 import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from "./utils/abis";
 import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from "./utils/txManager";
 import type { TransactionReceipt, TransactionRequest } from "ethers";
@@ -2974,6 +2974,14 @@ async function startHttpPollingListener(ctx: ChainContext, dex: DexConfig): Prom
  * generation is over). A start after a stop reads from the head at that start, and its rescan never
  * reaches below it: a launch made while the chain was stopped is not bought after Start (the WebSocket
  * listener's resume replays nothing either). The set of evaluated pairs is kept across a stop.
+ * Plan 24-19 Task 6 (AUD-BUY-036, D-41, D-52): the head range [lastBlock + 1, head] is read with the
+ * shared chunked eth_getLogs helper (chunk = the chain's anti-rug backfill cap, the provider's
+ * log-range limit), each chunk's launches dispatched and lastBlock advanced per chunk, so after an
+ * RPC outage the poller catches up in provider-sized requests and a failed chunk resumes from the last
+ * finished one (was: one queryFilter over the whole range, refused on every tick once the gap was
+ * wider than the provider limit). A gap above maxBackfillBlocks is not read, as the WebSocket
+ * listener's reconnect backfill does not (24-07): a launch older than that bound is not bought late;
+ * the operator is told ([DEX GAP]) and the poller resumes at the head.
  */
 function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle {
     const v3 = isDexV3(dex);
@@ -3025,15 +3033,30 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
             const currentBlock = await ctx.httpProvider.getBlockNumber();
             if (gen !== generation || currentBlock <= lastBlock) return;
 
-            const events = await factory.queryFilter(eventName, lastBlock + 1, currentBlock);
-            const rescanned = await rescanFactoryLogs(ctx, dex.factoryAddress, abi, eventName, currentBlock, lastBlock, rescanFloor);
-            // Stopped (or stopped and started again) while this tick read: it dispatches nothing.
+            // Plan 24-19 Task 6 (AUD-BUY-036): the head range in provider-sized chunks, lastBlock advanced per chunk.
+            const before = lastBlock;
+            const missed = currentBlock - before;
+            if (missed > ctx.chain.antiRug.maxBackfillBlocks) {
+                ctx.log.error({ dex: dex.name, fromBlock: before + 1, toBlock: currentBlock, missed, maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks, op: 'dex.poll.gap-too-large' }, 'HTTP poll catch-up skipped: the gap is longer than the backfill bound');
+                dexAlertQuietly(ctx, `*[DEX GAP]* ${dex.name} on ${ctx.chain.name} missed ${missed} blocks (${before + 1}-${currentBlock}) while the RPC was unreachable; launches in that window were not replayed`);
+                lastBlock = currentBlock;
+                return;
+            }
+            const topic = factory.interface.getEvent(eventName)!.topicHash;
+            const cap = ctx.chain.antiRug.backfillCapBlocks;
+            for (const [from, to] of chunkRanges(before + 1, currentBlock, cap)) {
+                const logs = await getLogsChunked(ctx.httpProvider, { address: dex.factoryAddress, topics: [topic] }, from, to, cap);
+                // Stopped (or stopped and started again) while this tick read: it dispatches nothing.
+                if (gen !== generation) return;
+                for (const log of logs) {
+                    const parsed = factory.interface.parseLog(log);
+                    if (parsed) dispatch(parsed.args, log.blockNumber, 'head');
+                }
+                lastBlock = to;
+            }
+            const rescanned = await rescanFactoryLogs(ctx, dex.factoryAddress, abi, eventName, currentBlock, before, rescanFloor);
             if (gen !== generation) return;
-            const found: Array<{ args: ReadonlyArray<unknown>; blockNumber: number; from: 'head' | 'rescan' }> = [];
-            for (const event of events) if (event instanceof EventLog && event.args) found.push({ args: event.args, blockNumber: event.blockNumber, from: 'head' });
-            for (const parsed of rescanned) found.push({ args: parsed.args, blockNumber: parsed.blockNumber, from: 'rescan' });
-            for (const { args, blockNumber, from } of found) dispatch(args, blockNumber, from);
-            lastBlock = currentBlock;
+            for (const parsed of rescanned) dispatch(parsed.args, parsed.blockNumber, 'rescan');
         } catch (err) {
             ctx.log.error({ err, dex: dex.name }, v3 ? 'V3 HTTP polling error' : 'HTTP polling error');
         } finally {
