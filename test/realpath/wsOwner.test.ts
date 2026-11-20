@@ -41,6 +41,15 @@
 //             destroyed with no listener left.
 // Their RED run is the named mutation "the owner's re-attach disabled" (24-07-SUMMARY.md).
 //
+// AC-42 (plan 24-18 Task 3, the dashboard Stop/Start half; D-39, D-46): on one real in-process boot
+// with the real login, POST /api/chains/eth/stop, then start, then start again;
+//   (AC-42 c) with two held positions, after each step both pairs' rug-log subscription is live, one
+//             socket is live, and the counts equal the boot baseline (after Stop: the DEX
+//             subscriptions and their provider listeners gone, anti-rug unchanged); the second Start
+//             is refused and subscribes nothing;
+//   (AC-42 d) with no held position, the same with no anti-rug filter, the same provider throughout.
+// Under D-120 these are plain cases committed with no named-mutation RED runs (D-137).
+//
 // Every wait is bounded and runs on the harness clock. Only the harness mocks are in use
 // (harness/setup.ts); nothing here mocks anything.
 
@@ -52,7 +61,8 @@ import { recordedAlerts, recordedLogs } from './harness/capture';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
 import { buyAndMine, listen, opEntries, opLogged, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position';
 import { driveChain } from './triage/fixtures/AUD-API-001-dashboard-sell';
-import { bootListeners } from './triage/fixtures/AUD-API-002-restart';
+import { BOOT_OVERRIDES, bootListeners, chainRoute, deployBootContracts, withRealBoot } from './triage/fixtures/AUD-API-002-restart';
+import type { Dashboard } from './triage/fixtures/AUD-BUY-011-dashboard';
 import { settleAntiRugArming } from './triage/fixtures/AUD-TX-002-lock';
 import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch';
 
@@ -360,5 +370,98 @@ describe('AC-42 (reconnect half): five forced reconnects keep every held positio
             ...sc.ctx.chain.dexes.map(() => ['dex', 'active', true]),
             ['antirug', 'active', true],
         ]);
+    });
+});
+
+// AC-42 (plan 24-18 Task 3, the dashboard Stop/Start half): on one real in-process boot
+// (fixtures/AUD-API-002-restart.ts withRealBoot: the real startMultiChainBot, its real dashboard API
+// and login, the Start route running the bot's real onRestart), POST /api/chains/eth/stop, then
+// start, then start again. After each step the facts are read on the one live socket.
+
+/** The current socket's counts, the live socket count, and the provider's own listener count. */
+async function stepFacts(sc: Scenario, pairs: string[]): Promise<ReturnType<typeof currentCounts> & { live: number; listeners: number }> {
+    await settleSubscriptions(sc);
+    const provider = sc.ctx.wsProvider as unknown as { listenerCount(): Promise<number> };
+    return { ...currentCounts(sc, pairs), live: openSockets(sc).length, listeners: await provider.listenerCount() };
+}
+
+/** Stop, Start, Start again through the real routes: the facts after each step and the routes' answers. */
+async function stopStartStart(sc: Scenario, dash: Dashboard, cookie: string, pairs: string[]): Promise<{ stop: unknown; start: unknown; startAgain: { status: number; body: unknown }; facts: Array<Awaited<ReturnType<typeof stepFacts>>>; subscribesAfterSecondStart: number }> {
+    const stop = await chainRoute(dash, cookie, 'eth', 'stop');
+    const afterStop = await stepFacts(sc, pairs);
+    const start = await chainRoute(dash, cookie, 'eth', 'start');
+    const afterStart = await stepFacts(sc, pairs);
+    const fromCall = sc.node.callLog.length;
+    const again = await dash.request('POST', '/api/chains/eth/start', { cookie });
+    const afterStartAgain = await stepFacts(sc, pairs);
+    return {
+        stop,
+        start,
+        startAgain: { status: again.status, body: again.body },
+        facts: [afterStop, afterStart, afterStartAgain],
+        subscribesAfterSecondStart: sc.node.callLog.slice(fromCall).filter((c) => c.method === 'eth_subscribe').length,
+    };
+}
+
+describe('AC-42 (dashboard Stop/Start half, plan 24-18): Stop, Start and a second Start on the real boot keep every held position armed and leak nothing', () => {
+    it('(AC-42 c) two held positions: after Stop both pairs stay subscribed and only the DEX subscriptions are gone; after Start and a second Start the counts equal the boot baseline, on one live socket', { timeout: 180_000 }, async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_OVERRIDES })) as Scenario<'v2'>;
+        deployBootContracts(sc);
+        await withRealBoot(sc, async ({ dash, cookie }) => {
+            await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
+            // A second position: token B launches on sushiswap-v2 after the per-chain snipe cooldown.
+            const b = secondLaunch(sc);
+            await stepFor(31_000);
+            await b.fire();
+            await driveChain(sc, { mode: 'land', until: () => opEntries('antirug.register').length === 2, what: "token B's buy registering with anti-rug" });
+            await settleAntiRugArming(sc, 2);
+            const pairs = [sc.pair, b.pair];
+            // The boot baseline (the Phase 23 ordering-test baseline): one subscription per DEX (3 on
+            // eth), the one anti-rug filter covering both pairs, the owner's newHeads.
+            const baseline = await stepFacts(sc, pairs);
+            expect(sc.ctx.chain.dexes).toHaveLength(3);
+            expect({ dex: baseline.dex, antiRug: baseline.antiRug, newHeads: baseline.newHeads, pairsCovered: baseline.pairsCovered, live: baseline.live }).toEqual({ dex: 3, antiRug: 1, newHeads: 1, pairsCovered: true, live: 1 });
+            const dexListeners = sc.ctx.chain.dexes.length;
+
+            const out = await stopStartStart(sc, dash, cookie, pairs);
+            expect(out.stop).toEqual({ ok: true, chain: 'eth', status: 'stopped' });
+            expect(out.start).toEqual({ ok: true, chain: 'eth', status: 'running', warnings: [] });
+            expect(out.startAgain).toEqual({ status: 400, body: { error: 'Chain is already running' } });
+            expect(out.facts).toEqual([
+                { ...baseline, dex: 0, listeners: baseline.listeners - dexListeners },
+                baseline,
+                baseline,
+            ]);
+            expect(out.subscribesAfterSecondStart).toBe(0);
+            // Both positions stayed registered with anti-rug throughout, and nothing is subscribed on a
+            // socket other than the current one.
+            expect(sc.graph.detector.getRegisteredPositions('eth')).toHaveLength(2);
+            expect(sc.node.subscriptions.filter((s) => s.connection.socket !== currentSocket(sc))).toEqual([]);
+            expect(ownerOf(sc).subscribers().map((s) => [s.kind, s.state, s.attached])).toEqual([...sc.ctx.chain.dexes.map(() => ['dex', 'active', true]), ['antirug', 'active', true]]);
+        }, { armedToken: sc.token });
+    });
+
+    it('(AC-42 d) no held position: Stop, Start and a second Start subscribe nothing for positions and leak nothing', { timeout: 120_000 }, async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_OVERRIDES })) as Scenario<'v2'>;
+        deployBootContracts(sc);
+        await withRealBoot(sc, async ({ dash, cookie }) => {
+            const baseline = await stepFacts(sc, []);
+            expect({ dex: baseline.dex, antiRug: baseline.antiRug, newHeads: baseline.newHeads, live: baseline.live }).toEqual({ dex: sc.ctx.chain.dexes.length, antiRug: 0, newHeads: 1, live: 1 });
+            const providerBefore = sc.ctx.wsProvider;
+
+            const out = await stopStartStart(sc, dash, cookie, []);
+            expect(out.startAgain).toEqual({ status: 400, body: { error: 'Chain is already running' } });
+            expect(out.facts).toEqual([
+                { ...baseline, dex: 0, listeners: baseline.listeners - sc.ctx.chain.dexes.length },
+                baseline,
+                baseline,
+            ]);
+            expect(out.subscribesAfterSecondStart).toBe(0);
+            // The same provider throughout (Stop and Start build none), nothing on another socket.
+            expect(sc.ctx.wsProvider).toBe(providerBefore);
+            expect(sc.node.subscriptions.filter((s) => s.connection.socket !== currentSocket(sc))).toEqual([]);
+            expect(sc.graph.detector.getRegisteredPositions('eth')).toEqual([]);
+        });
     });
 });
