@@ -3501,6 +3501,15 @@ async function fullSellLocked(
             await nonClosing(position, reason, 'lock-wait-ended', { countsAsFailure: false });
             return false;
         }
+        // Plan 24-27 Task 4 (AUD-EXIT-042, IN-09): a lock wait that ended after part of this attempt was signed (the
+        // public fallback's acquisition, its caller having given up) is a failed exit named for what happened,
+        // counted once: 'lock-wait-ended', with its own alert, never the generic 'exit-error'.
+        if (lockWaitEnded(e)) {
+            const code = (e as { code: NonceLockErrorCode }).code;
+            ctx.log.warn({ token: tokenAddress, reason, ...positionLogFields(ref), code, op: 'exit.lock-wait.after-signature' }, 'Exit ended at a wallet lock wait after part of it was signed: a counted failed exit');
+            await nonClosing(position, reason, 'lock-wait-ended', { detail: `${code}: ${e instanceof Error ? e.message : String(e)}` });
+            return false;
+        }
         ctx.log.error({ err: e, token: tokenAddress, reason, op: 'exit.full.failed' }, 'Exit sell failed');
         // Finding D balance-truth teardown (D-FAILED-EXIT-KEEP-MONITORING +
         // D-BALANCE-IS-TRUTH) — CATCH PATH. The OLD code unconditionally tore

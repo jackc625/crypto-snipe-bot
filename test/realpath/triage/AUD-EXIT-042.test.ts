@@ -18,6 +18,9 @@
 // the exit up (the signal aborts): the fallback's queued acquisition ends NONCE_LOCK_ABORTED, after the
 // private sells were signed. Correct: one counted failure, named 'lock-wait-ended'.
 //
+// Converted to fixedBug with the fix: fullSellLocked's catch routes a lock wait that ended after a signature
+// to the counted 'lock-wait-ended' (with its alert), never 'exit-error'.
+//
 // Why a caller's signal and not the installed watchdog: with AUD-EXIT-032's fix the worker watchdog gives a
 // routine exit up at its ladder bound, which also covers this buy's whole hold (a probe run: the fallback
 // signed and sold after the buy's four attempts). The signal is the same one the watchdog aborts.
@@ -27,15 +30,15 @@
 import { describe, expect, it } from 'vitest';
 import { MaxUint256, getAddress } from 'ethers';
 import { encodeResult } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { recordedAlerts, recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue } from '../harness/world';
 import { driveChain, exitStatusOf, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 
 describe('AUD-EXIT-042: a lock wait that ends after a signature is counted as exit-error', () => {
-    it('lock-wait-after-signature-counted-as-exit-error: the public fallback's wallet lock wait ending (its caller gave up) after the private sells were signed is counted as exit-error', { timeout: 120_000 }, async (ctx) => {
+    it('lock-wait-after-signature-counted-as-exit-error: the public fallback wallet lock wait ending (its caller gave up) after the private sells were signed is counted as exit-error', { timeout: 120_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
         const b = secondLaunch(sc);
@@ -66,13 +69,13 @@ describe('AUD-EXIT-042: a lock wait that ends after a signature is counted as ex
         expect(failed).toHaveLength(1);
         expect(String(failed[0].detail ?? '')).toMatch(/abort/i);
 
-        knownBug(ctx, 'AUD-EXIT-042', {
+        // closes-finding: AUD-EXIT-042
+        fixedBug(ctx, 'AUD-EXIT-042', {
             claim: 'lock-wait-after-signature-counted-as-exit-error',
             correct: { why: 'lock-wait-ended', failureCount: 1 },
-            observed: { why: 'exit-error', failureCount: 1 },
             actual: { why: failed[0].why, failureCount: exitStatusOf(sc, pos.tradeId)?.exit_failure_count ?? 0 },
-            expectedPlain: 'A wallet lock wait that ends after part of the exit was signed is one counted failure named lock-wait-ended, with its own alert.',
-            actualPlain: 'It is counted as a generic exit-error, which hides that the exit stopped at a wallet lock wait.',
         });
+        expect(String(failed[0].detail)).toContain('NONCE_LOCK_ABORTED');
+        expect(recordedAlerts().some((a) => String(a.message).includes('its wallet lock wait ended after part of the exit was signed'))).toBe(true);
     });
 });
