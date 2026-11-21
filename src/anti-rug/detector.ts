@@ -100,6 +100,7 @@ import type { ChainWsOwner, WsLifecycleEvent, WsSubscriber } from '../utils/prov
 import { setAntiRugHealthSource, type AntiRugHealthState } from './health';
 import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../utils/db';
 import { chunkRanges, getLogsChunked } from '../utils/logRange';
+import { rpcTimeoutMs } from '../utils/boundedRequest';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
 
@@ -196,6 +197,17 @@ interface ChainAntiRugState {
     activeFilter: { address: string[]; topics: string[][] } | null;
     /** The provider the active dispatcher is subscribed on (ctx.wsProvider at that moment). */
     subscribedOn: WebSocketProvider | null;
+    /**
+     * Plan 24-24 Task 3 (AUD-ANTIRUG-031, WR-18): the rug-log subscription the node acknowledged on
+     * `subscribedOn` (its eth_subscribe id), or, for a provider without the socket internals (a unit-test
+     * stub), an ethers on() listener (id null). null when the node refused, timed out or nothing was
+     * subscribed. Only an acknowledged subscription counts as covering the positions.
+     */
+    rugSub: RugLogSubscription | null;
+    /** The "[ANTI-RUG UNPROTECTED]" alert of the current uncovered streak was sent. */
+    alertedUnprotected: boolean;
+    /** A re-subscribe after an uncovered heartbeat is queued or running. */
+    resubscribing: boolean;
     /** The chain WebSocket owner anti-rug is registered with (once per owner). */
     wsOwner: ChainWsOwner | null;
     /** The ">60 s disconnected" alert timer of the current disconnect window. */
@@ -1266,6 +1278,9 @@ function ensureChainState(chainName: string): ChainAntiRugState {
             activeDispatcher: null,
             activeFilter: null,
             subscribedOn: null,
+            rugSub: null,
+            alertedUnprotected: false,
+            resubscribing: false,
             wsOwner: null,
             disconnectTimer: null,
             alertedForReconnectFailures: false,
@@ -1303,9 +1318,10 @@ export async function antiRugHealth(ctx: ChainContext): Promise<AntiRugHealthSta
     if (!state.activeDispatcher || !state.activeFilter || state.subscribedOn !== provider) return 'unprotected';
     const covered = new Set(state.activeFilter.address.map((a) => a.toLowerCase()));
     if (!addresses.every((a) => covered.has(a.toLowerCase()))) return 'unprotected';
-    // The listener is still on the provider (the dashboard Stop route's removeAllListeners() removes it).
-    const counter = (provider as unknown as { listenerCount?: (event: unknown) => Promise<number> }).listenerCount;
-    if (typeof counter === 'function' && (await counter.call(provider, state.activeFilter)) === 0) return 'unprotected';
+    // Plan 24-24 Task 3 (AUD-ANTIRUG-031, WR-18; IN-19): the node acknowledged the subscription on this
+    // provider (a refused or unanswered eth_subscribe leaves none), or, on a stub provider, its on()
+    // listener is still there (any off() removes it).
+    if (!(await rugSubscriptionLive(provider, state))) return 'unprotected';
     return 'connected';
 }
 
@@ -1384,7 +1400,7 @@ async function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketP
     };
 
     // The same filter already live on this provider: nothing to change (AUD-ANTIRUG-025).
-    if (state.activeDispatcher && state.activeFilter && state.subscribedOn === provider && sameRugFilter(state.activeFilter, filter) && (await rugListenerLive(provider, state.activeFilter))) {
+    if (state.activeDispatcher && state.activeFilter && state.subscribedOn === provider && sameRugFilter(state.activeFilter, filter) && (await rugSubscriptionLive(provider, state))) {
         log.info(
             { chain: chainName, addresses: addresses.length, op: 'antirug.listener.unchanged' },
             'Anti-rug WS subscription already covers these positions; not re-armed',
@@ -1397,13 +1413,14 @@ async function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketP
     // the same provider would install BOTH handlers and dispatch each
     // event twice. Drop+recreate is the explicit pattern. The off() is
     // awaited before the on() (AUD-ANTIRUG-025).
-    if (state.activeDispatcher && state.activeFilter && state.subscribedOn === provider) {
-        const previousFilter = state.activeFilter;
-        const previousDispatcher = state.activeDispatcher;
+    if (state.subscribedOn === provider) await dropRugSubscription(chainName, provider, state);
+    else if (state.rugSub) {
+        // A subscription on a replaced provider: it died with that provider; its messages stop here.
+        state.rugSub.handle.active = false;
+        state.rugSub = null;
         state.activeDispatcher = null;
         state.activeFilter = null;
         state.subscribedOn = null;
-        await provider.off(previousFilter, previousDispatcher);
     }
 
     const dispatcher = (logEvent: Log): void => {
@@ -1414,10 +1431,17 @@ async function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketP
         void dispatchEvent(ctx, logEvent);
     };
 
-    await provider.on(filter, dispatcher);
+    // Plan 24-24 Task 3 (AUD-ANTIRUG-031, WR-18): the subscription is sent as eth_subscribe and counts only
+    // once the node acknowledged it with an id (as the owner's newHeads, subscribeHeads). Before, ethers'
+    // on() resolved before the node answered, and a refused eth_subscribe rejected inside ethers with no
+    // handler, so anti-rug believed it was subscribed: no alert, health 'connected', and every heartbeat
+    // moved the checkpoint over blocks nothing read.
+    const sub = await subscribeRugLogs(chainName, provider, filter, dispatcher);
+    if (!sub) return;
     state.activeDispatcher = dispatcher;
     state.activeFilter = filter;
     state.subscribedOn = provider;
+    state.rugSub = sub;
 
     log.info(
         {
@@ -1436,11 +1460,122 @@ function sameRugFilter(a: { address: string[]; topics: string[][] }, b: { addres
     return norm(a) === norm(b);
 }
 
-/** The filter's listener is still on the provider (a stub provider without listenerCount counts as live). */
-async function rugListenerLive(provider: WebSocketProvider, filter: { address: string[]; topics: string[][] }): Promise<boolean> {
+/** The socket internals of an ethers WebSocketProvider the rug-log subscription uses (absent on a unit-test stub). */
+interface RugSocketProvider {
+    send(method: string, params: unknown[]): Promise<unknown>;
+    _register(id: unknown, subscriber: { _handleMessage(message: unknown): void }): void;
+    _wrapLog(value: unknown, network: unknown): Log;
+    readonly _network: unknown;
+    readonly destroyed: boolean;
+}
+
+/** Plan 24-24 Task 3 (AUD-ANTIRUG-031): one rug-log subscription; `active` false stops its messages. */
+interface RugLogSubscription {
+    /** The id the node acknowledged; null for a stub provider's on() listener. */
+    id: unknown;
+    handle: { active: boolean };
+}
+
+function rugSocket(provider: WebSocketProvider): RugSocketProvider | null {
+    const sp = provider as unknown as Partial<RugSocketProvider>;
+    return typeof sp.send === 'function' && typeof sp._register === 'function' && typeof sp._wrapLog === 'function' ? (sp as RugSocketProvider) : null;
+}
+
+/** `p`, or a rejection once RPC_TIMEOUT_MS passed without its answer. */
+function withinRpcTimeout<T>(p: Promise<T>, what: string): Promise<T> {
+    const ms = rpcTimeoutMs();
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what} not answered within ${ms} ms (RPC_TIMEOUT_MS)`)), ms);
+    });
+    return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Subscribe the rug logs of `filter` on `provider` and wait for the node's acknowledgement (bounded by
+ * RPC_TIMEOUT_MS: an unanswered request must not hold the owner's queue). null when the node refused or
+ * did not answer (logged; the heartbeat then alerts, reads the uncovered blocks over HTTP and retries).
+ * A stub provider without the socket internals subscribes through ethers' on().
+ */
+async function subscribeRugLogs(chainName: string, provider: WebSocketProvider, filter: { address: string[]; topics: string[][] }, dispatcher: (logEvent: Log) => void): Promise<RugLogSubscription | null> {
+    const sp = rugSocket(provider);
+    if (!sp) {
+        await provider.on(filter, dispatcher);
+        return { id: null, handle: { active: true } };
+    }
+    let timedOut = false;
+    const request = sp.send('eth_subscribe', ['logs', filter]);
+    // A late answer after the timeout: an id the node did hand out is unsubscribed again.
+    request.then(
+        (lateId) => {
+            if (timedOut && !sp.destroyed) void sp.send('eth_unsubscribe', [lateId]).catch(() => undefined);
+        },
+        () => undefined,
+    );
+    let id: unknown;
+    try {
+        id = await withinRpcTimeout(request, 'the rug-log eth_subscribe');
+    } catch (err) {
+        timedOut = true;
+        if (sp.destroyed) return null;
+        log.error(
+            { chain: chainName, addresses: filter.address.length, err: err instanceof Error ? err.message : String(err), op: 'antirug.listener.subscribe-failed' },
+            'Anti-rug rug-log subscription was not acknowledged by the node — the positions are not covered live',
+        );
+        return null;
+    }
+    if (sp.destroyed) return null;
+    const handle = { active: true };
+    sp._register(id, {
+        _handleMessage: (message: unknown) => {
+            if (!handle.active) return;
+            let logEvent: Log;
+            try {
+                logEvent = sp._wrapLog(message, sp._network);
+            } catch (err) {
+                log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.listener.bad-log' }, 'Anti-rug rug-log message could not be read');
+                return;
+            }
+            dispatcher(logEvent);
+        },
+    });
+    return { id, handle };
+}
+
+/** Drop the chain's rug-log subscription on `provider` (its messages stop at once; the unsubscribe is not awaited). */
+async function dropRugSubscription(chainName: string, provider: WebSocketProvider, state: ChainAntiRugState): Promise<void> {
+    const sub = state.rugSub;
+    const filter = state.activeFilter;
+    const dispatcher = state.activeDispatcher;
+    state.activeDispatcher = null;
+    state.activeFilter = null;
+    state.subscribedOn = null;
+    state.rugSub = null;
+    if (!sub) return;
+    sub.handle.active = false;
+    const sp = rugSocket(provider);
+    if (sp && sub.id !== null) {
+        if (!sp.destroyed) void Promise.resolve().then(() => sp.send('eth_unsubscribe', [sub.id])).catch(() => undefined);
+        return;
+    }
+    // A stub provider's on() listener is removed (AUD-ANTIRUG-025: awaited before a new on()).
+    if (filter && dispatcher) {
+        try {
+            await provider.off(filter, dispatcher);
+        } catch (err) {
+            log.warn({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.listener.off-failed' }, 'Removing the anti-rug listener failed (ignored)');
+        }
+    }
+}
+
+/** The chain's rug-log subscription on `provider` is live: acknowledged by the node, or a stub's on() listener still present. */
+async function rugSubscriptionLive(provider: WebSocketProvider, state: ChainAntiRugState): Promise<boolean> {
+    const sub = state.rugSub;
+    if (!sub || state.subscribedOn !== provider || !state.activeFilter) return false;
+    if (sub.id !== null) return !(rugSocket(provider)?.destroyed ?? false);
     const counter = (provider as unknown as { listenerCount?: (event: unknown) => Promise<number> }).listenerCount;
     if (typeof counter !== 'function') return true;
-    return (await counter.call(provider, filter)) > 0;
+    return (await counter.call(provider, state.activeFilter)) > 0;
 }
 
 /**
@@ -1456,19 +1591,17 @@ async function ensureAntiRugWsSubscriber(ctx: ChainContext, owner: ChainWsOwner,
         kind: 'antirug',
         attach: async (provider, { reconnect }) => {
             if (reconnect) {
+                // The previous subscription died with the replaced provider.
+                if (state.rugSub) state.rugSub.handle.active = false;
                 state.activeDispatcher = null;
                 state.activeFilter = null;
                 state.subscribedOn = null;
+                state.rugSub = null;
                 await refreshRugLogSubscription(ctx, provider, state);
             }
             return () => {
-                if (state.subscribedOn !== provider || !state.activeDispatcher || !state.activeFilter) return;
-                const dispatcher = state.activeDispatcher;
-                const filter = state.activeFilter;
-                state.activeDispatcher = null;
-                state.activeFilter = null;
-                state.subscribedOn = null;
-                void Promise.resolve(provider.off(filter, dispatcher)).catch(() => undefined);
+                if (state.subscribedOn !== provider) return;
+                void dropRugSubscription(ctx.chain.name, provider, state);
             };
         },
         onLifecycle: (event) => onAntiRugLifecycle(ctx, state, event),
@@ -1745,6 +1878,15 @@ function advanceCheckpointFromLive(ctx: ChainContext, state: ChainAntiRugState):
         }
         return;
     }
+    // Plan 24-24 Task 3 (AUD-ANTIRUG-031, WR-18): the live stream advances the checkpoint only while an
+    // acknowledged rug-log subscription on the current connection covers every registered position;
+    // otherwise the uncovered blocks are read over HTTP (a backfill), the subscription is retried and
+    // one [ANTI-RUG UNPROTECTED] alert is sent per uncovered streak.
+    if (!rugLogsCovered(ctx, state)) {
+        onRugLogsUncovered(ctx, state);
+        return;
+    }
+    state.alertedUnprotected = false;
     const observed = state.wsOwner?.lastLiveBlock ?? null;
     if (observed === null) return;
     const stored = persistedCheckpoint(chainName);
@@ -1753,6 +1895,51 @@ function advanceCheckpointFromLive(ctx: ChainContext, state: ChainAntiRugState):
     const through = fullyEvaluatedThrough(chainName, observed - 1);
     if (through <= stored) return;
     writeCheckpoint(chainName, through);
+}
+
+/** Every registered position of the chain is covered by an acknowledged rug-log subscription on the owner's current connection (none registered: covered). */
+function rugLogsCovered(ctx: ChainContext, state: ChainAntiRugState): boolean {
+    const addresses = getRegisteredPositions(ctx.chain.name).map((p) => p.pairOrPoolAddress.toLowerCase());
+    if (addresses.length === 0) return true;
+    const owner = state.wsOwner;
+    const provider = owner?.current ?? null;
+    if (!owner || !provider || owner.reconnecting || !owner.isUp()) return false;
+    if (!state.rugSub || state.rugSub.id === null || state.subscribedOn !== provider || !state.activeFilter) return false;
+    if (rugSocket(provider)?.destroyed ?? true) return false;
+    const covered = new Set(state.activeFilter.address.map((a) => a.toLowerCase()));
+    return addresses.every((a) => covered.has(a));
+}
+
+/** A heartbeat found the positions uncovered: alert once per streak, read the blocks over HTTP, retry the subscription. */
+function onRugLogsUncovered(ctx: ChainContext, state: ChainAntiRugState): void {
+    const chainName = ctx.chain.name;
+    const positions = getRegisteredPositions(chainName).length;
+    if (!state.alertedUnprotected) {
+        state.alertedUnprotected = true;
+        log.error({ chain: chainName, positions, op: 'antirug.listener.unprotected' }, 'Anti-rug rug-log subscription does not cover the positions — reading the blocks over HTTP each heartbeat and retrying the subscription');
+        alertQuietly(
+            ctx,
+            `*[ANTI-RUG UNPROTECTED]* ${chainName} — the live rug-log subscription for ${positions} held position(s) is not acknowledged by the node. Their blocks are read over HTTP on every heartbeat (about 30 s late) and the subscription is retried; check the WebSocket provider.`,
+        );
+    }
+    void backfillSinceLastSeen(ctx).catch((err: unknown) => {
+        log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.backfill.failed' }, 'Anti-rug HTTP catch-up of the uncovered blocks failed');
+    });
+    const owner = state.wsOwner;
+    if (!owner || state.resubscribing) return;
+    state.resubscribing = true;
+    void owner
+        .serialize(async () => {
+            const provider = owner.current;
+            if (owner.reconnecting || !provider || owner.destroyed) return;
+            await refreshRugLogSubscription(ctx, provider, state);
+        })
+        .catch((err: unknown) => {
+            log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.listener.resubscribe-failed' }, 'Anti-rug rug-log re-subscribe threw');
+        })
+        .finally(() => {
+            state.resubscribing = false;
+        });
 }
 
 /**

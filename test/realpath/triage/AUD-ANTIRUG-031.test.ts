@@ -18,25 +18,23 @@
 // runs for 90 s of fake time (blocks every 12 s, three heartbeats).
 //   Correct:  one [ANTI-RUG UNPROTECTED] alert, health 'unprotected', and the pull is still read
 //             (an HTTP catch-up of the uncovered blocks evaluates it unsafe).
-//   Observed: no alert, health 'connected', and the pull is never evaluated.
-// The refused subscribe rejects inside ethers with no handler (an unhandledRejection); this test
-// records it with its own process listener (removed by the harness teardown), so the run itself is
-// not failed by it.
+//   Observed before the 24-24 fix: no alert, health 'connected', and the pull is never evaluated.
+// Before the fix the refused subscribe rejected inside ethers with no handler (an unhandledRejection);
+// this test records unhandled rejections with its own process listener (removed by the harness
+// teardown) and, since the fix, asserts there are none. Since the fix the rug-log subscription is an
+// eth_subscribe the node must acknowledge, and a heartbeat that finds the positions uncovered alerts
+// once, reads the blocks over HTTP and retries; the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
+import { fixedBug } from '../harness/fixedBug';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
 import { afterExitPoll, driveFor } from './fixtures/AUD-ANTIRUG-003-live';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
-
-function cursor(sc: Scenario): number | undefined {
-    return (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
-}
 
 describe('AUD-ANTIRUG-031: a refused rug-log subscription leaves the checkpoint advancing with nothing subscribed', () => {
     it('refused-resubscribe-silent: after a reconnect whose rug-log eth_subscribe the node refuses, nothing alerts, health reads connected and a liquidity pull is never evaluated', { timeout: 90_000 }, async (ctx) => {
@@ -62,28 +60,29 @@ describe('AUD-ANTIRUG-031: a refused rug-log subscription leaves the checkpoint 
         await stepUntilTrue(() => opLogged('antirug.ws.reconnected', fromLog) && refusal.fired >= 1, { what: 'the reconnect and its refused rug-log subscription', maxSteps: 5_000 });
         // The reconnect's own backfill ends before the pull is mined.
         await stepFor(5_000);
-        const pull = await pullLiquidity(sc, { removeBps: 9_500n });
+        await pullLiquidity(sc, { removeBps: 9_500n });
         const pullEvaluated = (): boolean => opEntries('antirug.backfill.unsafe', fromLog).some((o) => o.tradeId === pos.tradeId) || opEntries('antirug.confirm-gate.scheduled', fromLog).length > 0;
         await driveFor(sc, () => false, 90_000);
         const unprotectedAlerts = recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('[ANTI-RUG UNPROTECTED]')).length;
         const health = await sc.graph.detector.antiRugHealth(sc.ctx);
 
-        knownBug(ctx, 'AUD-ANTIRUG-031', {
+        // closes-finding: AUD-ANTIRUG-031
+        fixedBug(ctx, 'AUD-ANTIRUG-031', {
             claim: 'refused-resubscribe-silent',
             correct: { unprotectedAlerts: 1, health: 'unprotected', pullEvaluated: true },
-            observed: { unprotectedAlerts: 0, health: 'connected', pullEvaluated: false },
             actual: { unprotectedAlerts, health, pullEvaluated: pullEvaluated() },
-            expectedPlain: 'A refused rug-log subscription alerts once, health reads unprotected, and the uncovered blocks are read over HTTP, so the pull is evaluated.',
-            actualPlain: 'Nothing alerts, health reads connected, and the checkpoint moves over the pull, which is never evaluated.',
         });
-        // Details: the checkpoint passed the pull; the refusal reached ethers as an unhandled rejection.
-        expect(cursor(sc)!).toBeGreaterThanOrEqual(pull.block);
+        // Details: the subscription was retried (refused again), and the pull was read over HTTP.
+        expect(refusal.fired).toBeGreaterThanOrEqual(2);
+        expect(opEntries('antirug.backfill.unsafe', fromLog).some((o) => o.tradeId === pos.tradeId)).toBe(true);
         // The node answers again and the socket drops once more, so the refused subscriber's provider is
-        // destroyed (ethers' stop() of it rejects again) while this test's listener is still installed.
+        // destroyed while this test's listener is still installed (before the fix, ethers' stop() of the
+        // refused subscriber rejected again there).
         refusing = false;
         node.dropSocket();
         await stepUntilTrue(() => opEntries('antirug.ws.reconnected', fromLog).length >= 2 && subscribedTo(sc, sc.pair), { what: 'the second reconnect subscribing the pair', maxSteps: 5_000 });
         await stepFor(3_000);
-        expect(rejections.length).toBeGreaterThanOrEqual(1);
+        // A refused subscription is handled by the detector: nothing rejects unhandled.
+        expect(rejections).toEqual([]);
     });
 });
