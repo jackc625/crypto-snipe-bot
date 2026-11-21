@@ -32,6 +32,7 @@ import {
   type AttemptContext,
   type FeeBid,
   type SubmitResult,
+  freshNonce,
 } from './reconciliation';
 import { logger } from '../logger';
 import { settleUnderLock } from '../txSettle';
@@ -265,7 +266,8 @@ export class PassthroughMevStrategy implements MevStrategy {
         log.warn({ op: 'tx.takeover.lost-race', nonce: settled.nonce, hash: tx.hash, minedPriorHash: settled.hash }, 'Takeover lost the race: the settling transaction mined first; re-signing on the next nonce at the normal bid');
         // Plan 24-12 Task 12 (D-57, AC-40): an upgraded exit's own stuck transaction mined first: stop.
         if (tk?.stopOnLostRace) throw new TakeoverLostRaceError(settled.nonce, settled.hash);
-        const next = await provider.getTransactionCount(wallet.address, 'latest');
+        // AUD-TX-038 (CR-16): read past ethers' request cache, which can still hold the consumed nonce.
+        const next = await freshNonce(provider, wallet.address);
         return signAndSettle({ ...a, nonce: next, previousBid: undefined }, null);
       }
       if (settled.kind === 'antirug-takeover-due') {

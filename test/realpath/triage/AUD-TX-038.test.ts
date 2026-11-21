@@ -22,7 +22,7 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { stepFor, stepUntilTrue } from '../harness/world';
 import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { ETH_BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover';
@@ -61,17 +61,15 @@ describe('AUD-TX-038: the lost-race re-sign reads the next nonce through the eth
         await driveEth(sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, mode: 'land', until: () => d.settled() && w.buyResult() !== undefined });
         const resigned = sellsSince(sc, d.from).find((s) => s.hash !== taker.hash);
 
-        knownBug(ctx, 'AUD-TX-038', {
+        // closes-finding: AUD-TX-038
+        fixedBug(ctx, 'AUD-TX-038', {
             claim: 'lost-race-resign-reads-cached-nonce',
             correct: { resignedNonce: w.stuckNonce + 1, resignedMined: true, exitSucceeded: true },
-            observed: { resignedNonce: w.stuckNonce, resignedMined: false, exitSucceeded: false },
             actual: {
                 resignedNonce: resigned?.tx.nonce ?? null,
                 resignedMined: resigned !== undefined && node.statusOf(resigned.hash) === 'mined',
                 exitSucceeded: d.result() === true,
             },
-            expectedPlain: 'After a lost race the taker reads the wallet nonce past the request cache, re-signs on the next nonce and the exit sells.',
-            actualPlain: 'The cached read answers the consumed nonce; the sell is re-signed on it, cannot land, and the exit sells nothing.',
         });
     });
 });

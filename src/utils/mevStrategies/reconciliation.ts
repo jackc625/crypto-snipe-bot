@@ -1027,6 +1027,22 @@ export async function reconcileInclusion(
 }
 
 /**
+ * The wallet's 'latest' nonce read past ethers' 250 ms identical-request cache. The settle helper and the
+ * strategies' takeover checks return at a transaction's first receipt, so a nonce read taken just before
+ * that transaction mined can still be in the cache when the next op (a step-aside priority op, or a
+ * lost-race re-sign) reads the nonce: a cached read would give back the consumed nonce and the next
+ * transaction would be signed on it (a bundle that can never land, a public send refused as "nonce too
+ * low"). A raw JSON-RPC send is not cached (it is bounded by RPC_TIMEOUT_MS like every call).
+ * Plan 24-26 (AUD-TX-038, CR-16): exported for the passthrough, Flashbots and bloXroute lost-race
+ * re-signs, which read through the cache before.
+ */
+export async function freshNonce(provider: JsonRpcProvider, address: string): Promise<number> {
+  const raw = provider as unknown as { send?: (method: string, params: unknown[]) => Promise<unknown> };
+  if (typeof raw.send !== 'function') return provider.getTransactionCount(address, 'latest');
+  return Number(BigInt(String(await raw.send('eth_getTransactionCount', [address, 'latest']))));
+}
+
+/**
  * Shared nonce-safe-retry + inclusion-reconciliation loop for all MEV strategies
  * (D-NONCE-SAFE-RETRY + D-RECONCILE-RECEIPT + D-CONFIRM-WINDOW + D-FEE-ESCALATION).
  * Replaces the base+attempt loop entirely.
@@ -1210,24 +1226,15 @@ export async function submitWithReconciliation(
     await sellScope.stepAside();
     return 'stepped-aside';
   };
-  /**
-   * The wallet's 'latest' nonce read past ethers' 250 ms identical-request cache: right after a
-   * step-aside, the priority op's own reads of the same nonce (its escalation, its tx.wait()) can be
-   * answered from that cache, so a cached read would give back the nonce the priority op just
-   * consumed. A raw JSON-RPC send is not cached (it is bounded by RPC_TIMEOUT_MS like every call).
-   */
-  const freshNonce = async (): Promise<number> => {
-    const raw = provider as unknown as { send?: (method: string, params: unknown[]) => Promise<unknown> };
-    if (typeof raw.send !== 'function') return provider.getTransactionCount(wallet.address, 'latest');
-    return Number(BigInt(String(await raw.send('eth_getTransactionCount', [wallet.address, 'latest']))));
-  };
+  /** The wallet's 'latest' nonce read past ethers' request cache (see the exported freshNonce). */
+  const walletFreshNonce = (): Promise<number> => freshNonce(provider, wallet.address);
   /**
    * After a step-aside: re-read the nonce (uncached) and, when it advanced past the previous
    * attempt's, reconcile that attempt's hash once more without resubmitting. Returns its outcome
    * when a receipt is found (landed or reverted), else the re-read nonce the next attempt signs at.
    */
   const resumeAfterStepAside = async (hash: string, submittedNonce: number, attempt: number): Promise<{ decided: ReconcileOutcome } | { nonce: number }> => {
-    const latest = await freshNonce();
+    const latest = await walletFreshNonce();
     if (latest > submittedNonce) {
       const again = await reconcileInclusion(hash, submittedNonce, wallet, provider, 0, cfg.pollMs);
       if (again.outcome === 'included' || again.outcome === 'reverted') return { decided: again };
@@ -1249,7 +1256,7 @@ export async function submitWithReconciliation(
     // takeover consumed the lent nonce, or our own previous send landed); a cached read would give back the
     // consumed nonce and the attempt would be signed on it (a bundle that can never land, read as
     // landed-not-ours, so an anti-rug exit would fail safe without selling).
-    let nonce = resumeNonce ?? (await freshNonce());
+    let nonce = resumeNonce ?? (await walletFreshNonce());
     resumeNonce = null;
 
     // If the nonce advanced past what we last submitted, something landed →

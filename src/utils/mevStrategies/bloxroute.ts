@@ -31,6 +31,7 @@ import {
   replacementBid,
   type AttemptContext,
   type SubmitResult,
+  freshNonce,
 } from './reconciliation';
 import { logger } from '../logger';
 import { rpcTimeoutMs } from '../boundedRequest';
@@ -194,7 +195,8 @@ export class BloxrouteMevStrategy implements MevStrategy {
         tk.settle({ status: 'lost-race' });
         takeoverOpen = null;
         log.warn({ op: 'tx.takeover.lost-race', nonce: tk.nonce, hash: result.signedTxHash, minedPriorHash: decided.hash }, 'Takeover lost the race: the settling transaction mined first; re-signing on the next nonce at the normal bid');
-        const next = await provider.getTransactionCount(wallet.address, 'latest');
+        // AUD-TX-038 (CR-16): read past ethers' request cache, which can still hold the consumed nonce.
+        const next = await freshNonce(provider, wallet.address);
         return signAndRelay({ ...a, nonce: next, previousBid: undefined }, null);
       }
       log.info({ op: 'tx.takeover.not-landed', nonce: tk.nonce, hash: result.signedTxHash }, 'Takeover transaction not in a block within the confirm window; the settling transaction still holds the lent nonce and the grant stays unsettled');
