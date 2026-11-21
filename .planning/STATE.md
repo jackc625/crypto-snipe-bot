@@ -6,14 +6,14 @@ current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
 stopped_at: "Phase 24 gates run 2026-11-20: verification gaps_found (18 code-review criticals verified real: 7 confirmed, 11 narrower, 0 refuted); next /gsd-plan-phase 24 --gaps"
-last_updated: "2026-11-20T16:37:35.384Z"
+last_updated: "2026-11-21T00:18:49.873Z"
 last_activity: 2026-11-20
 last_activity_desc: 24-21 complete (R10 PASS; operator ruling ESC-SECRET-04 on 32 inert scan hits; successor seal SEAL-24 VALID)
-state_head: 14828c570ef065a20aee6f412dc80b20c2a5547d
+state_head: b6fe3f541ede97dce00b3f4f6a00f7a9d9f8c93d
 progress:
   total_phases: 11
   completed_phases: 1
-  total_plans: 83
+  total_plans: 91
   completed_plans: 83
   percent: 9
 ---
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 
 ## Current Position
 
-Phase: 24 (Capital-Safety Fixes) — EXECUTING
+Phase: 24 (Capital-Safety Fixes) — READY TO EXECUTE
 Plan: 21 of 21 complete (all 21 Phase 24 plans have a SUMMARY)
 Status: Phase 24 plans complete; phase gates ran 2026-11-20 and verification is **gaps_found** (24-VERIFICATION.md); gap-closure fix plans next (`/gsd-plan-phase 24 --gaps`); the phase is not marked complete
 Last activity: 2026-11-20 — 24-21 complete: R10 operator preflight PASS on the real .env (data/ untouched, manifest equal); operator ruling ESC-SECRET-04 (the 32 inert scan hits are not secrets, exact locations only); phase scan bd35d87..cc9ce1e non-public 0; SEAL-24 written at 206671c and SEAL VALID
@@ -88,6 +88,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
   4. `dashboard/dist` is a May build. It must be rebuilt, and the cause fixed (WR-53: `dashboard/tsconfig.json` emits `.js` into src), before the dashboard UAT.
   5. The verifier recorded an override for SC1's "a separate reviewer re-runs that proof independently", resting on D-61/D-120/D-252, with the ROADMAP wording not amended. The operator should confirm or reword it.
   6. Re-verify after the fixes in parallel slices; this verifier read only the plans' must_haves.
+- **Phase 24 gap planning (2026-11-20, `/gsd-plan-phase 24 --gaps`): 8 gap plans 24-22..24-29 written, short form (D-260), checker 0 blockers.** Rulings D-253..D-260 in 24-CONTEXT.md (no UI-SPEC; gaps + carried bugs; SC1 reword; refuse upgradeable proxies; one wallet lock per chain; boot refuses Base and Arbitrum until D-28 is revisited; persist chain Stop; short-form plans with per-bug runs of only its own tests). Scope: 112 register IDs (IN-31 carried to Phase 29 with 19 other carried items). The one checker warning (24-27 CR-07 would refuse the default watchdog) was fixed in b6fe3f54. **Decision-coverage gate override (operator, "Proceed anyway"):** D-60, D-62..D-70, D-92 and D-249 are cited by no plan; all were mid-execution rulings already uncovered before the gap plans; re-surface at verification. Next: `/gsd-execute-phase 24 --gaps-only`.
 - **Operator checks pending from 24-18 and 24-19 (24-20 SUMMARY checklist; no agent can do them):** (1) before any dashboard visual check, delete the 38 stale git-ignored `.js` build copies in dashboard/src (`git ls-files --others --ignored --exclude-standard dashboard/src` lists them; Vite resolves `.js` first). (2) Dashboard: the Stop/Start note, the Emergency Sell All pause banner and the job panel states. (3) The circuit-breaker banner and reset dialog on a seeded test database. (4) The dry-run review panel (seven columns, counts strip) on a seeded test database at 127.0.0.1.
 
 ## Operating Notes (carry to next session)
