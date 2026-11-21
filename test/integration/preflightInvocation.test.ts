@@ -115,6 +115,8 @@ vi.doMock('../../src/utils/db', () => {
         getChainState: { get: vi.fn() },
         setAntirugDryRunStarted: { run: vi.fn() },
         getAntirugDryRunStarted: { get: vi.fn().mockReturnValue({ antirug_dry_run_started: null }) },
+        // Plan 24-19 (284d784a): the boot's dry-run outcome run reads the pending events (none in this test).
+        selectPendingDryRunEvents: vi.fn(() => []),
         getPauseState: { get: getPauseStateGetMock },
         setPauseState: { run: setPauseStateRunMock },
         clearPauseState: { run: vi.fn() },
