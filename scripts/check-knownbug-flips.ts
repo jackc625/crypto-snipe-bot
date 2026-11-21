@@ -13,13 +13,16 @@
 //     test/realpath/scenarios/otherRoutes.test.ts and test/realpath/harness.test.ts for AUD-BUY-016,
 //     test/realpath/scenarios/riskAndFees.test.ts for AUD-TX-030 and the out-of-scope AUD-BUY-037),
 // with the ID matched by the strict cited-ID regex of scripts/check-commit-taxonomy.ts (imported,
-// never re-declared). Every other failed test, or a file that failed to load, is a plain failure.
+// never re-declared). Every other failed test, or a file that failed to load, is a plain failure;
+// so is a report Vitest marks failed (success false, or a failed suite) that no failed test or file
+// accounts for, and in --head mode a non-zero exit status of the wrapped run that Vitest's
+// unhandled-errors banner names, or that no failed test or file accounts for (24-REVIEW.md WR-54).
 //
 // Modes:
 //   --head [--since <sha>]
 //       Runs the realpath project once, wrapped by the prod-untouched rails:
 //         scripts/verify-prod-untouched.ts --require-ledger --expect-projects realpath --
-//           node node_modules/vitest/vitest.mjs run --project realpath --reporter=json --outputFile=<temp>
+//           node node_modules/vitest/vitest.mjs run --project realpath --reporter=json --reporter=dot --outputFile=<temp>
 //       (spawned with process.execPath, no shell; the wrapper proves data/ untouched and the rails
 //       ledger clean), then judges the report against the HEAD commit's Fixes: trailers.
 //   --report <vitest json> [--since <sha>]
@@ -35,8 +38,9 @@
 //   --self-test
 //       Runs the classification on fixture reports in a temp folder: a named flip passes; an
 //       unnamed flip fails; a plain failure fails; an empty report fails; an unnamed flip of an
-//       out-of-scope pin (AUD-BUY-037) fails. Then, on a throwaway git repository under the OS
-//       temp folder: the --since union over several bodies (merge bodies, prose and commits before
+//       out-of-scope pin (AUD-BUY-037) fails; a report Vitest marks failed with no failed test fails
+//       while a named flip in such a report passes; the exit-status rule (WR-54). Then, on a
+//       throwaway git repository under the OS temp folder: the --since union over several bodies (merge bodies, prose and commits before
 //       <sha> excluded); --report without --since keeps the HEAD-only rule; --report with --since
 //       passes a flip an earlier commit of the range names; a --since that is not an ancestor of
 //       HEAD, or names no commit, exits 2 before any run. One PASS/FAIL line per case.
@@ -54,8 +58,9 @@
 //
 // Exit codes:
 //   0  no unnamed flip and no plain failure (FLIPS OK)
-//   1  an unnamed flip, a plain failure, a report with zero realpath tests, or a wrapper verdict
-//      that is not clean (data/ touched, ledger gate failed)
+//   1  an unnamed flip, a plain failure (including the WR-54 report and exit-status failures), a
+//      report with zero realpath tests, or a wrapper verdict that is not clean (data/ touched,
+//      ledger gate failed)
 //   2  usage error, wrong Node, unreadable report, a --since that is not an ancestor of HEAD, or a
 //      git failure
 //
@@ -115,6 +120,8 @@ export function classifyReport(report: any, repoRoot: string): Classified {
         return r.split(path.sep).join('/');
     };
     const out: Classified = { total: 0, flips: [], failures: [] };
+    /** Failed assertions plus files that failed with no failed assertion, in every file of the report. */
+    let failedItems = 0;
     for (const f of report.testResults) {
         const file = rel(String(f?.name ?? '(unnamed file)'));
         const inRealpath = file.startsWith('test/realpath/');
@@ -122,6 +129,7 @@ export function classifyReport(report: any, repoRoot: string): Classified {
         if (inRealpath) out.total += results.length;
         for (const a of results) {
             if (a?.status !== 'failed') continue;
+            failedItems += 1;
             const title = String(a.fullName ?? [...(a.ancestorTitles ?? []), a.title].join(' '));
             const msg = (Array.isArray(a.failureMessages) ? a.failureMessages : []).join('\n');
             const ids = flipIdsOf(msg);
@@ -129,9 +137,22 @@ export function classifyReport(report: any, repoRoot: string): Classified {
             else out.failures.push({ file, test: title, message: msg.split(/\r?\n/)[0] ?? '' });
         }
         // A file that failed to load (collection, import or setup error) has no failed assertion to carry it.
-        if (f?.status === 'failed' && !results.some((a) => a?.status === 'failed'))
+        if (f?.status === 'failed' && !results.some((a) => a?.status === 'failed')) {
+            failedItems += 1;
             out.failures.push({ file, test: '(file)', message: String(f?.message ?? 'the file failed').split(/\r?\n/)[0] });
+        }
     }
+    // WR-54: Vitest's own verdict on the report. A run it marks failed (success false, or a failed
+    // suite) that no failed assertion or failed file above accounts for is a plain failure, never
+    // FLIPS OK. A report whose failures are all accounted for (a named flip makes success false too)
+    // is judged by those failures alone.
+    const failedSuites = Number(report.numFailedTestSuites ?? 0);
+    if ((report.success === false || failedSuites > 0) && failedItems === 0)
+        out.failures.push({
+            file: '(report)',
+            test: '(summary)',
+            message: `Vitest marks the run failed (success: ${String(report.success)}, numFailedTestSuites: ${String(report.numFailedTestSuites)}) but no failed test or file in the report accounts for it`,
+        });
     return out;
 }
 
@@ -214,8 +235,29 @@ function readReport(file: string): any {
     }
 }
 
-/** Runs the realpath project once under the rails wrapper; returns the report path and whether the wrapper verdict was clean. */
-function runRealpath(repoRoot: string): { report: string; wrapperOk: boolean; wrapperLines: string[] } {
+/** Vitest's banner when a run caught unhandled errors (printed by its base reporters, here `dot`). */
+const UNHANDLED_RE = /Vitest caught \d+ unhandled errors? during the test run/;
+
+/**
+ * WR-54: the wrapped run's exit status against the classified report (head mode). The wrapper
+ * passes Vitest's exit status through, and Vitest exits 1 on unhandled errors, a teardown or a
+ * globalSetup failure even when every assertion passed. A failed test (a named flip too) also
+ * exits 1, so a non-zero status is a plain failure when Vitest printed its unhandled-errors
+ * banner, when the run did not exit normally, or when no failed test or file in the report
+ * accounts for it. Returns the failure message, or null when the status is accounted for.
+ */
+export function runExitFailure(status: number | null, output: string, c: Classified): string | null {
+    if (status === 0) return null;
+    if (status === null) return 'the wrapped realpath run did not exit normally (killed or timed out)';
+    const plain = output.replace(/\x1b\[[0-9;]*m/g, '');
+    const banner = UNHANDLED_RE.exec(plain);
+    if (banner) return `the wrapped realpath run exited ${status} and ${banner[0]}`;
+    if (c.flips.length === 0 && c.failures.length === 0) return `the wrapped realpath run exited ${status} but no failed test or file in the report accounts for it (an unhandled error, a teardown or a globalSetup failure)`;
+    return null;
+}
+
+/** Runs the realpath project once under the rails wrapper; returns the report path, the exit status, the output and whether the wrapper verdict was clean. */
+function runRealpath(repoRoot: string): { report: string; status: number | null; output: string; wrapperOk: boolean; wrapperLines: string[] } {
     const report = path.join(os.tmpdir(), `csb-flips-${process.pid}-${randomBytes(6).toString('hex')}.json`);
     const args = [
         path.join(repoRoot, 'node_modules', 'ts-node', 'dist', 'bin.js'),
@@ -230,15 +272,20 @@ function runRealpath(repoRoot: string): { report: string; wrapperOk: boolean; wr
         '--project',
         'realpath',
         '--reporter=json',
+        // The dot reporter prints Vitest's unhandled-errors banner, which the JSON report never carries (WR-54).
+        '--reporter=dot',
         `--outputFile=${report}`,
     ];
-    const r = cp.spawnSync(process.execPath, args, { cwd: repoRoot, encoding: 'utf8', windowsHide: true, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] });
+    const r = cp.spawnSync(process.execPath, args, { cwd: repoRoot, encoding: 'utf8', windowsHide: true, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
     if (r.error) throw new UsageError(`the wrapped realpath run could not start: ${r.error.message}`);
-    const wrapperLines = String(r.stdout ?? '').split(/\r?\n/).filter((l) => l.startsWith('verify-prod-untouched:'));
-    for (const l of String(r.stdout ?? '').split(/\r?\n/)) if (l.trim()) console.log(l);
+    const stdout = String(r.stdout ?? '');
+    const stderr = String(r.stderr ?? '');
+    if (stderr) process.stderr.write(stderr.endsWith('\n') ? stderr : `${stderr}\n`);
+    const wrapperLines = stdout.split(/\r?\n/).filter((l) => l.startsWith('verify-prod-untouched:'));
+    for (const l of stdout.split(/\r?\n/)) if (l.trim()) console.log(l);
     const verdict = wrapperLines.find((l) => l.includes('verdict: ')) ?? '';
     const wrapperOk = verdict.includes('verdict: untouched') && verdict.includes('ledger: ok');
-    return { report, wrapperOk, wrapperLines };
+    return { report, status: r.status, output: `${stdout}\n${stderr}`, wrapperOk, wrapperLines };
 }
 
 /** `repoRoot` and `log` are self-test seams (function parameters only); the CLI passes the defaults. */
@@ -262,8 +309,9 @@ function gate(argv: string[], repoRoot: string = REPO_ROOT, log: (line: string) 
     const sinceSha = since === null ? null : resolveSince(repoRoot, since);
     let wrapperOk = true;
     let temp: string | undefined;
+    let run: ReturnType<typeof runRealpath> | null = null;
     if (mode === 'head') {
-        const run = runRealpath(repoRoot);
+        run = runRealpath(repoRoot);
         report = temp = run.report;
         wrapperOk = run.wrapperOk;
         if (!wrapperOk) log('WRAPPER NOT CLEAN: the prod-untouched verdict is not "untouched" with "ledger: ok" (see the verify-prod-untouched lines above)');
@@ -271,6 +319,10 @@ function gate(argv: string[], repoRoot: string = REPO_ROOT, log: (line: string) 
     try {
         if (!report || !fs.existsSync(report)) throw new UsageError(`the report ${report} was not written`);
         const c = classifyReport(readReport(report), repoRoot);
+        if (run) {
+            const exitProblem = runExitFailure(run.status, run.output, c);
+            if (exitProblem) c.failures.push({ file: '(run)', test: '(exit status)', message: exitProblem });
+        }
         let named: string[];
         if (sinceSha === null) named = fixesOf(headBody(repoRoot));
         else {
@@ -317,6 +369,37 @@ function selfTest(): number {
         const oos = rep('oos', [{ rel: 'test/realpath/scenarios/riskAndFees.test.ts', tests: [t('affordability refusal', 'failed', pinFlip)] }]);
         const e = judgeFlips(oos, ['AUD-TX-030']);
         results.push(['an unnamed flip of an out-of-scope pin (AUD-BUY-037) fails', e.code === 1 && e.lines.some((l) => l.startsWith('UNNAMED FLIP AUD-BUY-037')), e.lines.join(' | ')]);
+        // WR-54: Vitest's own verdict on the report and the wrapped run's exit status.
+        const repWith = (name: string, extra: Record<string, unknown>, tests: any[]) => {
+            const p = path.join(tmp, `${name}.json`);
+            fs.writeFileSync(p, JSON.stringify({ ...extra, testResults: [{ name: file('test/realpath/triage/AUD-TX-001.test.ts'), status: tests.some((x) => x.status === 'failed') ? 'failed' : 'passed', message: '', assertionResults: tests }] }));
+            return classifyReport(readReport(p), tmp);
+        };
+        const unaccounted = repWith('unaccounted', { success: false, numFailedTestSuites: 0 }, [t('a', 'passed'), t('b', 'passed')]);
+        const g = judgeFlips(unaccounted, []);
+        const failedSuite = judgeFlips(repWith('failed-suite', { success: true, numFailedTestSuites: 1 }, [t('a', 'passed')]), []);
+        results.push([
+            'WR-54: a report Vitest marks failed (success false, or a failed suite) with no failed test or file fails (FAILED (report))',
+            g.code === 1 && g.lines.some((l) => l.startsWith('FAILED (report) > (summary): Vitest marks the run failed (success: false, numFailedTestSuites: 0)')) && failedSuite.code === 1 && failedSuite.lines.some((l) => l.startsWith('FAILED (report) > (summary)')),
+            JSON.stringify([g, failedSuite]),
+        ]);
+        const namedFailed = repWith('named-failed', { success: false, numFailedTestSuites: 2 }, [t('flips', 'failed', kbFlip), t('control', 'passed')]);
+        const h = judgeFlips(namedFailed, ['AUD-TX-001']);
+        results.push(['WR-54: a named flip in a report Vitest marks failed still passes (the flip accounts for success false)', h.code === 0 && h.lines.length === 1 && h.lines[0] === 'FLIPS OK named=AUD-TX-001 flipped=AUD-TX-001', h.lines.join(' | ')]);
+        const clean = repWith('clean', { success: true, numFailedTestSuites: 0 }, [t('a', 'passed')]);
+        const banner = '\x1b[31m\x1b[1m\nVitest caught 2 unhandled errors during the test run.\x1b[22m\x1b[39m';
+        const exitCases: [string, string | null, boolean][] = [
+            ['exit 0', runExitFailure(0, '', clean), false],
+            ['exit 1 with a named flip', runExitFailure(1, 'dots', namedFailed), false],
+            ['exit 1 with no failed test', runExitFailure(1, 'dots', clean), true],
+            ['exit 1 with a named flip and the unhandled-errors banner', runExitFailure(1, banner, namedFailed), true],
+            ['no exit status', runExitFailure(null, '', namedFailed), true],
+        ];
+        results.push([
+            'WR-54: a non-zero exit of the wrapped run fails unless a failed test accounts for it, and always with the unhandled-errors banner or no exit status',
+            exitCases.every(([, msg, fail]) => (msg !== null) === fail) && (exitCases[3][1] ?? '').includes('Vitest caught 2 unhandled errors during the test run'),
+            JSON.stringify(exitCases),
+        ]);
         const trailers = fixesOf('behavior(24-05): x\n\nFixes AUD-TX-009 in prose\nFixes: AUD-TX-001\nFixes: AUD-TX-003\nFixes: XAUD-TX-004\n');
         results.push(['Fixes: trailers are read from whole lines only, with the strict ID', JSON.stringify(trailers) === '["AUD-TX-001","AUD-TX-003"]', JSON.stringify(trailers)]);
 

@@ -11,14 +11,17 @@
 // How: the reviewer's case, on the real classifyReport and judgeFlips with an in-memory report: one
 // realpath file, every assertion passed, `success: false`, `numFailedTestSuites: 0`.
 //   Correct:  the gate does not pass (judgeFlips exit code 1).
-//   Observed: FLIPS OK, exit code 0.
+//   Observed before the 24-22 fix: FLIPS OK, exit code 0.
+// Since the fix classifyReport adds a `(report)` plain failure when Vitest marks the run failed and no
+// failed test or file accounts for it (and --head mode judges the wrapped run's exit status); the
+// claim below is a fixedBug.
 //
 // Nothing here runs git, a test runner or the network; the fixture paths are never read.
 
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as path from 'node:path';
 import { classifyReport, judgeFlips } from '../../../scripts/check-knownbug-flips';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 /** A repository root the classifier only uses to make report paths relative (never read). */
 const ROOT = path.resolve(path.sep, 'csb-flips-fixture-root');
@@ -50,13 +53,13 @@ function report(): Record<string, unknown> {
 describe('AUD-SCRIPTS-012: the flip gate and a report Vitest marks failed with no failed assertion', () => {
     it('a report with success false, numFailedTestSuites 0 and every assertion passed does not read FLIPS OK', (ctx) => {
         const v = judgeFlips(classifyReport(report(), ROOT), []);
-        knownBug(ctx, 'AUD-SCRIPTS-012', {
+        // closes-finding: AUD-SCRIPTS-012
+        fixedBug(ctx, 'AUD-SCRIPTS-012', {
             claim: 'failed-run-without-failed-assertion-passes',
             correct: { flipsOk: false },
-            observed: { flipsOk: true },
             actual: { flipsOk: v.code === 0 },
-            expectedPlain: 'A run Vitest reports as failed (success false), with no failed assertion, fails the flip gate.',
-            actualPlain: 'The gate reads only the assertions, so it prints FLIPS OK and exits 0.',
         });
+        // Correct-behavior detail: the refusal names Vitest's verdict as a plain failure.
+        expect(v.lines.some((l) => l.startsWith('FAILED (report) > (summary): Vitest marks the run failed (success: false, numFailedTestSuites: 0)'))).toBe(true);
     });
 });
