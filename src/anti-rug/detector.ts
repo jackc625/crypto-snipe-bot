@@ -1621,7 +1621,12 @@ function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, event: 
  * maxBackfillBlocks), and a failed backfill was never retried.
  */
 interface CheckpointState {
-    /** A gap is open: a disconnect, or a backfill that has not yet read the whole gap. */
+    /**
+     * A gap is open: a disconnect, or a backfill that has not yet read the whole gap. Plan 24-24 Task 3
+     * (AUD-ANTIRUG-034, WR-21): open from the state's creation, so the first completed backfill is what
+     * opens the live advance (before, it started closed and a heartbeat that came before the first
+     * backfill wrote the last live block - 1 over the stored checkpoint, skipping the whole downtime).
+     */
     gap: boolean;
     /** The last backfill failed (retried on the next heartbeat, reconnect or registration). */
     failed: boolean;
@@ -1650,7 +1655,7 @@ const checkpoints = new Map<string, CheckpointState>();
 function checkpointFor(chainName: string): CheckpointState {
     let cp = checkpoints.get(chainName);
     if (!cp) {
-        cp = { gap: false, failed: false, alertedFailure: false, running: null, again: false, inFlight: new Map(), bootCheckpoint: undefined, resumeFrom: null };
+        cp = { gap: true, failed: false, alertedFailure: false, running: null, again: false, inFlight: new Map(), bootCheckpoint: undefined, resumeFrom: null };
         checkpoints.set(chainName, cp);
     }
     return cp;

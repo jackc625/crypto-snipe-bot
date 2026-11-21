@@ -19,14 +19,16 @@
 // heartbeat, as any slow change queued in the owner would. Then the queue is released.
 //   Correct:  the checkpoint is still the stored pre-restart block when the first backfill starts,
 //             and that backfill reads the downtime.
-//   Observed: the heartbeat wrote last live block - 1 first (block 21000007, the pre-restart
-//             checkpoint was lower), and the backfill read from there.
+//   Observed before the 24-24 fix: the heartbeat wrote last live block - 1 first (block 21000007,
+//             the pre-restart checkpoint was lower), and the backfill read from there.
+// Since the fix the checkpoint state starts with its gap open, so only the first completed backfill
+// opens the live advance; the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { buyAndMine, listen, opEntries, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
@@ -82,13 +84,11 @@ describe('AUD-ANTIRUG-034: a heartbeat before the first backfill moves the check
         await stepFor(3_000);
         const downtimeRead = opEntries('antirug.backfill.window', fromLog).some((w) => Number(w.fromBlock) <= preRestart + 1 && Number(w.toBlock) >= downEnd);
 
-        knownBug(ctx, 'AUD-ANTIRUG-034', {
+        // closes-finding: AUD-ANTIRUG-034
+        fixedBug(ctx, 'AUD-ANTIRUG-034', {
             claim: 'heartbeat-before-first-backfill-skips-downtime',
             correct: { checkpointBeforeFirstBackfill: preRestart, downtimeRead: true },
-            observed: { checkpointBeforeFirstBackfill: 21_000_007, downtimeRead: false },
             actual: { checkpointBeforeFirstBackfill, downtimeRead },
-            expectedPlain: 'The checkpoint stays at the stored pre-restart block until the first backfill, which reads the downtime.',
-            actualPlain: 'A heartbeat writes the last live block - 1 before the first backfill, which then never reads the downtime.',
         });
     });
 });
