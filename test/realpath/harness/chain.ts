@@ -175,6 +175,14 @@ export interface HarnessState {
      * never answers (capture.ts holdAlerts). Released and cleared at every test's teardown.
      */
     alertHold: { parked: Array<() => void>; released: boolean } | null;
+    /**
+     * Plan 24-27 slice 6 (AUD-EXIT-046): while set, every notifier call is recorded at once and its promise
+     * rejects with `error`, as a notifier whose send throws (src/utils/notifier.ts sendCtxAlert calls broadcast()
+     * outside its own try) - lazily: it rejects when a caller first attaches a handler (then, catch, finally, await,
+     * Promise.resolve). A promise no caller ever handles never rejects (so the worker sees no real unhandled
+     * rejection) and is counted in `unobserved` (capture.ts failAlerts). Cleared at every test's teardown.
+     */
+    alertFail: { error: Error; calls: number; observed: number } | null;
 }
 
 export function harnessState(): HarnessState {
@@ -201,6 +209,7 @@ export function harnessState(): HarnessState {
             tempDbDirs: [],
             stoppingGraph: false,
             alertHold: null,
+            alertFail: null,
         };
         g[HARNESS_KEY] = st;
     }

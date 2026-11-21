@@ -465,6 +465,7 @@ export function resetTestState(): void {
     st.logs = [];
     st.alerts = [];
     st.alertHold = null;
+    st.alertFail = null;
     st.broadcasts = [];
     st.httpRoutes = [];
     st.httpLog = [];

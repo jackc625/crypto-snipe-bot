@@ -430,6 +430,40 @@ export function holdAlerts(): AlertHoldHandle {
     };
 }
 
+/** A failing alert channel (failAlerts). */
+export interface AlertFailHandle {
+    /** Notifier calls made while failing. */
+    readonly calls: number;
+    /** Of those, the ones whose rejection no caller handled (each would be a process unhandledRejection). */
+    readonly unobserved: number;
+    /** Stop failing (later calls answer normally). */
+    restore(): void;
+}
+
+/**
+ * Plan 24-27 slice 6 (AUD-EXIT-046): from now until restore() (or the test's teardown), every notifier call
+ * (sendCtxAlert, sendChainAlert, sendTelegramAlert) is recorded at once and its promise rejects with `error`, as a
+ * notifier whose send throws. The rejection happens when a caller first attaches a handler (then, catch, finally,
+ * await, Promise.resolve); a promise discarded unhandled (`void sendCtxAlert(...)`) never rejects in the worker and
+ * is counted in `unobserved`: in the bot process it is an unhandledRejection (the D-01 net's controlled shutdown).
+ */
+export function failAlerts(error: Error = new Error('realpath harness: the alert send threw')): AlertFailHandle {
+    const st = harnessState();
+    const fail = { error, calls: 0, observed: 0 };
+    st.alertFail = fail;
+    return {
+        get calls() {
+            return fail.calls;
+        },
+        get unobserved() {
+            return fail.calls - fail.observed;
+        },
+        restore() {
+            if (st.alertFail === fail) st.alertFail = null;
+        },
+    };
+}
+
 /** Every alert the bot sent through the notifier, in call order, with its exact text. */
 export function recordedAlerts(): readonly AlertEntry[] {
     return harnessState().alerts;
