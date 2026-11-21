@@ -3431,8 +3431,6 @@ async function fullSellLocked(
         // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): a sell of the position landed, so its non-closing alert
         // streak ends (a later non-closing reason alerts again).
         if (txHash) forgetNonClosingStreak(ctx.chain.name, ref);
-        // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a landed sale resets the failure count (consecutive failures).
-        if (txHash) landedSaleEndsFailures(ctx, tokenAddress, ref);
         // Finding D balance-truth teardown (D-BALANCE-IS-TRUTH), SUCCESS PATH, decided by the balance read above:
         // <= dust: genuine close; > dust: still held (keep anti-rug, re-arm the timer, persist exit_failed_held).
         if (!stillHeldAfterSell) {
@@ -3492,7 +3490,10 @@ async function fullSellLocked(
         // monitoring rather than tear down — the trade row already recorded the
         // partial sell above; the position keeps anti-rug + a poll timer.
         // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a sale landed, so this is not a failed exit (not counted, no
-        // pause); the operator is told once per such sale that the wallet still holds the position.
+        // pause), and it ends the run of failed exits (the count is reset); the operator is told once per such
+        // sale that the wallet still holds the position. (A sale that closed the position resets nothing: its
+        // exit_state goes at the confirmation depth, and a reorg that restores it means the sale did not land.)
+        if (txHash) landedSaleEndsFailures(ctx, tokenAddress, ref);
         await nonClosing(position, reason, 'still-held-after-sell', { heldBalance: postSellBalance, heldAboveDust: true, countsAsFailure: false });
         alertNoWait(ctx, `${reason === 'anti-rug' ? '*[ANTI-RUG EXIT]' : `*${reason}`} sell left tokens:* \`${tokenAddress}\`: a sell landed but the wallet still holds more than dust (balance ${postSellBalance.toString()}). Not a failed exit: the position stays monitored, anti-rug is kept and the poll timer is armed.`);
         return false;
@@ -4671,8 +4672,6 @@ export async function executePartialSell(
         }
 
         const totalPctSold = tiers.reduce((sum, t) => sum + t.tier.percent, 0);
-        // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a landed partial sale also ends the run of failed exits.
-        if (txHash) landedSaleEndsFailures(ctx, tokenAddress, ref);
 
         // Plan 24-27 Task 3 (AUD-EXIT-040, WR-15): balance-is-truth after the partial sale. A sale that left the
         // wallet at or below dust (a tier clamped to the whole balance) closed the position: a trade position's
@@ -4697,6 +4696,9 @@ export async function executePartialSell(
             return true;
         }
 
+        // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a landed partial sale that leaves the position held ends its run
+        // of failed exits.
+        if (txHash) landedSaleEndsFailures(ctx, tokenAddress, ref);
         const remainingPct = 100 - Array.from(state.completedTierIndices).reduce((sum, i) => {
             const tier = exitConfig.partialSellTiers[i];
             return tier ? sum + tier.percent : sum;
