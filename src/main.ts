@@ -120,6 +120,10 @@ export interface StartupFailureIo {
  * Phase 24 plan 24-06 (D-01, OD-6): a start that failed after the lock was taken. Writes
  * "The bot could not start: <stack or message>" to stderr (the logger may not be loaded) and exits 1,
  * so a failed start is never a silent unhandled rejection.
+ * Plan 24-25 Task 3 (AUD-BUY-043, CR-01): it covers a start that failed before the bot began its resume
+ * (preflight, the chain contexts). From the reconciliation on, the bot itself contains a failed step
+ * (startMultiChainBot: the UNMONITORED alert and the controlled shutdown, which drains and closes the
+ * database before it exits 1) and its start resolves, so this never exits under armed exit monitors.
  */
 export function escalateStartupFailure(err: unknown, io: StartupFailureIo = { stderr: process.stderr, exit: (code) => process.exit(code) }): void {
     const detail = err instanceof Error && err.stack ? err.stack : err instanceof Error ? err.message : String(err);

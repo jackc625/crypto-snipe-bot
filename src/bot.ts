@@ -3679,14 +3679,7 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
         }
 
         contexts.push(ctx);
-        if (stopped('DEX listeners')) return;
-
-        // 4. Start listeners per DEX (per D-03, D-10)
-        for (const dex of chain.dexes) {
-            await startDexListener(ctx, dex, registry);
-        }
-
-        ctx.log.info({ dexCount: chain.dexes.length }, 'Chain listeners started');
+        // 4. The DEX listeners start later, after the resume (plan 24-25 Task 3, AUD-BUY-050, WR-06).
     }
     if (stopped('periodic checks')) return;
 
@@ -3755,6 +3748,48 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
         }
     }, midRunIntervalMs);
 
+    // Plan 24-25 Task 3 (AUD-BUY-043, CR-01, D-01): from the reconciliation on, the boot arms positions
+    // and starts buying, so a failure that escapes a step is no longer a failed start (main.ts
+    // escalateStartupFailure: stderr and exit 1 at once, which would kill every armed exit monitor with
+    // no alert, no drain and no closeDb). It alerts that positions are UNMONITORED and starts the
+    // controlled shutdown, and the start itself resolves, so main.ts never exits over it.
+    try {
+        await bootFromResume(contexts, registry, shutdown, opts, stopped, mainLog);
+    } catch (err) {
+        failBootAfterResumeBegan(contexts, err);
+    }
+}
+
+/**
+ * Plan 24-25 Task 3 (AUD-BUY-043, CR-01, D-01): a boot step from the reconciliation on threw. During a
+ * shutdown it is logged only (the boot stops at its next step anyway). Otherwise it is logged (op
+ * boot.failed-after-resume-began), alerted once (the positions on the enabled chains are now
+ * UNMONITORED; restart with npm start) and starts the controlled shutdown, which waits for that alert
+ * before it closes the database and exits 1, as the process backstops do.
+ */
+function failBootAfterResumeBegan(contexts: ChainContext[], err: unknown): void {
+    if (isShuttingDown()) {
+        log.warn({ op: 'boot.failed-during-shutdown', err }, 'A boot step failed while the shutdown runs: logged only');
+        return;
+    }
+    const chains = contexts.map((c) => c.chain.name);
+    const chainList = chains.length > 0 ? chains.join(', ') : 'every enabled chain';
+    log.error({ op: 'boot.failed-after-resume-began', err, chains }, 'The boot failed after it began resuming positions: alerting and starting the controlled shutdown');
+    const alert = sendTelegramAlert(
+        `*BOT STOPPED* during its start (${alertErrorText(err)}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with npm start.`,
+    ).catch((e: unknown) => log.warn({ err: e, op: 'boot.failed-after-resume-began.alert-failed' }, 'The shutdown alert could not be sent'));
+    beginControlledShutdown('boot-failed', [alert]);
+}
+
+/** The boot from the reconciliation on (startMultiChainBot's steps 7 to 8b, the DEX listeners included). */
+async function bootFromResume(
+    contexts: ChainContext[],
+    registry: Map<string, ChainConfig>,
+    shutdown: BootShutdown,
+    opts: StartMultiChainBotOptions,
+    stopped: (step: string) => boolean,
+    mainLog: typeof log,
+): Promise<void> {
     // 7. Resume monitoring for pending trades (chain-aware). Phase 24 plan 24-06 (AUD-BUY-038,
     // D-52): awaited to completion, so every resumed position's balance read and exit-monitor
     // start have finished before the anti-rug resume begins. A failure of the resume as a whole
@@ -3800,7 +3835,16 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // before the anti-rug detector starts re-evaluating events), then
     // anti-rug. Allowlist verification (D-LIST-VERIFY) runs per chain inside
     // resumeAntiRugMonitoring before the per-position re-register loop.
-    await resumeAntiRugMonitoring(contexts);
+    // Plan 24-25 Task 3 (AUD-BUY-043, CR-01): each position's registration and each chain's arm are
+    // contained inside it (alerted, retried each block); a failure of the resume as a whole (for example
+    // its database read) is escalated per chain, and the boot goes on, as for the exit resume above.
+    try {
+        await resumeAntiRugMonitoring(contexts);
+    } catch (err) {
+        for (const ctx of contexts) {
+            escalate(ctx, 'antirug.resume.failed', err, 'ANTI-RUG RESUME FAILED: the open positions have no anti-rug protection until the next start (their exit monitors run)', { chain: ctx.chain.name });
+        }
+    }
     // Plan 24-19 Task 10 (AUD-DASH-003, OD-67, D-45): the dry-run outcome job (src/anti-rug/dryRunOutcomes.ts),
     // once now, after the resume (a detection whose hour passed while the bot was stopped is measured at once,
     // marked late), then every DRY_RUN_OUTCOME_INTERVAL_MS. Not awaited: its quotes never hold the boot. Each run
@@ -3816,6 +3860,20 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     shutdown.resources.dryRunOutcomeTimer = dryRunOutcomeTimer;
     // D-12: the intents the boot pass left open are re-checked once per block from here on.
     startBuyIntentWatchers();
+    if (stopped('DEX listeners')) return;
+
+    // 4. Start listeners per DEX (per D-03, D-10). Plan 24-25 Task 3 (AUD-BUY-050, WR-06): only now,
+    // after the intents are reconciled, the exit attempts decided, the exit monitors and anti-rug
+    // resumed and the intent watchers started, so no launch is sniped while the boot is still deciding
+    // what the wallet holds (was: right after each chain context, before all of that). A launch mined
+    // during the boot is not bought.
+    for (const ctx of contexts) {
+        if (stopped('DEX listeners')) return;
+        for (const dex of ctx.chain.dexes) {
+            await startDexListener(ctx, dex, registry);
+        }
+        ctx.log.info({ dexCount: ctx.chain.dexes.length }, 'Chain listeners started');
+    }
     if (stopped('API server')) return;
 
     // 7.5. Build onRestart callback for chain restart via dashboard (revised D-09)
@@ -3930,10 +3988,11 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
         if (err instanceof EnvRuleError) throw err;
         mainLog.error({ err }, 'Unexpected error starting Telegram listener');
     }
-    if (stopped('signal handlers')) return;
+    if (stopped('shutdown resources')) return;
 
-    // 8b. Shutdown handler (D-20: includes telegram disconnect; Finding B layer 2
-    // two-stage SIGINT)
+    // 8b. Shutdown handler (D-20: includes telegram disconnect). Plan 24-25 Task 3 (AUD-BUY-050, WR-06):
+    // the late resources join the cleanup's registry here; the two-stage SIGINT/SIGTERM handlers were
+    // installed with the shutdown object at the start of the boot (createBootShutdown).
     initMultiChainShutdownHandler(shutdown, apiServer, telegramHandle);
 
     mainLog.info({ chains: contexts.map(c => c.chain.name) }, 'Multi-chain bot fully started');
@@ -4299,6 +4358,11 @@ const closedWriters = new Set<number>();
 
 function errText(err: unknown): string {
     return (err instanceof Error ? err.message : String(err)).slice(0, 300);
+}
+
+/** Error text for an alert. */
+function alertErrorText(err: unknown): string {
+    return errText(err);
 }
 
 function intentFeeTier(row: BuyIntentRow): number | null {
@@ -5100,7 +5164,7 @@ interface ResumeAntiRugTrade {
  * Before, each registration armed the chain and ran its own backfill: the first moved the checkpoint
  * past the downtime, so a liquidity pull on any other position while the bot was stopped was never read.
  */
-async function resumeAntiRugPosition(ctx: ChainContext, trade: ResumeAntiRugTrade): Promise<void> {
+async function resumeAntiRugPosition(ctx: ChainContext, trade: ResumeAntiRugTrade, opts: { deferArm: boolean } = { deferArm: true }): Promise<void> {
     // Plan 24-17 Task 8 (AUD-EXIT-013, OD-44, D-37): the DEX the position was bought on (its stored
     // dex_name), never the chain's first DEX of the type; a missing or unconfigured one is alerted
     // loudly (exit.dex.unresolved) and the position is not registered through another DEX.
@@ -5135,7 +5199,7 @@ async function resumeAntiRugPosition(ctx: ChainContext, trade: ResumeAntiRugTrad
         tradeRef(trade.id),
         trade.fee_tier,
         undefined,
-        { deferArm: true },
+        { deferArm: opts.deferArm },
     );
 }
 
@@ -5146,6 +5210,78 @@ async function resumeAntiRugPosition(ctx: ChainContext, trade: ResumeAntiRugTrad
  */
 async function armResumedChain(ctx: ChainContext): Promise<void> {
     await startChainAntiRugListener(ctx, { resume: true });
+    resumeArmedChains.add(ctx.chain.name);
+}
+
+/** Chains whose restart-resume arm (armResumedChain) completed in this boot. */
+const resumeArmedChains = new Set<string>();
+
+/** Run `fn` once after the chain's block time (the retry interval of the resume's contained steps). */
+function retryEveryBlock(ctx: ChainContext, fn: () => void): void {
+    const t = setTimeout(fn, ctx.chain.blockTimeMs ?? 12_000);
+    if (t.unref) t.unref();
+}
+
+/**
+ * Plan 24-25 Task 3 (AUD-BUY-043, CR-01, D-01): one position's anti-rug registration failed at the
+ * resume. It was alerted (alertAntiRugNotArmed); its registration is retried each block while the
+ * position is still one the resume arms (getResumeAntiRugTrades) and no shutdown began. A retry before
+ * the chain's resume arm completed registers deferred (the arm then subscribes it, with the downtime
+ * backfill); a retry after it registers and refreshes the subscription itself, and one alert says the
+ * position is armed late (a liquidity pull while it was unarmed, the downtime included, was not read).
+ * Never throws.
+ */
+function retryResumedRegistration(ctx: ChainContext, tradeId: number): void {
+    const attempt = async (): Promise<void> => {
+        if (isShuttingDown()) return;
+        try {
+            const trade = (getResumeAntiRugTrades.all() as ResumeAntiRugTrade[]).find((t) => t.id === tradeId && t.chain === ctx.chain.name);
+            if (!trade) return;
+            if (getRegisteredPositions(ctx.chain.name).some((p) => positionKey(p.ref) === positionKey(tradeRef(tradeId)))) return;
+            const armed = resumeArmedChains.has(ctx.chain.name);
+            await resumeAntiRugPosition(ctx, trade, { deferArm: !armed });
+            ctx.log.warn({ op: 'antirug.resume.register-retried', tradeId, token: trade.token, armedLate: armed }, 'Anti-rug registration of a resumed position succeeded on a retry');
+            if (armed) {
+                void Promise.resolve()
+                    .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ARMED LATE]* ${ctx.chain.name} — token ${trade.token.toLowerCase()} (trade ${tradeId}) is now protected by anti-rug, after its registration failed at this start. A liquidity pull while it was unprotected (the downtime before this start included) was not read: check the position.`))
+                    .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+            }
+        } catch (err) {
+            ctx.log.error({ err, op: 'antirug.resume.register-retry-failed', tradeId }, 'Anti-rug registration of a resumed position failed again; retried at the next block');
+            retryEveryBlock(ctx, () => void attempt());
+        }
+    };
+    retryEveryBlock(ctx, () => void attempt());
+}
+
+/**
+ * Plan 24-25 Task 3 (AUD-BUY-043, CR-01, D-01): a chain's anti-rug arm failed at the resume. One alert
+ * names the chain and its registered positions (none has live anti-rug protection; their exit monitors
+ * run), and the arm is retried each block, as a restart resume (its backfill reads from the boot
+ * checkpoint, so the downtime is still read), until it completes or a shutdown began; one alert says
+ * when it is armed. Never throws.
+ */
+function alertAndRetryResumedChainArm(ctx: ChainContext, firstErr: unknown): void {
+    const chain = ctx.chain.name;
+    const positions = getRegisteredPositions(chain).length;
+    ctx.log.error({ err: firstErr, op: 'antirug.resume.arm-failed', positions }, 'Anti-rug could not be armed on this chain at the resume: no live anti-rug protection; retried at the next block');
+    void Promise.resolve()
+        .then(() => sendCtxAlert(ctx, `*[ANTI-RUG NOT ARMED]* ${chain} — anti-rug could not be armed on this chain at this start (${alertErrorText(firstErr)}): its ${positions} open position(s) have NO live anti-rug protection. The exit monitors still run; the arm is retried each block.`))
+        .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+    const attempt = async (): Promise<void> => {
+        if (isShuttingDown()) return;
+        try {
+            await armResumedChain(ctx);
+            ctx.log.warn({ op: 'antirug.resume.arm-retried' }, 'Anti-rug armed on this chain on a retry of the resume arm');
+            void Promise.resolve()
+                .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ARMED]* ${chain} — anti-rug is now armed on this chain after its start-up arm failed; the restart backfill reads the downtime.`))
+                .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+        } catch (err) {
+            ctx.log.error({ err, op: 'antirug.resume.arm-retry-failed' }, 'Anti-rug arm of this chain failed again; retried at the next block');
+            retryEveryBlock(ctx, () => void attempt());
+        }
+    };
+    retryEveryBlock(ctx, () => void attempt());
 }
 
 export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise<void> {
@@ -5153,6 +5289,7 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
     // trips before any position is re-registered, with one alert per chain that starts tripped. (The
     // breaker module also reads them on its first gate read, so no dispatch can run ahead of them.)
     await restoreCircuitBreakers(contexts);
+    resumeArmedChains.clear();
 
     // Step 1 — per-chain allowlist verification per D-LIST-VERIFY. Serial
     // (one chain at a time) keeps the startup log readable + the fail-loud
@@ -5250,7 +5387,15 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
             );
             continue;
         }
-        await resumeAntiRugPosition(ctx, trade);
+        // Plan 24-25 Task 3 (AUD-BUY-043, CR-01): contained per position, so one failed registration never
+        // skips the later positions, the re-baselines or the chain's arm; alerted and retried each block.
+        try {
+            await resumeAntiRugPosition(ctx, trade);
+        } catch (err) {
+            ctx.log.error({ err, op: 'antirug.resume.register-failed', tradeId: trade.id, token: trade.token }, 'Anti-rug registration of a resumed position failed: no anti-rug protection; retried at the next block');
+            alertAntiRugNotArmed(ctx, trade.token, trade.id, err);
+            retryResumedRegistration(ctx, trade.id);
+        }
     }
 
     // Step 3b — Phase 24 plan 24-10 Task 5 (AUD-ANTIRUG-027, OD-27, D-12, D-66): an open position
@@ -5289,7 +5434,12 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
             );
             continue;
         }
-        await armResumedChain(ctx);
+        // Plan 24-25 Task 3 (AUD-BUY-043, CR-01): contained per chain; alerted and retried each block.
+        try {
+            await armResumedChain(ctx);
+        } catch (err) {
+            alertAndRetryResumedChainArm(ctx, err);
+        }
     }
 }
 
@@ -5500,9 +5650,9 @@ export function createTwoStageShutdown(opts: TwoStageShutdownOptions): TwoStageS
 // Telegram listener), so a rejection at any point of the boot (resume and arming included) gets the
 // alert and the controlled shutdown, and a stage whose resource does not exist yet is logged
 // skipped (op shutdown.stage.skipped-not-started) instead of run. initMultiChainShutdownHandler, at
-// the end of the boot, registers the API server and the Telegram handle and installs the
-// SIGINT/SIGTERM listeners on the same object (signals keep today's install point and their
-// two-stage behavior).
+// the end of the boot, registers the API server and the Telegram handle on the same object. Plan 24-25
+// Task 3 (AUD-BUY-050, WR-06): the SIGINT/SIGTERM listeners are installed with the object at the start
+// of the boot (their two-stage behavior is unchanged).
 //
 // Boot steps and what the cleanup can stop at each (the SUMMARY lists them): before the first chain
 // context only the exit timers (none yet) and the database; after a chain context also its
@@ -5767,8 +5917,11 @@ function installUnhandledRejectionHandler(): void {
 
 /**
  * Create this boot's shutdown object and install the rejection and uncaught-exception handlers (the
- * first step of startMultiChainBot). Signals are not installed here: initMultiChainShutdownHandler installs them
- * at the end of the boot, on this same object.
+ * first step of startMultiChainBot). Plan 24-25 Task 3 (AUD-BUY-050, WR-06): the two-stage
+ * SIGINT/SIGTERM handlers are installed here too, on this same object, so a Ctrl+C at any point of the
+ * boot runs the graceful shutdown (in-flight-buy drain, closeDb) instead of Node's default kill (was:
+ * installed by initMultiChainShutdownHandler at the very end of the boot). A stage whose resource
+ * does not exist yet is skipped (shutdown.stage.skipped-not-started), and the boot stops at its next step.
  */
 function createBootShutdown(): BootShutdown {
     const graceMs = readSigintGraceMs();
@@ -5780,6 +5933,7 @@ function createBootShutdown(): BootShutdown {
     });
     bootShutdown = { machine, resources, graceMs };
     installUnhandledRejectionHandler();
+    machine.install();
     return bootShutdown;
 }
 
@@ -5788,11 +5942,10 @@ function initMultiChainShutdownHandler(
     apiServer?: { close: () => void },
     telegramHandle?: TelegramListenerHandle,
 ): void {
-    // The late resources join the registry the cleanup reads; the signals go on the same object
-    // (Finding B layer 2, D-SIGINT-TWO-STAGE).
+    // The late resources join the registry the cleanup reads. The signals (Finding B layer 2,
+    // D-SIGINT-TWO-STAGE) are on the same object since its creation (createBootShutdown, AUD-BUY-050).
     shutdown.resources.apiServer = apiServer;
     shutdown.resources.telegramHandle = telegramHandle;
-    shutdown.machine.install();
 }
 
 // ---------------------------------------------------------------------------

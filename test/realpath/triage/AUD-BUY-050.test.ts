@@ -16,20 +16,23 @@
 // is the boot's first node call after its listeners. Then:
 //   - launch-bought-before-boot-resumed: a V2 launch is mined while the boot is held. Correct: nothing
 //     is bought before the boot finished its resume and started its intent watchers (the listeners are
-//     not live yet). Observed: the launch is bought.
+//     not live yet). Observed before the fix: the launch is bought.
 //   - signal-handlers-missing-during-boot: while the boot is held, the process has no SIGINT or SIGTERM
-//     listener of the boot. Correct: one of each, installed with the boot's shutdown object. Observed:
+//     listener of the boot. Correct: one of each, installed with the boot's shutdown object. Observed before the fix:
 //     none.
 // After each claim the hold is released, the boot runs to its end, and the test ends it through its
 // own controlled shutdown (which closes the API server).
+//
+// Since the fix the DEX listeners start after startBuyIntentWatchers, and createBootShutdown installs the
+// signal handlers; both claims are fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts). The one spy is vi.spyOn(process, 'exit'),
 // which the AC-02 mock gate permits; it records the code and returns.
 
 import { describe, expect, it, vi } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import { fixedBug } from '../harness/fixedBug';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
@@ -45,6 +48,12 @@ function allowlist(sc: Scenario): string[] {
 function deployContracts(sc: Scenario): void {
     sc.node.setCode(sc.checker, CONTRACT_CODE);
     for (const a of allowlist(sc)) sc.node.setCode(a, CONTRACT_CODE);
+}
+
+/** The node's log subscriptions on a DEX factory of the chain. */
+function factorySubscriptions(sc: Scenario): number {
+    const factories = new Set(sc.ctx.chain.dexes.map((d) => d.factoryAddress.toLowerCase()));
+    return sc.node.subscriptions.filter((x) => x.kind === 'logs' && factories.has(String((x.filter as { address?: unknown }).address).toLowerCase())).length;
 }
 
 /** The wallet's buys sent to the node (transactions that spend ETH). */
@@ -79,6 +88,10 @@ async function withHeldBoot(sc: Scenario, whileHeld: (added: { sigint: number; s
         held.release();
         await stepUntil(boot, { maxSteps: 20_000 });
         await stepUntilTrue(() => recordedLogs().slice(from).some((l) => l.msg === 'Dashboard API server started'), { what: "the API server's listen callback" });
+        // The DEX listeners' factory subscriptions reach the node before the shutdown destroys the
+        // socket (a shutdown while ethers' own eth_subscribe is unanswered rejects it inside ethers).
+        await stepUntilTrue(() => factorySubscriptions(sc) === sc.ctx.chain.dexes.length, { what: 'the DEX listeners subscribing to their factories', maxSteps: 20_000 });
+        await stepFor(1_000);
         expect(sc.graph.bot.beginControlledShutdown('aud-buy-050 test end')).toBe(true);
     } finally {
         for (const l of process.listeners('SIGINT').filter((x) => !sigintBefore.includes(x))) process.removeListener('SIGINT', l);
@@ -97,13 +110,11 @@ describe('AUD-BUY-050: snipes start before the boot resumed, and the signal hand
             buys = walletBuys(sc);
         });
 
-        knownBug(ctx, 'AUD-BUY-050', {
+        // closes-finding: AUD-BUY-050
+        fixedBug(ctx, 'AUD-BUY-050', {
             claim: 'launch-bought-before-boot-resumed',
             correct: { buysDuringBoot: 0 },
-            observed: { buysDuringBoot: 1 },
             actual: { buysDuringBoot: buys },
-            expectedPlain: 'No launch is bought before the boot finished reconciling and resuming what the wallet holds (the DEX listeners start after the intent watchers).',
-            actualPlain: 'The DEX listeners are live from the start of the boot, so a launch mined during the resume is bought.',
         });
     });
 
@@ -114,13 +125,11 @@ describe('AUD-BUY-050: snipes start before the boot resumed, and the signal hand
             added = a;
         });
 
-        knownBug(ctx, 'AUD-BUY-050', {
+        // closes-finding: AUD-BUY-050
+        fixedBug(ctx, 'AUD-BUY-050', {
             claim: 'signal-handlers-missing-during-boot',
             correct: { sigint: 1, sigterm: 1 },
-            observed: { sigint: 0, sigterm: 0 },
             actual: added,
-            expectedPlain: 'The two-stage SIGINT/SIGTERM handlers are installed with the boot\'s shutdown object, before anything is started.',
-            actualPlain: 'The signal handlers are installed only at the end of the boot; a Ctrl+C during it kills the process at once (no drain, no closeDb).',
         });
     });
 });

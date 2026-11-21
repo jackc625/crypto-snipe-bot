@@ -19,12 +19,17 @@
 //     (a damaged row), so its registration throws (a TypeError at its toLowerCase). Correct: the boot
 //     completes, the position's registration failure is alerted once ([ANTI-RUG NOT ARMED] naming the
 //     token), the chain's anti-rug lifecycle is armed anyway, and nothing escalates a failed start.
-//     Observed: the start fails, nothing is alerted, the chain is never armed.
+//     Observed before the fix: the start fails, nothing is alerted, the chain is never armed.
 //   - chain-arm-throw-aborts-boot: the chain's anti-rug arm fails at its first database write (the
 //     dry-run start record in chain_state; the fault is a SQLite trigger, the database's own error
 //     path, as test/realpath/triage/AUD-BUY-002.test.ts injects one). Correct: the boot completes, one
-//     [ANTI-RUG NOT ARMED] alert names the chain, and nothing escalates a failed start. Observed: the
+//     [ANTI-RUG NOT ARMED] alert names the chain, and nothing escalates a failed start. Observed before the fix: the
 //     start fails and nothing is alerted.
+//
+// Since the fix (startMultiChainBot, resumeAntiRugMonitoring) one position's registration and one
+// chain's arm are contained (alerted, retried each block), and a failure that escapes a boot step from
+// the reconciliation on alerts that positions are UNMONITORED and starts the controlled shutdown, so the
+// start never goes to escalateStartupFailure. Both claims below are fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts). The one spy is vi.spyOn(process, 'exit'),
 // which the AC-02 mock gate permits; it records the code and returns.
@@ -32,7 +37,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { escalateStartupFailure, observeStart } from '../../../src/main';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world';
 import { buyAndMine, buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
@@ -121,13 +126,11 @@ describe('AUD-BUY-043: one failed anti-rug registration or arm at resume aborts 
             .slice(out.fromLog)
             .some((l) => l.obj?.op === 'antirug.listener.armed-no-positions' || l.obj?.op === 'antirug.listener.subscribed');
 
-        knownBug(ctx, 'AUD-BUY-043', {
+        // closes-finding: AUD-BUY-043
+        fixedBug(ctx, 'AUD-BUY-043', {
             claim: 'position-register-throw-aborts-boot',
             correct: { startupFailures: 0, completed: true, notArmedAlerts: 1, chainArmed: true },
-            observed: { startupFailures: 1, completed: false, notArmedAlerts: 0, chainArmed: false },
             actual: { startupFailures: out.startupFailures, completed: out.completed, notArmedAlerts: notArmedAlerts(out.fromAlert, sc.token), chainArmed },
-            expectedPlain: 'One position whose anti-rug registration throws is alerted and retried; the other resume steps run, and the boot completes.',
-            actualPlain: 'The throw fails the whole start: "The bot could not start" and exit 1 at once, no alert, and the chain\'s anti-rug is never armed.',
         });
         // The failure observed is the damaged row's registration throw.
         if (out.startupFailures > 0) expect(out.stderr.join('')).toMatch(/toLowerCase is not a function/);
@@ -138,13 +141,11 @@ describe('AUD-BUY-043: one failed anti-rug registration or arm at resume aborts 
         sc.graph.db.exec(`CREATE TRIGGER csb_fault_chain_state BEFORE UPDATE OF antirug_dry_run_started ON chain_state BEGIN SELECT RAISE(ABORT, '${WRITE_FAULT}'); END;`);
         const out = await bootAsMain(sc);
 
-        knownBug(ctx, 'AUD-BUY-043', {
+        // closes-finding: AUD-BUY-043
+        fixedBug(ctx, 'AUD-BUY-043', {
             claim: 'chain-arm-throw-aborts-boot',
             correct: { startupFailures: 0, completed: true, chainNotArmedAlerts: 1 },
-            observed: { startupFailures: 1, completed: false, chainNotArmedAlerts: 0 },
             actual: { startupFailures: out.startupFailures, completed: out.completed, chainNotArmedAlerts: notArmedAlerts(out.fromAlert, sc.chain) },
-            expectedPlain: 'A chain whose anti-rug arm throws at the resume is alerted and retried each block; the boot completes.',
-            actualPlain: 'The throw fails the whole start: "The bot could not start" and exit 1 at once, and nothing is alerted.',
         });
         // The failure observed is the injected one.
         if (out.startupFailures > 0) expect(out.stderr.join('')).toContain(WRITE_FAULT);
