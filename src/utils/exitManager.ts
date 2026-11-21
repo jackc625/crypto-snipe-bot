@@ -167,18 +167,40 @@ export function antiRugUpgradeRequested(chainName: string, tokenAddress: string)
     return sellingTokens.get(sellLockKey(chainName, tokenAddress))?.upgrade != null;
 }
 
+/** A wait for an anti-rug upgrade of one {chain, token} (whenAntiRugUpgradeRequested). */
+export interface AntiRugUpgradeWait {
+    /** Resolves when the upgrade arrives (at once if it already has). Never rejects. */
+    promise: Promise<void>;
+    /**
+     * AUD-EXIT-029 (IN-12): removes this waiter from the token's list (its promise then stays pending).
+     * The waiting settle calls it when it ends, so a later, unrelated upgrade of the token wakes nothing of
+     * it. A repeat call changes nothing.
+     */
+    dispose(): void;
+}
+
 /**
- * Resolves when an anti-rug exit upgrades the in-flight exit of {chain, token} (the flag
- * {@link antiRugUpgradeRequested} reads), at once if it already has. Never rejects.
+ * Waits for an anti-rug exit to upgrade the in-flight exit of {chain, token} (the flag
+ * {@link antiRugUpgradeRequested} reads), at once if it already has. The caller disposes the wait when
+ * it stops waiting.
  */
-export function whenAntiRugUpgradeRequested(chainName: string, tokenAddress: string): Promise<void> {
+export function whenAntiRugUpgradeRequested(chainName: string, tokenAddress: string): AntiRugUpgradeWait {
     const key = sellLockKey(chainName, tokenAddress);
-    if (antiRugUpgradeRequested(chainName, tokenAddress)) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-        const list = upgradeWaiters.get(key) ?? [];
-        list.push(resolve);
-        upgradeWaiters.set(key, list);
-    });
+    if (antiRugUpgradeRequested(chainName, tokenAddress)) return { promise: Promise.resolve(), dispose: () => {} };
+    let wake!: () => void;
+    const promise = new Promise<void>((resolve) => (wake = resolve));
+    const list = upgradeWaiters.get(key) ?? [];
+    list.push(wake);
+    upgradeWaiters.set(key, list);
+    const dispose = (): void => {
+        const current = upgradeWaiters.get(key);
+        if (current === undefined) return;
+        const i = current.indexOf(wake);
+        if (i < 0) return;
+        current.splice(i, 1);
+        if (current.length === 0) upgradeWaiters.delete(key);
+    };
+    return { promise, dispose };
 }
 
 /** The in-flight exit of {chain, token} made an attempt with anti-rug settings (see SellLockHandoff). */

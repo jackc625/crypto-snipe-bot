@@ -111,9 +111,10 @@ export interface SettleOptions {
   /**
    * D-57 / D-58 (b), AC-40: a routine exit's anti-rug upgrade signal for its chain and token (24-05
    * antiRugUpgradeRequested / whenAntiRugUpgradeRequested). When it reads true at a wait and the
-   * anti-rug ceilings make the takeover bid valid, the settle returns 'antirug-takeover-due'.
+   * anti-rug ceilings make the takeover bid valid, the settle returns 'antirug-takeover-due'. AUD-EXIT-029
+   * (IN-12): each wait whenRequested() gives is disposed when the settle ends.
    */
-  antiRugUpgraded?: { requested(): boolean; whenRequested(): Promise<void> };
+  antiRugUpgraded?: { requested(): boolean; whenRequested(): { promise: Promise<void>; dispose(): void } };
   /**
    * AUD-TX-039 (D-426): the first check signs a replacement at once instead of after the wait bound (the
    * bloXroute cancel: `sent` is the last relayed transaction priced at its bid, and the replacement is the
@@ -332,6 +333,8 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
   const signedList = (): Array<{ hash: string }> => hashes.map((hash) => ({ hash }));
   const eligibleWaiter = (): string | undefined => (lendable && scope !== null ? scope.priorityWaiterOps().find(isTakeoverEligibleOp) : undefined);
   const upgraded = (): boolean => lendable && (opts.antiRugUpgraded?.requested() ?? false);
+  /** AUD-EXIT-029 (IN-12): the upgrade waits this settle took, each disposed when it ends (on every return and throw). */
+  const upgradeWaits: Array<{ dispose(): void }> = [];
 
   const mark = (reason: string, takeoverBlocked: boolean): void => {
     if (stuckSince === null) stuckSince = Date.now();
@@ -594,101 +597,107 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
     alert(msg);
   };
 
-  for (;;) {
-    // Chain truth, nonce first: a receipt mined between the two reads is then seen as ours.
-    const latest = await bounded(sink, 'latest nonce', () => ctx.httpProvider.getTransactionCount(wallet, 'latest'));
-    for (const h of hashes) {
-      const r = await bounded(sink, `receipt ${h}`, () => ctx.httpProvider.getTransactionReceipt(h));
-      if (r) return finish(r.status === 1 ? { kind: 'mined', hash: h, receipt: r, replaced: h !== sent.hash } : { kind: 'reverted', hash: h, receipt: r });
-    }
-    for (const h of prior) {
-      const r = await bounded(sink, `receipt ${h}`, () => ctx.httpProvider.getTransactionReceipt(h));
-      if (r) return finish({ kind: 'lost-race', nonce, hash: h, receipt: r });
-    }
-    let undecided = false;
-    for (const t of takeoverHashes) {
-      const r = await bounded(sink, `receipt ${t.hash}`, () => ctx.httpProvider.getTransactionReceipt(t.hash));
-      if (r) {
-        const o = await takenOver(t, r);
-        if (o !== undefined) return o;
-        undecided = true;
-        break;
+  try {
+    for (;;) {
+      // Chain truth, nonce first: a receipt mined between the two reads is then seen as ours.
+      const latest = await bounded(sink, 'latest nonce', () => ctx.httpProvider.getTransactionCount(wallet, 'latest'));
+      for (const h of hashes) {
+        const r = await bounded(sink, `receipt ${h}`, () => ctx.httpProvider.getTransactionReceipt(h));
+        if (r) return finish(r.status === 1 ? { kind: 'mined', hash: h, receipt: r, replaced: h !== sent.hash } : { kind: 'reverted', hash: h, receipt: r });
       }
-    }
-    if (undecided) {
-      await sleep(pollMs);
-      continue;
-    }
-    if (latest !== undefined && latest > nonce) {
-      const head = await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber());
-      const scan = head === undefined ? null : await findConsumer(head);
-      const found = scan !== null && scan.kind === 'found' ? scan : null;
-      if (scan !== null && scan.kind === 'incomplete') {
-        // AUD-TX-042: a block could not be read, so this scan proves nothing; the lock is kept and the next check scans again.
-        sink.warn({ op: 'tx.settle.scan-incomplete', chain: ctx.chain.name, wallet, nonce, head, failedReads: scan.failedReads, signed: signedList() }, `Nonce ${nonce} was consumed, but ${scan.failedReads} block read(s) of the scan failed; scanning again at the next check with the lock held`);
-      } else if (found) {
-        const r = await bounded(sink, `receipt ${found.hash}`, () => ctx.httpProvider.getTransactionReceipt(found.hash));
-        const taken = takeoverHashes.find((t) => t.hash.toLowerCase() === found.hash.toLowerCase());
-        if (r && taken) {
-          const o = await takenOver(taken, r);
-          if (o !== undefined) return o;
-        }
-        if (r && prior.some((h) => h.toLowerCase() === found.hash.toLowerCase())) return finish({ kind: 'lost-race', nonce, hash: found.hash, receipt: r });
-        if (r && found.ours) {
-          hashes.push(found.hash);
-          sink.info({ op: 'tx.settle.repriced-landed', chain: ctx.chain.name, wallet, nonce, hash: found.hash, signedTxHash: sent.hash }, `Our ${what} at nonce ${nonce} landed under a repriced copy ${found.hash} (same target, calldata and value)`);
-          return finish(r.status === 1 ? { kind: 'mined', hash: found.hash, receipt: r, replaced: true } : { kind: 'reverted', hash: found.hash, receipt: r });
-        }
+      for (const h of prior) {
+        const r = await bounded(sink, `receipt ${h}`, () => ctx.httpProvider.getTransactionReceipt(h));
+        if (r) return finish({ kind: 'lost-race', nonce, hash: h, receipt: r });
+      }
+      let undecided = false;
+      for (const t of takeoverHashes) {
+        const r = await bounded(sink, `receipt ${t.hash}`, () => ctx.httpProvider.getTransactionReceipt(t.hash));
         if (r) {
-          sink.warn({ op: 'tx.settle.nonce-consumed', chain: ctx.chain.name, wallet, nonce, hash: found.hash, signed: signedList() }, `Nonce ${nonce} was consumed by ${found.hash}, which is not our ${what}`);
-          return finish({ kind: 'nonce-consumed', nonce, hash: found.hash, receipt: r });
-        }
-      } else if (head !== undefined) {
-        emptyScans += 1;
-        if (emptyScans >= MAX_EMPTY_SCANS) {
-          sink.warn({ op: 'tx.settle.nonce-consumed', chain: ctx.chain.name, wallet, nonce, hash: null, signed: signedList() }, `Nonce ${nonce} was consumed, and no transaction at it was found in the last ${MAX_SCAN_BLOCKS} blocks`);
-          return finish({ kind: 'nonce-consumed', nonce, hash: null, receipt: null });
+          const o = await takenOver(t, r);
+          if (o !== undefined) return o;
+          undecided = true;
+          break;
         }
       }
-    } else if (eligibleWaiter() !== undefined || upgraded()) {
-      // D-57 / D-58 (b): a takeover-eligible op waits (or this routine exit was upgraded): below the
-      // routine ceiling or at it, no further replacement of ours is signed.
-      const t = await takeoverBid();
-      if (t !== undefined && t.r.kind === 'bid') {
-        if (upgraded()) {
-          const grant = payloadFor(ownerOp, t.ceilings);
-          if (stuckSince !== null) {
-            clearWalletStuck(ctx.chain.name, wallet);
-            stuckSince = null;
+      if (undecided) {
+        await sleep(pollMs);
+        continue;
+      }
+      if (latest !== undefined && latest > nonce) {
+        const head = await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber());
+        const scan = head === undefined ? null : await findConsumer(head);
+        const found = scan !== null && scan.kind === 'found' ? scan : null;
+        if (scan !== null && scan.kind === 'incomplete') {
+          // AUD-TX-042: a block could not be read, so this scan proves nothing; the lock is kept and the next check scans again.
+          sink.warn({ op: 'tx.settle.scan-incomplete', chain: ctx.chain.name, wallet, nonce, head, failedReads: scan.failedReads, signed: signedList() }, `Nonce ${nonce} was consumed, but ${scan.failedReads} block read(s) of the scan failed; scanning again at the next check with the lock held`);
+        } else if (found) {
+          const r = await bounded(sink, `receipt ${found.hash}`, () => ctx.httpProvider.getTransactionReceipt(found.hash));
+          const taken = takeoverHashes.find((t) => t.hash.toLowerCase() === found.hash.toLowerCase());
+          if (r && taken) {
+            const o = await takenOver(taken, r);
+            if (o !== undefined) return o;
           }
-          sink.warn({ op: 'tx.settle.antirug-takeover-due', chain: ctx.chain.name, wallet, nonce, signed: signedList(), ownerOp: ownerOp, token: opts.token ?? null }, `The ${what} at nonce ${nonce} is still settling and its exit was upgraded to anti-rug: the exit takes the nonce over itself`);
-          return { kind: 'antirug-takeover-due', nonce, grant };
+          if (r && prior.some((h) => h.toLowerCase() === found.hash.toLowerCase())) return finish({ kind: 'lost-race', nonce, hash: found.hash, receipt: r });
+          if (r && found.ours) {
+            hashes.push(found.hash);
+            sink.info({ op: 'tx.settle.repriced-landed', chain: ctx.chain.name, wallet, nonce, hash: found.hash, signedTxHash: sent.hash }, `Our ${what} at nonce ${nonce} landed under a repriced copy ${found.hash} (same target, calldata and value)`);
+            return finish(r.status === 1 ? { kind: 'mined', hash: found.hash, receipt: r, replaced: true } : { kind: 'reverted', hash: found.hash, receipt: r });
+          }
+          if (r) {
+            sink.warn({ op: 'tx.settle.nonce-consumed', chain: ctx.chain.name, wallet, nonce, hash: found.hash, signed: signedList() }, `Nonce ${nonce} was consumed by ${found.hash}, which is not our ${what}`);
+            return finish({ kind: 'nonce-consumed', nonce, hash: found.hash, receipt: r });
+          }
+        } else if (head !== undefined) {
+          emptyScans += 1;
+          if (emptyScans >= MAX_EMPTY_SCANS) {
+            sink.warn({ op: 'tx.settle.nonce-consumed', chain: ctx.chain.name, wallet, nonce, hash: null, signed: signedList() }, `Nonce ${nonce} was consumed, and no transaction at it was found in the last ${MAX_SCAN_BLOCKS} blocks`);
+            return finish({ kind: 'nonce-consumed', nonce, hash: null, receipt: null });
+          }
         }
-        // Synchronous from the queue read to the lend: the eligible waiter is still queued.
-        const takerOp = eligibleWaiter();
-        if (takerOp !== undefined && scope !== null) {
-          if (stuckSince !== null) mark(`lent to ${takerOp} for a takeover`, false);
-          sink.info({ op: 'tx.takeover.lend', chain: ctx.chain.name, wallet, nonce, signed: signedList(), ownerOp: ownerOp, takenBy: takerOp, bid: bidText(t.r.bid) }, `Lending nonce ${nonce} (the settling ${what}) to ${takerOp} for a takeover`);
-          const result = await scope.lendToPriority({ nonce, payload: payloadFor(takerOp, t.ceilings) }, isTakeoverEligibleOp);
-          if (result.status === 'taken' && !takeoverHashes.some((x) => x.hash.toLowerCase() === result.hash.toLowerCase())) takeoverHashes.push({ hash: result.hash, by: takerOp });
-          sink.info({ op: 'tx.takeover.returned', chain: ctx.chain.name, wallet, nonce, status: result.status }, `Nonce ${nonce} came back from ${takerOp}: ${result.status}`);
-          continue; // re-read the chain at once: the taken hash, our own hashes, the nonce
+      } else if (eligibleWaiter() !== undefined || upgraded()) {
+        // D-57 / D-58 (b): a takeover-eligible op waits (or this routine exit was upgraded): below the
+        // routine ceiling or at it, no further replacement of ours is signed.
+        const t = await takeoverBid();
+        if (t !== undefined && t.r.kind === 'bid') {
+          if (upgraded()) {
+            const grant = payloadFor(ownerOp, t.ceilings);
+            if (stuckSince !== null) {
+              clearWalletStuck(ctx.chain.name, wallet);
+              stuckSince = null;
+            }
+            sink.warn({ op: 'tx.settle.antirug-takeover-due', chain: ctx.chain.name, wallet, nonce, signed: signedList(), ownerOp: ownerOp, token: opts.token ?? null }, `The ${what} at nonce ${nonce} is still settling and its exit was upgraded to anti-rug: the exit takes the nonce over itself`);
+            return { kind: 'antirug-takeover-due', nonce, grant };
+          }
+          // Synchronous from the queue read to the lend: the eligible waiter is still queued.
+          const takerOp = eligibleWaiter();
+          if (takerOp !== undefined && scope !== null) {
+            if (stuckSince !== null) mark(`lent to ${takerOp} for a takeover`, false);
+            sink.info({ op: 'tx.takeover.lend', chain: ctx.chain.name, wallet, nonce, signed: signedList(), ownerOp: ownerOp, takenBy: takerOp, bid: bidText(t.r.bid) }, `Lending nonce ${nonce} (the settling ${what}) to ${takerOp} for a takeover`);
+            const result = await scope.lendToPriority({ nonce, payload: payloadFor(takerOp, t.ceilings) }, isTakeoverEligibleOp);
+            if (result.status === 'taken' && !takeoverHashes.some((x) => x.hash.toLowerCase() === result.hash.toLowerCase())) takeoverHashes.push({ hash: result.hash, by: takerOp });
+            sink.info({ op: 'tx.takeover.returned', chain: ctx.chain.name, wallet, nonce, status: result.status }, `Nonce ${nonce} came back from ${takerOp}: ${result.status}`);
+            continue; // re-read the chain at once: the taken hash, our own hashes, the nonce
+          }
+        } else if (t !== undefined && t.r.kind === 'below-bump' && Date.now() - waitStart >= boundMs) {
+          await takeoverBlockedNow(t.r, t.r.field === 'maxPriorityFeePerGas' ? 'MEV_SELL_MAX_PRIORITY_FEE_GWEI' : t.knob);
         }
-      } else if (t !== undefined && t.r.kind === 'below-bump' && Date.now() - waitStart >= boundMs) {
-        await takeoverBlockedNow(t.r, t.r.field === 'maxPriorityFeePerGas' ? 'MEV_SELL_MAX_PRIORITY_FEE_GWEI' : t.knob);
+      } else if ((Date.now() - waitStart >= boundMs || blocked) && !(await takerMayStillLand())) {
+        // Still pending at the bound (or stuck at the ceiling: re-tried every block). A nonce a taker
+        // signed on (an unsettled grant came back) is never outbid by a replacement of ours while the
+        // taker's transaction can still land (AUD-TX-040: a Flashbots one only until its last target block).
+        await tryReplace();
       }
-    } else if ((Date.now() - waitStart >= boundMs || blocked) && !(await takerMayStillLand())) {
-      // Still pending at the bound (or stuck at the ceiling: re-tried every block). A nonce a taker
-      // signed on (an unsettled grant came back) is never outbid by a replacement of ours while the
-      // taker's transaction can still land (AUD-TX-040: a Flashbots one only until its last target block).
-      await tryReplace();
+      if (lendable && scope !== null && eligibleWaiter() === undefined && !upgraded()) {
+        // D-58 (b): every wait races the per-block re-check with an eligible op queueing and the upgrade.
+        const upgradeWait = opts.antiRugUpgraded?.whenRequested();
+        if (upgradeWait !== undefined) upgradeWaits.push(upgradeWait);
+        await Promise.race([sleep(pollMs), scope.whenYieldRequested(isTakeoverEligibleOp), ...(upgradeWait !== undefined ? [upgradeWait.promise] : [])]);
+      } else {
+        await sleep(pollMs);
+      }
     }
-    if (lendable && scope !== null && eligibleWaiter() === undefined && !upgraded()) {
-      // D-58 (b): every wait races the per-block re-check with an eligible op queueing and the upgrade.
-      await Promise.race([sleep(pollMs), scope.whenYieldRequested(isTakeoverEligibleOp), ...(opts.antiRugUpgraded ? [opts.antiRugUpgraded.whenRequested()] : [])]);
-    } else {
-      await sleep(pollMs);
-    }
+  } finally {
+    for (const w of upgradeWaits) w.dispose();
   }
 
   async function tryReplace(): Promise<void> {

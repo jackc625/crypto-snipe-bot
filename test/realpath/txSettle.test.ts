@@ -465,7 +465,7 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
         let flag = false;
         let wake!: () => void;
         const woken = new Promise<void>((r) => (wake = r));
-        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, { antiRugUpgraded: { requested: () => flag, whenRequested: () => woken } }, 'sell');
+        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, { antiRugUpgraded: { requested: () => flag, whenRequested: () => ({ promise: woken, dispose: () => {} }) } }, 'sell');
         await blocksUntil(sc, () => false, 5_000);
         expect(run.done()).toBe(false);
         flag = true;

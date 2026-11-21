@@ -14,12 +14,15 @@
 // upgrades it (requestAntiRugUpgrade). Correct: the settle mined; none of its waits fires on that later
 // upgrade (each was disposed when the settle ended).
 //
+// Converted to fixedBug with the fix: whenAntiRugUpgradeRequested returns a wait with a disposer, which the
+// settle calls when it ends (the counter reads the wait's promise).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 
 const GWEI = 1_000_000_000n;
@@ -40,7 +43,7 @@ describe('AUD-EXIT-029: whenAntiRugUpgradeRequested waiters are never removed', 
             requested: () => exits.antiRugUpgradeRequested(chain, TOKEN),
             whenRequested: () => {
                 const w = exits.whenAntiRugUpgradeRequested(chain, TOKEN);
-                void w.then(() => {
+                void w.promise.then(() => {
                     if (done) firedAfterEnd += 1;
                 });
                 return w;
@@ -83,13 +86,11 @@ describe('AUD-EXIT-029: whenAntiRugUpgradeRequested waiters are never removed', 
         await upgrade;
         await stepFor(1_000, 50);
 
-        knownBug(ctx, 'AUD-EXIT-029', {
+        // closes-finding: AUD-EXIT-029
+        fixedBug(ctx, 'AUD-EXIT-029', {
             claim: 'stale-upgrade-waiter-fires-later',
             correct: { settled: true, kind: 'mined', upgradeRequested: true, staleWaitsFired: false },
-            observed: { settled: true, kind: 'mined', upgradeRequested: true, staleWaitsFired: true },
             actual: { settled: done, kind: v?.kind ?? null, upgradeRequested: upgrade !== null, staleWaitsFired: firedAfterEnd > 0 },
-            expectedPlain: 'A settle that ended normally leaves no upgrade waiter behind: a later upgrade of the same token wakes nothing of it.',
-            actualPlain: 'The settle left its upgrade waiters in the list: a later, unrelated upgrade of the same token resolves them.',
         });
     });
 });
