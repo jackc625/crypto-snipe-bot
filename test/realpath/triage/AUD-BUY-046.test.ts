@@ -17,6 +17,10 @@
 //   - upgradeable-proxy-clean-implementation: the token is AUD-BUY-014's minimal EIP-1967 proxy, its
 //     implementation is the scenario's plain ERC-20 dispatcher, and the EIP-1967 admin slot holds an
 //     address. Correct (D-256): refused. Observed: bought.
+// Fixed by plan 24-25 Task 5 (D-256): the gate decodes EIP-1167 clones and the beacon slot and scans the
+// implementation, refuses an EIP-1967 proxy with an upgrade admin, a beacon proxy or a UUPS
+// implementation, and fails closed (delegatecall-proxy-unscanned) on an unresolved DELEGATECALL. Both
+// claims are fixedBug calls (correct unchanged).
 // Each outcome is read after a bounded window of 20 s of fake time from the launch; a buy that was sent
 // is then landed and armed so nothing is left in flight.
 //
@@ -26,7 +30,7 @@ import { describe, expect, it } from 'vitest';
 import { ethers } from 'ethers';
 import { labelAddress } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, type Scenario } from '../harness/world';
 import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
@@ -83,14 +87,14 @@ describe('AUD-BUY-046: the bytecode gate reads only EIP-1967 implementations and
         expect(MUTABLE_SELECTORS.filter((s) => implCode.includes(s))).toEqual([SET_TAX]);
         const r = await launchAndWatch(sc);
 
-        knownBug(ctx, 'AUD-BUY-046', {
+        // closes-finding: AUD-BUY-046
+        fixedBug(ctx, 'AUD-BUY-046', {
             claim: 'eip1167-clone-not-scanned',
             correct: { cloneWithMutableImplementationBought: false },
-            observed: { cloneWithMutableImplementationBought: true },
             actual: { cloneWithMutableImplementationBought: r.bought },
-            expectedPlain: 'A minimal-proxy (EIP-1167) token whose implementation has a tax setter is refused.',
-            actualPlain: 'The gate never reads the clone\'s implementation, and the bot buys it.',
         });
+        // The bank refused on the implementation's setter.
+        expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: [SET_TAX] }));
     });
 
     it('upgradeable-proxy-clean-implementation: an EIP-1967 proxy with an upgrade admin and a clean implementation is bought', async (ctx) => {
@@ -107,13 +111,13 @@ describe('AUD-BUY-046: the bytecode gate reads only EIP-1967 implementations and
         expect(MUTABLE_SELECTORS.filter((s) => PROXY_RUNTIME.toLowerCase().includes(s) || implCode.includes(s))).toEqual([]);
         const r = await launchAndWatch(sc);
 
-        knownBug(ctx, 'AUD-BUY-046', {
+        // closes-finding: AUD-BUY-046
+        fixedBug(ctx, 'AUD-BUY-046', {
             claim: 'upgradeable-proxy-clean-implementation',
             correct: { upgradeableProxyBought: false },
-            observed: { upgradeableProxyBought: true },
             actual: { upgradeableProxyBought: r.bought },
-            expectedPlain: 'A proxy token whose owner can still upgrade it (EIP-1967 admin set) is refused (D-256).',
-            actualPlain: 'The gate scans only the current, clean implementation, and the bot buys it.',
         });
+        // The bank refused on the upgrade admin alone.
+        expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: ['proxy-upgrade-admin'] }));
     });
 });

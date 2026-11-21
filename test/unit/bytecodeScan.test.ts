@@ -153,7 +153,8 @@ describe('isMutableTokenForChain (HONEY-12)', () => {
         const IMPL = '0x00000000000000000000000000000000000000aa';
         const proxyCode = '0x363d3d373d3d363d7f' + EIP1967_IMPLEMENTATION_SLOT.slice(2) + '545af43d6000803e6038573d6000fd5b3d6000f3';
         const implCode = '0x6080604052' + '6306fdde0314' + '632e5bb6ff14' + '00';
-        const { ctx } = makeCtx(async (addr) => (addr.toLowerCase() === IMPL ? implCode : proxyCode), async () => '0x' + '0'.repeat(24) + IMPL.slice(2));
+        // Only the implementation slot is set (no EIP-1967 admin: plan 24-25, AUD-BUY-046, reads it too).
+        const { ctx } = makeCtx(async (addr) => (addr.toLowerCase() === IMPL ? implCode : proxyCode), async (_addr, slot) => (slot === EIP1967_IMPLEMENTATION_SLOT ? '0x' + '0'.repeat(24) + IMPL.slice(2) : ZERO_WORD));
         const result = await isMutableTokenForChain(ctx as any, TOKEN);
         expect(result).toEqual({ isMutable: true, hits: ['2e5bb6ff'] });
         expect(ctx.httpProvider.getStorage).toHaveBeenCalledWith(TOKEN, EIP1967_IMPLEMENTATION_SLOT);
