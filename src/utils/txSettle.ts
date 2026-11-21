@@ -336,19 +336,29 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
     return finish({ kind: 'preempted-by-antirug', nonce, cancelledHashes: [...hashes], takeoverHash: t.hash, takenBy: t.by });
   };
 
-  /** The transaction that consumed the nonce, from a bounded scan of the blocks since the send. */
-  const findConsumer = async (head: number): Promise<{ hash: string; ours: boolean } | null> => {
-    const from = Math.max(0, (startBlock ?? head) - 3, head - MAX_SCAN_BLOCKS);
+  /**
+   * The transaction that consumed the nonce, from a bounded scan of the blocks since the send.
+   * AUD-TX-042 (WR-27, D-04): 'incomplete' when a block read failed and nothing was found in the blocks
+   * that were read: the scan decides nothing (the missed block may hold our own copy), so it is never
+   * counted as an empty scan. With no start block (its read failed at the send) it reads back
+   * MAX_SCAN_BLOCKS from the head, not 3.
+   */
+  const findConsumer = async (head: number): Promise<{ kind: 'found'; hash: string; ours: boolean } | { kind: 'none' } | { kind: 'incomplete'; failedReads: number }> => {
+    const from = startBlock === null ? Math.max(0, head - MAX_SCAN_BLOCKS) : Math.max(0, startBlock - 3, head - MAX_SCAN_BLOCKS);
+    let failedReads = 0;
     for (let n = head; n >= from; n--) {
       const block = await bounded(sink, `block ${n}`, () => ctx.httpProvider.getBlock(n, true));
-      if (!block) continue;
+      if (!block) {
+        failedReads += 1;
+        continue;
+      }
       for (const tx of block.prefetchedTransactions) {
         if (!sameAddr(tx.from, wallet) || tx.nonce !== nonce) continue;
         const ours = sameAddr(tx.to, sent.to) && String(tx.data).toLowerCase() === String(sent.data).toLowerCase() && BigInt(tx.value) === BigInt(sent.value);
-        return { hash: tx.hash, ours };
+        return { kind: 'found', hash: tx.hash, ours };
       }
     }
-    return null;
+    return failedReads > 0 ? { kind: 'incomplete', failedReads } : { kind: 'none' };
   };
 
   /** Sign and send one same-nonce replacement at `bid`; true once it was broadcast. */
@@ -494,8 +504,12 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
     }
     if (latest !== undefined && latest > nonce) {
       const head = await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber());
-      const found = head === undefined ? null : await findConsumer(head);
-      if (found) {
+      const scan = head === undefined ? null : await findConsumer(head);
+      const found = scan !== null && scan.kind === 'found' ? scan : null;
+      if (scan !== null && scan.kind === 'incomplete') {
+        // AUD-TX-042: a block could not be read, so this scan proves nothing; the lock is kept and the next check scans again.
+        sink.warn({ op: 'tx.settle.scan-incomplete', chain: ctx.chain.name, wallet, nonce, head, failedReads: scan.failedReads, signed: signedList() }, `Nonce ${nonce} was consumed, but ${scan.failedReads} block read(s) of the scan failed; scanning again at the next check with the lock held`);
+      } else if (found) {
         const r = await bounded(sink, `receipt ${found.hash}`, () => ctx.httpProvider.getTransactionReceipt(found.hash));
         const taken = takeoverHashes.find((t) => t.hash.toLowerCase() === found.hash.toLowerCase());
         if (r && taken) return preempted(taken);

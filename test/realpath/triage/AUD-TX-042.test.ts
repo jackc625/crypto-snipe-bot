@@ -13,12 +13,15 @@
 // the lock and scans again; once the reads answer it finds the copy and reports it mined under the copy's
 // hash (replaced). Every outcome is read within a bounded 3-minute window of fake time.
 //
+// Converted to fixedBug with the fix: a scan with a failed block read is 'incomplete' (logged
+// tx.settle.scan-incomplete) and never counted as an empty scan.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
 
@@ -76,10 +79,10 @@ describe('AUD-TX-042: the consumed-nonce scan counts failed block reads as empty
         }
         const v = run.value() as { kind?: string; hash?: string | null; replaced?: boolean } | undefined;
 
-        knownBug(ctx, 'AUD-TX-042', {
+        // closes-finding: AUD-TX-042
+        fixedBug(ctx, 'AUD-TX-042', {
             claim: 'degraded-scan-reports-own-copy-consumed',
             correct: { settled: true, kind: 'mined', ownCopy: true, replaced: true, consumedLogged: 0, readsFailed: true },
-            observed: { settled: true, kind: 'nonce-consumed', ownCopy: false, replaced: null, consumedLogged: 1, readsFailed: true },
             actual: {
                 settled: run.done(),
                 kind: v?.kind ?? null,
@@ -88,8 +91,6 @@ describe('AUD-TX-042: the consumed-nonce scan counts failed block reads as empty
                 consumedLogged: opEntries('tx.settle.nonce-consumed').length,
                 readsFailed: blockReads.fired > 0,
             },
-            expectedPlain: 'A scan with a failed block read decides nothing: the settle keeps the lock, scans again once the reads answer, and reports our repriced copy mined under its hash.',
-            actualPlain: 'The failed block reads count as empty scans: after three, the settle reports the nonce consumed by an unknown transaction, although our own copy mined.',
         });
     });
 });
