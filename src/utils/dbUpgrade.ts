@@ -6,6 +6,8 @@
 //   BEGIN EXCLUSIVE, inHold (the caller's checks inside the hold), migrateSchema (every step's
 //   db.transaction() then runs as a SAVEPOINT inside this one transaction), runLegacyDataUpgrade
 //   (the .bot-state.json import and the 'mainnet' -> 'eth' rewrite), a user_version check, COMMIT.
+// Since plan 24-23 (AUD-DB-040) the stored rows' 'mainnet' -> 'eth' rewrite also runs right before
+// migrateSchema, so step 11's chain-keyed backfill sees one chain name.
 // Any error after BEGIN rolls the whole transaction back and is rethrown. A legacy JSON file imported
 // here is NOT renamed: runLegacyDataUpgrade sees the open transaction and returns it as
 // jsonRenamePending, and the caller renames it with finishLegacyJsonRename after this returns (the
@@ -15,7 +17,7 @@
 // src/utils/db.ts (which opens DB_PATH at load).
 
 import type Database from 'better-sqlite3';
-import { CURRENT_SCHEMA_VERSION, migrateSchema, runLegacyDataUpgrade, type LegacyUpgradeResult } from './dbSchema';
+import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, runLegacyDataUpgrade, type LegacyUpgradeResult } from './dbSchema';
 
 /** Thrown when BEGIN EXCLUSIVE itself fails (no transaction was opened); `cause` is SQLite's error. */
 export class UpgradeBeginError extends Error {
@@ -56,8 +58,16 @@ export function runUpgradeTransaction(db: Database.Database, cwd: string, opts: 
     try {
         opts.inHold?.(db);
         const from = Number(db.pragma('user_version', { simple: true }));
+        // Plan 24-23 (AUD-DB-040): the 'mainnet' -> 'eth' rewrite of the rows already stored runs BEFORE
+        // the schema steps, because step 11's sell-to-buy link backfill matches on chain: run after it,
+        // a buy still stamped 'mainnet' would never be linked to its sell stamped 'eth'. The legacy step
+        // below still runs after them, for the JSON import (its rows are stamped 'mainnet' and rewritten
+        // there); its count is added to this one, so legacy.mainnetNormalized is every row rewritten.
+        const hasTrades = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'trades'`).get() !== undefined;
+        const normalizedBeforeSteps = hasTrades ? normalizeLegacyMainnetRowsOn(db) : 0;
         (opts.migrate ?? migrateSchema)(db);
-        const legacy = runLegacyDataUpgrade(db, cwd);
+        const afterSteps = runLegacyDataUpgrade(db, cwd);
+        const legacy: LegacyUpgradeResult = { ...afterSteps, mainnetNormalized: normalizedBeforeSteps + afterSteps.mainnetNormalized };
         const to = Number(db.pragma('user_version', { simple: true }));
         if (to !== current) throw new Error(`after the migration the database reports schema ${to}, expected ${current}`);
         db.exec('COMMIT');

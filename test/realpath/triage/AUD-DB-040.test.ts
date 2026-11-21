@@ -15,7 +15,9 @@
 // closed position: a buy row stamped 'mainnet' (0.01 ETH, sold) and its sell row stamped 'eth'
 // (5000 token units). The working folder holds no .bot-state.json, so nothing is imported.
 //   Correct:  the sell links to the buy (buy_trade_id 1) and the buy's position total is 5000.
-//   Observed: buy_trade_id NULL and position_token_units NULL.
+//   Observed before the 24-23 fix: buy_trade_id NULL and position_token_units NULL.
+// Since the fix runUpgradeTransaction rewrites the stored 'mainnet' rows before the schema steps (and
+// counts them in legacy.mainnetNormalized); the claim below is a fixedBug.
 //
 // Nothing here touches the network, data/ or the real baseline backup; the database file is under
 // the OS temp folder and removed after the test.
@@ -25,7 +27,7 @@ import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { runUpgradeTransaction } from '../../../src/utils/dbUpgrade';
 import { applyV4Schema } from '../migrations/fixtures/v4Schema';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { tempFolder } from './fixtures/childCase';
 
 describe("AUD-DB-040: db:upgrade and a 'mainnet' buy with an 'eth' sell", () => {
@@ -42,13 +44,11 @@ describe("AUD-DB-040: db:upgrade and a 'mainnet' buy with an 'eth' sell", () => 
 
             const sell = db.prepare('SELECT buy_trade_id FROM trades WHERE id = 2').get() as { buy_trade_id: number | null };
             const buy = db.prepare('SELECT chain, position_token_units FROM trades WHERE id = 1').get() as { chain: string; position_token_units: string | null };
-            knownBug(ctx, 'AUD-DB-040', {
+            // closes-finding: AUD-DB-040
+            fixedBug(ctx, 'AUD-DB-040', {
                 claim: 'mainnet-buy-unlinked-from-eth-sell',
                 correct: { sellBuyTradeId: 1, buyPositionTokenUnits: '5000' },
-                observed: { sellBuyTradeId: null, buyPositionTokenUnits: null },
                 actual: { sellBuyTradeId: sell.buy_trade_id, buyPositionTokenUnits: buy.position_token_units },
-                expectedPlain: "The upgrade rewrites the 'mainnet' buy to 'eth' before step 11, so the sell links to its buy and the buy's position total is 5000 token units.",
-                actualPlain: "Step 11 runs while the buy is still stamped 'mainnet', so the 'eth' sell is left with no buy link and the buy with no position total.",
             });
             expect(buy.chain).toBe('eth');
             expect(result.legacy.mainnetNormalized).toBe(1);
