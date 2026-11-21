@@ -1270,6 +1270,13 @@
       "card": "OD-41",
       "wave": "D",
       "severity": "S3"
+    },
+    {
+      "id": "AUD-DB-040",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S3"
     }
   ],
   "removals": []
