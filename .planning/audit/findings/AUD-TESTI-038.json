@@ -46,7 +46,7 @@
     }
   ],
   "sibling_sites_checked": "grep -rn ForkCaptureRelay test: the relay is used only by test/fork/phase24/production-sell-replay.fork.test.ts and its offline unit test/unit/forkCaptureRelay.test.ts (which never replaces the node's state between sends, so it cannot show this). Every relay-routed send in both reports was checked for its attempt count: only the five approvals whose bytes repeat an earlier case's or exit's are affected (POSTFIX-APPROVAL's approve-at-buy; the chain-max-tax exit approval of each of the four taxed candidates). The swaps never repeat, because the production sell builders sign a wall-clock swap deadline (src/exitEngine.ts:414 and :455). The 24-04 fork tests (test/fork/phase24/*.fork.test.ts other than the replay) send directly to the node and use no relay. No src/ code is involved; nothing here changes what the bot does.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -75,9 +75,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Reproduced on the real ForkCaptureRelay with a stub node whose state is replaced: the same signed approval sent again after the replacement is never forwarded (1 forward, not 2), which failed POSTFIX-APPROVAL in the 24-27 fork run 1",
-    "test_id": "AUD-TESTI-038"
+    "note": "The capture relay forwards once per node state: bytes forwarded into a replaced state (sender nonce open again) are forwarded again, so POSTFIX-APPROVAL and the repeated taxed approvals land on their first attempt",
+    "test_id": "AUD-TESTI-038",
+    "fix_commit": "29f6c028cf0083d2404a7821cc006bae4f4b9229"
   }
 }
