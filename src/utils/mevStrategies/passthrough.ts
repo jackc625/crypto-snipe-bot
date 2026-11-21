@@ -14,7 +14,7 @@
 // (21.1-03) and fork rehearsal (21.1-06) exercise THIS strategy's reconciliation
 // path (a local fork has no Flashbots relay). The `MevStrategy.sendTransaction`
 // signature is UNCHANGED.
-import { JsonRpcProvider, Wallet, TransactionRequest, Transaction, keccak256 } from 'ethers';
+import { JsonRpcProvider, Wallet, TransactionRequest, Transaction, keccak256, isError } from 'ethers';
 import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types';
 import { applyGasMultiplier, TakeoverLostRaceError } from './types';
 import {
@@ -35,10 +35,21 @@ import {
   freshNonce,
 } from './reconciliation';
 import { logger } from '../logger';
-import { settleUnderLock } from '../txSettle';
+import { settleUnderLock, type SentTransaction } from '../txSettle';
 import { NonceLockError } from '../nonceAuthority';
 
 const log = logger.child({ module: 'mev-passthrough' });
+
+/**
+ * AUD-TX-039 (WR-24, D-04): a broadcast error after which the node may still hold the transaction: a
+ * timeout (RPC_TIMEOUT_MS), a transport or server failure, or the node already knowing it. Every other
+ * error is the node's own refusal of the transaction, which then never reached its pool.
+ */
+function broadcastMayHaveLanded(err: unknown): boolean {
+  if (isError(err, 'TIMEOUT') || isError(err, 'NETWORK_ERROR') || isError(err, 'SERVER_ERROR')) return true;
+  const text = String((err as { info?: { error?: { message?: unknown } } } | null)?.info?.error?.message ?? (err as { message?: unknown } | null)?.message ?? '');
+  return /already known/i.test(text);
+}
 
 export class PassthroughMevStrategy implements MevStrategy {
   readonly name: string;
@@ -200,18 +211,23 @@ export class PassthroughMevStrategy implements MevStrategy {
       // the buy handlers) gets the signed hash BEFORE the transaction can reach any node: sign, report
       // the hash, then broadcast. These are the steps the wallet's own sendTransaction runs (populate,
       // drop `from`, sign, broadcast through the wallet's provider), so the signed bytes and the RPC
-      // calls are the same; a throw from the hook broadcasts nothing. Every other caller keeps the
-      // wallet's sendTransaction as it is.
+      // calls are the same; a throw from the hook broadcasts nothing. Since AUD-TX-039 every caller's
+      // send takes these steps (see below).
       // D-57: a takeover transaction's hash reaches the lender's write-ahead record (recordSigned) the
       // same way, before any send; a throw sends nothing and leaves the grant unsettled.
-      let tx: Awaited<ReturnType<Wallet['sendTransaction']>>;
+      // AUD-TX-039 (WR-24, D-04): every send signs first and then broadcasts (the steps the wallet's own
+      // sendTransaction runs, so the signed bytes and the RPC calls are the same), so the hash and the nonce
+      // are known before the transaction can reach the node. A broadcast that times out (RPC_TIMEOUT_MS) or
+      // fails in transport may still have been accepted: the attempt then settles that signed transaction
+      // inside the lock like any other, and the lock is never released while it can land. A refusal the
+      // node answered (funds, nonce, underpriced, a revert) is not ambiguous and still fails the attempt.
+      const sendProvider = wallet.provider;
+      if (!sendProvider) throw new Error('passthrough: the wallet has no provider to broadcast through');
+      const pop = await wallet.populateTransaction(populatedTx);
+      delete pop.from;
+      const signedRaw = await wallet.signTransaction(Transaction.from(pop));
+      const signedHash = keccak256(signedRaw);
       if (broadcast?.onSigned || (broadcast && tk !== null)) {
-        const sendProvider = wallet.provider;
-        if (!sendProvider) throw new Error('passthrough: the wallet has no provider to broadcast through');
-        const pop = await wallet.populateTransaction(populatedTx);
-        delete pop.from;
-        const signedRaw = await wallet.signTransaction(Transaction.from(pop));
-        const signedHash = keccak256(signedRaw);
         broadcast.onSigned?.({ hash: signedHash, nonce: a.nonce });
         if (tk !== null) {
           tk.recordSigned(signedHash, a.nonce, { token: tk.token });
@@ -219,9 +235,30 @@ export class PassthroughMevStrategy implements MevStrategy {
         }
         // Plan 24-10 Task 4 (AUD-BUY-002, D-12): from here the transaction may reach the node.
         broadcast.sendStarted = true;
+      }
+      let tx: SentTransaction;
+      try {
         tx = await sendProvider.broadcastTransaction(signedRaw);
-      } else {
-        tx = await wallet.sendTransaction(populatedTx);
+      } catch (sendErr) {
+        if (!broadcastMayHaveLanded(sendErr)) throw sendErr;
+        const signed = Transaction.from(signedRaw);
+        tx = {
+          hash: signedHash,
+          nonce: signed.nonce,
+          to: signed.to,
+          data: signed.data,
+          value: signed.value,
+          gasLimit: signed.gasLimit,
+          chainId: signed.chainId,
+          type: signed.type,
+          maxFeePerGas: signed.maxFeePerGas,
+          maxPriorityFeePerGas: signed.maxPriorityFeePerGas,
+          gasPrice: signed.gasPrice,
+        };
+        log.warn(
+          { op: 'passthrough.send.unconfirmed', attempt: a.attempt, signedTxHash: signedHash, nonce: signed.nonce, err: sendErr },
+          'The broadcast did not answer (timeout or transport failure) and may have been accepted — settling the signed transaction with the wallet lock held'
+        );
       }
       log.info({ txHash: tx.hash, attempt: a.attempt + 1 }, 'TX sent (passthrough)');
 

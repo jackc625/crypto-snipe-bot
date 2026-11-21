@@ -19,10 +19,14 @@
 //     is mined. Correct: after the last attempt the lock is kept until its nonce is decided, so the probe
 //     never starts while that nonce is still open (watched for a bounded 6 minutes of fake time).
 //
+// The passthrough claim is converted to fixedBug with its fix: every passthrough send signs first, and a
+// broadcast that timed out or failed in transport settles the signed transaction with the lock held.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { Contract, ethers } from 'ethers';
+import { fixedBug } from '../harness/fixedBug';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { probeWalletLock } from './fixtures/AUD-TX-002-lock';
@@ -85,16 +89,14 @@ describe('AUD-TX-039: the lock is released while the last transaction can still 
         }
         const v = buy.value();
 
-        knownBug(ctx, 'AUD-TX-039', {
+        // closes-finding: AUD-TX-039
+        fixedBug(ctx, 'AUD-TX-039', {
             claim: 'passthrough-timeout-releases-lock-unsettled',
             correct: { probeStartedWhileNonceOpen: false, sendReturnedMinedHash: true },
-            observed: { probeStartedWhileNonceOpen: true, sendReturnedMinedHash: false },
             actual: {
                 probeStartedWhileNonceOpen: probeBeforeMined && minedAtProbe === sent.tx.nonce,
                 sendReturnedMinedHash: v === sent.hash,
             },
-            expectedPlain: 'The timed-out broadcast is settled from its signed hash with the lock held: the next op of the wallet starts only after the buy mined, and the send returns the mined hash.',
-            actualPlain: 'The TIMEOUT propagates before the settle: the lock is released while the accepted buy is still pending at its nonce, so the next op of the wallet starts on that nonce.',
         });
     });
 
