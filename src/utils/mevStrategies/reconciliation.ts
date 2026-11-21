@@ -157,7 +157,11 @@ export async function publicFeeOverrides(
   const ceilingWei = await enforceGasPriceCeiling(ctx, market, leg, opts);
   if (market.kind === 'legacy') return { type: 0, ...capFeeToCeiling({ gasPrice: market.gasPriceWei }, ceilingWei) };
   const feeData = await withTimeout(() => ctx.httpProvider.getFeeData(), rpcTimeoutMs(), `fee data (${ctx.chain.name})`);
-  const priority = feeData.maxPriorityFeePerGas ?? 0n;
+  // AUD-TX-049 (IN-25, D-17): the node's priority fee is held at the leg's tip ceiling
+  // (MEV_BUY_MAX_PRIORITY_FEE_GWEI or MEV_SELL_MAX_PRIORITY_FEE_GWEI), as every other send's tip is.
+  const tipCeilingWei = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, 1, leg, ctx.chain).maxPriorityFeeCeilingWei;
+  const nodePriority = feeData.maxPriorityFeePerGas ?? 0n;
+  const priority = nodePriority < tipCeilingWei ? nodePriority : tipCeilingWei;
   return { type: 2, ...capFeeToCeiling({ maxFeePerGas: 2n * market.baseFeeWei + priority, maxPriorityFeePerGas: priority }, ceilingWei) };
 }
 

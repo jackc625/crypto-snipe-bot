@@ -91,6 +91,9 @@ export class BloxrouteMevStrategy implements MevStrategy {
     gasMultiplier?: number,
     broadcast?: BroadcastHandle
   ): Promise<string> {
+    // AUD-TX-049 (IN-25): every attempt is signed for the provider's own chain (the bot's providers carry
+    // their registry chain as a static network, so this reads no RPC), never a hardcoded BSC mainnet id.
+    const chainId = (await provider.getNetwork()).chainId;
     // AUD-TX-007 (OD-55, D-17; review L288@0b6e6a0): the chain's CONFIGURED fee market. BSC is
     // 'legacy': priced from a bounded eth_gasPrice read, never asking for or requiring a block base
     // fee; a failed read refuses this send before anything is signed (fail closed).
@@ -238,7 +241,7 @@ export class BloxrouteMevStrategy implements MevStrategy {
         gasLimit: txRequest.gasLimit || this.chain.gas.maxGasLimit,
         gasPrice,
         nonce: a.nonce, // helper-supplied re-fetched 'latest' (D-NONCE-SAFE-RETRY)
-        chainId: 56n,
+        chainId,
       };
 
       // Sign locally to obtain BOTH the raw signed tx (for the relay) and the

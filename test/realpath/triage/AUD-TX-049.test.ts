@@ -17,11 +17,13 @@
 //     through the scenario's own provider for the sell leg. Correct: the tip is held at the 25 gwei
 //     ceiling (and maxFeePerGas keeps 2 x base fee + that tip).
 //
+// Converted to fixedBug with the fix: bloXroute signs for (await provider.getNetwork()).chainId, and publicFeeOverrides holds the node's tip at the leg's tip ceiling.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { Contract, JsonRpcProvider, Network, ethers } from 'ethers';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { ROUTER_ABI } from '../../../src/utils/abis';
 
@@ -55,13 +57,11 @@ describe('AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip i
         const end = Date.now() + 2 * 60_000;
         while (!ended && Date.now() < end) await stepFor(250, 50);
 
-        knownBug(ctx, 'AUD-TX-049', {
+        // closes-finding: AUD-TX-049
+        fixedBug(ctx, 'AUD-TX-049', {
             claim: 'bloxroute-signs-hardcoded-chainid',
             correct: { route: 'bloxroute', chainId: '97', sendEnded: true },
-            observed: { route: 'bloxroute', chainId: '56', sendEnded: true },
             actual: { route: relayed.route, chainId: String(relayed.tx.chainId), sendEnded: ended },
-            expectedPlain: 'The relayed transaction is signed for the chain of the provider it is sent through (97).',
-            actualPlain: 'The relayed transaction is signed for chain 56 whatever chain the provider is on, so a BSC testnet send is invalid there.',
         });
     });
 
@@ -76,17 +76,15 @@ describe('AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip i
         const tip = fee.type === 2 ? fee.maxPriorityFeePerGas : null;
         const maxFee = fee.type === 2 ? fee.maxFeePerGas : null;
 
-        knownBug(ctx, 'AUD-TX-049', {
+        // closes-finding: AUD-TX-049
+        fixedBug(ctx, 'AUD-TX-049', {
             claim: 'public-tip-above-leg-tip-ceiling',
             correct: { ceilingGwei: '25', tipGwei: '25', maxFeeIsTwoBasePlusTip: true },
-            observed: { ceilingGwei: '25', tipGwei: '30', maxFeeIsTwoBasePlusTip: true },
             actual: {
                 ceilingGwei: (ceiling / GWEI).toString(),
                 tipGwei: tip === null ? null : ethers.formatUnits(tip, 'gwei').replace(/\.0$/, ''),
                 maxFeeIsTwoBasePlusTip: tip !== null && maxFee === 2n * base + tip,
             },
-            expectedPlain: 'The public sell fee holds the tip at the sell leg\'s tip ceiling (25 gwei).',
-            actualPlain: 'The public sell fee signs the node\'s 30 gwei tip, above the 25 gwei ceiling: more tip than configured, and every later replacement is below the bump on the tip.',
         });
     });
 });

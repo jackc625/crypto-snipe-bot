@@ -252,6 +252,8 @@ describe('Phase 19 Gap-1 closure — BloxrouteMevStrategy applies gasMultiplier'
             // bloXroute always reconciles against chain state (relay ACK is not
             // inclusion proof); a status-1 receipt makes the reconcile return at once.
             getTransactionReceipt: vi.fn().mockResolvedValue({ status: 1, blockNumber: 999 }),
+            // AUD-TX-049 (24-26): bloXroute signs for the provider's own chain (a static network in the bot).
+            getNetwork: vi.fn().mockResolvedValue({ chainId: 56n }),
         } as unknown as JsonRpcProvider;
     }
 
