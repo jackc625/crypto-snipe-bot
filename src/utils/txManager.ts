@@ -177,6 +177,13 @@ export interface PrivateSellResult {
      * with anti-rug settings under the same lock hold.
      */
     upgraded?: boolean;
+    /**
+     * Plan 24-27 slice 6 (AUD-EXIT-047): set when the escalation ended at one of the shared helper's missed ends (the
+     * tip ceiling or the affordability bound reached, the attempt budget run out), with the attempts made. The helper
+     * did not alert it (missAlertByCaller): the exit does, once per failure streak. Unset for any other end (a
+     * refusal with its own alert, an upgrade, an error).
+     */
+    missed?: { cause: 'ceiling' | 'affordability' | 'budget'; attempts: number };
 }
 
 /**
@@ -231,7 +238,8 @@ export async function escalatePrivateSell(
     // Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35): an exit passes `onSigned`, which the strategy calls
     // synchronously for each attempt's signed transaction before any send (BroadcastHandle.onSigned), so
     // the exit knows whether anything of its attempt was signed (its per-attempt signedAny flag).
-    const broadcast: BroadcastHandle = { onFinality, leg, sellEscalation: true, upgradeRequested, ...(takeover ? { takeover } : {}), ...(onSigned ? { onSigned } : {}) };
+    // Plan 24-27 slice 6 (AUD-EXIT-047): the exit alerts a missed escalation itself, once per failure streak (missed).
+    const broadcast: BroadcastHandle = { onFinality, leg, sellEscalation: true, upgradeRequested, missAlertByCaller: true, ...(takeover ? { takeover } : {}), ...(onSigned ? { onSigned } : {}) };
 
     // WR-05: budget (submissions) → maxRetries. A budget of 0 maps to -1, which
     // the WR-04-fixed sendTxWithRetry honors verbatim (NOT promoted to 3): the
@@ -266,7 +274,13 @@ export async function escalatePrivateSell(
         if (e instanceof EscalationUpgradedError) {
             return { landed: false, upgraded: true, lastSignedHash: broadcast.signedTxHash, lastNonce: broadcast.submittedNonce, lastLenderHashes: broadcast.lenderHashes };
         }
-        return { landed: false, lastSignedHash: broadcast.signedTxHash, lastNonce: broadcast.submittedNonce, lastLenderHashes: broadcast.lenderHashes };
+        return {
+            landed: false,
+            lastSignedHash: broadcast.signedTxHash,
+            lastNonce: broadcast.submittedNonce,
+            lastLenderHashes: broadcast.lenderHashes,
+            ...(broadcast.missed ? { missed: broadcast.missed } : {}),
+        };
     }
 }
 

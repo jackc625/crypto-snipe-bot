@@ -31,6 +31,19 @@ export interface BroadcastHandle {
    */
   rebuild?: () => Promise<TransactionRequest>;
   /**
+   * Plan 24-27 slice 6 (AUD-EXIT-047): set by the exit's private sell escalation (src/utils/txManager.ts
+   * escalatePrivateSell). The shared helper then does not alert the end of a missed escalation (the ceiling-hit and
+   * budget-exhausted ends): it logs it, records it in `missed` and throws as before, and the exit alerts the miss
+   * once per failure streak, naming what it does next (the no-double-sell check and the public fallback).
+   */
+  missAlertByCaller?: boolean;
+  /**
+   * Written by the shared helper when an escalation ends missed: why ('ceiling': the leg's tip ceiling reached;
+   * 'affordability': the bid stopped at what the wallet can afford; 'budget': the attempt budget ran out below the
+   * ceiling) and how many attempts it made.
+   */
+  missed?: { cause: 'ceiling' | 'affordability' | 'budget'; attempts: number };
+  /**
    * AUD-TX-012 (OD-54, D-04): the per-chain inclusion re-check. src/utils/txManager.ts
    * sendTxWithRetry fills it from the chain (`<PREFIX>_CONFIRM_DEPTH`, the template block time and
    * the chain's alert), so every inclusion the shared reconciliation reports is re-checked at depth.

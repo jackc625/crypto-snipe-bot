@@ -17,13 +17,17 @@
 // failure streak (no sale lands between them). Correct: one alert names the private miss for the streak, and no
 // alert tells the operator to resubmit manually while the bot's own fallback runs.
 //
+// Converted to fixedBug with the fix: the exit's private escalation sets BroadcastHandle.missAlertByCaller, so the
+// helper records a missed end (BroadcastHandle.missed) without alerting it; fullSellLocked alerts it once per failure
+// streak (privateMissAlert, op exit.private.missed), naming its no-double-sell check and public fallback.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
 import { encodeResult, revertReason } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario } from '../harness/world';
 import { driveChain, exitStatusOf, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
@@ -56,16 +60,17 @@ describe('AUD-EXIT-047: the private sell miss alert repeats on every poll and sa
         expect(exitStatusOf(sc, pos.tradeId)?.exit_failure_count).toBe(3);
         const texts = recordedAlerts().slice(fromAlert).map((a) => String(a.message));
 
-        knownBug(ctx, 'AUD-EXIT-047', {
+        // closes-finding: AUD-EXIT-047
+        fixedBug(ctx, 'AUD-EXIT-047', {
             claim: 'private-miss-alert-every-poll',
             correct: { privateMissAlerts: 1, resubmitManually: 0 },
-            observed: { privateMissAlerts: 3, resubmitManually: 3 },
             actual: {
                 privateMissAlerts: texts.filter((t) => /not included|exhausted/i.test(t)).length,
                 resubmitManually: texts.filter((t) => t.includes('resubmit manually')).length,
             },
-            expectedPlain: 'One alert names the private sell miss for the failure streak, and none tells the operator to resubmit manually while the public fallback runs.',
-            actualPlain: "Each poll's private miss sends the helper's alert, and each tells the operator to resubmit manually.",
         });
+        // Every miss is still logged; the one alert names the fallback that follows.
+        expect(opEntries('exit.private.missed', fromLog).map((e) => e.alerted)).toEqual([true, false, false]);
+        expect(texts.find((t) => t.includes('private sell not included'))).toContain('public fallback sell');
     });
 });

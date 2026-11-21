@@ -1974,6 +1974,43 @@ function landedSaleEndsFailures(ctx: ChainContext, tokenAddress: string, ref: Po
     }
 }
 
+/**
+ * Plan 24-27 slice 6 (AUD-EXIT-047): a full exit's private sell escalation ended at one of the shared helper's missed
+ * ends (src/utils/txManager.ts PrivateSellResult.missed: the tip ceiling or the affordability bound reached, or the
+ * attempt budget run out). Logged every time (op exit.private.missed); alerted once per failure streak (the position's
+ * nonClosingAlerted set, key '<routine|anti-rug>:private-miss'), so a private sell that misses on poll after poll
+ * does not repeat it; the streak ends when a sale of the position lands or the position closes. The text says what
+ * the exit does next (its no-double-sell check and its public fallback sell), never to resubmit by hand.
+ */
+function privateMissAlert(ctx: ChainContext, tokenAddress: string, ref: PositionRef, exitReason: FullSellReason, missed: NonNullable<PrivateSellResult['missed']>): void {
+    const streakKey = floorStateKey(ctx.chain.name, ref);
+    const alertKey = `${exitReason === 'anti-rug' ? 'anti-rug' : 'routine'}:private-miss`;
+    let streak = nonClosingAlerted.get(streakKey);
+    if (!streak) {
+        streak = new Set<string>();
+        nonClosingAlerted.set(streakKey, streak);
+    }
+    const alertNow = !streak.has(alertKey);
+    streak.add(alertKey);
+    ctx.log.warn(
+        { token: tokenAddress, reason: exitReason, ...positionLogFields(ref), cause: missed.cause, attempts: missed.attempts, alerted: alertNow, op: 'exit.private.missed' },
+        'The private sell was not included: going on to the no-double-sell check and the public fallback',
+    );
+    if (!alertNow) return;
+    const header = exitReason === 'anti-rug' ? '*[ANTI-RUG EXIT]' : `*${exitReason}`;
+    const n = missed.attempts;
+    const why = missed.cause === 'budget'
+        ? `its attempt budget ran out after ${n} attempt(s), below the priority-fee ceiling`
+        : missed.cause === 'ceiling'
+          ? `its bid reached the priority-fee ceiling (MEV_SELL_MAX_PRIORITY_FEE_GWEI) after ${n} attempt(s)`
+          : `its bid stopped at what the wallet can afford after ${n} attempt(s)`;
+    alertNoWait(
+        ctx,
+        `${header} private sell not included:* \`${tokenAddress}\` (${positionLabel(ref)}): ${why}. The exit goes on to its no-double-sell check and its public fallback sell; nothing needs to be sent by hand. ` +
+        `This alert is not repeated while this position's private sells keep missing. If they miss at calm gas, raise MEV_SELL_MAX_PRIORITY_FEE_GWEI or MEV_SELL_FALLBACK_ATTEMPTS, or inspect relay inclusion.`,
+    );
+}
+
 /** A sell of the position landed, or the position closed: its non-closing alert streak ends. */
 function forgetNonClosingStreak(chainName: string, ref: PositionRef): void {
     nonClosingAlerted.delete(floorStateKey(chainName, ref));
@@ -3221,6 +3258,9 @@ async function fullSellLocked(
             guard = { recon, held };
         });
         adoptUpgrade();
+        // Plan 24-27 slice 6 (AUD-EXIT-047): a private escalation that ended missed is alerted here, once per failure
+        // streak, naming what the exit does next (the helper no longer alerts it on every poll).
+        if (!priv.landed && priv.missed) privateMissAlert(ctx, tokenAddress, ref, reason, priv.missed);
 
         if (priv.landed && priv.txHash) {
             // The private bundle landed (possibly late-reconciled by 21.1). Done.

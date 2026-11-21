@@ -1168,6 +1168,15 @@ export async function submitWithReconciliation(
   /** AUD-TX-018: the fee fields of the last attempt the strategy signed, and its nonce (kept across a step-aside). */
   let lastSignedBid: { nonce: number; bid: FeeBid } | null = null;
   let prevLastTargetBlock: number | null = null;
+  // Plan 24-27 slice 6 (AUD-EXIT-047): the end of an escalation that missed (the tip ceiling or the affordability bound
+  // reached, or the attempt budget run out). It is recorded on the handle (BroadcastHandle.missed) and alerted here,
+  // unless the caller alerts it itself (missAlertByCaller: the exit's private sell, whose public fallback follows and
+  // whose alert is sent once per failure streak).
+  const missedEnd = async (cause: 'ceiling' | 'affordability' | 'budget', attempts: number, msg: string): Promise<void> => {
+    if (broadcast) broadcast.missed = { cause, attempts };
+    if (broadcast?.missAlertByCaller === true) return;
+    await alert(msg);
+  };
   // AUD-TX-012 (OD-54, D-04): every inclusion this helper reports is provisional; when the caller's
   // handle carries the chain's finality config (src/utils/txManager.ts), it is re-checked at depth
   // in the background and the caller's onFinality gets the outcome. Reporting is not delayed.
@@ -1668,7 +1677,7 @@ export async function submitWithReconciliation(
         { op: 'mev.escalation.ceiling-hit', attempt, ceilingWei: cfg.maxPriorityFeeCeilingWei.toString(), leg: feeLeg, boundBy: boundByWallet ? 'affordability' : ceilingKnob },
         msg
       );
-      await alert(msg);
+      await missedEnd(boundByWallet ? 'affordability' : 'ceiling', attempt + 1, msg);
       throw new Error(msg);
     }
     if (attempt >= cfg.maxRetries) {
@@ -1685,7 +1694,7 @@ export async function submitWithReconciliation(
         },
         msg
       );
-      await alert(msg);
+      await missedEnd('budget', attempt + 1, msg);
       throw new Error(msg);
     }
 
@@ -1709,7 +1718,7 @@ export async function submitWithReconciliation(
     throw new Error(msg);
   }
   logSink.error({ op: 'mev.escalation.budget-exhausted', maxRetries: cfg.maxRetries, attemptsUsed: Math.max(0, cfg.maxRetries + 1), ceilingWei: cfg.maxPriorityFeeCeilingWei.toString() }, msg);
-  await alert(msg);
+  await missedEnd('budget', Math.max(0, cfg.maxRetries + 1), msg);
   throw new Error(msg);
 }
 
