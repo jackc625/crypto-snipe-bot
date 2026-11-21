@@ -263,7 +263,8 @@ function bootChain() {
         httpRpcUrl: 'http://test',
         wsRpcUrl: null,
         dexes: [] as unknown[],
-        mevStrategy: 'passthrough' as const,
+        // eth's real strategy: since AUD-EXIT-044 the boot refuses a passthrough chain (assertNoPassthroughChains).
+        mevStrategy: 'flashbots' as const,
         mevConfig: {},
         safetyApis: { honeypot: 'honeypot.is' as const, liquidityLock: 'unicrypt' as const, tokenSecurity: 'goplus' as const },
         snipeAmount: '0.01',

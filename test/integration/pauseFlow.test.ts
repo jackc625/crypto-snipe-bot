@@ -473,7 +473,8 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             httpRpcUrl: 'http://test',
             wsRpcUrl: null,
             dexes: [],
-            mevStrategy: 'passthrough',
+            // eth's real strategy: since AUD-EXIT-044 the boot refuses a passthrough chain (assertNoPassthroughChains).
+            mevStrategy: 'flashbots',
             mevConfig: {},
             safetyApis: { honeypot: 'honeypot.is', liquidityLock: 'unicrypt', tokenSecurity: 'goplus' },
             snipeAmount: '0.01',
