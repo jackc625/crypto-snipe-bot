@@ -17,13 +17,17 @@
 //     worker (src/exitEngine.ts enqueueExit) with the bot's own watchdog installed (two private
 //     attempts, MEV_SELL_FALLBACK_ATTEMPTS in test/.env.test).
 //
+// Converted to fixedBug with the fix: each exit's watchdog gives up at its own ladder bound
+// (src/utils/exitBudget.ts exitLadderBudgetMs through src/exitEngine.ts exitGiveUpMs), never below
+// WATCHDOG_BUDGET_MS, for the worker watchdog and the anti-rug dispatch.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it, vi } from 'vitest';
 import { MaxUint256, getAddress } from 'ethers';
 import { encodeResult, type Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, type Scenario } from '../harness/world';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
@@ -94,18 +98,15 @@ describe('AUD-EXIT-032: with default settings the 60 s exit watchdog makes the p
         await driveMissingBundles(sc, fromSubmit, () => result !== undefined && (result !== true || fallbackMined()));
 
         // closes-finding: AUD-EXIT-032
-        knownBug(ctx, 'AUD-EXIT-032', {
+        fixedBug(ctx, 'AUD-EXIT-032', {
             claim: 'antirug-missed-private-fallback-never-signs',
             correct: { fallbackSigned: true, fallbackMined: true, dispatchSold: true, watchdogAborts: 0 },
-            observed: { fallbackSigned: false, fallbackMined: false, dispatchSold: false, watchdogAborts: 1 },
             actual: {
                 fallbackSigned: sc.node.submitted.slice(fromSubmit).some((s) => isFallbackSell(sc, s)),
                 fallbackMined: fallbackMined(),
                 dispatchSold: result ?? null,
                 watchdogAborts: opEntries('antirug.exit.bounded-abort', fromLog).length,
             },
-            expectedPlain: 'After the one private anti-rug attempt misses, the public fallback sell is signed and mines, and the dispatch reports the position sold.',
-            actualPlain: 'The anti-rug watchdog gives the exit up at 60 s, before the private attempt and its no-double-sell check end, so the public fallback never signs.',
         });
     });
 
@@ -122,17 +123,14 @@ describe('AUD-EXIT-032: with default settings the 60 s exit watchdog makes the p
         await driveMissingBundles(sc, fromSubmit, () => fallbackMined(), 2 * 60_000);
 
         // closes-finding: AUD-EXIT-032
-        knownBug(ctx, 'AUD-EXIT-032', {
+        fixedBug(ctx, 'AUD-EXIT-032', {
             claim: 'routine-missed-private-fallback-never-signs',
             correct: { fallbackSigned: true, fallbackMined: true, watchdogAborts: 0 },
-            observed: { fallbackSigned: false, fallbackMined: false, watchdogAborts: 1 },
             actual: {
                 fallbackSigned: sc.node.submitted.slice(fromSubmit).some((s) => isFallbackSell(sc, s)),
                 fallbackMined: fallbackMined(),
                 watchdogAborts: opEntries('watchdog.abort', fromLog).length,
             },
-            expectedPlain: 'After both private routine attempts miss, the public fallback sell is signed and mines, and the worker watchdog does not give the exit up.',
-            actualPlain: 'The worker watchdog gives the exit up at 60 s, during the private attempts, so the public fallback never signs.',
         });
     });
 });

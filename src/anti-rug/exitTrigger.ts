@@ -56,7 +56,7 @@
 
 import type { ChainContext, DexConfig } from '../chainRegistry';
 import type { RugEvaluation, TriggerEvent } from './types';
-import { executeFullSell } from '../exitEngine';
+import { executeFullSell, exitGiveUpMs } from '../exitEngine';
 import { positionKey, positionLogFields, type PositionRef } from '../utils/positionRef';
 import { clearAllTimersForToken } from '../utils/exitManager';
 import { sendCtxAlert } from '../utils/notifier';
@@ -64,7 +64,6 @@ import { broadcast } from '../api/ws/broadcaster';
 import { logger } from '../utils/logger';
 import { isCircuitBreakerTripped, incrementCircuitBreaker } from './circuitBreaker';
 import { withTimeout } from '../utils/withTimeout';
-import { readEnvNumber } from '../utils/envNumber';
 import { recordDryRunDetection } from './dryRunOutcomes';
 
 const log = logger.child({ module: 'antiRug:exitTrigger' });
@@ -72,17 +71,19 @@ const log = logger.child({ module: 'antiRug:exitTrigger' });
 /**
  * WR-02 (21.2-13): wall-clock budget that bounds the DIRECT anti-rug
  * executeFullSell call so a stalled bundle.wait()/RPC can never wedge the single
- * Node event loop (T-21.2-HANGSUBMIT, Finding B). Reads the same WATCHDOG_BUDGET_MS
- * knob the serial-worker watchdog uses (default 60000ms — must exceed one 45s
- * confirm-window + margin). Phase 24 plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19,
+ * Node event loop (T-21.2-HANGSUBMIT, Finding B). Plan 24-27 (AUD-EXIT-032): the same
+ * bound the serial-worker watchdog uses, the exit's own ladder bound with WATCHDOG_BUDGET_MS
+ * as its floor. Phase 24 plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19,
  * D-22): read through the one strict parser, so `60s` is refused (the boot already
  * refused it, src/bot.ts assertEnvNumbers) instead of being read as 60 ms. The anti-rug exit deliberately stays on the DIRECT path (immediacy: a rug
  * is happening NOW; routing it behind possibly-queued routine exits would delay
  * the most time-critical exit), so the worker watchdog does not cover it — this
  * bound does.
  */
-function antiRugBudgetMs(): number {
-    return readEnvNumber('WATCHDOG_BUDGET_MS');
+function antiRugBudgetMs(ctx: ChainContext): number {
+    // Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): the anti-rug exit's own ladder bound, never below
+    // WATCHDOG_BUDGET_MS (exitGiveUpMs), so its public fallback is reached after a missed private attempt.
+    return exitGiveUpMs(ctx, 'anti-rug');
 }
 
 // ---------------------------------------------------------------------------
@@ -332,11 +333,12 @@ export async function dispatchAntiRugExit(
     // queue at once and never signs later (before this, the abandoned executeFullSell stayed queued
     // and sold whenever the lock came free).
     const abort = new AbortController();
+    const budgetMs = antiRugBudgetMs(ctx);
     let success: boolean;
     try {
         success = await withTimeout(
             () => executeFullSell(ctx, dex, tokenAddress, feeTier, 'anti-rug', position, reasonDetail, { signal: abort.signal }),
-            antiRugBudgetMs(),
+            budgetMs,
             `anti-rug executeFullSell ${tokenAddress}`,
             { abort },
         );
@@ -351,7 +353,7 @@ export async function dispatchAntiRugExit(
                 chain,
                 ...ids,
                 token: tokenAddress,
-                budgetMs: antiRugBudgetMs(),
+                budgetMs: budgetMs,
                 err: err instanceof Error ? err.message : String(err),
                 op: 'antirug.exit.bounded-abort',
             },
@@ -361,7 +363,7 @@ export async function dispatchAntiRugExit(
         // Plan 24-17 Task 4 (AUD-EXIT-021, D-33): the watchdog never awaits its alert (contained by its catch).
         void sendCtxAlert(
             ctx,
-            `*[ANTI-RUG EXIT] Watchdog abort:* exit for \`${tokenAddress}\` exceeded ${antiRugBudgetMs()}ms ` +
+            `*[ANTI-RUG EXIT] Watchdog abort:* exit for \`${tokenAddress}\` exceeded ${budgetMs}ms ` +
                 '(or failed). Bot stays alive; the position is still held + monitored and will retry. ' +
                 'Check RPC/relay health.',
         ).catch((alertErr: unknown) => {

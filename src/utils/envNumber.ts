@@ -305,7 +305,7 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         integer: true,
         allowZero: false,
         unit: 'ms',
-        description: 'watchdog wall-clock budget per exit submit (ms); at least MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS (one confirm window plus one RPC bound)',
+        description: 'floor (ms) under each exit watchdog, which gives the exit up at the longer of this and its own ladder bound; at least MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS (one confirm window plus one RPC bound)',
     },
 
     // ---- Plan 24-23 Task 4 (AUD-DB-033, 24-REVIEW.md WR-34, D-19, D-22): the five numeric MEV

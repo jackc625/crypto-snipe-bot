@@ -36,6 +36,8 @@ const executeFullSellMock = vi.fn();
 vi.mock('../../../src/exitEngine', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: executeFullSellMock,
+    // Plan 24-27 Task 1 (AUD-EXIT-032): the dispatch's give-up bound; here the WATCHDOG_BUDGET_MS floor.
+    exitGiveUpMs: () => Number(process.env.WATCHDOG_BUDGET_MS || 60000),
 }));
 
 vi.mock('../../../src/utils/exitManager', () => ({

@@ -11,7 +11,7 @@ import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut';
 import { logger } from './utils/logger';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry';
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
-import { ExitAbort, isExitAbort, type ExitBudget } from './utils/exitBudget';
+import { ExitAbort, exitLadderBudgetMs, isExitAbort, type ExitBudget } from './utils/exitBudget';
 import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue, requestAntiRugUpgrade, markAntiRugAttempt, sellLockHolder, antiRugUpgradeRequested, whenAntiRugUpgradeRequested, type SellLockHandoff, type SellLockRelease } from './utils/exitManager';
 import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle';
@@ -910,6 +910,26 @@ export function privateAttemptBudget(reason: FullSellReason): number {
     // Plan 24-18 Task 6 (D-48): Emergency Sell All runs at anti-rug speed (one private attempt).
     if (reason === 'anti-rug' || reason === 'operator-emergency') return 1;
     return readEnvNumber('MEV_SELL_FALLBACK_ATTEMPTS');
+}
+
+/**
+ * Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): when an exit's watchdog gives the exit up (aborts its
+ * give-up signal), for the worker watchdog (src/bot.ts installExitWatchdog) and the anti-rug dispatch
+ * (src/anti-rug/exitTrigger.ts). It is the exit's own ladder bound (exitLadderBudgetMs over its reason's private
+ * attempts), so a missed private attempt still reaches the public fallback. WATCHDOG_BUDGET_MS is a floor under it,
+ * never the budget itself.
+ */
+export function exitGiveUpMs(ctx: ChainContext, reason: FullSellReason): number {
+    const floor = readEnvNumber('WATCHDOG_BUDGET_MS');
+    let ladder: number;
+    try {
+        ladder = exitLadderBudgetMs(ctx, privateAttemptBudget(reason));
+    } catch (err) {
+        // The exit is still attempted: a bound that cannot be computed falls back to the floor, logged.
+        ctx.log.error({ err, reason, floorMs: floor, op: 'exit.watchdog.ladder-unknown' }, 'The exit ladder bound could not be computed: the watchdog gives up at WATCHDOG_BUDGET_MS');
+        return floor;
+    }
+    return Math.max(floor, ladder);
 }
 
 /**

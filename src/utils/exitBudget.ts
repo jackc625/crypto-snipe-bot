@@ -102,3 +102,27 @@ export function dashboardSellBudgetMs(ctx: ChainContext, attempts = 1): number {
     const missConfirmation = confirm + rpc;
     return attempts * attempt + missConfirmation + publicTxWaitMs();
 }
+
+/**
+ * Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): the longest an exit with `attempts` private attempts can
+ * take on `ctx`'s chain before its public fallback's last lock acquisition. Each exit watchdog gives up at this
+ * bound, never below WATCHDOG_BUDGET_MS (src/exitEngine.ts exitGiveUpMs). It adds three things to
+ * {@link dashboardSellBudgetMs} (the attempts, the miss confirmation and one public settle):
+ *   - a takeover (D-57). The first attempt may be signed on a nonce lent by a settling transaction. The taker's
+ *     own confirm window runs before the helper's reconcile window. A lost race re-signs once on the next nonce,
+ *     outside the attempt budget (D-409). That is one more confirm bound and one more attempt;
+ *   - on a bloXroute chain (BSC), a cancel per attempt, the re-signed one included. An attempt whose relayed
+ *     transaction is still open is cancelled by a public 0-value transfer, settled inside the wallet lock (D-426)
+ *     before the next attempt or the fallback. That is one public settle and one replacement (the D-05 ladder). A
+ *     cancel whose replacement the gas ceiling blocks keeps the lock with the wallet marked stuck and alerted
+ *     (D-05); no bound covers that;
+ *   - a margin of four RPC bounds for the fallback's own reads before it signs (balance, allowance, quote, fees).
+ */
+export function exitLadderBudgetMs(ctx: ChainContext, attempts: number): number {
+    const rpc = readEnvNumber('RPC_TIMEOUT_MS');
+    const confirm = reconcileInclusionBoundMs(buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain).confirmWindowMs);
+    const attempt = bundleTargetBlocks() * ctx.chain.blockTimeMs + rpc + confirm;
+    const takeover = confirm + attempt;
+    const cancels = ctx.chain.mevStrategy === 'bloxroute' ? (attempts + 1) * 2 * publicTxWaitMs() : 0;
+    return dashboardSellBudgetMs(ctx, attempts) + takeover + cancels + 4 * rpc;
+}

@@ -90,7 +90,7 @@ import {
     clearAllTimers,
     hasExitMonitorTimer,
 } from "./utils/exitManager";
-import { startExitMonitor, resumeExitMonitor, setExitWorkerWatchdog, stopMonitoringReorgedBuy, registerIntentPosition, rebindExitPosition, liveExitState, serializeExitState, reconcileExitAttempts, type IntentSellRecord } from './exitEngine';
+import { startExitMonitor, resumeExitMonitor, setExitWorkerWatchdog, exitGiveUpMs, stopMonitoringReorgedBuy, registerIntentPosition, rebindExitPosition, liveExitState, serializeExitState, reconcileExitAttempts, type IntentSellRecord } from './exitEngine';
 import { positionDexUnresolved, storedPositionDex } from './utils/positionDex';
 import { approvePrivately } from './utils/privateApproval';
 import { intentRef, positionKey, tradeRef } from './utils/positionRef';
@@ -5628,8 +5628,10 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
  */
 export function installExitWatchdog(): void {
     const WATCHDOG_BUDGET_MS = readEnvNumber('WATCHDOG_BUDGET_MS');
-    setExitWorkerWatchdog(makeExitWatchdog({ budgetMs: WATCHDOG_BUDGET_MS }));
-    log.info({ op: 'watchdog.installed', budgetMs: WATCHDOG_BUDGET_MS }, 'Exit-worker watchdog armed');
+    // Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): each exit gives up at its own ladder bound;
+    // WATCHDOG_BUDGET_MS is the floor under it.
+    setExitWorkerWatchdog(makeExitWatchdog({ budgetMs: WATCHDOG_BUDGET_MS, budgetFor: (item) => exitGiveUpMs(item.ctx, item.reason) }));
+    log.info({ op: 'watchdog.installed', budgetMs: WATCHDOG_BUDGET_MS, floorOnly: true }, 'Exit-worker watchdog armed (each exit gives up at its own ladder bound, never below budgetMs)');
 }
 
 // ---------------------------------------------------------------------------

@@ -32,8 +32,17 @@ import type { ExitWatchdog, ExitWorkItem } from '../exitEngine';
 import { positionLogFields } from './positionRef';
 
 export interface ExitWatchdogOptions {
-    /** Wall-clock budget per submit (ms). Must exceed one 45s confirm-window + margin. */
+    /**
+     * Wall-clock budget per submit (ms), WATCHDOG_BUDGET_MS. Plan 24-27 (AUD-EXIT-032, CR-07): with `budgetFor` it
+     * is the floor under each item's own bound, not the budget.
+     */
     budgetMs: number;
+    /**
+     * Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): the item's own ladder bound (src/exitEngine.ts
+     * exitGiveUpMs). The item's budget is the larger of this and `budgetMs`, so a missed private attempt still
+     * reaches the public fallback before the watchdog gives the exit up.
+     */
+    budgetFor?: (item: ExitWorkItem) => number;
 }
 
 /**
@@ -44,8 +53,8 @@ export interface ExitWatchdogOptions {
  * passes its value straight through.
  */
 export function makeExitWatchdog(opts: ExitWatchdogOptions): ExitWatchdog {
-    const { budgetMs } = opts;
     return async (item: ExitWorkItem, op: (signal: AbortSignal) => Promise<boolean>): Promise<boolean> => {
+        const budgetMs = opts.budgetFor === undefined ? opts.budgetMs : Math.max(opts.budgetMs, opts.budgetFor(item));
         let timer: ReturnType<typeof setTimeout> | undefined;
         // A unique sentinel so a budget-overrun is distinguishable from a normal
         // false/true result WITHOUT throwing across the race. We RESOLVE the race
