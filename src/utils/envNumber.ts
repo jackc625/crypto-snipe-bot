@@ -167,7 +167,7 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         integer: false,
         allowZero: true,
         unit: 'native units',
-        description: 'most native currency held in open positions at once; a buy that would pass it is refused',
+        description: 'most native currency held in open positions at once, compared per native currency (ETH chains eth, base, arb share one total, BNB bsc has its own); a buy that would pass it is refused',
     },
     // Percent of the chain's max capital; 0 is refused because the breaker would read "tripped"
     // with no loss at all (a loss of 0 already reaches a limit of 0).

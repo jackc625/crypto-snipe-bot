@@ -11,7 +11,9 @@
 // comment lines (the lines up to the next setting).
 //   Correct:  the note says the cap is compared per native currency, the ETH chains sharing one
 //             total and BNB its own, and does not say amounts are summed across chains.
-//   Observed: it says they are summed across chains.
+//   Observed before the 24-23 fix: it says they are summed across chains.
+// Since the fix, the note (and the spec and config descriptions) say the cap is compared per native
+// currency; the claim below is a fixedBug.
 //
 // Reads one tracked file (.env.example, no secret). Only the harness mocks are in use
 // (harness/setup.ts); nothing here mocks anything.
@@ -20,7 +22,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, it } from 'vitest';
 import { REPO_ROOT } from '../../rails/spawnRailedChild';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 /** The MAX_TOTAL_EXPOSURE line and the comment-only lines right after it. */
 function maxTotalExposureNote(): string {
@@ -35,18 +37,16 @@ function maxTotalExposureNote(): string {
 describe('AUD-ROOT-012: the .env.example note says MAX_TOTAL_EXPOSURE sums ETH and BNB', () => {
     it('the note says the cap is compared per native currency', (ctx) => {
         const note = maxTotalExposureNote();
-        knownBug(ctx, 'AUD-ROOT-012', {
+        // closes-finding: AUD-ROOT-012
+        fixedBug(ctx, 'AUD-ROOT-012', {
             claim: 'note-says-summed-across-chains',
             correct: { saysSummedAcrossChains: false, saysPerNativeCurrency: true, saysEthChainsShare: true, saysBnbOwn: true },
-            observed: { saysSummedAcrossChains: true, saysPerNativeCurrency: false, saysEthChainsShare: false, saysBnbOwn: false },
             actual: {
                 saysSummedAcrossChains: /sums raw native amounts across chains/i.test(note),
                 saysPerNativeCurrency: /compared per native currency/i.test(note),
                 saysEthChainsShare: /ETH chains \(eth, base, arb\) share one total/.test(note),
                 saysBnbOwn: /BNB \(bsc\) has its own/.test(note),
             },
-            expectedPlain: 'The MAX_TOTAL_EXPOSURE note says the cap is compared per native currency: the ETH chains share one total and BNB has its own.',
-            actualPlain: 'The note says ETH and BNB amounts are summed, so an operator can deploy twice the exposure they intended.',
         });
     });
 });
