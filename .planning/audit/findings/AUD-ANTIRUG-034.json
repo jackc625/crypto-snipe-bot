@@ -30,7 +30,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md WR-21, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-24 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -54,9 +54,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "RED: a heartbeat while the restarted bot's first arm waits in a busy owner queue writes the checkpoint to 21000007 before the first backfill, which then never reads the downtime",
-    "test_id": "AUD-ANTIRUG-034"
+    "note": "the checkpoint state starts gap: true; a heartbeat before the first completed backfill no longer moves the checkpoint",
+    "test_id": "AUD-ANTIRUG-034",
+    "fix_commit": "dd4d3f142382d70beb5862830ce9c0101928cbdd"
   }
 }
