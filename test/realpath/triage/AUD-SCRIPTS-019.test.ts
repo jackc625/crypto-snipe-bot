@@ -12,7 +12,9 @@
 // r9-work-<live pid>-abcd holding a file, named for a live process (this test runner's parent, so
 // a different process that is certainly running), standing in for a concurrent run's work folder.
 //   Correct:  the live run's folder is still there after runR9, which passes.
-//   Observed: runR9 deletes it.
+//   Observed before the 24-22 fix: runR9 deletes it.
+// Since the fix the sweep removes a folder only when process.kill(<its pid>, 0) throws ESRCH
+// (workFolderRunEnded); the claim below is a fixedBug.
 //
 // Nothing here touches the network, data/ or the real baseline backup; every file is under the OS
 // temp folder and removed after the test.
@@ -23,7 +25,7 @@ import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { runR9 } from '../../../scripts/check-real-db-migration';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { tempFolder } from './fixtures/childCase';
 
 describe('AUD-SCRIPTS-019: the R9 work-folder sweep and a concurrent run', () => {
@@ -44,13 +46,11 @@ describe('AUD-SCRIPTS-019: the R9 work-folder sweep and a concurrent run', () =>
         fs.mkdirSync(live);
         fs.writeFileSync(path.join(live, 'bot.db'), 'a concurrent run working copy');
         const r = runR9(folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: () => ({ ok: true, detail: 'fixture: verified' }) }, () => undefined);
-        knownBug(ctx, 'AUD-SCRIPTS-019', {
+        // closes-finding: AUD-SCRIPTS-019
+        fixedBug(ctx, 'AUD-SCRIPTS-019', {
             claim: 'sweep-deletes-live-run-folder',
             correct: { liveFolderKept: true },
-            observed: { liveFolderKept: false },
             actual: { liveFolderKept: fs.existsSync(path.join(live, 'bot.db')) },
-            expectedPlain: 'The sweep removes only work folders whose run has ended (its pid is no longer a live process), so a concurrent run keeps its working copy.',
-            actualPlain: 'The sweep removes every r9-work folder under the backup root, including the working copy of a run still in progress.',
         });
         expect(r.result, JSON.stringify(r.failures)).toBe('pass');
     });

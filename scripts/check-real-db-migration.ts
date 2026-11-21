@@ -9,7 +9,8 @@
 // Steps:
 //   1. Refuse unless `scripts/backup-state.ts --verify <backup folder>` passes (run as a child). There
 //      is no empty-input path: without a verified backup nothing runs (R9 empty edge).
-//   2. Sweep leftover r9-work-* folders under the backup root, then make
+//   2. Sweep leftover r9-work-* folders under the backup root (only those whose embedded pid is no
+//      longer a live process, IN-58: a concurrent run's folder is kept), then make
 //      <backup root>/r9-work-<pid>-<hex> (never under data/, never in the OS temp folder, so trade
 //      data never lands in the temp folder: the group-H concern) and copy data/bot.db and
 //      data/bot.db-wal from the backup into it as raw bytes.
@@ -913,10 +914,33 @@ function realVerify(folder: string): { ok: boolean; detail: string } {
     return { ok: r.status === 0, detail: `backup-state.ts --verify exit ${r.status}: ${last}` };
 }
 
+/**
+ * IN-58 (AUD-SCRIPTS-019): whether the run that made a work folder named r9-work-<pid>-<hex> has
+ * ended. Only a pid that `process.kill(pid, 0)` reports as no such process (ESRCH) counts as ended;
+ * a live pid (another R9 run or rehearsal sharing this backup root), one this user may not signal
+ * (EPERM, so it exists), any other error or a name with no pid keeps the folder.
+ */
+export function workFolderRunEnded(name: string): boolean {
+    const m = new RegExp(`^${WORK_PREFIX}([1-9][0-9]*)-[0-9a-f]+$`).exec(name);
+    if (!m) return false;
+    const pid = Number(m[1]);
+    if (!Number.isSafeInteger(pid)) return false;
+    try {
+        process.kill(pid, 0);
+        return false;
+    } catch (e) {
+        return (e as NodeJS.ErrnoException).code === 'ESRCH';
+    }
+}
+
 function sweep(root: string, log: (l: string) => void): void {
     for (const n of fs.readdirSync(root).filter((x) => x.startsWith(WORK_PREFIX))) {
         const p = path.join(root, n);
         if (fs.lstatSync(p).isSymbolicLink()) throw new UsageError(`${p} is a link; refusing to sweep it`);
+        if (!workFolderRunEnded(n)) {
+            log(`r9: kept the work folder ${n}: its run may still be in progress (its pid is live, or the name carries none)`);
+            continue;
+        }
         fs.rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
         log(`r9: swept a leftover work folder ${n}`);
     }
@@ -1588,11 +1612,24 @@ function selfTest(): number {
             rec('R9_ASSERTIONS[12] fails a version 12 step that changes another table (the entry runs)', r3.result === 'fail' && r3.failures.some((x) => x.startsWith('R9_ASSERTIONS[12]: table pause_state changed across the version 12 step')), JSON.stringify(r3.failures));
         }
         {
+            // 2147483646 is never a process: a Windows pid is a multiple of 4, and it is far above any POSIX pid_max.
             const b = fakeBackup();
-            fs.mkdirSync(path.join(b.root, `${WORK_PREFIX}9999-deadbeef`));
-            fs.writeFileSync(path.join(b.root, `${WORK_PREFIX}9999-deadbeef`, 'bot.db'), 'leftover');
+            fs.mkdirSync(path.join(b.root, `${WORK_PREFIX}2147483646-deadbeef`));
+            fs.writeFileSync(path.join(b.root, `${WORK_PREFIX}2147483646-deadbeef`, 'bot.db'), 'leftover');
             const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
-            rec('a leftover r9-work folder from an earlier run is swept before the copy', r.result === 'pass' && !leftovers(b.root).length, JSON.stringify(r.failures));
+            rec('a leftover r9-work folder from an earlier run (its pid no longer a process) is swept before the copy', r.result === 'pass' && !leftovers(b.root).length, JSON.stringify(r.failures));
+        }
+        {
+            // IN-58 (AUD-SCRIPTS-019): a folder named for a live pid (this process) is a run still in progress, and one
+            // with no pid in its name cannot be judged: both are kept.
+            const b = fakeBackup();
+            const live = `${WORK_PREFIX}${process.pid}-abcd`;
+            fs.mkdirSync(path.join(b.root, live));
+            fs.mkdirSync(path.join(b.root, `${WORK_PREFIX}nopid`));
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            const kept = leftovers(b.root).sort();
+            rec('IN-58: the sweep keeps a work folder whose pid is live and one whose name carries no pid', r.result === 'pass' && JSON.stringify(kept) === JSON.stringify([live, `${WORK_PREFIX}nopid`].sort()), JSON.stringify({ kept, failures: r.failures }));
+            for (const n of kept) fs.rmSync(path.join(b.root, n), { recursive: true, force: true });
         }
         {
             // WR-55 (AUD-SCRIPTS-013): on the multi-version range 7 -> current, a step that rewrites a table
