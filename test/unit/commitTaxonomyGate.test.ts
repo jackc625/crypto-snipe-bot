@@ -22,7 +22,12 @@ const CASES = [
     '24-20-ratify-without-a-shared-id-fails-and-keeps-the-violation',
     '24-20-ratify-by-an-id-registered-after-the-ratified-commit-fails',
     '24-20-ratify-of-nothing-unknown-or-repeated-fails',
-    '24-20-a-ratifies-line-on-a-non-behavior-commit-is-ignored',
+    '24-20-a-ratifies-line-on-a-non-behavior-commit-is-invalid',
+    // Plan 24-22 (WR-57): malformed and misplaced Ratifies lines are reported.
+    'WR-57-a-short-sha-ratifies-line-is-invalid',
+    'WR-57-text-after-the-sha-is-invalid',
+    'WR-57-a-ratifier-on-a-side-line-not-descended-from-the-ratified-commit-is-invalid',
+    'WR-57-a-behavior-merge-carrying-ratifies-is-invalid',
     'AC-41-behavior-without-an-id-fails',
     'AC-41-behavior-citing-an-id-absent-from-the-register-fails',
     'AC-41-an-id-inside-a-longer-token-is-not-an-id',

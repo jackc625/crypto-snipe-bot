@@ -14,8 +14,11 @@
 // start git; its own rail ledger checked). After R, a re-record under a non-behavior subject, each
 // form is one commit carrying one Ratifies-shaped line that names R (see the fixture header).
 //   Correct:  every form is reported: a ratification-invalid violation names that commit.
-//   Observed: only the side-branch ratifier (well-formed, but not descended from R) is reported; the
-//             other seven are dropped silently.
+//   Observed before the 24-22 fix: only the side-branch ratifier (well-formed, but not descended
+//             from R) is reported; the other seven are dropped silently.
+// Since the fix judgeHistory reads every Ratifies-shaped line (any case or spacing) on a judged
+// commit or a merge of the range and reports each one that is malformed, on a non-behavior commit or
+// on a merge as ratification-invalid with its reason; the claim below is a fixedBug.
 // The setup fact before the marker: R keeps its protected-change-not-behavior violation and nothing
 // is ratified (true under the bug and the fix).
 //
@@ -24,7 +27,7 @@
 import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, TS_NODE_BIN } from './fixtures/childCase';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'ratifiesFormsChild.ts');
@@ -61,13 +64,17 @@ describe('AUD-SCRIPTS-015: malformed or misplaced Ratifies lines and the commit 
         expect(Object.keys(j.forms).sort()).toEqual([...FORMS].sort());
 
         const reported = Object.fromEntries(FORMS.map((f) => [f, j.violations.some((v) => v.sha === j.forms[f] && v.code === 'ratification-invalid')]));
-        knownBug(ctx, 'AUD-SCRIPTS-015', {
+        // closes-finding: AUD-SCRIPTS-015
+        fixedBug(ctx, 'AUD-SCRIPTS-015', {
             claim: 'malformed-ratifies-lines-dropped-silently',
             correct: Object.fromEntries(FORMS.map((f) => [f, true])),
-            observed: Object.fromEntries(FORMS.map((f) => [f, f === 'side-branch'])),
             actual: reported,
-            expectedPlain: 'Every Ratifies line that is malformed, on a non-behavior commit, on a merge or not descended from what it names is reported as ratification-invalid.',
-            actualPlain: 'Only the side-branch ratifier is reported; a short SHA, upper-case hex, two spaces, a lower-case key, trailing text, a non-behavior commit and a behavior: merge are dropped silently.',
         });
+        // Correct-behavior detail: each report names its reason.
+        const reason = (f: string) => j.violations.find((v) => v.sha === j.forms[f] && v.code === 'ratification-invalid')?.message ?? '';
+        for (const f of ['short-sha', 'upper-case-hex', 'two-spaces', 'lower-case-key', 'trailing-text']) expect(reason(f), f).toContain('malformed line');
+        expect(reason('non-behavior')).toContain('not behavior:');
+        expect(reason('behavior-merge')).toContain('on a merge commit');
+        expect(reason('side-branch')).toContain('is not an ancestor of this commit');
     });
 });

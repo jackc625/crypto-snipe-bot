@@ -21,9 +21,14 @@
 //     recording under the wrong type stays in it. Its violation is withdrawn only when a later
 //     behavior: commit on the same line of history carries `Ratifies: <its 40-hex SHA>` and cites
 //     an ID that the ratified commit also cites, with that ID's register record in BOTH commits'
-//     own trees (AC-41 still holds at the ratified commit's time). Every other Ratifies line (an
-//     unknown or later commit, one with nothing to ratify, a repeat, no shared ID) is a
-//     ratification-invalid violation. Accepted ratifications are printed as RATIFIED lines.
+//     own trees (AC-41 still holds at the ratified commit's time). Every other Ratifies line is a
+//     ratification-invalid violation naming the reason: a line that starts `ratifies:` in any case
+//     or spacing but is not exactly `Ratifies: <40 lower-case hex SHA>` (a short SHA, upper-case
+//     hex, extra spaces, a lower-case key, text after the SHA), one on a non-behavior commit, one
+//     on a merge commit of the range, and an exact line that names an unknown, later or
+//     non-ancestor commit, one with nothing to ratify, a repeat, or no shared ID (24-REVIEW.md
+//     WR-57). A rejected ratification never withdraws the original violation. Accepted
+//     ratifications are printed as RATIFIED lines.
 //
 // How git is read (RESEARCH Pattern 8, measured on a throwaway repo with core.autocrlf=true):
 //   - commits to judge: git rev-list --no-merges --reverse --topo-order <first>..HEAD. A merge
@@ -98,6 +103,12 @@ const BEHAVIOR_SUBJECT_RE = /^behavior(?:\([^()\r\n]+\))?:(?:\s|$)/;
 export const CITED_ID_RE = /(?<![A-Za-z0-9_-])(AUD-[A-Z][A-Z0-9]*-\d{3}|OD-[1-9]\d*)(?![A-Za-z0-9_-])/g;
 /** A ratification trailer line on a behavior: commit: `Ratifies: <40-hex SHA>` (plan 24-20). */
 const RATIFIES_LINE_RE = /^Ratifies: ([0-9a-f]{40})\s*$/;
+/**
+ * Any Ratifies-shaped line, whatever its case, spacing or value (WR-57): every one on a judged
+ * commit or merge is either an exact RATIFIES_LINE_RE line on a non-merge behavior: commit or a
+ * ratification-invalid violation, never silently dropped.
+ */
+const RATIFIES_ANY_RE = /^\s*ratifies\s*:/i;
 
 // ---------------------------------------------------------------------------
 // git access: argument arrays only, plumbing commands only
@@ -378,14 +389,28 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
     }
     // Plan 24-20: each judged non-merge behavior: commit's `Ratifies: <sha>` lines, and the IDs the
     // ratified commit cites, looked up in the ratified commit's own tree (AC-41 at its own time).
+    // WR-57: every Ratifies-shaped line on a judged commit or on a merge of the range is read. One
+    // that is not exactly `Ratifies: <40 lower-case hex>`, or that sits on a non-behavior commit or
+    // on a merge, is a ratification-invalid violation naming the line and the reason.
     const ratifies = new Map<string, string[]>();
-    for (const c of judged) {
+    const misplaced: Violation[] = [];
+    const mergeSet = new Set(mergeShas);
+    for (const c of [...judged, ...mergeShas]) {
         const msg = messages.get(c) ?? '';
-        if (!BEHAVIOR_SUBJECT_RE.test(subjectOf(msg))) continue;
-        const rs = msg
-            .split('\n')
-            .map((l) => RATIFIES_LINE_RE.exec(l.replace(/\r$/, ''))?.[1])
-            .filter((x): x is string => !!x);
+        const subject = subjectOf(msg);
+        const isBehavior = BEHAVIOR_SUBJECT_RE.test(subject);
+        const rs: string[] = [];
+        for (const raw of msg.split('\n')) {
+            const l = raw.replace(/\r$/, '');
+            if (!RATIFIES_ANY_RE.test(l)) continue;
+            const exact = RATIFIES_LINE_RE.exec(l)?.[1];
+            let problem: string | null = null;
+            if (mergeSet.has(c)) problem = `carries ${quote(l)} on a merge commit; only a judged non-merge behavior: commit can ratify, and a merge's own violation cannot be ratified`;
+            else if (!isBehavior) problem = `carries ${quote(l)} on a commit whose subject is not behavior:; only a behavior: commit can ratify`;
+            else if (!exact) problem = `carries the malformed line ${quote(l)}; a ratification is exactly "Ratifies: <the full 40-character lower-case hex SHA>" on its own line, with nothing after the SHA`;
+            if (problem) misplaced.push({ sha: c, subject, code: 'ratification-invalid', message: problem });
+            else rs.push(exact as string);
+        }
         if (!rs.length) continue;
         ratifies.set(c, rs);
         for (const r of rs) {
@@ -505,7 +530,7 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
     const ratifiedShas = new Set(ratified.map((x) => x.sha));
     const kept = violations.filter((v) => !(v.code === 'protected-change-not-behavior' && ratifiedShas.has(v.sha)));
     violations.length = 0;
-    violations.push(...kept, ...invalid);
+    violations.push(...kept, ...misplaced, ...invalid);
 
     return {
         first,
@@ -824,13 +849,82 @@ function selfTestCases(): CaseOutcome[] {
             });
         });
 
-        caseRun('24-20-a-ratifies-line-on-a-non-behavior-commit-is-ignored', () => {
+        // WR-57 (plan 24-22): a Ratifies line on a non-behavior commit is reported, not ignored.
+        caseRun('24-20-a-ratifies-line-on-a-non-behavior-commit-is-invalid', () => {
             start();
             edit(`${REC}a.jsonl`, '{"edit":1}');
             const r = fx.commit(`test: re-record a (${AUD_REAL})`);
             fx.put('src/app.ts', 'export const a = 12;\n');
-            fx.commit(`chore: ratify a (${AUD_REAL})`, `Ratifies: ${r}`);
-            return checkJudgement('24-20-a-ratifies-line-on-a-non-behavior-commit-is-ignored', judge(), { codes: ['protected-change-not-behavior'], shas: [r], extra: (j) => (j.ratified.length === 0 ? null : 'a non-behavior commit ratified') });
+            const c = fx.commit(`chore: ratify a (${AUD_REAL})`, `Ratifies: ${r}`);
+            return checkJudgement('24-20-a-ratifies-line-on-a-non-behavior-commit-is-invalid', judge(), {
+                codes: ['protected-change-not-behavior', 'ratification-invalid'],
+                shas: [r, c],
+                extra: (j) => (j.ratified.length !== 0 ? 'a non-behavior commit ratified' : j.violations[1].message.includes('not behavior:') ? null : 'the reason does not name the non-behavior subject'),
+            });
+        });
+
+        // WR-57 (plan 24-22): malformed and misplaced Ratifies lines, each reported with its reason.
+        caseRun('WR-57-a-short-sha-ratifies-line-is-invalid', () => {
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit(`test: re-record a (${AUD_REAL})`);
+            fx.put('src/app.ts', 'export const a = 13;\n');
+            const c = fx.commit(`behavior: ratify a with a short SHA (${AUD_REAL})`, `Ratifies: ${r.slice(0, 7)}`);
+            return checkJudgement('WR-57-a-short-sha-ratifies-line-is-invalid', judge(), {
+                codes: ['protected-change-not-behavior', 'ratification-invalid'],
+                shas: [r, c],
+                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('malformed line') ? null : 'expected no ratification and a malformed-line reason'),
+            });
+        });
+
+        caseRun('WR-57-text-after-the-sha-is-invalid', () => {
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit(`test: re-record a (${AUD_REAL})`);
+            fx.put('src/app.ts', 'export const a = 14;\n');
+            const c = fx.commit(`behavior: ratify a with a reason after the SHA (${AUD_REAL})`, `Ratifies: ${r} (the re-record was the fix)`);
+            return checkJudgement('WR-57-text-after-the-sha-is-invalid', judge(), {
+                codes: ['protected-change-not-behavior', 'ratification-invalid'],
+                shas: [r, c],
+                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('malformed line') ? null : 'expected no ratification and a malformed-line reason'),
+            });
+        });
+
+        caseRun('WR-57-a-ratifier-on-a-side-line-not-descended-from-the-ratified-commit-is-invalid', () => {
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit(`test: re-record a (${AUD_REAL})`);
+            const mainLine = `case-${n}`;
+            fx.git('checkout', '-q', '-b', `case-${n}-side`, first);
+            fx.put('src/side.ts', 'export const s = 1;\n');
+            const c = fx.commit(`behavior: ratify a from a line forked before it (${AUD_REAL})`, `Ratifies: ${r}`);
+            fx.git('checkout', '-q', mainLine);
+            fx.git('merge', '-q', '--no-ff', '-m', 'chore: merge the side line', `case-${n}-side`);
+            return checkJudgement('WR-57-a-ratifier-on-a-side-line-not-descended-from-the-ratified-commit-is-invalid', judge(), {
+                codes: ['protected-change-not-behavior', 'ratification-invalid'],
+                shas: [r, c],
+                merges: 1,
+                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('is not an ancestor of this commit') ? null : 'expected no ratification and a not-an-ancestor reason'),
+            });
+        });
+
+        caseRun('WR-57-a-behavior-merge-carrying-ratifies-is-invalid', () => {
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit(`test: re-record a (${AUD_REAL})`);
+            const mainLine = `case-${n}`;
+            fx.git('checkout', '-q', '-b', `case-${n}-side`, mainLine);
+            fx.put('src/side.ts', 'export const s = 2;\n');
+            fx.commit('chore: a plain change on a side line');
+            fx.git('checkout', '-q', mainLine);
+            fx.git('merge', '-q', '--no-ff', '-m', `behavior: merge the side line (${AUD_REAL})`, '-m', `Ratifies: ${r}`, `case-${n}-side`);
+            const m = fx.git('rev-parse', 'HEAD');
+            return checkJudgement('WR-57-a-behavior-merge-carrying-ratifies-is-invalid', judge(), {
+                codes: ['protected-change-not-behavior', 'ratification-invalid'],
+                shas: [r, m],
+                merges: 1,
+                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('on a merge commit') ? null : 'expected no ratification and an on-a-merge reason'),
+            });
         });
 
         caseRun('AC-41-behavior-without-an-id-fails', () => {
