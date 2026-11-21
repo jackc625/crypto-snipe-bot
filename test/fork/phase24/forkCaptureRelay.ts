@@ -11,13 +11,21 @@
 //                   a revert as a relay does (a result entry with `error` and `revert`), so the library's
 //                   firstRevert is set and the strategy sends nothing, as on mainnet;
 //   eth_sendBundle  forwards each signed transaction, byte for byte, to the node with
-//                   eth_sendRawTransaction, once per transaction (the strategy's library send and its
-//                   multi-block fanout carry the same bytes; the repeats are not forwarded again);
+//                   eth_sendRawTransaction, once per transaction and node state (the strategy's library
+//                   send and its multi-block fanout carry the same bytes; the repeats are not forwarded
+//                   again while the node holds the forwarded transaction's nonce as used);
 //   flashbots_getBundleStatsV2  answers a JSON-RPC error (telemetry only; the strategy ignores it).
 // withholdNext(n) (plan 24-27 Task 7) makes the relay accept the next n distinct transactions eth_sendBundle
 // receives without ever forwarding them (every repeat of the same bytes too), as a relay whose builders did not
 // include a bundle: the strategy sees no receipt and escalates, so the replay can drive a later private attempt
 // and a missed escalation through the production code.
+// Once per node state (AUD-TESTI-038, plan 24-27): the replay replaces the node's state between cases (pinFork,
+// hardhat_reset) and between exits (evm_revert), and an approval has no deadline, so a later case signs bytes an
+// earlier case already forwarded. A forwarded transaction whose nonce the node used is known; when the node's
+// next nonce for its sender is back at or below that nonce, the state it was forwarded into is gone, and the
+// relay starts a fresh record for the bytes and forwards them again, as a relay would offer them to a chain
+// that never saw them. A forward the node refused (its nonce never used) is not retried. A withheld
+// transaction stays withheld.
 // Any other method answers a JSON-RPC error. Every request is logged (method, transaction hashes,
 // target block, whether it carried the X-Flashbots-Signature header), and every transaction keeps its
 // simulations and its forward result, for the replay's records. It records no URL, no raw bytes and no
@@ -49,7 +57,8 @@ export interface RelayTx {
     raw: string;
     firstSeq: number;
     simulations: { reverted: boolean; reason: string | null }[];
-    forwarded: { seq: number; error: string | null } | null;
+    /** nonceUsed: after the forward, the node's next nonce for the sender had passed this transaction's nonce. */
+    forwarded: { seq: number; error: string | null; nonceUsed: boolean } | null;
     /** True when eth_sendBundle accepted it under withholdNext and never forwarded it. */
     withheld: boolean;
 }
@@ -118,14 +127,25 @@ export class ForkCaptureRelay {
         return [...this.txs.values()].filter((t) => t.firstSeq > mark).sort((a, b) => a.firstSeq - b.firstSeq);
     }
 
-    private txRecord(raw: string): RelayTx {
+    /**
+     * The record of these bytes in the node's current state: the known one, or a fresh one when the bytes are new
+     * or were forwarded into a state the node no longer holds (AUD-TESTI-038).
+     */
+    private async txRecord(raw: string): Promise<RelayTx> {
         const hash = ethers.keccak256(raw);
-        let rec = this.txs.get(hash);
-        if (!rec) {
-            rec = { hash, raw, firstSeq: this.seq, simulations: [], forwarded: null, withheld: false };
-            this.txs.set(hash, rec);
-        }
+        const known = this.txs.get(hash);
+        if (known && !(known.forwarded?.nonceUsed === true && (await this.nonceOpen(raw)))) return known;
+        const rec: RelayTx = { hash, raw, firstSeq: this.seq, simulations: [], forwarded: null, withheld: false };
+        this.txs.set(hash, rec);
         return rec;
+    }
+
+    /** True when the node's next nonce for the sender is at or below this transaction's nonce (it is not on the node's chain). */
+    private async nonceOpen(raw: string): Promise<boolean> {
+        const tx = ethers.Transaction.from(raw);
+        if (tx.from === null) throw new Error('forkCaptureRelay: an unsigned transaction has no sender');
+        const next = BigInt((await this.node.send('eth_getTransactionCount', [tx.from, 'pending'])) as string);
+        return next <= BigInt(tx.nonce);
     }
 
     private async respond(req: http.IncomingMessage, body: string, res: http.ServerResponse): Promise<void> {
@@ -153,7 +173,7 @@ export class ForkCaptureRelay {
             case 'eth_callBundle': {
                 const results: Record<string, unknown>[] = [];
                 for (const raw of raws) {
-                    const rec = this.txRecord(raw);
+                    const rec = await this.txRecord(raw);
                     const tx = ethers.Transaction.from(raw);
                     const call = { from: tx.from, to: tx.to, data: tx.data, value: ethers.toQuantity(tx.value), gas: ethers.toQuantity(tx.gasLimit) };
                     try {
@@ -171,7 +191,7 @@ export class ForkCaptureRelay {
             }
             case 'eth_sendBundle': {
                 for (const raw of raws) {
-                    const rec = this.txRecord(raw);
+                    const rec = await this.txRecord(raw);
                     if (rec.forwarded || rec.withheld) continue;
                     if (this.withholdLeft > 0) {
                         // Accepted, never forwarded: no block includes it (withholdNext).
@@ -181,14 +201,15 @@ export class ForkCaptureRelay {
                     }
                     // The production-signed bytes, unchanged, to the node (the relay hop).
                     const seq = this.seq;
+                    let error: string | null = null;
                     try {
                         await this.node.send('eth_sendRawTransaction', [raw]);
-                        rec.forwarded = { seq, error: null };
                     } catch (err) {
                         // Hardhat mines a reverting transaction and still answers an error: the strategy
                         // decides from the receipt, as it does on mainnet.
-                        rec.forwarded = { seq, error: safeReason(err) };
+                        error = safeReason(err);
                     }
+                    rec.forwarded = { seq, error, nonceUsed: !(await this.nonceOpen(raw)) };
                 }
                 return { result: { bundleHash } };
             }

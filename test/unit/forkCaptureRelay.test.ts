@@ -32,6 +32,8 @@ class StubNode implements CaptureNode {
     /** When set, eth_sendRawTransaction fails with this node message. */
     sendError: string | null = null;
     head = 100;
+    /** Each sender's next nonce: a forward the node accepts uses its nonce (the relay's once-per-node-state rule reads it). */
+    readonly nonces = new Map<string, number>();
 
     async send(method: string, params: unknown[]): Promise<unknown> {
         this.calls.push({ method, params });
@@ -39,8 +41,12 @@ class StubNode implements CaptureNode {
             if (this.callRevert !== null) throw Object.assign(new Error('could not coalesce error'), { error: { code: -32603, message: this.callRevert } });
             return '0x';
         }
+        if (method === 'eth_getTransactionCount') return ethers.toQuantity(this.nonces.get(String(params[0]).toLowerCase()) ?? 0);
         if (method === 'eth_sendRawTransaction') {
             if (this.sendError !== null) throw Object.assign(new Error('could not coalesce error'), { error: { code: -32603, message: this.sendError } });
+            const tx = ethers.Transaction.from(params[0] as string);
+            const from = String(tx.from).toLowerCase();
+            this.nonces.set(from, Math.max(this.nonces.get(from) ?? 0, tx.nonce + 1));
             this.head += 1;
             return ethers.keccak256(params[0] as string);
         }

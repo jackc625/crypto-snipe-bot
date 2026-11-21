@@ -17,8 +17,11 @@
 // state is replaced, and the same bytes are sent again in the new state (send plus fanout repeat).
 //   Correct:  the bytes reach the node once per node state (2 forwards; a fanout repeat inside a state is
 //             still not forwarded), and the new state's record lists the transaction.
-//   Observed: 1 forward; after the state is replaced the bytes are never delivered, and the new state's
-//             record lists nothing.
+//   Observed before the 24-27 fix: 1 forward; after the state is replaced the bytes are never delivered,
+//             and the new state's record lists nothing.
+// Since the fix, the relay forwards once per node state: a forwarded transaction whose nonce the node no
+// longer holds as used (its state was replaced) gets a fresh record and is forwarded again; the claim below
+// is a fixedBug.
 //
 // Nothing here touches the network beyond loopback, data/ or any file. Only the harness mocks are in use
 // (harness/setup.ts); nothing here mocks anything.
@@ -26,7 +29,7 @@
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { ethers } from 'ethers';
 import { ForkCaptureRelay, type CaptureNode } from '../../fork/phase24/forkCaptureRelay';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 const CHAIN_ID = 31337n;
 
@@ -114,13 +117,11 @@ describe('AUD-TESTI-038: the capture relay forwards a repeated transaction only 
         node.replaceState(); // the next case's pinFork
         const mark = relay.mark();
         await offer(raw); // the next case's approval: the same bytes
-        knownBug(ctx, 'AUD-TESTI-038', {
+        // closes-finding: AUD-TESTI-038
+        fixedBug(ctx, 'AUD-TESTI-038', {
             claim: 'repeat-after-state-replaced-not-forwarded',
             correct: { forwards: [hash, hash], newStateLists: [hash] },
-            observed: { forwards: [hash], newStateLists: [] as string[] },
             actual: { forwards: node.sent.map((r) => ethers.keccak256(r)), newStateLists: relay.txsSince(mark).map((t) => t.hash) },
-            expectedPlain: 'After the fork is re-pinned, the same signed approval is forwarded to the node again and lands, as it would on a fresh chain.',
-            actualPlain: 'After the fork is re-pinned, the relay skips the same signed approval as already forwarded, so it never reaches the node and cannot land.',
         });
     });
 });

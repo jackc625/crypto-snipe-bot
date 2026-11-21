@@ -910,8 +910,8 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
         const fees = await preparePinned();
         const env = buildEnv();
         const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'GAPFIX-LADYS-withheld', await testSendFees());
-        // Approve-at-buy before the snapshot, so neither exit signs an approval (the relay forwards identical bytes
-        // only once, AUD-TESTI-038, and an approval has no deadline to tell two runs of it apart).
+        // Approve-at-buy before the snapshot, so neither exit signs an approval and each exit's withheld attempts are
+        // its sell's (the relay forwards repeated bytes again once the node's state is replaced, AUD-TESTI-038).
         const atBuy = await approveAtBuy(env, env.v2, f.tokenAddress, held);
         const budget = ee.privateAttemptBudget(ROUTINE_REASON);
         // Two trailing-stop exits from the same post-approval state: the relay withholds the first private attempt
