@@ -26,7 +26,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md IN-24, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-26 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -49,9 +49,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "RED on the real path: a first taker's hash recorded on the lent nonce is missing from the next taker's prior hashes; when it mines, T's Flashbots anti-rug sell reads landed-not-ours and sells nothing",
-    "test_id": "AUD-TX-048"
+    "note": "payload.hashes is a live getter over the lender's hashes, its prior hashes and every taker's recorded hash",
+    "test_id": "AUD-TX-048",
+    "fix_commit": "0dad3a71625d808e24b2878d96589a1e15cd1118"
   }
 }
