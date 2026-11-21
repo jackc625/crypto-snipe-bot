@@ -49,6 +49,26 @@
 // Assertions are only that each scenario ran and recorded (the answers are data for 24-16 Task 9's
 // premise check, as in 24-04). A loop case (taxed candidates, V3 rugs) records a per-item error as
 // data with its stage, so one item cannot hide the others' answers.
+//
+// Plan 24-27 Task 7 (the GAPFIX replay; what 24-26 and 24-27 changed on the sell path, calldata and accounting
+// only):
+//   - every exit runs under its own give-up signal, src/exitEngine.ts exitGiveUpMs (AUD-EXIT-032: the exit's
+//     ladder bound, no longer a flat 60 s), passed to each of its lock acquisitions as executeFullSell passes
+//     the watchdog's signal; `watchdog` records the bound, whether the exit ended inside it and whether it ran
+//     longer than the old 60 s;
+//   - the private sell gets fullSellLocked's no-double-sell guard as submitPrivateSell's `afterMiss`
+//     (AUD-EXIT-034: the reconcile of the last attempt and the balance re-read, inside the sell's lock hold);
+//     `guard` records the lock holder seen from inside it;
+//   - when the private sell did not land and the guard left tokens held, the V2 or V3 public fallback's floor
+//     decision is taken with the production pieces executePublicFallbackSell(V3) uses (not exported):
+//     sellQuoteForFloor of the held amount, net of the position's sell tax, then floorFromQuote at
+//     fallbackSlippagePct(reason); a failed or 0 quote or a floor that rounds to 0 is a refusal (D-250,
+//     AUD-EXIT-030/031: nothing is sent, the position stays held). The fallback is not sent;
+//   - every signed private attempt is compared (`attempts`): from attempt 2 on, each is rebuilt when signed
+//     and differs from attempt 1 only in its swap deadline (AUD-EXIT-035);
+//   - GAPFIX-LADYS-withheld drives the later attempts on the real LADYS pool: the capture relay withholds the
+//     first attempt (attempt 2 is rebuilt and lands), then, from the same state, every attempt (the escalation
+//     misses: PrivateSellResult.missed, the guard, the fallback floor at the net-of-tax quote).
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'fs';
@@ -98,6 +118,8 @@ type ReceiptDecoderModule = typeof import('../../../src/utils/receiptDecoder');
 type PositionRefModule = typeof import('../../../src/utils/positionRef');
 type AbisModule = typeof import('../../../src/utils/abis');
 type ReconciliationModule = typeof import('../../../src/utils/mevStrategies/reconciliation');
+type MinOutModule = typeof import('../../../src/utils/minOut');
+type ReconcileOutcome = import('../../../src/utils/mevStrategies/reconciliation').ReconcileOutcome;
 type ChainContext = import('../../../src/chainRegistry').ChainContext;
 type DexConfig = import('../../../src/chainRegistry').DexConfig;
 type DexConfigV2 = import('../../../src/chainRegistry').DexConfigV2;
@@ -127,6 +149,7 @@ let receiptDecoder: ReceiptDecoderModule;
 let positionRef: PositionRefModule;
 let abis: AbisModule;
 let reconciliation: ReconciliationModule;
+let minOut: MinOutModule;
 
 // ---------------------------------------------------------------------------------------------------
 // The chain context: the bot's own ETH ChainConfig, its relay endpoint on forkCaptureRelay
@@ -204,7 +227,7 @@ function relaySummary(mark: number): Record<string, unknown> {
         sendBundle: count('eth_sendBundle'),
         bundleStats: count('flashbots_getBundleStatsV2'),
         everyRequestSigned: events.every((e) => e.signedRequest),
-        txs: relay.txsSince(mark).map((t) => ({ hash: t.hash, kind: describeCall(t.raw).fn, simulations: t.simulations, forwarded: t.forwarded !== null, forwardError: t.forwarded?.error ?? null })),
+        txs: relay.txsSince(mark).map((t) => ({ hash: t.hash, kind: describeCall(t.raw).fn, simulations: t.simulations, forwarded: t.forwarded !== null, withheld: t.withheld, forwardError: t.forwarded?.error ?? null })),
     };
 }
 
@@ -239,6 +262,48 @@ function describeCall(raw: string): Record<string, unknown> & { fn: string } {
         return { fn: 'v3-multicall-other', innerCalls: inner.length, ...fees };
     }
     return { fn: label(outer?.name ?? ''), ...fees };
+}
+
+/** A signed swap's calldata with its deadline set to 0, and the deadline (V2 router swaps, V3 multicall). */
+function calldataSansDeadline(raw: string): { data: string; deadline: bigint } | null {
+    const tx = ethers.Transaction.from(raw);
+    const v2 = new ethers.Interface(abis.ROUTER_ABI);
+    const p2 = v2.parseTransaction({ data: tx.data });
+    if (p2) {
+        const inputs = p2.fragment.inputs;
+        if (inputs.length === 0 || inputs[inputs.length - 1].name !== 'deadline') return null;
+        const args = [...p2.args];
+        const deadline = args[args.length - 1] as bigint;
+        args[args.length - 1] = 0n;
+        return { data: v2.encodeFunctionData(p2.fragment, args), deadline };
+    }
+    const v3 = new ethers.Interface(abis.V3_SWAP_ROUTER_ABI);
+    const p3 = v3.parseTransaction({ data: tx.data });
+    if (p3 && p3.name === 'multicall' && p3.fragment.inputs.length === 2 && p3.fragment.inputs[0].name === 'deadline') {
+        return { data: v3.encodeFunctionData(p3.fragment, [0n, p3.args[1]]), deadline: p3.args[0] as bigint };
+    }
+    return null;
+}
+
+/**
+ * The private sell's signed attempts compared (AUD-EXIT-035): from attempt 2 on, each is rebuilt when signed, so
+ * it differs from attempt 1 only in its swap deadline (later), at the same nonce. No wall-clock value is recorded
+ * (the two runs are compared byte for byte), only the comparisons.
+ */
+function compareAttempts(raws: string[]): Record<string, unknown> {
+    if (raws.length < 2) return { signed: raws.length, sameExceptDeadline: null, deadlinesRise: null, sameNonce: null, tipsRise: null };
+    const parsed = raws.map(calldataSansDeadline);
+    const txs = raws.map((r) => ethers.Transaction.from(r));
+    const ok = parsed.every((p) => p !== null);
+    const ps = parsed as { data: string; deadline: bigint }[];
+    return {
+        signed: raws.length,
+        sameExceptDeadline: ok ? ps.every((p) => p.data === ps[0].data) : null,
+        deadlinesRise: ok ? ps.every((p, i) => i === 0 || p.deadline > ps[i - 1].deadline) : null,
+        sameNonce: txs.every((t) => t.nonce === txs[0].nonce),
+        tipsRise: txs.every((t, i) => i === 0 || (t.maxPriorityFeePerGas ?? 0n) >= (txs[i - 1].maxPriorityFeePerGas ?? 0n)),
+        notSwap: ok ? null : 'an attempt is not a swap with a deadline',
+    };
 }
 
 /** The leg ceilings a transaction is priced under (D-17), read as the strategy reads them, for the record. */
@@ -320,15 +385,81 @@ interface ExitPosition {
     sellTaxBps?: number;
 }
 
+/** The no-double-sell guard's answer, read inside the private sell's lock hold (afterMiss). */
+interface GuardRecord {
+    /** The wallet lock's holder op seen from inside the guard (the private sell's own hold). */
+    lockHolderOp: string | null;
+    reconciled: boolean;
+    reconOutcome: ReconcileOutcome['outcome'] | null;
+    /** The re-read balance (-1 when the reconcile found the attempt included, as fullSellLocked marks it). */
+    held: bigint;
+}
+
+/**
+ * The public fallback's floor decision, as executePublicFallbackSell / executePublicFallbackSellV3 take it (both
+ * not exported; plan 24-27 Task 2, D-250): reached only where fullSellLocked reaches the fallback (the guard left
+ * tokens held, no late land, not inconclusive); sellQuoteForFloor of the held amount, then floorFromQuote at
+ * fallbackSlippagePct(reason) (V3 clamps the percent to 0..99); a failed or 0 quote, or a FloorRefused, is a
+ * refusal: nothing is sent and the position stays held. The fallback reads the position's measured sell tax from
+ * its live exit state; the replay has none, so the position's sellTaxBps is passed as that state would carry it.
+ * Nothing is signed here.
+ */
+async function fallbackDecision(env: Env, pos: ExitPosition, reason: typeof ROUTINE_REASON | 'anti-rug', guard: GuardRecord | null): Promise<Record<string, unknown>> {
+    if (guard === null) return { reached: false, why: 'the guard did not run' };
+    if (guard.reconOutcome === 'included') return { reached: false, why: 'late-land' };
+    if (guard.reconOutcome === 'landed-not-ours') return { reached: false, why: 'inconclusive' };
+    if (guard.held === 0n) return { reached: false, why: 'zero-held' };
+    const v3 = pos.dex.dexType === 'v3';
+    const slippagePct = ee.fallbackSlippagePct(reason);
+    const pct = v3 ? Math.min(Math.max(0, slippagePct), 99) : slippagePct;
+    const position = { dex: pos.dex, tokenAddress: pos.tokenAddress, feeTier: v3 ? pos.feeTier : null, ref: pos.ref, sellTaxBps: pos.sellTaxBps };
+    const quote = await ee.sellQuoteForFloor(env.ctx, position, guard.held);
+    const base = { reached: true, fallback: v3 ? 'v3' : 'v2', amountIn: guard.held, sellTaxBpsGiven: pos.sellTaxBps ?? null, slippagePct, quote };
+    if (quote === null) return { ...base, decision: 'refused', refusedBy: 'no-quote', floor: null };
+    try {
+        const floor = minOut.floorFromQuote(quote, minOut.pctToBps(pct));
+        return { ...base, decision: 'floored', slippageBps: minOut.pctToBps(pct), floor, floorNonZero: floor > 0n, floorAtMostQuote: floor <= quote };
+    } catch (e) {
+        if (e instanceof minOut.FloorRefused) return { ...base, decision: 'refused', refusedBy: e.code, floor: null };
+        throw e;
+    }
+}
+
+/** What productionExit varies for a case. */
+interface ExitOptions {
+    /** The capture relay withholds this many private sell attempts (accepted, never forwarded). */
+    withhold?: number;
+}
+
 /**
  * One exit through the production pieces, in fullSellLocked's order: the routine floor, the exit-time
  * approval in its own acquisition, the requote after an exit-time approval (D-32), the sell builder,
- * the private sell through the chain's strategy, then the accounting.
+ * the private sell through the chain's strategy with the no-double-sell guard inside its lock hold, the public
+ * fallback's floor decision when it would run, then the accounting. The whole exit runs under its give-up
+ * signal (exitGiveUpMs, AUD-EXIT-032), as the worker watchdog and the anti-rug dispatch give it.
  */
-async function productionExit(env: Env, pos: ExitPosition, reason: typeof ROUTINE_REASON | 'anti-rug', amount: bigint): Promise<ExitRun> {
+async function productionExit(env: Env, pos: ExitPosition, reason: typeof ROUTINE_REASON | 'anti-rug', amount: bigint, opts: ExitOptions = {}): Promise<ExitRun> {
+    const giveUpMs = ee.exitGiveUpMs(env.ctx, reason);
+    const giveUp = new AbortController();
+    const timer = setTimeout(() => giveUp.abort(), giveUpMs);
+    const started = Date.now();
+    try {
+        const run = await productionExitBody(env, pos, reason, amount, opts, giveUp.signal);
+        const elapsedMs = Date.now() - started;
+        // No elapsed time is recorded (the two runs are compared byte for byte), only the comparisons.
+        run.rec.watchdog = { giveUpMs, gaveUp: giveUp.signal.aborted, endedInsideBound: !giveUp.signal.aborted && elapsedMs < giveUpMs, longerThan60s: elapsedMs > 60_000 };
+        return run;
+    } finally {
+        clearTimeout(timer);
+        relay.withholdNext(0);
+    }
+}
+
+async function productionExitBody(env: Env, pos: ExitPosition, reason: typeof ROUTINE_REASON | 'anti-rug', amount: bigint, opts: ExitOptions, signal: AbortSignal): Promise<ExitRun> {
     const { ctx } = env;
     const leg = ee.exitLegForReason(reason);
-    const out: Record<string, unknown> = { reason, leg, amountIn: amount, sellTaxBpsGiven: pos.sellTaxBps ?? null };
+    const withholding = opts.withhold !== undefined && opts.withhold > 0;
+    const out: Record<string, unknown> = { reason, leg, amountIn: amount, sellTaxBpsGiven: pos.sellTaxBps ?? null, withheldAttempts: opts.withhold ?? 0 };
     const relayMark = relay.mark();
     const logMark = env.logs.length;
     const spender = pos.dex.dexType === 'v3' ? pos.dex.swapRouterAddress : pos.dex.routerAddress;
@@ -358,7 +489,7 @@ async function productionExit(env: Env, pos: ExitPosition, reason: typeof ROUTIN
             const takeover = txSettle.currentTakeover(ctx.chain.name, wallet.address);
             approvedAtExit = await ee.ensureApproval(token, spender, amount, wallet.address, ctx, takeover, pos.tokenAddress, { reason });
         },
-        ee.nonceLockOptsForExit(reason, 'approve'),
+        { ...ee.nonceLockOptsForExit(reason, 'approve'), signal },
     );
     const approvalTxs = relay.txsSince(approvalMark).filter((t) => t.forwarded !== null);
     out.exitApproval = {
@@ -382,36 +513,67 @@ async function productionExit(env: Env, pos: ExitPosition, reason: typeof ROUTIN
     }
 
     // (4) The production sell builder with the private sell's amountOutMin.
-    const minOut = reason === 'anti-rug' ? ee.ANTIRUG_PRIVATE_MIN_OUT : (floor as bigint);
+    const minOutWei = reason === 'anti-rug' ? ee.ANTIRUG_PRIVATE_MIN_OUT : (floor as bigint);
     const gasLimit = ctx.chain.gas.maxGasLimit;
     const txBuilder =
         pos.dex.dexType === 'v3'
-            ? ee.buildV3SellTx(pos.dex, pos.tokenAddress, ctx.chain.wethAddress, wallet.address, amount, pos.feeTier as number, gasLimit, () => minOut)
-            : ee.buildV2SellTx(pos.dex as DexConfigV2, pos.tokenAddress, ctx.chain.wethAddress, wallet.address, amount, gasLimit, () => minOut);
+            ? ee.buildV3SellTx(pos.dex, pos.tokenAddress, ctx.chain.wethAddress, wallet.address, amount, pos.feeTier as number, gasLimit, () => minOutWei)
+            : ee.buildV2SellTx(pos.dex as DexConfigV2, pos.tokenAddress, ctx.chain.wethAddress, wallet.address, amount, gasLimit, () => minOutWei);
 
-    // (5) The private sell through the chain's strategy (the capture relay is its relay hop).
+    // (5) The private sell through the chain's strategy (the capture relay is its relay hop), with fullSellLocked's
+    // no-double-sell guard as afterMiss: it runs inside the sell's lock hold when the escalation did not land.
     const sellMark = relay.mark();
     let finality = 'not reported';
+    const attempts = ee.privateAttemptBudget(reason);
+    const guardBox: { v: GuardRecord | null } = { v: null };
+    if (withholding) relay.withholdNext(opts.withhold as number);
     const priv = await ee.submitPrivateSell(
         ctx,
         txBuilder,
-        ee.privateAttemptBudget(reason),
+        attempts,
         reason === 'anti-rug' ? ctx.chain.antiRug.gasMultiplier : undefined,
         (o) => {
             finality = o.kind;
         },
-        ee.nonceLockOptsForExit(reason, 'sell'),
+        { ...ee.nonceLockOptsForExit(reason, 'sell'), signal },
         undefined,
         leg,
+        undefined,
+        undefined,
+        async (missed) => {
+            const lockHolderOp = nonceAuthority.nonceLockHolderOp(ctx.chain.name, wallet.address);
+            let recon: ReconcileOutcome | null = null;
+            if (missed.lastSignedHash && missed.lastNonce != null) {
+                const rcfg = reconciliation.buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain);
+                recon = await reconciliation.reconcileInclusion(
+                    missed.lastSignedHash,
+                    missed.lastNonce,
+                    ctx.wallet,
+                    ctx.httpProvider,
+                    rcfg.confirmWindowMs,
+                    rcfg.pollMs,
+                    missed.lastLenderHashes !== undefined && missed.lastLenderHashes.length > 0 ? { lenderHashes: missed.lastLenderHashes } : {},
+                );
+            }
+            const held = recon?.outcome === 'included' ? -1n : ((await token.getFunction('balanceOf')(wallet.address)) as bigint);
+            guardBox.v = { lockHolderOp, reconciled: recon !== null, reconOutcome: recon?.outcome ?? null, held };
+        },
     );
+    relay.withholdNext(0);
     const sellTxs = relay.txsSince(sellMark);
     const lastSigned = sellTxs.length > 0 ? sellTxs[sellTxs.length - 1] : null;
-    out.privateSell = { landed: priv.landed, txHash: priv.txHash ?? null, lastSignedHash: priv.lastSignedHash ?? null, attemptsSigned: sellTxs.length };
+    out.privateSell = { landed: priv.landed, txHash: priv.txHash ?? null, lastSignedHash: priv.lastSignedHash ?? null, attemptsSigned: sellTxs.length, missed: priv.missed ?? null };
     out.signedSell = lastSigned ? describeCall(lastSigned.raw) : null;
+    out.attempts = { ...compareAttempts(sellTxs.map((t) => t.raw)), each: sellTxs.map((t) => ({ call: describeCall(t.raw), withheld: t.withheld, forwarded: t.forwarded !== null })) };
+    out.guard = guardBox.v;
 
-    // (6) Not landed: the same production-signed bytes straight to the node, for the on-chain answer.
+    // (5b) Not landed: the public fallback's floor decision at the state the guard left (nothing is sent).
+    if (!priv.landed) out.fallback = await fallbackDecision(env, pos, reason, guardBox.v);
+
+    // (6) Not landed because the relay refused it: the same production-signed bytes straight to the node, for the
+    // on-chain answer. Not when the relay withheld attempts (they were never refused; the fallback comes next).
     let minedHash: string | null = priv.landed && priv.txHash ? priv.txHash : null;
-    if (minedHash === null && lastSigned !== null) {
+    if (minedHash === null && lastSigned !== null && !withholding) {
         const direct = await sendSignedToNode(lastSigned.raw);
         out.directNodeSend = direct;
         if (direct.mined && direct.status === 1) minedHash = direct.hash;
@@ -512,6 +674,7 @@ beforeAll(async () => {
     positionRef = await import('../../../src/utils/positionRef');
     abis = await import('../../../src/utils/abis');
     reconciliation = await import('../../../src/utils/mevStrategies/reconciliation');
+    minOut = await import('../../../src/utils/minOut');
     relay = new ForkCaptureRelay(provider);
     await relay.start();
 }, 120_000);
@@ -739,6 +902,51 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
         }
         expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'POSTFIX-TAXED-routine').length).toBe(candidates.length);
         expect(completed, 'POSTFIX-TAXED-routine: at least one taxed candidate was bought and sold through the production exit').toBeGreaterThan(0);
+    });
+
+    it('GAPFIX-LADYS-withheld: the later private attempts on the real LADYS pool (attempt 2 rebuilt; a missed escalation, its guard and the fallback floor)', { timeout: LOOP_CASE_TIMEOUT_MS }, async (ctx) => {
+        const f = validateForkFixture<{ tokenAddress: string; settledForkBlock: number }>(fixtureFile('realLaunches/eth-v2-tp.json'), ['tokenAddress', 'settledForkBlock']);
+        const forkBlock = await pinFork(provider, f.settledForkBlock, 'GAPFIX-LADYS-withheld');
+        const fees = await preparePinned();
+        const env = buildEnv();
+        const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'GAPFIX-LADYS-withheld', await testSendFees());
+        // Approve-at-buy before the snapshot, so neither exit signs an approval (the relay forwards identical bytes
+        // only once, AUD-TESTI-038, and an approval has no deadline to tell two runs of it apart).
+        const atBuy = await approveAtBuy(env, env.v2, f.tokenAddress, held);
+        const budget = ee.privateAttemptBudget(ROUTINE_REASON);
+        // Two trailing-stop exits from the same post-approval state: the relay withholds the first private attempt
+        // (attempt 2 is rebuilt with its own deadline and lands), then every attempt (the escalation misses; the
+        // guard runs inside the sell's lock hold; the V2 fallback's floor is taken at the net-of-tax quote).
+        const variants: { name: string; withhold: number }[] = [
+            { name: 'first-attempt-withheld', withhold: 1 },
+            { name: 'every-attempt-withheld', withhold: budget },
+        ];
+        const exits: Record<string, unknown>[] = [];
+        let snapshot = await evmSnapshot(provider);
+        for (let i = 0; i < variants.length; i++) {
+            const v = variants[i];
+            if (i > 0) {
+                await evmRevert(provider, snapshot);
+                snapshot = await evmSnapshot(provider);
+            }
+            try {
+                const exit = await productionExit(env, { dex: env.v2, tokenAddress: f.tokenAddress, feeTier: null, ref: freshRef() }, ROUTINE_REASON, held, { withhold: v.withhold });
+                await settleRechecks(env);
+                exits.push({ variant: v.name, exit: finalizeExitRecord(exit) });
+            } catch (err) {
+                exits.push({ variant: v.name, outcome: 'error', reason: safeReason(err) });
+                // A transaction this exit already sent may still be under re-check: let it finish first.
+                await settleRechecks(env);
+            }
+        }
+        recordForkResult(ctx, {
+            id: 'GAPFIX-LADYS-withheld',
+            forkBlock,
+            result: { case: 'ladys-withheld', token: f.tokenAddress, held, fork: fees, privateAttemptBudget: budget, approveAtBuy: atBuy, exits },
+            detail: 'LADYS bought at settledForkBlock, approve-at-buy, then two trailing-stop exits from the same state with the capture relay withholding the first private attempt, then every attempt',
+        });
+        expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'GAPFIX-LADYS-withheld').length).toBe(1);
+        expect(exits.filter((x) => x.exit !== undefined).map((x) => x.variant), 'GAPFIX-LADYS-withheld: both exits reached their record').toEqual(variants.map((v) => v.name));
     });
 
     it('POSTFIX-APPROVAL: approve-at-buy for a fresh position (approvePrivately, the routine leg)', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {

@@ -23,6 +23,14 @@
 //       case FAILS ("D-55 V3 rug fixture not captured") unless eth-v3-gap-acknowledged.json holds the
 //       operator's acknowledgement, which is then recorded; never a silent skip.
 //
+// Plan 24-27 Task 7 (the GAPFIX replay): the two anti-rug cases no longer assert that the 0-floor sell
+// executes. 24-04 recorded that it reverts in the drained pool at any floor (HORSE: TransferHelper:
+// TRANSFER_FROM_FAILED; every captured V3 rug: no reason string), and operator ruling D-59 kept D-28 as
+// written with that revert recorded, not handled; since D-250 the bot's public fallback refuses a 0 floor. So
+// both cases assert only that every item ran and was recorded, as the production replay does
+// (production-sell-replay.fork.test.ts); the revert is data (antirugZeroFloorReverted). The LADYS routine
+// case keeps its assertions (the floored sell executes, proceeds at least the floor).
+//
 // The sells use the fee-on-transfer-safe V2 variant 24-16 builds (D-34); today's plain
 // swapExactTokensForETH is recorded beside it at the same state (evm_snapshot / evm_revert).
 // "Executes" means "does not revert at that state" (D-EVIDENCE-BAR): this proves calldata and
@@ -133,7 +141,7 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
         expect((supporting.proceedsWei ?? -1n) >= floor, 'OD-14 ladys-routine: proceeds >= floor').toBe(true);
     });
 
-    it('horse-antirug: after the real removal, the anti-rug sell with amountOutMin 0 executes', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {
+    it('horse-antirug: after the real removal, the anti-rug sell with amountOutMin 0 (recorded; D-59)', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {
         const f = validateForkFixture<{ tokenAddress: string; pairAddress: string; routerAddress: string; destinationOnBurn: string; lpRemovalTxHash: string; lpRemovalBlock: number; forkBlockNumber: number }>(
             fixtureFile('rugs/eth-v2-horse.json'),
             ['tokenAddress', 'pairAddress', 'routerAddress', 'destinationOnBurn', 'lpRemovalTxHash', 'lpRemovalBlock', 'forkBlockNumber'],
@@ -187,8 +195,8 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
             },
             detail: 'HORSE bought at forkBlockNumber, real removal replayed from its sender, then the sells at the rug state',
         });
-        // D-28 premise: the anti-rug sell with no floor executes at the rug state.
-        expect(antirug.reverted, 'OD-14 horse-antirug: the anti-rug sell with amountOutMin 0 executes').toBe(false);
+        // D-59 (24-27 Task 7): recorded, not asserted; 24-04 recorded this sell reverting in the drained pool.
+        expect(ctx.task.meta.forkResults?.length, 'OD-14 horse-antirug: the case ran and was recorded').toBe(1);
     });
 
     it('v3-rug: a captured V3 rug, or the operator-acknowledged D-55 gap (never a silent skip)', { timeout: V3_RUG_CASE_TIMEOUT_MS }, async (ctx) => {
@@ -256,7 +264,7 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
             });
             results.push({ file: name, reverted: sell.reverted });
         }
-        // D-28 premise for V3: the anti-rug sell with no floor executes at every captured rug state.
-        expect(results.filter((r) => r.reverted).map((r) => r.file), 'OD-14 v3-rug: the anti-rug V3 sell with amountOutMinimum 0 executes').toEqual([]);
+        // D-59 (24-27 Task 7): recorded, not asserted; 24-04 recorded every captured V3 rug's sell reverting.
+        expect(results.map((r) => r.file), 'OD-14 v3-rug: every captured V3 rug ran and was recorded').toEqual(captured);
     });
 });
