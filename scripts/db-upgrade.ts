@@ -36,6 +36,9 @@
 //      commit (closing the last connection of a WAL database checkpoints it, a write), so a refusal
 //      leaves the main file and its -wal exactly as they were.
 //   8. Prints: upgraded <from> → <to>; legacy: <items or none>; backup: <folder>
+//      If the post-commit rename of an imported .bot-state.json fails, a second line
+//      "WARNING: .bot-state.json was imported but could not be renamed (<reason>); rename it by hand"
+//      follows and the exit is still 0: the upgrade has committed (IN-54).
 // It never loads src/utils/db.ts: that module opens DB_PATH at load and refuses exactly the older or
 // legacy-pending database this script exists to upgrade (plan check round 1).
 //
@@ -258,13 +261,24 @@ function main(): void {
         }
         refuse('DB_UPGRADE_FAILED', `${(err as Error).message}\nThe upgrade was rolled back; the backup taken first is ${folder}.`);
     }
-    if (legacy.jsonRenamePending) finishLegacyJsonRename(legacy.jsonRenamePending);
+    // 8. The upgrade has committed. A failed rename of the imported JSON file (locked, a OneDrive sync
+    // conflict) is reported as a warning, never as a failure: the database is upgraded, and an exit 2
+    // here would tell the operator to restore the backup (IN-54, AUD-SCRIPTS-016).
+    let renameFailure: string | null = null;
+    if (legacy.jsonRenamePending) {
+        try {
+            finishLegacyJsonRename(legacy.jsonRenamePending);
+        } catch (err) {
+            renameFailure = err instanceof Error ? err.message : String(err);
+        }
+    }
     db.close();
     const items = [
-        ...(legacy.jsonImported > 0 ? [`imported ${legacy.jsonImported} row(s) from .bot-state.json (renamed to .bot-state.json.bak)`] : []),
+        ...(legacy.jsonImported > 0 ? [`imported ${legacy.jsonImported} row(s) from .bot-state.json (${renameFailure === null ? 'renamed to .bot-state.json.bak' : 'NOT renamed, see the warning'})`] : []),
         ...(legacy.mainnetNormalized > 0 ? [`rewrote ${legacy.mainnetNormalized} trades row(s) from chain 'mainnet' to 'eth'`] : []),
     ];
     say(`upgraded ${from} → ${CURRENT_SCHEMA_VERSION}; legacy: ${items.length > 0 ? items.join('; ') : 'none'}; backup: ${folder}`);
+    if (renameFailure !== null) say(`WARNING: .bot-state.json was imported but could not be renamed (${renameFailure}); rename it by hand`);
 }
 
 try {

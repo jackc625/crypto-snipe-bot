@@ -22,6 +22,8 @@
 //             but could not be renamed.
 //   Observed: exit 2 ("db-upgrade: uncaught error: EPERM ..."), no upgraded line, no warning, while
 //             the import has committed.
+// Since the 24-22 fix db-upgrade.ts catches the rename's error after the commit, prints the upgraded
+// line and the WARNING, closes the connection and exits 0; the claim below is a fixedBug.
 // The child runs with its own rail ledger, checked: rails started, loopback only, nothing denied.
 //
 // Nothing here touches the network, data/ or a real backup; every file is under the OS temp folder
@@ -36,7 +38,7 @@ import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSche
 import { defaultLockDir } from '../../../src/utils/processLock';
 import { makeTempRepo } from '../../integration/fixtures/tempRepo';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder, TS_NODE_BIN } from './fixtures/childCase';
 
 // The script (one ts-node child) plus backup-state.ts twice (build and verify, each a ts-node child
@@ -125,17 +127,18 @@ describe('AUD-SCRIPTS-016: db:upgrade and a legacy JSON rename that fails after 
         }
         expect(fs.existsSync(json), 'the JSON file was not renamed').toBe(true);
         const lines = outputLines(r);
-        knownBug(ctx, 'AUD-SCRIPTS-016', {
+        // closes-finding: AUD-SCRIPTS-016
+        fixedBug(ctx, 'AUD-SCRIPTS-016', {
             claim: 'post-commit-rename-failure-exits-2',
             correct: { exit: 0, upgradedLine: true, renameWarning: true },
-            observed: { exit: 2, upgradedLine: false, renameWarning: false },
             actual: {
                 exit: r.status,
                 upgradedLine: lines.some((l) => l.startsWith(`upgraded ${CURRENT_SCHEMA_VERSION} → ${CURRENT_SCHEMA_VERSION}`)),
                 renameWarning: lines.some((l) => l.includes('WARNING: .bot-state.json was imported but could not be renamed')),
             },
-            expectedPlain: 'After a committed upgrade, a failed rename of the imported .bot-state.json prints the upgraded line with a WARNING to rename it by hand, and the script exits 0.',
-            actualPlain: 'The script reports "uncaught error" and exits 2 although the upgrade committed, so the operator may think it failed and restore the backup.',
         });
+        // Correct-behavior details: no "uncaught error", and the upgraded line says the file was not renamed.
+        expect(out).not.toContain('db-upgrade: uncaught error');
+        expect(lines.some((l) => l.includes('imported 1 row(s) from .bot-state.json (NOT renamed, see the warning)'))).toBe(true);
     });
 });
