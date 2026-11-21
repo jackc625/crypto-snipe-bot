@@ -26,7 +26,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md IN-26, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-23 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -49,9 +49,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "db-upgrade.ts upgrades a schema 7 database and exits 0 with db_meta.owner_wallet still NULL; the owner is claimed only at the first bot start (IN-26)",
-    "test_id": "AUD-DB-034"
+    "note": "runUpgradeTransaction ownerWallet sets an unclaimed db_meta.owner_wallet inside the transaction; db-upgrade.ts passes its wallet, R9 none",
+    "test_id": "AUD-DB-034",
+    "fix_commit": "33c2deddb63360e0b780fb922a3a1a0a2256062e"
   }
 }
