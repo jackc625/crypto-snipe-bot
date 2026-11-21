@@ -30,7 +30,7 @@
     }
   ],
   "sibling_sites_checked": "Registered by the 24-25 slice 2 executor while fixing AUD-BUY-054 (IN-04): src/bot.ts waitForLiquidity now subscribes itself and waits for the node's answer (watchPoolMints, 39202f53), and src/anti-rug/detector.ts subscribeRugLogs already does (24-24, AUD-ANTIRUG-031). The DEX listener's dexWsSubscriber attach/detach (factory.on/off) is the remaining ethers Contract.on() use on a WebSocket provider in src/bot.ts; src/utils/provider.ts (the owner's newHeads) was not re-read here.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -55,9 +55,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "RED in test/realpath/triage/AUD-BUY-058.test.ts: a refused factory eth_subscribe rejects unhandled twice (subscribe and its removal) and the listener logs itself listening; a shutdown that destroys the socket before the node got the factory eth_subscribe rejects unhandled",
-    "test_id": "AUD-BUY-058"
+    "note": "the WebSocket DEX listener sends its factory eth_subscribe itself and handles every answer (watchFactoryEvents): a refusal is logged and alerted, a cancelled one is dropped, nothing rejects unhandled",
+    "test_id": "AUD-BUY-058",
+    "fix_commit": "84bf41059d7cea795aa7dd6613ee4310f064846a"
   }
 }
