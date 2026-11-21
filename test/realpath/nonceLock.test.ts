@@ -13,9 +13,12 @@
 //   - AC-22 priority: the same for a priority-lane waiter at NONCE_LOCK_PRIORITY_WAIT_MS (150000).
 //   - AC-22 abandoned caller: an anti-rug exit dispatched through the real src/anti-rug/exitTrigger.ts
 //     path (a real rug of a held position) queues behind a test-op holder that keeps the wallet lock
-//     past WATCHDOG_BUDGET_MS (60000). When the exit's watchdog fires its lock waiter is removed at
-//     once (op nonce.lock.wait-aborted, stage queued), and after the holder releases no approval or
-//     sell of that position is sent for the abandoned dispatch.
+//     past the exit's give-up bound (src/exitEngine.ts exitGiveUpMs, the anti-rug ladder bound with
+//     WATCHDOG_BUDGET_MS as its floor, plan 24-27 AUD-EXIT-032). When the exit's watchdog fires its
+//     lock waiter is removed at once (op nonce.lock.wait-aborted, stage queued), and after the holder
+//     releases no approval or sell of that position is sent for the abandoned dispatch. The case raises
+//     NONCE_LOCK_PRIORITY_WAIT_MS past that bound so the watchdog, not the lock's own wait bound, ends
+//     the wait.
 //   - AC-23: wallet A held for the whole window, an op on wallet B starts and finishes at once.
 //   - Grant boundary (review L130@0b6e6a0): (i) a waiter whose wait timer is due on the same tick on
 //     which the holder releases, in both orders, ends exactly one of granted-and-ran or
@@ -277,13 +280,16 @@ describe('nonce lock: the grant boundary (review L130@0b6e6a0)', () => {
 });
 
 describe('nonce lock: an abandoned caller never runs later (D-06, AC-22)', () => {
-    // Own time limit: about 3 minutes of fake time are stepped (a held position, a rug, the 60 s
-    // watchdog, the observation window). Measured on Node 22.16.0 (plan 24-05): 0.6 s in the plan's
-    // changed-files run, 1.0 s in the full railed run.
-    it("AC-22 abandoned caller: an anti-rug exit whose watchdog fires while it waits for the wallet lock is removed from the queue at once and sends nothing after the holder releases", { timeout: 30_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
+    // Own time limit: about 12 minutes of fake time are stepped (a held position, a rug, the anti-rug
+    // exit's give-up bound, the observation window). Plan 24-27 (AUD-EXIT-032): the bound is the exit's
+    // own ladder bound (657 s at test/.env.test), no longer the 60 s floor, so the lock's priority wait
+    // bound is raised past it for this case.
+    it("AC-22 abandoned caller: an anti-rug exit whose watchdog fires while it waits for the wallet lock is removed from the queue at once and sends nothing after the holder releases", { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', NONCE_LOCK_PRIORITY_WAIT_MS: '3600000' } });
         const { node } = sc;
         expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
+        const giveUpMs = sc.graph.exitEngine.exitGiveUpMs(sc.ctx, 'anti-rug');
+        expect(giveUpMs).toBeGreaterThan(WATCHDOG_MS);
         const pos = await heldPosition(sc);
         const withNonceLock = await graphWithNonceLock();
 
@@ -301,13 +307,13 @@ describe('nonce lock: an abandoned caller never runs later (D-06, AC-22)', () =>
         const dispatch = opsAt(sc, 'antirug.exit.dispatch', fromEntry)[0];
         expect(dispatch.fields.tradeId).toBe(pos.tradeId);
 
-        await stepUntilTrue(() => opLogged('antirug.exit.bounded-abort', fromLog), { what: "the anti-rug exit's watchdog firing", stepMs: 100, maxSteps: 2_000 });
+        await stepUntilTrue(() => opLogged('antirug.exit.bounded-abort', fromLog), { what: "the anti-rug exit's watchdog firing", stepMs: 100, maxSteps: Math.ceil(giveUpMs / 100) + 2_000 });
         const abortEntry = opsAt(sc, 'antirug.exit.bounded-abort', fromEntry)[0];
-        expect(abortEntry.at - dispatch.at).toBe(WATCHDOG_MS);
+        expect(abortEntry.at - dispatch.at).toBe(giveUpMs);
         // Its lock waiter was removed at the same instant (stage queued: it was waiting behind the holder).
         await stepFor(10, 1);
         const aborted = opsAt(sc, 'nonce.lock.wait-aborted', fromEntry);
-        expect(aborted.map((e) => [e.at - dispatch.at, e.fields.stage, e.fields.wallet])).toEqual([[WATCHDOG_MS, 'queued', sc.wallet.address.toLowerCase()]]);
+        expect(aborted.map((e) => [e.at - dispatch.at, e.fields.stage, e.fields.wallet])).toEqual([[giveUpMs, 'queued', sc.wallet.address.toLowerCase()]]);
 
         // The holder releases one second later, before the re-armed exit poll can queue anything.
         const isAExit = (e: SubmitEntry): boolean =>

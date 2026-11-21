@@ -23,15 +23,27 @@
 // replacements are held unmined like its first transaction, and are counted from the dispatch: the fixed
 // ladder replaces once its wait bound passed, which can be before the base fee rises.
 //
+// Plan 24-27 (AUD-EXIT-032): the exit is no longer given up at the 60 s watchdog during its private attempt,
+// so after the missed bundle it reaches its anti-rug public fallback, which is lent the settling nonce too
+// (a third lend). The world answers that sell's pre-submit simulation with a router revert (the pool can no
+// longer fill it; before, the read was unanswered because the fallback was never reached), so the fallback
+// signs nothing, its grant comes back unused and the exit ends failed with the position held. The claim's
+// correct lends and returns count that third acquisition: the old values ('antirug.approve,antirug.sell',
+// 'unused,unused') were the CR-07 bug's own outcome, a fallback never reached.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
+import { revertReason } from '../harness/chain';
 import { fixedBug } from '../harness/fixedBug';
-import { stepFor } from '../harness/world';
+import { stepFor, type Scenario } from '../harness/world';
 import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
 import { ETH_BLOCK_MS, GWEI, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic, senderOf } from './fixtures/AUD-TX-036-takeover';
+
+/** The router's fee-on-transfer sell, the V2 public fallback's call (src/exitEngine.ts). */
+const FOT_SELL_SIG = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
 
 describe('AUD-TX-040: a dead Flashbots takeover hash turns off the lender\'s replacement ladder', () => {
     it('dead-flashbots-taker-hash-stops-replacement-ladder: T\'s takeover bundle misses every target block and the exit ends; the base fee then rises above the lender\'s maxFee and the lender replaces its transaction', { timeout: 300_000 }, async (ctx) => {
@@ -47,7 +59,10 @@ describe('AUD-TX-040: a dead Flashbots takeover hash turns off the lender\'s rep
         const lenderSends = () => node.submitted.filter((s) => s.route === 'public' && s.tx.nonce === w.stuckNonce && senderOf(s) === wallet && String(s.tx.to).toLowerCase() === lenderTarget);
         // The lender's first transaction and every replacement of it stay out of blocks.
         const heldLender = { has: (h: string) => w.held.has(h) || lenderSends().some((s) => s.hash === h) } as unknown as ReadonlySet<string>;
-        await driveEth(sc, { forMs: TAKEOVER_WINDOW_MS, held: heldLender, mode: 'miss', until: () => d.settled() && exitEnded() && returned().length > 0 });
+        // T's public fallback sell is refused by the router once the takeover bundle was sent (its own
+        // simulation, before that, executes).
+        sc.node.setRead(sc.dex.routerAddress, FOT_SELL_SIG, () => (takers().length > 0 ? revertReason('UniswapV2: INSUFFICIENT_OUTPUT_AMOUNT') : '0x'));
+        await driveEth(sc, { forMs: Math.max(TAKEOVER_WINDOW_MS, giveUpMs(sc) + 60_000), held: heldLender, mode: 'miss', until: () => d.settled() && exitEnded() && returned().length > 0 });
         // Setup facts: T took the lender's nonce over with a bundle, which never mined, and the grant came back.
         expect(takers().length).toBeGreaterThan(0);
         expect(takers().every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
@@ -70,7 +85,7 @@ describe('AUD-TX-040: a dead Flashbots takeover hash turns off the lender\'s rep
         // closes-finding: AUD-TX-040
         fixedBug(ctx, 'AUD-TX-040', {
             claim: 'dead-flashbots-taker-hash-stops-replacement-ladder',
-            correct: { headPastLastTarget: true, lentTo: 'antirug.approve,antirug.sell', grantReturned: 'unused,unused', lenderReplaced: true, replacedLogged: true },
+            correct: { headPastLastTarget: true, lentTo: 'antirug.approve,antirug.sell,antirug.sell', grantReturned: 'unused,unused,unused', lenderReplaced: true, replacedLogged: true },
             actual: {
                 headPastLastTarget: node.head > lastTarget,
                 lentTo: opEntries('tx.takeover.lend').map((e) => String(e.takenBy)).join(','),
@@ -79,5 +94,14 @@ describe('AUD-TX-040: a dead Flashbots takeover hash turns off the lender\'s rep
                 replacedLogged: opEntries('tx.replaced.stuck').length > 0,
             },
         });
+        // Details: the exit reached its public fallback (lent the nonce, refused at its simulation, nothing
+        // signed) and was not given up at its watchdog.
+        expect(opEntries('exit.fallback.public.submit').map((e) => e.reason)).toEqual(['anti-rug']);
+        expect(opEntries('antirug.exit.bounded-abort')).toEqual([]);
+        expect(d.result()).toBe(false);
     });
 });
+
+function giveUpMs(sc: Scenario): number {
+    return sc.graph.exitEngine.exitGiveUpMs(sc.ctx, 'anti-rug');
+}

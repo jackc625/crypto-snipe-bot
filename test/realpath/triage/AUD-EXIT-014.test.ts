@@ -48,7 +48,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { Transaction, getAddress } from 'ethers';
-import { REVERT_EMPTY, harnessState, type HoldHandle, type Submitted } from '../harness/chain';
+import { REVERT_EMPTY, encodeResult, harnessState, revertReason, type HoldHandle, type Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
@@ -60,6 +60,8 @@ import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 
 const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
+/** The V2 public fallback's sell call (src/exitEngine.ts publicFallbackV2). */
+const FOT_SELL_SIG = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
 
 interface ExitFired {
     tradeId: number;
@@ -91,6 +93,8 @@ function dispatchFailureAlerts(from: number): number {
 interface ParkedRug {
     sc: Scenario;
     tradeId: number;
+    /** What the bot's buy received (fixtures/AUD-API-001-dashboard-sell.ts heldPosition). */
+    bought: bigint;
     fromLog: number;
     fromBroadcast: number;
     fromAlert: number;
@@ -153,6 +157,7 @@ async function parkedRoutineExitThenRug(): Promise<ParkedRug> {
     return {
         sc,
         tradeId: pos.tradeId,
+        bought: pos.bought,
         fromLog,
         fromBroadcast,
         fromAlert,
@@ -277,37 +282,63 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
         expect(opEntries('exit.antirug.upgraded-closed', p.fromLog)).toHaveLength(1);
     });
 
-    it('a failed upgraded sell is reported once: one exit-fired failure, one breaker slot and one failure alert for the dispatch', { timeout: 30_000 }, async () => {
+    it('a failed upgraded sell is reported once: one exit-fired failure, one breaker slot and one failure alert for the dispatch', { timeout: 60_000 }, async () => {
         const p = await parkedRoutineExitThenRug();
         const { sc } = p;
         // The relay never includes a bundle, so neither the routine attempt nor the upgraded anti-rug
-        // attempt consumes the nonce, and the dispatch's 60 s watchdog ends its wait. The run is
-        // observed until the upgraded routine exit has ended too (its public fallback, which the
-        // harness mines, sells the position after the dispatch gave up): within 300 s of fake time.
+        // attempt consumes the nonce, and the upgraded exit goes on to its anti-rug public fallback. That
+        // sell estimates, is signed and mines, but the router reverts it when it executes (status 0, gas
+        // paid, nonce consumed), so the upgraded sell really fails. Plan 24-27 (AUD-EXIT-032): before, the
+        // dispatch's 60 s watchdog gave the exit up during its private attempt and the fallback, mined,
+        // sold the position after the dispatch had reported failure; the dispatch now waits for the
+        // position's real result, so the failure has to be a real one.
+        const router = sc.dex.routerAddress;
+        const fallbackSent = (): boolean => sellsSince(sc, p.fromSubmit).some((s) => s.route === 'public');
+        sc.node.setRead(router, FOT_SELL_SIG, () => (fallbackSent() ? revertReason('UniswapV2: K') : '0x'));
+        // The wallet's balance counts only sells that executed (status 1), so the reverted sell leaves the
+        // position held, as a real token would (the sell-path balance counts every mined sell).
+        const wallet = sc.wallet.address.toLowerCase();
+        sc.node.setRead(sc.token, 'balanceOf(address)', ({ args }) => {
+            const who = String(args[0]).toLowerCase();
+            if (who === sc.pair.toLowerCase()) return encodeResult(['uint256'], [sc.reserves.token]);
+            if (who !== wallet) return encodeResult(['uint256'], [0n]);
+            const sold = sellsSince(sc, 0).filter((s) => sc.node.succeeded(s.hash)).reduce((a, s) => a + decodeSellRaw(s.raw, sellRouterOf(sc), sc.token)!.amountIn, 0n);
+            const left = p.bought - sold;
+            return encodeResult(['uint256'], [left > 0n ? left : 0n]);
+        });
+        // Observed until the upgraded exit has ended with the position still held and every dispatch so
+        // far has reported (the D-40 retries of the same rug event go on while blocks are mined).
         await releaseAndDrive(
             p,
             'miss',
-            () => exitFiredSince(p.fromBroadcast, p.tradeId).length > 0 && opLogged('exit.antirug.upgrade-cancelled', p.fromLog),
-            'the anti-rug exit reporting and the upgraded routine exit ending',
-            300_000,
+            () => {
+                const n = opEntries('antirug.exit.dispatch', p.fromLog).length;
+                return opLogged('exit.antirug.upgraded-still-held', p.fromLog) && n >= 1 && exitFiredSince(p.fromBroadcast, p.tradeId).length === n;
+            },
+            'the upgraded routine exit ending with the position held and the anti-rug exit reporting',
+            sc.graph.exitEngine.exitGiveUpMs(sc.ctx, 'anti-rug') + 60_000,
         );
         const fired = exitFiredSince(p.fromBroadcast, p.tradeId);
         const dispatches = opEntries('antirug.exit.dispatch', p.fromLog).length;
         expect(dispatches).toBeGreaterThanOrEqual(1);
-        // One outcome per dispatch, each a failure, each with one alert; the routine exit's own end
-        // adds none. Plan 24-19 (AUD-ANTIRUG-003/-004, D-40): the dispatches after the first are the
-        // escape's per-block retries of the same rug event, which the breaker counts once.
+        // One outcome per dispatch, each a failure. Plan 24-19 (AUD-ANTIRUG-003/-004, D-40): any dispatch
+        // after the first is the escape's per-block retry of the same rug event, which the breaker counts
+        // once.
         expect(fired).toHaveLength(dispatches);
         expect(fired.every((f) => f.success === false)).toBe(true);
         expect((await breakerFailureSlots('eth')) - p.breakerBefore).toBe(1);
-        // Each dispatch that ended at its watchdog sent one failure alert (a retry that ended
-        // without overrunning its budget, sends none).
-        const aborted = opEntries('antirug.exit.bounded-abort', p.fromLog).length;
-        expect(aborted).toBeGreaterThanOrEqual(1);
-        expect(dispatchFailureAlerts(p.fromAlert)).toBe(aborted);
-        // The upgraded routine exit ran on with anti-rug settings: its anti-rug public fallback sold.
+        // The dispatch waited for the position's real result, so it was never given up at its watchdog
+        // and sent no watchdog-abort alert; the failure is reported once, by the upgraded exit's own
+        // failed-sell alert, and the routine exit's end adds no other.
+        expect(opEntries('antirug.exit.bounded-abort', p.fromLog)).toEqual([]);
+        expect(dispatchFailureAlerts(p.fromAlert)).toBe(0);
+        expect(recordedAlerts().slice(p.fromAlert).filter((a) => typeof a.message === 'string' && / sell failed:\*/.test(a.message)).map((a) => a.message.slice(0, 16))).toEqual(['*[ANTI-RUG EXIT]']);
+        // The upgraded routine exit ran on with anti-rug settings: its anti-rug public fallback was sent
+        // and reverted, and the position is still held.
         expect(opEntries('exit.full.upgraded-to-antirug', p.fromLog).map((o) => o.from)).toEqual(['stop-loss']);
         expect(opEntries('exit.fallback.public.submit', p.fromLog).map((o) => o.reason)).toEqual(['anti-rug']);
+        expect(opEntries('exit.fallback.public.reverted', p.fromLog)).toHaveLength(1);
+        expect(buyRow(sc)!.status).not.toBe('sold');
     });
 
     // Own time limit: a held position, a second launch, a stop-loss, the rug and the yield, about

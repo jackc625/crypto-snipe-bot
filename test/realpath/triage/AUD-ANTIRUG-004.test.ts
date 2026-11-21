@@ -49,6 +49,8 @@ import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
 
 const TRIGGERS = 100;
 const WINDOW_MS = 120_000;
+/** NONCE_LOCK_PRIORITY_WAIT_MS in test/.env.test. */
+const PRIORITY_WAIT_MS = 150_000;
 
 describe('AUD-ANTIRUG-004: a failed anti-rug escape is not retried', () => {
     it('failed-escape-not-retried: an anti-rug exit whose approval the node refuses is never dispatched again within 2 minutes of fake time while the position is still held', async (ctx) => {
@@ -114,11 +116,16 @@ describe('AUD-ANTIRUG-004: a failed anti-rug escape is not retried', () => {
 // Plan 24-19 Task 2 (AUD-ANTIRUG-004, OD-45, D-40, D-03, D-57): the retry belongs to its rug event and
 // keeps trying behind a stuck nonce.
 describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
-    it('escape-behind-unreplaceable-stuck-nonce-dropped: a detected rug on T whose first escape fails at its watchdog behind U\'s anti-rug sell stuck at the anti-rug ceiling is retried each block and signs on the next nonce once U\'s sell mines, counted once', async (ctx) => {
+    it('escape-behind-unreplaceable-stuck-nonce-dropped: a detected rug on T whose first escape is dropped at its priority lock-wait bound behind U\'s anti-rug sell stuck at the anti-rug ceiling is retried each block and signs on the next nonce once U\'s sell mines, counted once', async (ctx) => {
         // Roles (as in AUD-TX-002 antirug-behind-unreplaceable-stuck-nonce-silent): U is the scenario's
         // V3 token, whose anti-rug sell is sent clamped at the anti-rug ceiling and held unmined (no
         // replacement fits); T is a second token (a mined V2 snipe) that the detector watches. Here T's
         // escape comes from a real rug on T's pair through the detector, not a direct dispatch.
+        // Plan 24-27 (AUD-EXIT-032): the anti-rug exit now gives up at its own ladder bound (597 s on Base at
+        // test/.env.test), longer than NONCE_LOCK_PRIORITY_WAIT_MS (150 s), so T's first escape, queued
+        // behind the stuck sell, is dropped by the lock's own wait bound (D-06), not by its watchdog. The
+        // retry window (150 blocks of 2 s) is shorter than the give-up bound, so the lock bound is the one
+        // that leaves room for the D-40 retries this case is about.
         const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true', BASE_MAX_GAS_PRICE_GWEI: '0.013', BASE_ANTIRUG_MAX_GAS_PRICE_GWEI: '0.015' } });
         const antiRugCeiling = 15_000_000n;
         const blockMs = 2_000;
@@ -160,16 +167,17 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         expect(sc.node.minedCount(sc.wallet.address)).toBe(stuckNonce);
 
         // The rug on T: the detector's confirm gate, then T's first escape, which waits behind the
-        // stuck sell and fails at its watchdog.
+        // stuck sell and is dropped at the lock's priority wait bound.
         const fromLog = recordedLogs().length;
         const fromAlerts = recordedAlerts().length;
         const pull = await pullSecondV2(sc, t, { removeBps: 9_500n });
         await driveBlocks(sc, { blockMs, forMs: 30_000, held, until: () => opEntries('antirug.exit.dispatch', fromLog).length >= 1 });
         expect(opEntries('antirug.exit.dispatch', fromLog)).toHaveLength(1);
         const tEvent = `trade:${tRow.id}@${pull.hash.toLowerCase().slice(0, 18)}`;
-        await driveBlocks(sc, { blockMs, forMs: 120_000, held, until: () => opEntries('antirug.escape.retry-pending', fromLog).length >= 1 });
+        await driveBlocks(sc, { blockMs, forMs: PRIORITY_WAIT_MS + 30_000, held, until: () => opEntries('antirug.escape.retry-pending', fromLog).length >= 1 });
         const headAtFailure = sc.node.head;
-        const firstFailedAtWatchdog = opLogged('antirug.exit.bounded-abort', fromLog);
+        const firstDroppedAtLockBound = opEntries('nonce.lock.wait-timeout', fromLog).some((e) => e.lane === 'priority' && e.boundKey === 'NONCE_LOCK_PRIORITY_WAIT_MS');
+        const firstAbortedAtWatchdog = opLogged('antirug.exit.bounded-abort', fromLog);
         // The retry: dispatched again on the next block, still behind the stuck sell.
         await driveBlocks(sc, { blockMs, forMs: 10_000, held, until: () => opEntries('antirug.escape.retry', fromLog).length >= 1 });
         const firstRetry = opEntries('antirug.escape.retry', fromLog)[0];
@@ -195,9 +203,11 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
                 breakerCountForEvent: cb.getRecentTriggers('base').filter((e) => e.rugEventId === tEvent).length,
             },
         });
-        // Details: the first escape failed at its watchdog (D-57: nothing took the stuck nonce over),
-        // the breaker stayed untripped, and no exhausted alert was sent.
-        expect(firstFailedAtWatchdog).toBe(true);
+        // Details: the first escape was dropped at the lock's priority wait bound, before its watchdog
+        // (D-57: nothing took the stuck nonce over), the breaker stayed untripped, and no exhausted alert
+        // was sent.
+        expect(firstDroppedAtLockBound).toBe(true);
+        expect(firstAbortedAtWatchdog).toBe(false);
         expect(sc.ctx.chain.antiRug.retryBlocks).toBe(150);
         expect(opEntries('antirug.confirm-gate.scheduled', fromLog).map((e) => e.rugEventId)).toEqual([tEvent]);
         expect(cb.isCircuitBreakerTripped('base')).toBe(false);
