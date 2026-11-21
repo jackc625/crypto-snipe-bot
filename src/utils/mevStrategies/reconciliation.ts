@@ -377,6 +377,13 @@ export interface SubmitResult {
    */
   waitUntilCannotLand?: () => Promise<'passed' | 'bound'>;
   /**
+   * AUD-TX-050 (CR-14, D-57): a takeover attempt whose grant is still unsettled when the strategy returns
+   * it: the hashes of the settling (lender's) transaction it races. The helper's reconcile then reads the
+   * lender's receipts too: a nonce advance one of them explains is a lost race (the lender mined first),
+   * never landed-not-ours, and the sell is re-signed on the next nonce. Unset on every other attempt.
+   */
+  lenderHashes?: readonly string[];
+  /**
    * AUD-TX-018 (OD-55, D-17): the fee fields this attempt signed (public and relayed strategies), so a
    * retry at the same nonce bids at least 12.5% above them (replacementBid). Unset: no replacement rule
    * (a Flashbots bundle is a new bundle, not a mempool replacement).
@@ -668,7 +675,8 @@ export interface ReconcileLogger {
 
 /** Outcome of the pure reconciliation probe. */
 export interface ReconcileOutcome {
-  outcome: 'included' | 'reverted' | 'not-landed' | 'landed-not-ours';
+  /** 'lost-race' (AUD-TX-050): only with `lenderHashes`; `hash` is then the lender's mined hash. */
+  outcome: 'included' | 'reverted' | 'not-landed' | 'landed-not-ours' | 'lost-race';
   hash?: string;
   receipt?: TransactionReceipt;
 }
@@ -934,6 +942,9 @@ export function reconcileInclusionBoundMs(windowMs: number): number {
  *                                                 then 'not-landed' at deadline
  *   receipt null, latest  >  submittedNonce     → nonce consumed but our hash has
  *                                                 no receipt → 'landed-not-ours'
+ *   (AUD-TX-050) receipt null, latest > submittedNonce, a receipt for one of
+ *   opts.lenderHashes                           → 'lost-race' (the takeover's lender
+ *                                                 mined first; `hash` is its hash)
  *
  * Both receipt AND nonce are required signals; this is NOT `waitForTransaction`
  * keyed on receipt alone. Uses a manual bounded `while (Date.now() < deadline)`
@@ -946,9 +957,10 @@ export async function reconcileInclusion(
   provider: JsonRpcProvider,
   windowMs: number,
   pollMs: number,
-  opts: { stopWhen?: () => boolean } = {}
+  opts: { stopWhen?: () => boolean; lenderHashes?: readonly string[] } = {}
 ): Promise<ReconcileOutcome> {
   const deadline = Date.now() + windowMs;
+  const lenderHashes = opts.lenderHashes ?? [];
 
   // AUD-TX-008 (OD-54, D-04): every provider call is bounded by RPC_TIMEOUT_MS (src/utils/provider.ts),
   // so a read inside the window can fail with a TIMEOUT (or any RPC error). A failed read gives no
@@ -994,6 +1006,12 @@ export async function reconcileInclusion(
         // window for the receipt to propagate; if it never appears, the nonce was
         // consumed by some OTHER tx (manual/competing) → 'landed-not-ours'.
         sawAdvancedNonce = true;
+        // AUD-TX-050 (CR-14, D-57): a takeover attempt's lender (the settling transaction it races) that
+        // mined is what consumed the nonce: a lost race, never landed-not-ours (one nonce, one transaction).
+        for (const h of lenderHashes) {
+          const lenderRead = await readOrNull('getTransactionReceipt', () => provider.getTransactionReceipt(h));
+          if (lenderRead.ok && lenderRead.value) return { outcome: 'lost-race', hash: h, receipt: lenderRead.value };
+        }
       } else if (latest < submittedNonce) {
         // Should be impossible under the re-fetch scheme. Surface the anomaly
         // (project memory: don't dismiss anomalies) but treat as not-landed.
@@ -1024,6 +1042,14 @@ export async function reconcileInclusion(
   if (!sawAdvancedNonce && lastNonceReadFailed) {
     const latest = await provider.getTransactionCount(wallet.address, 'latest');
     if (latest > submittedNonce) sawAdvancedNonce = true;
+  }
+
+  // AUD-TX-050: the lender's receipts once more after the window (not caught, as the reads above).
+  if (sawAdvancedNonce) {
+    for (const h of lenderHashes) {
+      const lenderReceipt = await provider.getTransactionReceipt(h);
+      if (lenderReceipt) return { outcome: 'lost-race', hash: h, receipt: lenderReceipt };
+    }
   }
 
   return { outcome: sawAdvancedNonce ? 'landed-not-ours' : 'not-landed' };
@@ -1130,6 +1156,10 @@ export async function submitWithReconciliation(
   // AUD-TX-010 (D-17): the leg also names the knob that bounds the bid in the operator texts.
   const feeLeg = broadcast?.leg ?? 'buy';
   let prevWaitUntilCannotLand: (() => Promise<'passed' | 'bound'>) | null = null;
+  /** AUD-TX-050: the previous attempt's lender hashes (a takeover left unsettled), else null. */
+  let prevLenderHashes: readonly string[] | null = null;
+  /** AUD-TX-050: a lost takeover race re-signs on the next nonce once, outside the attempt budget. */
+  let lostRaceResigned = false;
   /** null: no yield (none requested, or the attempt could still land); else the attempt's outcome, or a throw. */
   const preemptIfCannotLand = async (
     hash: string,
@@ -1276,11 +1306,26 @@ export async function submitWithReconciliation(
         wallet,
         provider,
         cfg.confirmWindowMs,
-        cfg.pollMs
+        cfg.pollMs,
+        prevLenderHashes !== null ? { lenderHashes: prevLenderHashes } : {}
       );
-      const landed = await resolveOutcome(outcome, prevSignedTxHash, logSink, alert, { attempt, ceilingHit: false });
-      watchInclusion(landed, prevSubmittedNonce, outcome.receipt, prevLastTargetBlock);
-      return landed;
+      if (outcome.outcome === 'lost-race') {
+        // AUD-TX-050 (CR-14, D-57): the previous attempt was a takeover and its lender mined first. This
+        // attempt signs on the re-read nonce (the strategy settles the grant lost-race and bids normally).
+        logSink.warn(
+          { op: 'mev.reconcile.lost-race', attempt, submittedNonce: prevSubmittedNonce, signedTxHash: prevSignedTxHash, minedPriorHash: outcome.hash, nonce },
+          'The takeover lost the race: the settling transaction mined first; signing this attempt on the next nonce'
+        );
+        prevSubmittedNonce = null;
+        prevSignedTxHash = null;
+        prevLastTargetBlock = null;
+        prevWaitUntilCannotLand = null;
+        prevLenderHashes = null;
+      } else {
+        const landed = await resolveOutcome(outcome, prevSignedTxHash, logSink, alert, { attempt, ceilingHit: false });
+        watchInclusion(landed, prevSubmittedNonce, outcome.receipt, prevLastTargetBlock);
+        return landed;
+      }
     }
 
     // AUD-TX-003 (D-02): before signing a further buy attempt, yield to a queued anti-rug exit once
@@ -1425,6 +1470,7 @@ export async function submitWithReconciliation(
     prevSignedTxHash = result.signedTxHash;
     prevLastTargetBlock = result.lastTargetBlock ?? null;
     prevWaitUntilCannotLand = result.waitUntilCannotLand ?? null;
+    prevLenderHashes = result.lenderHashes !== undefined && result.lenderHashes.length > 0 ? result.lenderHashes : null;
     // CR-02 (21.2-12): record the ACTUALLY-BROADCAST handle of this attempt into
     // the caller's side-channel so the no-double-sell guard reconciles the REAL
     // broadcast tx — even if a later attempt throws (ceiling-hit / not-landed),
@@ -1488,14 +1534,18 @@ export async function submitWithReconciliation(
       provider,
       cfg.confirmWindowMs,
       cfg.pollMs,
-      (buyScope !== null || broadcast?.sellEscalation === true) && result.waitUntilCannotLand
-        ? {
-            stopWhen: () => {
-              yieldStop.hit = buyScope !== null ? buyScope.yieldRequested() : sellWantsBoundary();
-              return yieldStop.hit;
-            },
-          }
-        : {}
+      {
+        // AUD-TX-050 (CR-14, D-57): a takeover left unsettled is reconciled against its lender's receipts too.
+        ...(prevLenderHashes !== null ? { lenderHashes: prevLenderHashes } : {}),
+        ...((buyScope !== null || broadcast?.sellEscalation === true) && result.waitUntilCannotLand
+          ? {
+              stopWhen: () => {
+                yieldStop.hit = buyScope !== null ? buyScope.yieldRequested() : sellWantsBoundary();
+                return yieldStop.hit;
+              },
+            }
+          : {}),
+      }
     );
     let steppedAside = false;
     if (yieldStop.hit && outcome.outcome === 'not-landed') {
@@ -1525,6 +1575,30 @@ export async function submitWithReconciliation(
       // next attempt signs at a re-read nonce, never treating the waiter's consumed nonce as ours.
       prevSubmittedNonce = null;
       prevSignedTxHash = null;
+    }
+
+    if (outcome.outcome === 'lost-race') {
+      // AUD-TX-050 (CR-14, D-57): the takeover's lender mined first, after the strategy's own race window:
+      // a lost race, never landed-not-ours. The sell is re-signed on the next nonce at once, one attempt
+      // outside the attempt budget (the strategy settles the grant lost-race and bids normally there).
+      logSink.warn(
+        { op: 'mev.reconcile.lost-race', attempt, submittedNonce: result.submittedNonce, signedTxHash: result.signedTxHash, minedPriorHash: outcome.hash },
+        'The takeover lost the race: the settling transaction mined first; re-signing on the next nonce'
+      );
+      if (lostRaceResigned) {
+        const msg = `MEV takeover at nonce ${result.submittedNonce} reported a second lost race on attempt ${attempt}; a takeover grant is settled once, failing loudly.`;
+        logSink.error({ op: 'mev.reconcile.lost-race-repeated', attempt, submittedNonce: result.submittedNonce }, msg);
+        await alert(msg);
+        throw new Error(msg);
+      }
+      lostRaceResigned = true;
+      prevSubmittedNonce = null;
+      prevSignedTxHash = null;
+      prevLastTargetBlock = null;
+      prevWaitUntilCannotLand = null;
+      prevLenderHashes = null;
+      attempt--;
+      continue;
     }
 
     if (outcome.outcome === 'included') {

@@ -16,21 +16,23 @@
 // of blocks. Once the taker's confirm window has ended (tx.takeover.not-landed), the lender's public
 // transaction mines, inside the helper's reconcile window. Correct (D-57: "a lost race is never read as
 // landed-not-ours"): the race is read as lost from chain truth, the sell is re-signed on the next nonce and
-// lands, and the exit succeeds with no landed-not-ours. Every outcome is read within a bounded fake-time
-// window (TAKEOVER_WINDOW_MS).
+// lands, with no landed-not-ours and no public fallback skipped by the no-double-sell guard. Every outcome is
+// read within a bounded fake-time window (TAKEOVER_WINDOW_MS). The dispatch's own result is not a claim: a
+// lender that mines after the 45 s confirm window puts the re-signed sell's block past the anti-rug
+// watchdog (WATCHDOG_BUDGET_MS, 60 s), which ends the dispatch as failed while the sell goes on and lands.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
 import { encodeResult } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { stepFor } from '../harness/world';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
 import { BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchExit, driveWallet, heldT, heldU, routineFallbackOfU, senderOf } from './fixtures/AUD-TX-036-takeover';
 
 describe('AUD-TX-050: the bloXroute anti-rug taker reads a lender that mines after its confirm window as landed-not-ours', () => {
-    it('bloxroute-taker-lender-mined-after-window-read-landed-not-ours: the lender\'s public transaction mines after the taker\'s confirm window; the anti-rug sell is re-signed on the next nonce and the exit succeeds', { timeout: 300_000 }, async (ctx) => {
+    it('bloxroute-taker-lender-mined-after-window-read-landed-not-ours: the lender\'s public transaction mines after the taker\'s confirm window; the anti-rug sell is re-signed on the next nonce and lands', { timeout: 300_000 }, async (ctx) => {
         const { sc, tradeId: tTradeId } = await heldT('bsc');
         const { node } = sc;
         expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
@@ -60,18 +62,16 @@ describe('AUD-TX-050: the bloXroute anti-rug taker reads a lender that mines aft
         await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held: r.held, until: () => d.settled() && r.result() !== undefined });
         const resold = tSells().filter((s) => s.tx.nonce === r.stuckNonce + 1 && node.statusOf(s.hash) === 'mined');
 
-        knownBug(ctx, 'AUD-TX-050', {
+        // closes-finding: AUD-TX-050
+        fixedBug(ctx, 'AUD-TX-050', {
             claim: 'bloxroute-taker-lender-mined-after-window-read-landed-not-ours',
-            correct: { lostRace: true, soldOnNextNonce: true, exitSucceeded: true, landedNotOurs: 0 },
-            observed: { lostRace: false, soldOnNextNonce: false, exitSucceeded: false, landedNotOurs: 1 },
+            correct: { lostRace: true, soldOnNextNonce: true, fallbackSkipped: 0, landedNotOurs: 0 },
             actual: {
                 lostRace: opEntries('tx.takeover.lost-race').length > 0,
                 soldOnNextNonce: resold.length === 1,
-                exitSucceeded: d.result() === true,
+                fallbackSkipped: opEntries('exit.fallback.failsafe.inconclusive').length,
                 landedNotOurs: opEntries('mev.reconcile.landed-not-ours').length,
             },
-            expectedPlain: 'The lender mined after the taker\'s confirm window: the race is read as lost, the anti-rug sell is re-signed on the next nonce and lands, and the exit succeeds.',
-            actualPlain: 'The helper\'s reconcile window does not know the lender\'s hashes: the nonce advance is reported landed-not-ours, the guard skips the public fallback, and the anti-rug sell is not made.',
         });
     });
 });

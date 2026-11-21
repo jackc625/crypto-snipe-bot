@@ -147,6 +147,8 @@ export class BloxrouteMevStrategy implements MevStrategy {
     // receipt settles it 'taken'; a receipt for one of the lender's hashes settles it 'lost-race' and the
     // exit re-signs on the next nonce inside the same acquisition at its normal bid; neither within the
     // window leaves it unsettled (a later attempt at that nonce keeps the pinned nonce and the bid floor).
+    // AUD-TX-050: an attempt left unsettled carries the lender's hashes to the helper (lenderHashes), whose
+    // reconcile reads a lender mined after this window as a lost race too.
     let takeoverOpen: TakeoverInput | null = broadcast?.takeover ?? null;
     const takeoverGasPrice = (tk: TakeoverInput, market: bigint): bigint => {
       const r = replacementBid(tk.previousBid, { gasPrice: market }, tk.ceilings, 'legacy', { takeover: true });
@@ -200,7 +202,11 @@ export class BloxrouteMevStrategy implements MevStrategy {
         return signAndRelay({ ...a, nonce: next, previousBid: undefined }, null);
       }
       log.info({ op: 'tx.takeover.not-landed', nonce: tk.nonce, hash: result.signedTxHash }, 'Takeover transaction not in a block within the confirm window; the settling transaction still holds the lent nonce and the grant stays unsettled');
-      return result;
+      // AUD-TX-050 (CR-14, D-57): the relay transaction and the lender's public transaction can both still
+      // land, so the race goes on from chain truth through the helper's reconcile window: it is handed the
+      // lender's hashes, and a lender that mines there is a lost race re-signed on the next nonce (the
+      // attempt below with a.nonce past tk.nonce settles the grant), never landed-not-ours.
+      return { ...result, lenderHashes: tk.priorHashes };
     };
     const signAndRelay = async (a: AttemptContext, tk: TakeoverInput | null): Promise<SubmitResult> => {
       // CR-01: clamp-is-final on the legacy gasPrice path. a.priorityFeeWei is the
