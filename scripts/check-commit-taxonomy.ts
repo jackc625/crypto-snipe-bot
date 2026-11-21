@@ -565,7 +565,12 @@ interface CaseOutcome {
 
 const posix = (p: string) => p.split(path.sep).join('/');
 
-class Fixture {
+/**
+ * A throwaway git repository under the OS temp folder (own user, no system or global config, no
+ * hooks). Exported for the triage tests' railed fixture children (plan 24-22), which may not start
+ * git themselves (test/unit/rails/spawnSites.test.ts); nothing else uses it outside the self-test.
+ */
+export class Fixture {
     readonly dir: string;
     readonly env: NodeJS.ProcessEnv;
     private readonly cfgDir: string;
