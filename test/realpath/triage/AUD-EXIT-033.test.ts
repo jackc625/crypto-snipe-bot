@@ -17,12 +17,15 @@
 // presses force-sell on the real dashboard route: it is refused. The simulation is released, the
 // tier sell lands, and the partial sell ends. Correct: the position, still held, has its poll armed.
 //
+// Converted to fixedBug with the fix: the partial sell's finally re-arms the poll of a still-held position
+// when none is armed (after its tiers are stored), and the refusal re-arms it for any other holder.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import type { HoldHandle } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
 import { dashboardOverrides, driveChain, heldPosition, openDashboard, postDriven } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
@@ -60,13 +63,13 @@ describe('AUD-EXIT-033: a force-sell refused by the sell lock leaves the exit mo
         await stepFor(5_000, 100);
         expect(buyRow(sc)?.status).toBe('pending');
 
-        knownBug(ctx, 'AUD-EXIT-033', {
+        // closes-finding: AUD-EXIT-033
+        fixedBug(ctx, 'AUD-EXIT-033', {
             claim: 'force-sell-during-partial-clears-monitor',
             correct: { pollArmed: true },
-            observed: { pollArmed: false },
             actual: { pollArmed: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token) },
-            expectedPlain: 'After a refused force-sell and the partial sell that held the lock, the still-held position has its exit poll armed.',
-            actualPlain: 'The refused force-sell cleared the exit poll and nothing re-arms it: the still-held position has no stop-loss, trailing or urgency exit.',
         });
+        // The partial sell re-armed it once it ended (the refusal leaves a partial holder alone).
+        expect(opLogged('exit.failed.held.rearm-timer', fromLog)).toBe(true);
     });
 });

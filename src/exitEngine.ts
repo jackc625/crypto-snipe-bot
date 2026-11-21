@@ -2632,6 +2632,11 @@ export async function executeFullSell(
         }
         const holder = sellLockHolder(ctx.chain.name, tokenAddress) ?? 'another';
         ctx.log.info({ token: tokenAddress, reason, holder, op: 'exit.sell-lock.held' }, 'Another exit already handling token, skipping');
+        // Plan 24-27 Task 3 (AUD-EXIT-033, CR-08): a caller that cleared the token's poll first (the dashboard
+        // force-sell, Emergency Sell All) gets it re-armed when the position is still held. Not while a partial
+        // sell holds the lock: a monitor armed now would load the stored tiers without the one in flight and
+        // could sell that tier again; the partial sell re-arms the poll itself when it ends.
+        if (reason !== 'anti-rug' && holder !== 'partial-sell') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
         if (report) Object.assign(report, { sold: false, reason: `sell lock held by the ${holder} exit` });
         return false;
     }
@@ -4553,7 +4558,11 @@ export async function executePartialSell(
         // AUD-TX-032 (D-93): as in executeFullSell, the run's wallet hold ends here unless it passed
         // to the waiting anti-rug dispatch with the sell lock.
         if (released !== 'handed-off') ticket.finish();
-        if (released === 'upgrade-cancelled') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
+        // Plan 24-27 Task 3 (AUD-EXIT-033, CR-08): a caller that cleared the token's poll while this partial
+        // held the sell lock (a refused force-sell or Emergency Sell All) left the position with no poll; it
+        // is re-armed here, once the partial's tiers are stored, when the position is still held. Not when the
+        // lock went to a waiting anti-rug dispatch (its own outcome re-arms), nor for a closed monitor.
+        if (released === 'upgrade-cancelled' || (released !== 'handed-off' && !monitorClosed(state))) await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
     }
 }
 
