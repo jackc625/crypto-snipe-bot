@@ -6,10 +6,10 @@ current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
 stopped_at: "Phase 24 gates run 2026-11-20: verification gaps_found (18 code-review criticals verified real: 7 confirmed, 11 narrower, 0 refuted); next /gsd-plan-phase 24 --gaps"
-last_updated: "2026-11-21T00:18:49.873Z"
+last_updated: "2026-11-21T00:35:23.650Z"
 last_activity: 2026-11-20
-last_activity_desc: 24-21 complete (R10 PASS; operator ruling ESC-SECRET-04 on 32 inert scan hits; successor seal SEAL-24 VALID)
-state_head: b6fe3f541ede97dce00b3f4f6a00f7a9d9f8c93d
+last_activity_desc: Phase 24 execution started
+state_head: 28c210b574d08c4aebc1d3faa00bbbe9274004c8
 progress:
   total_phases: 11
   completed_phases: 1
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 
 ## Current Position
 
-Phase: 24 (Capital-Safety Fixes) — READY TO EXECUTE
-Plan: 21 of 21 complete (all 21 Phase 24 plans have a SUMMARY)
-Status: Phase 24 plans complete; phase gates ran 2026-11-20 and verification is **gaps_found** (24-VERIFICATION.md); gap-closure fix plans next (`/gsd-plan-phase 24 --gaps`); the phase is not marked complete
-Last activity: 2026-11-20 — 24-21 complete: R10 operator preflight PASS on the real .env (data/ untouched, manifest equal); operator ruling ESC-SECRET-04 (the 32 inert scan hits are not secrets, exact locations only); phase scan bd35d87..cc9ce1e non-public 0; SEAL-24 written at 206671c and SEAL VALID
+Phase: 24 (Capital-Safety Fixes) — EXECUTING
+Plan: 22 of 29
+Status: Executing the 8 gap-closure plans 24-22..24-29 (`/gsd-execute-phase 24 --gaps-only`, after verification gaps_found); plans 24-01..24-21 complete
+Last activity: 2026-11-20 — gap-closure execution started (24-22 first)
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
