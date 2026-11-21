@@ -11,13 +11,14 @@
 // every bundle misses its slot (fixtures driveChain 'miss'), so the sent attempt is decided not landed
 // and the snipe fails clean (op buy.snipe.fail-clean).
 //   - fail-clean-attempts-hard-coded: correct: the fail-clean line reports the attempts the escalation
-//     signed (1, the bundles sent). Observed: it reports 4.
+//     signed (1, the bundles sent). Observed before the fix: it reported 4. Since the fix the count is
+//     read from the buy intent's recorded hashes (signedAttempts).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
@@ -41,13 +42,11 @@ describe('AUD-BUY-057: the fail-clean snipe log hard-codes four attempts', () =>
         // Setup fact: one attempt was signed and sent.
         expect(walletBundles(sc)).toBe(1);
 
-        knownBug(ctx, 'AUD-BUY-057', {
+        // closes-finding: AUD-BUY-057
+        fixedBug(ctx, 'AUD-BUY-057', {
             claim: 'fail-clean-attempts-hard-coded',
             correct: { attempts: 1 },
-            observed: { attempts: 4 },
             actual: { attempts: opEntries('buy.snipe.fail-clean')[0].attempts },
-            expectedPlain: 'The fail-clean line reports the attempts the escalation signed (here 1).',
-            actualPlain: 'The fail-clean line always reports 4 attempts.',
         });
     });
 });

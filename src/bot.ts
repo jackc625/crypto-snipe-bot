@@ -1081,10 +1081,11 @@ function emitSnipeFailClean(
     poolType: 'v2' | 'v3',
     feeTier: number | null,
     err: unknown,
+    attempts: number,
 ): void {
-    // The genuine snipe path passes no explicit retries → default 3 → 4 attempts
-    // (sendTxWithRetry). This is the documented snipe submission budget.
-    const attempts = 4;
+    // Plan 24-25 Task 4 (AUD-BUY-057, IN-08): `attempts` is the number of attempts the escalation signed
+    // (signedAttempts: the buy intent's recorded hashes), not the budget (was: the constant 4, the
+    // default budget of sendTxWithRetry, whatever the escalation ran).
     const reason = err instanceof Error ? err.message : String(err);
     ctx.log.error(
         {
@@ -4755,6 +4756,21 @@ interface SnipeErrorContext {
 }
 
 /**
+ * Plan 24-25 Task 4 (AUD-BUY-057, IN-08): the attempts a buy's escalation signed, read from its buy
+ * intent's recorded hashes (each attempt records its hash before anything is sent; a nonce taken over
+ * by an anti-rug transaction is not an attempt). 0 with no intent row, or when the row cannot be read.
+ */
+function signedAttempts(intent: BuyIntentHandle | null): number {
+    if (!intent || intent.id === null) return 0;
+    try {
+        const row = getBuyIntent.get(intent.id);
+        return row ? parseIntentHashes(row).filter((h) => !h.takeover).length : 0;
+    } catch {
+        return 0;
+    }
+}
+
+/**
  * The snipe handlers' outcome routine (AUD-BUY-002, D-12): see the section header. Contained: a
  * failure inside it is escalated, never thrown into the listener.
  */
@@ -4767,7 +4783,7 @@ async function settleSnipeAfterError(ctx: ChainContext, o: SnipeErrorContext): P
             await reportBuyPreempted(ctx, o.token, 'snipe', o.err);
             return;
         }
-        emitSnipeFailClean(ctx, o.token, o.poolType, o.feeTier, o.err);
+        emitSnipeFailClean(ctx, o.token, o.poolType, o.feeTier, o.err, signedAttempts(o.intent));
         await sendCtxAlert(ctx, failText);
     };
     // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13): refused inside the nonce lock because the chain
