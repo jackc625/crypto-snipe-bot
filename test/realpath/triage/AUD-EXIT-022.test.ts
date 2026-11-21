@@ -85,7 +85,7 @@ function serveBalance(sc: Scenario, position: bigint): void {
  * until the catch path decided (still held, or closed). `beforeExit` runs right before the price
  * dump that triggers the exit.
  */
-async function failedExitAfterPartial(position: bigint, beforeExit?: (sc: Scenario) => void): Promise<{ sc: Scenario; tradeId: number }> {
+async function failedExitAfterPartial(position: bigint, beforeExit?: (sc: Scenario) => void, beforePartial?: (sc: Scenario) => void): Promise<{ sc: Scenario; tradeId: number }> {
     const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { PARTIAL_SELL_TARGETS: '2x:99', EXIT_ROUTINE_MAX_FAILURES: '1' } });
     sc.node.setRead(sc.token, 'decimals()', encodeResult(['uint8'], [6]));
     // Plan 24-16 (AUD-EXIT-001, OD-14, D-28): the pool's token reserve is 10^18 raw units (10^12 tokens of this
@@ -107,6 +107,7 @@ async function failedExitAfterPartial(position: bigint, beforeExit?: (sc: Scenar
 
     // The 2x tier sells 99 percent and lands: 1 percent of the position is left.
     const fromPartial = sc.node.submitted.length;
+    beforePartial?.(sc);
     await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
     const { sell: partial } = await landNextSell(sc, { fromSubmit: fromPartial });
     expect(partial.amountIn).toBe((position * 99n) / 100n);
@@ -154,22 +155,23 @@ describe('AUD-EXIT-022: the dust floor is a fixed 1000 raw units whatever the de
 
     // Plain case (a mechanism the fix creates, so it cannot fail at the fix's parent for the right
     // reason): 50 raw units are left (a 5000-unit position), which the 6-decimal floor of 100 raw
-    // units treats as dust. The token's decimals() read fails once, at the catch path's dust check,
-    // so no balance is treated as dust: the position stays tracked, and the failure is logged and
-    // alerted. Named mutation (24-09 SUMMARY): "a failed decimals read falls back to the 6-decimal
-    // floor" closes the position and fails this case.
+    // units treats as dust. The token's decimals() read fails at both dust checks that follow: the
+    // partial sell's own balance check (plan 24-27 AUD-EXIT-040: a partial that leaves dust closes the
+    // position) and the catch path's, so no balance is treated as dust: the position stays tracked,
+    // and the failure is logged at each and alerted once. Named mutation (24-09 SUMMARY): "a failed
+    // decimals read falls back to the 6-decimal floor" closes the position and fails this case.
     it('decimals-unknown-not-dust: a failed decimals read treats no balance as dust and alerts', { timeout: 120_000 }, async () => {
         const fromAlert = recordedAlerts().length;
         let decimalsFault: ReturnType<Scenario['node']['failNext']> | undefined;
-        const { sc, tradeId } = await failedExitAfterPartial(5_000n, (s) => {
-            decimalsFault = s.node.failNext('eth_call', { selector: 'decimals()', to: s.token, error: { code: 3, message: 'execution reverted', data: '0x' } });
+        const { sc, tradeId } = await failedExitAfterPartial(5_000n, undefined, (s) => {
+            decimalsFault = s.node.failNext('eth_call', { selector: 'decimals()', to: s.token, times: 2, error: { code: 3, message: 'execution reverted', data: '0x' } });
         });
-        expect(decimalsFault?.fired).toBe(1);
+        expect(decimalsFault?.fired).toBe(2);
         expect(opEntries('exit.failed.but-closed')).toEqual([]);
         expect(opEntries('exit.failed.held').map((o) => o.tradeId)).toEqual([tradeId]);
         expect(exitStateRow(sc, tradeId)).toBeDefined();
         expect(buyRow(sc)?.status).not.toBe('sold');
-        expect(opEntries('exit.dust.decimals-unknown').map((o) => o.tradeId)).toEqual([tradeId]);
+        expect(opEntries('exit.dust.decimals-unknown').map((o) => o.tradeId)).toEqual([tradeId, tradeId]);
         const alerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message)).filter((m) => m.includes('decimals could not be read'));
         expect(alerts).toHaveLength(1);
         expect(alerts[0]).toContain(sc.token);
