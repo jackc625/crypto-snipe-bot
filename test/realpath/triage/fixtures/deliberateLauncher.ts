@@ -1,18 +1,32 @@
 // test/realpath/triage/fixtures/deliberateLauncher.ts
 // Phase 24 plan 24-13 Task 2 (AUD-SCRIPTS-004, OD-69, D-26; D-24): the launcher-driven deliberate buy for
-// test/realpath/triage/AUD-SCRIPTS-004.test.ts. Not a test file; lives beside its tests (a triage fixture,
-// not the harness). Nothing here mocks anything.
+// test/realpath/triage/AUD-SCRIPTS-004.test.ts and test/realpath/triage/AUD-BUY-001.test.ts. Not a test
+// file; lives beside its tests (a triage fixture, not the harness). Nothing here mocks anything.
 //
-// launcherWorld() builds one simulated base chain (createScenario, base V2, on a temp-file database)
+// launcherWorld() builds one simulated eth chain (createScenario, eth V2, on a temp-file database)
 // served on real loopback ports: the reads a deliberate buy and the anti-rug boot make (the factory's
-// getPair, the anti-rug allowlist lockers' and the HoneypotChecker's code), the buy mined at once
-// (autoMine, three confirmations), the real clock (the scenario's fake clock is set to the real time).
-// withLauncher(w, opts, fn) runs scripts/deliberate-buy.ts base <token> <amount> as a railed child
+// getPair, the anti-rug allowlist lockers' and the HoneypotChecker's code), a public transaction mined at
+// once (autoMine, three confirmations), the real clock (the scenario's fake clock is set to the real time).
+// withLauncher(w, opts, fn) runs the real scripts/deliberate-buy.ts eth <token> <amount> as a railed child
 // (sentinel env and key, rails preload, loopback-only network; VITEST unset, since src/main.ts refuses a
 // start under VITEST) inside the sentinel wallet's test mutex, hands `fn` a session (the child's output,
-// its liveness, its stdin, a bounded real-time wait that keeps the chain moving: an empty block every 2 s
-// stamped with the real time, as base produces them), and kills the child when `fn` returns. Every wait
-// is bounded and never throws: the caller reads what happened within it.
+// its liveness, its stdin, a bounded real-time wait that keeps the chain moving: a block every 2 s
+// stamped with the real time), and kills the child when `fn` returns. Every wait is bounded and never
+// throws: the caller reads what happened within it.
+//
+// Plan 24-27 (AUD-EXIT-044, D-258): these worlds ran on base, whose passthrough MEV strategy needs no
+// relay; the boot now refuses base and arb, so they run on eth. Its Flashbots relay URL is hardcoded
+// (src/chainRegistry.ts) and the rails refuse it in a railed child, so the bot process the launcher starts
+// forwards its non-loopback requests to this process, as test/realpath/fixtures/buyKillChild.ts does in
+// its own process: the child's entry is fixtures/deliberateLauncherEntry.ts, which appends one require of
+// a temp module (fixtures/launcherForwardSeam.cjs, installed with this process's forwarding URL) after the
+// rails entry on NODE_OPTIONS and then runs the real launcher; the forwarding server is
+// test/realpath/fixtures/buyKillParent.ts serveThirdParty (the scenario node's relay endpoint and the
+// scenario's axios routes). Each block the session mines also holds every bundle the relay accepted for
+// that block (each sender's next nonces, in arrival order), as a Flashbots builder would. A block that
+// cannot be mined that way is a world fault: it is recorded, and withLauncher throws after the child
+// ended (never read as a claim value). The block cadence (2 s, faster than eth's 12 s) only shortens the
+// waits.
 
 import * as fs from 'node:fs';
 import * as http from 'node:http';
@@ -21,11 +35,16 @@ import * as path from 'node:path';
 import { vi } from 'vitest';
 import { REVERT_EMPTY, encodeResult, harnessState } from '../../harness/chain';
 import { serveLoopback, type Loopback } from '../../harness/loopback';
+import { serveThirdParty, type ThirdParty } from '../../fixtures/buyKillParent';
 import { withSentinelWalletMutex } from '../../harness/sentinelWalletMutex';
 import { createScenario, createTempDbFile, type Scenario } from '../../harness/world';
 import { killProcessTree, spawnRailedChildAsync } from '../../../rails/spawnRailedChild';
 
 const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
+const ENTRY = 'test/realpath/triage/fixtures/deliberateLauncherEntry.ts';
+const FORWARD_SEAM = path.resolve(__dirname, 'launcherForwardSeam.cjs');
+/** The chain every launcher world runs on (AUD-EXIT-044: the boot refuses base and arb). */
+export const LAUNCHER_CHAIN = 'eth';
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 const DEAD = '0x000000000000000000000000000000000000dead';
 const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
@@ -59,11 +78,30 @@ export interface LauncherWorld {
     sc: Scenario<'v2'>;
     file: string;
     lb: Loopback;
+    third: ThirdParty;
+    /** The temp module the bot process requires (installs fixtures/launcherForwardSeam.cjs with third.url). */
+    forwardPreload: string;
+    /** World faults: a block the session could not mine (withLauncher throws on any). */
+    worldErrors: string[];
+}
+
+/** The exact phrase the bot's confirmation asks for. */
+export function buyPhrase(w: LauncherWorld, amount: string): string {
+    return `BUY ${amount} ${LAUNCHER_CHAIN} ${w.sc.token}`;
+}
+
+/** The temp module the bot process loads after the rails: the forwarding seam, pointed at `url`. */
+function writeForwardPreload(url: string): string {
+    const dir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'csb-launcher-forward-'));
+    harnessState().disposers.push(async () => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'forward.cjs');
+    fs.writeFileSync(file, `'use strict';\nrequire(${JSON.stringify(FORWARD_SEAM)}).install(${JSON.stringify(url)});\n`, 'utf8');
+    return file;
 }
 
 export async function launcherWorld(): Promise<LauncherWorld> {
     const file = createTempDbFile();
-    const sc = (await createScenario({ chain: 'base', dexType: 'v2', db: { file } })) as Scenario<'v2'>;
+    const sc = (await createScenario({ chain: LAUNCHER_CHAIN, dexType: 'v2', db: { file } })) as Scenario<'v2'>;
     const { node, ctx } = sc;
     node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
     node.setRead(sc.token, 'allowance(address,address)', REVERT_EMPTY);
@@ -73,8 +111,30 @@ export async function launcherWorld(): Promise<LauncherWorld> {
     node.setCode(sc.checker, CONTRACT_CODE);
     vi.setSystemTime(REAL_DATE_NOW());
     const lb = await serveLoopback(node);
+    const third = await serveThirdParty(sc);
     node.autoMine({ confirmations: 3 });
-    return { sc, file, lb };
+    return { sc, file, lb, third, forwardPreload: writeForwardPreload(third.url), worldErrors: [] };
+}
+
+/** The bundles the relay accepted for the next block, each sender's next nonces in arrival order. */
+function bundlesForNextBlock(sc: Scenario): string[] {
+    const { node } = sc;
+    const next = node.head + 1;
+    const expected = new Map<string, number>();
+    const picked: string[] = [];
+    for (let progress = true; progress; ) {
+        progress = false;
+        for (const s of node.submitted) {
+            if (s.route !== 'bundle' || s.status !== 'accepted' || !s.targetBlocks.includes(next) || picked.includes(s.hash)) continue;
+            const from = (s.tx.from ?? '').toLowerCase();
+            const want = expected.get(from) ?? node.minedCount(from);
+            if (s.tx.nonce !== want) continue;
+            picked.push(s.hash);
+            expected.set(from, want + 1);
+            progress = true;
+        }
+    }
+    return picked;
 }
 
 export interface LedgerEntry {
@@ -123,24 +183,24 @@ export interface LauncherRunResult {
     out: string;
 }
 
-/** Run scripts/deliberate-buy.ts base <token> <amount> as a railed child (see the file header). */
+/** Run scripts/deliberate-buy.ts eth <token> <amount> as a railed child (see the file header). */
 export async function withLauncher(
     w: LauncherWorld,
     opts: { label: string; amount: string; envOverrides?: Record<string, string>; input?: string; maxMs?: number },
     fn: (s: LauncherSession) => Promise<void>,
 ): Promise<LauncherRunResult> {
-    const { sc, file, lb } = w;
+    const { sc, file, lb, forwardPreload } = w;
     const { node } = sc;
     const ledgerRunId = newCaseId(opts.label);
     let out = '';
     await withSentinelWalletMutex(async () => {
-        const child = spawnRailedChildAsync('node', [...TS_NODE, 'scripts/deliberate-buy.ts', 'base', sc.token, opts.amount], {
+        const child = spawnRailedChildAsync('node', [...TS_NODE, ENTRY, forwardPreload, LAUNCHER_CHAIN, sc.token, opts.amount], {
             envOverrides: {
                 DB_PATH: file,
-                ENABLED_CHAINS: 'base',
-                BASE_RPC_URL: lb.httpUrl,
-                BASE_WS_URL: lb.wsUrl,
-                BASE_HONEYPOT_CHECKER_ADDRESS: sc.checker,
+                ENABLED_CHAINS: LAUNCHER_CHAIN,
+                ETH_RPC_URL: lb.httpUrl,
+                ETH_WS_URL: lb.wsUrl,
+                ETH_HONEYPOT_CHECKER_ADDRESS: sc.checker,
                 DASHBOARD_PORT: '0',
                 DASHBOARD_API_KEY: LAUNCHER_DASHBOARD_KEY,
                 ...(opts.envOverrides ?? {}),
@@ -174,7 +234,13 @@ export async function withLauncher(
         const tick = (): void => {
             vi.setSystemTime(REAL_DATE_NOW());
             if (REAL_DATE_NOW() - lastBlockAt >= 2_000) {
-                node.mine({ include: [] });
+                const bundles = bundlesForNextBlock(sc);
+                try {
+                    node.mine({ include: bundles });
+                } catch (e) {
+                    w.worldErrors.push(`block ${node.head + 1} with bundles ${bundles.join(', ')}: ${e instanceof Error ? e.message : String(e)}`);
+                    node.mine({ include: [] });
+                }
                 lastBlockAt = REAL_DATE_NOW();
             }
         };
@@ -212,6 +278,7 @@ export async function withLauncher(
             await lb.whenSocketsClosed();
         }
     });
+    if (w.worldErrors.length > 0) throw new Error(`launcher world fault (not a claim value): ${w.worldErrors.join('; ')}\noutput:\n${out.slice(-6000)}`);
     return { ledger: takeCaseLedger(ledgerRunId), out };
 }
 

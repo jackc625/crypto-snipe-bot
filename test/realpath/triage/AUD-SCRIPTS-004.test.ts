@@ -36,7 +36,7 @@ import { getAddress, parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { LANDED_MARKER, launcherWorld, pauseThroughDashboard, walletBuySends, withLauncher, type LauncherSession } from './fixtures/deliberateLauncher';
+import { LANDED_MARKER, buyPhrase, launcherWorld, pauseThroughDashboard, walletBuySends, withLauncher, type LauncherSession } from './fixtures/deliberateLauncher';
 import { breaker, driveFor, liveGates, liveOverrides, noExitInFlight } from './fixtures/AUD-ANTIRUG-003-live';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
 import { listen, msgLogged, opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
@@ -165,7 +165,7 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
                 await s.waitFor(() => settled(s) || (s.out().includes(PROMPT_MARKER) && s.dashboardPort() !== null), BOOT_MS);
                 if (s.out().includes(PROMPT_MARKER) && s.alive() && !settled(s)) {
                     pauseStatus = await pauseThroughDashboard(s.dashboardPort()!);
-                    s.writeLine(`BUY 0.01 base ${w.sc.token}`);
+                    s.writeLine(buyPhrase(w, '0.01'));
                 }
                 await s.waitFor(() => settled(s), BOOT_MS);
                 await s.waitFor(() => false, SETTLE_MS);

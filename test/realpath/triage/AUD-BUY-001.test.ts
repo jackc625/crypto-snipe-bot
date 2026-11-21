@@ -14,13 +14,15 @@
 // row) and keeps running, monitoring the new position.
 //
 // Proof on the real path (RESEARCH Pattern 13 / Pitfall 6: driven through scripts/deliberate-buy.ts,
-// which exists before and after the fix, with the same positional arguments as before, `base <token>
+// which exists before and after the fix, with the same three positional arguments, `<chain> <token>
 // 0.01`, so the R2 reversal, which restores the self-signing script, fails on the labelled assertion
 // and never on a usage error):
-//   - This process serves one simulated base chain (createScenario on a temp-file database) on real
-//     loopback ports (serveLoopback), mines the buy at once (autoMine, three confirmations), and keeps
-//     the chain moving on the real clock (an empty block every 2 s with a real-time timestamp, as base
-//     produces them; the bot's preflight checks the head's age).
+//   - This process serves one simulated chain (createScenario on a temp-file database) on real
+//     loopback ports (serveLoopback) and keeps it moving on the real clock (a block every 2 s with a
+//     real-time timestamp; the bot's preflight checks the head's age). Plan 24-27 (AUD-EXIT-044,
+//     D-258): the chain is eth, since the boot now refuses base (passthrough); the buy goes to the
+//     Flashbots relay, which the bot process forwards to this process, and lands in the next block the
+//     session mines (fixtures/deliberateLauncher.ts, shared with AUD-SCRIPTS-004.test.ts).
 //   - The launcher runs as a railed child (sentinel env and key, rails preload, loopback-only
 //     network) with VITEST unset (src/main.ts refuses a start under VITEST), inside the sentinel
 //     wallet's test mutex (the bot takes the machine-wide lock for the one sentinel wallet). Its
@@ -45,81 +47,24 @@
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { Wallet, parseEther } from 'ethers';
-import { REVERT_EMPTY, encodeResult, harnessState, type FakeNode } from '../harness/chain';
+import { REVERT_EMPTY, encodeResult, type FakeNode } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { serveLoopback } from '../harness/loopback';
-import { withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
-import { createScenario, createTempDbFile, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { killProcessTree, readSentinels, spawnRailedChildAsync } from '../../rails/spawnRailedChild';
+import { createScenario, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import { readSentinels } from '../../rails/spawnRailedChild';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
+import { LANDED_MARKER, buyPhrase, childLines, launcherWorld, withLauncher, type ChildLine, type LedgerEntry } from './fixtures/deliberateLauncher';
 
 /** The longest the bot may take to boot and land the buy (real time). */
 const BOOT_AND_BUY_MS = 180_000;
 /** The bounded window the buying process is observed for after BUY LANDED (real time). */
 const STAY_MS = 20_000;
 const TEST_TIMEOUT_MS = 420_000;
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
-const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for an allowlisted locker or the checker: deployed contracts, so getCode is non-empty. */
 const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
-const LANDED_MARKER = '--- RESULT: BUY LANDED ---';
-
-// Real timers, captured when this module loads (before the scenario installs the fake clock).
-const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
-const REAL_DATE_NOW: () => number = Date.now;
-const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, ms));
-
-type ChildLine = Record<string, unknown> & { op?: string; msg?: string };
-
-/** The child's pino lines (JSON on stdout), in order. Console text lines are skipped. */
-function childLines(stdout: string): ChildLine[] {
-    const out: ChildLine[] = [];
-    for (const line of stdout.split(/\r?\n/)) {
-        if (!line.startsWith('{')) continue;
-        try {
-            out.push(JSON.parse(line) as ChildLine);
-        } catch {
-            /* a console line that happens to start with a brace */
-        }
-    }
-    return out;
-}
-
-let caseCounter = 0;
-/**
- * A case ledger ID for one child (Date.now() is frozen under the fixed clock, so a random part
- * keeps IDs unique); the folder is removed at teardown if the test did not take it.
- */
-function newCaseId(label: string): string {
-    caseCounter += 1;
-    const id = `case-realpath-aud-buy-001-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`;
-    harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true }));
-    return id;
-}
-
-interface LedgerEntry {
-    kind: string;
-    target?: unknown;
-}
-
-function takeCaseLedger(runId: string): LedgerEntry[] {
-    const dir = path.join(LEDGER_ROOT, runId);
-    const entries: LedgerEntry[] = [];
-    if (!fs.existsSync(dir)) return entries;
-    for (const name of fs.readdirSync(dir)) {
-        if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as LedgerEntry);
-    }
-    fs.rmSync(dir, { recursive: true, force: true });
-    return entries;
-}
 
 /** Answer the reads a deliberate buy and the anti-rug boot path make that the scenario table lacks. */
 function liveMarket(sc: Scenario<'v2'> | Scenario<'v3'>): void {
@@ -166,94 +111,33 @@ interface LauncherRun {
 }
 
 /**
- * Run scripts/deliberate-buy.ts base <token> 0.01 as a railed child against this process's chain and
+ * Run scripts/deliberate-buy.ts eth <token> 0.01 as a railed child against this process's chain and
  * observe it (see the header). Plan 24-13 Task 2 (D-26): the bot now asks for the typed confirmation
- * before signing (end of input refuses), so the operator's exact phrase `BUY 0.01 base <token>` is
+ * before signing (end of input refuses), so the operator's exact phrase `BUY 0.01 eth <token>` is
  * written to the child's stdin (the terminal) and the input ended.
  */
 async function launcherRun(label: string): Promise<LauncherRun> {
-    const file = createTempDbFile();
-    const sc = await createScenario({ chain: 'base', dexType: 'v2', db: { file } });
+    const w = await launcherWorld();
+    const { sc } = w;
     const { node, token, pair } = sc;
-    liveMarket(sc);
-    node.setCode(sc.checker, CONTRACT_CODE);
-    vi.setSystemTime(REAL_DATE_NOW());
-    const lb = await serveLoopback(node);
-    node.autoMine({ confirmations: 3 });
-    const ledgerRunId = newCaseId(label);
-    let out = '';
-    let running = false;
-    let exitStatus: number | null = null;
-    let landedAt: number | null = null;
+    let landed = false;
     let stillRunningAfterWindow = false;
     let pairSubscriptionLive = false;
+    let exitStatus: number | null = null;
     let setupError: string | null = null;
-    await withSentinelWalletMutex(async () => {
-        const child = spawnRailedChildAsync('node', [...TS_NODE, 'scripts/deliberate-buy.ts', 'base', token, '0.01'], {
-            envOverrides: {
-                DB_PATH: file,
-                ENABLED_CHAINS: 'base',
-                BASE_RPC_URL: lb.httpUrl,
-                BASE_WS_URL: lb.wsUrl,
-                BASE_HONEYPOT_CHECKER_ADDRESS: sc.checker,
-                // The bot's own preflight (cross-env rule) refuses a dashboard key under 16 characters;
-                // an inert test value (the dashboard binds 127.0.0.1 on a free port).
-                DASHBOARD_PORT: '0',
-                DASHBOARD_API_KEY: 'aud-buy-001-test-dashboard-key',
-            },
-            withVitestEnv: false,
-            timeoutMs: BOOT_AND_BUY_MS + STAY_MS + 60_000,
-            ledgerRunId,
-            input: `BUY 0.01 base ${token}\n`,
-        });
-        running = true;
-        child.stdout?.on('data', (c: Buffer) => (out += c.toString('utf8')));
-        child.stderr?.on('data', (c: Buffer) => (out += c.toString('utf8')));
-        const ended = new Promise<void>((resolve) => {
-            child.once('error', (e) => {
-                setupError = `the launcher could not run: ${e.message}`;
-                running = false;
-                resolve();
-            });
-            child.once('close', (status) => {
-                exitStatus = status;
-                running = false;
-                resolve();
-            });
-        });
-        harnessState().disposers.push(async () => {
-            if (running && child.pid !== undefined) killProcessTree(child.pid);
-            await ended;
-        });
-        // The chain moves on the real clock: an empty block every 2 s, stamped with the real time.
-        let lastBlockAt = REAL_DATE_NOW();
-        const tick = (): void => {
-            vi.setSystemTime(REAL_DATE_NOW());
-            if (REAL_DATE_NOW() - lastBlockAt >= 2_000) {
-                node.mine({ include: [] });
-                lastBlockAt = REAL_DATE_NOW();
-            }
-        };
-        const bootEnd = REAL_DATE_NOW() + BOOT_AND_BUY_MS;
-        while (running && landedAt === null && REAL_DATE_NOW() < bootEnd) {
-            tick();
-            if (out.includes(LANDED_MARKER)) landedAt = REAL_DATE_NOW();
-            await realSleep(200);
-        }
-        if (landedAt !== null) {
-            while (running && REAL_DATE_NOW() < landedAt + STAY_MS) {
-                tick();
-                await realSleep(200);
-            }
-            stillRunningAfterWindow = running;
-            pairSubscriptionLive = running && subscribedTo(node, pair);
-        } else if (running) {
+    const run = await withLauncher(w, { label, amount: '0.01', input: `${buyPhrase(w, '0.01')}\n`, maxMs: BOOT_AND_BUY_MS + STAY_MS + 60_000 }, async (s) => {
+        await s.waitFor(() => !s.alive() || s.out().includes(LANDED_MARKER), BOOT_AND_BUY_MS);
+        landed = s.out().includes(LANDED_MARKER);
+        if (landed) {
+            await s.waitFor(() => !s.alive(), STAY_MS);
+            stillRunningAfterWindow = s.alive();
+            pairSubscriptionLive = s.alive() && subscribedTo(node, pair);
+        } else if (s.alive()) {
             setupError = `no ${LANDED_MARKER} within ${BOOT_AND_BUY_MS} real ms`;
         }
-        if (running && child.pid !== undefined) killProcessTree(child.pid);
-        await ended;
-        await lb.whenSocketsClosed();
+        exitStatus = s.exitStatus();
     });
+    const out = run.out;
     const row = sc.graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy'").get(token.toLowerCase()) as LauncherRun['row'];
     const exitResume = sc.graph.dbModule.getResumeExitMonitorTrades.all() as Array<{ id: number }>;
     const antiRugResume = sc.graph.dbModule.getResumeAntiRugTrades.all() as Array<{ id: number; pair_or_pool_address: string }>;
@@ -264,7 +148,7 @@ async function launcherRun(label: string): Promise<LauncherRun> {
         out,
         lines,
         ops: lines.map((l) => l.op).filter((o): o is string => typeof o === 'string'),
-        landed: landedAt !== null,
+        landed,
         exitPollsAfterLanding: markerAt < 0 ? 0 : childLines(out.slice(markerAt)).filter((l) => l.op === 'exit.poll.cycle').length,
         stillRunningAfterWindow,
         exitStatus,
@@ -272,7 +156,7 @@ async function launcherRun(label: string): Promise<LauncherRun> {
         row,
         rowInExitResume: row !== undefined && exitResume.some((t) => t.id === row.id),
         rowInAntiRugResume: row !== undefined && antiRugResume.some((t) => t.id === row.id && t.pair_or_pool_address.toLowerCase() === pair.toLowerCase()),
-        ledger: takeCaseLedger(ledgerRunId),
+        ledger: run.ledger,
         setupError,
     };
 }
@@ -294,6 +178,9 @@ function expectLauncherDetails(r: LauncherRun): void {
     // One buy was mined on the shared chain, the one the trades row records.
     const landed = sc.node.submitted.filter((s) => s.status === 'mined' && s.tx.from?.toLowerCase() === sentinelAddress.toLowerCase() && s.tx.to?.toLowerCase() === sc.dex.routerAddress.toLowerCase());
     expect(landed, describeRun(r)).toHaveLength(1);
+    // It went to the Flashbots relay (forwarded by the bot process to this process's stand-in), as an eth buy does.
+    expect(landed[0].route, describeRun(r)).toBe('bundle');
+    expect(sc.node.relay.some((e) => e.method === 'eth_sendBundle'), describeRun(r)).toBe(true);
     expect(r.row).toMatchObject({ status: 'pending', tx_hash: landed[0].hash });
     // Its D-12 intent row is linked to that trades row.
     const intent = sc.graph.db.prepare('SELECT state, trade_id AS tradeId, source FROM buy_intents WHERE token = ?').all(sc.token.toLowerCase());
@@ -341,7 +228,7 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
                 actual: { buyLanded: r.landed, antiRugHeldByRunningProcess, pairSubscriptionLive: r.pairSubscriptionLive, baselineVisibleToRunningProcess: r.rowInAntiRugResume },
             });
             expectLauncherDetails(r);
-            const installed = r.lines.filter((l) => l.op === 'antirug.listener.subscribed' && l.chain === 'base' && Number(l.addresses) >= 1);
+            const installed = r.lines.filter((l) => l.op === 'antirug.listener.subscribed' && l.chain === 'eth' && Number(l.addresses) >= 1);
             expect(installed.length, describeRun(r)).toBeGreaterThan(0);
         },
         TEST_TIMEOUT_MS,
