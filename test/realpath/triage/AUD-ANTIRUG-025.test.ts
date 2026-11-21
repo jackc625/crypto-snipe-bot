@@ -125,10 +125,11 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         // The fixed shape, after the marker: the position is protected in the bot's own state (kept).
         expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === trade.id && p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', token)).toBe(true);
-        // Step 3 (register) installed the filter; step 4 (per-chain start) found it live and left it
-        // (was: both logged the filter installed, 2).
+        // Step 4 (the per-chain arm) installed the filter once; plan 24-24 Task 1 (AUD-ANTIRUG-028):
+        // Step 3 registers without arming, so nothing found it live to leave (was, 24-07: Step 3
+        // installed it and Step 4 logged it unchanged; before that, both logged it installed, 2).
         expect(recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'antirug.listener.subscribed')).toHaveLength(1);
-        expect(recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'antirug.listener.unchanged')).toHaveLength(1);
+        expect(recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'antirug.listener.unchanged')).toHaveLength(0);
         // One eth_subscribe for the pair after the restart and no eth_unsubscribe (was: the
         // subscribe, then its eth_unsubscribe); the node holds that subscription, the only logs one.
         const afterRestart = node.callLog.slice(fromCall).filter((c) => c.endpoint === 'ws' && (c.method === 'eth_subscribe' || c.method === 'eth_unsubscribe'));
