@@ -21,7 +21,7 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { stepFor } from '../harness/world';
 import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
@@ -52,18 +52,16 @@ describe('AUD-TX-036: the Flashbots anti-rug taker reads a lost race as landed-n
         await driveEth(sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, mode: 'land', until: () => d.settled() && w.buyResult() !== undefined });
         const resold = sellsSince(sc, d.from).filter((s) => s.tx.nonce === w.stuckNonce + 1 && node.statusOf(s.hash) === 'mined');
 
-        knownBug(ctx, 'AUD-TX-036', {
+        // closes-finding: AUD-TX-036
+        fixedBug(ctx, 'AUD-TX-036', {
             claim: 'flashbots-taker-lost-race-read-landed-not-ours',
             correct: { lostRace: true, soldOnNextNonce: true, exitSucceeded: true, landedNotOurs: 0 },
-            observed: { lostRace: false, soldOnNextNonce: false, exitSucceeded: false, landedNotOurs: 1 },
             actual: {
                 lostRace: opEntries('tx.takeover.lost-race').length > 0,
                 soldOnNextNonce: resold.length === 1,
                 exitSucceeded: d.result() === true,
                 landedNotOurs: opEntries('mev.reconcile.landed-not-ours').length,
             },
-            expectedPlain: 'A takeover bundle whose lender mines in a later target block is read as a lost race; the anti-rug sell is re-signed on the next nonce and the exit sells.',
-            actualPlain: 'The bundle is decided after its first target block only; the lender mining one block later is read as landed-not-ours, the public fallback is skipped and nothing is sold.',
         });
     });
 });

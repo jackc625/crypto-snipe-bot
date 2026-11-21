@@ -308,6 +308,35 @@ export class FlashbotsMevStrategy implements MevStrategy {
       return null;
     };
 
+    /**
+     * AUD-TX-036 (CR-14, D-57): after a takeover bundle's first target block, poll this bundle's receipt
+     * and the lender's until the bundle can no longer land (its waitUntilCannotLand: the head past its
+     * last target block, or the confirm window). 'ours': this bundle is in a block; 'prior': one of the
+     * lender's hashes mined first (a lost race, never read as landed-not-ours); 'ended': neither, so the
+     * nonce is still the settling transaction's. A failed read is logged and read again at the next poll.
+     */
+    const raceUntilCannotLand = async (tk: TakeoverInput, result: SubmitResult): Promise<{ kind: 'ours' } | { kind: 'prior'; hash: string } | { kind: 'ended' }> => {
+      let ended = result.waitUntilCannotLand === undefined;
+      const cannotLand = result.waitUntilCannotLand ? result.waitUntilCannotLand().then(() => { ended = true; }) : Promise.resolve();
+      for (;;) {
+        try {
+          if (await provider.getTransactionReceipt(result.signedTxHash)) return { kind: 'ours' };
+        } catch (err) {
+          log.warn({ op: 'tx.takeover.read-failed', nonce: tk.nonce, hash: result.signedTxHash, err }, 'Takeover: a receipt read of the bundle transaction failed; checking again at the next poll');
+        }
+        const prior = await priorHashMined(tk);
+        if (prior !== null) return { kind: 'prior', hash: prior };
+        if (ended) return { kind: 'ended' };
+        await Promise.race([
+          cannotLand,
+          new Promise<void>((r) => {
+            const t = setTimeout(r, cfg.pollMs);
+            if (typeof t.unref === 'function') t.unref();
+          }),
+        ]);
+      }
+    };
+
     // The per-attempt submit closure: simulate-before-submit, then sendBundle at
     // the helper-supplied nonce + escalated/clamped priority fee. It MUST NOT
     // itself retry — the helper owns the loop.
@@ -330,7 +359,17 @@ export class FlashbotsMevStrategy implements MevStrategy {
         takeoverOpen = null;
         return result;
       }
-      const minedPrior = await priorHashMined(tk);
+      // AUD-TX-036 (CR-14, D-57): the bundle still targets later blocks, and the lender's public
+      // transaction is still pending in the public pool, so the race is decided from chain truth for the
+      // whole time the bundle can land: our receipt settles the grant 'taken', the lender's 'lost-race'.
+      const raced = await raceUntilCannotLand(tk, result);
+      if (raced.kind === 'ours') {
+        tk.settle({ status: 'taken', hash: result.signedTxHash });
+        takeoverOpen = null;
+        log.info({ op: 'tx.takeover.landed-late', nonce: tk.nonce, hash: result.signedTxHash }, 'Takeover bundle landed in a later target block');
+        return { ...result, nativeConfirmed: true };
+      }
+      const minedPrior = raced.kind === 'prior' ? raced.hash : null;
       if (minedPrior !== null) {
         tk.settle({ status: 'lost-race' });
         takeoverOpen = null;
