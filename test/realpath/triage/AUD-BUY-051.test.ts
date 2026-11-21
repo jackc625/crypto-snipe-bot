@@ -13,6 +13,10 @@
 //   - goplus-lock-read-unbounded: correct: goplusLocks settles within 2 x RPC_TIMEOUT_MS (one attempt,
 //     bounded by RPC_TIMEOUT_MS). Observed: it has not settled when that bound passes.
 //
+// Fixed by plan 24-25 Task 5: the GoPlus and Mudra reads (and their sibling, the Unicrypt read) make one
+// attempt bounded by RPC_TIMEOUT_MS (withTimeout plus axios' timeout). The claim is a fixedBug call
+// (correct unchanged).
+//
 // Nothing here mocks anything: the child loads no harness mock, and the network is the loopback server.
 
 import { describe, expect, it, onTestFailed } from 'vitest';
@@ -21,7 +25,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
@@ -84,13 +88,14 @@ describe('AUD-BUY-051: the GoPlus lock read has no wall-clock bound', () => {
         expect(out.requests).toBeGreaterThanOrEqual(1);
         expectRailedLoopbackOnly(ledgerRunId);
 
-        knownBug(ctx, 'AUD-BUY-051', {
+        // closes-finding: AUD-BUY-051
+        fixedBug(ctx, 'AUD-BUY-051', {
             claim: 'goplus-lock-read-unbounded',
             correct: { settledWithinBound: true },
-            observed: { settledWithinBound: false },
             actual: { settledWithinBound: out.settled },
-            expectedPlain: 'A GoPlus lock read whose answer never comes gives up within RPC_TIMEOUT_MS, so the safety bank is not held.',
-            actualPlain: 'The read waits on axios\'s 10 s idle timeout, retried four times, and holds the V2 safety bank about 47 s.',
         });
+        // The one bounded attempt counts no GoPlus lock.
+        expect(out.records).toEqual([]);
+        expect(out.requests).toBe(1);
     });
 });

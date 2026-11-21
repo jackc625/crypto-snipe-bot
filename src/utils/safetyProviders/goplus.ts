@@ -5,8 +5,9 @@
 // No API key needed for basic use.
 
 import axios from 'axios';
-import { retry } from '../retry';
 import { logger } from '../logger';
+import { rpcTimeoutMs } from '../boundedRequest';
+import { withTimeout } from '../withTimeout';
 import type { ChainContext } from '../../chainRegistry';
 import type { LockRecord } from './lockShare';
 
@@ -43,13 +44,27 @@ export function goplusFlagSet(v: unknown): boolean {
     return String(v) === '1';
 }
 
+/**
+ * GoPlus token_security for one token, or null (logged) when the request fails, times out or GoPlus
+ * returns no data.
+ *
+ * Phase 24 plan 24-25 Task 5 (AUD-BUY-051, 24-REVIEW.md WR-07): one attempt, bounded by RPC_TIMEOUT_MS
+ * of wall-clock time (axios' own timeout plus withTimeout, as src/utils/safetyProviders/unicrypt.ts:
+ * axios' Node timeout is a socket idle timeout). The V2 lock gate asks GoPlus on every snipe and the
+ * safety bank waits for it (a Promise.all), so the old 10 s idle timeout inside a 4-attempt retry held
+ * every V2 snipe for about 47 s when GoPlus did not answer. A failed read counts no GoPlus lock (fail
+ * closed for the gate).
+ */
 async function fetchGoPlusTokenSecurity(chainId: number, tokenAddress: string): Promise<GoPlusTokenResult | null> {
     try {
-        const { data } = await retry(() =>
-            axios.get(`${GOPLUS_BASE_URL}/token_security/${chainId}`, {
+        const timeoutMs = rpcTimeoutMs();
+        const { data } = await withTimeout(
+            () => axios.get(`${GOPLUS_BASE_URL}/token_security/${chainId}`, {
                 params: { contract_addresses: tokenAddress },
-                timeout: 10000,
-            })
+                timeout: timeoutMs,
+            }),
+            timeoutMs,
+            'goplus token security',
         );
 
         if (data.code !== 1 || !data.result) {

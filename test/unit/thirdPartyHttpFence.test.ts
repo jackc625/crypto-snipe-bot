@@ -7,9 +7,9 @@
 // safety bank, src/utils/safetyProviders/unicrypt.ts, 4 attempts per buy). These cases show the fence
 // refuses a non-loopback axios request before any connection, lets loopback through, and acts on the
 // axios module the bot itself imports: the bot's real V2 lock gate (since plan 24-11 Task 10 it asks
-// Unicrypt and GoPlus) is refused on all 4 attempts (initial + 3 retries) of each and decides from the
-// LP burned on chain (before 24-11 the Unicrypt check's own burn-check fallback, the path every live
-// attempt took in that run).
+// Unicrypt and GoPlus) is refused on its one attempt at each (plan 24-25 Task 5, AUD-BUY-051: one
+// bounded attempt; it was 4, initial + 3 retries) and decides from the LP burned on chain (before 24-11
+// the Unicrypt check's own burn-check fallback, the path every live attempt took in that run).
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import * as http from 'http';
@@ -63,9 +63,9 @@ describe('thirdPartyHttpFence (24-04 repair: fork tests make no live third-party
 
     // Plan 24-11 Task 10 (AUD-BUY-028, OD-30, D-15): the lock gate replaced unicryptLockCheck and its
     // burn-check fallback; it asks Unicrypt and GoPlus (ETH's token-security provider) and reads the
-    // burn addresses' LP balances itself, so the fork run's path is now: both providers refused on all
-    // 4 attempts, and the gate decides from the burned share.
-    it("fences the bot's own axios: the real V2 lock gate's Unicrypt and GoPlus requests are refused on all 4 attempts each, and it decides from the LP burned on chain", async () => {
+    // burn addresses' LP balances itself, so the fork run's path is now: both providers refused on their
+    // one attempt (plan 24-25, AUD-BUY-051), and the gate decides from the burned share.
+    it("fences the bot's own axios: the real V2 lock gate's Unicrypt and GoPlus requests are refused on their one attempt each, and it decides from the LP burned on chain", async () => {
         const { isLiquidityLockedForChain } = await import('../../src/utils/tokenSafety');
         const pairIface = new ethers.Interface(['function balanceOf(address) view returns (uint256)', 'function totalSupply() view returns (uint256)']);
         const coder = ethers.AbiCoder.defaultAbiCoder();
@@ -91,7 +91,7 @@ describe('thirdPartyHttpFence (24-04 repair: fork tests make no live third-party
             const pending = isLiquidityLockedForChain(ctx, '0x1111111111111111111111111111111111111111', '0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3');
             await vi.runAllTimersAsync();
             const locked = await pending;
-            expect([...fence.refused].sort()).toEqual(['api.gopluslabs.io', 'api.gopluslabs.io', 'api.gopluslabs.io', 'api.gopluslabs.io', 'api.unicrypt.network', 'api.unicrypt.network', 'api.unicrypt.network', 'api.unicrypt.network']);
+            expect([...fence.refused].sort()).toEqual(['api.gopluslabs.io', 'api.unicrypt.network']);
             expect(locked).toBe(true);
         } finally {
             vi.useRealTimers();

@@ -16,9 +16,9 @@
 // held response: the server accepted the connection and never answers) until the test releases it;
 // every other answer is the scenario's. Measured: whether the bank decided (its "Safety checks failed,
 // skipping" or "All safety checks passed, buying" line) within 120 s of fake time after the first
-// Unicrypt request; a bounded window, not "forever". 120 s is above the fix's bound: four attempts
-// (retry's three retries) of RPC_TIMEOUT_MS (15 s in test/.env.test) plus retry's 1, 2 and 4 s
-// sleeps is 67 s. The measurement is taken first; if the bank was still waiting, the held requests
+// Unicrypt request; a bounded window, not "forever". 120 s is above the fix's bound: one attempt of
+// RPC_TIMEOUT_MS (15 s in test/.env.test) since plan 24-25 Task 5 (AUD-BUY-051), four attempts with
+// retry's 1, 2 and 4 s sleeps (67 s) before it. The measurement is taken first; if the bank was still waiting, the held requests
 // are then answered with the scenario's own lock and the resulting buy is landed and armed before
 // the labelled assertion runs, so a reversed fix fails on the label with nothing left running.
 //
@@ -141,11 +141,11 @@ describe('AUD-BUY-016: the lock providers are bounded and GoPlus is asked about 
             correct: { bankDecidedWithin120s: true },
             actual: { bankDecidedWithin120s: decided },
         });
-        // The bound worked as built: every attempt was parked and given up on (retry's four) and no
+        // The bound worked as built: the one attempt (plan 24-25, AUD-BUY-051) was parked and given up on, and no
         // Unicrypt lock was counted; the bank then decided on the other reports (since plan 24-11
         // Task 10 the gate also asks GoPlus, whose report names the scenario's lock custodian holding
         // the whole LP supply), so the bot buys; that buy is landed and armed.
-        expect(held.parked()).toBe(4);
+        expect(held.parked()).toBe(1);
         expect(logged('Unicrypt API failed; no Unicrypt lock is counted')).toHaveLength(1);
         expect(logged('All safety checks passed, buying')).toHaveLength(1);
         await finishBuy(sc);
@@ -162,8 +162,8 @@ describe('AUD-BUY-016: the lock providers are bounded and GoPlus is asked about 
         await sc.fireNewPair();
         const end = Date.now() + WINDOW_MS;
         while (!bankDecided() && Date.now() < end) await stepFor(500);
-        // Mudra was asked about this pair and failed (retry's four attempts), so the fallback ran.
-        expect(harnessState().httpLog.filter((h) => h.url.toLowerCase() === `${MUDRA}${sc.pair.toLowerCase()}`)).toHaveLength(4);
+        // Mudra was asked about this pair and failed (one attempt since plan 24-25, AUD-BUY-051), so the fallback ran.
+        expect(harnessState().httpLog.filter((h) => h.url.toLowerCase() === `${MUDRA}${sc.pair.toLowerCase()}`)).toHaveLength(1);
         const skip = logged('Safety checks failed, skipping')[0] as { checks?: Record<string, unknown> } | undefined;
         const lockGatePassed = skip?.checks === undefined ? logged('All safety checks passed, buying').length > 0 : skip.checks.locked === true;
         const asked = goplusAsked(sc);

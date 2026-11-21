@@ -13,7 +13,8 @@
 // token-security provider) on every check, which replaces the old Mudra-error fallback to GoPlus.
 
 import axios from 'axios';
-import { retry } from '../retry';
+import { rpcTimeoutMs } from '../boundedRequest';
+import { withTimeout } from '../withTimeout';
 import type { ChainContext } from '../../chainRegistry';
 import type { LockRecord } from './lockShare';
 
@@ -30,14 +31,23 @@ function unixSeconds(v: unknown): number | null {
     return Number.isFinite(n) ? n : null;
 }
 
-/** The Mudra locks reported for `pairAddress`, normalized. An API failure or no locks returns [] and logs why. */
+/**
+ * The Mudra locks reported for `pairAddress`, normalized. An API failure or no locks returns [] and logs why.
+ *
+ * Phase 24 plan 24-25 Task 5 (AUD-BUY-051, 24-REVIEW.md WR-07): one attempt, bounded by RPC_TIMEOUT_MS of
+ * wall-clock time (axios' own timeout plus withTimeout, as unicrypt.ts), so a Mudra answer that never
+ * comes cannot hold the BSC V2 safety bank (was a 10 s socket idle timeout inside a 4-attempt retry).
+ */
 export async function mudraLocks(ctx: ChainContext, pairAddress: string): Promise<LockRecord[]> {
     let data: { data?: { locks?: unknown } };
     try {
-        ({ data } = await retry(() =>
-            axios.get(`https://api.mudra.website/api/v1/locker/pair/${pairAddress}`, {
-                timeout: 10000,
-            })
+        const timeoutMs = rpcTimeoutMs();
+        ({ data } = await withTimeout(
+            () => axios.get(`https://api.mudra.website/api/v1/locker/pair/${pairAddress}`, {
+                timeout: timeoutMs,
+            }),
+            timeoutMs,
+            'mudra lock check',
         ));
     } catch (e) {
         ctx.log.warn({ err: e, pair: pairAddress, check: 'mudra' }, 'Mudra API failed; no Mudra lock is counted');

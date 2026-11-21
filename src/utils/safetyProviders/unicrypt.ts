@@ -14,7 +14,6 @@
 // reads the burn addresses' LP balances on every check, provider answer or not.
 
 import axios from 'axios';
-import { retry } from '../retry';
 import { rpcTimeoutMs } from '../boundedRequest';
 import { withTimeout } from '../withTimeout';
 import type { ChainContext } from '../../chainRegistry';
@@ -47,23 +46,25 @@ function unixSeconds(v: unknown): number | null {
 }
 
 /**
- * The Unicrypt locks reported for `pairAddress`, normalized. An API failure (each attempt bounded by
- * RPC_TIMEOUT_MS, AUD-BUY-016) or an answer with no locks returns [] and logs why.
+ * The Unicrypt locks reported for `pairAddress`, normalized. An API failure (bounded by RPC_TIMEOUT_MS,
+ * AUD-BUY-016) or an answer with no locks returns [] and logs why.
+ *
+ * Phase 24 plan 24-25 Task 5 (AUD-BUY-051, 24-REVIEW.md WR-07, the sibling of the GoPlus and Mudra
+ * reads): one attempt. Inside the old 4-attempt retry, an answer that never came held the V2 safety
+ * bank 4 x RPC_TIMEOUT_MS plus 7 s of backoff (67 s at the default) although each attempt was bounded.
  */
 export async function unicryptLocks(ctx: ChainContext, pairAddress: string): Promise<LockRecord[]> {
     let data: { locks?: unknown };
     try {
-        // Phase 24 plan 24-11 (AUD-BUY-016, OD-30, D-14): each attempt is bounded by RPC_TIMEOUT_MS,
+        // Phase 24 plan 24-11 (AUD-BUY-016, OD-30, D-14): the request is bounded by RPC_TIMEOUT_MS,
         // axios' own timeout plus a wall-clock bound (axios' Node timeout is a socket idle timeout,
         // the bloXroute relay call's pattern), so a lock answer that never arrives cannot stall the
         // V2 safety bank.
         const timeoutMs = rpcTimeoutMs();
-        ({ data } = await retry(() =>
-            withTimeout(
-                () => axios.get(`${UNICRYPT_API}${pairAddress}?chainId=${ctx.chain.chainId}`, { timeout: timeoutMs }),
-                timeoutMs,
-                'unicrypt lock check',
-            )
+        ({ data } = await withTimeout(
+            () => axios.get(`${UNICRYPT_API}${pairAddress}?chainId=${ctx.chain.chainId}`, { timeout: timeoutMs }),
+            timeoutMs,
+            'unicrypt lock check',
         ));
     } catch (e) {
         ctx.log.warn({ err: e, pair: pairAddress, check: 'unicrypt' }, 'Unicrypt API failed; no Unicrypt lock is counted');
