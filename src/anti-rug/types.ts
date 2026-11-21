@@ -182,7 +182,13 @@ export type AntiRugMonitorState =
  */
 export interface TriggerEvent {
     token: string;
+    /** The position's registered pair (V2) or pool (V3). Plan 24-24 Task 6 (AUD-ANTIRUG-036): was the removal's destination. */
     pair: string;
+    /**
+     * Plan 24-24 Task 6 (AUD-ANTIRUG-036, IN-15): where the removed liquidity went (signals.destination).
+     * Optional: a trip persisted before this field existed (D-43) is read back without it.
+     */
+    destination?: string;
     signals: RugSignals;
     outcome: string;
     timestamp: number;

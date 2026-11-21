@@ -12,14 +12,16 @@
 // real router (fixtures/AUD-EXIT-014-rug.ts); the real detector confirms the rug and dispatches the
 // exit, which records its trigger and trips the breaker.
 //   Correct:  the trigger's pair is the registered pair.
-//   Observed: the trigger's pair is the Burn's destination (the V2 router, which removeLiquidityETH burns to).
+//   Observed before the 24-24 fix: the trigger's pair is the Burn's destination (the V2 router, which removeLiquidityETH burns to).
+// Since the fix the trigger's pair is the registered pool the detector passes and its destination is
+// its own field; the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { opLogged } from './fixtures/AUD-EXIT-002-position';
@@ -42,13 +44,13 @@ describe("AUD-ANTIRUG-036: a circuit-breaker trigger event's pair is the removal
         // Setup fact: removeLiquidityETH burns to the router, which is the Burn's destination.
         expect(getAddress(trigger.signals.destination)).toBe(getAddress(sc.dex.routerAddress));
 
-        knownBug(ctx, 'AUD-ANTIRUG-036', {
+        // closes-finding: AUD-ANTIRUG-036
+        fixedBug(ctx, 'AUD-ANTIRUG-036', {
             claim: 'trigger-pair-is-destination',
             correct: { pair: getAddress(sc.pair) },
-            observed: { pair: getAddress(sc.dex.routerAddress) },
             actual: { pair: getAddress(trigger.pair) },
-            expectedPlain: "A trigger event's pair is the registered pair or pool of the position, and the removal's destination is its own field.",
-            actualPlain: "A trigger event's pair is the address the removed liquidity went to, so the CB-reset modal labels the destination as the pair.",
         });
+        // Detail: the destination is the trigger's own field.
+        expect(getAddress(trigger.destination!)).toBe(getAddress(sc.dex.routerAddress));
     });
 });

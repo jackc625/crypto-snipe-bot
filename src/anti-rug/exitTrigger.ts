@@ -141,6 +141,7 @@ function makeTriggerEvent(
     return {
         token: tokenAddress,
         pair: pairAddress,
+        destination: signals.destination,
         signals,
         outcome,
         timestamp: Date.now(),
@@ -215,7 +216,10 @@ export async function dispatchAntiRugExit(
     const ids = positionLogFields(position);
     const intentFields = position.kind === 'intent' ? { position: positionKey(position), baselineSource: opts.baselineSource ?? 'memory' } : {};
     const chain = ctx.chain.name;
-    const pairAddress = 'signals' in evaluation ? evaluation.signals.destination : '0x';
+    // Plan 24-24 Task 6 (AUD-ANTIRUG-036, IN-15): the trigger's pair is the registered pair or pool the
+    // detector passes (was: signals.destination, where the removed liquidity went); '0x' when a caller
+    // passes none. The destination goes into the trigger as its own field (makeTriggerEvent).
+    const pairAddress = opts.pool ?? '0x';
     const liveExecute = ctx.chain.antiRug.liveExecute;
 
     // -------------------------------------------------------------------
