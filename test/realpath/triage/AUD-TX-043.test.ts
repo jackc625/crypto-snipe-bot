@@ -12,12 +12,14 @@
 // is in it) until the settle returns, bounded at 3 minutes. Correct: the replacement mined and the settle
 // returns 'mined' with the lock released; the [TX REPLACED] alert was sent.
 //
+// Converted to fixedBug with the fix: the settle sends its alerts without awaiting them.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 
 const GWEI = 1_000_000_000n;
@@ -70,18 +72,16 @@ describe('AUD-TX-043: the settle loop awaits its alerts inside the wallet lock',
         const replacement = sc.node.submitted.find((s) => s.hash !== run.sent.hash && s.tx.nonce === run.sent.nonce);
         const v = run.value() as { kind?: string } | undefined;
 
-        knownBug(ctx, 'AUD-TX-043', {
+        // closes-finding: AUD-TX-043
+        fixedBug(ctx, 'AUD-TX-043', {
             claim: 'settle-alert-hang-stops-loop',
             correct: { replacedAlerted: true, replacementMined: true, settled: true, kind: 'mined' },
-            observed: { replacedAlerted: true, replacementMined: true, settled: false, kind: null },
             actual: {
                 replacedAlerted: alerts.some((m) => m.includes('[TX REPLACED]')),
                 replacementMined: replacement !== undefined && sc.node.statusOf(replacement.hash) === 'mined',
                 settled: run.done(),
                 kind: v?.kind ?? null,
             },
-            expectedPlain: 'A stalled operator alert does not hold up the settle: the mined replacement settles the nonce and the lock is released.',
-            actualPlain: 'The settle awaits the [TX REPLACED] alert, which never resolves: the replacement mined but the settle never reads it, and the wallet lock stays held.',
         });
     });
 });

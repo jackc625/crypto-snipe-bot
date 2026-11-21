@@ -287,14 +287,17 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
   const wallet = signer.address;
   const nonce = sent.nonce;
   const what = opts.what ?? 'transaction';
-  const alert = async (msg: string): Promise<void> => {
-    try {
+  // AUD-TX-043 (WR-28, D-33): an alert is sent and never awaited. The settle holds the wallet lock, and its
+  // next poll, replacement or lend never waits on the operator channel (a stalled Telegram call included);
+  // a failed send is logged.
+  const alert = (msg: string): void => {
+    void (async () => {
       if (opts.alert) await opts.alert(msg);
       else if (ctx.chain.displayName) await sendCtxAlert(ctx as unknown as ChainContext, msg);
       else await sendChainAlert(`[${ctx.chain.name.toUpperCase()}]`, msg);
-    } catch (err) {
+    })().catch((err: unknown) => {
       sink.warn({ op: 'tx.settle.alert-failed', err }, 'Settle alert could not be sent');
-    }
+    });
   };
   // The caller's own hold of the wallet lock (read once: while lent it reads inactive, and the scope
   // object stays this holder's).
@@ -342,7 +345,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
         `*[WALLET RECOVERED]* ${ctx.chain.name}: nonce ${nonce} of wallet \`${wallet}\` settled (${outcome.kind}${'hash' in outcome && outcome.hash ? ` ${outcome.hash}` : ''}) ` +
         `after ${Math.round((Date.now() - stuckSince) / 1000)} s stuck; the wallet lock is released and the wallet signs again.`;
       sink.info({ op: 'tx.stuck.recovered', chain: ctx.chain.name, wallet, nonce, outcome: outcome.kind, stuckMs: Date.now() - stuckSince }, msg);
-      await alert(msg);
+      alert(msg);
     }
     sink.info({ op: 'tx.settle.settled', chain: ctx.chain.name, wallet, nonce, outcome: outcome.kind, hash: 'hash' in outcome ? outcome.hash : null, signed: signedList(), what }, `Settled ${what} at nonce ${nonce}: ${outcome.kind}`);
     return outcome;
@@ -362,7 +365,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       { op: 'tx.preempted.antirug', chain: ctx.chain.name, wallet, nonce, cancelled: signedList(), ownerOp: ownerOp, takeoverHash: t.hash, takenBy: t.by, token: opts.token ?? null, takerToken: t.token ?? null },
       msg,
     );
-    await alert(msg);
+    alert(msg);
     return finish({ kind: 'preempted-by-antirug', nonce, cancelledHashes: [...hashes], takeoverHash: t.hash, takenBy: t.by });
   };
 
@@ -410,7 +413,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       `(${lenderHashes.join(', ')}; op ${ownerOp}) was re-sent unchanged (same target, calldata and value) by the anti-rug op ${t.by} as ${t.hash}, which mined` +
       (executed ? `: the ${what} took effect under that hash.` : ` and REVERTED (status 0): gas paid, nothing executed.`);
     sink.warn({ op: 'tx.takeover.same-transaction', chain: ctx.chain.name, wallet, nonce, hash: t.hash, takenBy: t.by, signed: signedList(), ownerOp: ownerOp, status: r.status }, msg);
-    await alert(msg);
+    alert(msg);
     return finish(executed ? { kind: 'mined', hash: t.hash, receipt: r, replaced: true } : { kind: 'reverted', hash: t.hash, receipt: r });
   };
 
@@ -467,7 +470,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       } catch (err) {
         const msg = `*[TX NOT REPLACED]* ${ctx.chain.name}: the ${what} at nonce ${nonce} (${hashes[hashes.length - 1]}) is still unmined, and its replacement could not be recorded before broadcast (${err instanceof Error ? err.message : String(err)}); nothing was sent. The wallet lock is kept; the next check tries again.`;
         sink.error({ op: 'tx.replace.record-failed', chain: ctx.chain.name, wallet, nonce, hash, err }, msg);
-        await alert(msg);
+        alert(msg);
         return false;
       }
       hashes.push(hash);
@@ -491,7 +494,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       sink.error({ op: 'tx.replace.broadcast-failed', chain: ctx.chain.name, wallet, nonce, hash, bid: bidText(bid), nodeError: nodeText, leg, err }, msg);
       if (lastBroadcastAlertAt === null || now - lastBroadcastAlertAt >= 10 * boundMs) {
         lastBroadcastAlertAt = now;
-        await alert(msg);
+        alert(msg);
       }
       return false;
     }
@@ -504,7 +507,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
     // Plan check round 3: once a valid replacement is signed the wallet is no longer takeover-blocked.
     if (stuckSince !== null) mark(`replaced at ${bidText(bid)}; waiting for it to mine`, false);
     sink.warn({ op: 'tx.replaced.stuck', chain: ctx.chain.name, wallet, nonce, hash, prevSignedTxHash: hashes[hashes.length - 2], bid: bidText(bid), previousBid: bidText(prev), leg }, msg);
-    await alert(msg);
+    alert(msg);
     waitStart = Date.now();
     return true;
   };
@@ -588,7 +591,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       { op: 'tx.stuck.antirug-blocked', chain: ctx.chain.name, wallet, nonce, hash: hashes[hashes.length - 1], ownerOp: ownerOp, waiting: waiter, token: opts.token ?? null, field: needed.field, neededWei: needed.neededWei.toString(), capWei: needed.capWei.toString(), knob, leg },
       msg,
     );
-    await alert(msg);
+    alert(msg);
   };
 
   for (;;) {
@@ -730,7 +733,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
         `signs on this wallet until the nonce settles; their lock waits fail with an alert naming this nonce. The bot re-checks every block and ` +
         `replaces it as soon as a valid bump fits, and recovers by itself when it mines. Options: wait, or stop the bot, raise ${knob} and restart.`;
       sink.error({ op: 'tx.stuck.ceiling', chain: ctx.chain.name, wallet, nonce, hash: hashes[hashes.length - 1], knob, field: r.field, neededWei: r.neededWei.toString(), capWei: r.capWei.toString(), leg }, msg);
-      await alert(msg);
+      alert(msg);
     }
   }
 }
