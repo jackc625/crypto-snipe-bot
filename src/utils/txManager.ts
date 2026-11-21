@@ -164,6 +164,11 @@ export interface PrivateSellResult {
     /** ACTUALLY-SUBMITTED nonce of the last attempt (for the no-double-sell guard). */
     lastNonce?: number;
     /**
+     * AUD-TX-051 (CR-14, D-57): the lender's hashes when the last attempt is a takeover whose grant was still
+     * unsettled (BroadcastHandle.lenderHashes); the guard's reconcile reads a lender mined there as a lost race.
+     */
+    lastLenderHashes?: readonly string[];
+    /**
      * AUD-EXIT-014: true when the escalation ended at an attempt boundary because an anti-rug exit of
      * the same token upgraded it (that attempt could no longer land); the caller continues the exit
      * with anti-rug settings under the same lock hold.
@@ -256,9 +261,9 @@ export async function escalatePrivateSell(
             'Private escalation did not land within the budget — proceeding to the no-double-sell guard + public fallback',
         );
         if (e instanceof EscalationUpgradedError) {
-            return { landed: false, upgraded: true, lastSignedHash: broadcast.signedTxHash, lastNonce: broadcast.submittedNonce };
+            return { landed: false, upgraded: true, lastSignedHash: broadcast.signedTxHash, lastNonce: broadcast.submittedNonce, lastLenderHashes: broadcast.lenderHashes };
         }
-        return { landed: false, lastSignedHash: broadcast.signedTxHash, lastNonce: broadcast.submittedNonce };
+        return { landed: false, lastSignedHash: broadcast.signedTxHash, lastNonce: broadcast.submittedNonce, lastLenderHashes: broadcast.lenderHashes };
     }
 }
 

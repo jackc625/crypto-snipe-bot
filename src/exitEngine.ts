@@ -3078,10 +3078,22 @@ async function fullSellLocked(
             let privateInclusionInconclusive = false;
             if (priv.lastSignedHash && priv.lastNonce != null) {
                 const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain);
+                // AUD-TX-051 (CR-14, D-57): a last attempt that is a takeover left unsettled is reconciled
+                // against its lender's receipts too (one nonce, one transaction).
                 const recon = await reconcileInclusion(
                     priv.lastSignedHash, priv.lastNonce, ctx.wallet, ctx.httpProvider, rcfg.confirmWindowMs, rcfg.pollMs,
+                    priv.lastLenderHashes !== undefined && priv.lastLenderHashes.length > 0 ? { lenderHashes: priv.lastLenderHashes } : {},
                 );
-                if (recon.outcome === 'included') {
+                if (recon.outcome === 'lost-race') {
+                    // The lender (the settling transaction the takeover raced) mined at that nonce: our sell
+                    // there can no longer land, so it did not sell. Not inconclusive: the balanceOf-truth
+                    // guard (2b) and the public fallback below go on, on the next nonce (the fallback's
+                    // takeover check settles a grant still open as lost-race).
+                    ctx.log.warn(
+                        { token: tokenAddress, reason, signedTxHash: priv.lastSignedHash, submittedNonce: priv.lastNonce, minedPriorHash: recon.hash, op: 'exit.fallback.lost-race' },
+                        'No-double-sell guard: the takeover lost the race (the settling transaction mined at its nonce) — our private sell did not land; going on to the public fallback',
+                    );
+                } else if (recon.outcome === 'included') {
                     txHash = recon.hash ?? priv.lastSignedHash;
                     sellDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
                     ctx.log.info(

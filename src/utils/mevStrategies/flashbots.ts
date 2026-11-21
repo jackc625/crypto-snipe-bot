@@ -380,7 +380,11 @@ export class FlashbotsMevStrategy implements MevStrategy {
       }
       // Not landed and the nonce still the settling transaction's: the grant stays unsettled.
       log.info({ op: 'tx.takeover.not-landed', nonce: tk.nonce, hash: result.signedTxHash }, 'Takeover bundle did not land; the lent nonce is still the settling transaction\'s and the grant stays unsettled');
-      return result;
+      // AUD-TX-051 (CR-14, D-57): the lender's public transaction can still mine after the bundle's last
+      // target block, so the helper's reconcile window that follows (and the exit's guard after it) is
+      // handed the lender's hashes: a lender that mines there is a lost race re-signed on the next nonce
+      // (the attempt with a.nonce past tk.nonce settles the grant), never landed-not-ours.
+      return { ...result, lenderHashes: tk.priorHashes };
     };
 
     const signAndSubmit = async (a: AttemptContext, tk: TakeoverInput | null): Promise<SubmitResult> => {

@@ -1249,6 +1249,7 @@ export async function submitWithReconciliation(
       if (broadcast && broadcast.signedTxHash === hash) {
         broadcast.signedTxHash = undefined;
         broadcast.submittedNonce = undefined;
+        broadcast.lenderHashes = undefined;
       }
       return 'decided-not-landed';
     }
@@ -1478,6 +1479,8 @@ export async function submitWithReconciliation(
     if (broadcast) {
       broadcast.signedTxHash = result.signedTxHash;
       broadcast.submittedNonce = result.submittedNonce;
+      // AUD-TX-051 (CR-14, D-57): this attempt's lender hashes (a takeover left unsettled), else none.
+      broadcast.lenderHashes = prevLenderHashes ?? undefined;
     }
 
     if (result.revertedHash !== undefined) {

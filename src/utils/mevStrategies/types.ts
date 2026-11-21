@@ -15,6 +15,13 @@ export interface BroadcastHandle {
   signedTxHash?: string;
   submittedNonce?: number;
   /**
+   * AUD-TX-051 (CR-14, D-57): written with signedTxHash/submittedNonce for every attempt: the lender's
+   * hashes (SubmitResult.lenderHashes) when that attempt is a takeover the strategy returned with its
+   * grant unsettled, else unset. The exit's no-double-sell guard reconciles the last attempt with them,
+   * so a lender that mines in the guard's window is a lost race, never landed-not-ours.
+   */
+  lenderHashes?: readonly string[];
+  /**
    * AUD-BUY-018 (OD-32, D-16): rebuilds the transaction for each later attempt of the escalation, so
    * every attempt signs calldata with its own fresh swap deadline (now + the window at that build).
    * src/utils/txManager.ts sendTxWithRetry sets it to the caller's builder on a buy (leg 'buy'); the
