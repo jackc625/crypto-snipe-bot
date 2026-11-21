@@ -15,7 +15,9 @@
 // at step 13 (the exit_state rebuild's foreign key). The orphan row is deleted, as an operator would
 // repair it, and migrateSchema runs again.
 //   Correct:  the buy amount is converted exactly once: '10000000000000000'.
-//   Observed: '10000000000000000000000000000000000' (converted twice).
+//   Observed before the 24-23 fix: '10000000000000000000000000000000000' (converted twice).
+// Since the fix migrateSchema runs every step in one transaction and stamps each step's version, so
+// the failed run rolls back whole and the claim below is a fixedBug.
 //
 // Nothing here touches the network, data/ or any file: the database lives in memory.
 
@@ -23,7 +25,7 @@ import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
 import { applyV4Schema } from '../migrations/fixtures/v4Schema';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 describe('AUD-DB-031: a re-run after a failed migration', () => {
     it('converts the buy amounts to wei exactly once', (ctx) => {
@@ -40,13 +42,11 @@ describe('AUD-DB-031: a re-run after a failed migration', () => {
             migrateSchema(db);
 
             const amountIn = (db.prepare('SELECT amount_in FROM trades WHERE id = 1').get() as { amount_in: string }).amount_in;
-            knownBug(ctx, 'AUD-DB-031', {
+            // closes-finding: AUD-DB-031
+            fixedBug(ctx, 'AUD-DB-031', {
                 claim: 'rerun-converts-buy-amount-twice',
                 correct: '10000000000000000',
-                observed: '10000000000000000000000000000000000',
                 actual: amountIn,
-                expectedPlain: 'After a failed migration is repaired and run again, the 0.01 ETH buy amount is stored once as 10000000000000000 wei.',
-                actualPlain: 'The failed run left step 10 committed with the old schema version, so the re-run converts the amount again and stores 10^34 wei.',
             });
             expect(Number(db.pragma('user_version', { simple: true }))).toBe(CURRENT_SCHEMA_VERSION);
         } finally {

@@ -13,7 +13,24 @@ import { logger } from './logger';
 
 export const CURRENT_SCHEMA_VERSION = 17;
 
+/**
+ * Brings the database to CURRENT_SCHEMA_VERSION. Plan 24-23 Task 1 (AUD-DB-031, 24-REVIEW.md WR-32):
+ * every step runs inside ONE transaction (a SAVEPOINT when the caller already holds one, as
+ * npm run db:upgrade's BEGIN EXCLUSIVE does), so a step that fails rolls back every step before it
+ * together with user_version: a re-run starts from the same version as the failed run and never
+ * repeats a committed step (step 10's wei conversion has no guard of its own against a second run).
+ * Each step also stamps its own version as its last statement.
+ */
 export function migrateSchema(db: Database.Database): void {
+    db.transaction(() => migrateSchemaSteps(db))();
+}
+
+/** user_version = n, the last statement of step n. */
+function stampUserVersion(db: Database.Database, n: number): void {
+    db.pragma(`user_version = ${n}`);
+}
+
+function migrateSchemaSteps(db: Database.Database): void {
     const version = db.pragma('user_version', { simple: true }) as number;
 
     if (version < 1) {
@@ -38,6 +55,7 @@ export function migrateSchema(db: Database.Database): void {
             CREATE INDEX IF NOT EXISTS idx_trades_status ON trades(status);
         `);
         logger.info('Created trades table (schema version 1)');
+        stampUserVersion(db, 1);
     }
 
     if (version < 2) {
@@ -46,6 +64,7 @@ export function migrateSchema(db: Database.Database): void {
             ALTER TABLE trades ADD COLUMN fee_tier INTEGER;
         `);
         logger.info('Added pool_type and fee_tier columns (schema version 2)');
+        stampUserVersion(db, 2);
     }
 
     if (version < 3) {
@@ -94,6 +113,7 @@ export function migrateSchema(db: Database.Database): void {
         `);
 
         logger.info('Created exit_state table and expanded trades action CHECK (schema version 3)');
+        stampUserVersion(db, 3);
     }
 
     if (version < 4) {
@@ -104,6 +124,7 @@ export function migrateSchema(db: Database.Database): void {
             db.exec(`ALTER TABLE trades ADD COLUMN dex_name TEXT DEFAULT NULL`);
         }
         logger.info('Added dex_name column (schema version 4)');
+        stampUserVersion(db, 4);
     }
 
     if (version < 5) {
@@ -138,6 +159,7 @@ export function migrateSchema(db: Database.Database): void {
             );
         `);
         logger.info('Created lp_baseline + chain_state tables (schema version 5)');
+        stampUserVersion(db, 5);
     }
 
     if (version < 6) {
@@ -176,6 +198,7 @@ export function migrateSchema(db: Database.Database): void {
             }
         })();
         logger.info('Created pause_state table + antirug_dry_run_started column (schema version 6)');
+        stampUserVersion(db, 6);
     }
 
     if (version < 7) {
@@ -214,6 +237,7 @@ export function migrateSchema(db: Database.Database): void {
             }
         })();
         logger.info('Added exit_failure_count + exit_status columns to exit_state (schema version 7)');
+        stampUserVersion(db, 7);
     }
 
     if (version < 8) {
@@ -239,6 +263,7 @@ export function migrateSchema(db: Database.Database): void {
             db.exec(`INSERT OR IGNORE INTO db_meta (id, owner_wallet) VALUES (1, NULL)`);
         })();
         logger.info('Created db_meta table with an unclaimed owner_wallet (schema version 8)');
+        stampUserVersion(db, 8);
     }
 
     if (version < 9) {
@@ -275,6 +300,7 @@ export function migrateSchema(db: Database.Database): void {
             `);
         })();
         logger.info('Added trades.close_kind and moved landed failed buy rows back to pending (schema version 9)');
+        stampUserVersion(db, 9);
     }
 
     if (version < 10) {
@@ -308,6 +334,7 @@ export function migrateSchema(db: Database.Database): void {
             }
         })();
         logger.info('Converted buy amounts to wei (schema version 10)');
+        stampUserVersion(db, 10);
     }
 
     if (version < 11) {
@@ -375,6 +402,7 @@ export function migrateSchema(db: Database.Database): void {
             }
         })();
         logger.info('Added trades.buy_gas_wei, position_token_units and buy_trade_id, linked sell-side rows to their buys (schema version 11)');
+        stampUserVersion(db, 11);
     }
 
     if (version < 12) {
@@ -443,6 +471,7 @@ export function migrateSchema(db: Database.Database): void {
             `);
         })();
         logger.info('Created buy_intents table (schema version 12)');
+        stampUserVersion(db, 12);
     }
 
     if (version < 13) {
@@ -494,6 +523,7 @@ export function migrateSchema(db: Database.Database): void {
             }
         })();
         logger.info('Rebuilt exit_state with a nullable entry price and high-water mark and the probe and sell-tax columns (schema version 13)');
+        stampUserVersion(db, 13);
     }
 
     if (version < 14) {
@@ -521,6 +551,7 @@ export function migrateSchema(db: Database.Database): void {
             }
         })();
         logger.info('Added exit_state.partial_tiers_completed_targets and tiers_legacy; legacy completed-tier lists are kept and flagged (schema version 14)');
+        stampUserVersion(db, 14);
     }
 
     if (version < 15) {
@@ -567,6 +598,7 @@ export function migrateSchema(db: Database.Database): void {
             `);
         })();
         logger.info('Created exit_attempts table (schema version 15)');
+        stampUserVersion(db, 15);
     }
 
     if (version < 16) {
@@ -591,6 +623,7 @@ export function migrateSchema(db: Database.Database): void {
             `);
         })();
         logger.info('Created antirug_breaker table (schema version 16)');
+        stampUserVersion(db, 16);
     }
 
     if (version < 17) {
@@ -639,6 +672,7 @@ export function migrateSchema(db: Database.Database): void {
             `);
         })();
         logger.info('Created antirug_dryrun_events table (schema version 17)');
+        stampUserVersion(db, 17);
     }
 
     // Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54): written only when it changes, so a run on a database
