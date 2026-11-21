@@ -45,7 +45,8 @@
     "AUD-EXIT-001",
     "AUD-SCRIPTS-018",
     "AUD-EXIT-030",
-    "AUD-EXIT-044"
+    "AUD-EXIT-044",
+    "AUD-TESTI-038"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)"
 }

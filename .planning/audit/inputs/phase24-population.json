@@ -1312,6 +1312,13 @@
       "card": "OD-40",
       "wave": "D",
       "severity": "S3"
+    },
+    {
+      "id": "AUD-TESTI-038",
+      "ruling": "D-59",
+      "card": "OD-14",
+      "wave": "D",
+      "severity": "S4"
     }
   ],
   "removals": []

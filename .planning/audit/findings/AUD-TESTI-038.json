@@ -38,6 +38,11 @@
       "type": "command",
       "ref": "the operator's second Task 8 attempt of plan 24-16, both runs passing (run 1 report sha256 d38ae910e59d24c339a1d3d2a9c5c60dac0cdc55d14232fb2e85122d951aff00; run 2 wrapper run vpu-20261120T004932-23260-11e319, report sha256 e1ef5307a2dc62e5b17a145320b834632e0cf7f748e98fa4e20931e15fe77c29), recorded in .planning/phases/24-capital-safety-fixes/24-FORK-POSTFIX.json",
       "note": "POSTFIX-LADYS-routine's exit approval (nonce 458, 21 gwei max fee, 1 gwei tip, approve(V2 router, held) at block 17216118) landed on its first attempt; POSTFIX-APPROVAL then re-pins 17216118, buys the same amount and calls approvePrivately with the same inputs, so its first attempt's bytes equal LADYS's: the relay simulated them but did not forward them, and the approval landed on a second attempt at 22 gwei / 2 gwei (callBundle 2, sendBundle 8, one forwarded transaction; 109 s against LADYS's 16 s). In POSTFIX-TAXED-routine every chain-max-tax exit's approval (nonce 11652 or 7700) shows callBundle 3 and 22 gwei against the measured-tax exit's callBundle 2 and 21 gwei (the case took 503 s). The approvals with no repeat (HORSE and the three V3 rugs' approve-at-buy, every first exit's approval) landed on their first attempt. Identical in both runs; every case still reached its recorded outcome and every second-attempt fee is inside the routine sell leg's ceilings (100 gwei total, 25 gwei tip)"
+    },
+    {
+      "type": "command",
+      "ref": "the operator's 24-27 fork run 1 (2026-11-21, wrapper run vpu-20261121T214910-8356-355a11, report C:/Users/jackc/csb-fork-run/gapfix-run1.json, secret check clean)",
+      "note": "GAPFIX-LADYS-withheld's approve-at-buy (re-pinned at 17216118, the same buy and inputs) landed tx 0xc658fe9f8e97340d905397e91ab1e90d31b800cffd853d4df0b8ece04c35ca52 on its second attempt (22 gwei / 2 gwei), the hash 24-FORK-POSTFIX.json records as POSTFIX-APPROVAL's landed approval; POSTFIX-APPROVAL ran next, so both of its attempts repeated bytes the relay had already forwarded, neither reached the node, and it failed \"MEV bundle not included after 2 attempt(s): attempt budget exhausted at a 2000000000 wei priority fee\" (reconciliation.ts:1698 <- privateApproval.ts:204), 188 s; run 2 did not start"
     }
   ],
   "sibling_sites_checked": "grep -rn ForkCaptureRelay test: the relay is used only by test/fork/phase24/production-sell-replay.fork.test.ts and its offline unit test/unit/forkCaptureRelay.test.ts (which never replaces the node's state between sends, so it cannot show this). Every relay-routed send in both reports was checked for its attempt count: only the five approvals whose bytes repeat an earlier case's or exit's are affected (POSTFIX-APPROVAL's approve-at-buy; the chain-max-tax exit approval of each of the four taxed candidates). The swaps never repeat, because the production sell builders sign a wall-clock swap deadline (src/exitEngine.ts:414 and :455). The 24-04 fork tests (test/fork/phase24/*.fork.test.ts other than the replay) send directly to the node and use no relay. No src/ code is involved; nothing here changes what the bot does.",
@@ -45,7 +50,7 @@
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
-  "severity_rationale": "S4 (test hygiene), capital none, graded by the sixth plan 24-16 executor (Task 9) under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. The defect is in the test's stand-in for the relay, not in the bot: the production approval was signed and offered correctly on its first attempt (the same bytes landed in the earlier case), and the bot's own retry then landed it, so the records stay true and every premise verdict is unchanged; what is wrong is that five recorded approvals show a second attempt and its stepped fee that mainnet would not have needed, and those runs took about 90 s longer per affected approval. Status confirmed: seen in both operator runs.",
+  "severity_rationale": "S4 (test hygiene), capital none, graded by the sixth plan 24-16 executor (Task 9) under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. The defect is in the test's stand-in for the relay, not in the bot: the production approval was signed and offered correctly on its first attempt (the same bytes landed in the earlier case), and the bot's own retry then landed it, so the records stay true and every premise verdict is unchanged; what is wrong is that five recorded approvals show a second attempt and its stepped fee that mainnet would not have needed, and those runs took about 90 s longer per affected approval. Status confirmed: seen in both operator runs. Re-surfaced in plan 24-27 (slice 8): the deferral premise (every case still reaches its recorded outcome) no longer holds, because GAPFIX-LADYS-withheld forwards POSTFIX-APPROVAL's second-attempt bytes first and POSTFIX-APPROVAL then fails; it moves to Phase 24 (OD-14, the fork replay that is OD-14's evidence), still S4, capital none (the bot is not involved).",
   "duplicate_of": null,
   "related": [
     "AUD-EXIT-004"
@@ -56,7 +61,7 @@
     "phase-24"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-14",
   "recommendation": "Phase 29 (S4, on no Phase 24 card): make the relay's forward-once rule per node state, not per relay lifetime: for example clear the forwarded marks (or the whole transaction map) whenever the replay pins or reverts the fork (a relay.reset() called next to pinFork and evmRevert), or key the dedupe on the bytes plus the node's head block, so a repeated transaction after a state replacement is forwarded again; add an offline case to test/unit/forkCaptureRelay.test.ts that forwards, resets the fake node's state, and expects the same bytes forwarded again; the next operator replay should then show POSTFIX-APPROVAL and every chain-max-tax approval landing on the first attempt at 21 gwei / 1 gwei.",
   "reported_by": [
     "claude (24-16 executor, continuation 5, Task 9)"
@@ -67,6 +72,12 @@
     "POSTFIX-APPROVAL",
     "POSTFIX-TAXED-routine"
   ],
-  "owner_phase": "29",
-  "found_phase": "24"
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Reproduced on the real ForkCaptureRelay with a stub node whose state is replaced: the same signed approval sent again after the replacement is never forwarded (1 forward, not 2), which failed POSTFIX-APPROVAL in the 24-27 fork run 1",
+    "test_id": "AUD-TESTI-038"
+  }
 }
