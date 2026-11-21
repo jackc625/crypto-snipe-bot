@@ -47,5 +47,11 @@
   "found_date": "2026-11-20",
   "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "RED: Pause set, or the one-trigger breaker tripped, while the deliberate buy's private leg runs; its public leg is still sent with no signing-time refusal",
+    "test_id": "AUD-BUY-044"
+  }
 }
