@@ -7,17 +7,20 @@
 //     by the node and held unmined (heldTAndSettlingU, driveBlocks, dispatchAntiRug).
 //   - ETH (Flashbots): T bought and armed, its allowance in place; a deliberate buy of a second token B
 //     up to its public send, held unmined (heldTAndDeliberatePublic, driveEth, dispatchEthAntiRug).
+//   - BSC (bloXroute, AUD-TX-050): T bought and armed; a second token U sniped, mined and armed; U's
+//     routine stop-loss exit driven to its public fallback sell, held unmined (heldT, heldU,
+//     routineFallbackOfU, driveWallet, dispatchExit: AUD-TX-002.test.ts's AUD-EXIT-009 block).
 // AUD-TX-002.test.ts keeps its own copies (not touched by 24-26).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { expect } from 'vitest';
-import { MaxUint256, parseEther } from 'ethers';
-import { encodeResult, revertReason, type Submitted } from '../../harness/chain';
-import { recordedAlerts } from '../../harness/capture';
+import { MaxUint256, id, parseEther } from 'ethers';
+import { encodeResult, harnessState, revertReason, type Submitted } from '../../harness/chain';
+import { recordedAlerts, recordedLogs } from '../../harness/capture';
 import { createScenario, stepFor, stepUntilTrue, v3AmountOut, type Scenario } from '../../harness/world';
 import { heldPosition } from './AUD-API-001-dashboard-sell';
-import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, waitAntiRugArmed } from './AUD-EXIT-002-position';
+import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, subscribedTo, waitAntiRugArmed } from './AUD-EXIT-002-position';
 import { installSellPath } from './AUD-EXIT-001-sell-path';
 import { secondV2Launch, type SecondV2Launch } from './AUD-TX-002-two-tokens';
 import { secondLaunch, type SecondLaunch } from './AUD-TX-003-second-launch';
@@ -330,4 +333,130 @@ export function deliberateOutcome(w: DeliberateWorld): string {
     if (preempted) return `NONCE_LOCK_PREEMPTED:${String(preempted.via ?? 'other')}`;
     const r = w.buyResult();
     return r === undefined ? 'unsettled' : r === null ? 'null' : r === 'threw' ? 'threw' : 'landed';
+}
+
+// ---------------------------------------------------------------------------------------------
+// AUD-TX-050 (24-26 slice 3): the BSC bloXroute takeover world of AUD-TX-002.test.ts (its AUD-EXIT-009
+// block: driveWallet, heldT, heldU, routineFallbackOfU, dispatchExit), copied here unchanged in behavior
+// and exported. AUD-TX-002.test.ts keeps its own copies.
+// ---------------------------------------------------------------------------------------------
+
+const V2_FOT_SELL_SELECTOR = id('swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)').slice(0, 10);
+
+export async function driveWallet(sc: Scenario, opts: { forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean }): Promise<boolean> {
+    const blockMs = BLOCK_MS[sc.chain as TakeoverChain];
+    const wallet = sc.wallet.address.toLowerCase();
+    const end = Date.now() + opts.forMs;
+    while (Date.now() < end) {
+        if (opts.until?.()) return true;
+        await stepFor(blockMs, 50);
+        const include: string[] = [];
+        // A transaction whose nonce is already used can never be included (a real node drops it).
+        const used = sc.node.minedCount(sc.wallet.address);
+        for (const s of sc.node.submitted) {
+            if (!seenAt.has(s.hash)) seenAt.set(s.hash, Date.now());
+            if (s.status !== 'accepted' || senderOf(s) !== wallet || s.tx.nonce < used) continue;
+            if (opts.holdIf?.(s)) opts.held.add(s.hash);
+            if ((s.route === 'public' || s.route === 'bloxroute') && !opts.held.has(s.hash)) include.push(s.hash);
+        }
+        sc.node.mine({ include });
+    }
+    return opts.until?.() ?? false;
+}
+
+/** A held, armed position of the scenario's V3 token T (its sell side installed). */
+export async function heldT(chain: TakeoverChain, overrides: Record<string, string> = {}): Promise<{ sc: Scenario<'v3'>; tradeId: number }> {
+    seenAt.clear();
+    const sc = await createScenario({ chain, dexType: 'v3', overrides: { [`${FEE_PREFIX[chain]}_ANTIRUG_LIVE_EXECUTE`]: 'true', ...overrides } });
+    expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): T's exits approve first in these cases, so T's own
+    // approve-at-buy is refused once (fixtures/AUD-EXIT-002-position.ts refuseApproveAtBuy).
+    refuseApproveAtBuy(sc);
+    await listen(sc);
+    const { buy } = await buyAndMine(sc);
+    sc.node.mine({ include: [] });
+    sc.node.mine({ include: [] });
+    await waitAntiRugArmed(sc);
+    const row = buyRow(sc);
+    if (!row || row.status !== 'pending') throw new Error(`heldT: no pending buy row for T (${JSON.stringify(row)})`);
+    installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+    // T's approve answers true to an eth_call, as a real ERC-20 does (a takeover approval is simulated first).
+    sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+    return { sc, tradeId: row.id };
+}
+
+/** A second token U launched on the chain's V2 DEX, sniped, mined and armed. */
+export async function heldU(sc: Scenario<'v3'>): Promise<{ u: SecondV2Launch; tradeId: number }> {
+    const u = secondV2Launch(sc);
+    await u.listen();
+    // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so U's snipe is not refused by the cooldown.
+    await driveWallet(sc, { forMs: 31_000, held: new Set() });
+    const from = sc.node.submitted.length;
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): once U is armed the bot approves U's router
+    // (approve-at-buy); U's approve answers true to an eth_call, as a real ERC-20 does (bloXroute
+    // simulates every transaction before it sends it), and heldU returns once that approval ended.
+    sc.node.setRead(u.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+    await u.fire();
+    await stepUntilTrue(() => uBuySends(sc, u, from).length === 1, { what: 'the bot sending its snipe buy of U', maxSteps: 20_000 });
+    const rowOf = (): { id: number; status: string } | undefined => sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { id: number; status: string } | undefined;
+    const approveAtBuyEnded = (tradeId: number): boolean =>
+        recordedLogs().some((l) => ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'].includes(String(l.obj?.op)) && l.obj?.tradeId === tradeId);
+    await driveWallet(sc, { forMs: 90_000, held: new Set(), until: () => rowOf() !== undefined && subscribedTo(sc, u.pair) && opEntries('exit.monitor.started').length >= 2 && approveAtBuyEnded(rowOf()!.id) });
+    const row = rowOf();
+    if (!row || row.status !== 'pending' || !subscribedTo(sc, u.pair)) throw new Error(`heldU: U not bought and armed (${JSON.stringify(row)})`);
+    return { u, tradeId: row.id };
+}
+
+export interface RoutineFallback {
+    fallback: Submitted;
+    stuckNonce: number;
+    held: Set<string>;
+    result(): boolean | 'threw' | undefined;
+}
+
+/**
+ * U's routine (stop-loss) exit, driven to its public fallback sell, which is held unmined. U's router
+ * refuses the private sell at its pre-send simulation, so the private leg sends nothing and the exit
+ * goes to the public fallback (the fee-on-transfer sell with a quoted floor); its approval is mined in
+ * the next block. Plan 24-16 (AUD-EXIT-006, OD-39, D-34): the private V2 sell is the same
+ * fee-on-transfer-safe call as the fallback, so the router tells them apart by the swap deadline each
+ * build signs (src/exitEngine.ts: the private builder now + 60 s, the public fallback now + 600 s); it
+ * refused the plain swapExactTokensForETH before.
+ */
+export async function routineFallbackOfU(sc: Scenario<'v3'>, u: SecondV2Launch, uTradeId: number): Promise<RoutineFallback> {
+    sc.node.setRead(u.dex.routerAddress, 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)', ({ args }) =>
+        (args[4] as bigint) <= BigInt(Math.floor(Date.now() / 1000) + 60) ? revertReason('UniswapV2: INSUFFICIENT_OUTPUT_AMOUNT') : '0x',
+    );
+    const wallet = sc.wallet.address.toLowerCase();
+    const from = sc.node.submitted.length;
+    let result: boolean | 'threw' | undefined;
+    sc.graph.exitEngine.executeFullSell(sc.ctx, u.dex, u.token, null, 'stop-loss', { kind: 'trade', tradeId: uTradeId }, 'triage AUD-EXIT-009 routine fallback').then(
+        (v) => (result = v),
+        () => (result = 'threw'),
+    );
+    const fallbackOf = (): Submitted | undefined => sc.node.submitted.slice(from).find((s) => senderOf(s) === wallet && s.route === 'public' && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase() && s.tx.data.startsWith(V2_FOT_SELL_SELECTOR));
+    const held = new Set<string>();
+    await driveWallet(sc, { forMs: 120_000, held, until: () => fallbackOf() !== undefined || result !== undefined, holdIf: (s) => s === fallbackOf() });
+    const fallback = fallbackOf();
+    if (!fallback) throw new Error(`routineFallbackOfU: no public fallback sell of U (exit result ${String(result)})`);
+    held.add(fallback.hash);
+    expect(fallback.route).toBe('public');
+    // Setup fact, true under the bug and every fix: the held fallback sell holds the wallet's next nonce.
+    expect(sc.node.minedCount(sc.wallet.address)).toBe(fallback.tx.nonce);
+    return { fallback, stuckNonce: fallback.tx.nonce, held, result: () => result };
+}
+
+/** An anti-rug exit through the real src/anti-rug/exitTrigger.ts dispatch. */
+export async function dispatchExit(sc: Scenario, dex: Scenario['dex'] | SecondV2Launch['dex'], token: string, feeTier: number | null, tradeId: number): Promise<Dispatch & { fromBroadcast: number }> {
+    const { triggerAntiRugExit } = await import('../../../../src/anti-rug/exitTrigger');
+    const from = sc.node.submitted.length;
+    const at = Date.now();
+    const alertFrom = recordedAlerts().length;
+    const fromBroadcast = harnessState().broadcasts.length;
+    let result: boolean | 'threw' | undefined;
+    triggerAntiRugExit(sc.ctx, dex as Scenario['dex'], token, feeTier, { kind: 'trade', tradeId }, RUG).then(
+        (v) => (result = v),
+        () => (result = 'threw'),
+    );
+    return { from, at, alertFrom, fromBroadcast, settled: () => result !== undefined, result: () => result };
 }

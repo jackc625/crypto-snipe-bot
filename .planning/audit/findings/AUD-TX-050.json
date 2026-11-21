@@ -1,0 +1,70 @@
+{
+  "id": "AUD-TX-050",
+  "title": "The bloXroute anti-rug taker reads a lender that mines after its confirm window as landed-not-ours, so the anti-rug sell is not made",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S1",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/reconciliation.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/mevStrategies/bloxroute.ts:158-174@9ba259753dfc9e39fc65b9316f6e49e399e04274",
+      "note": "decideTakeover polls the taker's own receipt and the lender's for one confirm window (MEV_CONFIRM_WINDOW_MS), then returns 'open'"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/mevStrategies/bloxroute.ts:202-203@9ba259753dfc9e39fc65b9316f6e49e399e04274",
+      "note": "submit returns the takeover attempt with the grant unsettled (tx.takeover.not-landed); nothing hands the lender's hashes on"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/mevStrategies/reconciliation.ts:1479-1549@9ba259753dfc9e39fc65b9316f6e49e399e04274",
+      "note": "submitWithReconciliation reconciles the attempt for a further confirm window without the lender's hashes: a nonce advance with no receipt for the taker's hash throws landed-not-ours"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-050.test.ts (24-26 slice 3, Node 22.16.0, the realpath harness at 9ba25975)",
+      "note": "BSC bloXroute world: U's routine public fallback sell held (the lender); T's anti-rug sell relayed on the lent nonce and kept out of blocks; after tx.takeover.not-landed the lender mines: mev.reconcile.landed-not-ours, no lost race, no sell on the next nonce, the exit fails (knownBug bloxroute-taker-lender-mined-after-window-read-landed-not-ours reproduces)"
+    }
+  ],
+  "sibling_sites_checked": "The Flashbots taker (AUD-TX-036, fixed in 335b76a9) races its own and the lender's receipts until its bundle can no longer land; the passthrough takeover settles through txSettle.ts, which is handed the lender's hashes (AUD-TX-002). The sibling reading past the helper window is in the 24-26 slice 3 hand-off.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, capital STRAND, graded by the 24-26 slice 1 executor (the grade AUD-TX-036 got for the same effect) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: a BSC anti-rug sell that took over a settling public transaction's nonce is read as landed-not-ours when the lender mines after the taker's confirm window; the guard skips the public fallback and the anti-rug sell is not made until the next dispatch. Condition: BSC on bloXroute, an anti-rug exit queued behind a settling same-wallet public transaction that mines in the helper's window. Registered from 24-REVIEW.md CR-14 (its bloXroute sentence).",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-036"
+  ],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": "ESC-TX-04",
+  "od_ref": "OD-54",
+  "recommendation": "In Phase 24 scope by D-404 (ESC-TX-04); fixed in plan 24-26 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review; 24-REVIEW.md CR-14, the bloXroute sentence)",
+    "claude (24-26 executor, slice 1: draft; slice 3: registered)"
+  ],
+  "found_date": "2026-11-21",
+  "audited_sha": "9ba259753dfc9e39fc65b9316f6e49e399e04274",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "BSC bloXroute taker: the lender mined after the taker's confirm window is read landed-not-ours and the anti-rug sell is not made",
+    "test_id": "AUD-TX-050"
+  }
+}
