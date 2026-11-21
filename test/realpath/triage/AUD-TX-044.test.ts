@@ -15,7 +15,7 @@
 
 import { describe, it } from 'vitest';
 import { Wallet } from 'ethers';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor } from '../harness/world';
 
 describe('AUD-TX-044: a throw in the wallet lock\'s release leaves the holder set', () => {
@@ -63,13 +63,11 @@ describe('AUD-TX-044: a throw in the wallet lock\'s release leaves the holder se
         }
         const holderAfter = m.nonceLockHolderOp(wallet);
 
-        knownBug(ctx, 'AUD-TX-044', {
+        // closes-finding: AUD-TX-044
+        fixedBug(ctx, 'AUD-TX-044', {
             claim: 'release-throw-leaves-wallet-locked',
             correct: { firstOutcome: 'resolved', secondRan: true, secondOutcome: 'resolved', holderAfter: null },
-            observed: { firstOutcome: 'rejected', secondRan: false, secondOutcome: 'pending', holderAfter: 'antirug.sell' },
             actual: { firstOutcome, secondRan, secondOutcome, holderAfter },
-            expectedPlain: 'The release clears the holder before it creates the run hold, and a failed hold is logged; the op returns its result and the next op of the wallet runs.',
-            actualPlain: 'The release throws while creating the run hold, before it clears the holder: the op rejects with the env error and the wallet stays locked, so the next op never runs.',
         });
     });
 });

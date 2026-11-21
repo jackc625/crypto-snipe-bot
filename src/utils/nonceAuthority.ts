@@ -604,13 +604,26 @@ function enqueue(
  * Release the holder's lock and hand it to the next waiter in one synchronous step: the waiter is
  * marked granted, its timer cleared and its abort listener detached before it is resolved, so a
  * timer or abort due on the same tick finds it no longer queued and does nothing.
+ *
+ * AUD-TX-044 (IN-20): the holder is cleared first, so nothing after it can leave the wallet locked. The
+ * exit run's hold is then created before the lock is served (so it still keeps routine waiters out), inside
+ * a try: a hold that cannot be created (its bound unreadable) is logged and alerted, and the lock is served
+ * without it.
  */
 function release(key: string, holder: Holder): void {
     const lock = locks.get(key);
     if (!lock || lock.holder !== holder) return;
-    dropYieldListeners(lock, holder);
-    holdForRun(lock, key, holder);
     lock.holder = null;
+    dropYieldListeners(lock, holder);
+    try {
+        holdForRun(lock, key, holder);
+    } catch (err) {
+        const msg =
+            `Nonce-lock: the exit run of ${holder.op} could not keep wallet ${key} between its acquisitions (${err instanceof Error ? err.message : String(err)}); ` +
+            `the lock is released without the hold, so a routine waiter may be served before the exit's next acquisition. Remediation: fix ${RUN_HOLD_BOUND_KEY}.`;
+        log.error({ op: 'nonce.lock.run-hold.failed', wallet: key, holder: holder.op, boundKey: RUN_HOLD_BOUND_KEY, err }, msg);
+        alertSafely(`*[NONCE LOCK] Run hold failed:* ${msg}`);
+    }
     dispatchFree(lock, key);
 }
 
