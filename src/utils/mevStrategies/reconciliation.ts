@@ -162,6 +162,12 @@ export async function publicFeeOverrides(
   const tipCeilingWei = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, 1, leg, ctx.chain).maxPriorityFeeCeilingWei;
   const nodePriority = feeData.maxPriorityFeePerGas ?? 0n;
   const priority = nodePriority < tipCeilingWei ? nodePriority : tipCeilingWei;
+  if (priority < nodePriority) {
+    (opts.logSink ?? log).info(
+      { op: 'tx.public.tip-capped', chain: ctx.chain.name, leg, suggestedTipWei: nodePriority.toString(), tipCeilingWei: tipCeilingWei.toString() },
+      "Public send: the node's suggested priority fee is above the leg's tip ceiling; capped to it"
+    );
+  }
   return { type: 2, ...capFeeToCeiling({ maxFeePerGas: 2n * market.baseFeeWei + priority, maxPriorityFeePerGas: priority }, ceilingWei) };
 }
 

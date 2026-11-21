@@ -21,7 +21,7 @@ import { parseEther } from 'ethers';
 import { encodeResult, type Submitted } from '../harness/chain';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
-import { opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { missBundlesUntil } from './fixtures/AUD-TX-002-lock';
 
 const GWEI = 10n ** 9n;
@@ -58,9 +58,10 @@ describe('AUD-BUY-029: the deliberate public buy pays the node\'s priority fee, 
             actual: { tipWithinBuyTipCeiling: tip <= tipCeiling, totalWithinBuyCeiling: total <= totalCeiling },
         });
         // Correct-behavior detail (was: the tip is the node's 50 gwei suggestion): the tip is capped to
-        // exactly the buy leg's tip ceiling, and the cap is logged.
+        // exactly the buy leg's tip ceiling, and the cap is logged (since 06a42b80 by publicFeeOverrides, for
+        // every public send: tx.public.tip-capped; it was deliberate.public.tip-capped in bot.ts).
         expect(tip).toBe(tipCeiling);
-        expect(opLogged('deliberate.public.tip-capped')).toBe(true);
+        expect(opEntries('tx.public.tip-capped')).toEqual([expect.objectContaining({ leg: 'buy', suggestedTipWei: (50n * GWEI).toString(), tipCeilingWei: tipCeiling.toString() })]);
         // Let the buy land and be armed before teardown.
         node.mine({ include: [publicSends()[0].hash] });
         node.mine({ include: [] });
