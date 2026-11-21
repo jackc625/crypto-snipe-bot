@@ -53,5 +53,11 @@
   "found_date": "2026-11-20",
   "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "RED: a restart whose first WebSocket handshake stalls gives, over the boot steps and 20 s, no ws.connect.timeout, no reconnect and no anti-rug disconnect handling",
+    "test_id": "AUD-TX-033"
+  }
 }
