@@ -36,6 +36,7 @@ import {
 } from './reconciliation';
 import { logger } from '../logger';
 import { boundedFetchRequest } from '../boundedRequest';
+import { readEnvNumber } from '../envNumber';
 
 const log = logger.child({ module: 'mev-flashbots' });
 
@@ -110,27 +111,16 @@ function parseBuilders(raw: string | undefined): string[] {
   return builders.length > 0 ? builders : DEFAULT_MEV_BUILDERS.split(',').map((b) => b.trim());
 }
 
-/** Never-NaN/never-negative positive-int parse, clamped to [min, max]. Used for
- *  MEV_BUY_TARGET_BLOCKS (default 3, clamp 1..8) so a malformed/over-broad value
- *  can never produce 0 targets or an unbounded fanout. */
 /**
  * Plan 24-18 Task 6 (AUD-API-004, D-48): the number of consecutive blocks one private attempt targets
- * (MEV_BUY_TARGET_BLOCKS, default 3, clamp 1..8), read the same way the strategy reads it, for the dashboard
- * sell budget (src/utils/exitBudget.ts).
+ * (MEV_BUY_TARGET_BLOCKS, default 3), read the same way the strategy reads it, for the dashboard sell
+ * budget (src/utils/exitBudget.ts). Plan 24-23 Task 4 (AUD-DB-033, WR-34): through the one strict
+ * parser, range 1..8; a malformed or out-of-range value throws EnvNumberError naming the key (the boot
+ * and the preflight's settings stage refuse it first) instead of being clamped or replaced by 3, so
+ * it can never produce 0 targets or an unbounded fanout.
  */
 export function bundleTargetBlocks(): number {
-  return parsePositiveIntClamped(process.env.MEV_BUY_TARGET_BLOCKS, 3, 1, 8);
-}
-
-function parsePositiveIntClamped(raw: string | undefined, fallback: number, min: number, max: number): number {
-  let n = fallback;
-  if (raw !== undefined && raw.trim() !== '') {
-    const parsed = Number.parseInt(raw, 10);
-    if (Number.isFinite(parsed) && parsed > 0) n = parsed;
-  }
-  if (n < min) n = min;
-  if (n > max) n = max;
-  return n;
+  return readEnvNumber('MEV_BUY_TARGET_BLOCKS');
 }
 
 /**
@@ -400,7 +390,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
       const targetBlock = (await provider.getBlockNumber()) + 1;
       // AUD-TX-012: the last block this attempt's bundle targets (the same signed bytes go to
       // targetBlock .. targetBlock + MEV_BUY_TARGET_BLOCKS - 1); it cannot land after it.
-      const lastTargetBlock = targetBlock + parsePositiveIntClamped(process.env.MEV_BUY_TARGET_BLOCKS, 3, 1, 8) - 1;
+      const lastTargetBlock = targetBlock + bundleTargetBlocks() - 1;
       // AUD-TX-003 (OD-17, D-02): this attempt can no longer land once the head is past its last
       // target block; a buy that an anti-rug exit waits behind waits for that, then yields.
       const waitUntilCannotLand = () => waitPastTargetBlock(provider, lastTargetBlock, cfg.confirmWindowMs, cfg.pollMs);
@@ -531,7 +521,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
       // Runs AFTER the reconcile hash is captured (WR-01): a mid-fanout relay error
       // now throws with the BroadcastHandle already populated.
       const builders = parseBuilders(process.env.MEV_BUILDERS);
-      const targetBlocks = parsePositiveIntClamped(process.env.MEV_BUY_TARGET_BLOCKS, 3, 1, 8);
+      const targetBlocks = bundleTargetBlocks();
       for (let i = 0; i < targetBlocks; i++) {
         const tb = targetBlock + i; // targetBlock is already head+1
         let res: Awaited<ReturnType<typeof rawSendBundle>>;

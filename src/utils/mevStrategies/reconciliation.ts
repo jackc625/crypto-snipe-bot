@@ -41,6 +41,7 @@ import { logger } from '../logger';
 import { NonceLockError, currentNonceLockScope } from '../nonceAuthority';
 import { rpcTimeoutMs } from '../boundedRequest';
 import { withTimeout } from '../withTimeout';
+import { ENV_NUMBER_SPECS, readEnvNumber } from '../envNumber';
 
 // -----------------------------------------------------------------------------
 // The chain's fee market (Phase 24 plan 24-12, AUD-TX-007, OD-55, D-17; review L288@0b6e6a0).
@@ -313,27 +314,34 @@ export const SELL_GAS_BASEFEE_BUFFER = 1.5;
 const log = logger.child({ module: 'mev-reconciliation' });
 
 // -----------------------------------------------------------------------------
-// Generous-but-safe defaults (RESEARCH §Q7 :244-250). These MUST match the
-// .env.example + config.ts registrations. The bot runs unchanged with all unset.
+// Generous-but-safe defaults (RESEARCH §Q7 :244-250). The bot runs unchanged with all unset.
+// Plan 24-23 Task 4 (AUD-DB-033, WR-34): the numeric ones are the spec defaults of the one strict
+// parser (src/utils/envNumber.ts ENV_NUMBER_SPECS), which .env.example documents (AC-62).
 // -----------------------------------------------------------------------------
+function specDefault(key: string): number {
+  const d = ENV_NUMBER_SPECS[key]?.default;
+  if (typeof d !== 'number') throw new Error(`reconciliation: ${key} has no numeric default in ENV_NUMBER_SPECS`);
+  return d;
+}
+
 export const MEV_RECONCILE_DEFAULTS = {
   /** Bounded confirm-window (ms) to poll receipt+nonce before declaring a bundle genuinely not-landed (~3-4 ETH blocks). */
-  confirmWindowMs: 45_000,
+  confirmWindowMs: specDefault('MEV_CONFIRM_WINDOW_MS'),
   /** Poll interval (ms) within the confirm-window. */
-  pollMs: 4_000,
+  pollMs: specDefault('MEV_CONFIRM_POLL_MS'),
   /** BUY-leg priority-fee ceiling (gwei, MEV_BUY_MAX_PRIORITY_FEE_GWEI), independent of the
    *  sell ceiling (plan 24-12, AUD-TX-010: the old shared cap key was read nowhere and is
    *  deleted). 21.3 / D-PRIVATE-INCLUSION-HARDEN mech 3: at a 0.25-gwei base fee a buy that
    *  must land needs more priority-fee HEADROOM than the legacy 5-gwei cap, but this raises
    *  the ceiling INPUT only — computeAffordablePriorityFee STILL clamps the bid to
    *  min(ceiling, affordabilityBound) (Pitfall 5 / CR-01: try harder, never overspend). */
-  buyMaxPriorityFeeGwei: 25,
+  buyMaxPriorityFeeGwei: specDefault('MEV_BUY_MAX_PRIORITY_FEE_GWEI'),
   /** Independent SELL-leg priority-fee ceiling (gwei), decoupled from the buy ceiling
    *  (Finding A, MEV_SELL_MAX_PRIORITY_FEE_GWEI). A calm-gas thin-wallet exit may bid
    *  HARDER privately than the 5-gwei buy cap — but the affordability bound STILL clamps
    *  the final bid (Pitfall 5: "try harder, never overspend"); the public fallback (21.2-06)
    *  is the guaranteed inclusion lever, not an over-bid private one. */
-  sellMaxPriorityFeeGwei: 25,
+  sellMaxPriorityFeeGwei: specDefault('MEV_SELL_MAX_PRIORITY_FEE_GWEI'),
   // The per-retry tip step and the first attempt's tip are per chain since plan 24-12 Task 6
   // (AUD-TX-016, OD-55, D-17): <PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI, read
   // by the chain registry into chain.gas. The former global MEV_PRIORITY_FEE_STEP_GWEI is deleted.
@@ -681,8 +689,11 @@ export type BroadcastHandle = SharedBroadcastHandle;
  * place env vars are parsed into the helper config — the config tests assert
  * each var CONTROLS this parsed value (default vs override), satisfying D-04.
  *
- * Gwei values are parsed to wei via `parseUnits(..., 'gwei')`. Non-numeric /
- * empty values fall back to the default (never NaN). `MEV_RESERVE_SELL_GAS` is
+ * The numeric keys are read through the one strict parser (plan 24-23 Task 4, AUD-DB-033,
+ * WR-34; src/utils/envNumber.ts readEnvNumber): unset or empty means the default, and a malformed or
+ * out-of-range value (`45s`, `2.5.0`, `abc`) throws EnvNumberError naming the key (the boot and the
+ * preflight's settings stage refuse it first). Gwei values are converted to wei via
+ * `parseUnits(..., 'gwei')` (at most 9 decimals, so exact). `MEV_RESERVE_SELL_GAS` is
  * boolean: only the literal `'false'` (case-insensitive) disables the reserve;
  * unset/anything-else keeps the safe default `true`.
  *
@@ -720,21 +731,18 @@ export function buildReconcileConfig(
       `buildReconcileConfig: no tip schedule for chain ${chain?.name ?? '(none)'}: <PREFIX>_PRIORITY_FEE_STEP_GWEI and <PREFIX>_PRIORITY_FEE_FLOOR_GWEI must reach chain.gas (src/chainRegistry.ts)`
     );
   }
-  const confirmWindowMs = parsePositiveInt(env.MEV_CONFIRM_WINDOW_MS, MEV_RECONCILE_DEFAULTS.confirmWindowMs);
-  const pollMs = parsePositiveInt(env.MEV_CONFIRM_POLL_MS, MEV_RECONCILE_DEFAULTS.pollMs);
-  // AUD-TX-010 (OD-55, D-17): each leg reads its own ceiling, the sell legs the sell ceiling.
-  // Both parsed via the same never-NaN / never-negative parsePositiveNumber +
-  // gweiToWei helpers (no float drift). This raises the ceiling INPUT only — the
-  // affordability clamp in computeAffordablePriorityFee STILL binds (Pitfall 5).
+  const confirmWindowMs = readEnvNumber('MEV_CONFIRM_WINDOW_MS', env);
+  const pollMs = readEnvNumber('MEV_CONFIRM_POLL_MS', env);
+  // AUD-TX-010 (OD-55, D-17): each leg reads its own ceiling, the sell legs the sell ceiling, both
+  // through the strict parser (AUD-DB-033) and gweiToWei (no float drift). This raises the ceiling
+  // INPUT only — the affordability clamp in computeAffordablePriorityFee STILL binds (Pitfall 5).
   const isSellLeg = leg === 'sell' || leg === 'antirug-sell';
-  const ceilingGwei = isSellLeg
-    ? parsePositiveNumber(env.MEV_SELL_MAX_PRIORITY_FEE_GWEI, MEV_RECONCILE_DEFAULTS.sellMaxPriorityFeeGwei)
-    : parsePositiveNumber(env.MEV_BUY_MAX_PRIORITY_FEE_GWEI, MEV_RECONCILE_DEFAULTS.buyMaxPriorityFeeGwei);
+  const ceilingGwei = isSellLeg ? readEnvNumber('MEV_SELL_MAX_PRIORITY_FEE_GWEI', env) : readEnvNumber('MEV_BUY_MAX_PRIORITY_FEE_GWEI', env);
   // AUD-TX-010: a sell reserves no gas for a further sell (it is the exit); a buy reserves its exit.
   const reserveSellGas = isSellLeg ? false : parseBoolDefaultTrue(env.MEV_RESERVE_SELL_GAS);
 
   // AUD-TX-021 (OD-55, D-17): the exit reserve counts the sell's priority fee at the sell tip ceiling.
-  const sellPriorityReserveGwei = parsePositiveNumber(env.MEV_SELL_MAX_PRIORITY_FEE_GWEI, MEV_RECONCILE_DEFAULTS.sellMaxPriorityFeeGwei);
+  const sellPriorityReserveGwei = readEnvNumber('MEV_SELL_MAX_PRIORITY_FEE_GWEI', env);
 
   return {
     confirmWindowMs,
@@ -1635,18 +1643,6 @@ async function resolveOutcome(
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function parsePositiveInt(raw: string | undefined, fallback: number): number {
-  if (raw === undefined || raw === '') return fallback;
-  const n = Number.parseInt(raw, 10);
-  return Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
-function parsePositiveNumber(raw: string | undefined, fallback: number): number {
-  if (raw === undefined || raw === '') return fallback;
-  const n = Number.parseFloat(raw);
-  return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
 function parseBoolDefaultTrue(raw: string | undefined): boolean {

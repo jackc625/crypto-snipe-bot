@@ -38,13 +38,9 @@ interface AllowEntry {
     pendingTask?: 'Task 2' | 'Task 3' | 'Task 4';
 }
 
-const ALLOW: readonly AllowEntry[] = [
-    // Not a risk, config, dashboard, exit or anti-rug number: a buy-submission (TX slice) knob, how
-    // many blocks one signed Flashbots bundle targets (threshold TH-TX-11, card OD-27). Its typed
-    // parsing belongs to the Phase 27 env schema (OD-63, AUD-DB-016), with the other MEV submission
-    // knobs src/utils/mevStrategies/reconciliation.ts reads through its own env parameter.
-    { file: 'src/utils/mevStrategies/flashbots.ts', key: 'MEV_BUY_TARGET_BLOCKS', reason: 'buy-submission knob (TH-TX-11, OD-27), not a risk/config/dashboard/exit/anti-rug number; the Phase 27 typed env schema (OD-63, AUD-DB-016) owns it' },
-];
+// Plan 24-23 Task 4 (AUD-DB-033, WR-34): the MEV_BUY_TARGET_BLOCKS entry is deleted; the key is read
+// through the parser (ENV_NUMBER_SPECS) with the other MEV submission keys.
+const ALLOW: readonly AllowEntry[] = [];
 
 const CHAIN_PREFIX_RE = /^(ETH|BSC|BASE|ARB)_/;
 const NUMERIC_VALUE_RE = /^-?\d+(\.\d+)?$/;

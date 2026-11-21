@@ -16,8 +16,10 @@
 //   - bundleTargetBlocks with MEV_BUY_TARGET_BLOCKS=abc in the environment: what it read, or the key
 //     its refusal names.
 //   Correct:  the three keys are reported, and every read refuses naming its key.
-//   Observed: nothing is reported; the window is read as 45 ms, the sell ceiling as 2.5 gwei, and
-//             the target block count falls back to 3.
+//   Observed before the 24-23 fix: nothing is reported; the window is read as 45 ms, the sell
+//             ceiling as 2.5 gwei, and the target block count falls back to 3.
+// Since the fix, the five keys are in ENV_NUMBER_SPECS and read with readEnvNumber; the claim below is
+// a fixedBug.
 //
 // Nothing here touches the network, data/ or any file. Only the harness mocks are in use
 // (harness/setup.ts); nothing here mocks anything.
@@ -27,7 +29,7 @@ import { collectEnvProblems } from '../../../src/utils/envNumber';
 import { buildReconcileConfig } from '../../../src/utils/mevStrategies/reconciliation';
 import { bundleTargetBlocks } from '../../../src/utils/mevStrategies/flashbots';
 import type { StrategyChainConfig } from '../../../src/utils/mevStrategies/types';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 const G = 1_000_000_000n;
 // The ETH chain's shipped tip schedule (src/chainRegistry.ts defaults), as the registry builds it.
@@ -62,7 +64,8 @@ describe('AUD-DB-033: five numeric MEV keys bypass the strict parser', () => {
             else process.env.MEV_BUY_TARGET_BLOCKS = before;
         }
 
-        knownBug(ctx, 'AUD-DB-033', {
+        // closes-finding: AUD-DB-033
+        fixedBug(ctx, 'AUD-DB-033', {
             claim: 'mev-keys-bypass-parser',
             correct: {
                 reported: ['MEV_BUY_TARGET_BLOCKS', 'MEV_CONFIRM_WINDOW_MS', 'MEV_SELL_MAX_PRIORITY_FEE_GWEI'],
@@ -70,10 +73,7 @@ describe('AUD-DB-033: five numeric MEV keys bypass the strict parser', () => {
                 sellCeiling: 'refused MEV_SELL_MAX_PRIORITY_FEE_GWEI',
                 targetBlocks: 'refused MEV_BUY_TARGET_BLOCKS',
             },
-            observed: { reported: [], confirmWindow: 45, sellCeiling: String(2_500_000_000n), targetBlocks: 3 },
             actual: { reported, confirmWindow, sellCeiling, targetBlocks },
-            expectedPlain: 'The settings check reports MEV_CONFIRM_WINDOW_MS=45s, MEV_SELL_MAX_PRIORITY_FEE_GWEI=2.5.0 and MEV_BUY_TARGET_BLOCKS=abc, and each read refuses naming its key.',
-            actualPlain: 'Nothing is reported; the confirm window is read as 45 ms, the sell tip ceiling as 2.5 gwei, and the target block count silently falls back to 3.',
         });
     });
 });

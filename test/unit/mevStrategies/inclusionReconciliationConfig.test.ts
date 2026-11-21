@@ -325,15 +325,15 @@ describe('MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy
         expect(cfg.maxPriorityFeeCeilingWei).toBe(parseUnits('40', 'gwei'));
     });
 
-    it('(c) a malformed/negative MEV_BUY_MAX_PRIORITY_FEE_GWEI falls back to 25 (never-NaN/never-negative)', async () => {
-        const { parseUnits } = await import('ethers');
-        setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', '-7'); // negative → rejected by parsePositiveNumber
-        const cfgNeg = await loadReconcileConfig('buy');
-        expect(cfgNeg.maxPriorityFeeCeilingWei).toBe(parseUnits('25', 'gwei'));
+    // Plan 24-23 Task 4 (AUD-DB-033, WR-34): old -> new. "a malformed/negative value falls back to 25"
+    // -> "a malformed/negative value is refused, naming the key" (the one strict parser; the boot and
+    // the preflight's settings stage refuse it before any send).
+    it('(c) a malformed/negative MEV_BUY_MAX_PRIORITY_FEE_GWEI is refused, naming the key (never a silent 25)', async () => {
+        setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', '-7');
+        await expect(loadReconcileConfig('buy')).rejects.toThrow(/MEV_BUY_MAX_PRIORITY_FEE_GWEI \(set to -7\) is not valid/);
 
-        setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', 'not-a-number'); // NaN → rejected
-        const cfgNaN = await loadReconcileConfig('buy');
-        expect(cfgNaN.maxPriorityFeeCeilingWei).toBe(parseUnits('25', 'gwei'));
+        setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', 'not-a-number');
+        await expect(loadReconcileConfig('buy')).rejects.toThrow(/MEV_BUY_MAX_PRIORITY_FEE_GWEI \(set to not-a-number\) is not valid/);
     });
 
     it('the default leg (no leg arg) is the BUY leg — the 3 existing strategy callers read the 25-gwei buy ceiling', async () => {
