@@ -248,6 +248,9 @@ export async function startTelegramListener(contexts: ChainContext[], opts: Tele
                                     ctx.log.error({ err, address }, 'Error handling alpha drop for chain');
                                     outcome = 'error';
                                 }
+                                // Plan 24-25 Task 6 (AUD-BUY-056): only a drop whose token was judged ('routed') is
+                                // processed; 'skipped-transient' (a held claim, a risk-gate refusal), 'no-pair' and
+                                // 'error' stay retryable on a later message.
                                 if (outcome === 'routed') processedContracts.set(processedKey(ctx, address));
                                 ctx.log.info({ op: 'telegram.routing.outcome', address, outcome }, 'Alpha drop routing finished');
                             }),

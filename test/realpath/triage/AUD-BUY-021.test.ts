@@ -12,9 +12,12 @@
 // layer, AC-02) and real-shaped messages from an allowlisted sender (mode sender). Each address in a
 // message is a deployed contract on the fake node (eth_getCode answers code), so the real route
 // runs: the real alphaDrop asks the real V2 factory getPair(address, WETH), the factory answers the
-// scenario's live pair, and the real handleNewPairForChain takes it. MAX_OPEN_POSITIONS=0 makes the
-// handler skip at its risk gate right after "New pair detected", so a routing is cheap and buys
-// nothing. Measured per address: how many getPair(address, WETH) calls reached the factory (one per
+// scenario's live pair, and the real handleNewPairForChain takes it. The scenario's HoneypotChecker
+// fails its V2 round trip, so the handler judges the token and refuses it at its honeypot gate right
+// after "New pair detected": a routing is cheap and buys nothing. (It was MAX_OPEN_POSITIONS=0, a
+// risk-gate refusal; since plan 24-25 Task 6, AUD-BUY-056, that refusal decides nothing about the token
+// and leaves the address retryable, so these cases need a routing that judges the token.) Measured per
+// address: how many getPair(address, WETH) calls reached the factory (one per
 // routing of that address).
 //
 // Fixed by plan 24-11 Task 2 (OD-31, D-11): the cooldown is per address; handleAlphaDropForChain
@@ -29,7 +32,7 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { encodeResult, labelAddress } from '../harness/chain';
+import { encodeResult, labelAddress, REVERT_EMPTY } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { deliverTelegramMessage } from '../harness/telegram';
@@ -45,10 +48,11 @@ async function intakeScenario(): Promise<Scenario<'v2'>> {
     const sc = await createScenario({
         chain: 'eth',
         dexType: 'v2',
-        overrides: { TELEGRAM_ALLOW_MODE: 'sender', TELEGRAM_ALLOWED_SENDERS: SENDER, TELEGRAM_ALLOWED_CHANNELS: '', MAX_OPEN_POSITIONS: '0' },
+        overrides: { TELEGRAM_ALLOW_MODE: 'sender', TELEGRAM_ALLOWED_SENDERS: SENDER, TELEGRAM_ALLOWED_CHANNELS: '' },
     });
     await sc.fireNewPair();
     sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+    sc.node.setRead(sc.checker, 'checkV2(address,address,uint256)', REVERT_EMPTY);
     return sc;
 }
 

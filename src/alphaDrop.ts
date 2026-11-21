@@ -17,15 +17,19 @@ const log = logger.child({ module: 'alphaDrop' });
 
 /**
  * What routing an alpha drop on one chain came to (plan 24-11 Task 2, AUD-BUY-021, OD-31, D-11):
- *   'routed'  a pair or pool was found and its buy handler returned (the handler's own gates and the
- *             D-13 claim decide whether it buys);
+ *   'routed'  a pair or pool was found and its buy handler judged the token (its outcome 'evaluated':
+ *             the handler's own gates decide whether it buys);
+ *   'skipped-transient' (plan 24-25 Task 6, AUD-BUY-056, 24-REVIEW.md IN-07) a pair or pool was found
+ *             but its buy handler decided nothing about the token, because of the bot's own passing
+ *             state (the D-13 claim held by another detection, or a risk-gate refusal such as the
+ *             cooldown); the address stays retryable on a later message;
  *   'no-pair' no pair or pool on any configured DEX of the chain yet, or only V3 pools below the
  *             minimum liquidity (alpha.v3.liquidity-low, each one logged; plan 24-25 Task 6,
  *             AUD-BUY-052: every fee tier of every DEX is tried before this answer);
  *   'error'   a read or the handler threw (logged and alerted as before).
  * The Telegram listener marks an address processed on a chain only on 'routed'.
  */
-export type AlphaRoutingOutcome = 'routed' | 'no-pair' | 'error';
+export type AlphaRoutingOutcome = 'routed' | 'skipped-transient' | 'no-pair' | 'error';
 
 /**
  * Multi-chain alpha drop handler.
@@ -49,8 +53,8 @@ export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: s
                     const token1: string = await pair.token1();
                     // Dynamic import to avoid circular dependency (alphaDrop <- telegramListener, bot -> alphaDrop)
                     const { handleNewPairForChain } = await import('./bot');
-                    await handleNewPairForChain(ctx, dex as DexConfigV2, token0, token1, pairAddress);
-                    return 'routed';
+                    const outcome = await handleNewPairForChain(ctx, dex as DexConfigV2, token0, token1, pairAddress);
+                    return outcome === 'evaluated' ? 'routed' : 'skipped-transient';
                 }
             }
             // V3: check if pool exists for common fee tiers
@@ -74,8 +78,8 @@ export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: s
                             lowPools.push(pool);
                             continue;
                         }
-                        await handleNewV3PoolForChain(ctx, dex, tokenAddress, ctx.chain.wethAddress, feeTier, pool, judgedAt, 'present');
-                        return 'routed';
+                        const outcome = await handleNewV3PoolForChain(ctx, dex, tokenAddress, ctx.chain.wethAddress, feeTier, pool, judgedAt, 'present');
+                        return outcome === 'evaluated' ? 'routed' : 'skipped-transient';
                     }
                 }
             }

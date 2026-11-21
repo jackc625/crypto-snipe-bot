@@ -652,7 +652,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             readLpBaselineMock.mockRejectedValueOnce(new Error('baseline RPC down'));
             snapshotLpBaselineMock.mockRejectedValueOnce(new Error('baseline RPC down'));
             const v2 = buildChainCtx('eth');
-            await expect(bot.handleNewPairForChain(asCtx(v2), v2DexOf(v2), V2_TOKEN, WETH, V2_PAIR)).resolves.toBeUndefined();
+            await expect(bot.handleNewPairForChain(asCtx(v2), v2DexOf(v2), V2_TOKEN, WETH, V2_PAIR)).resolves.toBe('evaluated'); // the handler's outcome since plan 24-25 (AUD-BUY-056)
             expect(snapshotLpBaselineMock).toHaveBeenCalledTimes(1);
             expect(ctxLogError).toHaveBeenCalledWith(baselineFailed, expect.any(String));
             expect(registerAntiRugPositionMock).not.toHaveBeenCalled();
@@ -665,7 +665,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             const v3 = buildChainCtx('eth');
             await expect(
                 bot.handleNewV3PoolForChain(asCtx(v3), v3DexOf(v3), V3_TOKEN, WETH, FEE_TIER, V3_POOL, 100),
-            ).resolves.toBeUndefined();
+            ).resolves.toBe('evaluated');
             expect(snapshotLpBaselineMock).toHaveBeenCalledTimes(1);
             expect(ctxLogError).toHaveBeenCalledWith(baselineFailed, expect.any(String));
             expect(registerAntiRugPositionMock).not.toHaveBeenCalled();

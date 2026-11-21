@@ -630,6 +630,18 @@ interface BuyAttempt {
     reservation: RiskReservation | null;
 }
 
+/**
+ * Plan 24-25 Task 6 (AUD-BUY-056, 24-REVIEW.md IN-07): what a buy handler came to, for the Telegram
+ * alpha routing, which marks an address processed only on 'evaluated'.
+ *   'evaluated'          the token itself was judged: bought, refused by a gate about the token (the
+ *                        wrapped-native rule, already sniped, known bad, honeypot, the safety bank,
+ *                        liquidity) or stopped after it was judged (a pause, a failed buy);
+ *   'skipped-transient'  nothing was decided about the token, because of the bot's own passing state:
+ *                        the D-13 claim held by another detection of it, or a risk-gate refusal
+ *                        (cooldown, open-position cap, exposure, daily loss and the other limits).
+ */
+export type BuyHandlerOutcome = 'evaluated' | 'skipped-transient';
+
 /** A buy refused inside the nonce lock because the chain already holds the token (D-13). Not a failure. */
 /**
  * Plan 24-11 Task 4 (AUD-BUY-003, OD-15, D-27): the deliberate buy refused before sending anything,
@@ -2170,15 +2182,15 @@ export async function handleNewPairForChain(
     token0: string,
     token1: string,
     pairAddress: string
-): Promise<void> {
+): Promise<BuyHandlerOutcome> {
     // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13): claim chain:token before the first await; the
     // claim is released when the handler returns (see claimBuy).
     const claimed = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? token1 : token0;
     const claim = claimBuy(ctx, claimed, 'v2:' + dex.name);
-    if (claim === null) return;
+    if (claim === null) return 'skipped-transient';
     const attempt: BuyAttempt = { reservation: null };
     try {
-        await snipeNewPair(ctx, dex, token0, token1, pairAddress, attempt);
+        return (await snipeNewPair(ctx, dex, token0, token1, pairAddress, attempt)) ?? 'evaluated';
     } finally {
         // Plan 24-10 Task 7 (D-13): a reservation not handed to an intent row is released on every
         // path (a skip, a gate, a failure, NONCE_LOCK_PREEMPTED, a lock wait that gave up).
@@ -2194,7 +2206,7 @@ async function snipeNewPair(
     token1: string,
     pairAddress: string,
     attempt: BuyAttempt,
-): Promise<void> {
+): Promise<'skipped-transient' | void> {
     // Plan 24-11 Task 7 (AUD-BUY-027, OD-30, D-14): only a wrapped-native pair is judged and bought.
     if (skipIfNotWrappedNative(ctx, token0, token1, { pair: pairAddress, dex: dex.name, route: 'v2' })) return;
 
@@ -2218,7 +2230,7 @@ async function snipeNewPair(
         const riskResult = reserved.result;
         ctx.log.warn({ token: targetToken, reason: riskResult.reason, details: riskResult.details }, 'Risk check failed, skipping snipe');
         await sendCtxAlert(ctx, `*Risk: ${riskResult.details}* -- skipping \`${targetToken}\``);
-        return;
+        return 'skipped-transient';
     }
     attempt.reservation = reserved.reservation;
 
@@ -2559,15 +2571,15 @@ export async function handleNewV3PoolForChain(
     // wait for its first Mint, as before) or 'present' (an existing pool whose current liquidity the
     // caller already judged with v3LiquidityGate, the Telegram alpha path): no Mint wait.
     liquidity: 'mint-wait' | 'present' = 'mint-wait',
-): Promise<void> {
+): Promise<BuyHandlerOutcome> {
     // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13): the same chain:token claim as the V2 handler, so a
     // V2 pair and a V3 pool of one token are one buy.
     const claimed = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? token1 : token0;
     const claim = claimBuy(ctx, claimed, 'v3:' + dex.name);
-    if (claim === null) return;
+    if (claim === null) return 'skipped-transient';
     const attempt: BuyAttempt = { reservation: null };
     try {
-        await snipeNewV3Pool(ctx, dex, token0, token1, feeTier, poolAddress, blockNumber, attempt, liquidity);
+        return (await snipeNewV3Pool(ctx, dex, token0, token1, feeTier, poolAddress, blockNumber, attempt, liquidity)) ?? 'evaluated';
     } finally {
         releaseRiskBudget(attempt.reservation);
         releaseBuyClaim(claim);
@@ -2584,7 +2596,7 @@ async function snipeNewV3Pool(
     blockNumber: number,
     attempt: BuyAttempt,
     liquidity: 'mint-wait' | 'present',
-): Promise<void> {
+): Promise<'skipped-transient' | void> {
     // Plan 24-11 Task 7 (AUD-BUY-027, OD-30, D-14): only a wrapped-native pool is judged and bought.
     if (skipIfNotWrappedNative(ctx, token0, token1, { pool: poolAddress, dex: dex.name, route: 'v3', feeTier })) return;
 
@@ -2606,7 +2618,7 @@ async function snipeNewV3Pool(
         const riskResult = reserved.result;
         ctx.log.warn({ token: targetToken, reason: riskResult.reason, details: riskResult.details }, 'Risk check failed, skipping V3 snipe');
         await sendCtxAlert(ctx, `*Risk: ${riskResult.details}* -- skipping V3 \`${targetToken}\``);
-        return;
+        return 'skipped-transient';
     }
     attempt.reservation = reserved.reservation;
 

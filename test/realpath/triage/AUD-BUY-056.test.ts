@@ -18,13 +18,16 @@
 //   - transient-refusal-marked-processed: correct: the second message is routed again and judged (a
 //     second routing outcome, a checkV2 call reached the checker). Observed: the address was marked
 //     processed by the refused first routing and the second message is dropped.
+// Fixed by plan 24-25 Task 6: the buy handlers return 'evaluated' or 'skipped-transient' (a held claim, a
+// risk-gate refusal); alphaDrop answers 'routed' only for 'evaluated', and the listener marks only
+// 'routed' processed. The claim is a fixedBug call (correct unchanged).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { encodeResult, REVERT_EMPTY } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world';
 
@@ -61,13 +64,13 @@ describe('AUD-BUY-056: an alpha address refused for a transient reason is marked
         const reachedHoneypotGate = sc.node.callLog.some((c) => c.method === 'eth_call' && c.to === sc.checker.toLowerCase());
         expect(sc.node.submitted).toHaveLength(0);
 
-        knownBug(ctx, 'AUD-BUY-056', {
+        // closes-finding: AUD-BUY-056
+        fixedBug(ctx, 'AUD-BUY-056', {
             claim: 'transient-refusal-marked-processed',
             correct: { routedAgain: true, reachedHoneypotGate: true },
-            observed: { routedAgain: false, reachedHoneypotGate: false },
             actual: { routedAgain: outcomes.length === 2, reachedHoneypotGate },
-            expectedPlain: 'An alpha drop the risk gate refused for a passing reason (a cooldown) is judged when it is posted again.',
-            actualPlain: 'The refused routing marks the address processed, and the later message is dropped unjudged.',
         });
+        // The two routings: the refused one stayed retryable, the second was judged.
+        expect(outcomes.map((l) => l.obj?.outcome)).toEqual(['skipped-transient', 'routed']);
     });
 });
