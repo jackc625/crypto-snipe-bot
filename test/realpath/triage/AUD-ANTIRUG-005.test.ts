@@ -103,6 +103,9 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         // Details: the cursor moved past the pull, the position is sold, the breaker counted the one
         // rug event once, and no 'too late' line or broadcast claims the opposite.
         expect(armedAt).toBeLessThan(pull.block);
+        // Plan 24-24 Task 3 (AUD-ANTIRUG-033): the escape held the cursor below the pull until it sold;
+        // the next heartbeat moves it past.
+        await driveFor(sc, () => (cursor(sc) ?? -1) >= pull.block, 60_000);
         expect(cursor(sc)).toBeGreaterThanOrEqual(pull.block);
         expect(opEntries('antirug.ws.reconnected', fromLog)).toHaveLength(1);
         expect(buyRow(sc)!.status).toBe('sold');
