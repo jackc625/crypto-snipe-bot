@@ -41,7 +41,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md CR-10, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-24 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -65,9 +65,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "real path: two held positions, P2 pulled 95 percent while stopped; the restart backfill gives no verdict for P2",
-    "test_id": "AUD-ANTIRUG-028"
+    "note": "the resume registers every position with deferArm and arms each chain once from the boot checkpoint; the second position's downtime pull is read once",
+    "test_id": "AUD-ANTIRUG-028",
+    "fix_commit": "cc6c050d406f9f20ff694ea8d4ad88908076c25c"
   }
 }
