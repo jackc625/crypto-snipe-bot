@@ -3690,14 +3690,28 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
         // MEV check below runs is never an unhandled rejection; it is reported per DEX below.
         const settledOutcome = (p: Promise<void>): Promise<unknown> => p.then(() => null, (err: unknown) => err ?? new Error('rejected'));
         const wsReattach = new Map<string, Promise<unknown>>();
-        if (ctx.wsOwner && ctx.wsProvider) {
-            const registered = new Set(ctx.wsOwner.subscribers().map((s) => s.name));
-            for (const dex of ctx.chain.dexes) {
-                if (!registered.has(dexWsSubscriberName(dex))) wsReattach.set(dex.name, settledOutcome(startDexListener(ctx, dex, registry)));
-            }
-            const resumed = settledOutcome(ctx.wsOwner.resume('dex'));
-            for (const dex of ctx.chain.dexes) {
-                if (!wsReattach.has(dex.name)) wsReattach.set(dex.name, resumed);
+        // Plan 24-24 Task 6 (AUD-BUY-042, WR-52): a WebSocket chain is told by its owner alone (was: owner
+        // AND ctx.wsProvider, its current provider). A missing DEX subscriber is registered on the owner
+        // directly (attached at once, or on the new connection during a reconnect), never through
+        // startDexListener, which starts an HTTP poller when the owner holds no provider. A destroyed
+        // owner (the bot is shutting down) answers with a warning and starts nothing (was: one HTTP
+        // DEX poller per DEX on the WebSocket chain).
+        let wsOwnerDestroyed = false;
+        if (ctx.wsOwner) {
+            const owner = ctx.wsOwner;
+            if (owner.destroyed) {
+                wsOwnerDestroyed = true;
+                warnings.push('The chain WebSocket was shut down (the bot is stopping); no DEX listener was started');
+                ctx.log.warn({ op: 'chain.restart.ws-owner-destroyed' }, 'Start: the chain WebSocket owner was destroyed (shutdown); no DEX listener started');
+            } else {
+                const registered = new Set(owner.subscribers().map((s) => s.name));
+                for (const dex of ctx.chain.dexes) {
+                    if (!registered.has(dexWsSubscriberName(dex))) wsReattach.set(dex.name, settledOutcome(owner.register(dexWsSubscriber(ctx, dex))));
+                }
+                const resumed = settledOutcome(owner.resume('dex'));
+                for (const dex of ctx.chain.dexes) {
+                    if (!wsReattach.has(dex.name)) wsReattach.set(dex.name, resumed);
+                }
             }
         }
 
@@ -3714,8 +3728,8 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
         }
 
         // Re-attach listeners per DEX (D-12: collect per-DEX results). A WebSocket chain's were queued
-        // above; a chain without one starts its HTTP poller per DEX.
-        for (const dex of ctx.chain.dexes) {
+        // above; a chain without one starts its HTTP poller per DEX. A destroyed owner starts none.
+        for (const dex of wsOwnerDestroyed ? [] : ctx.chain.dexes) {
             try {
                 const queued = wsReattach.get(dex.name);
                 if (queued) {

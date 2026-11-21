@@ -12,13 +12,15 @@
 // (fixtures/AUD-API-002-restart.ts withRealBoot), the real dashboard Stop route, then the chain's
 // WebSocket owner is destroyed (as at shutdown), then the real Start route.
 //   Correct:  no HTTP DEX poller is started on the WebSocket chain.
-//   Observed: one HTTP DEX poller per DEX.
+//   Observed before the 24-24 fix: one HTTP DEX poller per DEX.
+// Since the fix onRestart branches on the owner alone, registers a missing DEX subscriber on it, and a
+// destroyed owner answers with a warning and starts nothing; the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil } from '../harness/world';
 import { BOOT_OVERRIDES, chainRoute, deployBootContracts, withRealBoot } from './fixtures/AUD-API-002-restart';
 
@@ -43,14 +45,14 @@ describe('AUD-BUY-042: Start on a WebSocket chain whose owner holds no provider 
                     .filter((l) => l.msg === 'No WebSocket URL configured, using HTTP polling fallback').length;
                 expect(reply.status).toBe('running');
 
-                knownBug(ctx, 'AUD-BUY-042', {
+                // closes-finding: AUD-BUY-042
+                fixedBug(ctx, 'AUD-BUY-042', {
                     claim: 'start-without-provider-polls-http',
                     correct: { httpDexPollers: 0 },
-                    observed: { httpDexPollers: sc.ctx.chain.dexes.length },
                     actual: { httpDexPollers },
-                    expectedPlain: 'Start on a WebSocket chain branches on its WebSocket owner alone and never starts an HTTP DEX poller there.',
-                    actualPlain: 'Start finds no current WebSocket provider and starts one HTTP DEX poller per DEX on the WebSocket chain.',
                 });
+                // Detail: Start answers with a warning that the chain WebSocket was shut down.
+                expect(reply.warnings.some((w) => w.includes('WebSocket was shut down'))).toBe(true);
             },
             { wsDestroyedInBody: true },
         );
