@@ -1061,6 +1061,19 @@ export const GLOBAL_CROSS_KEY_RULES: ReadonlyArray<GlobalCrossKeyRule> = Object.
             );
         },
     },
+    {
+        // 2. Plan 24-23 Task 4 (AUD-DB-037 / 24-REVIEW.md IN-29): the stale-position warn threshold is
+        // at most the error threshold; reversed, checkStaleData reports a stale row only at the error
+        // level and only after the warn threshold, so the warn tier is silently lost. Equal is allowed.
+        keys: ['STALE_WARN_SEC', 'STALE_ERROR_SEC'],
+        check(env: NodeJS.ProcessEnv): string | null {
+            const v = effectiveValues(env, ['STALE_WARN_SEC', 'STALE_ERROR_SEC']);
+            if (v === null) return null;
+            const [warn, error] = v;
+            if (warn <= error) return null;
+            return `STALE_WARN_SEC (${warn} s) must not exceed STALE_ERROR_SEC (${error} s): with the warn threshold above the error threshold a stale position is never reported at the warn level`;
+        },
+    },
 ]);
 
 /** Every GLOBAL_CROSS_KEY_RULES message, in order, as { keys, message }. */
