@@ -199,7 +199,8 @@ describe('AUD-API-002: dashboard Stop removes the anti-rug subscription and Star
             // is active and attached, and the node holds each factory subscription plus the pair's.
             expect(recordedLogs().slice(fromLogStart).filter((l) => l.msg === 'DEX listener restarted')).toHaveLength(sc.ctx.chain.dexes.length);
             expect(opLogged('antirug.listener.subscribed', fromLogStart)).toBe(false);
-            expect(sc.ctx.wsOwner!.subscribers().map((s) => [s.kind, s.state, s.attached])).toEqual([...sc.ctx.chain.dexes.map(() => ['dex', 'active', true]), ['antirug', 'active', true]]);
+            // Plan 24-25 Task 3 (AUD-BUY-050): the boot registers anti-rug with the owner before the DEX listeners.
+            expect(sc.ctx.wsOwner!.subscribers().map((s) => [s.kind, s.state, s.attached])).toEqual([['antirug', 'active', true], ...sc.ctx.chain.dexes.map(() => ['dex', 'active', true])]);
             expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
             expect(sc.node.subscriptions.filter((s) => s.kind === 'logs').length).toBe(sc.ctx.chain.dexes.length + 1);
         }, { armedToken: sc.token });

@@ -18,8 +18,9 @@
 //   during-resume          the boot is started and not awaited. The database holds one pending
 //                          position (the parent's real snipe) and the parent holds this child's
 //                          resume balanceOf read on its node, so the boot sits inside the
-//                          exit-monitor resume, before the API server, the Telegram listener and the
-//                          signal listeners exist. The parent mines one block once the read is
+//                          exit-monitor resume, before the API server and the Telegram listener
+//                          exist (the signal listeners exist from the boot's start since plan 24-25).
+//                          The parent mines one block once the read is
 //                          parked; when this child sees the head rise it delivers one rejection.
 // Phase 24 plan 24-07 (D-63, amends D-01): the same backstop for an uncaught exception, a throw out
 // of a real timer callback (the shape of AUD-ANTIRUG-026), in a real Node process: Vitest's own
@@ -190,6 +191,11 @@ async function main(): Promise<void> {
         fireRejection('first');
         fireRejection('second');
     } else {
+        // Plan 24-25 Task 3 (AUD-BUY-050): the DEX listeners now start at the end of the boot, so their
+        // eth_subscribe requests may still be unanswered here; the signal's cleanup destroys the socket,
+        // and ethers would cancel them into rejections of their own. One request on the same socket,
+        // answered after them (the node answers in order), lets them settle first.
+        await ws.send('eth_blockNumber', []);
         bot.registerShutdownDrain('global-rejection-probe-drain', () => sleep(DRAIN_MS));
         say('SIGNAL_EMITTED SIGTERM');
         process.emit('SIGTERM' as never);

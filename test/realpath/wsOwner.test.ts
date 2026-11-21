@@ -448,7 +448,8 @@ describe('AC-42 (dashboard Stop/Start half, plan 24-18): Stop, Start and a secon
             // socket other than the current one.
             expect(sc.graph.detector.getRegisteredPositions('eth')).toHaveLength(2);
             expect(sc.node.subscriptions.filter((s) => s.connection.socket !== currentSocket(sc))).toEqual([]);
-            expect(ownerOf(sc).subscribers().map((s) => [s.kind, s.state, s.attached])).toEqual([...sc.ctx.chain.dexes.map(() => ['dex', 'active', true]), ['antirug', 'active', true]]);
+            // Plan 24-25 Task 3 (AUD-BUY-050): the boot registers anti-rug with the owner before the DEX listeners.
+            expect(ownerOf(sc).subscribers().map((s) => [s.kind, s.state, s.attached])).toEqual([['antirug', 'active', true], ...sc.ctx.chain.dexes.map(() => ['dex', 'active', true])]);
         }, { armedToken: sc.token });
     });
 

@@ -90,8 +90,9 @@ describe('AUD-BUY-045: a new buy is signed after a shutdown begins', () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...BOOT_ENV, ETH_WS_URL: '' } });
         let buys = -1;
         await withBoot(sc, async () => {
-            // One HTTP poller per V2 DEX of the chain.
-            expect(logged('Listening for PairCreated events via HTTP polling')).toBeGreaterThanOrEqual(1);
+            // One HTTP poller per V2 DEX of the chain. Plan 24-25 Task 3 (AUD-BUY-050): the pollers start at
+            // the end of the boot (after the resume), and each logs after its first head read.
+            await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling') >= 1, { what: 'the HTTP DEX pollers starting' });
             beginShutdown(sc);
             await sc.fireNewPair();
             await driveChain(sc, { mode: 'land', until: () => false, what: 'any buy after the shutdown began', maxVirtualMs: 60_000 }).catch(() => undefined);

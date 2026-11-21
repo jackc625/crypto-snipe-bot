@@ -329,7 +329,7 @@ async function pinShutdown(sc: Scenario, run: BootRun, armedToken?: string): Pro
     expect(run.exitCalls).toEqual([]);
 }
 
-/** The boot steps every in-process start logs up to its listeners, in order (D-06 boot order). */
+/** The boot steps every in-process start logs up to its resume, in order (D-06 boot order). */
 const BOOT_PREFIX = [
     'Starting multi-chain bot',
     'Chain registry built',
@@ -345,7 +345,14 @@ const BOOT_PREFIX = [
     // the chain context: startMultiChainBot's per-chain MEV health check, run right after
     // createChainContext (which logs nothing itself)
     'Flashbots health check passed',
-    // one listener per DEX (two V2, one V3), then the per-chain line
+];
+
+/**
+ * The DEX listeners: one per DEX (two V2, one V3), then the per-chain line. Plan 24-25 Task 3
+ * (AUD-BUY-050, WR-06): they start after the resume and the intent watchers, right before the API
+ * server (were: right after the chain context, at the end of BOOT_PREFIX).
+ */
+const LISTENER_LINES = [
     'Listening for PairCreated events via WebSocket',
     'Listening for PairCreated events via WebSocket',
     'Listening for V3 PoolCreated events via WebSocket',
@@ -404,6 +411,8 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                     // the anti-rug resume: allowlist check, then the per-chain lifecycle with no position
                     'Anti-rug allowlist verified at startup',
                     'op:antirug.listener.armed-no-positions',
+                    // the DEX listeners, after the resume (AUD-BUY-050)
+                    ...LISTENER_LINES,
                     // the API server, then the Telegram listener (the setup.ts client fake)
                     'API server started',
                     'Telegram listener connected and listening',
@@ -425,9 +434,13 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 expect(boot.filter((l) => l.level === 'warn').map(label)).toEqual([]);
 
                 // The order on the node, on the shared sequence counter: preflight's reads, then the
-                // three DEX subscriptions (ethers sends each eth_subscribe after the listener's
-                // synchronous log lines, so they reach the node after "Chain listeners started"),
-                // then the allowlist reads.
+                // allowlist reads, then the three DEX subscriptions (ethers sends each eth_subscribe
+                // after the listener's synchronous log lines, so they reach the node after "Chain
+                // listeners started"). Plan 24-25 Task 3 (AUD-BUY-050): the listeners now come after
+                // the anti-rug resume (was: the DEX subscriptions before the allowlist reads), at the
+                // end of the boot, so their subscriptions reach the node after it returned: the
+                // traffic settles first.
+                await settleSubscriptionTraffic(sc, 'after the boot');
                 const calls = sc.node.callLog.slice(run.fromCall);
                 const allowlist = allowlistAddresses(sc);
                 // The DEX log subscriptions (the chain's WebSocket owner adds its own newHeads health
@@ -445,7 +458,7 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 expect(checkerRead!.seq).toBeLessThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
                 expect(subscribes[0].seq).toBeGreaterThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
                 expect(subscribes[0].seq).toBeGreaterThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
-                expect(subscribes[2].seq).toBeLessThan(allowlistReads[0].seq);
+                expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(subscribes[0].seq);
                 expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(seqOf(byMsg('Anti-rug allowlist verified at startup'), 'the allowlist line'));
                 // Subscriptions held by the node after the boot: one per DEX and the WebSocket
                 // owner's newHeads health subscription, nothing else (was: 3, before the owner).
@@ -500,8 +513,9 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 const resumed = seqOf(byOp('exit.monitor.resumed'), 'exit.monitor.resumed');
                 const verified = seqOf(byMsg('Anti-rug allowlist verified at startup'), 'the allowlist line');
 
-                // Invocation order: the exit-monitor resume is called first, after the listeners.
-                expect(resumeCall.seq).toBeGreaterThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
+                // Invocation order: the exit-monitor resume is called first, before the listeners (plan 24-25
+                // Task 3, AUD-BUY-050: the DEX listeners start after the resume; was: after the listeners).
+                expect(resumeCall.seq).toBeLessThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
                 expect(resumeCall.seq).toBeLessThan(firstAllowlistRead!.seq);
                 // closes-finding: AUD-BUY-038
                 // The boot awaits the exit-monitor resume to completion before the anti-rug resume
