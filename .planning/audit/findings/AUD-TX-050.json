@@ -36,7 +36,7 @@
     }
   ],
   "sibling_sites_checked": "The Flashbots taker (AUD-TX-036, fixed in 335b76a9) races its own and the lender's receipts until its bundle can no longer land; the passthrough takeover settles through txSettle.ts, which is handed the lender's hashes (AUD-TX-002). The sibling reading past the helper window is in the 24-26 slice 3 hand-off.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -62,9 +62,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "BSC bloXroute taker: the lender mined after the taker's confirm window is read landed-not-ours and the anti-rug sell is not made",
-    "test_id": "AUD-TX-050"
+    "note": "the bloXroute taker hands the lender's hashes to the helper's reconcile; a lender mined after the taker's window is a lost race re-signed on the next nonce",
+    "test_id": "AUD-TX-050",
+    "fix_commit": "3acc1f027acf74ecd92ff8061fd72b9c785684ef"
   }
 }
