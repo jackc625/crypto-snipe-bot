@@ -70,6 +70,9 @@ describe('Phase 19 Gap-1 closure — applyGasMultiplier helper', () => {
 // PassthroughMevStrategy — multiplier reaches populated tx
 // -----------------------------------------------------------------------------
 
+/** A valid address: the signed transaction is an ethers Transaction, which checks its `to`. */
+const PASSTHROUGH_ROUTER = '0x1111111111111111111111111111111111111111';
+
 describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplier', () => {
     function makeProvider(feeData: { maxFeePerGas?: bigint; maxPriorityFeePerGas?: bigint; gasPrice?: bigint }): JsonRpcProvider {
         return {
@@ -104,16 +107,17 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         } as unknown as JsonRpcProvider;
     }
 
+    // AUD-TX-039 (24-26): every passthrough send signs first (populate, drop `from`, sign) and broadcasts
+    // through the wallet's provider, the steps the wallet's own sendTransaction runs; the signed
+    // transaction (an ethers Transaction) is what each case reads.
     function makeWallet(): Wallet {
         return {
             address: '0xWallet000000000000000000000000000000W01',
-            sendTransaction: vi.fn().mockImplementation(async (tx: TransactionRequest) => {
-                return {
-                    hash: '0xTxHash00',
-                    wait: vi.fn().mockResolvedValue({ status: 1, blockNumber: 999 }),
-                    _capturedTx: tx,
-                };
-            }),
+            populateTransaction: vi.fn().mockImplementation(async (tx: TransactionRequest) => ({ ...tx })),
+            signTransaction: vi.fn().mockResolvedValue('0xdeadbeefcafe'),
+            provider: {
+                broadcastTransaction: vi.fn().mockImplementation(async () => ({ hash: '0xTxHash00', nonce: 42, to: PASSTHROUGH_ROUTER, data: '0x', value: 0n, gasLimit: 200_000n, chainId: 8453n, type: 2 })),
+            },
         } as unknown as Wallet;
     }
 
@@ -134,13 +138,13 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         const wallet = makeWallet();
         const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
         await strategy.sendTransaction(
-            { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
+            { to: PASSTHROUGH_ROUTER, data: '0x', gasLimit: 200_000n },
             wallet,
             provider,
             0,
             2.0,
         );
-        const capturedTx = (wallet.sendTransaction as ReturnType<typeof vi.fn>).mock.calls[0][0] as TransactionRequest;
+        const capturedTx = (wallet.signTransaction as ReturnType<typeof vi.fn>).mock.calls[0][0] as TransactionRequest;
         // desired = max(3gwei×2 = 6gwei multiplier floor, 1gwei step) = 6 gwei, then
         // CLAMPED to min(5gwei ceiling, huge bound) = 5 gwei. The multiplier elevated
         // the bid above the 3-gwei chain rate, but the ceiling is the final authority
@@ -162,13 +166,13 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         const wallet = makeWallet();
         const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
         await strategy.sendTransaction(
-            { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
+            { to: PASSTHROUGH_ROUTER, data: '0x', gasLimit: 200_000n },
             wallet,
             provider,
             0,
             // gasMultiplier omitted — no elevation, raw chain priority used.
         );
-        const capturedTx = (wallet.sendTransaction as ReturnType<typeof vi.fn>).mock.calls[0][0] as TransactionRequest;
+        const capturedTx = (wallet.signTransaction as ReturnType<typeof vi.fn>).mock.calls[0][0] as TransactionRequest;
         // desired = max(3gwei chain floor, 1gwei step) = 3 gwei; CLAMP = min(5gwei, huge)
         // = 3 gwei (below the ceiling, so the chain rate passes through unchanged).
         expect(capturedTx.maxPriorityFeePerGas).toBe(3_000_000_000n);
@@ -193,13 +197,13 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         const wallet = makeWallet();
         const strategy = new PassthroughMevStrategy({ ...nonBinding(STRATEGY_CHAIN.base), gas: { ...nonBinding(STRATEGY_CHAIN.base).gas, type: 'legacy' } });
         await strategy.sendTransaction(
-            { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
+            { to: PASSTHROUGH_ROUTER, data: '0x', gasLimit: 200_000n },
             wallet,
             provider,
             0,
             2.0,
         );
-        const capturedTx = (wallet.sendTransaction as ReturnType<typeof vi.fn>).mock.calls[0][0] as TransactionRequest;
+        const capturedTx = (wallet.signTransaction as ReturnType<typeof vi.fn>).mock.calls[0][0] as TransactionRequest;
         expect(capturedTx.gasPrice).toBe(8_000_000_000n);
     });
 
@@ -213,13 +217,13 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         const wallet = makeWallet();
         const strategy = new PassthroughMevStrategy({ ...nonBinding(STRATEGY_CHAIN.base), gas: { ...nonBinding(STRATEGY_CHAIN.base).gas, type: 'legacy' } });
         await strategy.sendTransaction(
-            { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
+            { to: PASSTHROUGH_ROUTER, data: '0x', gasLimit: 200_000n },
             wallet,
             provider,
             0,
             2.0,
         );
-        const capturedTx = (wallet.sendTransaction as ReturnType<typeof vi.fn>).mock.calls[0][0] as TransactionRequest;
+        const capturedTx = (wallet.signTransaction as ReturnType<typeof vi.fn>).mock.calls[0][0] as TransactionRequest;
         // baseFee (50 gwei) + ceiling-clamped priority (5 gwei) = 55 gwei, NOT 100 gwei.
         expect(capturedTx.gasPrice).toBe(55_000_000_000n);
         // The priority component never exceeds the 5-gwei ceiling.
