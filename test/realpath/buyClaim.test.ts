@@ -16,7 +16,8 @@
 //   - Telegram + factory: the real alpha-drop route (src/alphaDrop.ts) for the token;
 //   - checksummed + lowercase: the same pair handed to the handler with lowercase addresses;
 //   - two chains: the same token on eth and on a second chain (the eth context with its chain named
-//     base: the harness hosts one chain per scenario; the claim key is the chain name), two buys;
+//     base and its own nonce space, see the case: the harness hosts one chain per scenario; the claim
+//     key is the chain name), two buys;
 //   - an unresolved buy intent of eth:T (its window still open) and a new event for T: no buy, the
 //     skip logged, the same after a restart;
 //   - the HTTP poller: a tick held at its eth_getLogs while the next interval fires (the second tick is
@@ -28,11 +29,11 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { Interface, Transaction, getAddress } from 'ethers';
+import { Interface, Transaction, Wallet, getAddress, id, parseEther } from 'ethers';
 import type { HoldHandle, Submitted } from './harness/chain';
 import { encodeResult } from './harness/chain';
 import { recordedLogs } from './harness/capture';
-import { BASE_L1_FEE_ORACLE, BASE_SCENARIO_L1_FEE, createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
+import { BASE_L1_FEE_ORACLE, BASE_SCENARIO_L1_FEE, createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from './harness/world';
 import { driveChain, heldPosition, stepUntilOrFor } from './triage/fixtures/AUD-API-001-dashboard-sell';
 import { exitQuotes, listen, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
 import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
@@ -52,12 +53,13 @@ function opCount(op: string, from = 0): number {
         .filter((l) => l.obj?.op === op).length;
 }
 
-/** The wallet's V2 buys of the scenario token, decoded with real ethers, that the node mined. */
-function landedBuys(sc: Scenario): Submitted[] {
+/** The V2 buys of the scenario token by `wallets` (default: the scenario wallet), decoded with real ethers, that the node mined. */
+function landedBuys(sc: Scenario, wallets: string[] = [sc.wallet.address]): Submitted[] {
     const out: Submitted[] = [];
+    const senders = new Set(wallets.map((w) => w.toLowerCase()));
     for (const s of sc.node.submitted) {
         const tx = Transaction.from(s.raw);
-        if ((tx.from ?? '').toLowerCase() !== sc.wallet.address.toLowerCase() || !tx.to || getAddress(tx.to) !== getAddress(sc.dex.routerAddress)) continue;
+        if (!senders.has((tx.from ?? '').toLowerCase()) || !tx.to || getAddress(tx.to) !== getAddress(sc.dex.routerAddress)) continue;
         const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
         if (!call || call.name !== 'swapExactETHForTokens') continue;
         const path = (call.args[1] as string[]).map((a) => getAddress(a));
@@ -163,8 +165,29 @@ describe('AC-29: one submission per chain:token whatever detects it (AUD-BUY-004
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         const { sim, tokens } = await firstBuyParked(sc);
         // The second chain: the eth context with its chain named base (one chain per scenario; the claim
-        // key and the in-lock re-checks are by chain name).
-        const baseCtx = Object.create(sc.ctx, { chain: { value: { ...sc.ctx.chain, name: 'base' } } }) as typeof sc.ctx;
+        // key and the in-lock re-checks are by chain name). Since 248eab01 (AUD-TX-037, D-257) the wallet
+        // lock is one per chain, so the second chain's buy signs while the first is still parked. A real
+        // second chain has its own nonce space; this stand-in shares the eth node, so the second chain
+        // signs with its own key on it (its own nonce space). With the eth key both chains signed the
+        // byte-identical buy at nonce 0 (same chain id, nonce and calldata) and one transaction landed for
+        // two trades rows, which only the old shared lock had kept apart.
+        const secondWallet = new Wallet(id('realpath.buyClaim.second-chain'), sc.ctx.httpProvider);
+        sc.node.setBalance(secondWallet.address, parseEther('10'));
+        // Token balances for both keys (the scenario's own balanceOf answer covers the scenario wallet
+        // only): what each key's mined buys through the router bought at the scenario's reserves, as the
+        // scenario computes it. Set before any buy is mined; this case sells nothing.
+        const boughtBy = new Map<string, bigint>([sc.wallet.address, secondWallet.address].map((a) => [a.toLowerCase(), 0n]));
+        sc.node.onMined((tx, executed) => {
+            const who = (tx.from ?? '').toLowerCase();
+            if (!executed || !boughtBy.has(who) || !tx.to || getAddress(tx.to) !== getAddress(sc.dex.routerAddress) || tx.value === 0n) return;
+            boughtBy.set(who, boughtBy.get(who)! + v2AmountOut(tx.value, sc.reserves.weth, sc.reserves.token));
+        });
+        sc.node.setRead(sc.token, 'balanceOf(address)', ({ args }) => {
+            const who = String(args[0]).toLowerCase();
+            if (who === sc.pair.toLowerCase()) return encodeResult(['uint256'], [sc.reserves.token]);
+            return encodeResult(['uint256'], [boughtBy.get(who) ?? 0n]);
+        });
+        const baseCtx = Object.create(sc.ctx, { chain: { value: { ...sc.ctx.chain, name: 'base' } }, wallet: { value: secondWallet } }) as typeof sc.ctx;
         // Plan 24-12 (AUD-TX-021): a strategy on a chain named base reads the exit's L1 data fee from the
         // Base GasPriceOracle; this scenario's node answers it as a base scenario's does.
         sc.node.setRead(BASE_L1_FEE_ORACLE, 'getL1Fee(bytes)', encodeResult(['uint256'], [BASE_SCENARIO_L1_FEE]));
@@ -173,10 +196,10 @@ describe('AC-29: one submission per chain:token whatever detects it (AUD-BUY-004
         const settled = settledFlag(second);
         await stepUntilTrue(() => pairEntries(from).detected > 0 || settled(), { what: 'the second chain passing its entry', maxSteps: 20_000 });
         sim.release();
-        await driveChain(sc, { mode: 'land', until: () => settled() && msgCount('MEV bundle submitted') >= 2, what: 'both chains buying' });
+        await driveChain(sc, { mode: 'land', until: () => settled() && msgCount('MEV bundle submitted') >= 2, what: 'both chains buying', senders: [sc.wallet.address, secondWallet.address] });
         await settleAntiRugArming(sc, msgCount('MEV bundle submitted'));
         const rows = sc.graph.db.prepare("SELECT chain FROM trades WHERE token = ? AND action = 'buy' ORDER BY id").all(sc.token.toLowerCase()) as Array<{ chain: string }>;
-        expect({ landed: landedBuys(sc).length, chains: rows.map((r) => r.chain), claimedSkips: opCount('buy.skip.claimed', from) }).toEqual({ landed: 2, chains: ['eth', 'base'], claimedSkips: 0 });
+        expect({ landed: landedBuys(sc, [sc.wallet.address, secondWallet.address]).map((s) => getAddress(s.tx.from!)).sort(), chains: rows.map((r) => r.chain), claimedSkips: opCount('buy.skip.claimed', from) }).toEqual({ landed: [getAddress(sc.wallet.address), getAddress(secondWallet.address)].sort(), chains: ['eth', 'base'], claimedSkips: 0 });
     });
 });
 

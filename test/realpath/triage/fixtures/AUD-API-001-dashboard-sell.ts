@@ -103,18 +103,20 @@ function senderOf(s: Submitted): string {
  * not ('miss'). Throws if `until()` does not hold within `maxVirtualMs`. `landIf` (optional, 'land'
  * only; every bundle lands when it is omitted) picks which of the wallet's bundles a builder holds:
  * one it refuses misses its slot as under 'miss' (plan 24-05: a sell that lands while a buy of the
- * same wallet never does).
+ * same wallet never does). `senders` (optional; the scenario wallet when omitted) names every wallet
+ * whose transactions are driven this way, each in its own nonce space (plan 24-26: a second chain's
+ * stand-in key on the same node).
  */
-export async function driveChain(sc: Scenario, opts: { mode: BundleMode; until: () => boolean; what: string; maxVirtualMs?: number; landIf?: (s: Submitted) => boolean }): Promise<void> {
+export async function driveChain(sc: Scenario, opts: { mode: BundleMode; until: () => boolean; what: string; maxVirtualMs?: number; landIf?: (s: Submitted) => boolean; senders?: string[] }): Promise<void> {
     const { node } = sc;
-    const wallet = sc.wallet.address.toLowerCase();
+    const senders = new Set((opts.senders ?? [sc.wallet.address]).map((a) => a.toLowerCase()));
     const slotStart = new Map<string, number>();
     const maxVirtualMs = opts.maxVirtualMs ?? 600_000;
     const end = Date.now() + maxVirtualMs;
     while (!opts.until() && Date.now() < end) {
         await vi.advanceTimersByTimeAsync(50);
         await realTurn();
-        const waiting = node.submitted.filter((s) => s.status === 'accepted' && senderOf(s) === wallet);
+        const waiting = node.submitted.filter((s) => s.status === 'accepted' && senders.has(senderOf(s)));
         const publicTxs = waiting.filter((s) => s.route === 'public').map((s) => s.hash);
         if (publicTxs.length > 0) node.mine({ include: publicTxs });
         const bundled = waiting.filter((s) => s.route === 'bundle');
@@ -129,10 +131,10 @@ export async function driveChain(sc: Scenario, opts: { mode: BundleMode; until: 
             const approvals = due.filter((s) => s.tx.data.slice(0, 10) === APPROVE_SELECTOR && s.targetBlocks.includes(next));
             node.mine({ include: approvals.sort((a, b) => a.tx.nonce - b.tx.nonce).map((s) => s.hash) });
         } else {
-            // The newest transaction per nonce that targets the next block lands.
+            // The newest transaction per sender and nonce that targets the next block lands.
             const next = node.head + 1;
-            const byNonce = new Map<number, Submitted>();
-            for (const s of bundled) if (s.targetBlocks.includes(next) && (opts.landIf?.(s) ?? true)) byNonce.set(s.tx.nonce, s);
+            const byNonce = new Map<string, Submitted>();
+            for (const s of bundled) if (s.targetBlocks.includes(next) && (opts.landIf?.(s) ?? true)) byNonce.set(`${senderOf(s)}:${s.tx.nonce}`, s);
             node.mine({ include: [...byNonce.values()].sort((a, b) => a.tx.nonce - b.tx.nonce).map((s) => s.hash) });
         }
         for (const s of due) slotStart.set(s.hash, Date.now());
