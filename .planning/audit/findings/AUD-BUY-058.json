@@ -45,7 +45,7 @@
     "capital"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-6",
   "recommendation": "Phase 24 (sibling of AUD-BUY-054; the orchestrator places it): subscribe the factory logs as watchPoolMints does (send eth_subscribe, await the node's id within RPC_TIMEOUT_MS, _register a handler that wraps and parses the log with the factory Interface, eth_unsubscribe on detach), so a refused or cancelled subscribe is a contained attach failure the owner reports and retries. RED: the node refuses the factory eth_subscribe (failNext) and an unhandled rejection is recorded.",
   "reported_by": [
     "claude (24-25 slice 2 executor, observed while fixing AUD-BUY-054 and AUD-BUY-050)"
