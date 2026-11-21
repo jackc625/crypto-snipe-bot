@@ -25,7 +25,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md IN-23, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-26 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -48,9 +48,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "RED on the real settle and lock: an anti-rug taker re-sends the identical approval on the lent nonce and it mines; the lender reports preempted-by-antirug and alerts nothing executed",
-    "test_id": "AUD-TX-047"
+    "note": "a mined taker transaction with our target, calldata and value is reported mined (replaced) and alerted as re-sent unchanged",
+    "test_id": "AUD-TX-047",
+    "fix_commit": "c7e27299ecb1cb24aa7006a6281103d6885c2bf6"
   }
 }
