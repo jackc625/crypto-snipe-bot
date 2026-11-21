@@ -17,7 +17,9 @@
 //   - base: the buy's total is known (1e21 units, set as the exit_state seed sets it); its partial
 //     sell row has NULL amount_in (sold units unknown), the second unknown the task's fix names.
 //   Correct:  each chain still counts the whole 1e16 deployed (the share sold cannot be computed).
-//   Observed: each reads 0.
+//   Observed before the 24-23 fix: each reads 0.
+// Since the fix, openPositionExposures subtracts nothing when the sold share cannot be computed, so
+// the whole cost stays deployed; the claim below is a fixedBug.
 //
 // Nothing here touches the network or data/. Only the harness mocks are in use (harness/setup.ts);
 // nothing here mocks anything.
@@ -25,7 +27,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
 import { labelAddress } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, type Scenario } from '../harness/world';
 import { graphRisk } from './fixtures/AUD-DB-002-risk';
 
@@ -88,13 +90,11 @@ describe('AUD-DB-032: a pending position with an unknown token total reads as ze
         ]);
         expect(rows.filter((r) => r.action === 'partial_sell').map((r) => r.buy_trade_id)).toEqual([ethBuy, baseBuy]);
         const exposure = (await graphRisk()).exposureWeiByChain();
-        knownBug(ctx, 'AUD-DB-032', {
+        // closes-finding: AUD-DB-032
+        fixedBug(ctx, 'AUD-DB-032', {
             claim: 'unknown-total-reads-zero-exposure',
             correct: { eth: COST.toString(), base: COST.toString() },
-            observed: { eth: '0', base: '0' },
             actual: { eth: String(exposure.eth ?? 'absent'), base: String(exposure.base ?? 'absent') },
-            expectedPlain: 'A pending 0.01 position with one partial sell whose share cannot be computed (unknown token total, or unknown sold units) still counts 0.01 deployed.',
-            actualPlain: 'Each such position counts 0 deployed, so the exposure and per-chain capital caps miss capital the wallet still holds.',
         });
     });
 });

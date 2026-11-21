@@ -136,13 +136,24 @@ export function dailyRealizedLossWei(chainName: string, sinceSec: number): bigin
     return total;
 }
 
-/** The cost still deployed in each open (pending) position, in wei, by buy row id order. */
+/**
+ * The cost still deployed in each open (pending) position, in wei, by buy row id order.
+ *
+ * Phase 24 plan 24-23 Task 5 (AUD-DB-032, WR-33): when the share already sold cannot be computed
+ * (the position's token total is unknown or 0, or a linked sell-side row's sold units are unknown),
+ * nothing is subtracted: the whole buy cost stays deployed. positionCostShares charges the remaining
+ * cost to such a row, which is fail closed for the daily loss (the loss counts early) but would read
+ * the position as gone for exposure; for the caps, fail closed means still deployed. The daily loss
+ * is unchanged.
+ */
 function openPositionExposures(): Array<{ chain: string; wei: bigint }> {
     const out: Array<{ chain: string; wei: bigint }> = [];
     for (const { buy, sells } of positionsForRisk().positions) {
         if (buy.status !== 'pending') continue;
+        const total = positionTokenUnits(buy);
+        const unknown = total === null || total <= 0n || sells.some((s) => soldTokenUnits(s) === null);
         let charged = 0n;
-        for (const share of positionCostShares(buy, sells)) charged += share.costWei;
+        if (!unknown) for (const share of positionCostShares(buy, sells)) charged += share.costWei;
         out.push({ chain: buy.chain, wei: buyCostWei(buy) - charged });
     }
     return out;
