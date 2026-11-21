@@ -497,6 +497,14 @@ function migrateSchemaSteps(db: Database.Database): void {
         db.transaction(() => {
             const columns = db.prepare("PRAGMA table_info('exit_state')").all() as Array<{ name: string }>;
             if (!columns.some((c) => c.name === 'probe_amount_raw')) {
+                // Plan 24-23 Task 2 (AUD-DB-035, 24-REVIEW.md IN-27): exit_state_new declares its foreign key
+                // to trades and better-sqlite3 enforces foreign keys, so an exit_state row with no trades row
+                // would abort the copy with SQLite's bare "FOREIGN KEY constraint failed". Refuse first, by name.
+                const orphans = (db.prepare('SELECT e.trade_id AS id FROM exit_state e LEFT JOIN trades t ON t.id = e.trade_id WHERE t.id IS NULL ORDER BY e.trade_id').all() as Array<{ id: number }>).map((r) => r.id);
+                if (orphans.length > 0) {
+                    const shown = orphans.slice(0, 20).join(', ') + (orphans.length > 20 ? `, and ${orphans.length - 20} more` : '');
+                    throw new Error(`schema version 13 refused: ${orphans.length} exit_state row(s) have no trades row (trade_id ${shown}); nothing was rebuilt and the whole migration was rolled back. Find out why each row has no trades row before changing it, then run the upgrade again`);
+                }
                 db.exec(`
                     CREATE TABLE exit_state_new (
                         trade_id INTEGER PRIMARY KEY,

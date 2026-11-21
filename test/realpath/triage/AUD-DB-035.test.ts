@@ -12,7 +12,9 @@
 // exit_state row for trade_id 99, which has no trades row (inserted with foreign-key enforcement
 // off, as a database written by another tool can hold).
 //   Correct:  the upgrade is refused with a message naming step 13, the count and trade_id 99.
-//   Observed: "FOREIGN KEY constraint failed".
+//   Observed before the 24-23 fix: "FOREIGN KEY constraint failed".
+// Since the fix, step 13 looks for such rows before the rebuild and refuses by name; the claim below
+// is a fixedBug.
 //
 // Nothing here touches the network, data/ or any file: the database lives in memory.
 
@@ -20,7 +22,7 @@ import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { migrateSchema } from '../../../src/utils/dbSchema';
 import { applyV4Schema } from '../migrations/fixtures/v4Schema';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 describe('AUD-DB-035: an exit_state row with no trades row at schema step 13', () => {
     it('refuses the upgrade with a message that names the rows', (ctx) => {
@@ -38,13 +40,11 @@ describe('AUD-DB-035: an exit_state row with no trades row at schema step 13', (
             } catch (err) {
                 message = err instanceof Error ? err.message : String(err);
             }
-            knownBug(ctx, 'AUD-DB-035', {
+            // closes-finding: AUD-DB-035
+            fixedBug(ctx, 'AUD-DB-035', {
                 claim: 'orphan-exit-state-unnamed-abort',
                 correct: 'schema version 13 refused: 1 exit_state row(s) have no trades row (trade_id 99); nothing was rebuilt and the whole migration was rolled back. Find out why each row has no trades row before changing it, then run the upgrade again',
-                observed: 'FOREIGN KEY constraint failed',
                 actual: message,
-                expectedPlain: 'The upgrade refuses at step 13 with a message naming the one exit_state row (trade_id 99) that has no trades row.',
-                actualPlain: 'The upgrade aborts with SQLite\'s bare "FOREIGN KEY constraint failed", naming no step, table or row.',
             });
             expect(Number(db.pragma('user_version', { simple: true }))).toBe(4);
         } finally {
