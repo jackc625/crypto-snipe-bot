@@ -1294,6 +1294,32 @@ function hasUnresolvedExitAttempt(ref: { kind: 'trade'; tradeId: number } | { ki
     return Number(r.n) > 0;
 }
 
+// Plan 24-27 Task 3 (AUD-EXIT-043, 24-REVIEW.md IN-10): a sold trade's exit_state row is kept until its landed
+// sell is final at the confirmation depth (AUD-EXIT-020), by an in-memory re-check a restart loses; the resume
+// selects pending buys only, so the row would stay for good. At boot, before the exit attempts are decided, the
+// exit_state row of every buy that is no longer pending and has a landed exit attempt and no unresolved one is
+// deleted (a resume zero-balance close's 'closed_zero_balance' row is kept). A plain boot-time cleanup, no
+// schema change.
+const selectClosedTradeExitStatesStmt = db.prepare(`
+    SELECT e.trade_id AS tradeId, t.status AS status
+    FROM exit_state e
+    JOIN trades t ON t.id = e.trade_id
+    WHERE t.action = 'buy' AND t.status <> 'pending'
+      AND (e.exit_status IS NULL OR e.exit_status <> 'closed_zero_balance')
+      AND EXISTS (SELECT 1 FROM exit_attempts a WHERE a.trade_id = t.id AND a.state = 'landed')
+      AND NOT EXISTS (SELECT 1 FROM exit_attempts u WHERE u.trade_id = t.id AND u.resolved_at IS NULL)
+    ORDER BY e.trade_id
+`);
+
+/** Delete the exit_state rows of closed trades (see the statement above); returns the rows deleted. */
+function deleteClosedTradeExitStates(): Array<{ tradeId: number; status: string }> {
+    return db.transaction(() => {
+        const rows = selectClosedTradeExitStatesStmt.all() as Array<{ tradeId: number; status: string }>;
+        for (const r of rows) deleteExitState.run(r.tradeId);
+        return rows;
+    })();
+}
+
 /** The other attempts of the chain created at or after `fromBlock` (a nonce-identity check of our own transactions). */
 function selectOtherExitAttemptsOnChain(id: number, chain: string, fromBlock: number): ExitAttemptRow[] {
     return selectAttemptsAtNonceStmt.all({ id, chain, fromBlock }) as ExitAttemptRow[];
@@ -1517,6 +1543,8 @@ export {
     selectUnresolvedExitAttempts,
     hasUnresolvedExitAttempt,
     selectOtherExitAttemptsOnChain,
+    // Plan 24-27 Task 3 (AUD-EXIT-043, IN-10): the boot cleanup of closed trades' exit_state rows
+    deleteClosedTradeExitStates,
     sellRowIdByHash,
     recordLandedExitSell,
     // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): anti-rug circuit breaker state (schema version 16)

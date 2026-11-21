@@ -20,10 +20,14 @@
 //     boot's exit-attempt pass and resume run (reconcileExitAttempts, resumeMultiChainMonitoring) as the
 //     boot runs them; five blocks later the sold trade still has its exit_state row.
 //
+// Converted to fixedBug with the fix: the close-pending branch runs the in-memory part of the teardown
+// (beginPendingClose), and the boot's exit-attempt pass first deletes the exit_state rows of buys no longer
+// pending with a landed exit attempt and none unresolved (src/utils/db.ts deleteClosedTradeExitStates).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
@@ -46,13 +50,11 @@ describe('AUD-EXIT-043: the close-pending path keeps in-memory state and a resta
     it('close-pending-keeps-monitor-state: a position closed pending the confirmation depth keeps its monitor state in memory', { timeout: 60_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { tradeId } = await soldAtDepth1(sc);
-        knownBug(ctx, 'AUD-EXIT-043', {
+        // closes-finding: AUD-EXIT-043
+        fixedBug(ctx, 'AUD-EXIT-043', {
             claim: 'close-pending-keeps-monitor-state',
             correct: { monitorState: false, decimals: false, alertStreak: false },
-            observed: { monitorState: true, decimals: true, alertStreak: false },
             actual: sc.graph.exitEngine._positionMemoryForTesting('eth', { kind: 'trade', tradeId }),
-            expectedPlain: 'A position whose sell closed it drops its in-memory monitor state at once, as a genuine close does.',
-            actualPlain: 'The closed position keeps its monitor state in memory (and its decimals and alert streak) for the life of the process.',
         });
     });
 
@@ -67,13 +69,11 @@ describe('AUD-EXIT-043: the close-pending path keeps in-memory state and a resta
             await stepFor(12_000, 100);
         }
         expect(buyRow(sc)?.status).toBe('sold');
-        knownBug(ctx, 'AUD-EXIT-043', {
+        // closes-finding: AUD-EXIT-043
+        fixedBug(ctx, 'AUD-EXIT-043', {
             claim: 'restart-before-depth-orphans-exit-state',
             correct: { exitStateRowKept: false },
-            observed: { exitStateRowKept: true },
             actual: { exitStateRowKept: exitStateRow(sc, tradeId) !== undefined },
-            expectedPlain: 'After a restart, the exit_state row of a trade already sold by a landed sell of ours is deleted at boot.',
-            actualPlain: 'The sold trade keeps its exit_state row for good: the resume never selects it and nothing deletes it.',
         });
     });
 });

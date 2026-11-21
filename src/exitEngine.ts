@@ -16,7 +16,7 @@ import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMon
 import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle';
 import type { NonceTakeoverGrant } from './utils/nonceAuthority';
-import { insertTrade, runInTransaction, updateTradeStatus, upsertExitState, rebaselineExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById, insertExitAttempt, appendExitAttemptHash, resolveExitAttempt, markExitAttemptReorgedOut, getExitAttempt, selectUnresolvedExitAttempts, hasUnresolvedExitAttempt, selectOtherExitAttemptsOnChain, recordLandedExitSell, parseExitAttemptHashes } from './utils/db';
+import { insertTrade, runInTransaction, updateTradeStatus, upsertExitState, rebaselineExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById, insertExitAttempt, appendExitAttemptHash, resolveExitAttempt, markExitAttemptReorgedOut, getExitAttempt, selectUnresolvedExitAttempts, hasUnresolvedExitAttempt, selectOtherExitAttemptsOnChain, recordLandedExitSell, parseExitAttemptHashes, deleteClosedTradeExitStates } from './utils/db';
 import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './utils/db';
 import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types';
 import { TakeoverLostRaceError } from './utils/mevStrategies/types';
@@ -3390,11 +3390,9 @@ async function fullSellLocked(
                 // inclusion is already re-checked by the shared reconciliation; a late-landed private
                 // sell (the guard's reconcile) and a public fallback sell are watched here.
                 // AUD-EXIT-023 (OD-42, D-36): the monitor is closed from here; a restore at depth re-arms a fresh one.
-                markMonitorClosed(ref);
-                updateTradeStatus.run('sold', tokenAddress.toLowerCase(), ctx.chain.name);
-                clearAllTimersForToken(ctx.chain.name, tokenAddress);
-                unsubscribeAntiRug(ctx.chain.name, ref);
-                routinePausedPositions.delete(pauseKey(ctx.chain.name, tokenAddress));
+                // Plan 24-27 Task 3 (AUD-EXIT-043, IN-10): with the in-memory part of the teardown (the monitor
+                // state, the decimals cache, the alert streak), as a genuine close.
+                beginPendingClose(ctx, tokenAddress, ref);
                 closePending = true;
                 let watched = priv.landed && priv.txHash === txHash;
                 if (!watched) {
@@ -3956,6 +3954,10 @@ export function watchExitAttempt(ctx: ChainContext, id: number): void {
  * attempts left open are re-checked each block. A failure of one attempt never stops the others.
  */
 export async function reconcileExitAttempts(contexts: ChainContext[]): Promise<void> {
+    // Plan 24-27 Task 3 (AUD-EXIT-043, IN-10): first, the exit_state rows a restart left behind for trades already
+    // closed by a landed sell of ours (their finality re-check was in memory); the resume never selects them.
+    const cleared = deleteClosedTradeExitStates();
+    if (cleared.length > 0) logger.info({ op: 'exit.state.closed-cleared', trades: cleared }, 'Deleted the exit_state rows of trades already closed by a landed sell (a restart before the confirmation depth left them)');
     const rows = selectUnresolvedExitAttempts();
     if (rows.length === 0) return;
     logger.info({ op: 'exit.attempt.reconcile', count: rows.length }, 'Reconciling unresolved exit attempts against the chain before the resume');
