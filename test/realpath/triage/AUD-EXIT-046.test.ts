@@ -15,12 +15,15 @@
 // nothing, and its balance-truth check reads the decimals, fails and alerts. Correct: every rejected alert is
 // handled (0 unobserved) and the failure is logged (exit.alert.failed).
 //
+// Converted to fixedBug with the fix: the five sites send through alertNoWait (not awaited, its failure caught and
+// logged exit.alert.failed); src/exitEngine.ts has no `void sendCtxAlert(` left.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { REVERT_EMPTY } from '../harness/chain';
 import { failAlerts, recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor } from '../harness/world';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { opLogged } from './fixtures/AUD-EXIT-002-position';
@@ -51,13 +54,11 @@ describe('AUD-EXIT-046: a fire-and-forget exit alert whose send throws is an unh
         expect(opLogged('exit.dust.decimals-unknown', fromLog)).toBe(true);
         expect(recordedAlerts().slice(fromAlert).some((a) => String(a.message).includes('decimals could not be read'))).toBe(true);
 
-        knownBug(ctx, 'AUD-EXIT-046', {
+        // closes-finding: AUD-EXIT-046
+        fixedBug(ctx, 'AUD-EXIT-046', {
             claim: 'discarded-alert-rejection-unhandled',
             correct: { unobservedRejections: 0, failureLogged: true },
-            observed: { unobservedRejections: 1, failureLogged: true },
             actual: { unobservedRejections: fail.unobserved, failureLogged: opLogged('exit.alert.failed', fromLog) },
-            expectedPlain: 'An exit alert whose send throws is caught and logged, never left as an unhandled rejection.',
-            actualPlain: 'The decimals-unknown alert is discarded with no handler: its rejection is unhandled (the process net would shut the bot down).',
         });
     });
 });

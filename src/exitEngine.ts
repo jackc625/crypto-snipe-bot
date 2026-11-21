@@ -1728,7 +1728,7 @@ async function readPositionDecimals(ctx: ChainContext, tokenAddress: string, ref
         );
         if (!positionDecimalsAlerted.has(key)) {
             positionDecimalsAlerted.add(key);
-            void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the token's decimals could not be read, so no remaining balance is treated as dust; the position stays monitored until its balance reads 0.`);
+            alertNoWait(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the token's decimals could not be read, so no remaining balance is treated as dust; the position stays monitored until its balance reads 0.`);
         }
         return null;
     }
@@ -1797,7 +1797,7 @@ function rebaselineLegacyState(ctx: ChainContext, tokenAddress: string, state: E
         { token: tokenAddress, ...positionLogFields(ref), probeAmountRaw: state.probeAmountRaw.toString(), op: 'exit.monitor.legacy-rebaselined' },
         'Exit state from before the Phase 24 price fix: re-armed unbaselined with a stored probe; stop-loss and trailing start at the next good quote',
     );
-    void sendCtxAlert(ctx, `${tokenAddress}: stop-loss history reset after the Phase 24 price fix; new baseline at the next good quote`);
+    alertNoWait(ctx, `${tokenAddress}: stop-loss history reset after the Phase 24 price fix; new baseline at the next good quote`);
 }
 
 /**
@@ -2159,7 +2159,7 @@ function teardownIntentClose(ctx: ChainContext, tokenAddress: string, ref: Extra
     ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), sells: pos?.sells.length ?? 0, op: 'exit.close.intent-identity' }, 'Position closed while monitored under its buy intent (no trades row yet): its closed records are written once the trades table accepts them');
     if (!pos) {
         ctx.log.error({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.close.intent-unregistered' }, 'Intent-identity position closed with no close hook registered');
-        void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}) closed, but its buy intent has no close handler; check its records by hand.`);
+        alertNoWait(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}) closed, but its buy intent has no close handler; check its records by hand.`);
         return;
     }
     pos.onClosed(pos.sells);
@@ -3463,7 +3463,7 @@ async function fullSellLocked(
                 }
             } catch (writeErr) {
                 ctx.log.error({ err: writeErr, token: tokenAddress, ...positionLogFields(ref), txHash, op: 'exit.sell.row-write-failed' }, 'The sell landed, but its trades row could not be written: kept in memory for the position\'s closed records');
-                void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); it is kept in memory and written with the position's closed records.`);
+                alertNoWait(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); it is kept in memory and written with the position's closed records.`);
             }
             sellRowId = intentSell.rowId;
         } else if (txHash) {
@@ -4698,7 +4698,7 @@ export async function executePartialSell(
                 }
             } catch (writeErr) {
                 ctx.log.error({ err: writeErr, token: tokenAddress, ...positionLogFields(ref), txHash, op: 'exit.partial.row-write-failed' }, 'The partial sell landed, but its trades row could not be written: kept in memory for the position\'s closed records');
-                void sendCtxAlert(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); its tiers are marked sold and it is written with the position's closed records.`);
+                alertNoWait(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); its tiers are marked sold and it is written with the position's closed records.`);
             }
             partialRowId = intentPartial.rowId;
         } else {
