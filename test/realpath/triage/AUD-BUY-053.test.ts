@@ -12,11 +12,14 @@
 //   Correct:  the call throws, nothing is sent and no buy intent is written.
 //   Observed: the buy is sent and lands, with no buy intent row.
 //
+// Fixed (plan 24-25 Task 2): the intent is required, the branch deleted, and a call without one throws
+// before the wallet lock is taken. The claim is fixedBug.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 
@@ -26,7 +29,7 @@ describe('AUD-BUY-053: the exported submitBuyTx signs a buy with no intent row',
     it('intent-less-buy-signed: submitBuyTx called with no intent signs and sends a buy and writes no buy intent', { timeout: 60_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         let outcome: 'returned' | 'threw' | undefined;
-        sc.graph.bot.submitBuyTx(sc.ctx, async () => ({ to: DEAD, value: parseEther('0.01'), data: '0x', gasLimit: 100_000n })).then(
+        (sc.graph.bot.submitBuyTx as (...a: unknown[]) => Promise<string>)(sc.ctx, async () => ({ to: DEAD, value: parseEther('0.01'), data: '0x', gasLimit: 100_000n })).then(
             () => (outcome = 'returned'),
             () => (outcome = 'threw'),
         );
@@ -34,13 +37,11 @@ describe('AUD-BUY-053: the exported submitBuyTx signs a buy with no intent row',
         const wallet = sc.wallet.address.toLowerCase();
         const sends = sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet).length;
         const intents = (sc.graph.db.prepare('SELECT COUNT(*) AS n FROM buy_intents').get() as { n: number }).n;
-        knownBug(ctx, 'AUD-BUY-053', {
+        // closes-finding: AUD-BUY-053
+        fixedBug(ctx, 'AUD-BUY-053', {
             claim: 'intent-less-buy-signed',
             correct: { outcome: 'threw', sends: 0, intents: 0 },
-            observed: { outcome: 'returned', sends: 1, intents: 0 },
             actual: { outcome, sends, intents },
-            expectedPlain: 'submitBuyTx with no intent refuses: nothing is signed or sent (every buy has its write-ahead intent).',
-            actualPlain: 'submitBuyTx with no intent signs and sends a buy and writes no intent row.',
         });
     });
 });

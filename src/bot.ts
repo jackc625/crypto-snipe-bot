@@ -341,27 +341,30 @@ function cappedBuyBuilder(ctx: ChainContext, txBuilder: () => Promise<Transactio
     };
 }
 
+/**
+ * The one snipe buy submit: under the wallet's nonce lock, the Stop/pause/shutdown check, the held-token
+ * and risk re-checks, the D-12 write-ahead intent row, then the strategy's escalation.
+ *
+ * Plan 24-25 Task 2 (AUD-BUY-053, WR-08, D-12, D-ROLLBACK): `intent` is required. The intent-less branch
+ * (a buy signed with no intent row, no held-token and no risk re-check) is deleted; a call without an
+ * intent throws before the lock is taken, and nothing is signed.
+ */
 export async function submitBuyTx(
     ctx: ChainContext,
     rawTxBuilder: () => Promise<TransactionRequest>,
-    broadcast?: BroadcastHandle,
-    intent?: BuyIntentHandle,
+    broadcast: BroadcastHandle | undefined,
+    intent: BuyIntentHandle,
 ): Promise<string> {
+    if (!intent) throw new Error('submitBuyTx: a buy needs its write-ahead intent (D-12); nothing was signed');
     // AUD-TX-027 (OD-72, D-18): every snipe's gas limit is capped at the chain maxGasLimit; a buy whose
     // estimate exceeds it is skipped before anything is signed.
-    const txBuilder = cappedBuyBuilder(ctx, rawTxBuilder, intent?.token ?? 'unknown', intent?.source ?? 'buy', () => refuseIfStoppedOrPaused(ctx, 'attempt'));
+    const txBuilder = cappedBuyBuilder(ctx, rawTxBuilder, intent.token, intent.source, () => refuseIfStoppedOrPaused(ctx, 'attempt'));
     // AUD-TX-003 (OD-17, D-02): a buy escalation; it yields the wallet to an anti-rug exit queued in
     // the lock's priority lane once its current attempt can no longer land (NONCE_LOCK_PREEMPTED).
     const handle: BroadcastHandle = broadcast ?? {};
     handle.leg = 'buy';
     // Plan 24-12 Task 10 (D-57): the token is named in the buy settle's takeover grant and alerts.
-    if (intent) handle.token = intent.token;
-    if (!intent) {
-        return withNonceLock(ctx.wallet.address, async () => {
-            refuseIfStoppedOrPaused(ctx);
-            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle);
-        }, { op: 'buy.snipe' });
-    }
+    handle.token = intent.token;
     return withNonceLock(ctx.wallet.address, async () => {
         // D-12 (plan 24-10, AUD-DB-004; OD-18): the write-ahead intent, inside the nonce lock and before
         // the strategy runs. better-sqlite3 commits it before the next line, so from here on a crash,
