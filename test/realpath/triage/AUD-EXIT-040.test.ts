@@ -16,16 +16,19 @@
 // held and lands, leaving 0. Correct: the position is closed (its buy row sold, no poll armed, anti-rug
 // unregistered).
 //
+// Converted to fixedBug with the fix: after the partial row, the balance is re-read; at or below dust the
+// position is closed, its exit_state kept until the sale is final at the confirmation depth.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { encodeResult } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, type Scenario } from '../harness/world';
 import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { buyRow, exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position';
 
 /** The token reports the wallet holding `heldPct` percent of `bought`, less every mined sell of it. */
 function shrinkHolding(sc: Scenario, bought: bigint, heldPct: bigint): void {
@@ -69,17 +72,24 @@ describe('AUD-EXIT-040: a partial sell that sells the whole remaining balance le
         expect(sells.map((s) => decodeSellRaw(s.raw, sellRouterOf(sc), sc.token)?.amountIn)).toEqual([(pos.bought * 40n) / 100n]);
         expect(sc.graph.db.prepare("SELECT action FROM trades WHERE action != 'buy'").all()).toEqual([{ action: 'partial_sell' }]);
 
-        knownBug(ctx, 'AUD-EXIT-040', {
+        // closes-finding: AUD-EXIT-040
+        fixedBug(ctx, 'AUD-EXIT-040', {
             claim: 'whole-balance-partial-leaves-position-open',
             correct: { buyStatus: 'sold', pollArmed: false, antiRugRegistered: false },
-            observed: { buyStatus: 'pending', pollArmed: true, antiRugRegistered: true },
             actual: {
                 buyStatus: buyRow(sc)?.status ?? null,
                 pollArmed: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token),
                 antiRugRegistered: registeredWithAntiRug(sc, pos.tradeId),
             },
-            expectedPlain: 'A partial sell that leaves the wallet at or below dust closes the position: its buy row is sold, the poll stops and anti-rug unregisters.',
-            actualPlain: 'The position whose partial sell sold everything stays pending, polled and registered with anti-rug, counted as open.',
         });
+        // The close waits for the confirmation depth (exit_state kept), then the row goes.
+        expect(opLogged('exit.partial.closed-position', fromLog)).toBe(true);
+        expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
+        for (let i = 0; i < 4; i++) {
+            node.mine({ include: [] });
+            await stepFor(12_000, 100);
+        }
+        expect(opLogged('exit.partial.final-teardown', fromLog)).toBe(true);
+        expect(exitStateRow(sc, pos.tradeId)).toBeUndefined();
     });
 });

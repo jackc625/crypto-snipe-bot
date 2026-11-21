@@ -1938,6 +1938,23 @@ function teardownGenuineClose(ctx: ChainContext, tokenAddress: string, ref: Posi
     liveExitStates.delete(positionKey(ref));
 }
 
+/**
+ * Plan 24-27 Task 3 (AUD-EXIT-040 WR-15, AUD-EXIT-043 IN-10): the close of a trade position whose landed sell
+ * of ours left the wallet at or below dust, while that sell is not yet final at the confirmation depth
+ * (AUD-EXIT-020, OD-42, D-36): everything teardownGenuineClose does except deleting exit_state, which the
+ * sell's finality re-check does at the depth (a reorg restores the position from it).
+ */
+function beginPendingClose(ctx: ChainContext, tokenAddress: string, ref: PositionRef): void {
+    markMonitorClosed(ref);
+    updateTradeStatus.run('sold', tokenAddress.toLowerCase(), ctx.chain.name);
+    clearAllTimersForToken(ctx.chain.name, tokenAddress);
+    unsubscribeAntiRug(ctx.chain.name, ref);
+    routinePausedPositions.delete(pauseKey(ctx.chain.name, tokenAddress));
+    forgetPositionDecimals(ctx.chain.name, ref);
+    forgetNonClosingStreak(ctx.chain.name, ref);
+    liveExitStates.delete(positionKey(ref));
+}
+
 // ---------------------------------------------------------------------------
 // Positions monitored under their buy intent (Phase 24 plan 24-10 Task 4, AUD-BUY-002, OD-27, OD-6,
 // D-12; review L243@0b6e6a0, plan check rounds 1-2)
@@ -4295,9 +4312,41 @@ export async function executePartialSell(
     let partialDeadlineSec: number | null = null;
     let partialRowSettled!: () => void;
     const partialRowReady = new Promise<void>((r) => (partialRowSettled = r));
+    // Plan 24-27 Task 3 (AUD-EXIT-040, WR-15): a partial sell that left the wallet at or below dust closed the
+    // position; its exit_state row (the restart state, read here as `closeSaved`) is kept until the sell is
+    // final at the confirmation depth, as a full sell's close (AUD-EXIT-020, D-36).
+    let partialClosePending = false;
+    let closeSaved: ExitStateRow | undefined;
     const onPartialFinality: FinalityHandler = async (outcome, info) => {
-        if (outcome.kind === 'final') return;
         await Promise.race([partialRowReady, new Promise<void>((r) => { const t = setTimeout(r, 120_000); if (t.unref) t.unref(); })]);
+        if (outcome.kind === 'final') {
+            if (!partialClosePending || ref.kind !== 'trade') return;
+            partialClosePending = false;
+            const heldAtDepth: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+            if (heldAtDepth <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
+                deleteExitState.run(ref.tradeId);
+                ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), hash: info.hash, op: 'exit.partial.final-teardown' }, 'The partial sell that closed the position is final at the confirmation depth and the balance is still at or below dust: exit_state deleted');
+                return;
+            }
+            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: heldAtDepth.toString(), op: 'exit.partial.held-at-depth' }, 'The partial sell that closed the position is final, but the re-read balance is above dust: the position is restored as held');
+            await restoreHeldOrAlert(ctx, ref, tokenAddress, 'held-at-depth', closeSaved);
+            return;
+        }
+        await repairPartialAfterReorg(outcome, info);
+        if (!partialClosePending || outcome.kind === 'relanded') return;
+        // A reorg of the sell that closed the position: the balance decides. Still at or below dust, the close
+        // stays pending (the sell may land again); above it (or unreadable), the position is restored as held.
+        let held = -1n;
+        try {
+            held = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        } catch (err) {
+            ctx.log.warn({ err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.reorg-balance-failed' }, 'Could not re-read the balance after a reorg of the partial sell that closed the position: restoring it as held (fail safe)');
+        }
+        if (held >= 0n && held <= (await dustThresholdFor(ctx, tokenAddress, ref))) return;
+        partialClosePending = false;
+        await restoreHeldOrAlert(ctx, ref, tokenAddress, 'reorged-out', closeSaved);
+    };
+    const repairPartialAfterReorg = async (outcome: Exclude<FinalityOutcome, { kind: 'final' }>, info: InclusionInfo): Promise<void> => {
         if (partialRowId === null) {
             ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), hash: info.hash, outcome: outcome.kind, op: 'exit.partial.reorged-unbound' }, 'Partial sell inclusion changed after a reorg, but the partial sell wrote no row; nothing to repair');
             return;
@@ -4531,6 +4580,30 @@ export async function executePartialSell(
         }
 
         const totalPctSold = tiers.reduce((sum, t) => sum + t.tier.percent, 0);
+
+        // Plan 24-27 Task 3 (AUD-EXIT-040, WR-15): balance-is-truth after the partial sale. A sale that left the
+        // wallet at or below dust (a tier clamped to the whole balance) closed the position: a trade position's
+        // close waits for the sale to be final at the confirmation depth (exit_state kept until then), an
+        // intent-identity position or a sale with no hash closes at once. A failed read keeps it open (fail safe).
+        let heldAfter = -1n;
+        try {
+            heldAfter = await token.balanceOf(ctx.wallet.address);
+        } catch (err) {
+            ctx.log.warn({ err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.balance-reread-failed' }, 'Could not re-read the balance after the partial sell: the position stays open (fail safe)');
+        }
+        if (heldAfter >= 0n && heldAfter <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
+            if (ref.kind === 'trade' && txHash) {
+                closeSaved = getExitState.get(ref.tradeId) as ExitStateRow | undefined;
+                beginPendingClose(ctx, tokenAddress, ref);
+                partialClosePending = true;
+            } else {
+                teardownGenuineClose(ctx, tokenAddress, ref);
+            }
+            ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), txHash, heldBalance: heldAfter.toString(), closePending: partialClosePending, op: 'exit.partial.closed-position' }, 'The partial sell left the wallet at or below dust: the position is closed');
+            alertNoWait(ctx, `*Partial sell confirmed:* sold ${totalPctSold}% (the whole remaining balance) | the wallet holds no more than dust: the position is closed`);
+            return true;
+        }
+
         const remainingPct = 100 - Array.from(state.completedTierIndices).reduce((sum, i) => {
             const tier = exitConfig.partialSellTiers[i];
             return tier ? sum + tier.percent : sum;
