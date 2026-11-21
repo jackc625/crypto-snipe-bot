@@ -626,7 +626,10 @@ function expectArmOrder(sc: Scenario, fromTimeline: number, fromLog: number, fro
     const subscribed = firstLog(byOp('antirug.listener.subscribed'), fromLog, 'antirug.listener.subscribed');
     const pairSubscribes = sc.node.callLog.slice(fromCall).filter((c) => c.method === 'eth_subscribe' && JSON.stringify(c.params).toLowerCase().includes(sc.pair.toLowerCase()));
     expect(pairSubscribes).toHaveLength(1);
-    expect(pairSubscribes[0].seq).toBeGreaterThan(subscribed.seq);
+    // Plan 24-24 Task 3 (AUD-ANTIRUG-031, WR-18): the subscription counts only once the node acknowledged
+    // the eth_subscribe, so antirug.listener.subscribed is logged after it (was: logged first, before
+    // ethers sent the call).
+    expect(pairSubscribes[0].seq).toBeLessThan(subscribed.seq);
     expect(subscribedTo(sc, sc.pair)).toBe(true);
 }
 
