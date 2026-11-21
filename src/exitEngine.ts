@@ -831,6 +831,10 @@ export async function ensureApproval(
         // Plan 24-12 Task 12 (AUD-EXIT-009; OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): on a public-only
         // chain the approval settles inside the caller's wallet lock through the settle helper.
         if (r.kind === 'sent-public') await settleExitSend(ctx, r.sent, { ...settle, what: 'approval', tokenAddress, spender, rebuild: r.rebuild });
+        // Plan 24-27 Task 6 (AUD-EXIT-039, WR-14): the reset-first leg (approve(spender, 0)), settled inside
+        // approvePrivatelyLocked on a public-only chain, can be taken over by a queued anti-rug op (D-57). Nothing was
+        // approved: the exit is cancelled as preempted (not a failed exit), never continued over the short allowance.
+        if (r.kind === 'preempted-by-antirug') throw new ExitPreemptedByAntiRug('approval', r);
     }
     return true;
 }

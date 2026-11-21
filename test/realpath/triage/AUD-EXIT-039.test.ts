@@ -21,13 +21,16 @@
 // anti-rug op (exit.preempted-by-antirug, uncounted), and no sell of T is signed over the short allowance. (The fake
 // router does not check allowances, so today's sell over the short allowance mines here; on a real router it reverts.)
 //
+// Converted to fixedBug with the fix: ensureApproval throws ExitPreemptedByAntiRug('approval') on a
+// preempted-by-antirug result, so the exit takes the takeover-cancel path (uncounted, the position kept armed).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { exitStatusOf } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
 import { ERC20, opEntries } from './fixtures/AUD-EXIT-002-position';
@@ -84,17 +87,18 @@ describe('AUD-EXIT-039: ensureApproval reads a reset-to-zero approval taken over
         expect(node.statusOf(zero.hash)).not.toBe('mined');
         expect(opEntries('tx.preempted.antirug', fromLog).length + opEntries('approval.preempted-by-antirug', fromLog).length).toBeGreaterThanOrEqual(1);
 
-        knownBug(ctx, 'AUD-EXIT-039', {
+        // closes-finding: AUD-EXIT-039
+        fixedBug(ctx, 'AUD-EXIT-039', {
             claim: 'reset-leg-preempted-read-as-approved',
             correct: { exitPreempted: true, sellsSigned: 0, failureCount: 0 },
-            observed: { exitPreempted: false, sellsSigned: 1, failureCount: 0 },
             actual: {
                 exitPreempted: opEntries('exit.preempted-by-antirug', fromLog).some((e) => String(e.token).toLowerCase() === sc.token.toLowerCase()),
                 sellsSigned: tSells().length,
                 failureCount: exitStatusOf(sc, tTradeId)?.exit_failure_count ?? 0,
             },
-            expectedPlain: 'A reset-to-zero approval taken over by an anti-rug op cancels the exit as preempted, and no sell is signed over the short allowance.',
-            actualPlain: 'ensureApproval reads the taken-over reset as approved, and the exit signs its sell over an allowance it never set.',
         });
+        // The cancelled exit kept T held and armed; U's anti-rug exit sold U.
+        expect(tResult).toBe(false);
+        expect(d.result()).toBe(true);
     });
 });
