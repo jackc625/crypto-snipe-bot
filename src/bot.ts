@@ -5624,8 +5624,9 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
  * Phase 24 plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19, D-22): read through the one
  * strict parser (the boot read it first, assertEnvNumbers), so `60s` refuses the boot
  * instead of installing a 60 ms watchdog.
+ * Exported (plan 24-27, AUD-EXIT-032) so the real-path triage installs the bot's own watchdog.
  */
-function installExitWatchdog(): void {
+export function installExitWatchdog(): void {
     const WATCHDOG_BUDGET_MS = readEnvNumber('WATCHDOG_BUDGET_MS');
     setExitWorkerWatchdog(makeExitWatchdog({ budgetMs: WATCHDOG_BUDGET_MS }));
     log.info({ op: 'watchdog.installed', budgetMs: WATCHDOG_BUDGET_MS }, 'Exit-worker watchdog armed');
