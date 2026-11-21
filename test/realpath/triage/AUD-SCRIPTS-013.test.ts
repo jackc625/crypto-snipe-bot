@@ -15,18 +15,21 @@
 // step: (1) it rewrites the lp_baseline row's snapshot_block; (2) it flips a zero-amount open buy
 // row from 'pending' to 'sold'.
 //   Correct:  R9 fails each run.
-//   Observed: R9 passes both.
+//   Observed before the 24-22 fix: R9 passes both.
+// Since the fix every table that existed before the run and that no version in the range lists in
+// R9_TABLES_CHANGED_BY must keep its content hash, and entry 9's counts run whenever 9 is in the
+// range; the claims below are fixedBugs.
 //
 // Nothing here touches the network, data/ or the real baseline backup; every file is under the OS
 // temp folder and removed after the test.
 
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { runR9, type R9Report } from '../../../scripts/check-real-db-migration';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { tempFolder } from './fixtures/childCase';
 
 /** A fake backup folder whose data/bot.db is at user_version 7 with a buy, a zero-amount open buy and an lp_baseline row. */
@@ -71,25 +74,25 @@ function runWith(folder: string, badStep: string): R9Report {
 describe('AUD-SCRIPTS-013: R9 on a multi-version range and tables checked by row count only', () => {
     it('a 7 -> current run whose step rewrites an lp_baseline row fails R9', (ctx) => {
         const r = runWith(schema7Backup('scripts-013-lp'), 'UPDATE lp_baseline SET snapshot_block = snapshot_block + 1');
-        knownBug(ctx, 'AUD-SCRIPTS-013', {
+        // closes-finding: AUD-SCRIPTS-013
+        fixedBug(ctx, 'AUD-SCRIPTS-013', {
             claim: 'lp-baseline-rewrite-passes-r9',
             correct: { r9Passes: false },
-            observed: { r9Passes: true },
             actual: { r9Passes: r.result === 'pass' },
-            expectedPlain: 'A multi-version R9 run fails when a step changes the contents of a table no version in the range declares it changes (here lp_baseline).',
-            actualPlain: 'The run passes: on a range through several versions lp_baseline is checked by row count only, so its rewritten contents go unseen.',
         });
+        // Correct-behavior detail: the failure names the table and the declared-changes rule.
+        expect(r.failures.some((f) => f.startsWith('table lp_baseline changed across the upgrade, and no version in 8..17 declares that it changes')), JSON.stringify(r.failures)).toBe(true);
     });
 
     it("a 7 -> current run whose step flips a zero-amount open buy's status fails R9", (ctx) => {
         const r = runWith(schema7Backup('scripts-013-status'), "UPDATE trades SET status = 'sold' WHERE token = '0xtoken2'");
-        knownBug(ctx, 'AUD-SCRIPTS-013', {
+        // closes-finding: AUD-SCRIPTS-013
+        fixedBug(ctx, 'AUD-SCRIPTS-013', {
             claim: 'zero-amount-status-flip-passes-r9',
             correct: { r9Passes: false },
-            observed: { r9Passes: true },
             actual: { r9Passes: r.result === 'pass' },
-            expectedPlain: "A multi-version R9 run through version 9 fails when the open-position or failed-buy count is not the one the version 9 step states, whatever the row's amount.",
-            actualPlain: 'The run passes: entry 9 counts open positions only when 9 is the last step, and the zero amount leaves every exposure sum unchanged.',
         });
+        // Correct-behavior detail: entry 9's open-position count names the difference.
+        expect(r.failures.some((f) => f.startsWith('R9_ASSERTIONS[9]: open positions 1, expected 2 + 0')), JSON.stringify(r.failures)).toBe(true);
     });
 });

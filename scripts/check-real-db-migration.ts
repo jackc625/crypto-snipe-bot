@@ -24,7 +24,8 @@
 //      the 'mainnet' rows rewritten (the pre-facts are read with them folded into 'eth',
 //      foldedPreFacts), the risk facts and the kill-switch state unchanged (unless a version in the
 //      range is listed in R9_RISK_FACTS_CHANGED_BY, whose R9_ASSERTIONS entry then states the
-//      expected values), and every R9_ASSERTIONS[v] for v in (pre, N].
+//      expected values), every table no version in the range lists in R9_TABLES_CHANGED_BY
+//      unchanged row for row (content hash, WR-55), and every R9_ASSERTIONS[v] for v in (pre, N].
 //   5. The same sequence again: the schema description and every table hash are unchanged (AC-57).
 //   6. Close every handle; build the probe of the copy directly (fs.statSync bigint for size and
 //      identity, one read-only open in the work folder for user_version and the sqlite_master count;
@@ -363,12 +364,15 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
     },
     // Schema 9 (Phase 24 plan 24-09 Task 6, D-23, OD-64, OD-58, AUD-DB-003): the status lifecycle.
     // Always: trades has close_kind, and every row's close_kind is NULL (the step writes no row), and
-    // no landed buy row (one with an exit_state row) is still 'failed'. When version 9 is the last step
-    // this run applied, the risk facts are exactly the pre-migration ones with the landed failed buys
-    // counted open: open positions + the landed failed buys, exposure + their exposure (total and by
-    // chain), held rows with no dex_name + theirs, failed buys - them, and everything else equal (the
-    // realized-loss query reads no status). A run through later versions leaves those values to the
-    // later versions' entries, which state what they change.
+    // no landed buy row (one with an exit_state row) is still 'failed'. Also always, whenever 9 is in
+    // the range (WR-55, AUD-SCRIPTS-013: nothing after 9 changes a status, and no step adds or removes
+    // a trades or exit_state row), the counts are exactly the pre-migration ones with the landed failed
+    // buys counted open: open positions + the landed failed buys, held rows with no dex_name + theirs,
+    // failed buys - them, no landed failed buy left, and trades rows, rows with no dex_name and
+    // exit_state rows equal. When version 9 is the last step this run applied, the native-unit values
+    // are checked too: exposure + their exposure (total and by chain) and the realized loss equal (it
+    // reads no status). A run through version 10 leaves those to R9_ASSERTIONS[10], which states them
+    // in wei.
     9: (db, pre) => {
         const failures: string[] = [];
         if (!hasColumn(db, 'trades', 'close_kind')) return ['trades has no close_kind column after the version 9 step'];
@@ -376,20 +380,21 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         if (withKind !== 0) failures.push(`${withKind} trades row(s) have a close_kind after the version 9 step, which writes none`);
         const stillFailed = (db.prepare(`SELECT b.id FROM trades b WHERE b.action = 'buy' AND b.status = 'failed' AND EXISTS (SELECT 1 FROM exit_state e WHERE e.trade_id = b.id) ORDER BY b.id`).all() as { id: number }[]).map((r) => r.id);
         if (stillFailed.length) failures.push(`landed buy row(s) ${stillFailed.join(', ')} are still 'failed' after the version 9 step`);
+        const post = R9_PRE_FACTS(db);
+        if (post.open_positions !== pre.open_positions + pre.landed_failed_buys) failures.push(`open positions ${post.open_positions}, expected ${pre.open_positions} + ${pre.landed_failed_buys} landed failed buys`);
+        if (post.missing_dex_name_held !== pre.missing_dex_name_held + pre.landed_failed_missing_dex_name) failures.push(`held rows with no dex_name ${post.missing_dex_name_held}, expected ${pre.missing_dex_name_held} + ${pre.landed_failed_missing_dex_name}`);
+        if (post.failed_buys !== pre.failed_buys - pre.landed_failed_buys) failures.push(`failed buys ${post.failed_buys}, expected ${pre.failed_buys} - ${pre.landed_failed_buys}`);
+        for (const k of ['trades_rows', 'missing_dex_name', 'exit_state_rows'] as const) if (post[k] !== pre[k]) failures.push(`${k} ${post[k]} after the version 9 step, ${pre[k]} before`);
+        if (post.landed_failed_buys !== 0) failures.push('landed failed buys remain after the version 9 step');
         if (Number(db.pragma('user_version', { simple: true })) === 9) {
-            const post = R9_PRE_FACTS(db);
             const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
-            if (post.open_positions !== pre.open_positions + pre.landed_failed_buys) failures.push(`open positions ${post.open_positions}, expected ${pre.open_positions} + ${pre.landed_failed_buys} landed failed buys`);
             if (!near(post.exposure_total, pre.exposure_total + pre.landed_failed_exposure_total)) failures.push(`exposure ${post.exposure_total}, expected ${pre.exposure_total} + ${pre.landed_failed_exposure_total}`);
             for (const c of new Set([...Object.keys(pre.exposure_by_chain), ...Object.keys(post.exposure_by_chain)])) {
                 const want = (pre.exposure_by_chain[c] ?? 0) + (pre.landed_failed_exposure_by_chain[c] ?? 0);
                 if (!near(post.exposure_by_chain[c] ?? 0, want)) failures.push(`exposure on ${c} ${post.exposure_by_chain[c] ?? 0}, expected ${want}`);
             }
             if (JSON.stringify(post.realized_loss_by_chain) !== JSON.stringify(pre.realized_loss_by_chain)) failures.push('the realized loss changed across the version 9 step');
-            if (post.missing_dex_name_held !== pre.missing_dex_name_held + pre.landed_failed_missing_dex_name) failures.push(`held rows with no dex_name ${post.missing_dex_name_held}, expected ${pre.missing_dex_name_held} + ${pre.landed_failed_missing_dex_name}`);
-            if (post.failed_buys !== pre.failed_buys - pre.landed_failed_buys) failures.push(`failed buys ${post.failed_buys}, expected ${pre.failed_buys} - ${pre.landed_failed_buys}`);
-            for (const k of ['trades_rows', 'missing_dex_name', 'exit_state_rows'] as const) if (post[k] !== pre[k]) failures.push(`${k} ${post[k]} after the version 9 step, ${pre[k]} before`);
-            if (post.landed_failed_buys !== 0 || post.landed_failed_exposure_total !== 0) failures.push('landed failed buys remain after the version 9 step');
+            if (post.landed_failed_exposure_total !== 0) failures.push('landed failed exposure remains after the version 9 step');
         }
         return failures;
     },
@@ -813,6 +818,27 @@ export const R9_RISK_FACTS_CHANGED_BY: ReadonlySet<number> = new Set<number>([9,
 // Schema 12 (D-12) changes no risk fact: the generic "risk facts unchanged" check applies to it. Schema
 // 13 (D-29, D-30, the exit_state rebuild) changes none either.
 
+/**
+ * WR-55 (AUD-SCRIPTS-013): per schema version, the tables whose CONTENTS its step changes on purpose
+ * (rows rewritten, columns added, a rebuild) or that it creates; its R9_ASSERTIONS entry states how.
+ * runR9 requires every table that existed before the run and that no version in the range lists
+ * (nor the legacy rewrite, which changes trades) to keep its content hash exactly, on any range,
+ * including the operator's real 7 -> current one. A new schema step adds its entry here in the
+ * commit that adds the step.
+ */
+export const R9_TABLES_CHANGED_BY: Readonly<Record<number, readonly string[]>> = {
+    8: ['db_meta'],
+    9: ['trades'],
+    10: ['trades'],
+    11: ['trades'],
+    12: ['buy_intents'],
+    13: ['exit_state'],
+    14: ['exit_state'],
+    15: ['exit_attempts'],
+    16: ['antirug_breaker'],
+    17: ['antirug_dryrun_events'],
+};
+
 /** Rows and a content hash per table (rows in rowid order, JSON with BigInt and Buffers as text). */
 export function tableFacts(db: Database.Database): TableFactsMap {
     const out: TableFactsMap = {};
@@ -1008,6 +1034,15 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
             if (!fn) continue;
             report.versions_asserted.push(x);
             for (const f of fn(db, preFacts, preTables)) failures.push(`R9_ASSERTIONS[${x}]: ${f}`);
+        }
+        // WR-55: every table that existed before keeps its contents unless a version in the range (or the
+        // legacy rewrite of 'mainnet' rows, or an import, which change trades) declares it changes.
+        const declared = new Set<string>(range.flatMap((x) => R9_TABLES_CHANGED_BY[x] ?? []));
+        if (legacy.mainnetNormalized > 0 || legacy.jsonImported > 0) declared.add('trades');
+        const span = range.length ? `${range[0]}..${range[range.length - 1]}` : 'the (empty) range';
+        for (const [t, a] of Object.entries(preTables)) {
+            const b = postTables[t];
+            if (b && !declared.has(t) && b.sha256 !== a.sha256) failures.push(`table ${t} changed across the upgrade, and no version in ${span} declares that it changes (R9_TABLES_CHANGED_BY)`);
         }
         report.missing_dex_name = preFacts.missing_dex_name;
         report.missing_dex_name_held = preFacts.missing_dex_name_held;
@@ -1558,6 +1593,37 @@ function selfTest(): number {
             fs.writeFileSync(path.join(b.root, `${WORK_PREFIX}9999-deadbeef`, 'bot.db'), 'leftover');
             const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
             rec('a leftover r9-work folder from an earlier run is swept before the copy', r.result === 'pass' && !leftovers(b.root).length, JSON.stringify(r.failures));
+        }
+        {
+            // WR-55 (AUD-SCRIPTS-013): on the multi-version range 7 -> current, a step that rewrites a table
+            // no version in the range declares (lp_baseline) fails the content-hash rule, and a step that
+            // flips a zero-amount open buy's status fails entry 9's counts (9 is not the last step).
+            const seed55 = (folder: string) => {
+                const db = new Database(path.join(folder, 'data', 'bot.db'));
+                try {
+                    db.prepare("INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp, dex_name) VALUES ('0xTokenZ', 'eth', 'buy', '0', '0xz1', 'pending', 7000, 'uniswap-v2')").run();
+                    db.prepare("INSERT INTO lp_baseline (trade_id, pool_type, pair_or_pool_address, v2_token0_reserve, v2_token1_reserve, v2_lp_total_supply, snapshot_block, snapshot_ts) VALUES (1, 'v2', '0x3333333333333333333333333333333333333333', '1000', '5', '70', 18000001, 1700000012)").run();
+                } finally {
+                    db.close();
+                }
+            };
+            const bad = (sql: string) => (d: Database.Database) => {
+                const before = Number(d.pragma('user_version', { simple: true }));
+                migrateSchema(d);
+                if (before < CURRENT_SCHEMA_VERSION) d.exec(sql);
+            };
+            const b0 = fakeBackup(7);
+            seed55(b0.folder);
+            const r0 = runR9(b0.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            rec('WR-55: a clean 7 -> current run of a copy with an lp_baseline row and a zero-amount open buy passes the content-hash rule and entry 9', r0.result === 'pass', JSON.stringify(r0.failures));
+            const b1 = fakeBackup(7);
+            seed55(b1.folder);
+            const r1 = runR9(b1.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok, migrate: bad('UPDATE lp_baseline SET snapshot_block = snapshot_block + 1') }, quiet);
+            rec('WR-55: a 7 -> current step that rewrites lp_baseline fails (R9_TABLES_CHANGED_BY declares no change to it)', r1.result === 'fail' && r1.failures.some((x) => x.startsWith('table lp_baseline changed across the upgrade')), JSON.stringify(r1.failures));
+            const b2 = fakeBackup(7);
+            seed55(b2.folder);
+            const r2 = runR9(b2.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok, migrate: bad("UPDATE trades SET status = 'sold' WHERE token = '0xTokenZ'") }, quiet);
+            rec("WR-55: a 7 -> current step that flips a zero-amount open buy's status fails entry 9's open-position count", r2.result === 'fail' && r2.failures.some((x) => x.startsWith('R9_ASSERTIONS[9]: open positions')), JSON.stringify(r2.failures));
         }
         {
             // WR-56 (AUD-SCRIPTS-014): db:upgrade's own sequence on a version 9 copy holding a 'mainnet' buy
