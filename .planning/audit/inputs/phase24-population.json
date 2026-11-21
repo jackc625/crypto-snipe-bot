@@ -1305,6 +1305,13 @@
       "card": "OD-47",
       "wave": "D",
       "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-047",
+      "ruling": "D-35",
+      "card": "OD-40",
+      "wave": "D",
+      "severity": "S3"
     }
   ],
   "removals": []
