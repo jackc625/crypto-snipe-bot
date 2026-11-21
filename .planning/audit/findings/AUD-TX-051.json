@@ -36,7 +36,7 @@
     }
   ],
   "sibling_sites_checked": "The bloXroute taker's helper window (AUD-TX-050, fixed in 3acc1f02) and the Flashbots taker's race until the bundle can no longer land (AUD-TX-036) know the lender's hashes; the passthrough takeover and the exit's public sends taken over on a lent nonce settle through txSettle.ts, which is handed the lender's hashes (AUD-TX-002). The buy guard (src/bot.ts) reconciles a buy, which never takes a nonce over.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -61,9 +61,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "the guard's window (BSC; ETH shares the code) and the Flashbots helper window after the bundle's last target block read a late lender as landed-not-ours; the anti-rug sell is not made in this dispatch",
-    "test_id": "AUD-TX-051"
+    "note": "the Flashbots taker hands the lender's hashes on after its last target block, and the exit guard reconciles a takeover left unsettled with them: a late lender is a lost race and the sell goes out on the next nonce",
+    "test_id": "AUD-TX-051",
+    "fix_commit": "bb14b3a6ee6819bda9dcfa97d045d133e424f501"
   }
 }
