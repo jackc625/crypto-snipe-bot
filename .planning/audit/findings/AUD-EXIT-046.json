@@ -40,7 +40,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md IN-14, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-27 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -64,9 +64,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "the decimals-unknown exit alert is discarded with no handler; a throwing send is an unhandled rejection",
-    "test_id": "AUD-EXIT-046"
+    "note": "the five fire-and-forget exit alerts go through alertNoWait (caught, logged exit.alert.failed)",
+    "test_id": "AUD-EXIT-046",
+    "fix_commit": "9c04d2c5ee17b5a150d10910e88f2edbbd4781ab"
   }
 }
