@@ -12,12 +12,15 @@
 // settle mined, and took one upgrade wait for the whole settle, raced on every poll. (The yield listener,
 // which the lock keeps internally, follows the same rule in the fix: one per lend cycle.)
 //
+// Converted to fixedBug with the fix: one upgrade wait per settle and one yield listener per lend cycle,
+// raced on every poll.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 
 const GWEI = 1_000_000_000n;
@@ -71,13 +74,11 @@ describe('AUD-TX-045: settle-loop listeners pile up for the whole length of a se
         }
         const v = value as { kind?: string } | undefined;
 
-        knownBug(ctx, 'AUD-TX-045', {
+        // closes-finding: AUD-TX-045
+        fixedBug(ctx, 'AUD-TX-045', {
             claim: 'settle-registers-waits-every-poll',
             correct: { settled: true, kind: 'mined', oneUpgradeWait: true },
-            observed: { settled: true, kind: 'mined', oneUpgradeWait: false },
             actual: { settled: done, kind: v?.kind ?? null, oneUpgradeWait: waits === 1 },
-            expectedPlain: 'The settle takes one upgrade wait (and one yield listener) and races the same ones on every poll.',
-            actualPlain: 'Every poll of the settle takes a new upgrade wait (and a new yield listener), kept until the settle ends or the lock is released.',
         });
     });
 });

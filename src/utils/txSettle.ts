@@ -333,8 +333,13 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
   const signedList = (): Array<{ hash: string }> => hashes.map((hash) => ({ hash }));
   const eligibleWaiter = (): string | undefined => (lendable && scope !== null ? scope.priorityWaiterOps().find(isTakeoverEligibleOp) : undefined);
   const upgraded = (): boolean => lendable && (opts.antiRugUpgraded?.requested() ?? false);
-  /** AUD-EXIT-029 (IN-12): the upgrade waits this settle took, each disposed when it ends (on every return and throw). */
-  const upgradeWaits: Array<{ dispose(): void }> = [];
+  /**
+   * AUD-TX-045 (IN-21): one upgrade wait per settle and one yield listener per lend cycle (a lend drops the
+   * holder's listeners), the same two raced on every poll. AUD-EXIT-029 (IN-12): the upgrade wait is
+   * disposed when the settle ends (on every return and throw).
+   */
+  let upgradeWait: { promise: Promise<void>; dispose(): void } | null = null;
+  let yieldWait: Promise<void> | null = null;
 
   const mark = (reason: string, takeoverBlocked: boolean): void => {
     if (stuckSince === null) stuckSince = Date.now();
@@ -674,6 +679,8 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
             if (stuckSince !== null) mark(`lent to ${takerOp} for a takeover`, false);
             sink.info({ op: 'tx.takeover.lend', chain: ctx.chain.name, wallet, nonce, signed: signedList(), ownerOp: ownerOp, takenBy: takerOp, bid: bidText(t.r.bid) }, `Lending nonce ${nonce} (the settling ${what}) to ${takerOp} for a takeover`);
             const result = await scope.lendToPriority({ nonce, payload: payloadFor(takerOp, t.ceilings) }, isTakeoverEligibleOp);
+            // AUD-TX-045: the lend dropped this holder's yield listener (its promise stays pending).
+            yieldWait = null;
             if (result.status === 'taken' && !takeoverHashes.some((x) => x.hash.toLowerCase() === result.hash.toLowerCase())) takeoverHashes.push({ hash: result.hash, by: takerOp });
             sink.info({ op: 'tx.takeover.returned', chain: ctx.chain.name, wallet, nonce, status: result.status }, `Nonce ${nonce} came back from ${takerOp}: ${result.status}`);
             continue; // re-read the chain at once: the taken hash, our own hashes, the nonce
@@ -689,15 +696,29 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       }
       if (lendable && scope !== null && eligibleWaiter() === undefined && !upgraded()) {
         // D-58 (b): every wait races the per-block re-check with an eligible op queueing and the upgrade.
-        const upgradeWait = opts.antiRugUpgraded?.whenRequested();
-        if (upgradeWait !== undefined) upgradeWaits.push(upgradeWait);
-        await Promise.race([sleep(pollMs), scope.whenYieldRequested(isTakeoverEligibleOp), ...(upgradeWait !== undefined ? [upgradeWait.promise] : [])]);
+        if (upgradeWait === null && opts.antiRugUpgraded) {
+          const u = opts.antiRugUpgraded.whenRequested();
+          upgradeWait = u;
+          // Resolved: the upgrade arrived (and left its waiter list); a later wait takes a fresh one.
+          void u.promise.then(() => {
+            if (upgradeWait === u) upgradeWait = null;
+          });
+        }
+        if (yieldWait === null) {
+          const w = scope.whenYieldRequested(isTakeoverEligibleOp);
+          yieldWait = w;
+          // Resolved: an eligible op queued; the next wait after it takes a fresh listener.
+          void w.then(() => {
+            if (yieldWait === w) yieldWait = null;
+          });
+        }
+        await Promise.race([sleep(pollMs), yieldWait, ...(upgradeWait !== null ? [upgradeWait.promise] : [])]);
       } else {
         await sleep(pollMs);
       }
     }
   } finally {
-    for (const w of upgradeWaits) w.dispose();
+    upgradeWait?.dispose();
   }
 
   async function tryReplace(): Promise<void> {
