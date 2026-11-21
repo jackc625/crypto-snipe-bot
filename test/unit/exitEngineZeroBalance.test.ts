@@ -62,6 +62,9 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             // Phase 21.2-07: balance-truth teardown persists a still-held failed
             // exit via markExitFailedHeld; the symbol must exist on the mock.
             markExitFailedHeld: { run: vi.fn() },
+            // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+            resetExitFailures: { run: vi.fn() },
+            deleteClosedTradeExitStates: vi.fn(() => []),
             getTradeIdForPendingToken: { get: vi.fn() },
         }));
 
@@ -283,6 +286,9 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             // Phase 21.2-07: balance-truth teardown persists a still-held failed
             // exit via markExitFailedHeld; the symbol must exist on the mock.
             markExitFailedHeld: { run: vi.fn() },
+            // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+            resetExitFailures: { run: vi.fn() },
+            deleteClosedTradeExitStates: vi.fn(() => []),
             getTradeIdForPendingToken: { get: vi.fn() },
         }));
         vi.doMock('../../src/utils/logger', () => ({

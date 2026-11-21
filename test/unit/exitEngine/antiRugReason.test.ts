@@ -107,6 +107,9 @@ vi.mock('../../../src/utils/db', () => ({
     getExitState: { get: () => exitStateRow },
     deleteExitState: { run: deleteExitStateRun },
     markExitFailedHeld: { run: markExitFailedHeldRun },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
@@ -610,13 +613,17 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // failure path).
             const { executePartialSell, VolatilityTracker } = await import('../../../src/exitEngine');
             const ctx = buildCtx();
+            // Plan 24-27 (AUD-EXIT-040): a partial sell that leaves the wallet at or below dust closes the position,
+            // so the wallet here holds a whole-token amount (this file's 1000 raw units of an 18-decimal token are
+            // dust: its floor is 10^14 raw units).
+            setMockBalance(10n ** 21n);
             const state = {
                 tradeId: 70,
                 entryPrice: 1,
                 highWaterMark: 2,
                 trailingActivated: true,
                 completedTierIndices: new Set<number>(),
-                originalTokenAmount: 1_000n,
+                originalTokenAmount: 10n ** 21n,
                 urgencyStartTs: Date.now(),
                 volatilityTracker: new VolatilityTracker(),
             };

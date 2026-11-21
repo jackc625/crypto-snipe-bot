@@ -2692,7 +2692,7 @@ export async function executeFullSell(
         // force-sell, Emergency Sell All) gets it re-armed when the position is still held. Not while a partial
         // sell holds the lock: a monitor armed now would load the stored tiers without the one in flight and
         // could sell that tier again; the partial sell re-arms the poll itself when it ends.
-        if (reason !== 'anti-rug' && holder !== 'partial-sell') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
+        if (reason !== 'anti-rug' && holder !== 'partial-sell') await rearmPollOrAlert(ctx, dex, tokenAddress, feeTier, ref);
         if (report) Object.assign(report, { sold: false, reason: `sell lock held by the ${holder} exit` });
         return false;
     }
@@ -2807,6 +2807,20 @@ async function rearmPollIfHeld(ctx: ChainContext, dex: DexConfig, tokenAddress: 
     if (hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(ref))) return;
     ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.failed.held.rearm-timer' }, 'Re-arming the routine poll timer for a still-held position (the anti-rug dispatch cleared it and gave up)');
     await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, ref);
+}
+
+/**
+ * Plan 24-27 Task 3 (AUD-EXIT-033, CR-08): {@link rearmPollIfHeld} for a caller whose own outcome is already
+ * decided (a refused sell, a partial sell that ended): a re-arm that throws never changes that outcome; it is
+ * logged and alerted, because the still-held position is then left with no poll.
+ */
+async function rearmPollOrAlert(ctx: ChainContext, dex: DexConfig, tokenAddress: string, feeTier: number | null, ref: PositionRef): Promise<void> {
+    try {
+        await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
+    } catch (err) {
+        ctx.log.error({ err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.rearm.failed' }, 'Could not re-arm the poll of a position that may still be held: it has no exit poll');
+        alertNoWait(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): its exit poll could not be re-armed (${err instanceof Error ? err.message : String(err)}); it may have no stop-loss, trailing or urgency exit until the bot restarts. Inspect it.`);
+    }
 }
 
 /** The body of {@link executeFullSell}, run with the token's sell lock held. */
@@ -4714,7 +4728,7 @@ export async function executePartialSell(
         // held the sell lock (a refused force-sell or Emergency Sell All) left the position with no poll; it
         // is re-armed here, once the partial's tiers are stored, when the position is still held. Not when the
         // lock went to a waiting anti-rug dispatch (its own outcome re-arms), nor for a closed monitor.
-        if (released === 'upgrade-cancelled' || (released !== 'handed-off' && !monitorClosed(state))) await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
+        if (released === 'upgrade-cancelled' || (released !== 'handed-off' && !monitorClosed(state))) await rearmPollOrAlert(ctx, dex, tokenAddress, feeTier, ref);
     }
 }
 

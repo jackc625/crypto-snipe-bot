@@ -186,6 +186,9 @@ vi.mock('../../../src/utils/db', () => ({
     deleteExitState: { run: vi.fn() },
     getTradeIdForPendingToken: { get: vi.fn() },
     markExitFailedHeld: { run: vi.fn() },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
 }));
 vi.mock('../../../src/utils/logger', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },

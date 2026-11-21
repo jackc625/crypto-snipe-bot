@@ -145,6 +145,9 @@ vi.mock('../../../src/utils/db', () => ({
     getExitState: { get: vi.fn() },
     deleteExitState: { run: vi.fn() },
     markExitFailedHeld: { run: vi.fn() },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
     getStaleTradesQuery: { all: vi.fn().mockReturnValue([]) },
     upsertLpBaseline: { run: vi.fn() },
     getLpBaseline: { get: vi.fn() },

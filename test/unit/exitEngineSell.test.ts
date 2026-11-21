@@ -48,6 +48,9 @@ vi.mock('../../src/utils/db', () => ({
     // Phase 21.2-07: executeFullSell's balance-truth teardown persists a
     // still-held failed exit via markExitFailedHeld instead of deleteExitState.
     markExitFailedHeld: { run: vi.fn() },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
