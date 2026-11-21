@@ -16,6 +16,10 @@
 // window (60 s, within one second of rounding) after its own send time, and the relay simulation refuses
 // nothing.
 //
+// Converted to fixedBug with the fix: src/utils/txManager.ts sendTxWithRetry hands every send's builder to the
+// strategy (BroadcastHandle.rebuild), so each later attempt of a sell escalation signs a fresh build (its own
+// swap deadline; the floor is the builder's, unchanged).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
@@ -23,7 +27,7 @@ import { MaxUint256, Transaction } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import type { TimelineEntry } from '../harness/capture';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario } from '../harness/world';
 import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries, V2_ROUTER } from './fixtures/AUD-EXIT-002-position';
@@ -58,17 +62,21 @@ describe('AUD-EXIT-035: the second private sell attempt of a routine exit reuses
         };
         const second = privateSells[1];
 
-        knownBug(ctx, 'AUD-EXIT-035', {
+        // closes-finding: AUD-EXIT-035
+        fixedBug(ctx, 'AUD-EXIT-035', {
             claim: 'second-private-attempt-expired',
             correct: { secondAttemptSent: true, secondDeadlineFullWindowAhead: true, simulateRefusals: 0 },
-            observed: { secondAttemptSent: true, secondDeadlineFullWindowAhead: false, simulateRefusals: 0 },
             actual: {
                 secondAttemptSent: second !== undefined,
                 secondDeadlineFullWindowAhead: second !== undefined && deadlineOf(second.raw) - sentSecOf(second.hash) >= WINDOW_SEC - 1n,
                 simulateRefusals: opEntries('flashbots.simulate.revert', fromLog).length,
             },
-            expectedPlain: 'Each private sell attempt is built again when it is signed, so the second attempt carries a fresh 60 s swap deadline and can land.',
-            actualPlain: 'The second private attempt reuses the first build, whose deadline has passed, so it cannot land.',
         });
+        // The rebuilt attempt changed only its deadline: the same router, amount, floor and path as attempt 1.
+        const args = privateSells.map((s) => V2_ROUTER.decodeFunctionData(SELL, Transaction.from(s.raw).data));
+        expect(args[1][0]).toBe(args[0][0]);
+        expect(args[1][1]).toBe(args[0][1]);
+        expect(args[1][2]).toEqual(args[0][2]);
+        expect(deadlineOf(second.raw) > deadlineOf(privateSells[0].raw)).toBe(true);
     });
 });

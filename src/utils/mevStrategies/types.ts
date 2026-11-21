@@ -24,7 +24,8 @@ export interface BroadcastHandle {
   /**
    * AUD-BUY-018 (OD-32, D-16): rebuilds the transaction for each later attempt of the escalation, so
    * every attempt signs calldata with its own fresh swap deadline (now + the window at that build).
-   * src/utils/txManager.ts sendTxWithRetry sets it to the caller's builder on a buy (leg 'buy'); the
+   * src/utils/txManager.ts sendTxWithRetry sets it to the caller's builder on every send (a buy since
+   * AUD-BUY-018; a sell, an exit's private escalation and a partial sell, since plan 24-27 AUD-EXIT-035); the
    * strategies call it (attemptRequest in reconciliation.ts) for every attempt after the first. Unset:
    * every attempt signs the first build.
    */

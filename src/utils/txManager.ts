@@ -123,9 +123,12 @@ export async function sendTxWithRetry(
     // confirmation depth (<PREFIX>_CONFIRM_DEPTH, the template block time), alerting through the
     // chain's notifier; the caller's onFinality (on the same handle) repairs its own state.
     const handle: BroadcastHandle = broadcast ?? {};
-    // AUD-BUY-018 (OD-32, D-16): a buy's later attempts are rebuilt by the caller's builder, so each
-    // signs its own fresh swap deadline (the strategies' attemptRequest). Sells keep their one build.
-    if (handle.leg === 'buy') handle.rebuild = txBuilder;
+    // AUD-BUY-018 (OD-32, D-16): an escalation's later attempts are rebuilt by the caller's builder, so each
+    // signs its own fresh swap deadline (the strategies' attemptRequest). Plan 24-27 Task 5 (AUD-EXIT-035, WR-10):
+    // a sell's too (the private exit sell, a partial sell; an approval rebuilds the same calldata), so a sell
+    // attempt signed after the first one's deadline window can still land. The builder re-reads its floor
+    // through its own closure, so a rebuild changes the deadline only.
+    if (handle.rebuild === undefined) handle.rebuild = txBuilder;
     handle.finality = {
         depth: ctx.chain.confirmDepth ?? 3,
         blockTimeMs: ctx.chain.blockTimeMs ?? 12_000,
