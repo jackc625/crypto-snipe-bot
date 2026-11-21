@@ -3676,6 +3676,27 @@ export async function runDeliberateBuy(contexts: ChainContext[], instruction: De
     }
 }
 
+/**
+ * Plan 24-27 Task 1 (AUD-EXIT-044, 24-REVIEW.md IN-11; ruling D-258, enforcing D-28's deferred note): refuse
+ * the boot when an enabled chain's MEV strategy is passthrough (Base and Arbitrum in src/chainRegistry.ts;
+ * BSC uses the bloXroute relay and ETH Flashbots, neither is refused). On such a chain the anti-rug
+ * "private" sell (ANTIRUG_PRIVATE_MIN_OUT, amountOutMin 0) goes through that strategy, a public submission
+ * at amountOutMin 0, which D-28 deferred until those chains are revisited. The rule is the strategy, not a
+ * list of chains, and no setting or flag lifts it: only the code change that implements the D-28 revisit.
+ * The error names every refused chain and D-28.
+ */
+export function assertNoPassthroughChains(registry: Map<string, ChainConfig>): void {
+    const refused = getEnabledChains(registry).filter((c) => c.mevStrategy === 'passthrough').map((c) => c.name);
+    if (refused.length === 0) return;
+    const keys = refused.map((name) => `"${name}"`).join(', ');
+    throw new Error(
+        `Boot refused: the enabled chain(s) ${refused.join(', ')} use the passthrough MEV strategy, where the anti-rug ` +
+            `private sell is a public send at amountOutMin 0 (D-28, deferred until these chains are revisited; D-258). ` +
+            `Remove ${keys} from ENABLED_CHAINS. No setting lifts this refusal; only the code change that implements ` +
+            `the D-28 revisit does.`,
+    );
+}
+
 /** What startMultiChainBot runs once the bot is fully started (plan 24-13, D-24). */
 export interface StartMultiChainBotOptions {
     /** The operator's one-shot deliberate-buy instruction (src/main.ts --deliberate-buy). */
@@ -3718,6 +3739,9 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // (TELEGRAM_API_ID, TELEGRAM_API_HASH, TELEGRAM_SESSION set), a missing, blank or unknown
     // TELEGRAM_ALLOW_MODE refuses the boot naming the key and its four allowed values.
     assertEnvRules();
+    // Plan 24-27 Task 1 (AUD-EXIT-044, 24-REVIEW.md IN-11, D-258): an enabled chain whose MEV strategy is
+    // passthrough refuses the boot, before preflight and before any position is resumed.
+    assertNoPassthroughChains(registry);
 
     // Phase 20 / OPS-LIVE-01: preflight before any chain context creation.
     // Performs per-chain wallet/RPC/MEV/checker checks + cross-env validation.

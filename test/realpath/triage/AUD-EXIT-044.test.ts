@@ -12,11 +12,14 @@
 //   - passthrough-chain-boots-arb: the same on Arbitrum.
 // Only the code change that implements the D-28 revisit lifts the refusal, never a setting (D-258).
 //
+// Converted to fixedBug with the fix: src/bot.ts assertNoPassthroughChains refuses the boot, before preflight,
+// for every enabled chain whose mevStrategy is passthrough, naming the chains and D-28.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything (bootOnce's
 // process.exit recorder is the AC-02 mock gate's permitted spy).
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario } from '../harness/world';
 import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-restart';
 import { bootOnce } from './fixtures/AUD-ANTIRUG-017-boot';
@@ -29,13 +32,10 @@ describe('AUD-EXIT-044: a boot with a passthrough chain enabled starts, and that
         const boot = await bootOnce(sc);
 
         // closes-finding: AUD-EXIT-044
-        knownBug(ctx, 'AUD-EXIT-044', {
+        fixedBug(ctx, 'AUD-EXIT-044', {
             claim: 'passthrough-chain-boots-base',
             correct: { refused: true, namesChain: true, namesD28: true },
-            observed: { refused: false, namesChain: false, namesD28: false },
             actual: { refused: boot.refused !== null, namesChain: /\bbase\b/.test(boot.refused ?? ''), namesD28: (boot.refused ?? '').includes('D-28') },
-            expectedPlain: 'The boot is refused while Base is enabled: its anti-rug private sell would be a public send at amountOutMin 0 (D-28, D-258).',
-            actualPlain: 'The bot starts with Base enabled, so a Base anti-rug exit sends a public sell with no floor.',
         });
         expect(boot.exitCalls).toEqual([]);
     });
@@ -47,13 +47,10 @@ describe('AUD-EXIT-044: a boot with a passthrough chain enabled starts, and that
         const boot = await bootOnce(sc);
 
         // closes-finding: AUD-EXIT-044
-        knownBug(ctx, 'AUD-EXIT-044', {
+        fixedBug(ctx, 'AUD-EXIT-044', {
             claim: 'passthrough-chain-boots-arb',
             correct: { refused: true, namesChain: true, namesD28: true },
-            observed: { refused: false, namesChain: false, namesD28: false },
             actual: { refused: boot.refused !== null, namesChain: /\barb\b/.test(boot.refused ?? ''), namesD28: (boot.refused ?? '').includes('D-28') },
-            expectedPlain: 'The boot is refused while Arbitrum is enabled: its anti-rug private sell would be a public send at amountOutMin 0 (D-28, D-258).',
-            actualPlain: 'The bot starts with Arbitrum enabled, so an Arbitrum anti-rug exit sends a public sell with no floor.',
         });
         expect(boot.exitCalls).toEqual([]);
     });
