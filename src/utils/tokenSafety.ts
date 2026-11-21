@@ -430,7 +430,9 @@ export async function isLiquiditySufficientForChain(ctx: ChainContext, pairAddre
 }
 
 /**
- * Chain-aware known bad token check using ctx.httpProvider.
+ * Chain-aware known bad token check using ctx.httpProvider: true (refuse) when the address holds no
+ * contract code. Phase 24 plan 24-25 Task 5 (AUD-BUY-055, 24-REVIEW.md IN-06): a getCode read that
+ * fails also refuses (fail closed, as every other gate of the bank); it used to answer "not bad".
  */
 export async function isKnownBadTokenForChain(ctx: ChainContext, tokenAddress: string): Promise<boolean> {
     try {
@@ -444,7 +446,7 @@ export async function isKnownBadTokenForChain(ctx: ChainContext, tokenAddress: s
         return false;
     } catch (e) {
         ctx.log.warn({ err: e, token: tokenAddress, check: 'knownBad' }, 'Known-bad token check failed');
-        return false;
+        return true;
     }
 }
 

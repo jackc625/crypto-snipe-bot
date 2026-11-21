@@ -17,13 +17,15 @@
 // round trip takes, and measured the buy that follows on the unfixed code: the bank's read was then a
 // new request, the scan passed and the bot bought. That hold cannot stay once the fix refuses before
 // the round trip (a hold that never parks fails the test), so the claim judges the check's own verdict.
+// Fixed by plan 24-25 Task 5: a failed read refuses (isKnownBadTokenForChain returns true, fail closed).
+// The claim is a fixedBug call (correct unchanged).
 // The outcome is read after a bounded window of 20 s of fake time from the launch.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor } from '../harness/world';
 import { listen } from './fixtures/AUD-EXIT-002-position';
 
@@ -43,13 +45,11 @@ describe('AUD-BUY-055: the known-bad token check fails open on an RPC error', ()
         expect(logs.some((l) => l.msg === 'Known-bad token check failed')).toBe(true);
         expect(sc.node.submitted).toHaveLength(0);
 
-        knownBug(ctx, 'AUD-BUY-055', {
+        // closes-finding: AUD-BUY-055
+        fixedBug(ctx, 'AUD-BUY-055', {
             claim: 'known-bad-read-fails-open',
             correct: { refusedAsKnownBad: true },
-            observed: { refusedAsKnownBad: false },
             actual: { refusedAsKnownBad: logs.some((l) => l.msg === 'Known bad token or creator, skipping') },
-            expectedPlain: 'When the known-bad check cannot read the token, the snipe is refused there (fail closed).',
-            actualPlain: 'The failed read counts as "not bad", and the snipe goes on to the bank.',
         });
     });
 });
