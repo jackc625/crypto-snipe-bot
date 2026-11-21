@@ -20,7 +20,9 @@
 // Measured around the child: one SHA-256 over the main file's bytes followed by the -wal file's
 // bytes, and whether the -wal is still there.
 //   Correct:  refused with DB_REFUSED_OLDER_SCHEMA, bytes unchanged, -wal kept.
-//   Observed: refused with DB_REFUSED_OLDER_SCHEMA, bytes changed, -wal gone.
+//   Observed before the 24-23 fix: refused with DB_REFUSED_OLDER_SCHEMA, bytes changed, -wal gone.
+// Since the fix, openGuardedDb makes the older-schema and pending-upgrade refusals on the probe copy
+// before any read-write open; the claim below is a fixedBug.
 //
 // No connection is held by this test while the child runs: one would keep the child from being the
 // last connection and hide the checkpoint. No path here opens data/. Only the harness mocks are in
@@ -35,7 +37,7 @@ import Database from 'better-sqlite3';
 import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
 import { applyV4Schema } from '../migrations/fixtures/v4Schema';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { newCaseId } from './fixtures/crashRun';
 
 const CHILD_TIMEOUT_MS = 110_000;
@@ -118,13 +120,11 @@ describe('AUD-DB-030: the older-schema refusal checkpoints the database it refus
         expect(fs.readdirSync(cwd)).toEqual([]);
 
         const refusal = /DB_REFUSED_[A-Z_]+/.exec(run.stdout)?.[0] ?? null;
-        knownBug(ctx, 'AUD-DB-030', {
+        // closes-finding: AUD-DB-030
+        fixedBug(ctx, 'AUD-DB-030', {
             claim: 'older-schema-refusal-checkpoints',
             correct: { refusal: 'DB_REFUSED_OLDER_SCHEMA', databaseBytesChanged: false, walKept: true },
-            observed: { refusal: 'DB_REFUSED_OLDER_SCHEMA', databaseBytesChanged: true, walKept: false },
             actual: { refusal, databaseBytesChanged: mainPlusWalHash(file) !== hashBefore, walKept: fs.existsSync(`${file}-wal`) },
-            expectedPlain: 'The start refuses the schema 4 database before opening it for writing, so its main file and -wal are exactly as they were.',
-            actualPlain: 'The start refuses it after a read-write open and closes that connection, which checkpoints the -wal into the main file and deletes the -wal.',
         });
         // Whatever happened, no rows were lost: the committed row is readable.
         const ro = new Database(file, { readonly: true, fileMustExist: true });

@@ -6,8 +6,8 @@ import path from 'path';
 import fs from 'fs';
 import { logger } from './logger';
 import { findRepoRoot } from './repoRoot';
-import { assertCurrentAndNoPendingUpgrade, assertNotProdDbUnderVitest, openGuardedDb, resolveDbPath } from './dbPath';
-import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, pendingLegacyItems, runLegacyDataUpgrade } from './dbSchema';
+import { assertNotProdDbUnderVitest, openGuardedDb, resolveDbPath } from './dbPath';
+import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, runLegacyDataUpgrade } from './dbSchema';
 import { buyCostWei, buyGasWei, gasWei, positionTokenUnits, sellProceedsWei, soldTokenUnits, weiToEth, weiToEthText } from './amounts';
 
 // Anchored to the repository root, never the directory the process started in (SAFE-05).
@@ -26,27 +26,18 @@ if (vitest) {
     }
 }
 
-// Reads the schema version read-only, refuses a newer schema and (outside Vitest) a missing or
-// uninitialised file; no pragma or write happens before it returns (SAFE-05).
-const db = openGuardedDb(DB_PATH, { vitest, current: CURRENT_SCHEMA_VERSION });
-
-// Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54): loading this module never changes the database.
-// Before any pragma or write: an existing database below this build's schema is refused
-// (DB_REFUSED_OLDER_SCHEMA), and one at the current schema that still holds legacy data (a trades
-// row stamped 'mainnet', or a .bot-state.json waiting for an empty trades table) is refused
-// (DB_REFUSED_PENDING_UPGRADE), both naming npm run db:upgrade, which upgrades after a verified
-// backup. Both are reads. The one exception is today's: under Vitest a missing, empty or version-0
-// file is a fresh test database, created and migrated below.
-const openedVersion = db.pragma('user_version', { simple: true }) as number;
-const creatingTestDb = vitest && openedVersion === 0;
-if (!creatingTestDb) {
-    try {
-        assertCurrentAndNoPendingUpgrade(DB_PATH, openedVersion, CURRENT_SCHEMA_VERSION, pendingLegacyItems(db, process.cwd()));
-    } catch (err) {
-        db.close();
-        throw err;
-    }
-}
+// Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54) and plan 24-23 Task 3 (AUD-DB-030): loading this
+// module never changes the database. openGuardedDb reads the schema facts from a probe copy and
+// makes every refusal before its read-write open, so no pragma or write happens first (SAFE-05): a
+// newer schema, (outside Vitest) a missing or uninitialised file, a database below this build's
+// schema (DB_REFUSED_OLDER_SCHEMA), and one at the current schema that still holds legacy data (a
+// trades row stamped 'mainnet', or a .bot-state.json in this working folder waiting for an empty
+// trades table: DB_REFUSED_PENDING_UPGRADE), the last two naming npm run db:upgrade, which upgrades
+// after a verified backup. A refusal never closes a read-write connection (closing the last
+// connection of a WAL database checkpoints it, a write). The one exception is today's: under Vitest
+// a missing, empty or version-0 file is a fresh test database, created and migrated below.
+const db = openGuardedDb(DB_PATH, { vitest, current: CURRENT_SCHEMA_VERSION, legacyCwd: process.cwd() });
+const creatingTestDb = vitest && (db.pragma('user_version', { simple: true }) as number) === 0;
 
 // Enable WAL mode for concurrent reads during monitoring loops
 db.pragma('journal_mode = WAL');

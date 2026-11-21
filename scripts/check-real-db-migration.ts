@@ -1096,6 +1096,7 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
                 userVersion: Number(ro.pragma('user_version', { simple: true })),
                 schemaObjectCount: Number((ro.prepare('SELECT count(*) AS c FROM sqlite_master').get() as { c: number }).c),
                 identity: { dev: st.dev, ino: st.ino },
+                pendingLegacy: null,
             };
             for (const h of handles.splice(0)) h.close();
             let code: string | null = null;

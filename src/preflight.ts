@@ -970,6 +970,7 @@ function preflightDbStep(dbPath: string, chains: string[]): { result: PreflightR
                 userVersion: facts.userVersion,
                 schemaObjectCount: facts.schemaObjectCount,
                 identity: null,
+                pendingLegacy: null,
             },
             { vitest, current: CURRENT_SCHEMA_VERSION },
         );

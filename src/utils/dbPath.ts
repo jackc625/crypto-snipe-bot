@@ -11,6 +11,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import Database from 'better-sqlite3';
+import { pendingLegacyItems } from './dbSchema';
 
 const IS_WIN = process.platform === 'win32';
 const MEMORY_DB = ':memory:';
@@ -124,6 +125,12 @@ export interface DbProbe {
     userVersion: number | null;
     schemaObjectCount: number | null;
     identity: DbIdentity | null;
+    /**
+     * Plan 24-23 Task 3 (AUD-DB-030): the legacy data npm run db:upgrade would convert (pendingLegacyItems,
+     * read on the probe's copy), or null when it was not read (a missing or 0-byte file, or a probe
+     * called without a legacy working folder).
+     */
+    pendingLegacy: string[] | null;
 }
 
 export interface OpenableCheckOptions {
@@ -132,6 +139,8 @@ export interface OpenableCheckOptions {
 }
 
 export interface OpenGuardedDbOptions extends OpenableCheckOptions {
+    /** Where a legacy .bot-state.json would be looked for (default: process.cwd(), as src/utils/db.ts uses). */
+    legacyCwd?: string;
     /**
      * Fixture-only test hook: runs after the probe and before the read-write open, so a test
      * can swap or delete the file in that window. Production code never passes it, and no env
@@ -143,14 +152,16 @@ export interface OpenGuardedDbOptions extends OpenableCheckOptions {
 interface SchemaFacts {
     userVersion: number;
     schemaObjectCount: number;
+    pendingLegacy: string[] | null;
 }
 
-function readSchemaFacts(p: string): SchemaFacts {
+function readSchemaFacts(p: string, legacyCwd: string | undefined): SchemaFacts {
     const db = new Database(p, { readonly: true, fileMustExist: true, timeout: 5000 });
     try {
         return {
             userVersion: db.pragma('user_version', { simple: true }) as number,
             schemaObjectCount: (db.prepare('SELECT count(*) AS c FROM sqlite_master').get() as { c: number }).c,
+            pendingLegacy: legacyCwd === undefined ? null : pendingLegacyItems(db, legacyCwd),
         };
     } finally {
         db.close();
@@ -228,8 +239,8 @@ function sweepLeftoverProbes(dbDir: string): void {
     }
 }
 
-function readSchemaFactsNoTouch(p: string): SchemaFacts {
-    if (!isWalMode(p)) return readSchemaFacts(p); // rollback-journal mode: a read-only open creates nothing
+function readSchemaFactsNoTouch(p: string, legacyCwd: string | undefined): SchemaFacts {
+    if (!isWalMode(p)) return readSchemaFacts(p, legacyCwd); // rollback-journal mode: a read-only open creates nothing
 
     const dbDir = path.dirname(path.resolve(p));
     sweepLeftoverProbes(dbDir);
@@ -238,12 +249,12 @@ function readSchemaFactsNoTouch(p: string): SchemaFacts {
         const copy = path.join(dir, 'probe.db');
         fs.copyFileSync(p, copy);
         if (fs.existsSync(`${p}-wal`)) fs.copyFileSync(`${p}-wal`, `${copy}-wal`);
-        return readSchemaFacts(copy);
+        return readSchemaFacts(copy, legacyCwd);
     } catch (err) {
         // A copy taken while a live writer checkpoints can be torn. With -wal and -shm both
         // present the direct read-only open creates nothing new, and a live writer rewrites
         // -shm anyway; otherwise fail closed rather than create companions beside the file.
-        if (fs.existsSync(`${p}-wal`) && fs.existsSync(`${p}-shm`)) return readSchemaFacts(p);
+        if (fs.existsSync(`${p}-wal`) && fs.existsSync(`${p}-shm`)) return readSchemaFacts(p, legacyCwd);
         throw err;
     } finally {
         try {
@@ -257,24 +268,25 @@ function readSchemaFactsNoTouch(p: string): SchemaFacts {
 
 /**
  * Metadata only for a missing or 0-byte file (no SQLite call, so nothing can be created);
- * otherwise read user_version and the schema object count without touching the file.
+ * otherwise read user_version and the schema object count without touching the file, and, when
+ * legacyCwd is given, the pending legacy data (plan 24-23 Task 3, AUD-DB-030).
  */
-export function probeExistingDb(p: string): DbProbe {
+export function probeExistingDb(p: string, legacyCwd?: string): DbProbe {
     let st: fs.BigIntStats;
     try {
         st = fs.statSync(p, { bigint: true });
     } catch (err) {
         const code = (err as NodeJS.ErrnoException).code;
         if (code === 'ENOENT' || code === 'ENOTDIR') {
-            return { exists: false, size: 0, userVersion: null, schemaObjectCount: null, identity: null };
+            return { exists: false, size: 0, userVersion: null, schemaObjectCount: null, identity: null, pendingLegacy: null };
         }
         throw err;
     }
     const size = Number(st.size);
     const identity = { dev: st.dev, ino: st.ino };
-    if (size === 0) return { exists: true, size, userVersion: null, schemaObjectCount: null, identity };
-    const facts = readSchemaFactsNoTouch(p);
-    return { exists: true, size, userVersion: facts.userVersion, schemaObjectCount: facts.schemaObjectCount, identity };
+    if (size === 0) return { exists: true, size, userVersion: null, schemaObjectCount: null, identity, pendingLegacy: null };
+    const facts = readSchemaFactsNoTouch(p, legacyCwd);
+    return { exists: true, size, userVersion: facts.userVersion, schemaObjectCount: facts.schemaObjectCount, identity, pendingLegacy: facts.pendingLegacy };
 }
 
 /** Refuse a DB the bot must not open; every refusal names the absolute path. */
@@ -317,14 +329,29 @@ export function assertCurrentAndNoPendingUpgrade(p: string, version: number, cur
 }
 
 /**
- * Probe, refuse, then open read-write, without running any pragma or write. Outside Vitest the
- * checks are held at the write boundary: fileMustExist never creates a file that vanished after
- * the probe, the file must still be the same one the probe saw (dev+ino), and user_version is
- * re-read through the write handle before the caller can write anything.
+ * Probe, refuse, then open read-write, without running any pragma or write. Every refusal the
+ * probe can decide is made before the read-write open (plan 24-23 Task 3, AUD-DB-030): a missing,
+ * empty, uninitialised or newer database, one below this build's schema, and one holding legacy
+ * data to upgrade. Under Vitest a missing, empty or version-0 file is a fresh test database and
+ * only the newer-schema refusal applies to it. Outside Vitest the checks are held at the write
+ * boundary: fileMustExist never creates a file that vanished after the probe, the file must still
+ * be the same one the probe saw (dev+ino), and user_version is re-read through the write handle
+ * before the caller can write anything.
+ *
+ * A refusal raised after the read-write open (a race with the probe) throws WITHOUT closing the
+ * handle: closing the last connection of a WAL database checkpoints its -wal into the main file and
+ * deletes the -wal, which is a write (24-REVIEW.md WR-31; scripts/db-upgrade.ts keeps its connection
+ * open on every refusal for the same reason). The refused process exits and the OS discards the
+ * handle without a checkpoint.
  */
 export function openGuardedDb(p: string, opts: OpenGuardedDbOptions): Database.Database {
-    const probe = p === MEMORY_DB ? null : probeExistingDb(p);
-    if (probe) assertDbOpenable(p, probe, opts);
+    const probe = p === MEMORY_DB ? null : probeExistingDb(p, opts.legacyCwd ?? process.cwd());
+    if (probe) {
+        assertDbOpenable(p, probe, opts);
+        if (probe.userVersion !== null && probe.userVersion !== 0) {
+            assertCurrentAndNoPendingUpgrade(p, probe.userVersion, opts.current, probe.pendingLegacy ?? []);
+        }
+    }
     opts.raceHookForTests?.();
     if (opts.vitest) return new Database(p);
 
@@ -338,24 +365,20 @@ export function openGuardedDb(p: string, opts: OpenGuardedDbOptions): Database.D
         }
         throw err;
     }
-    let handedOver = false;
-    try {
-        const after = fs.statSync(p, { bigint: true });
-        if (!probe?.identity || after.dev !== probe.identity.dev || after.ino !== probe.identity.ino) {
-            throw refusal('DB_REFUSED_REPLACED', `DB_REFUSED_REPLACED: database at ${abs} changed identity between the version probe and the write open; refusing to open it`);
-        }
-        const version = db.pragma('user_version', { simple: true }) as number;
-        if (version > opts.current) {
-            throw refusal('DB_REFUSED_NEWER_SCHEMA', `DB_REFUSED_NEWER_SCHEMA: database at ${abs} has schema version ${version}, this build supports up to ${opts.current}; refusing to open it`);
-        }
-        if (version === 0) {
-            throw refusal('DB_REFUSED_UNINITIALISED', `DB_REFUSED_UNINITIALISED: database at ${abs} has user_version 0 at the write open (first-time creation is only through: npm run db:init)`);
-        }
-        handedOver = true;
-        return db;
-    } finally {
-        if (!handedOver) db.close();
+    // From here on a refusal throws without db.close() (see the comment above this function).
+    const after = fs.statSync(p, { bigint: true });
+    if (!probe?.identity || after.dev !== probe.identity.dev || after.ino !== probe.identity.ino) {
+        throw refusal('DB_REFUSED_REPLACED', `DB_REFUSED_REPLACED: database at ${abs} changed identity between the version probe and the write open; refusing to open it`);
     }
+    const version = db.pragma('user_version', { simple: true }) as number;
+    if (version > opts.current) {
+        throw refusal('DB_REFUSED_NEWER_SCHEMA', `DB_REFUSED_NEWER_SCHEMA: database at ${abs} has schema version ${version}, this build supports up to ${opts.current}; refusing to open it`);
+    }
+    if (version === 0) {
+        throw refusal('DB_REFUSED_UNINITIALISED', `DB_REFUSED_UNINITIALISED: database at ${abs} has user_version 0 at the write open (first-time creation is only through: npm run db:init)`);
+    }
+    assertCurrentAndNoPendingUpgrade(p, version, opts.current, []);
+    return db;
 }
 
 // ---------------------------------------------------------------------------
