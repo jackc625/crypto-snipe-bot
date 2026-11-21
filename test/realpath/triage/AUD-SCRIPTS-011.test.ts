@@ -15,13 +15,15 @@
 // ProofFacts interface the validator's own self-tests inject): a range with one non-merge commit
 // that carries no Fixes: trailer, HEAD and the frozen SHA known, and the record above.
 //   Correct:  the record is INVALID (validateProofRecord returns at least one problem).
-//   Observed: it is valid (validateProofRecord returns []).
+//   Observed before the 24-22 fix: it is valid (validateProofRecord returns []).
+// Since the fix the validator refuses a finding record with no fix commit in the range and one whose
+// provedAt is not a full SHA; the claim below is a fixedBug.
 //
 // Nothing here runs git, a test runner or the network.
 
 import { describe, expect, it } from 'vitest';
 import { validateProofRecord, type ProofFacts } from '../../../scripts/revert-proof';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 const FROZEN = 'a'.repeat(40);
 const HEAD = 'b'.repeat(40);
@@ -66,14 +68,14 @@ function handRecord(): Record<string, unknown> {
 describe('AUD-SCRIPTS-011: validateProofRecord and a finding record with no fix commit and no provedAt', () => {
     it('a kind finding record with fixCommits [], no provedAt and two clean GREEN runs is INVALID', (ctx) => {
         const problems = validateProofRecord(handRecord(), facts(), ID);
-        knownBug(ctx, 'AUD-SCRIPTS-011', {
+        // closes-finding: AUD-SCRIPTS-011
+        fixedBug(ctx, 'AUD-SCRIPTS-011', {
             claim: 'finding-record-without-fix-commit-validates',
             correct: { recordValid: false },
-            observed: { recordValid: true },
             actual: { recordValid: problems.length === 0 },
-            expectedPlain: 'A finding proof record for an ID no commit names in Fixes:, with no provedAt and no RED run, is refused as invalid.',
-            actualPlain: 'validateProofRecord returns no problem, so the record reads PROOF VALID.',
         });
-        expect(Array.isArray(problems)).toBe(true);
+        // Correct-behavior details: both refusals the fix adds name their reason.
+        expect(problems.some((p) => p.includes(`carries "Fixes: ${ID}"; a finding record needs at least one fix commit`))).toBe(true);
+        expect(problems.some((p) => p.startsWith('provedAt undefined must be the full SHA of the last fix commit'))).toBe(true);
     });
 });

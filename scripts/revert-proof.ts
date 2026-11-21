@@ -473,6 +473,11 @@ export function validateProofRecord(record: any, facts: ProofFacts, expectId?: s
         if (record.result !== 'pass') out.push(`result is ${JSON.stringify(record.result)}, not pass`);
         if (record.frozenAtSha !== facts.frozenAtSha) out.push(`frozenAtSha ${JSON.stringify(record.frozenAtSha)} is not the population's frozen_at_sha ${facts.frozenAtSha}`);
         const want = fixCommitsFor(facts, id);
+        // Plan 24-22 (AUD-SCRIPTS-011, CR-18): a finding record proves a fix, so it needs at least one fix
+        // commit in the range and a provedAt that is a full SHA; without them every proving check below is
+        // skipped. With no fix commit proveFinding writes kind 'no-fix-commit', never 'finding'.
+        if (!want.length) out.push(`no commit in ${facts.frozenAtSha.slice(0, 7)}..HEAD carries "Fixes: ${id}"; a finding record needs at least one fix commit (AC-13)`);
+        if (!isStr(record.provedAt) || !/^[0-9a-f]{40}$/.test(record.provedAt)) out.push(`provedAt ${JSON.stringify(record.provedAt)} must be the full SHA of the last fix commit`);
         if (JSON.stringify(record.fixCommits) !== JSON.stringify(want)) out.push(`fixCommits ${JSON.stringify(record.fixCommits)} are not exactly the commits carrying "Fixes: ${id}" in the range, in first-parent order (${JSON.stringify(want)})`);
         // D-61 late-flip rule: the code commits are re-derived from the trailers and re-judged; a record written before D-61 has none.
         for (const p of orphanFixCodeInProblems(facts, id)) out.push(`FIX-CODE-IN REFUSED: ${p}`);
@@ -1417,6 +1422,18 @@ function selfTest(): number {
             const r = run('no Fixes: commit exits 3 "no fix commit" (AC-13), and its record validates', A, () => proveFinding('AUD-TX-003', { repo: A, runner: fakeRunner(), log: quiet().log, out }), (x) => x.code === 3 && x.lines.some((l: string) => l.startsWith('NO FIX COMMIT AUD-TX-003')));
             void r;
             rec('the no-fix-commit record validates', fs.existsSync(out) && validateProofRecord(JSON.parse(fs.readFileSync(out, 'utf8')), buildProofFacts(A), 'AUD-TX-003').length === 0, fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : 'no file');
+            // Plan 24-22 (AUD-SCRIPTS-011, CR-18): a hand-written kind finding record for that ID, with
+            // fixCommits [], no provedAt and two clean GREEN runs, is INVALID.
+            const aFacts = buildProofFacts(A);
+            const wrap = { verdict: 'untouched', ledgerOk: true, nonLoopbackAllowed: 0, telegramAllowed: 0, runId: 'vpu-fixture' };
+            const green = { exitCode: 0, failed: 0, skipped: 0, total: 1, unlabelledFailures: [], labelledClaims: [], wrapper: wrap };
+            const hand = { id: 'AUD-TX-003', kind: 'finding', result: 'pass', head: aFacts.headSha, frozenAtSha: aFacts.frozenAtSha, fixCommits: [], startedAt: '2026-11-20T00:00:00.000Z', finishedAt: '2026-11-20T00:00:01.000Z', green: [green, green] };
+            const handProblems = validateProofRecord(hand, aFacts, 'AUD-TX-003');
+            rec(
+                'a kind finding record with fixCommits [], no provedAt and two clean GREEN runs is INVALID (no fix commit, no provedAt; CR-18)',
+                handProblems.some((p) => p.includes('needs at least one fix commit')) && handProblems.some((p) => p.startsWith('provedAt undefined must be the full SHA')),
+                JSON.stringify(handProblems),
+            );
         }
         // AC-14: two consecutive commits for one ID; one commit fixing two IDs
         {
