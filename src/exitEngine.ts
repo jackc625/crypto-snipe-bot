@@ -22,7 +22,7 @@ import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, 
 import { TakeoverLostRaceError } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
-import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation';
+import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides, type ReconcileOutcome } from './utils/mevStrategies/reconciliation';
 import { decodeReceipt } from './utils/receiptDecoder';
 import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateApproval';
 // Phase 19 / Plan 19-05 — terminate the anti-rug position subscription on
@@ -2542,6 +2542,7 @@ export function submitPrivateSell(
     leg: 'sell' | 'antirug-sell' = 'sell',
     onSigned?: BroadcastHandle['onSigned'],
     onTakeover?: (priorHashes: readonly string[]) => void,
+    afterMiss?: (missed: PrivateSellResult) => Promise<void>,
 ): Promise<PrivateSellResult> {
     return withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
         // Plan 24-12 Task 10 (D-57, D-58; plan check round 3): the takeover grant first, whatever the
@@ -2571,7 +2572,13 @@ export function submitPrivateSell(
                 onSigned,
             );
             takeoverFirst = undefined;
-            if (!result.upgraded || antiRug) return result;
+            if (!result.upgraded || antiRug) {
+                // Plan 24-27 Task 4 (AUD-EXIT-034, CR-09): the caller's no-double-sell guard (its reconcile of the
+                // last attempt and its balance re-read) runs under this same lock hold, so no other op of the
+                // wallet can sign at the nonce the missed attempt left free while the guard decides.
+                if (!result.landed) await afterMiss?.(result);
+                return result;
+            }
             antiRug = true;
         }
     }, lockOpts);
@@ -3115,11 +3122,28 @@ async function fullSellLocked(
                   budget?.check();
                   return baseBuilder();
               };
+        // Plan 24-27 Task 4 (AUD-EXIT-034, CR-09): the no-double-sell guard's reconcile (2a) and balance re-read
+        // (2b) run inside the private sell's lock hold (submitPrivateSell's afterMiss): a buy or any other op of
+        // the wallet that would sign at the nonce the missed attempt left free waits until the guard decided.
+        let guard: { recon: ReconcileOutcome | null; held: bigint } | null = null;
         const priv = await submitPrivateSell(ctx, sellBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason), (a) => {
             pRec.onSigned(a);
             markSigned();
             budget?.markSellSigned();
-        }, (prior) => pRec.contest(prior));
+        }, (prior) => pRec.contest(prior), async (missed) => {
+            let recon: ReconcileOutcome | null = null;
+            if (missed.lastSignedHash && missed.lastNonce != null) {
+                const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain);
+                // AUD-TX-051 (CR-14, D-57): a last attempt that is a takeover left unsettled is reconciled
+                // against its lender's receipts too (one nonce, one transaction).
+                recon = await reconcileInclusion(
+                    missed.lastSignedHash, missed.lastNonce, ctx.wallet, ctx.httpProvider, rcfg.confirmWindowMs, rcfg.pollMs,
+                    missed.lastLenderHashes !== undefined && missed.lastLenderHashes.length > 0 ? { lenderHashes: missed.lastLenderHashes } : {},
+                );
+            }
+            const held: bigint = recon?.outcome === 'included' ? -1n : await token.balanceOf(ctx.wallet.address);
+            guard = { recon, held };
+        });
         adoptUpgrade();
 
         if (priv.landed && priv.txHash) {
@@ -3151,14 +3175,10 @@ async function fullSellLocked(
             //                         authoritative amount to sell.
             // A bounded window/poll from the sell-leg reconcile config.
             let privateInclusionInconclusive = false;
-            if (priv.lastSignedHash && priv.lastNonce != null) {
-                const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain);
-                // AUD-TX-051 (CR-14, D-57): a last attempt that is a takeover left unsettled is reconciled
-                // against its lender's receipts too (one nonce, one transaction).
-                const recon = await reconcileInclusion(
-                    priv.lastSignedHash, priv.lastNonce, ctx.wallet, ctx.httpProvider, rcfg.confirmWindowMs, rcfg.pollMs,
-                    priv.lastLenderHashes !== undefined && priv.lastLenderHashes.length > 0 ? { lenderHashes: priv.lastLenderHashes } : {},
-                );
+            // The guard's own reads, taken under the private sell's lock hold (above).
+            const g: { recon: ReconcileOutcome | null; held: bigint } = guard ?? { recon: null, held: await token.balanceOf(ctx.wallet.address) };
+            const recon = g.recon;
+            if (recon !== null) {
                 if (recon.outcome === 'lost-race') {
                     // The lender (the settling transaction the takeover raced) mined at that nonce: our sell
                     // there can no longer land, so it did not sell. Not inconclusive: the balanceOf-truth
@@ -3169,7 +3189,7 @@ async function fullSellLocked(
                         'No-double-sell guard: the takeover lost the race (the settling transaction mined at its nonce) — our private sell did not land; going on to the public fallback',
                     );
                 } else if (recon.outcome === 'included') {
-                    txHash = recon.hash ?? priv.lastSignedHash;
+                    txHash = recon.hash ?? priv.lastSignedHash ?? null;
                     sellDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
                     ctx.log.info(
                         { token: tokenAddress, reason, txHash, op: 'exit.fallback.aborted.late-land' },
@@ -3210,7 +3230,7 @@ async function fullSellLocked(
             // genuine close → tear down; still held → keep anti-rug + RE-ARM the poll
             // timer + persist exit_failed_held. The public fallback stays skipped either way.
             if (privateInclusionInconclusive) {
-                const heldNow: bigint = await token.balanceOf(ctx.wallet.address);
+                const heldNow: bigint = g.held;
                 const dustNow = await dustThresholdFor(ctx, tokenAddress, ref);
                 if (heldNow <= dustNow) {
                     // The nonce-consuming tx actually closed the position (our private
@@ -3227,7 +3247,7 @@ async function fullSellLocked(
             // (2b) If still not resolved, balanceOf is the authoritative truth.
             // Re-fetch the on-chain held balance and sell ONLY what is still held.
             if (txHash === null) {
-                const held: bigint = await token.balanceOf(ctx.wallet.address);
+                const held: bigint = g.held;
                 if (held === 0n) {
                     // Already sold (private landed, or a manual/competing sell). Abort
                     // the public fallback — nothing to sell (T-21.2-SELLNOTHING).
@@ -3905,6 +3925,12 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
                     const receipt = await ctx.httpProvider.getTransactionReceipt(h.hash);
                     if (receipt) return done('not-landed', { reason: 'nonce-used-by-attempt', attemptId: other.id, hash: h.hash, nonce: row.nonce });
                 }
+            }
+            // Plan 24-27 Task 4 (AUD-EXIT-034, CR-09): every own hash is a bundle past its last target block and none
+            // has a receipt, while the nonce is used: some other transaction of the wallet (a buy, an approval)
+            // took it, and this attempt can no longer land (chain truth, not a guess).
+            if (own.length > 0 && own.every((h) => h.lastTargetBlock !== undefined && head > h.lastTargetBlock)) {
+                return done('not-landed', { reason: 'nonce-used-by-other', nonce: row.nonce, head });
             }
             const depth = ctx.chain.confirmDepth ?? 3;
             const since = exitAttemptUnresolvedSince.get(row.id) ?? head;

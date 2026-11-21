@@ -21,13 +21,17 @@
 // minutes. Correct: the public fallback sells the position, no failure is counted, and the private exit
 // attempt is resolved.
 //
+// Converted to fixedBug with the fix: the guard's reconcile and balance re-read run inside the private
+// sell's wallet-lock hold (submitPrivateSell's afterMiss), and decideExitAttempt reads a used nonce whose own
+// hashes are all bundles past their last target block, with no receipt, as not-landed (nonce-used-by-other).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256, getAddress } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue } from '../harness/world';
 import { driveChain, exitStatusOf, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
@@ -67,17 +71,26 @@ describe('AUD-EXIT-034: a buy on the nonce freed during the no-double-sell guard
         const fallbackMined = sellsSince(sc, fromSubmit).some((s) => s.route === 'public' && isPositionSell(s.raw) && node.succeeded(s.hash));
         const privateAttempt = sc.graph.db.prepare("SELECT state, resolved_at FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1").get(pos.tradeId) as { state: string; resolved_at: number | null } | undefined;
 
-        knownBug(ctx, 'AUD-EXIT-034', {
+        // closes-finding: AUD-EXIT-034
+        fixedBug(ctx, 'AUD-EXIT-034', {
             claim: 'buy-on-freed-nonce-skips-fallback',
             correct: { fallbackMined: true, failureCount: 0, privateAttemptResolved: true },
-            observed: { fallbackMined: false, failureCount: 1, privateAttemptResolved: false },
             actual: {
                 fallbackMined,
                 failureCount: exitStatusOf(sc, pos.tradeId)?.exit_failure_count ?? 0,
                 privateAttemptResolved: privateAttempt !== undefined && privateAttempt.resolved_at !== null,
             },
-            expectedPlain: 'A buy that takes the next nonce while the guard reconciles never makes the exit skip its public fallback: the position is sold and the private attempt is resolved.',
-            actualPlain: 'The guard reads the buy at the freed nonce as our sell maybe landing: no public fallback, a counted failure, and the private exit attempt stays open for good.',
         });
+        // The guard decided under the private sell's lock hold: not inconclusive, the exit sold, and the private
+        // attempt resolved not-landed (the nonce was used by another transaction of the wallet).
+        expect(opLogged('exit.fallback.failsafe.inconclusive', fromLog)).toBe(false);
+        expect(result).toBe(true);
+        expect(privateAttempt?.state).toBe('not-landed');
+        const outcome = JSON.parse((sc.graph.db.prepare("SELECT outcome_json FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1").get(pos.tradeId) as { outcome_json: string }).outcome_json) as { reason: string };
+        expect(outcome.reason).toBe('nonce-used-by-other');
+        // B's buy, queued while the guard held the lock, signed at the freed nonce; the fallback signed at the next.
+        const bMined = node.submitted.find((x) => bBuys().includes(x.hash) && node.isMined(x.hash))!;
+        const fallback = sellsSince(sc, fromSubmit).find((x) => x.route === 'public' && node.succeeded(x.hash))!;
+        expect(fallback.tx.nonce).toBe(bMined.tx.nonce + 1);
     });
 });
