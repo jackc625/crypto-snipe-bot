@@ -1232,6 +1232,30 @@ function forgetFloorState(chainName: string, ref: PositionRef): void {
 }
 
 /**
+ * Plan 24-27 Task 5 (AUD-EXIT-037, WR-12): a routine public fallback whose exit an anti-rug exit of the same token
+ * promoted after the fallback began (the ticket's promotion; `reason` is the call-time one) becomes an anti-rug sell
+ * in its swap body: the floor is taken again from a fresh quote at the anti-rug slippage when that is wider. Returns
+ * the new floor and slippage, or null when nothing changes (not promoted, already anti-rug, no wider slippage). A
+ * failed requote keeps the routine floor (a usable floor; the sell still goes, on the anti-rug leg), logged.
+ */
+async function adoptFallbackUpgrade(
+    ctx: ChainContext,
+    o: { reason: FullSellReason; ticket?: NonceLockTicket; tokenAddress: string; ref: PositionRef; slippagePct: number },
+    floorAt: (pct: number) => Promise<{ ok: true; quote: bigint; floor: bigint } | { ok: false; cause: string }>,
+): Promise<{ floor: bigint; slippagePct: number } | null> {
+    if (o.reason === 'anti-rug' || o.ticket?.promoted !== true) return null;
+    const antiRugPct = fallbackSlippagePct('anti-rug');
+    if (antiRugPct <= o.slippagePct) return null;
+    const g = await floorAt(antiRugPct);
+    if (!g.ok) {
+        ctx.log.warn({ token: o.tokenAddress, ...positionLogFields(o.ref), from: o.reason, cause: g.cause, op: 'exit.fallback.public.upgrade-requote-failed' }, 'Public fallback upgraded to anti-rug, but its requote at the anti-rug slippage failed: the routine floor is kept');
+        return null;
+    }
+    ctx.log.warn({ token: o.tokenAddress, ...positionLogFields(o.ref), from: o.reason, quote: g.quote.toString(), minOut: g.floor.toString(), slippagePct: antiRugPct, op: 'exit.fallback.public.upgraded' }, 'Public fallback upgraded to anti-rug by an anti-rug exit of the same token: anti-rug floor and leg');
+    return { floor: g.floor, slippagePct: antiRugPct };
+}
+
+/**
  * The GUARANTEED public-mempool fallback sell (Finding A). Promotes the
  * mainnet-proven recover-sell-ladys.ts logic into the engine: quote → approve (if
  * needed) → swapExactTokensForETHSupportingFeeOnTransferTokens (fee-on-transfer-
@@ -1265,7 +1289,7 @@ async function executePublicFallbackSell(
     const position: SellQuotePosition = { dex, tokenAddress, feeTier: null, ref };
 
     // Fresh net-of-tax quote → reason-aware floor (anti-rug widens to maximize landing), never 0.
-    const slippagePct = fallbackSlippagePct(reason);
+    let slippagePct = fallbackSlippagePct(reason);
     const floorFor = async (amount: bigint, slippage: number): Promise<{ ok: true; quote: bigint; floor: bigint } | { ok: false; cause: string }> => {
         const quote = await sellQuoteForFloor(ctx, position, amount);
         if (quote === null) return { ok: false, cause: 'the V2 quote of the held amount failed or was 0' };
@@ -1370,6 +1394,14 @@ async function executePublicFallbackSell(
     const txHash = await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
         // Plan 24-12 Task 10 (D-57): the takeover grant first (see the approval body above).
         const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+        // Plan 24-27 Task 5 (AUD-EXIT-037, WR-12): an anti-rug exit of the token may have promoted this routine
+        // exit since the fallback began (its quote, its approval, its wait for this lock). The swap is then an
+        // anti-rug sell: its floor is taken again at the anti-rug slippage, and it is priced on the anti-rug leg.
+        const upgraded = await adoptFallbackUpgrade(ctx, { reason, ticket: lockOpts.ticket, tokenAddress, ref, slippagePct }, (pct) => floorFor(heldBalance, pct));
+        if (upgraded !== null) {
+            slippagePct = upgraded.slippagePct;
+            minOut = upgraded.floor;
+        }
         if (takeover !== null) {
             // Plan 24-17 Task 10 (D-57): the taker's attempt records the stuck hashes it races (contested).
             rec?.contest(takeover.payload.hashes);
@@ -1382,8 +1414,9 @@ async function executePublicFallbackSell(
             }
         }
         // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the leg's total gas-price
-        // ceiling (the anti-rug one for an anti-rug exit); above it the sell is not sent (alerted).
-        const feeOverrides = await publicFeeOverrides(ctx, exitLegForReason(reason), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+        // ceiling (the anti-rug one for an anti-rug exit, or a routine one promoted to it, AUD-EXIT-037); above it
+        // the sell is not sent (alerted).
+        const feeOverrides = await publicFeeOverrides(ctx, exitSettleLeg({ reason, ticket: lockOpts.ticket }), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
         // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): signed, recorded in the exit attempt, then broadcast.
         // The steps the wallet's own sendTransaction runs (populate, drop `from`, sign, broadcast through the
         // wallet's provider), so the signed bytes and the RPC calls are the same, with the signed hash reported to
@@ -1450,14 +1483,13 @@ async function executePublicFallbackSellV3(
     onSent: () => void,
     rec?: ExitAttemptRecorder,
 ): Promise<{ sent: true; hash: string } | { sent: false; cause: string }> {
-    const slippagePct = fallbackSlippagePct(reason);
-    const slippageBps = pctToBps(Math.min(Math.max(0, slippagePct), 99));
+    let slippagePct = fallbackSlippagePct(reason);
     const position: SellQuotePosition = { dex, tokenAddress, feeTier, ref };
-    const floorFor = async (amount: bigint): Promise<{ ok: true; quote: bigint; floor: bigint } | { ok: false; cause: string }> => {
+    const floorFor = async (amount: bigint, pct: number = slippagePct): Promise<{ ok: true; quote: bigint; floor: bigint } | { ok: false; cause: string }> => {
         const quote = await sellQuoteForFloor(ctx, position, amount);
         if (quote === null) return { ok: false, cause: 'the V3 quote of the held amount failed or was 0' };
         try {
-            return { ok: true, quote, floor: floorFromQuote(quote, slippageBps) };
+            return { ok: true, quote, floor: floorFromQuote(quote, pctToBps(Math.min(Math.max(0, pct), 99))) };
         } catch (e) {
             if (e instanceof FloorRefused) return { ok: false, cause: e.message };
             throw e;
@@ -1526,7 +1558,7 @@ async function executePublicFallbackSellV3(
             'V3 public fallback floor taken again after its approval settled (D-32)',
         );
     }
-    const minOut = f.floor;
+    let minOut = f.floor;
     const swapRouter = new Contract(dex.swapRouterAddress, V3_SWAP_ROUTER_ABI, ctx.wallet);
     const swapData = (amountIn: bigint, amountOutMinimum: bigint): string =>
         swapRouter.interface.encodeFunctionData('exactInputSingle', [{
@@ -1542,6 +1574,12 @@ async function executePublicFallbackSellV3(
     const hash = await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
         // D-57: the takeover grant first, whatever the call-time reason.
         const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+        // AUD-EXIT-037 (WR-12): a promotion since the fallback began makes this swap an anti-rug sell (see the V2 fallback).
+        const upgraded = await adoptFallbackUpgrade(ctx, { reason, ticket: lockOpts.ticket, tokenAddress, ref, slippagePct }, (pct) => floorFor(heldBalance, pct));
+        if (upgraded !== null) {
+            slippagePct = upgraded.slippagePct;
+            minOut = upgraded.floor;
+        }
         if (takeover !== null) {
             rec?.contest(takeover.payload.hashes);
             const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)])), from: undefined }), tokenAddress, 'sell', rec?.onSigned);
@@ -1552,7 +1590,7 @@ async function executePublicFallbackSellV3(
                 return taken;
             }
         }
-        const feeOverrides = await publicFeeOverrides(ctx, exitLegForReason(reason), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+        const feeOverrides = await publicFeeOverrides(ctx, exitSettleLeg({ reason, ticket: lockOpts.ticket }), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
         // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): signed, recorded in the exit attempt, then broadcast (the wallet's
         // own sendTransaction steps, as the V2 fallback).
         const swapReq = await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)], feeOverrides);
@@ -3305,6 +3343,8 @@ async function fullSellLocked(
                     // sends already signed make it count once.
                     fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
                     budget?.check();
+                    // AUD-EXIT-037 (WR-12): a promotion since the private leg is adopted right before the fallback.
+                    adoptUpgrade();
                     const v2 = await executePublicFallbackSell(ctx, dex, token, tokenAddress, held, reason, ref, lockOpts, markSellSigned, fallbackRec);
                     if (!v2.sent) {
                         await nonClosing(position, reason, 'v2-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v2.cause });
@@ -3322,6 +3362,7 @@ async function fullSellLocked(
                     // armed; the private sends already signed make it count once (case (b)).
                     fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
                     budget?.check();
+                    adoptUpgrade();
                     const v3 = await executePublicFallbackSellV3(ctx, dex as DexConfigV3, token, tokenAddress, held, feeTier as number, reason, ref, lockOpts, markSellSigned, fallbackRec);
                     if (!v3.sent) {
                         await nonClosing(position, reason, 'v3-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v3.cause });

@@ -19,13 +19,17 @@
 // The chain is driven until both exits return. Correct: the routine exit's fallback is priced on the anti-rug leg:
 // no refusal on the routine sell ceiling, no failed exit counted, the position sold by that fallback.
 //
+// Converted to fixedBug with the fix: the fallback's swap body adopts a promotion (adoptFallbackUpgrade: the floor
+// taken again at the anti-rug slippage) and prices the swap on exitSettleLeg (the anti-rug leg once promoted), and
+// fullSellLocked adopts an upgrade again right before the fallback.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario } from '../harness/world';
 import { driveChain, exitStatusOf, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
@@ -66,17 +70,18 @@ describe('AUD-EXIT-037: a promotion that arrives during the public fallback leav
         expect(fallbackAt).toBeGreaterThanOrEqual(0);
         const routineCeilingRefusals = opEntries('mev.fee.total-ceiling', fallbackAt).filter((e) => e.leg === 'sell').length;
 
-        knownBug(ctx, 'AUD-EXIT-037', {
+        // closes-finding: AUD-EXIT-037
+        fixedBug(ctx, 'AUD-EXIT-037', {
             claim: 'promotion-during-fallback-priced-routine',
             correct: { routineCeilingRefusals: 0, routineExitSold: true, failureCount: 0 },
-            observed: { routineCeilingRefusals: 1, routineExitSold: false, failureCount: 1 },
             actual: {
                 routineCeilingRefusals,
                 routineExitSold: result,
                 failureCount: exitStatusOf(sc, pos.tradeId)?.exit_failure_count ?? 0,
             },
-            expectedPlain: 'A routine exit promoted to anti-rug during its public fallback sells on the anti-rug leg, so a base fee between the two ceilings does not stop it.',
-            actualPlain: 'The fallback keeps the routine sell leg: the base fee is above its ceiling, the sell is refused and counted as a failed exit.',
         });
+        // The swap adopted the promotion: floored again at the anti-rug slippage, and the anti-rug dispatch reports the sale.
+        expect(opLogged('exit.fallback.public.upgraded', fallbackAt)).toBe(true);
+        expect(antiRugResult).toBe(true);
     });
 });
