@@ -1442,6 +1442,13 @@ async function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketP
     state.activeFilter = filter;
     state.subscribedOn = provider;
     state.rugSub = sub;
+    // Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): the new subscription owes one coverage-proving backfill.
+    const owner = ctx.wsOwner ?? null;
+    if (owner && sub.id !== null) {
+        const cp = checkpointFor(chainName);
+        cp.proofSeq += 1;
+        cp.proof = { seq: cp.proofSeq, mustReach: owner.lastLiveGeneration === owner.generation ? owner.lastLiveBlock : null };
+    }
 
     log.info(
         {
@@ -1808,14 +1815,26 @@ interface CheckpointState {
      * once that read completed. null when no resume read is owed.
      */
     resumeFrom: number | null;
+    /**
+     * Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): a new acknowledged rug-log subscription owes one backfill
+     * that proves the blocks before it went live were read, before the live stream may advance again. The
+     * backfill must start after the acknowledgement, read from COVERAGE_OVERLAP_BLOCKS below the checkpoint,
+     * and reach `mustReach`: the newest block the subscription's own connection had delivered (null until
+     * that connection delivers one: after a reconnect, the last live block is the old connection's).
+     */
+    proof: { seq: number; mustReach: number | null } | null;
+    proofSeq: number;
 }
+
+/** Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): the blocks a coverage-proving backfill re-reads below the checkpoint. */
+const COVERAGE_OVERLAP_BLOCKS = 3;
 
 const checkpoints = new Map<string, CheckpointState>();
 
 function checkpointFor(chainName: string): CheckpointState {
     let cp = checkpoints.get(chainName);
     if (!cp) {
-        cp = { gap: true, failed: false, alertedFailure: false, running: null, again: false, inFlight: new Map(), bootCheckpoint: undefined, resumeFrom: null };
+        cp = { gap: true, failed: false, alertedFailure: false, running: null, again: false, inFlight: new Map(), bootCheckpoint: undefined, resumeFrom: null, proof: null, proofSeq: 0 };
         checkpoints.set(chainName, cp);
     }
     return cp;
@@ -1887,6 +1906,26 @@ function advanceCheckpointFromLive(ctx: ChainContext, state: ChainAntiRugState):
         return;
     }
     state.alertedUnprotected = false;
+    // Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): a new subscription is proven by one overlapping backfill
+    // before the next live advance (the blocks between the backfill's HTTP head and the moment the node
+    // applied the subscription are read by neither path otherwise).
+    if (cp.proof) {
+        const owner = state.wsOwner;
+        if (getRegisteredPositions(chainName).length === 0) {
+            cp.proof = null;
+        } else {
+            if (cp.proof.mustReach === null) {
+                // Wait for a block delivered on the subscription's own connection.
+                if (!owner || owner.lastLiveBlock === null || owner.lastLiveGeneration !== owner.generation) return;
+                cp.proof.mustReach = owner.lastLiveBlock;
+            }
+            log.info({ chain: chainName, mustReach: cp.proof.mustReach, overlapBlocks: COVERAGE_OVERLAP_BLOCKS, op: 'antirug.coverage.proving' }, 'Anti-rug coverage of the new subscription is proven by one overlapping backfill before the live stream advances');
+            void backfillSinceLastSeen(ctx).catch((err: unknown) => {
+                log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.backfill.failed' }, 'Anti-rug coverage-proving backfill failed');
+            });
+            return;
+        }
+    }
     const observed = state.wsOwner?.lastLiveBlock ?? null;
     if (observed === null) return;
     const stored = persistedCheckpoint(chainName);
@@ -1988,9 +2027,18 @@ async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void
     // Plan 24-24 Task 1 (AUD-ANTIRUG-028): a restart resume owes a read from the boot checkpoint, which
     // an earlier registration of this start may have moved past; the stored checkpoint never moves back.
     const resumeFrom = cp.resumeFrom;
-    const lastSeen = stored !== null && resumeFrom !== null && resumeFrom < stored ? resumeFrom : stored;
+    let lastSeen = stored !== null && resumeFrom !== null && resumeFrom < stored ? resumeFrom : stored;
+    // Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): with a coverage proof owed, the read overlaps
+    // COVERAGE_OVERLAP_BLOCKS below the checkpoint, and a run that reached the proof's block settles it.
+    const proof = cp.proof;
+    if (proof && lastSeen !== null) lastSeen = Math.max(0, lastSeen - COVERAGE_OVERLAP_BLOCKS);
+    let readThrough: number | null = null;
     const done = (): void => {
         if (cp.resumeFrom === resumeFrom) cp.resumeFrom = null;
+        if (proof && cp.proof === proof && proof.mustReach !== null && readThrough !== null && readThrough >= proof.mustReach) {
+            cp.proof = null;
+            log.info({ chain: chainName, readThrough, mustReach: proof.mustReach, op: 'antirug.coverage.proven' }, 'Anti-rug coverage of the new subscription proven');
+        }
         backfillDone(cp, gapClosed());
     };
     let currentBlock: number;
@@ -2000,6 +2048,7 @@ async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void
         backfillFailed(ctx, cp, lastSeen === null ? null : lastSeen + 1, null, err);
         return;
     }
+    readThrough = currentBlock;
 
     if (lastSeen === null) {
         // No prior chain_state — first reconnect on this chain. Seed with the current block; nothing

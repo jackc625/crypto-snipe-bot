@@ -195,6 +195,15 @@ export class ChainWsOwner {
     #heartbeat: NodeJS.Timeout | null = null;
     #health: NodeJS.Timeout | null = null;
     #lastLiveBlock: number | null = null;
+    /** The generation of the socket that delivered the newest block seen (null before the first). */
+    #lastLiveGeneration: number | null = null;
+    /**
+     * Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): HTTP-read heads, kept apart from lastLiveBlock (which
+     * holds only blocks a socket delivered): the head the last reconnect backfill read up to (where the
+     * next reconnect backfill starts), and the head the stale check read before any block was seen.
+     */
+    #backfilledThrough: number | null = null;
+    #staleBase: number | null = null;
     #lastBlockAt = 0;
     #blockTimeMs: number | null = null;
     #readHead: (() => Promise<number>) | null = null;
@@ -230,9 +239,17 @@ export class ChainWsOwner {
         return this.#destroyed;
     }
 
-    /** The highest block number the current or an earlier connection delivered live (null before the first). */
+    /**
+     * The highest block number the current or an earlier connection delivered live over its socket (null
+     * before the first). Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): never an HTTP-read head.
+     */
     get lastLiveBlock(): number | null {
         return this.#lastLiveBlock;
+    }
+
+    /** The generation of the socket that delivered the newest block seen; equal to `generation` once the current socket delivered one. */
+    get lastLiveGeneration(): number | null {
+        return this.#lastLiveGeneration;
     }
 
     /** True only while the current provider's socket has emitted 'open' and not closed or failed since. */
@@ -498,7 +515,9 @@ export class ChainWsOwner {
     /** Destroy the old provider and build the attempt's one, in the queue (null: the loop is over). */
     async #startAttempt(): Promise<{ provider: WebSocketProvider; ws: WsWebSocket | null; gen: number; lastLive: number | null; outcome: Promise<OpenOutcome> } | null> {
         if (this.#destroyed || !this.#reconnecting) return null;
-        const lastLive = this.#lastLiveBlock;
+        // The backfill starts after the newest block already covered: delivered live, or read by the
+        // previous reconnect's backfill.
+        const lastLive = this.#lastLiveBlock === null ? this.#backfilledThrough : this.#backfilledThrough === null ? this.#lastLiveBlock : Math.max(this.#lastLiveBlock, this.#backfilledThrough);
         const gen = ++this.#generation;
         const old = this.#current;
         if (old) await destroyQuietly(old, this.network);
@@ -586,7 +605,9 @@ export class ChainWsOwner {
                 wsLog.error({ chain: this.network, subscriber: e.sub.name, fromBlock: lastLive + 1, toBlock: head, err: errText(err), op: 'ws.backfill.failed' }, 'A subscriber backfill after the reconnect failed');
             }
         }
-        if (this.#lastLiveBlock === null || this.#lastLiveBlock < head) this.#lastLiveBlock = head;
+        // Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): the HTTP head is recorded apart; lastLiveBlock holds only
+        // blocks a socket delivered (before, it was set to this head, which no socket had delivered).
+        if (this.#backfilledThrough === null || this.#backfilledThrough < head) this.#backfilledThrough = head;
     }
 
     #sleepFor(ms: number): Promise<void> {
@@ -616,6 +637,7 @@ export class ChainWsOwner {
             const block = Number(n);
             if (!Number.isSafeInteger(block)) return;
             if (this.#lastLiveBlock === null || block > this.#lastLiveBlock) this.#lastLiveBlock = block;
+            this.#lastLiveGeneration = gen;
             this.#lastBlockAt = Date.now();
         };
         subscribeHeads(provider, onBlock, this.network);
@@ -678,8 +700,12 @@ export class ChainWsOwner {
             if (silentMs < staleMs) return;
             const head = await this.#readHead!();
             if (gen !== this.#generation || !this.#up) return;
-            if (this.#lastLiveBlock === null || head <= this.#lastLiveBlock) {
-                if (this.#lastLiveBlock === null) this.#lastLiveBlock = head;
+            // The newest block known covered: delivered live, read by a reconnect backfill, or (before any)
+            // the head an earlier check read. Plan 24-24 Task 3 (WR-19): an HTTP head never enters lastLiveBlock.
+            const known = [this.#lastLiveBlock, this.#backfilledThrough, this.#staleBase].filter((b): b is number => b !== null);
+            const ref = known.length > 0 ? Math.max(...known) : null;
+            if (ref === null || head <= ref) {
+                if (ref === null) this.#staleBase = head;
                 this.#lastBlockAt = Date.now();
                 return;
             }

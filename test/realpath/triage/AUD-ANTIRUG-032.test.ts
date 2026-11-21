@@ -14,13 +14,16 @@
 // the socket from its side (dropSocket, 1006) and three blocks are mined while no socket is open.
 // The owner reconnects and runs its backfill over HTTP; no block is mined after the reconnect.
 //   Correct:  lastLiveBlock is still the last block a socket delivered.
-//   Observed: lastLiveBlock is the HTTP head the backfill read.
+//   Observed before the 24-24 fix: lastLiveBlock is the HTTP head the backfill read.
+// Since the fix only socket blocks set lastLiveBlock (the owner keeps HTTP-read heads apart), and the
+// detector proves a new subscription by one overlapping backfill before its next live advance; the
+// claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
 import { listen, opLogged } from './fixtures/AUD-EXIT-002-position';
 
@@ -42,13 +45,11 @@ describe('AUD-ANTIRUG-032: the WebSocket owner writes HTTP heads into lastLiveBl
         await stepFor(1_000);
         expect(node.head).toBe(httpHead);
 
-        knownBug(ctx, 'AUD-ANTIRUG-032', {
+        // closes-finding: AUD-ANTIRUG-032
+        fixedBug(ctx, 'AUD-ANTIRUG-032', {
             claim: 'reconnect-backfill-head-counted-live',
             correct: { lastLiveBlockAfterReconnect: lastSocketBlock },
-            observed: { lastLiveBlockAfterReconnect: httpHead },
             actual: { lastLiveBlockAfterReconnect: owner.lastLiveBlock },
-            expectedPlain: 'After the reconnect, lastLiveBlock stays the last block a socket delivered until the new socket delivers one.',
-            actualPlain: "After the reconnect, lastLiveBlock is the HTTP head the owner's backfill read, though no socket delivered it.",
         });
     });
 });
