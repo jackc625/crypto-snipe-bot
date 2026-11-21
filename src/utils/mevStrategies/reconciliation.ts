@@ -1694,6 +1694,14 @@ export async function submitWithReconciliation(
   // maxRetries guard above normally throws first; a negative budget makes no attempt at all).
   // AUD-TX-029: this is the attempt budget, never the ceiling.
   const msg = `MEV submit exhausted ${Math.max(0, cfg.maxRetries + 1)} attempts without inclusion: attempt budget exhausted. Raise the attempt budget (MEV_SELL_FALLBACK_ATTEMPTS for routine sells) or resubmit manually.`;
+  if (cfg.maxRetries < 0) {
+    // A budget of 0 (MEV_SELL_FALLBACK_ATTEMPTS=0: straight to the public fallback) signs nothing here.
+    // Nothing failed to land, so the operator is not alerted: with the helper's alerts reaching the
+    // operator (AUD-TX-046), every exit poll would otherwise send "exhausted 0 attempts ... raise the
+    // budget" for a budget the operator set. The caller still gets the throw and takes its fallback.
+    logSink.info({ op: 'mev.escalation.no-private-attempts', maxRetries: cfg.maxRetries }, 'The private attempt budget is 0: no private attempt was signed; the caller takes its public fallback');
+    throw new Error(msg);
+  }
   logSink.error({ op: 'mev.escalation.budget-exhausted', maxRetries: cfg.maxRetries, attemptsUsed: Math.max(0, cfg.maxRetries + 1), ceilingWei: cfg.maxPriorityFeeCeilingWei.toString() }, msg);
   await alert(msg);
   throw new Error(msg);
