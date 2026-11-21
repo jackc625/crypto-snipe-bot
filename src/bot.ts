@@ -4844,6 +4844,10 @@ async function poolForTrade(ctx: ChainContext, dex: DexConfig, tradeId: number, 
 function rebaselineAtRestart(ctx: ChainContext, trade: { id: number; token: string }): Promise<void> {
     const ref = tradeRef(trade.id);
     let failed = false;
+    // Plan 24-24 Task 1 (AUD-ANTIRUG-028, CR-10): the first attempt runs inside the resume, which arms
+    // the chain once after every position is registered (armResumedChain); a retry runs after that arm
+    // and arms its own registration.
+    let duringResume = true;
     const attempt = async (): Promise<void> => {
         const row = getTradeById.get(trade.id) as { status: string; action: string; dex_name: string | null; pool_type: string | null; fee_tier: number | null } | undefined;
         if (!row || row.action !== 'buy' || row.status !== 'pending') return;
@@ -4869,7 +4873,7 @@ function rebaselineAtRestart(ctx: ChainContext, trade: { id: number; token: stri
             persistLpBaseline(trade.id, reading);
             block = reading.snapshotBlock;
         }
-        await registerAntiRugPosition(ctx, dex, trade.token, pool, ref, feeTier);
+        await registerAntiRugPosition(ctx, dex, trade.token, pool, ref, feeTier, undefined, { deferArm: duringResume });
         ctx.log.warn(
             { op: 'antirug.resume.rebaselined', tradeId: trade.id, token: trade.token, pool, snapshotBlock: block },
             'An open position had no LP baseline at this start: a fresh baseline was taken and the position registered with anti-rug',
@@ -4897,7 +4901,77 @@ function rebaselineAtRestart(ctx: ChainContext, trade: { id: number; token: stri
             const t = setTimeout(() => void run(), ctx.chain.blockTimeMs ?? 12_000);
             if (t.unref) t.unref();
         });
-    return run();
+    return run().finally(() => {
+        duringResume = false;
+    });
+}
+
+/** One open position (from getResumeAntiRugTrades) of the anti-rug resume's Step 3. */
+interface ResumeAntiRugTrade {
+    id: number;
+    token: string;
+    chain: string;
+    pool_type: 'v2' | 'v3';
+    fee_tier: number | null;
+    dex_name: string | null;
+    pair_or_pool_address: string;
+    is_failed_held: number;
+}
+
+/**
+ * Phase 24 plan 24-24 Task 1 (AUD-ANTIRUG-028, OD-48, CR-10): the anti-rug resume's Step 3 for one open
+ * position with its stored LP baseline: resolve its stored DEX and register it with anti-rug WITHOUT
+ * arming the chain (deferArm). armResumedChain arms each chain once, after every position is
+ * registered, so the one restart backfill reads the whole downtime with every resumed address.
+ * Before, each registration armed the chain and ran its own backfill: the first moved the checkpoint
+ * past the downtime, so a liquidity pull on any other position while the bot was stopped was never read.
+ */
+async function resumeAntiRugPosition(ctx: ChainContext, trade: ResumeAntiRugTrade): Promise<void> {
+    // Plan 24-17 Task 8 (AUD-EXIT-013, OD-44, D-37): the DEX the position was bought on (its stored
+    // dex_name), never the chain's first DEX of the type; a missing or unconfigured one is alerted
+    // loudly (exit.dex.unresolved) and the position is not registered through another DEX.
+    const dex = storedPositionDex(ctx, trade);
+    if (!dex) {
+        positionDexUnresolved(ctx, { tradeId: trade.id, token: trade.token, dexName: trade.dex_name, poolType: trade.pool_type, where: 'resume (anti-rug)' });
+        ctx.log.error(
+            {
+                tradeId: trade.id,
+                poolType: trade.pool_type,
+                op: 'antirug.resume.no-dex',
+            },
+            'Cannot resume anti-rug — no matching DEX for trade pool_type',
+        );
+        return;
+    }
+    if (trade.is_failed_held) {
+        // D-ALERTS (Phase 21.2-11 / S-1): re-registering anti-rug for a
+        // failed-still-held position across a reboot — the crown-jewel
+        // invariant (a still-held exit-failed position never loses rug
+        // protection just because the process died).
+        ctx.log.info(
+            { tradeId: trade.id, token: trade.token, op: 'exit.failed-held.resumed' },
+            'Re-registering anti-rug for an exit_failed_held position across restart',
+        );
+    }
+    await registerAntiRugPosition(
+        ctx,
+        dex,
+        trade.token,
+        trade.pair_or_pool_address,
+        tradeRef(trade.id),
+        trade.fee_tier,
+        undefined,
+        { deferArm: true },
+    );
+}
+
+/**
+ * Phase 24 plan 24-24 Task 1 (AUD-ANTIRUG-028, CR-10): the anti-rug resume's Step 4 for one chain: arm
+ * its anti-rug listener once, as a restart resume, so its backfill (or HTTP poller) reads from the
+ * checkpoint this process found at its start with every resumed position's address.
+ */
+async function armResumedChain(ctx: ChainContext): Promise<void> {
+    await startChainAntiRugListener(ctx, { resume: true });
 }
 
 export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise<void> {
@@ -4957,16 +5031,7 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
     // INNER JOINs lp_baseline (the registerAntiRugPosition precondition), so an
     // exit_failed_held position that lacks a baseline row is naturally excluded —
     // that is the pre-Phase-19 gap, which we LOG below (not silently drop).
-    const openTrades = getResumeAntiRugTrades.all() as Array<{
-        id: number;
-        token: string;
-        chain: string;
-        pool_type: 'v2' | 'v3';
-        fee_tier: number | null;
-        dex_name: string | null;
-        pair_or_pool_address: string;
-        is_failed_held: number;
-    }>;
+    const openTrades = getResumeAntiRugTrades.all() as ResumeAntiRugTrade[];
 
     // The exit_failed_held trade_ids that DID survive the lp_baseline INNER JOIN
     // (so we can log which failed-held positions are re-registered, and detect
@@ -5011,40 +5076,7 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
             );
             continue;
         }
-        // Plan 24-17 Task 8 (AUD-EXIT-013, OD-44, D-37): the DEX the position was bought on (its stored
-        // dex_name), never the chain's first DEX of the type; a missing or unconfigured one is alerted
-        // loudly (exit.dex.unresolved) and the position is not registered through another DEX.
-        const dex = storedPositionDex(ctx, trade);
-        if (!dex) {
-            positionDexUnresolved(ctx, { tradeId: trade.id, token: trade.token, dexName: trade.dex_name, poolType: trade.pool_type, where: 'resume (anti-rug)' });
-            ctx.log.error(
-                {
-                    tradeId: trade.id,
-                    poolType: trade.pool_type,
-                    op: 'antirug.resume.no-dex',
-                },
-                'Cannot resume anti-rug — no matching DEX for trade pool_type',
-            );
-            continue;
-        }
-        if (trade.is_failed_held) {
-            // D-ALERTS (Phase 21.2-11 / S-1): re-registering anti-rug for a
-            // failed-still-held position across a reboot — the crown-jewel
-            // invariant (a still-held exit-failed position never loses rug
-            // protection just because the process died).
-            ctx.log.info(
-                { tradeId: trade.id, token: trade.token, op: 'exit.failed-held.resumed' },
-                'Re-registering anti-rug for an exit_failed_held position across restart',
-            );
-        }
-        await registerAntiRugPosition(
-            ctx,
-            dex,
-            trade.token,
-            trade.pair_or_pool_address,
-            tradeRef(trade.id),
-            trade.fee_tier,
-        );
+        await resumeAntiRugPosition(ctx, trade);
     }
 
     // Step 3b — Phase 24 plan 24-10 Task 5 (AUD-ANTIRUG-027, OD-27, D-12, D-66): an open position
@@ -5069,6 +5101,8 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
 
     // Step 4 — arm per-chain WS lifecycle (heartbeat + reconnect + backfill).
     // The listener naturally fires backfill via Plan 19-04c's first-call hook.
+    // Plan 24-24 Task 1 (AUD-ANTIRUG-028): once per chain, after every position of Steps 3 and 3b is
+    // registered (deferred), as a restart resume (the backfill reads from the boot checkpoint).
     // CR-04: skip the WS listener for chains that failed verify.
     for (const ctx of contexts) {
         if (!verifiedChains.has(ctx.chain.name)) {
@@ -5081,7 +5115,7 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
             );
             continue;
         }
-        await startChainAntiRugListener(ctx);
+        await armResumedChain(ctx);
     }
 }
 

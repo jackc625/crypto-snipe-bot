@@ -775,6 +775,7 @@ export async function registerAntiRugPosition(
     ref: PositionRef,
     feeTier: number | null,
     memoryBaseline?: LpBaselineReading,
+    opts: { deferArm?: boolean } = {},
 ): Promise<void> {
     // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a trade reference loads its stored
     // baseline exactly as before. An intent reference (a landed buy whose trades row cannot be written
@@ -842,6 +843,16 @@ export async function registerAntiRugPosition(
         },
         'Anti-rug position registered',
     );
+
+    // Phase 24 plan 24-24 Task 1 (AUD-ANTIRUG-028, CR-10): the restart resume registers every open
+    // position first (deferArm) and arms the chain once afterwards (startChainAntiRugListener with
+    // resume), so one backfill reads the whole downtime with every resumed address. Before, each
+    // registration ran its own backfill with the addresses registered so far, and the first one moved
+    // the checkpoint past the downtime, so every later position's downtime was never read.
+    if (opts.deferArm) {
+        noteBootCheckpoint(chainName, persistedCheckpoint(chainName));
+        return;
+    }
 
     // Kick off or refresh the WS subscription so the new address is in
     // the filter union. Plan 19-04c lands the heartbeat / reconnect /
@@ -986,8 +997,17 @@ export function getRegisteredPositions(chain: string): RegisteredPosition[] {
  */
 export async function startChainAntiRugListener(
     ctx: ChainContext,
+    opts: { resume?: boolean } = {},
 ): Promise<void> {
     const chainName = ctx.chain.name;
+    // Phase 24 plan 24-24 Task 1 (AUD-ANTIRUG-028, CR-10): the restart resume's arm. The next backfill
+    // (or the HTTP poller's first range) starts at the checkpoint this process found at its start, not
+    // the one an earlier registration of this start (a reconciled buy intent) may already have moved to
+    // the head, so every resumed position's downtime is read.
+    if (opts.resume) {
+        const cp = checkpointFor(chainName);
+        cp.resumeFrom = cp.bootCheckpoint !== undefined ? cp.bootCheckpoint : persistedCheckpoint(chainName);
+    }
     // CR-05: initialise chainState even when no positions are registered
     // for this chain. Previously the function early-returned when
     // chainState.get(chainName) was undefined, which happened on bot
@@ -1487,6 +1507,17 @@ interface CheckpointState {
     again: boolean;
     /** Live evaluations in flight, per block number. */
     inFlight: Map<number, number>;
+    /**
+     * Plan 24-24 Task 1 (AUD-ANTIRUG-028, CR-10): the stored checkpoint this process found before its
+     * first write (null: the chain had no row); undefined until read.
+     */
+    bootCheckpoint: number | null | undefined;
+    /**
+     * The restart resume's start point (the boot checkpoint, set by startChainAntiRugListener with
+     * resume): the next backfill reads from the lower of it and the stored checkpoint, and clears it
+     * once that read completed. null when no resume read is owed.
+     */
+    resumeFrom: number | null;
 }
 
 const checkpoints = new Map<string, CheckpointState>();
@@ -1494,7 +1525,7 @@ const checkpoints = new Map<string, CheckpointState>();
 function checkpointFor(chainName: string): CheckpointState {
     let cp = checkpoints.get(chainName);
     if (!cp) {
-        cp = { gap: false, failed: false, alertedFailure: false, running: null, again: false, inFlight: new Map() };
+        cp = { gap: false, failed: false, alertedFailure: false, running: null, again: false, inFlight: new Map(), bootCheckpoint: undefined, resumeFrom: null };
         checkpoints.set(chainName, cp);
     }
     return cp;
@@ -1504,6 +1535,12 @@ function checkpointFor(chainName: string): CheckpointState {
 function persistedCheckpoint(chainName: string): number | null {
     const row = getChainState.get(chainName) as { last_seen_block: number } | undefined;
     return row ? row.last_seen_block : null;
+}
+
+/** Record the stored checkpoint read before this process's first write of it (once per chain). */
+function noteBootCheckpoint(chainName: string, stored: number | null): void {
+    const cp = checkpointFor(chainName);
+    if (cp.bootCheckpoint === undefined) cp.bootCheckpoint = stored;
 }
 
 function writeCheckpoint(chainName: string, block: number): void {
@@ -1550,6 +1587,7 @@ function advanceCheckpointFromLive(ctx: ChainContext, state: ChainAntiRugState):
     const observed = state.wsOwner?.lastLiveBlock ?? null;
     if (observed === null) return;
     const stored = persistedCheckpoint(chainName);
+    noteBootCheckpoint(chainName, stored);
     if (stored === null) return;
     const through = fullyEvaluatedThrough(chainName, observed - 1);
     if (through <= stored) return;
@@ -1597,7 +1635,16 @@ async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void
     // A gap closes only on a connected socket: a backfill that ran while the owner still reconnects
     // leaves the gap open for the backfill its reconnect runs.
     const gapClosed = (): boolean => !(ctx.wsOwner?.reconnecting ?? false);
-    const lastSeen = persistedCheckpoint(chainName);
+    const stored = persistedCheckpoint(chainName);
+    noteBootCheckpoint(chainName, stored);
+    // Plan 24-24 Task 1 (AUD-ANTIRUG-028): a restart resume owes a read from the boot checkpoint, which
+    // an earlier registration of this start may have moved past; the stored checkpoint never moves back.
+    const resumeFrom = cp.resumeFrom;
+    const lastSeen = stored !== null && resumeFrom !== null && resumeFrom < stored ? resumeFrom : stored;
+    const done = (): void => {
+        if (cp.resumeFrom === resumeFrom) cp.resumeFrom = null;
+        backfillDone(cp, gapClosed());
+    };
     let currentBlock: number;
     try {
         currentBlock = await ctx.httpProvider.getBlockNumber();
@@ -1611,7 +1658,7 @@ async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void
         // to replay.
         writeCheckpoint(chainName, currentBlock);
         log.info({ chain: chainName, seedBlock: currentBlock, op: 'antirug.backfill.seed' }, 'Seeded chain_state.last_seen_block (no prior state)');
-        backfillDone(cp, gapClosed());
+        done();
         return;
     }
 
@@ -1619,8 +1666,8 @@ async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void
     if (gapBlocks <= 0) {
         // No gap (or backwards — reorg / mock-time edge case). Idempotent refresh: update the
         // timestamp without changing the block.
-        writeCheckpoint(chainName, lastSeen);
-        backfillDone(cp, gapClosed());
+        writeCheckpoint(chainName, stored ?? lastSeen);
+        done();
         return;
     }
 
@@ -1640,7 +1687,7 @@ async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void
         // Move the checkpoint to the current block so the NEXT reconnect doesn't re-hit the same
         // gap. Operator review is informed via Telegram + dashboard.
         writeCheckpoint(chainName, currentBlock);
-        backfillDone(cp, gapClosed());
+        done();
         return;
     }
 
@@ -1648,7 +1695,7 @@ async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void
     if (addresses.length === 0) {
         // No positions registered — nothing to backfill.
         writeCheckpoint(chainName, currentBlock);
-        backfillDone(cp, gapClosed());
+        done();
         return;
     }
 
@@ -1668,14 +1715,14 @@ async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void
         eventCount += logs.length;
         // The chunk returned whole blocks: their events are complete, and the chunk is processed.
         closeCompleteRugEvents(ctx, to + 1);
-        writeCheckpoint(chainName, Math.max(lastSeen, fullyEvaluatedThrough(chainName, to)));
+        writeCheckpoint(chainName, Math.max(stored ?? lastSeen, fullyEvaluatedThrough(chainName, to)));
     }
 
     log.info(
         { chain: chainName, fromBlock: lastSeen + 1, toBlock: currentBlock, gapBlocks, eventCount, op: 'antirug.backfill.window' },
         'Anti-rug backfill window replayed',
     );
-    backfillDone(cp, gapClosed());
+    done();
 }
 
 function backfillDone(cp: CheckpointState, gapClosed: boolean): void {
@@ -1735,8 +1782,14 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
     const chainStateRow = getChainState.get(chainName) as
         | { last_seen_block: number; last_updated_ts: number }
         | undefined;
+    noteBootCheckpoint(chainName, chainStateRow ? chainStateRow.last_seen_block : null);
     if (chainStateRow) {
         lastBlock = chainStateRow.last_seen_block;
+        // Plan 24-24 Task 1 (AUD-ANTIRUG-028): the restart resume's poller reads from the boot
+        // checkpoint when an earlier registration of this start moved the stored one past it.
+        const cp = checkpointFor(chainName);
+        if (cp.resumeFrom !== null && cp.resumeFrom < lastBlock) lastBlock = cp.resumeFrom;
+        cp.resumeFrom = null;
     } else {
         lastBlock = await ctx.httpProvider.getBlockNumber();
         upsertChainState.run(

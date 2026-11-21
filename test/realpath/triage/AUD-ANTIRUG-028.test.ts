@@ -18,14 +18,17 @@
 // next start runs the boot's own steps in order (reconcileBuyIntents, resumeMultiChainMonitoring,
 // resumeAntiRugMonitoring).
 //   Correct:  the restart's backfill reads P2's pull once: one unsafe backfill verdict for P2.
-//   Observed: none (P1's backfill alone covered the downtime; P2's address was first requested from
-//             the head P1's backfill reached).
+//   Observed before the 24-24 fix: none (P1's backfill alone covered the downtime; P2's address was
+//             first requested from the head P1's backfill reached).
+// Since the fix, the resume registers every position without arming the chain (deferArm) and arms
+// each chain once (startChainAntiRugListener with resume), reading from the boot checkpoint; the claim
+// below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { pullSecondV2 } from './fixtures/AUD-ANTIRUG-004-retry';
@@ -101,13 +104,11 @@ describe('AUD-ANTIRUG-028: the restart backfill covers only the first resumed po
         expect(windows.some((w) => Number(w.fromBlock) <= pull.block && Number(w.toBlock) >= pull.block)).toBe(true);
         const p2Unsafe = opEntries('antirug.backfill.unsafe', fromLog).filter((o) => o.tradeId === p2).length;
 
-        knownBug(ctx, 'AUD-ANTIRUG-028', {
+        // closes-finding: AUD-ANTIRUG-028
+        fixedBug(ctx, 'AUD-ANTIRUG-028', {
             claim: 'restart-second-position-downtime-skipped',
             correct: { p2UnsafeBackfillVerdicts: 1 },
-            observed: { p2UnsafeBackfillVerdicts: 0 },
             actual: { p2UnsafeBackfillVerdicts: p2Unsafe },
-            expectedPlain: 'After a restart, a liquidity pull on any held position made while the bot was stopped is read once by the restart backfill and acted on.',
-            actualPlain: 'Only the first resumed position is backfilled over the downtime; a pull on the second position is never evaluated and nothing alerts.',
         });
     });
 });
