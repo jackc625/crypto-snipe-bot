@@ -177,15 +177,41 @@ function escapeRegExp(s: string): string {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Every string that must not appear, longest first (so a whole URL goes before its parts). */
+/**
+ * Phase 24 plan 24-23 Task 5 (AUD-DB-036, IN-28): a key that is secret only because its name says
+ * so (isSecretEnvName's name rule: ETHERSCAN_API_KEY and the other explorer keys, any *_TOKEN,
+ * *_SECRET, *_URL, ...) has its value registered only when it is at least this long, and so is each
+ * URL part of it, so a short value such as "true" or "1" never masks ordinary words. The keys listed
+ * in SECRET_KEYS and the RPC/WS URL keys are registered at any length, as before.
+ */
+export const MIN_SECRET_VALUE_LENGTH = 8;
+
+/** A hex value of at least 32 digits (a private key, an auth key), with or without its 0x prefix. */
+const HEX_SECRET_RE = /^(?:0x)?[0-9a-f]{32,}$/i;
+
+/** The forms of a value to register: a long hex value in both its 0x and its bare form (IN-28). */
+function valueForms(value: string): string[] {
+    if (!HEX_SECRET_RE.test(value)) return [value];
+    const bare = value.replace(/^0x/i, '');
+    return [`0x${bare}`, bare];
+}
+
+/**
+ * Every string that must not appear, longest first (so a whole URL goes before its parts). Every key
+ * isSecretEnvName names is registered (see MIN_SECRET_VALUE_LENGTH); a long hex value registers its
+ * 0x and bare forms; each form also in its percent-encoded and percent-decoded forms.
+ */
 export function knownSecretValues(env: NodeJS.ProcessEnv = process.env): string[] {
     const found = new Set<string>();
     for (const [name, raw] of Object.entries(env)) {
         if (typeof raw !== 'string') continue;
-        if (!(SECRET_KEYS.includes(name) || URL_KEY_RE.test(name))) continue;
+        if (!isSecretEnvName(name)) continue;
+        const listed = SECRET_KEYS.includes(name) || URL_KEY_RE.test(name);
         const value = raw.trim();
         if (value === '') continue;
-        for (const part of secretParts(value)) {
+        if (!listed && value.length < MIN_SECRET_VALUE_LENGTH) continue;
+        for (const part of valueForms(value).flatMap((form) => secretParts(form))) {
+            if (!listed && part.length < MIN_SECRET_VALUE_LENGTH) continue;
             found.add(part);
             found.add(encodeURIComponent(part));
             const decoded = safeDecode(part);
