@@ -17,13 +17,15 @@
 //   - dust-tier-hides-pool: correct: the 1% pool is routed into the V3 handler (outcome 'routed', a
 //     checkV3 call reached the checker). Observed: the routing stops at the dust pool ('no-pair', the
 //     handler never runs).
+// Fixed by plan 24-25 Task 6: a pool below the minimum is logged and the next fee tier and DEX are tried;
+// 'no-pair' only after every candidate failed. The claim is a fixedBug call (correct unchanged).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { encodeResult, labelAddress, REVERT_EMPTY } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world';
 
@@ -64,13 +66,11 @@ describe('AUD-BUY-052: a V3 alpha drop gives up at the first fee tier below the 
         const reachedHoneypotGate = sc.node.callLog.some((c) => c.method === 'eth_call' && c.to === sc.checker.toLowerCase());
         expect(sc.node.submitted).toHaveLength(0);
 
-        knownBug(ctx, 'AUD-BUY-052', {
+        // closes-finding: AUD-BUY-052
+        fixedBug(ctx, 'AUD-BUY-052', {
             claim: 'dust-tier-hides-pool',
             correct: { outcomes: ['routed'], reachedHoneypotGate: true },
-            observed: { outcomes: ['no-pair'], reachedHoneypotGate: false },
             actual: { outcomes, reachedHoneypotGate },
-            expectedPlain: 'A dust pool at one fee tier is skipped and the token\'s live pool at another tier is routed to the V3 handler.',
-            actualPlain: 'The routing gives up at the dust pool and reports no pair; the live 1% pool is never checked.',
         });
     });
 });

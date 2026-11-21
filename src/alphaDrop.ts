@@ -19,8 +19,9 @@ const log = logger.child({ module: 'alphaDrop' });
  * What routing an alpha drop on one chain came to (plan 24-11 Task 2, AUD-BUY-021, OD-31, D-11):
  *   'routed'  a pair or pool was found and its buy handler returned (the handler's own gates and the
  *             D-13 claim decide whether it buys);
- *   'no-pair' no pair or pool on any configured DEX of the chain yet, or a V3 pool below the
- *             minimum liquidity (alpha.v3.liquidity-low);
+ *   'no-pair' no pair or pool on any configured DEX of the chain yet, or only V3 pools below the
+ *             minimum liquidity (alpha.v3.liquidity-low, each one logged; plan 24-25 Task 6,
+ *             AUD-BUY-052: every fee tier of every DEX is tried before this answer);
  *   'error'   a read or the handler threw (logged and alerted as before).
  * The Telegram listener marks an address processed on a chain only on 'routed'.
  */
@@ -33,6 +34,10 @@ export type AlphaRoutingOutcome = 'routed' | 'no-pair' | 'error';
  */
 export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: string): Promise<AlphaRoutingOutcome> {
     try {
+        // Plan 24-25 Task 6 (AUD-BUY-052, 24-REVIEW.md WR-05): a V3 pool below the minimum is recorded
+        // and the next fee tier and DEX are tried, so a dust pool at one tier (anyone can create one)
+        // cannot hide the token's real pool at another tier or on a later DEX.
+        const lowPools: string[] = [];
         // Try each DEX factory to find the pair/pool
         for (const dex of ctx.chain.dexes) {
             if (dex.dexType === 'v2') {
@@ -66,15 +71,19 @@ export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: s
                                 { op: 'alpha.v3.liquidity-low', token: tokenAddress, chain: ctx.chain.name, pool, feeTier, measured: verdict.measured, reason: verdict.reason },
                                 'V3 alpha drop skipped: the pool is below the minimum liquidity',
                             );
-                            await sendTelegramAlert(`${ctx.chain.displayName} V3 alpha drop skipped, pool below min liquidity for \`${tokenAddress}\``);
-                            // Not routed: the address stays retryable on a later message.
-                            return 'no-pair';
+                            lowPools.push(pool);
+                            continue;
                         }
                         await handleNewV3PoolForChain(ctx, dex, tokenAddress, ctx.chain.wethAddress, feeTier, pool, judgedAt, 'present');
                         return 'routed';
                     }
                 }
             }
+        }
+        // Not routed: the address stays retryable on a later message.
+        if (lowPools.length > 0) {
+            await sendTelegramAlert(`${ctx.chain.displayName} V3 alpha drop skipped, pool below min liquidity for \`${tokenAddress}\``);
+            return 'no-pair';
         }
         log.warn({ token: tokenAddress, chain: ctx.chain.name }, 'No pair/pool found on any DEX for chain');
         await sendTelegramAlert(`${ctx.chain.displayName} No pair found for \`${tokenAddress}\``);
