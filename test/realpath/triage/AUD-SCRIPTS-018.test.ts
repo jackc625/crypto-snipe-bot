@@ -12,14 +12,16 @@
 // The stub answers the pool reads (liquidity, slot0, token0, token1, fee), symbol, eth_getCode,
 // eth_getLogs and the transaction lookup, so the classification of pool A can run to its end.
 //   Correct:  captureV3RugTx refuses: "v3-rug: <T> burns no liquidity of the named pool <B>".
-//   Observed: it returns pool A's classification.
+//   Observed before the 24-22 fix: it returns pool A's classification.
+// Since the fix a poolHint the receipt does not burn is refused before any pool is read; the claim
+// below is a fixedBug.
 //
 // Nothing here touches the network, data/ or a real node.
 
 import { describe, it } from 'vitest';
 import { ethers } from 'ethers';
 import { captureV3RugTx, V3_POOL_EVENTS, WETH } from '../../../scripts/fork-capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 const POOL_A = ethers.getAddress('0x00000000000000000000000000000000000a0a0a');
 const POOL_B = ethers.getAddress('0x00000000000000000000000000000000000b0b0b');
@@ -85,13 +87,11 @@ describe('AUD-SCRIPTS-018: captureV3RugTx and a named pool the receipt does not 
         } catch (e) {
             outcome = `refused: ${e instanceof Error ? e.message : String(e)}`;
         }
-        knownBug(ctx, 'AUD-SCRIPTS-018', {
+        // closes-finding: AUD-SCRIPTS-018
+        fixedBug(ctx, 'AUD-SCRIPTS-018', {
             claim: 'unburned-pool-hint-ignored',
             correct: { outcome: `refused: v3-rug: ${TX} burns no liquidity of the named pool ${POOL_B}` },
-            observed: { outcome: `classified ${POOL_A}` },
             actual: { outcome },
-            expectedPlain: 'A capture candidate whose named pool the transaction does not burn is refused with a message naming that pool.',
-            actualPlain: 'The named pool is silently ignored and the pool the transaction does burn is classified under that candidate.',
         });
     });
 });

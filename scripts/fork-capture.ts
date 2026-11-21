@@ -368,8 +368,10 @@ type V3RugCapture = { tx: string; classification: V3Classification; fixture: Rec
 
 /**
  * Classify one removal transaction. With `poolHint` (a pool the transaction burned) that pool is
- * classified; without it (a candidate named by its tx hash only) every pool the receipt burns is
- * classified in receipt order and the first that classifies as a rug is returned, else the first pool.
+ * classified, and a hint the receipt does not burn is refused (24-REVIEW.md IN-57: a typo in
+ * capture-candidates.json must never capture another pool under that candidate); without it (a
+ * candidate named by its tx hash only) every pool the receipt burns is classified in receipt order
+ * and the first that classifies as a rug is returned, else the first pool.
  */
 export async function captureV3RugTx(provider: ethers.JsonRpcProvider, tx: string, poolHint?: string, createdHint?: number): Promise<V3RugCapture> {
     const receipt = await provider.getTransactionReceipt(tx);
@@ -378,7 +380,10 @@ export async function captureV3RugTx(provider: ethers.JsonRpcProvider, tx: strin
     const removal = decodeV3RemovalLogs(receipt.logs);
     const pools = [...new Set(removal.burns.map((b) => b.pool))];
     if (pools.length === 0) throw new Error(`v3-rug: ${tx} holds no V3 Burn`);
-    if (poolHint && pools.some((p) => eq(p, poolHint))) return captureV3RugPool(provider, tx, receipt, removal, ethers.getAddress(poolHint), createdHint);
+    if (poolHint !== undefined) {
+        if (!pools.some((p) => eq(p, poolHint))) throw new Error(`v3-rug: ${tx} burns no liquidity of the named pool ${poolHint}`);
+        return captureV3RugPool(provider, tx, receipt, removal, ethers.getAddress(poolHint), createdHint);
+    }
     let first: V3RugCapture | null = null;
     for (const pool of pools) {
         const r = await captureV3RugPool(provider, tx, receipt, removal, pool, undefined);
