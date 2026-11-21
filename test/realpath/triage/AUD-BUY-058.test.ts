@@ -23,6 +23,12 @@
 // The attach is not held until the node answers: startDexListener and the owner's queue go on at once
 // (a node that does not answer would hold every re-attach for RPC_TIMEOUT_MS), so the answer is
 // judged by the listener itself, not by the owner's ws.attach.failed.
+// Observed before the fix: claim 1 two unhandled rejections (ethers' refused eth_subscribe request, again
+// at its removal), no dex.ws.subscribe-failed, no alert, and 'Listening for PairCreated events via
+// WebSocket' logged; claim 2 one unhandled rejection ('provider destroyed; cancelled request') and the
+// listening line logged. Since the fix the listener sends the factory eth_subscribe itself and handles
+// every outcome of it (watchFactoryEvents, bounded by RPC_TIMEOUT_MS), logging that it listens only once
+// the node acknowledged it; the claims below are fixedBug.
 // Unhandled rejections are recorded with this test's own process listener (removed by the harness
 // teardown).
 //
@@ -30,7 +36,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
 
@@ -68,13 +74,11 @@ describe('AUD-BUY-058: the WebSocket DEX listener subscribes through ethers Cont
         const alerted = recordedAlerts().slice(fromAlert).some((a) => String(a.message).includes('[DEX NOT LISTENING]'));
         const listening = recordedLogs().slice(fromLog).some((l) => l.msg === 'Listening for PairCreated events via WebSocket');
 
-        knownBug(ctx, 'AUD-BUY-058', {
+        // closes-finding: AUD-BUY-058
+        fixedBug(ctx, 'AUD-BUY-058', {
             claim: 'refused-factory-subscribe-unhandled',
             correct: { unhandledRejections: 0, subscribeFailed: true, alerted: true, listening: false },
-            observed: { unhandledRejections: 2, subscribeFailed: false, alerted: false, listening: true },
             actual: { unhandledRejections: rejections.length, subscribeFailed, alerted, listening },
-            expectedPlain: 'A factory subscription the node refuses is logged and alerted (the DEX is not listening), and nothing rejects unhandled.',
-            actualPlain: 'The listener reports itself listening, and the refused subscription rejects unhandled inside ethers (again at its removal).',
         });
     });
 
@@ -100,13 +104,11 @@ describe('AUD-BUY-058: the WebSocket DEX listener subscribes through ethers Cont
         expect(factorySubscribeCalls(sc, fromCall), 'the node never received the factory eth_subscribe').toBe(0);
         const listening = recordedLogs().slice(fromLog).some((l) => l.msg === 'Listening for PairCreated events via WebSocket');
 
-        knownBug(ctx, 'AUD-BUY-058', {
+        // closes-finding: AUD-BUY-058
+        fixedBug(ctx, 'AUD-BUY-058', {
             claim: 'destroyed-before-answer-unhandled',
             correct: { unhandledRejections: 0, listening: false },
-            observed: { unhandledRejections: 1, listening: true },
             actual: { unhandledRejections: rejections.length, listening },
-            expectedPlain: 'A factory subscription cancelled by the shutdown is contained, and the listener never reports itself listening.',
-            actualPlain: 'The listener reports itself listening, and the cancelled factory subscription rejects unhandled inside ethers.',
         });
     });
 });

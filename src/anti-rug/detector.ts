@@ -100,7 +100,7 @@ import type { ChainWsOwner, WsLifecycleEvent, WsSubscriber } from '../utils/prov
 import { setAntiRugHealthSource, type AntiRugHealthState } from './health';
 import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../utils/db';
 import { chunkRanges, getLogsChunked } from '../utils/logRange';
-import { rpcTimeoutMs } from '../utils/boundedRequest';
+import { withinRpcTimeout } from '../utils/boundedRequest';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
 
@@ -1520,16 +1520,6 @@ interface RugLogSubscription {
 function rugSocket(provider: WebSocketProvider): RugSocketProvider | null {
     const sp = provider as unknown as Partial<RugSocketProvider>;
     return typeof sp.send === 'function' && typeof sp._register === 'function' && typeof sp._wrapLog === 'function' ? (sp as RugSocketProvider) : null;
-}
-
-/** `p`, or a rejection once RPC_TIMEOUT_MS passed without its answer. */
-function withinRpcTimeout<T>(p: Promise<T>, what: string): Promise<T> {
-    const ms = rpcTimeoutMs();
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${what} not answered within ${ms} ms (RPC_TIMEOUT_MS)`)), ms);
-    });
-    return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
 /**

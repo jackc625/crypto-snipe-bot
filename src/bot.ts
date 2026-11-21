@@ -67,6 +67,7 @@ import { broadcast } from "./api/ws/broadcaster";
 import { logger } from "./utils/logger";
 import { getProvider, getWallet, type WsSubscriber } from "./utils/provider";
 import { chunkRanges, getLogsChunked } from "./utils/logRange";
+import { withinRpcTimeout } from "./utils/boundedRequest";
 import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from "./utils/abis";
 import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from "./utils/txManager";
 import type { TransactionReceipt, TransactionRequest } from "ethers";
@@ -2952,6 +2953,112 @@ function dexAlertQuietly(ctx: ChainContext, message: string): void {
         .catch((err: unknown) => ctx.log.error({ err, op: 'dex.ws.alert-failed' }, 'DEX WebSocket alert could not be sent'));
 }
 
+/** The socket internals of a WebSocketProvider the acknowledged factory subscription uses. */
+interface FactorySocketProvider extends MintSocketProvider {
+    _wrapLog(value: unknown, network: unknown): ethers.Log;
+    readonly _network: unknown;
+}
+
+/**
+ * Plan 24-25 (AUD-BUY-058, OD-6, D-01): subscribe the DEX factory's `eventName` logs on `provider`,
+ * calling `onEvent` with each log's decoded arguments and the log, and `onSubscribed` once the node
+ * acknowledged the subscription; resolves at once to the function that stops it (it never rejects; its
+ * eth_unsubscribe is not awaited). As the owner's own block stream (src/utils/provider.ts subscribeHeads)
+ * and the rug-log subscription (src/anti-rug/detector.ts subscribeRugLogs) do, the bot sends the
+ * eth_subscribe itself and handles every outcome of it. Before, ethers' Contract.on() kept its
+ * eth_subscribe request with no handler, so a refused subscription, or one a destroyed provider
+ * cancelled, rejected unhandled (and again at off()), which the process backstop turns into a shutdown of
+ * the whole bot. The answer is not awaited here: the attach runs in the WebSocket owner's queue, and a
+ * node that does not answer must not hold every other subscriber's re-attach. It is bounded by
+ * RPC_TIMEOUT_MS: a refused or unanswered subscription on a live socket is logged
+ * (dex.ws.subscribe-failed) and alerted ([DEX NOT LISTENING], one per refused subscription: this DEX's launches are not seen until
+ * the WebSocket reconnects, when the owner attaches the DEX again). An answer for a subscription already
+ * stopped, or that arrives after the timeout, is unsubscribed again; one on a destroyed socket (a
+ * reconnect replaced it, or the shutdown) is dropped without a report. A provider without the socket
+ * internals (a unit-test stub) is subscribed through Contract.on() and removed through off(), both
+ * awaited by the owner, which logs a failure of either.
+ */
+async function watchFactoryEvents(
+    ctx: ChainContext,
+    dex: DexConfig,
+    provider: WebSocketProvider,
+    abi: readonly string[],
+    eventName: string,
+    onEvent: (args: readonly any[], log: ethers.Log | undefined) => void,
+    onSubscribed: () => void,
+): Promise<() => void | Promise<void>> {
+    const sp = provider as unknown as Partial<FactorySocketProvider>;
+    if (typeof sp.send !== 'function' || typeof sp._register !== 'function' || typeof sp._wrapLog !== 'function') {
+        const factory = new Contract(dex.factoryAddress, abi, provider);
+        // ethers calls a contract event listener with the event's arguments, then its payload (which has the log).
+        const listener = (...a: unknown[]): void => {
+            const last = a[a.length - 1];
+            const payload = last !== null && typeof last === 'object' && 'log' in last ? (last as { log?: ethers.Log }) : undefined;
+            onEvent(payload ? a.slice(0, -1) : a, payload?.log);
+        };
+        await factory.on(eventName, listener);
+        onSubscribed();
+        return async () => {
+            await factory.off(eventName, listener);
+        };
+    }
+    const socket = sp as FactorySocketProvider;
+    const iface = new ethers.Interface(abi);
+    const topic = iface.getEvent(eventName)!.topicHash;
+    const unsubscribe = (subscriptionId: unknown): void => {
+        if (!socket.destroyed) void Promise.resolve().then(() => socket.send('eth_unsubscribe', [subscriptionId])).catch(() => undefined);
+    };
+    let active = true;
+    let id: unknown = null;
+    let timedOut = false;
+    const request = socket.send('eth_subscribe', ['logs', { address: [dex.factoryAddress.toLowerCase()], topics: [topic] }]);
+    // An answer after the timeout: an id the node did hand out is unsubscribed again.
+    request.then(
+        (lateId) => {
+            if (timedOut) unsubscribe(lateId);
+        },
+        () => undefined,
+    );
+    withinRpcTimeout(request, `the ${dex.name} factory eth_subscribe`)
+        .then(
+            (acknowledged) => {
+                if (!active || socket.destroyed) {
+                    unsubscribe(acknowledged);
+                    return;
+                }
+                id = acknowledged;
+                socket._register(acknowledged, {
+                    _handleMessage: (message: unknown) => {
+                        if (!active) return;
+                        let log: ethers.Log;
+                        let parsed: ethers.LogDescription | null;
+                        try {
+                            log = socket._wrapLog(message, socket._network);
+                            parsed = iface.parseLog(log);
+                        } catch (err) {
+                            ctx.log.error({ dex: dex.name, err: err instanceof Error ? err.message : String(err), op: 'dex.ws.bad-log' }, 'A DEX factory log could not be read');
+                            return;
+                        }
+                        if (parsed) onEvent(parsed.args, log);
+                    },
+                });
+                onSubscribed();
+            },
+            (err: unknown) => {
+                timedOut = true;
+                if (!active || socket.destroyed) return;
+                const detail = err instanceof Error ? err.message : String(err);
+                ctx.log.error({ dex: dex.name, factory: dex.factoryAddress, err: detail, op: 'dex.ws.subscribe-failed' }, 'The DEX factory subscription was not acknowledged by the node: launches on this DEX are not seen');
+                dexAlertQuietly(ctx, `*[DEX NOT LISTENING]* ${dex.name} on ${ctx.chain.name}: the node refused or did not answer the factory subscription (${escapeTelegramMarkdown(detail.slice(0, 200))}); launches on this DEX are not seen until the WebSocket reconnects`);
+            },
+        )
+        .catch((err: unknown) => ctx.log.error({ dex: dex.name, err: err instanceof Error ? err.message : String(err), op: 'dex.ws.subscribe-handler-failed' }, 'Handling the DEX factory subscription answer failed'));
+    return () => {
+        active = false;
+        if (id !== null) unsubscribe(id);
+    };
+}
+
 export async function startDexListener(
     ctx: ChainContext,
     dex: DexConfig,
@@ -2992,23 +3099,32 @@ function dexWsSubscriber(ctx: ChainContext, dex: DexConfig): WsSubscriber {
         // AUD-BUY-005 (D-01): the handler is un-awaited; contain its rejection here.
         contain(handleNewPairForChain(ctx, dex as DexConfigV2, token0, token1, pair), ctx, 'dex.v2.pair-handler-failed', `V2 PAIR HANDLER FAILED for pair ${pair} on ${dex.name}: the pair was skipped, listening continues`, { dex: dex.name, pair, token0, token1 });
     };
-    const listener = v3 ? v3Listener : v2Listener;
     return {
         name: dexWsSubscriberName(dex),
         kind: 'dex',
-        attach: async (provider: WebSocketProvider, { reconnect }) => {
-            const factory = new Contract(dex.factoryAddress, abi, provider);
-            await factory.on(eventName, listener);
-            if (reconnect) {
-                ctx.log.info({ dex: dex.name }, v3 ? 'WebSocket reconnected, re-subscribed to V3 PoolCreated' : 'WebSocket reconnected, re-subscribed to PairCreated');
-                dexAlertQuietly(ctx, `WebSocket reconnected for ${dex.name}`);
-            } else {
-                ctx.log.info({ dex: dex.name, factory: dex.factoryAddress }, v3 ? 'Listening for V3 PoolCreated events via WebSocket' : 'Listening for PairCreated events via WebSocket');
-            }
-            return async () => {
-                await factory.off(eventName, listener);
-            };
-        },
+        attach: (provider: WebSocketProvider, { reconnect }) =>
+            // Plan 24-25 (AUD-BUY-058, OD-6, D-01): the factory subscription is the bot's own acknowledged
+            // eth_subscribe (watchFactoryEvents), every outcome of it handled; the listening (or
+            // re-subscribed) line and the reconnect alert come once the node acknowledged it.
+            watchFactoryEvents(
+                ctx,
+                dex,
+                provider,
+                abi,
+                eventName,
+                (args, log) => {
+                    if (v3) v3Listener(args[0], args[1], args[2], args[3], args[4], { log });
+                    else v2Listener(args[0], args[1], args[2]);
+                },
+                () => {
+                    if (reconnect) {
+                        ctx.log.info({ dex: dex.name }, v3 ? 'WebSocket reconnected, re-subscribed to V3 PoolCreated' : 'WebSocket reconnected, re-subscribed to PairCreated');
+                        dexAlertQuietly(ctx, `WebSocket reconnected for ${dex.name}`);
+                    } else {
+                        ctx.log.info({ dex: dex.name, factory: dex.factoryAddress }, v3 ? 'Listening for V3 PoolCreated events via WebSocket' : 'Listening for PairCreated events via WebSocket');
+                    }
+                },
+            ),
         backfill: async (fromBlock: number, toBlock: number) => {
             const missed = toBlock - fromBlock + 1;
             if (missed > ctx.chain.antiRug.maxBackfillBlocks) {

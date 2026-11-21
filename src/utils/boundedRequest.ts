@@ -14,6 +14,20 @@ export function rpcTimeoutMs(): number {
 }
 
 /**
+ * `p`, or a rejection once RPC_TIMEOUT_MS passed without its answer (the timer is cleared when `p`
+ * settles). Plan 24-25 (AUD-BUY-058) moved it here from src/anti-rug/detector.ts, so the rug-log
+ * subscription and the DEX factory subscription share one bound.
+ */
+export function withinRpcTimeout<T>(p: Promise<T>, what: string): Promise<T> {
+    const ms = rpcTimeoutMs();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what} not answered within ${ms} ms (RPC_TIMEOUT_MS)`)), ms);
+    });
+    return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
  * A FetchRequest transport that gives up on a request after `timeoutMs` of wall-clock time with an
  * ethers TIMEOUT error. The transport it wraps is the one registered when the request is sent (the
  * default ethers transport, or the one FetchRequest.registerGetUrl installed). The timer is unref'd
