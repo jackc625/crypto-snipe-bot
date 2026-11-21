@@ -63,5 +63,11 @@
   "found_date": "2026-11-20",
   "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "RED in test/realpath/triage/AUD-BUY-043.test.ts: a position whose anti-rug registration throws, or a chain whose anti-rug arm throws, at the boot's resume fails the whole start (escalateStartupFailure, exit 1 at once) with no alert",
+    "test_id": "AUD-BUY-043"
+  }
 }
