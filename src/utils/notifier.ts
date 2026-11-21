@@ -87,22 +87,45 @@ function refuseUnderVitest(): void {
 // Telegram + WebSocket broadcast alert functions
 // ---------------------------------------------------------------------------
 
+/**
+ * One Telegram sendMessage of `text` as legacy Markdown. Plan 24-25 Task 4 (AUD-DB-027, CR-02): Telegram
+ * answers a text it cannot parse as Markdown (an unclosed `_`, `*`, backtick or `[`) with HTTP 400 "can't
+ * parse entities", so that answer is followed by one resend of the same text with no parse_mode (plain
+ * text): the alert always arrives, its formatting marks shown as written (was: only a warning logged and
+ * the alert lost). Any other failure is logged as before; nothing throws.
+ */
+async function postTelegram(text: string): Promise<void> {
+    try {
+        refuseUnderVitest();
+        await axios.post(TELEGRAM_API, {
+            chat_id: process.env.TELEGRAM_CHAT_ID,
+            text,
+            parse_mode: "Markdown",
+        }, { timeout: telegramTimeoutMs() });
+    } catch (error: any) {
+        if (error?.response?.status !== 400) {
+            log.warn(telegramFailureFields(error), 'Telegram alert error');
+            return;
+        }
+        log.warn({ ...telegramFailureFields(error), op: 'notifier.telegram.markdown-refused' }, 'Telegram refused the alert as Markdown (HTTP 400); resending it as plain text');
+        try {
+            await axios.post(TELEGRAM_API, {
+                chat_id: process.env.TELEGRAM_CHAT_ID,
+                text,
+            }, { timeout: telegramTimeoutMs() });
+        } catch (plainError: any) {
+            log.warn(telegramFailureFields(plainError), 'Telegram alert error');
+        }
+    }
+}
+
 export async function sendTelegramAlert(message: string) {
     if (!process.env.TELEGRAM_CHAT_ID || !process.env.TELEGRAM_BOT_TOKEN) {
         log.warn('Telegram alert skipped: missing chat ID or bot token');
         return;
     }
 
-    try {
-        refuseUnderVitest();
-        await axios.post(TELEGRAM_API, {
-            chat_id: process.env.TELEGRAM_CHAT_ID,
-            text: message,
-            parse_mode: "Markdown",
-        }, { timeout: telegramTimeoutMs() });
-    } catch (error: any) {
-        log.warn(telegramFailureFields(error), 'Telegram alert error');
-    }
+    await postTelegram(message);
 
     // Broadcast to dashboard WebSocket clients
     broadcast('notification', {
@@ -130,16 +153,7 @@ export async function sendCtxAlert(ctx: ChainContext, message: string) {
     if (!process.env.TELEGRAM_CHAT_ID || !process.env.TELEGRAM_BOT_TOKEN) {
         log.warn('Telegram alert skipped: missing chat ID or bot token');
     } else {
-        try {
-            refuseUnderVitest();
-            await axios.post(TELEGRAM_API, {
-                chat_id: process.env.TELEGRAM_CHAT_ID,
-                text: `${ctx.chain.displayName} ${message}`,
-                parse_mode: "Markdown",
-            }, { timeout: telegramTimeoutMs() });
-        } catch (error: any) {
-            log.warn(telegramFailureFields(error), 'Telegram alert error');
-        }
+        await postTelegram(`${ctx.chain.displayName} ${message}`);
     }
 
     // Broadcast to dashboard WebSocket clients

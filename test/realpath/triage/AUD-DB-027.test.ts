@@ -16,8 +16,10 @@
 // Markdown (400 to a Markdown text with an unclosed entity, 200 otherwise). The child sends one
 // sendTelegramAlert (the BOT STOPPED alert's shape) and one sendCtxAlert (the ANTI-RUG NOT ARMED
 // alert's shape), each holding a raw ethers error.
-//   - markdown-alert-lost: correct: both alerts are delivered, with their full text. Observed: both
-//     are refused (HTTP 400) and none is delivered; the notifier only logs "Telegram alert error".
+//   - markdown-alert-lost: correct: both alerts are delivered, with their full text. Observed before
+//     the fix: both were refused (HTTP 400) and none was delivered; the notifier only logged "Telegram
+//     alert error". Since the fix the notifier resends a text Telegram refused as Markdown (HTTP 400)
+//     once as plain text, and the bot escapes raw error text in its alerts (escapeTelegramMarkdown).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
@@ -27,7 +29,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 // One railed child that loads ts-node (headroom for a loaded machine).
 const CHILD_TIMEOUT_MS = 110_000;
@@ -93,13 +95,11 @@ describe('AUD-DB-027: a Markdown alert holding a raw error is refused by Telegra
         expect(out.refused, 'the stand-in server refused the Markdown sends').toBeGreaterThanOrEqual(1);
         expectRailedLoopbackOnly(ledgerRunId);
 
-        knownBug(ctx, 'AUD-DB-027', {
+        // closes-finding: AUD-DB-027
+        fixedBug(ctx, 'AUD-DB-027', {
             claim: 'markdown-alert-lost',
             correct: { delivered: out.sent },
-            observed: { delivered: [] },
             actual: { delivered: out.delivered },
-            expectedPlain: 'An alert Telegram refuses as legacy Markdown (HTTP 400, can\'t parse entities) is still delivered with its full text.',
-            actualPlain: 'Both alerts holding a raw ethers error are refused with HTTP 400 and lost; the notifier only logs a warning.',
         });
     });
 });
