@@ -63,6 +63,15 @@ export function markChainStopped(chain: string): boolean {
     return true;
 }
 
+/**
+ * Plan 24-25 Task 2 (AUD-BUY-045, CR-04, D-63): stop every registered HTTP poller on every chain, in one
+ * synchronous step, without marking any chain stopped. The shutdown cleanup (src/bot.ts
+ * runShutdownCleanup) calls it before it waits for drains, so no launch is seen once a shutdown began.
+ */
+export function stopAllChainPollers(): void {
+    for (const p of pollers.values()) p.handle.stop();
+}
+
 /** Clear the chain's stopped mark. Returns false when it was not stopped. */
 export function markChainStarted(chain: string): boolean {
     return stopped.delete(chain);

@@ -319,6 +319,8 @@ export interface PrivateBuyResult {
  *
  * @param intentHooks plan 24-13 (D-12): the deliberate buy's intent hooks, `onSigned` (called by the
  *                 strategy for each attempt's signed hash before any send) and `token`.
+ * @param isRefusal plan 24-25 Task 2 (AUD-BUY-047): true for the error the caller's builder throws to
+ *                 refuse a further attempt's signature; it is rethrown, never normalized into not-landed.
  * @param attempts the deliberate private-attempt BUDGET = the number of private
  *                 SUBMISSIONS to make before the public fallback
  *                 (DELIBERATE_BUY_PRIVATE_ATTEMPTS, default 2). WR-05 budget→maxRetries
@@ -334,6 +336,7 @@ export async function escalatePrivateBuy(
     attempts: number,
     onFinality?: FinalityHandler,
     intentHooks: Pick<BroadcastHandle, 'onSigned' | 'token'> = {},
+    isRefusal: (e: unknown) => boolean = () => false,
 ): Promise<PrivateBuyResult> {
     // The side-channel the strategy populates with the ACTUALLY-BROADCAST signed-
     // tx hash + submitted nonce of its LAST attempt — even when it throws (genuine
@@ -367,6 +370,9 @@ export async function escalatePrivateBuy(
         // AUD-TX-027 (OD-72, D-18): a buy whose gas estimate exceeds the chain maxGasLimit was skipped
         // before anything was signed; it is never "not landed", which would send it on to a public buy.
         if (e instanceof BuyGasAboveMaxError) throw e;
+        // Plan 24-25 Task 2 (AUD-BUY-047, WR-02): the caller's builder refused a further attempt's signature
+        // (Stop, pause, breaker or a shutdown); never "not landed", which would go on to a public buy.
+        if (isRefusal(e)) throw e;
         // Genuine not-landed / ceiling-hit (the strategy threw). This is NOT a hard
         // error for the deliberate ladder — the no-double-buy-guarded public fallback
         // is the manual escape. PRESERVE the bare-string guard (Flashbots bundle.wait()

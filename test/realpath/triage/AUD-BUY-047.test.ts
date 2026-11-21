@@ -19,16 +19,21 @@
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { getAddress, parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 
 function walletBundles(sc: Scenario<'v2'>): number {
     const wallet = sc.wallet.address.toLowerCase();
     return sc.node.submitted.filter((s) => s.route === 'bundle' && (s.tx.from ?? '').toLowerCase() === wallet).length;
+}
+
+/** The buy intents' states: the attempt already sent is decided from chain truth, never left open. */
+function intentStates(sc: Scenario<'v2'>): string[] {
+    return (sc.graph.db.prepare('SELECT state FROM buy_intents ORDER BY id').all() as Array<{ state: string }>).map((r) => r.state);
 }
 
 function pause(sc: Scenario<'v2'>, why: string): void {
@@ -45,14 +50,14 @@ describe('AUD-BUY-047: buy escalation attempts after the first are signed withou
         await stepUntilTrue(() => walletBundles(sc) === 1, { what: 'the first buy attempt reaching the relay', maxSteps: 20_000 });
         pause(sc, 'aud-buy-047 pause while the snipe escalates');
         await driveChain(sc, { mode: 'miss', until: () => settled, what: 'the snipe settling', maxVirtualMs: 600_000 });
-        knownBug(ctx, 'AUD-BUY-047', {
+        // closes-finding: AUD-BUY-047
+        fixedBug(ctx, 'AUD-BUY-047', {
             claim: 'snipe-attempts-after-pause',
             correct: { attemptsSent: 1 },
-            observed: { attemptsSent: 4 },
             actual: { attemptsSent: walletBundles(sc) },
-            expectedPlain: 'Pause pressed while a snipe escalates: no further attempt is signed; the one already sent settles.',
-            actualPlain: 'Pause pressed while a snipe escalates: its remaining attempts are still signed and sent.',
         });
+        // The attempt sent before the pause missed its slot: decided not landed from chain truth.
+        expect(intentStates(sc)).toEqual(['not-landed']);
     });
 
     it('deliberate-attempt-after-pause: Pause pressed during the deliberate buy\'s first private attempt does not stop its second', { timeout: 120_000 }, async (ctx) => {
@@ -66,13 +71,15 @@ describe('AUD-BUY-047: buy escalation attempts after the first are signed withou
         await stepUntilTrue(() => walletBundles(sc) === 1, { what: 'the first private attempt reaching the relay', maxSteps: 20_000 });
         pause(sc, 'aud-buy-047 pause during the deliberate private leg');
         await driveChain(sc, { mode: 'miss', until: () => settled, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
-        knownBug(ctx, 'AUD-BUY-047', {
+        // closes-finding: AUD-BUY-047
+        fixedBug(ctx, 'AUD-BUY-047', {
             claim: 'deliberate-attempt-after-pause',
             correct: { attemptsSent: 1 },
-            observed: { attemptsSent: 2 },
             actual: { attemptsSent: walletBundles(sc) },
-            expectedPlain: "Pause pressed during the deliberate buy's first private attempt: the second private attempt is not signed.",
-            actualPlain: "Pause pressed during the deliberate buy's first private attempt: the second private attempt is still signed and sent.",
         });
+        // The attempt sent before the pause can still land when the buy returns: it is re-checked each
+        // block (watchIntent) and decided not landed once its slot passed.
+        await driveChain(sc, { mode: 'miss', until: () => intentStates(sc)[0] !== 'signed', what: 'the sent private attempt being decided', maxVirtualMs: 120_000 });
+        expect(intentStates(sc)).toEqual(['not-landed']);
     });
 });

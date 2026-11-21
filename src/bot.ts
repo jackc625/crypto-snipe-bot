@@ -82,7 +82,7 @@ import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, public
 // fetch getTransactionCount('latest') and sign against the SAME nonce.
 import { NonceLockError, assertNonceLockBounds, withNonceLock } from "./utils/nonceAuthority";
 // Phase 24 plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): the dashboard per-chain Stop, read by every buy entry point.
-import { chainPoller, isChainStopped, registerChainPoller, type ChainPollerHandle } from "./chainStop";
+import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from "./chainStop";
 import { settleUnderLock } from "./utils/txSettle";
 import {
     clearAllTimers,
@@ -118,7 +118,7 @@ import {
 // D-LIST-VERIFY startup-time getCode() audit per chain;
 // startChainAntiRugListener arms the WS lifecycle.
 import { snapshotLpBaseline, readLpBaseline, persistLpBaseline, type LpBaselineReading } from './anti-rug/lpBaseline';
-import { registerAntiRugPosition, startChainAntiRugListener, rebindAntiRugPosition, getRegisteredPositions } from './anti-rug/detector';
+import { registerAntiRugPosition, startChainAntiRugListener, rebindAntiRugPosition, getRegisteredPositions, stopAntiRugHttpPollers } from './anti-rug/detector';
 import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
 import { canSnipe, recordSnipe, reserveRiskBudget, releaseRiskBudget, evaluateDeliberateBuyGuards, DELIBERATE_BUY_GUARDS, type RiskReservation } from "./riskManager";
 import { isCircuitBreakerTripped, restoreCircuitBreakers } from './anti-rug/circuitBreaker';
@@ -326,9 +326,19 @@ async function capBuyGasLimit(ctx: ChainContext, tx: TransactionRequest, token: 
     throw new BuyGasAboveMaxError(estimate, maxGasLimit, `buy skipped: ${reason}`);
 }
 
-/** The buy's transaction builder, capped at the chain maxGasLimit (capBuyGasLimit). */
-function cappedBuyBuilder(ctx: ChainContext, txBuilder: () => Promise<TransactionRequest>, token: string, route: string): () => Promise<TransactionRequest> {
-    return async () => capBuyGasLimit(ctx, await txBuilder(), token, route);
+/**
+ * The buy's transaction builder, capped at the chain maxGasLimit (capBuyGasLimit). Plan 24-25 Task 2
+ * (AUD-BUY-047, WR-02, D-46, D-26; AUD-BUY-045, CR-04, D-63): every build (the first attempt's and each
+ * later attempt's rebuild, BroadcastHandle.rebuild) ends with `refuseAttempt`, the live Stop, pause and
+ * shutdown check of its caller, which throws to refuse that attempt's signature. Only a new signature is
+ * refused: an attempt already sent still settles, decided from chain truth by the caller.
+ */
+function cappedBuyBuilder(ctx: ChainContext, txBuilder: () => Promise<TransactionRequest>, token: string, route: string, refuseAttempt: () => void): () => Promise<TransactionRequest> {
+    return async () => {
+        const tx = await capBuyGasLimit(ctx, await txBuilder(), token, route);
+        refuseAttempt();
+        return tx;
+    };
 }
 
 export async function submitBuyTx(
@@ -339,7 +349,7 @@ export async function submitBuyTx(
 ): Promise<string> {
     // AUD-TX-027 (OD-72, D-18): every snipe's gas limit is capped at the chain maxGasLimit; a buy whose
     // estimate exceeds it is skipped before anything is signed.
-    const txBuilder = cappedBuyBuilder(ctx, rawTxBuilder, intent?.token ?? 'unknown', intent?.source ?? 'buy');
+    const txBuilder = cappedBuyBuilder(ctx, rawTxBuilder, intent?.token ?? 'unknown', intent?.source ?? 'buy', () => refuseIfStoppedOrPaused(ctx, 'attempt'));
     // AUD-TX-003 (OD-17, D-02): a buy escalation; it yields the wallet to an anti-rug exit queued in
     // the lock's priority lane once its current attempt can no longer land (NONCE_LOCK_PREEMPTED).
     const handle: BroadcastHandle = broadcast ?? {};
@@ -504,10 +514,16 @@ function buyClaimKey(chain: string, token: string): string {
 }
 
 /**
- * Claim chain:token for this handler; null (logged) when another handler holds it, or when the chain
- * is stopped from the dashboard. Synchronous.
+ * Claim chain:token for this handler; null (logged) when another handler holds it, when the chain is
+ * stopped from the dashboard, or when a shutdown began. Synchronous.
  */
 function claimBuy(ctx: ChainContext, token: string, source: string): string | null {
+    // Plan 24-25 Task 2 (AUD-BUY-045, CR-04, D-63): once a shutdown began (a signal, or the controlled
+    // shutdown after an unhandled rejection or uncaught exception) no new buy starts.
+    if (isShuttingDown()) {
+        ctx.log.info({ op: 'buy.skip.shutting-down', token, chain: ctx.chain.name, source }, 'The bot is shutting down, skipping this detection');
+        return null;
+    }
     // Plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): every buy entry point (the WebSocket factory
     // handlers, the HTTP pollers' dispatches, the Telegram alpha drops) reaches a buy handler here, its
     // first step: a chain stopped from the dashboard buys nothing.
@@ -630,11 +646,9 @@ function deliberateGuardState(ctx: ChainContext): { paused: boolean; breakerTrip
  * buy does not refuse itself on the cooldown or the caps.
  */
 function refuseDeliberateAtSign(ctx: ChainContext, token: string, amountWei: bigint, authorization: DeliberateBuyAuthorization | undefined, ownIntentId: number | null = null): void {
-    const refuse = (guards: string[], why: string): never => {
-        ctx.log.warn({ op: 'deliberate.refused.at-sign', token, chain: ctx.chain.name, guards, amountWei: amountWei.toString(), reason: why }, `Deliberate buy REFUSED at signing time (${why}); no buy was sent`);
-        sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED AT SIGNING]* \`${token}\` on ${ctx.chain.name}: ${why}; no buy was sent.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
-        throw new DeliberateBuyRefused(`${why}; no buy was sent`);
-    };
+    const refuse = (guards: string[], why: string): never => refuseDeliberateSignature(ctx, token, amountWei, guards, why, 'no buy was sent');
+    // Plan 24-25 Task 2 (AUD-BUY-045, CR-04, D-63): a shutdown that began refuses first (no override).
+    if (isShuttingDown()) refuse(['shutting-down'], 'a shutdown of the bot began');
     if (isChainStopped(ctx.chain.name)) refuse(['chain-stopped'], `the chain ${ctx.chain.name} was stopped from the dashboard`);
     if (authorization) {
         const same = authorization.chain === ctx.chain.name && authorization.token.toLowerCase() === token.toLowerCase() && authorization.amountWei === amountWei;
@@ -645,6 +659,34 @@ function refuseDeliberateAtSign(ctx: ChainContext, token: string, amountWei: big
     const overridden = new Set(authorization?.overriddenGuards ?? []);
     const refusing = evaluateDeliberateBuyGuards(ctx, { amountWei }, { excludeReservation: authorization?.reservation ?? null, excludeIntentId: ownIntentId, state: deliberateGuardState(ctx) }).filter((g) => !overridden.has(g));
     if (refusing.length > 0) refuse(refusing, `${refusing.join(', ')} refused at signing time`);
+}
+
+/**
+ * Refuse a deliberate buy's signature: logged deliberate.refused.at-sign (guards, reason), alerted (not
+ * awaited, D-33), and thrown as DeliberateBuyRefused('<why>; <outcome>').
+ */
+function refuseDeliberateSignature(ctx: ChainContext, token: string, amountWei: bigint, guards: string[], why: string, outcome: string): never {
+    ctx.log.warn({ op: 'deliberate.refused.at-sign', token, chain: ctx.chain.name, guards, amountWei: amountWei.toString(), reason: why }, `Deliberate buy REFUSED at signing time (${why}); ${outcome}`);
+    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED AT SIGNING]* \`${token}\` on ${ctx.chain.name}: ${why}; ${outcome}.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+    throw new DeliberateBuyRefused(`${why}; ${outcome}`);
+}
+
+/**
+ * Plan 24-25 Task 2 (AUD-BUY-047, WR-02, D-26, D-46; AUD-BUY-045, CR-04, D-63): the end of every build of
+ * a deliberate private attempt (cappedBuyBuilder), so no further private attempt is signed once a shutdown
+ * began, the chain was stopped from the dashboard, or the live pause or circuit breaker refuses (each of
+ * those two only when this buy's authorization did not override it; the risk guards were checked at the
+ * first signature). Refuses through refuseDeliberateSignature; an attempt already sent is decided from
+ * chain truth by executeDeliberateBuy.
+ */
+function refuseDeliberateAttempt(ctx: ChainContext, token: string, amountWei: bigint, authorization: DeliberateBuyAuthorization | undefined): void {
+    const outcome = 'no further private attempt was signed (an attempt already sent settles from chain truth), and no public buy is sent';
+    if (isShuttingDown()) refuseDeliberateSignature(ctx, token, amountWei, ['shutting-down'], 'a shutdown of the bot began', outcome);
+    if (isChainStopped(ctx.chain.name)) refuseDeliberateSignature(ctx, token, amountWei, ['chain-stopped'], `the chain ${ctx.chain.name} was stopped from the dashboard`, outcome);
+    const overridden = new Set(authorization?.overriddenGuards ?? []);
+    const state = deliberateGuardState(ctx);
+    const refusing = [state.breakerTripped ? 'circuit-breaker' : null, state.paused ? 'pause' : null].filter((g): g is string => g !== null && !overridden.has(g));
+    if (refusing.length > 0) refuseDeliberateSignature(ctx, token, amountWei, refusing, `${refusing.join(', ')} refused a further private attempt`, outcome);
 }
 
 /**
@@ -661,7 +703,7 @@ function refuseDeliberateIfHeld(ctx: ChainContext, token: string): void {
 
 class BuySkipError extends Error {
     constructor(
-        readonly op: 'buy.skip.sniped' | 'buy.skip.intent-unresolved' | 'buy.skip.risk' | 'buy.skip.chain-stopped-at-sign' | 'buy.skip.paused-at-sign',
+        readonly op: 'buy.skip.sniped' | 'buy.skip.intent-unresolved' | 'buy.skip.risk' | 'buy.skip.chain-stopped-at-sign' | 'buy.skip.paused-at-sign' | 'buy.skip.shutting-down',
         message: string,
         readonly intentId: number | null = null,
     ) {
@@ -675,10 +717,18 @@ class BuySkipError extends Error {
  * the first signature: throw BuySkipError when the chain is stopped from the dashboard
  * (buy.skip.chain-stopped-at-sign) or the bot is paused (buy.skip.paused-at-sign). Nothing was written
  * or signed; the handler's wrapper releases the claim and the reservation.
+ *
+ * Plan 24-25 Task 2 (AUD-BUY-045, CR-04, D-63): a shutdown that began refuses first
+ * (buy.skip.shutting-down). (AUD-BUY-047, WR-02): the same check ends every build of the buy's
+ * transaction (`at` 'attempt', cappedBuyBuilder), so no further escalation attempt is signed once the
+ * chain is stopped, the bot paused or a shutdown began; an attempt already sent still settles, decided
+ * from chain truth (submitBuyTx's catch, settleSnipeAfterError).
  */
-function refuseIfStoppedOrPaused(ctx: ChainContext): void {
-    if (isChainStopped(ctx.chain.name)) throw new BuySkipError('buy.skip.chain-stopped-at-sign', `the chain ${ctx.chain.name} was stopped from the dashboard while the buy waited for the wallet; nothing was signed`);
-    if ((getPauseState.get() as { paused: number }).paused === 1) throw new BuySkipError('buy.skip.paused-at-sign', 'the bot was paused while the buy waited for the wallet; nothing was signed');
+function refuseIfStoppedOrPaused(ctx: ChainContext, at: 'sign' | 'attempt' = 'sign'): void {
+    const when = at === 'sign' ? 'while the buy waited for the wallet; nothing was signed' : 'before this buy attempt was signed; no further attempt is signed (an attempt already sent settles from chain truth)';
+    if (isShuttingDown()) throw new BuySkipError('buy.skip.shutting-down', `a shutdown of the bot began ${when}`);
+    if (isChainStopped(ctx.chain.name)) throw new BuySkipError('buy.skip.chain-stopped-at-sign', `the chain ${ctx.chain.name} was stopped from the dashboard ${when}`);
+    if ((getPauseState.get() as { paused: number }).paused === 1) throw new BuySkipError('buy.skip.paused-at-sign', `the bot was paused ${when}`);
 }
 
 /** Inside the nonce lock: throw BuySkipError when the chain holds the token (a trades row or an unresolved intent). */
@@ -1428,7 +1478,7 @@ async function deliberateBuyBody(
             data: router.interface.encodeFunctionData('swapExactETHForTokens', [privMinOut, path, ctx.wallet.address, attemptDeadline]),
             value: amountInWei,
         });
-    }, targetToken, 'deliberate-private');
+    }, targetToken, 'deliberate-private', () => refuseDeliberateAttempt(ctx, targetToken, amountInWei, authorization));
 
     // (1) HARDENED-PRIVATE FIRST (D-DELIBERATE-PRIVATE-FIRST). escalatePrivateBuy
     // normalizes not-landed into a structured result (it does NOT throw) so the
@@ -1475,7 +1525,9 @@ async function deliberateBuyBody(
                 // D-13 hand-over (riskManager.ts): from this synchronous step the intent row counts the buy's
                 // slot and exposure, so the startup flow's forced reservation is released here.
                 releaseRiskBudget(authorization?.reservation ?? null);
-                return escalatePrivateBuy(privBuyTxBuilder, ctx, attempts, privWatch.broadcast.onFinality, { onSigned: intentHook, token: targetToken.toLowerCase() });
+                // Plan 24-25 Task 2 (AUD-BUY-047): a refused further attempt (DeliberateBuyRefused from the
+                // builder) is rethrown, never normalized into "not landed", which would go on to the public leg.
+                return escalatePrivateBuy(privBuyTxBuilder, ctx, attempts, privWatch.broadcast.onFinality, { onSigned: intentHook, token: targetToken.toLowerCase() }, (e) => e instanceof DeliberateBuyRefused);
             },
             { op: 'buy.deliberate.private' },
         );
@@ -3231,11 +3283,12 @@ export function checkDeliberateBuyGuards(ctx: ChainContext, instruction: Deliber
         return { passed: false, refusals: ['held'], claim: null, reservation: null, heldDetail: held.detail };
     }
     const claim = claimBuy(ctx, instruction.token, 'deliberate');
-    // Plan 24-25 Task 1 (AUD-BUY-048, WR-03, D-46): claimBuy refuses (null, logged buy.skip.chain-stopped)
-    // only when the chain is stopped from the dashboard (a claim held by another buy is refused above), so
-    // a null claim refuses the deliberate buy as 'chain-stopped', which no override covers (the
-    // confirmation step prints, logs and alerts the refusal); no reservation is taken.
-    if (claim === null) return { passed: false, refusals: ['chain-stopped'], claim: null, reservation: null };
+    // Plan 24-25 Task 1 (AUD-BUY-048, WR-03, D-46): claimBuy refuses (null, logged) only when the chain is
+    // stopped from the dashboard or (Task 2, AUD-BUY-045, D-63) a shutdown began; a claim held by another
+    // buy is refused above. A null claim refuses the deliberate buy as 'shutting-down' or 'chain-stopped',
+    // which no override covers (the confirmation step prints, logs and alerts the refusal); no reservation
+    // is taken.
+    if (claim === null) return { passed: false, refusals: [isShuttingDown() ? 'shutting-down' : 'chain-stopped'], claim: null, reservation: null };
     const { reservation } = reserveRiskBudget(ctx.chain.name, ethers.formatEther(instruction.amountWei), ctx.chain.maxCapital, { force: true });
     const refusals = evaluateDeliberateBuyGuards(ctx, instruction, { excludeReservation: reservation, state: deliberateGuardState(ctx) });
     return { passed: refusals.length === 0, refusals, claim, reservation };
@@ -3259,6 +3312,7 @@ const DELIBERATE_GUARD_TEXT: Record<string, string> = {
     'circuit-breaker': "the chain's anti-rug circuit breaker is tripped",
     pause: 'the bot is paused',
     'chain-stopped': 'the chain is stopped from the dashboard',
+    'shutting-down': 'the bot is shutting down',
 };
 
 /** Log and alert a deliberate buy refused before signing (op deliberate.refused); not awaited (D-33). */
@@ -4560,14 +4614,24 @@ async function settleSnipeAfterError(ctx: ChainContext, o: SnipeErrorContext): P
     // signed, not a failure.
     // Plan 24-18 Task 2 (AUD-BUY-011, D-46): or because the chain was stopped, or the bot paused, while
     // the buy waited for the wallet lock.
+    // Plan 24-25 Task 2 (AUD-BUY-047, WR-02; AUD-BUY-045, CR-04): the same refusals end a later escalation
+    // attempt's build, after an earlier attempt was signed and sent. Only a refusal that signed nothing is
+    // a skip; one with a signed attempt goes on below, so that attempt is decided from chain truth (a
+    // broadcast transaction is never abandoned).
     if (o.err instanceof BuySkipError) {
-        const why = o.err.op === 'buy.skip.chain-stopped-at-sign'
-            ? 'Buy dropped inside the wallet lock: the chain was stopped from the dashboard while it waited'
-            : o.err.op === 'buy.skip.paused-at-sign'
-              ? 'Buy dropped inside the wallet lock: the bot was paused while it waited'
-              : 'Buy skipped inside the wallet lock: the token is already held on this chain';
-        ctx.log.info({ op: o.err.op, token: o.token, chain: ctx.chain.name, intentId: o.err.intentId, reason: o.err.message }, why);
-        return;
+        const skipRow = o.intent?.id != null ? getBuyIntent.get(o.intent.id) : undefined;
+        const signedBefore = skipRow !== undefined && parseIntentHashes(skipRow).length > 0;
+        const why = signedBefore
+            ? 'No further buy attempt signed (the chain was stopped, the bot paused or a shutdown began); the attempt already signed is decided from chain truth'
+            : o.err.op === 'buy.skip.chain-stopped-at-sign'
+              ? 'Buy dropped inside the wallet lock: the chain was stopped from the dashboard while it waited'
+              : o.err.op === 'buy.skip.paused-at-sign'
+                ? 'Buy dropped inside the wallet lock: the bot was paused while it waited'
+                : o.err.op === 'buy.skip.shutting-down'
+                  ? 'Buy dropped inside the wallet lock: a shutdown began while it waited'
+                  : 'Buy skipped inside the wallet lock: the token is already held on this chain';
+        ctx.log.info({ op: o.err.op, token: o.token, chain: ctx.chain.name, intentId: o.err.intentId, signedBefore, reason: o.err.message }, why);
+        if (!signedBefore) return;
     }
     // AUD-TX-027 (OD-72, D-18): skipped before signing because its gas estimate exceeds the chain
     // maxGasLimit; capBuyGasLimit already logged buy.skip.gas-above-max and alerted. Not a failure.
@@ -5476,6 +5540,11 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
     clearAllTimers();
     // Plan 24-19 Task 10 (AUD-DASH-003): the dry-run outcome job.
     if (resources.dryRunOutcomeTimer) clearInterval(resources.dryRunOutcomeTimer);
+    // Plan 24-25 Task 2 (AUD-BUY-045, CR-04, D-63): every HTTP DEX poller (their own intervals) and every
+    // anti-rug HTTP poller stops before the cleanup waits on drains, so no launch is seen from here on; a
+    // handler already past its claim is refused at its signature (isShuttingDown, refuseIfStoppedOrPaused).
+    stopAllChainPollers();
+    stopAntiRugHttpPollers();
 
     // Remove all factory listeners and destroy WebSocket providers. Phase 24 plan 24-07 (D-38): the
     // chain's WebSocket owner is destroyed, so its current provider is destroyed and no reconnect

@@ -31,7 +31,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getAddress } from 'ethers';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
@@ -97,13 +97,11 @@ describe('AUD-BUY-045: a new buy is signed after a shutdown begins', () => {
             await driveChain(sc, { mode: 'land', until: () => false, what: 'any buy after the shutdown began', maxVirtualMs: 60_000 }).catch(() => undefined);
             buys = walletBuys(sc);
         });
-        knownBug(ctx, 'AUD-BUY-045', {
+        // closes-finding: AUD-BUY-045
+        fixedBug(ctx, 'AUD-BUY-045', {
             claim: 'http-poller-buys-after-shutdown',
             correct: { buys: 0 },
-            observed: { buys: 1 },
             actual: { buys },
-            expectedPlain: 'Once a shutdown began, no new buy is signed: the HTTP DEX pollers are stopped and a launch is not bought.',
-            actualPlain: 'Once a shutdown began, the HTTP DEX poller still sees a launch and the bot signs and sends a buy.',
         });
     });
 
@@ -132,13 +130,11 @@ describe('AUD-BUY-045: a new buy is signed after a shutdown begins', () => {
             await driveChain(sc, { mode: 'land', until: () => false, what: 'any buy after the shutdown began', maxVirtualMs: 60_000 }).catch(() => undefined);
             buys = walletBuys(sc);
         });
-        knownBug(ctx, 'AUD-BUY-045', {
+        // closes-finding: AUD-BUY-045
+        fixedBug(ctx, 'AUD-BUY-045', {
             claim: 'queued-buy-signs-after-shutdown',
             correct: { buys: 0 },
-            observed: { buys: 1 },
             actual: { buys },
-            expectedPlain: 'A snipe waiting for the wallet lock when a shutdown begins is dropped inside the lock; nothing is signed.',
-            actualPlain: 'A snipe waiting for the wallet lock when a shutdown begins signs and sends its buy once the lock frees.',
         });
     });
 });
