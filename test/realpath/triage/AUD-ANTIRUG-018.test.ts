@@ -154,10 +154,15 @@ describe('AUD-ANTIRUG-018: the HTTP anti-rug poller asks for its whole outstandi
         expect(opEntries('antirug.register', fromRestartLog).map((o) => o.tradeId)).toEqual([tradeId]);
         await stepFor(60_000);
 
-        // The rug, then 2 minutes of fake time (60 poll ticks).
+        // The rug, then 2 minutes of fake time (60 poll ticks). Plan 24-24 Task 3 (AUD-ANTIRUG-033): a block
+        // every 12 s, as the chain mines them, so the rug's confirm gate reaches its confirm block and ends
+        // (an armed gate now holds the cursor below the rug's block).
         const fromPull = recordedLogs().length;
         const pull = await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepFor(120_000);
+        for (let i = 0; i < 10; i++) {
+            await stepFor(12_000);
+            sc.node.mine();
+        }
         const evaluated = opEntries('antirug.confirm-gate.scheduled', fromPull).some((o) => o.tradeId === tradeId);
         const gapLogEvaluated = opEntries('antirug.allowlist-hit', fromRestartLog).some((o) => o.tradeId === tradeId && String(o.destination).toLowerCase() === locker.toLowerCase());
 
