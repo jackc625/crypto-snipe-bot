@@ -177,13 +177,14 @@ export function judgeFlips(c: Classified, named: string[]): { code: number; line
     return { code: 0, lines };
 }
 
+/** The HEAD commit message, read with the GIT_*-free environment (a caller's GIT_DIR must never redirect it; IN-55). */
 function headBody(repoRoot: string): string {
-    const r = cp.spawnSync('git', ['-C', repoRoot, 'log', '-1', '--format=%B', 'HEAD'], { encoding: 'utf8', windowsHide: true });
-    if (r.error || r.status !== 0) throw new UsageError(`git log -1 failed: ${r.error?.message ?? r.stderr}`);
+    const r = gitRun(repoRoot, ['log', '-1', '--format=%B', 'HEAD']);
+    if (r.status !== 0) throw new UsageError(`git log -1 failed (exit ${r.status}): ${r.stderr}`);
     return r.stdout;
 }
 
-/** The caller's environment without GIT_* variables (a hook's GIT_DIR must never redirect the --since reads). */
+/** The caller's environment without GIT_* variables (a hook's GIT_DIR must never redirect the HEAD or --since reads). */
 function gitEnv(): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = {};
     for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] = v;
