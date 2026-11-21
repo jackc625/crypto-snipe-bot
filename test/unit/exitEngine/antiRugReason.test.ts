@@ -160,7 +160,7 @@ vi.mock('../../../src/utils/exitManager', () => ({
 // Phase 21.2-07: the still-held keep-monitoring path re-arms via resumeExitMonitor,
 // which (for a row present) only re-creates the interval; the nonce authority +
 // reconciliation are mocked so any code path that touches them stays in-process.
-const withNonceLockMock = vi.fn(async (_addr: string, op: () => Promise<unknown>) => op());
+const withNonceLockMock = vi.fn(async (_chain: string, _addr: string, op: () => Promise<unknown>) => op());
 vi.mock('../../../src/utils/nonceAuthority', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
     createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
@@ -703,7 +703,8 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             expect(result).toBe(true);
             // The approval submit (V2 path) routes through the per-wallet nonce lock.
             expect(withNonceLockMock).toHaveBeenCalled();
-            expect(withNonceLockMock.mock.calls[0][0]).toBe(ctx.wallet.address);
+            expect(withNonceLockMock.mock.calls[0][0]).toBe(ctx.chain.name);
+            expect(withNonceLockMock.mock.calls[0][1]).toBe(ctx.wallet.address);
         });
     });
 });

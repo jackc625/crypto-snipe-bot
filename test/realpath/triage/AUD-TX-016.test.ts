@@ -50,7 +50,7 @@ async function sendBuy(sc: Scenario, value: bigint): Promise<void> {
     const data = V2_ROUTER.encodeFunctionData('swapExactETHForTokens', [1n, [sc.weth, sc.token], sc.wallet.address, deadline]);
     let settled = false;
     void nonceAuthority
-        .withNonceLock(sc.wallet.address, () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: ESTIMATE }), sc.ctx), { op: 'buy.snipe' })
+        .withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: ESTIMATE }), sc.ctx), { op: 'buy.snipe' })
         .then(
             () => void (settled = true),
             () => void (settled = true),

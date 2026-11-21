@@ -125,7 +125,7 @@ vi.mock('../../src/utils/nonceAuthority', () => ({
     // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
     // scope first; this mocked lock has no scope, so there is no grant (the path these cases test).
     currentNonceLockScope: () => null,
-    withNonceLock: vi.fn(async (_addr: string, op: () => Promise<unknown>) => op()),
+    withNonceLock: vi.fn(async (_chain: string, _addr: string, op: () => Promise<unknown>) => op()),
 }));
 
 const decodeReceiptMock = vi.fn();

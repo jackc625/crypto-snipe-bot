@@ -1284,10 +1284,10 @@ async function executePublicFallbackSell(
     // Approval (nonce-locked). Only fires when the current allowance is short.
     const currentAllowance: bigint = await token.allowance(ctx.wallet.address, dex.routerAddress);
     if (currentAllowance < heldBalance) {
-        await withNonceLock(ctx.wallet.address, async () => {
+        await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
             // Plan 24-12 Task 10 (D-57; plan check round 3): every exit acquisition body reads its
             // takeover grant first, whatever its call-time reason (a promoted waiter can hold one).
-            const takeover = currentTakeover(ctx.wallet.address);
+            const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
             const buildApprove = async (): Promise<TransactionRequest> => ({ ...(await token.approve.populateTransaction(dex.routerAddress, heldBalance)), from: undefined });
             if (takeover !== null && (await sendAsTakeover(ctx, takeover, buildApprove, tokenAddress, 'approval')) !== null) {
                 sent();
@@ -1333,9 +1333,9 @@ async function executePublicFallbackSell(
     // The swap (nonce-locked). Fee-on-transfer-safe variant + a generous deadline
     // (promoted from recover-sell-ladys.ts:76-80).
     const deadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
-    const txHash = await withNonceLock(ctx.wallet.address, async () => {
+    const txHash = await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
         // Plan 24-12 Task 10 (D-57): the takeover grant first (see the approval body above).
-        const takeover = currentTakeover(ctx.wallet.address);
+        const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
         if (takeover !== null) {
             // Plan 24-17 Task 10 (D-57): the taker's attempt records the stuck hashes it races (contested).
             rec?.contest(takeover.payload.hashes);
@@ -1457,8 +1457,8 @@ async function executePublicFallbackSellV3(
     // spender, so it is usually in place; it fires only when the allowance is short.
     const currentAllowance: bigint = await token.allowance(ctx.wallet.address, dex.swapRouterAddress);
     if (currentAllowance < heldBalance) {
-        await withNonceLock(ctx.wallet.address, async () => {
-            const takeover = currentTakeover(ctx.wallet.address);
+        await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
+            const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
             const buildApprove = async (): Promise<TransactionRequest> => ({ ...(await token.approve.populateTransaction(dex.swapRouterAddress, heldBalance)), from: undefined });
             if (takeover !== null && (await sendAsTakeover(ctx, takeover, buildApprove, tokenAddress, 'approval')) !== null) {
                 sent();
@@ -1502,9 +1502,9 @@ async function executePublicFallbackSellV3(
             sqrtPriceLimitX96: 0n,
         }]);
     const deadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
-    const hash = await withNonceLock(ctx.wallet.address, async () => {
+    const hash = await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
         // D-57: the takeover grant first, whatever the call-time reason.
-        const takeover = currentTakeover(ctx.wallet.address);
+        const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
         if (takeover !== null) {
             rec?.contest(takeover.payload.hashes);
             const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)])), from: undefined }), tokenAddress, 'sell', rec?.onSigned);
@@ -2473,11 +2473,11 @@ export function submitPrivateSell(
     onSigned?: BroadcastHandle['onSigned'],
     onTakeover?: (priorHashes: readonly string[]) => void,
 ): Promise<PrivateSellResult> {
-    return withNonceLock(ctx.wallet.address, async () => {
+    return withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
         // Plan 24-12 Task 10 (D-57, D-58; plan check round 3): the takeover grant first, whatever the
         // call-time reason (24-05's ticket.promote() can rename this queued routine waiter antirug.sell):
         // the first attempt then signs on the lent nonce at the takeover bid.
-        const takeover = currentTakeover(ctx.wallet.address);
+        const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
         let takeoverFirst: TakeoverInput | undefined = takeover !== null ? takeoverInput(takeover) : undefined;
         // Plan 24-17 Task 10 (D-57): the taker's exit attempt records the stuck hashes it races (contested).
         if (takeoverFirst !== undefined) onTakeover?.(takeoverFirst.priorHashes);
@@ -2939,16 +2939,16 @@ async function fullSellLocked(
               };
         if (dex.dexType === 'v3' && feeTier != null) {
             // Plan 24-12 Task 10 (D-57): the takeover grant is read first, whatever the call-time reason.
-            await withNonceLock(ctx.wallet.address, async () => {
-                const takeover = currentTakeover(ctx.wallet.address);
+            await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
+                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
                 approvedAtExit = await ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress, { reason, ticket }, approvalBeforeSign);
                 if (approvedAtExit) markSigned();
             }, { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, feeTier, gasLimit, privateSellMinOut);
         } else {
             const v2 = dex as DexConfigV2;
-            await withNonceLock(ctx.wallet.address, async () => {
-                const takeover = currentTakeover(ctx.wallet.address);
+            await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
+                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
                 approvedAtExit = await ensureApproval(token, v2.routerAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress, { reason, ticket }, approvalBeforeSign);
                 if (approvedAtExit) markSigned();
             }, { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
@@ -3899,7 +3899,7 @@ export async function reconcileExitAttempts(contexts: ChainContext[]): Promise<v
 //     still-pending outer run, which could not settle until the inner resolved).
 //     The authority layer is enforced WHERE the signing happens — every signing
 //     site inside executeFullSell (approval, public fallback, partial submit) is
-//     individually wrapped in withNonceLock(ctx.wallet.address, ...).
+//     individually wrapped in withNonceLock(ctx.chain.name, ctx.wallet.address, ...).
 //   * a per-position lock (tryEnqueuePosition/releasePositionQueue in
 //     exitManager.ts) prevents the SAME position being enqueued/sold twice
 //     (no re-entrant self-sell).
@@ -4088,7 +4088,7 @@ class ExitWorker {
                     // sites — the private-leg approval (exitEngine.ts:826/829), the
                     // public-fallback approval + swap (executePublicFallbackSell:
                     // 529/538), and executePartialSell's approval + submit — through
-                    // withNonceLock(ctx.wallet.address, ...) INTERNALLY. The serial
+                    // withNonceLock(ctx.chain.name, ctx.wallet.address, ...) INTERNALLY. The serial
                     // drain is additionally nonce-safe by construction (one submit at
                     // a time), so the per-wallet authority invariant holds without an
                     // OUTER lock here.
@@ -4323,10 +4323,10 @@ export async function executePartialSell(
         // could contend for the nonce with a concurrent full-exit/buy.
         let txBuilder: () => Promise<TransactionRequest>;
         if (dex.dexType === 'v3' && feeTier != null) {
-            await withNonceLock(ctx.wallet.address, async () => {
+            await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
                 // Plan 24-12 Task 10 (D-57): the grant first; a promoted body returns without signing and
                 // leaves it unsettled (finishTakerTurn hands it on).
-                const takeover = currentTakeover(ctx.wallet.address);
+                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
                 if (ticket.promoted) {
                     yielded = true;
                     return;
@@ -4335,8 +4335,8 @@ export async function executePartialSell(
             }, nonceLockOptsForExit('partial-sell', 'approve', ticket));
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, feeTier, gasLimit, () => partialFloor);
         } else if (dex.dexType === 'v2') {
-            await withNonceLock(ctx.wallet.address, async () => {
-                const takeover = currentTakeover(ctx.wallet.address);
+            await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
+                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
                 if (ticket.promoted) {
                     yielded = true;
                     return;
@@ -4380,10 +4380,10 @@ export async function executePartialSell(
         // send; a write that fails sends nothing (a take-profit is not a protective sell).
         const pRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'partial', actualSellAmount, await attemptCreatedBlock(ctx), SELL_TX_DEADLINE_SEC, { tierTarget: JSON.stringify(tiers.map((t) => tierTargetKey(t.tier.multiple))), failClosed: true });
         partialRec = pRec;
-        const txHash = await withNonceLock(ctx.wallet.address, async () => {
+        const txHash = await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
             // Plan 24-12 Task 10 (D-57): the grant first (a partial sell holds one only once promoted, and
             // a promoted body returns here without signing, leaving it unsettled).
-            const takeover = currentTakeover(ctx.wallet.address);
+            const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
             if (ticket.promoted) {
                 yielded = true;
                 return null;

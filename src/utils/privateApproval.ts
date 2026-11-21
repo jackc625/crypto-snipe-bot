@@ -9,7 +9,7 @@
 //   NONCE_LOCK_REENTRANT), so each exit-time approval signs under exactly one acquisition: its wrap's,
 //   in the lane the exit's reason gives it (src/exitEngine.ts nonceLockOptsForExit).
 // - approvePrivately(ctx, token, spender, amount, leg): for a caller that holds no lock
-//   (approve-at-buy): withNonceLock(wallet, approvePrivatelyLocked, { lane: 'routine', op: 'approve.private' }).
+//   (approve-at-buy): withNonceLock(chain, wallet, approvePrivatelyLocked, { lane: 'routine', op: 'approve.private' }).
 //
 // The route is the chain's MEV strategy (Flashbots on ETH, bloXroute on BSC) on the given leg: 'sell'
 // for a routine exit and approve-at-buy (the routine total ceiling), 'antirug-sell' for an anti-rug
@@ -114,7 +114,7 @@ export async function approvePrivatelyLocked(
     opts: ApprovalOptions = {},
 ): Promise<ApprovalResult> {
     const caller = opts.caller ?? 'unnamed caller';
-    if (currentNonceLockScope(ctx.wallet.address) === null) {
+    if (currentNonceLockScope(ctx.chain.name, ctx.wallet.address) === null) {
         throw new Error(`approvePrivatelyLocked (${caller}): the wallet nonce lock is not held by this call chain; an approval is never signed outside withNonceLock`);
     }
     const erc20 = new Contract(token, ERC20_ABI, ctx.wallet);
@@ -123,7 +123,7 @@ export async function approvePrivatelyLocked(
 
     // D-57 / D-58: an approval wrap handed a takeover grant signs on the lent nonce through the strategy's
     // takeover input, unless that nonce was already consumed (the settling transaction mined: lost race).
-    const takeover = currentTakeover(ctx.wallet.address);
+    const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
     if (takeover !== null) {
         const latest = Number(BigInt(String(await ctx.httpProvider.send('eth_getTransactionCount', [ctx.wallet.address, 'latest']))));
         if (latest > takeover.grant.nonce) {
@@ -202,5 +202,5 @@ export function approvePrivately(
     leg: ApprovalLeg,
     opts: ApprovalOptions = {},
 ): Promise<ApprovalResult> {
-    return withNonceLock(ctx.wallet.address, () => approvePrivatelyLocked(ctx, token, spender, amount, leg, opts), { lane: 'routine', op: 'approve.private' });
+    return withNonceLock(ctx.chain.name, ctx.wallet.address, () => approvePrivatelyLocked(ctx, token, spender, amount, leg, opts), { lane: 'routine', op: 'approve.private' });
 }

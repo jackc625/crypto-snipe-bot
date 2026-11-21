@@ -219,9 +219,9 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
         const wallet = Wallet.createRandom().address;
         let open!: () => void;
         const gate = new Promise<void>((r) => (open = r));
-        const holder = withNonceLock(wallet, () => gate, { op: 'test.holder' });
+        const holder = withNonceLock('eth', wallet, () => gate, { op: 'test.holder' });
         let bodyRan = false;
-        const waiter = withNonceLock(wallet, async () => {
+        const waiter = withNonceLock('eth', wallet, async () => {
             bodyRan = true;
         }, { op: 'test.routine-waiter' });
         // Settle handlers are attached before time is stepped, so the waiter's rejection (if any) is handled.

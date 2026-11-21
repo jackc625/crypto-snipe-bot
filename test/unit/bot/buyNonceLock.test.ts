@@ -111,7 +111,7 @@ describe('Phase 21.2 / WR-01 — the buy submit routes through the REAL withNonc
 
         // A concurrent SAME-WALLET sell submit through the REAL withNonceLock. Its
         // body must NOT run until the buy body has finished (serialized).
-        const sellP = nonceMod.withNonceLock(WALLET, async () => {
+        const sellP = nonceMod.withNonceLock('eth', WALLET, async () => {
             order.push('sell:start');
             order.push('sell:end');
             return 'sold';

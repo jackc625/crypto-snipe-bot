@@ -155,7 +155,7 @@ vi.mock('../../../src/utils/exitManager', () => ({
     releasePositionQueue: vi.fn(),
 }));
 
-const withNonceLockMock = vi.fn(async (_addr: string, op: () => Promise<unknown>) => op());
+const withNonceLockMock = vi.fn(async (_chain: string, _addr: string, op: () => Promise<unknown>) => op());
 vi.mock('../../../src/utils/nonceAuthority', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
     createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),

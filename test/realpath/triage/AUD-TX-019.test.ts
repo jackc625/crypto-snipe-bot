@@ -69,7 +69,7 @@ async function privateSell(sc: Scenario, leg: 'sell' | 'antirug-sell', gasMultip
     const before = simulatedTxs(sc).length;
     let settled = false;
     void nonceAuthority
-        .withNonceLock(sc.wallet.address, () => txManager.escalatePrivateSell(async () => ({ to: DEAD, value: 0n, data: '0x', gasLimit: SELL_GAS }), sc.ctx, 1, gasMultiplier, undefined, undefined, leg), { op: 'exit.sell' })
+        .withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => txManager.escalatePrivateSell(async () => ({ to: DEAD, value: 0n, data: '0x', gasLimit: SELL_GAS }), sc.ctx, 1, gasMultiplier, undefined, undefined, leg), { op: 'exit.sell' })
         .then(
             () => void (settled = true),
             () => void (settled = true),

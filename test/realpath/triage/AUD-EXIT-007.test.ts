@@ -417,7 +417,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         // first acquisition queues.
         let open!: () => void;
         const gate = new Promise<void>((resolve) => (open = resolve));
-        const holder = withNonceLock(sc.wallet.address, () => gate, { op: 'test.holder' });
+        const holder = withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => gate, { op: 'test.holder' });
         const fromSubmit = node.submitted.length;
         const fromLog = recordedLogs().length;
         await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });

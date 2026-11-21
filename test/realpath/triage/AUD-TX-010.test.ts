@@ -57,7 +57,7 @@ async function privateSell(sc: Scenario): Promise<void> {
     const nonceAuthority = await import('../../../src/utils/nonceAuthority');
     let settled = false;
     void nonceAuthority
-        .withNonceLock(sc.wallet.address, () => txManager.escalatePrivateSell(async () => ({ to: DEAD, value: 0n, data: '0x', gasLimit: SELL_GAS }), sc.ctx, 1), { op: 'exit.sell' })
+        .withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => txManager.escalatePrivateSell(async () => ({ to: DEAD, value: 0n, data: '0x', gasLimit: SELL_GAS }), sc.ctx, 1), { op: 'exit.sell' })
         .then(
             () => void (settled = true),
             () => void (settled = true),

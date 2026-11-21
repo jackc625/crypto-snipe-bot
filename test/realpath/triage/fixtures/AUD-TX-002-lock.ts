@@ -57,7 +57,7 @@ export async function probeWalletLock(sc: Scenario): Promise<LockProbe> {
     let startedAt: number | null = null;
     let minedAtStart: number | null = null;
     const queuedAt = Date.now();
-    const promise = withNonceLock(sc.wallet.address, async () => {
+    const promise = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
         startedAt = Date.now();
         minedAtStart = sc.node.minedCount(sc.wallet.address);
         return 'probe-ran';

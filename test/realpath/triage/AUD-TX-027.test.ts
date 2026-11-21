@@ -90,7 +90,7 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         const data = V2_ROUTER.encodeFunctionData('swapExactETHForTokens', [1n, [sc.weth, sc.token], wallet.address, deadline]);
         let settled = false;
         void nonceAuthority
-            .withNonceLock(wallet.address, () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: LOW_ESTIMATE }), sc.ctx), { op: 'buy.snipe' })
+            .withNonceLock(sc.ctx.chain.name, wallet.address, () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: LOW_ESTIMATE }), sc.ctx), { op: 'buy.snipe' })
             .then(
                 () => void (settled = true),
                 () => void (settled = true),

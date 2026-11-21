@@ -171,6 +171,7 @@ export async function holdWalletLock(sc: Scenario, opName = 'test.holder', lane:
     let free!: () => void;
     const gate = new Promise<void>((r) => (free = r));
     void withNonceLock(
+        sc.ctx.chain.name,
         sc.wallet.address,
         async () => {
             granted = true;
@@ -210,6 +211,7 @@ export async function settleTestTx(
     let done = false;
     let value: unknown;
     void withNonceLock(
+        sc.ctx.chain.name,
         sc.wallet.address,
         async () => {
             granted = true;

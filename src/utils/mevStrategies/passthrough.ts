@@ -256,7 +256,7 @@ export class PassthroughMevStrategy implements MevStrategy {
         throw new NonceLockError(
           'NONCE_LOCK_PREEMPTED',
           `The ${leg} at nonce ${settled.nonce} was taken over by ${settled.takenBy} (${settled.takeoverHash}); nothing of it executed`,
-          { wallet: wallet.address.toLowerCase(), heldBy: settled.takenBy, requestedBy: leg === 'buy' ? 'buy.snipe' : 'sell' },
+          { chain: this.chain.name, wallet: wallet.address.toLowerCase(), heldBy: settled.takenBy, requestedBy: leg === 'buy' ? 'buy.snipe' : 'sell' },
           { via: 'nonce-takeover', nonce: settled.nonce, cancelledHashes: settled.cancelledHashes, takeoverHash: settled.takeoverHash },
         );
       }

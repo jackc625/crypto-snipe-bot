@@ -2442,8 +2442,8 @@ async function dispatchEvent(
     // triggerAntiRugExit (exitTrigger.ts) → executeFullSell. The actual signing
     // submits (token approval + the escalated/public-fallback sell, and the
     // serial-worker drain) are ALL wrapped in
-    // withNonceLock(ctx.wallet.address, ...) inside executeFullSell — so the
-    // anti-rug sell is nonce-serialized with every other signing site bot-wide.
+    // withNonceLock(ctx.chain.name, ctx.wallet.address, ...) inside executeFullSell — so the
+    // anti-rug sell is nonce-serialized with every other signing site of its chain.
     // The detector itself signs nothing; it must NEVER unregister a still-held
     // position on a FAILED exit — executeFullSell's balance-truth catch
     // (21.2-07) keeps anti-rug registered + re-arms the poll timer while

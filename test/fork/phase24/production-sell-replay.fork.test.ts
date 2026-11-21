@@ -352,9 +352,10 @@ async function productionExit(env: Env, pos: ExitPosition, reason: typeof ROUTIN
     const approvalMark = relay.mark();
     let approvedAtExit = false;
     await nonceAuthority.withNonceLock(
+        ctx.chain.name,
         wallet.address,
         async () => {
-            const takeover = txSettle.currentTakeover(wallet.address);
+            const takeover = txSettle.currentTakeover(ctx.chain.name, wallet.address);
             approvedAtExit = await ee.ensureApproval(token, spender, amount, wallet.address, ctx, takeover, pos.tokenAddress, { reason });
         },
         ee.nonceLockOptsForExit(reason, 'approve'),

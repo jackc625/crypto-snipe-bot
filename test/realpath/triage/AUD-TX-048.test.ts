@@ -47,8 +47,8 @@ describe('AUD-TX-048: the next taker of a returned unsettled grant does not see 
         let firstHash: string | null = null;
         let firstNonce: number | null = null;
         let firstDone = false;
-        const first = withNonceLock(wallet, async () => {
-            const scope = lockMod.currentNonceLockScope(wallet);
+        const first = withNonceLock(sc.ctx.chain.name, wallet, async () => {
+            const scope = lockMod.currentNonceLockScope(sc.ctx.chain.name, wallet);
             const grant = scope?.takeoverGrant() ?? null;
             const payload = settleMod.takeoverPayloadOf(grant);
             if (scope === null || grant === null || payload === null) throw new Error('setup: the first taker was not lent the settling nonce');

@@ -182,7 +182,7 @@ vi.mock('../../../src/utils/nonceAuthority', () => ({
     // exit-time approval (approvePrivatelyLocked, which asserts the lock is held) can sign; outside it
     // there is none (was: null everywhere, before the approval asserted its lock).
     currentNonceLockScope: () => (nonceLockDepth > 0 ? { takeoverGrant: () => null } : null),
-    withNonceLock: vi.fn(async (addr: string, op: () => Promise<unknown>) => {
+    withNonceLock: vi.fn(async (_chain: string, addr: string, op: () => Promise<unknown>) => {
         withNonceLockCalls.push(addr);
         nonceLockDepth++;
         try {
@@ -501,7 +501,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         expect(antiRugMinOut).toBeLessThanOrEqual(900_000n);
     });
 
-    it('Test 6 (nonce-wrapped): the public fallback swap + approval each run inside withNonceLock(ctx.wallet.address, ...)', async () => {
+    it('Test 6 (nonce-wrapped): the public fallback swap + approval each run inside withNonceLock(ctx.chain.name, ctx.wallet.address, ...)', async () => {
         const { executeFullSell } = await import('../../../src/exitEngine');
 
         await executeFullSell(

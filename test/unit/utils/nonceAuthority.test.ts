@@ -56,8 +56,8 @@ describe('Phase 21.2 — withNonceLock per-wallet serialization mutex', () => {
             return 'op2';
         };
 
-        const p1 = withNonceLock(WALLET_A, op1);
-        const p2 = withNonceLock(WALLET_A, op2);
+        const p1 = withNonceLock('eth', WALLET_A, op1);
+        const p2 = withNonceLock('eth', WALLET_A, op2);
 
         // Let op1's body start. op2 must NOT have begun while op1 holds the lock.
         await tick();
@@ -97,8 +97,8 @@ describe('Phase 21.2 — withNonceLock per-wallet serialization mutex', () => {
             return 'B';
         };
 
-        const pA = withNonceLock(WALLET_A, opA);
-        const pB = withNonceLock(WALLET_B, opB);
+        const pA = withNonceLock('eth', WALLET_A, opA);
+        const pB = withNonceLock('eth', WALLET_B, opB);
 
         // Both bodies should be able to start without either resolving — proving
         // the chains are per-address, not a single global queue.
@@ -120,7 +120,7 @@ describe('Phase 21.2 — withNonceLock per-wallet serialization mutex', () => {
             throw new Error('boom');
         };
         // The caller still sees the real rejection.
-        await expect(withNonceLock(WALLET_A, failing)).rejects.toThrow('boom');
+        await expect(withNonceLock('eth', WALLET_A, failing)).rejects.toThrow('boom');
 
         // A subsequent op on the SAME address must still run and resolve.
         let ranAfter = false;
@@ -128,14 +128,14 @@ describe('Phase 21.2 — withNonceLock per-wallet serialization mutex', () => {
             ranAfter = true;
             return 'after';
         };
-        await expect(withNonceLock(WALLET_A, after)).resolves.toBe('after');
+        await expect(withNonceLock('eth', WALLET_A, after)).resolves.toBe('after');
         expect(ranAfter).toBe(true);
     });
 
     it('Test 4 (return value passthrough): resolves to the op return value', async () => {
         const obj = { nonce: 7, hash: '0xabc' };
-        await expect(withNonceLock(WALLET_A, async () => obj)).resolves.toBe(obj);
-        await expect(withNonceLock(WALLET_A, async () => 42)).resolves.toBe(42);
+        await expect(withNonceLock('eth', WALLET_A, async () => obj)).resolves.toBe(obj);
+        await expect(withNonceLock('eth', WALLET_A, async () => 42)).resolves.toBe(42);
     });
 
     it('Test 5 (key normalization): same address in different letter-cases serializes together', async () => {
@@ -160,8 +160,8 @@ describe('Phase 21.2 — withNonceLock per-wallet serialization mutex', () => {
             return 'upper';
         };
 
-        const p1 = withNonceLock(WALLET_A, op1); // lowercase
-        const p2 = withNonceLock(upper, op2); // UPPERCASE — must share the same chain
+        const p1 = withNonceLock('eth', WALLET_A, op1); // lowercase
+        const p2 = withNonceLock('eth', upper, op2); // UPPERCASE — must share the same chain
 
         await tick();
         await tick();

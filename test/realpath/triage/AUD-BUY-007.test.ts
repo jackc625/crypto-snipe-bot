@@ -121,7 +121,7 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
         const gate = new Promise<void>((r) => {
             release = r;
         });
-        const lockHeld = withNonceLock(sc.wallet.address, async () => {
+        const lockHeld = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
             entered = true;
             await gate;
         });

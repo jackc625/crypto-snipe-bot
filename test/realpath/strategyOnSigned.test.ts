@@ -57,7 +57,7 @@ function buyBuilder(sc: Scenario<'v2'>): () => Promise<ethers.TransactionRequest
 async function lockedBuySend(sc: Scenario<'v2'>, builder: () => Promise<ethers.TransactionRequest>, handle: { onSigned: HookRecorderFn }): Promise<string> {
     const { withNonceLock } = await import('../../src/utils/nonceAuthority');
     const { sendTxWithRetry } = await import('../../src/utils/txManager');
-    return withNonceLock(sc.wallet.address, () => sendTxWithRetry(builder, sc.ctx, undefined, undefined, undefined, undefined, { leg: 'buy', ...handle }), { op: 'buy.snipe' });
+    return withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => sendTxWithRetry(builder, sc.ctx, undefined, undefined, undefined, undefined, { leg: 'buy', ...handle }), { op: 'buy.snipe' });
 }
 
 type HookRecorderFn = (a: { hash: string; nonce: number; lastTargetBlock?: number }) => void;

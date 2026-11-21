@@ -140,7 +140,7 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         let releaseTestLock!: () => void;
         const testLockHeld = new Promise<void>((r) => (releaseTestLock = r));
         let testOpRunning = false;
-        const testOp = withNonceLock(sc.wallet.address, async () => {
+        const testOp = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
             testOpRunning = true;
             await testLockHeld;
             return 'test-op-done';
@@ -203,7 +203,7 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         // A second operation for the same wallet, through the real lock.
         let secondStartedAt: number | null = null;
         let statsStillHeldAtSecondStart: boolean | null = null;
-        const second = withNonceLock(sc.wallet.address, async () => {
+        const second = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
             secondStartedAt = Date.now();
             statsStillHeldAtSecondStart = stats.parkedNow === 1;
             return 'second-op-done';

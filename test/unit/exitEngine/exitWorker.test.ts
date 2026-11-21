@@ -120,9 +120,9 @@ vi.mock('../../../src/utils/nonceAuthority', async () => {
     );
     return {
         ...actual,
-        withNonceLock: vi.fn(async <T>(walletAddress: string, op: () => Promise<T>): Promise<T> => {
+        withNonceLock: vi.fn(async <T>(chain: string, walletAddress: string, op: () => Promise<T>): Promise<T> => {
             withNonceLockCalls.push(walletAddress);
-            return actual.withNonceLock(walletAddress, op);
+            return actual.withNonceLock(chain, walletAddress, op);
         }),
     };
 });

@@ -114,7 +114,7 @@ describe('AUD-BUY-045: a new buy is signed after a shutdown begins', () => {
             let entered = false;
             let release!: () => void;
             const gate = new Promise<void>((r) => (release = r));
-            const lockHeld = withNonceLock(sc.wallet.address, async () => {
+            const lockHeld = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
                 entered = true;
                 await gate;
             });

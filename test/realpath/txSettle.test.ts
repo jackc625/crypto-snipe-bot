@@ -51,7 +51,7 @@ async function sendAndSettle(sc: Scenario, fees: { maxFee: bigint; tip: bigint }
     const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));
     let done = false;
     let value: unknown;
-    const result = lock.withNonceLock(sc.ctx.wallet.address, async () => {
+    const result = lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => {
         const fee = 'gasPrice' in fees ? { type: 0, gasPrice: fees.gasPrice * GWEI } : { type: 2, maxFeePerGas: fees.maxFee * GWEI, maxPriorityFeePerGas: fees.tip * GWEI };
         const tx = await sc.ctx.wallet.sendTransaction({ to: TARGET, value: parseEther('0.001'), gasLimit: 21_000n, ...fee });
         sentResolve(tx);
@@ -248,7 +248,7 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         expect(mark.reason).toContain('ETH_MAX_GAS_PRICE_GWEI');
         expect(await health()).toEqual([mark]);
         // A later op for the wallet waits its bound and is dropped; its alert names the stuck nonce.
-        const probe = lock.withNonceLock(sc.ctx.wallet.address, async () => 'ran');
+        const probe = lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => 'ran');
         let probeErr: unknown;
         probe.catch((e) => (probeErr = e));
         await blocksUntil(sc, () => probeErr !== undefined, 430_000, 150n);
@@ -272,7 +272,7 @@ async function queueWaiter(sc: Scenario, op: string, body: () => Promise<unknown
     let started = false;
     let done = false;
     let value: unknown;
-    lock.withNonceLock(sc.ctx.wallet.address, async () => {
+    lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => {
         started = true;
         return body();
     }, { lane: 'priority', op }).then(
@@ -299,7 +299,7 @@ function takerBody(sc: Scenario, seen: { grantNonce?: number; hash?: string; los
         const { settle } = await graphModules();
         const rec = await import('../../src/utils/mevStrategies/reconciliation');
         before?.();
-        const t = settle.currentTakeover(sc.ctx.wallet.address);
+        const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address);
         if (t === null) return 'no-grant';
         seen.grantNonce = t.grant.nonce;
         // The node's own count (an ethers read could be answered from its 250 ms request cache).
@@ -397,7 +397,7 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
         await blocksUntil(sc, taker.done, 30_000);
         expect(taker.value()).toBe('allowance-sufficient');
         expect(recordedLogs().filter((l) => l.obj?.op === 'tx.takeover.returned').map((l) => l.obj?.status)).toEqual(['unused']);
-        const routine = (await graphModules()).lock.withNonceLock(sc.ctx.wallet.address, async () => 'routine-ran');
+        const routine = (await graphModules()).lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => 'routine-ran');
         let routineDone = false;
         routine.then(() => (routineDone = true), () => (routineDone = true));
         await blocksUntil(sc, () => false, 24_000);

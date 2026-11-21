@@ -508,6 +508,8 @@ export function classifyWaitError(err: unknown): WaitErrorClass {
 }
 
 export interface ReconcileConfig {
+  /** AUD-TX-037 (CR-15, D-257): the chain the send signs on (chain.name); the wallet lock read here is that chain's. */
+  chain: string;
   confirmWindowMs: number; // MEV_CONFIRM_WINDOW_MS
   pollMs: number; // MEV_CONFIRM_POLL_MS
   maxRetries: number;
@@ -745,6 +747,7 @@ export function buildReconcileConfig(
   const sellPriorityReserveGwei = readEnvNumber('MEV_SELL_MAX_PRIORITY_FEE_GWEI', env);
 
   return {
+    chain: chain.name,
     confirmWindowMs,
     pollMs,
     maxRetries,
@@ -1123,7 +1126,7 @@ export async function submitWithReconciliation(
   // re-decides the attempt from chain truth (receipt and nonce), and then gives up with
   // NONCE_LOCK_PREEMPTED, releasing the lock with no further attempt signed. An attempt that landed
   // is reported as landed, never dropped. The lock scope reads the live queue on every call.
-  const buyScope = broadcast?.leg === 'buy' ? currentNonceLockScope(wallet.address) : null;
+  const buyScope = broadcast?.leg === 'buy' ? currentNonceLockScope(cfg.chain, wallet.address) : null;
   // AUD-TX-010 (D-17): the leg also names the knob that bounds the bid in the operator texts.
   const feeLeg = broadcast?.leg ?? 'buy';
   let prevWaitUntilCannotLand: (() => Promise<'passed' | 'bound'>) | null = null;
@@ -1149,7 +1152,7 @@ export async function submitWithReconciliation(
       `MEV buy escalation preempted after attempt ${attempt}: an anti-rug exit waits for the wallet, and this attempt ` +
       `can no longer land (head past its last target block, no receipt, nonce not advanced); no further attempt is signed.`;
     logSink.warn({ op: 'mev.escalation.preempted', attempt, signedTxHash: hash, submittedNonce }, msg);
-    throw new NonceLockError('NONCE_LOCK_PREEMPTED', msg, { wallet: wallet.address.toLowerCase(), heldBy: 'buy escalation', requestedBy: 'priority lane (anti-rug exit)' });
+    throw new NonceLockError('NONCE_LOCK_PREEMPTED', msg, { chain: cfg.chain, wallet: wallet.address.toLowerCase(), heldBy: 'buy escalation', requestedBy: 'priority lane (anti-rug exit)' });
   };
 
   // AUD-EXIT-014 (OD-45, D-03): a private SELL escalation acts at an attempt boundary, once its
@@ -1176,7 +1179,7 @@ export async function submitWithReconciliation(
   // consume as a sale of ours (that would skip the public fallback).
   // The AUD-EXIT-014 attempt-boundary rules apply to the private sell escalation (escalatePrivateSell
   // sets sellEscalation), not to every send on a sell leg (plan 24-12: the leg is the fee leg).
-  const sellScope = broadcast?.sellEscalation === true ? currentNonceLockScope(wallet.address) : null;
+  const sellScope = broadcast?.sellEscalation === true ? currentNonceLockScope(cfg.chain, wallet.address) : null;
   const upgradeRequested = broadcast?.sellEscalation === true ? (broadcast.upgradeRequested ?? null) : null;
   const sellWantsBoundary = (): boolean =>
     (upgradeRequested?.() ?? false) || (sellScope !== null && sellScope.lane === 'routine' && sellScope.yieldRequested());

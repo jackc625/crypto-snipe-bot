@@ -45,13 +45,19 @@
 // and reintroduce the very collisions this module prevents. It is intentionally
 // absent here.
 //
-// Keying mirrors the rest of the codebase: `wallet.address.toLowerCase()`
-// (lowercase so checksummed / non-checksummed / mixed-case addresses for the
-// same wallet share one lock — see exitManager.ts:19-21, detector.ts registry).
+// Keying (AUD-TX-037, CR-15, D-257): one lock per chain and wallet, keyed
+// `<chain>:<wallet>` (both lowercased, so checksummed / non-checksummed /
+// mixed-case addresses for the same wallet share one lock — see
+// exitManager.ts:19-21, detector.ts registry). Every chain context signs with the
+// same key, but each chain has its own nonce space: an operation of one chain
+// never waits behind another chain's, and a takeover (D-57) can only lend a
+// nonce to an operation of the same chain. The stuck-wallet marks are keyed the
+// same way.
 //
-// `withNonceLock` MUST stay a function declaration in this module with the op at
-// argument index 1: the signing census (scripts/check-signing-census.ts) only
-// recognizes a lock call whose callee is that declaration (Pitfall 4).
+// `withNonceLock` MUST stay a function declaration in this module with the chain
+// at argument index 0, the wallet address (the lock key) at index 1 and the op at
+// index 2: the signing census (scripts/check-signing-census.ts) only recognizes a
+// lock call whose callee is that declaration (Pitfall 4), and reads those positions.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
@@ -86,6 +92,8 @@ export function assertNonceLockBounds(): void {
 /** A typed nonce-lock failure (same shape as ProcessLockError in processLock.ts). */
 export class NonceLockError extends Error {
     readonly code: NonceLockErrorCode;
+    /** AUD-TX-037 (D-257): the chain whose wallet lock this is (lowercased), or null when the raiser did not name it. */
+    readonly chain: string | null;
     /** The wallet whose lock this is (lowercased). */
     readonly wallet: string;
     /** The op holding the lock when this error was raised, or null. */
@@ -96,12 +104,13 @@ export class NonceLockError extends Error {
     constructor(
         code: NonceLockErrorCode,
         message: string,
-        fields: { wallet: string; heldBy: string | null; requestedBy: string },
+        fields: { chain?: string; wallet: string; heldBy: string | null; requestedBy: string },
         cause?: unknown,
     ) {
         super(message, cause === undefined ? undefined : { cause });
         this.name = 'NonceLockError';
         this.code = code;
+        this.chain = fields.chain ?? null;
         this.wallet = fields.wallet;
         this.heldBy = fields.heldBy;
         this.requestedBy = fields.requestedBy;
@@ -165,6 +174,9 @@ export interface NonceLockTicket {
  * settle wins.
  */
 export interface NonceTakeoverGrant {
+    /** AUD-TX-037 (D-257): the chain of the lent nonce (lowercased), always the taker's own chain. */
+    readonly chain: string;
+    /** The wallet (lowercased). */
     readonly wallet: string;
     readonly nonce: number;
     readonly payload: unknown;
@@ -358,7 +370,7 @@ export function createNonceLockTicket(): NonceLockTicket {
             w.op = promotedOp(fromOp);
             lock.priority.push(w);
             w.armTimer();
-            log.info({ op: 'nonce.lock.promoted', wallet: q.key, lane: 'priority', fromOp, toOp: w.op }, `Nonce-lock waiter ${fromOp} promoted to the priority lane as ${w.op} (anti-rug upgrade)`);
+            log.info({ op: 'nonce.lock.promoted', ...idsOf(q.key), lane: 'priority', fromOp, toOp: w.op }, `Nonce-lock waiter ${fromOp} promoted to the priority lane as ${w.op} (anti-rug upgrade)`);
             notifyYieldListeners(lock);
         },
     };
@@ -408,18 +420,18 @@ export interface StuckWalletMark {
     takeoverBlocked: boolean;
 }
 
-// Stuck marks per wallet address (lowercased).
+// Stuck marks per chain and wallet (AUD-TX-037, D-257: keyed `<chain>:<wallet>` like the locks).
 const stuckWallets = new Map<string, StuckWalletMark>();
 
-/** Mark (or update) `walletAddress` as stuck behind an unsettled nonce (see {@link StuckWalletMark}). */
-export function markWalletStuck(walletAddress: string, mark: Omit<StuckWalletMark, 'wallet'>): void {
-    const key = walletAddress.toLowerCase();
-    stuckWallets.set(key, { ...mark, wallet: key });
+/** Mark (or update) `walletAddress` on `chain` as stuck behind an unsettled nonce (see {@link StuckWalletMark}). */
+export function markWalletStuck(chain: string, walletAddress: string, mark: Omit<StuckWalletMark, 'wallet' | 'chain'>): void {
+    const key = lockKey(chain, walletAddress);
+    stuckWallets.set(key, { ...mark, ...idsOf(key) });
 }
 
-/** Clear the wallet's stuck mark (its nonce settled). A wallet with no mark is left as it is. */
-export function clearWalletStuck(walletAddress: string): void {
-    stuckWallets.delete(walletAddress.toLowerCase());
+/** Clear the wallet's stuck mark on `chain` (its nonce settled). A wallet with no mark there is left as it is. */
+export function clearWalletStuck(chain: string, walletAddress: string): void {
+    stuckWallets.delete(lockKey(chain, walletAddress));
 }
 
 /** Every stuck wallet now, oldest mark first (a copy). */
@@ -434,7 +446,24 @@ function stuckNote(key: string): string {
     return ` The wallet is STUCK behind nonce ${m.nonce} (transaction ${m.hash}, unsettled since ${new Date(m.since).toISOString()}: ${m.reason}); the holder keeps the lock until that nonce settles.`;
 }
 
-// One lock per wallet address (lowercased).
+/**
+ * AUD-TX-037 (CR-15, D-257): the lock (and stuck-mark) key of `walletAddress` on `chain`: `<chain>:<wallet>`,
+ * both lowercased. A chain that is not a non-empty name of letters, digits, '-' or '_' (an unset chain
+ * included) is a programming error and throws: an unscoped lock would share one nonce space across chains.
+ */
+function lockKey(chain: string, walletAddress: string): string {
+    if (typeof chain !== 'string' || !/^[A-Za-z0-9_-]+$/.test(chain)) throw new Error(`nonce lock: the chain must be a chain name such as 'eth', got ${JSON.stringify(chain)}`);
+    if (typeof walletAddress !== 'string' || walletAddress === '') throw new Error(`nonce lock: the wallet address must be a non-empty string, got ${JSON.stringify(walletAddress)}`);
+    return `${chain.toLowerCase()}:${walletAddress.toLowerCase()}`;
+}
+
+/** The chain and wallet of a lock key (log fields and marks). */
+function idsOf(key: string): { chain: string; wallet: string } {
+    const i = key.indexOf(':');
+    return { chain: key.slice(0, i), wallet: key.slice(i + 1) };
+}
+
+// One lock per chain and wallet (key `<chain>:<wallet>`, see lockKey).
 const locks = new Map<string, WalletLock>();
 // The wallet keys the current async call chain holds.
 const held = new AsyncLocalStorage<ReadonlyMap<string, Holder>>();
@@ -469,8 +498,8 @@ function abortReason(signal: AbortSignal): string {
 function abortedError(key: string, heldBy: string | null, requestedBy: string, stage: 'before-queue' | 'queued' | 'granted', signal: AbortSignal): NonceLockError {
     const reason = abortReason(signal);
     const message = `withNonceLock aborted: ${requestedBy} gave up on wallet ${key} (${stage === 'granted' ? 'after the lock was granted, before its op started' : stage === 'queued' ? 'while queued' : 'before queueing'}; held by ${heldBy ?? 'nobody'}): ${reason}; it did not run and will not run later`;
-    log.warn({ op: 'nonce.lock.wait-aborted', wallet: key, heldBy, requestedBy, stage, reason }, message);
-    return new NonceLockError('NONCE_LOCK_ABORTED', message, { wallet: key, heldBy, requestedBy });
+    log.warn({ op: 'nonce.lock.wait-aborted', ...idsOf(key), heldBy, requestedBy, stage, reason }, message);
+    return new NonceLockError('NONCE_LOCK_ABORTED', message, { ...idsOf(key), heldBy, requestedBy });
 }
 
 /** Resolve every listener of the current holder whose test a queued priority waiter now passes. */
@@ -559,7 +588,7 @@ function enqueue(
             const message = `withNonceLock wait timeout: ${w.op} waited ${boundMs} ms for wallet ${key}, held by ${heldBy ?? 'nobody'}; it did not run and will not run later`;
             const stuck = stuckWallets.get(key);
             log.error(
-                { op: 'nonce.lock.wait-timeout', wallet: key, heldBy, requestedBy: w.op, lane: w.lane, boundMs, boundKey, ...(stuck ? { stuckNonce: stuck.nonce, stuckHash: stuck.hash } : {}) },
+                { op: 'nonce.lock.wait-timeout', ...idsOf(key), heldBy, requestedBy: w.op, lane: w.lane, boundMs, boundKey, ...(stuck ? { stuckNonce: stuck.nonce, stuckHash: stuck.hash } : {}) },
                 message,
             );
             alertSafely(
@@ -568,7 +597,7 @@ function enqueue(
                     `health and the holder's logs (op ${heldBy ?? 'unknown'}). The bound is ${boundKey}.${stuckNote(key)}`,
             );
             unqueue(lock, w);
-            end(new NonceLockError('NONCE_LOCK_WAIT_TIMEOUT', message, { wallet: key, heldBy, requestedBy: w.op }));
+            end(new NonceLockError('NONCE_LOCK_WAIT_TIMEOUT', message, { ...idsOf(key), heldBy, requestedBy: w.op }));
         }, boundMs);
         if (typeof timer.unref === 'function') timer.unref();
         w.timer = timer;
@@ -621,7 +650,7 @@ function release(key: string, holder: Holder): void {
         const msg =
             `Nonce-lock: the exit run of ${holder.op} could not keep wallet ${key} between its acquisitions (${err instanceof Error ? err.message : String(err)}); ` +
             `the lock is released without the hold, so a routine waiter may be served before the exit's next acquisition. Remediation: fix ${RUN_HOLD_BOUND_KEY}.`;
-        log.error({ op: 'nonce.lock.run-hold.failed', wallet: key, holder: holder.op, boundKey: RUN_HOLD_BOUND_KEY, err }, msg);
+        log.error({ op: 'nonce.lock.run-hold.failed', ...idsOf(key), holder: holder.op, boundKey: RUN_HOLD_BOUND_KEY, err }, msg);
         alertSafely(`*[NONCE LOCK] Run hold failed:* ${msg}`);
     }
     dispatchFree(lock, key);
@@ -672,7 +701,7 @@ function holdForRun(lock: WalletLock, key: string, holder: Holder): void {
     lock.runHolds.push(h);
     run.holdKeys.add(key);
     log.info(
-        { op: 'nonce.lock.run-hold', wallet: key, holder: holder.op, routineWaiting: lock.routine.map((w) => w.op), remainingMs, boundKey: RUN_HOLD_BOUND_KEY },
+        { op: 'nonce.lock.run-hold', ...idsOf(key), holder: holder.op, routineWaiting: lock.routine.map((w) => w.op), remainingMs, boundKey: RUN_HOLD_BOUND_KEY },
         `Nonce-lock: the exit run of ${holder.op} keeps wallet ${key} between its acquisitions; routine waiters wait until it finishes (at most ${remainingMs} ms)`,
     );
 }
@@ -689,7 +718,7 @@ function endRunHold(key: string, run: TicketState, cause: 'finished' | 'aborted'
     h.timer = null;
     h.detachAbort?.();
     h.detachAbort = null;
-    const fields = { op: 'nonce.lock.run-hold.ended', wallet: key, cause, routineWaiting: lock.routine.map((w) => w.op) };
+    const fields = { op: 'nonce.lock.run-hold.ended', ...idsOf(key), cause, routineWaiting: lock.routine.map((w) => w.op) };
     if (cause === 'bound') log.warn({ ...fields, boundKey: RUN_HOLD_BOUND_KEY }, `Nonce-lock: an exit run's hold on wallet ${key} reached ${RUN_HOLD_BOUND_KEY}; routine waiters are served again`);
     else log.info(fields, `Nonce-lock: an exit run's hold on wallet ${key} ended (${cause})`);
     dispatchFree(lock, key);
@@ -762,7 +791,7 @@ function lendToPriorityFor(key: string, holder: Holder, grant: { nonce: number; 
         dropYieldListeners(lock, holder);
         const g: GrantState = {
             view: {
-                wallet: key,
+                ...idsOf(key),
                 nonce: grant.nonce,
                 payload: grant.payload,
                 settle: (result: NonceTakeoverResult) => {
@@ -775,7 +804,7 @@ function lendToPriorityFor(key: string, holder: Holder, grant: { nonce: number; 
             resolveLender: resolve,
         };
         const [w] = lock.priority.splice(i, 1);
-        log.info({ op: 'nonce.lock.lent', wallet: key, lender: holder.op, taker: w.op, nonce: grant.nonce }, `Nonce-lock holder ${holder.op} lends its lock (nonce ${grant.nonce}) to ${w.op}`);
+        log.info({ op: 'nonce.lock.lent', ...idsOf(key), lender: holder.op, taker: w.op, nonce: grant.nonce }, `Nonce-lock holder ${holder.op} lends its lock (nonce ${grant.nonce}) to ${w.op}`);
         grantTo(lock, key, w, g);
     });
 }
@@ -785,7 +814,7 @@ async function stepAsideFor(key: string, holder: Holder): Promise<void> {
     const lock = locks.get(key);
     if (!lock || lock.holder !== holder || !holder.active || holder.lane !== 'routine' || lock.priority.length === 0) return;
     const head = lock.priority[0];
-    log.info({ op: 'nonce.lock.step-aside', wallet: key, holder: holder.op, to: head.op }, `Nonce-lock holder ${holder.op} steps aside for ${head.op} between attempts`);
+    log.info({ op: 'nonce.lock.step-aside', ...idsOf(key), holder: holder.op, to: head.op }, `Nonce-lock holder ${holder.op} steps aside for ${head.op} between attempts`);
     // One synchronous step: inactive, re-queued at the head of the routine queue, lock handed over.
     const back = new Promise<Holder>((resolve, reject) => {
         holder.active = false;
@@ -793,21 +822,23 @@ async function stepAsideFor(key: string, holder: Holder): Promise<void> {
         release(key, holder);
     });
     await back;
-    log.info({ op: 'nonce.lock.step-aside.resumed', wallet: key, holder: holder.op }, `Nonce-lock holder ${holder.op} holds the lock again after stepping aside`);
+    log.info({ op: 'nonce.lock.step-aside.resumed', ...idsOf(key), holder: holder.op }, `Nonce-lock holder ${holder.op} holds the lock again after stepping aside`);
 }
 
 /**
- * Serialize a signing operation per wallet. No two ops for the same wallet run
- * their bodies concurrently — the next starts only after the current one settles
- * (resolves OR rejects). Ops for DIFFERENT wallet addresses are independent and
- * may run concurrently.
+ * Serialize a signing operation per chain and wallet. No two ops for the same
+ * wallet on the same chain run their bodies concurrently — the next starts only
+ * after the current one settles (resolves OR rejects). Ops for DIFFERENT wallet
+ * addresses, or for one wallet on DIFFERENT chains (each chain has its own nonce
+ * space, AUD-TX-037, D-257), are independent and may run concurrently.
  *
  * The op itself is responsible for re-fetching the 'latest' nonce per attempt
  * (D-NONCE-SAFE-RETRY); this lock only guarantees no two ops run at once for one
  * wallet, so no two ever contend for a nonce. Never use ethers `NonceManager`.
  *
+ * @param chain the chain the op signs on (its ChainContext's chain.name; any case — keyed lowercase)
  * @param walletAddress the signing wallet's address (any case — keyed lowercase)
- * @param op the signing operation to run under the per-wallet lock
+ * @param op the signing operation to run under the chain's wallet lock
  * @param opts the lane to wait in, the op's dotted name and the caller's abort signal
  * @returns the op's resolution; rejects with the op's error
  * @throws NonceLockError `NONCE_LOCK_REENTRANT` when the caller already holds
@@ -818,8 +849,8 @@ async function stepAsideFor(key: string, holder: Holder): Promise<void> {
  *         caller's signal aborted before the op started (logged
  *         nonce.lock.wait-aborted). In both of the last two the op never runs.
  */
-export async function withNonceLock<T>(walletAddress: string, op: () => Promise<T>, opts: NonceLockOptions = {}): Promise<T> {
-    const key = walletAddress.toLowerCase();
+export async function withNonceLock<T>(chain: string, walletAddress: string, op: () => Promise<T>, opts: NonceLockOptions = {}): Promise<T> {
+    const key = lockKey(chain, walletAddress);
     // A promoted ticket (AUD-EXIT-014) always waits in the priority lane under the anti-rug op name.
     const promoted = opts.ticket?.promoted === true;
     const lane = promoted ? 'priority' : (opts.lane ?? 'routine');
@@ -831,13 +862,13 @@ export async function withNonceLock<T>(walletAddress: string, op: () => Promise<
     const mine = held.getStore()?.get(key);
     if (mine?.active) {
         log.error(
-            { op: 'nonce.lock.reentrant', wallet: key, heldBy: mine.op, requestedBy: opName },
+            { op: 'nonce.lock.reentrant', ...idsOf(key), heldBy: mine.op, requestedBy: opName },
             `Re-entrant withNonceLock: ${key} is already held by ${mine.op}; a nested acquire would deadlock`,
         );
         throw new NonceLockError(
             'NONCE_LOCK_REENTRANT',
             `Re-entrant withNonceLock: ${key} is already held by ${mine.op}; a nested acquire would deadlock`,
-            { wallet: key, heldBy: mine.op, requestedBy: opName },
+            { ...idsOf(key), heldBy: mine.op, requestedBy: opName },
         );
     }
     // AUD-TX-032 (D-93): the bound of the run's hold counts from its first priority request.
@@ -882,8 +913,8 @@ export async function withNonceLock<T>(walletAddress: string, op: () => Promise<
 }
 
 /**
- * The calling op's view of its own hold on `walletAddress`'s lock, or null when
- * the caller holds no lock for that wallet (or no longer holds it).
+ * The calling op's view of its own hold on `walletAddress`'s lock on `chain`, or null when
+ * the caller holds no lock for that wallet on that chain (or no longer holds it).
  *
  * yieldRequested() reads true while a priority-lane waiter (an anti-rug exit) is queued behind
  * this holder (D-02): a buy escalation reads it at each attempt boundary and gives up once its
@@ -891,8 +922,8 @@ export async function withNonceLock<T>(walletAddress: string, op: () => Promise<
  * on every call, and false once the hold has ended. stepAside() hands the lock to the queued
  * priority waiter and takes it back after it (a routine sell escalation between attempts, D-03).
  */
-export function currentNonceLockScope(walletAddress: string): NonceLockScope | null {
-    const key = walletAddress.toLowerCase();
+export function currentNonceLockScope(chain: string, walletAddress: string): NonceLockScope | null {
+    const key = lockKey(chain, walletAddress);
     const holder = held.getStore()?.get(key);
     if (!holder || !holder.active) return null;
     return {
@@ -922,11 +953,11 @@ export function currentNonceLockScope(walletAddress: string): NonceLockScope | n
 }
 
 /**
- * Plan 24-18 Task 6 (AUD-API-004, D-48): the op holding `walletAddress`'s lock now, or null when it is free (an
- * Emergency Sell All position waiting for the wallet names it).
+ * Plan 24-18 Task 6 (AUD-API-004, D-48): the op holding `walletAddress`'s lock on `chain` now, or null when it is
+ * free (an Emergency Sell All position waiting for the wallet names it).
  */
-export function nonceLockHolderOp(walletAddress: string): string | null {
-    return locks.get(walletAddress.toLowerCase())?.holder?.op ?? null;
+export function nonceLockHolderOp(chain: string, walletAddress: string): string | null {
+    return locks.get(lockKey(chain, walletAddress))?.holder?.op ?? null;
 }
 
 /**

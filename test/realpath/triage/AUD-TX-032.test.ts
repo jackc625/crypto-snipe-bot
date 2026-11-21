@@ -167,9 +167,9 @@ describe('AUD-TX-032 plain cases: the exit run hold on the graph\'s own nonce lo
      */
     function routineHolder(m: Api, wallet: string, order: string[], go: { wait: () => Promise<void> }): { done: Promise<void>; resumedAt: () => number | null } {
         let at: number | null = null;
-        const done = m.withNonceLock(wallet, async () => {
+        const done = m.withNonceLock('eth', wallet, async () => {
             await go.wait();
-            await m.currentNonceLockScope(wallet)!.stepAside();
+            await m.currentNonceLockScope('eth', wallet)!.stepAside();
             at = Date.now();
             order.push('routine-resumed');
         }, { lane: 'routine', op: 'exit.sell' });
@@ -187,7 +187,7 @@ describe('AUD-TX-032 plain cases: the exit run hold on the graph\'s own nonce lo
             const run = m.createNonceLockTicket();
             const watchdog = new AbortController();
             const t0 = Date.now();
-            const approve = m.withNonceLock(wallet, async () => void order.push('antirug-approve'), { lane: 'priority', op: 'antirug.approve', ticket: run, ...(variant === 'watchdog-abort' ? { signal: watchdog.signal } : {}) });
+            const approve = m.withNonceLock('eth', wallet, async () => void order.push('antirug-approve'), { lane: 'priority', op: 'antirug.approve', ticket: run, ...(variant === 'watchdog-abort' ? { signal: watchdog.signal } : {}) });
             go.open();
             await approve;
             await stepFor(10, 1);
@@ -225,18 +225,18 @@ describe('AUD-TX-032 plain cases: the exit run hold on the graph\'s own nonce lo
         const r1 = m.createNonceLockTicket();
         const r2 = m.createNonceLockTicket();
         const lane = { lane: 'priority' as const };
-        const a1 = m.withNonceLock(wallet, async () => void order.push('exit1-approve'), { ...lane, op: 'antirug.approve', ticket: r1 });
-        const a2 = m.withNonceLock(wallet, async () => void order.push('exit2-approve'), { ...lane, op: 'antirug.approve', ticket: r2 });
+        const a1 = m.withNonceLock('eth', wallet, async () => void order.push('exit1-approve'), { ...lane, op: 'antirug.approve', ticket: r1 });
+        const a2 = m.withNonceLock('eth', wallet, async () => void order.push('exit2-approve'), { ...lane, op: 'antirug.approve', ticket: r2 });
         go.open();
         await Promise.all([a1, a2]);
         await stepFor(10, 1);
         expect(order).toEqual(['exit1-approve', 'exit2-approve']);
-        await m.withNonceLock(wallet, async () => void order.push('exit1-sell'), { ...lane, op: 'antirug.sell', ticket: r1 });
+        await m.withNonceLock('eth', wallet, async () => void order.push('exit1-sell'), { ...lane, op: 'antirug.sell', ticket: r1 });
         r1.finish();
         await stepFor(10, 1);
         // Exit 2 has not made its sell yet: the routine holder is still out.
         expect(h.resumedAt()).toBeNull();
-        await m.withNonceLock(wallet, async () => void order.push('exit2-sell'), { ...lane, op: 'antirug.sell', ticket: r2 });
+        await m.withNonceLock('eth', wallet, async () => void order.push('exit2-sell'), { ...lane, op: 'antirug.sell', ticket: r2 });
         await stepFor(10, 1);
         expect(h.resumedAt()).toBeNull();
         r2.finish();
@@ -252,7 +252,7 @@ describe('AUD-TX-032 plain cases: the exit run hold on the graph\'s own nonce lo
         const go = gate();
         const h = routineHolder(m, wallet, order, go);
         let doneAt = 0;
-        const p = m.withNonceLock(wallet, async () => {
+        const p = m.withNonceLock('eth', wallet, async () => {
             order.push('priority-op');
             doneAt = Date.now();
         }, { lane: 'priority', op: 'test.priority' });

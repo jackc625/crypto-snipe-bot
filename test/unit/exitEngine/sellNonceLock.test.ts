@@ -141,7 +141,7 @@ describe('v6.17 INT-NONCE-SELL — the private sell submit routes through the RE
 
         // A concurrent SAME-WALLET buy submit through the REAL withNonceLock. Its
         // body must NOT run until the sell body has finished (serialized).
-        const buyP = nonceMod.withNonceLock(WALLET, async () => {
+        const buyP = nonceMod.withNonceLock('eth', WALLET, async () => {
             order.push('buy:start');
             order.push('buy:end');
             return 'bought';

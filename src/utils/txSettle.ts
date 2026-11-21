@@ -19,7 +19,7 @@
 //     on settling the mark is cleared and a recovery alert sent.
 // It never returns while the nonce is unsettled, so the caller never releases the lock on an unsettled
 // nonce. It signs only with `signer`, an explicit parameter: the signer of the caller's own lock (the
-// caller awaits it inside withNonceLock(<that signer>.address, ...)), passed as a parameter so the signing
+// caller awaits it inside withNonceLock(ctx.chain.name, <that signer>.address, ...)), passed as a parameter so the signing
 // census can tie the replacement site to the caller's lock key; it refuses to sign when that lock is not held.
 //
 // D-57 / D-58 takeover (plan 24-12 Task 10; OD-17, OD-54; D-02, D-05): while a settle whose leg is not
@@ -161,11 +161,15 @@ export function takeoverPayloadOf(grant: NonceTakeoverGrant | null): TakeoverPay
   return grant.payload as TakeoverPayload;
 }
 
-/** The takeover grant the calling lock holder was handed with its payload, else null (read it first in every exit acquisition body). */
-export function currentTakeover(walletAddress: string): { grant: NonceTakeoverGrant; payload: TakeoverPayload } | null {
-  const grant = currentNonceLockScope(walletAddress)?.takeoverGrant() ?? null;
+/**
+ * The takeover grant the calling lock holder of `walletAddress` on `chain` was handed with its payload, else null
+ * (read it first in every exit acquisition body). AUD-TX-037 (CR-15, D-257): the lock is per chain, so a grant
+ * is always of the caller's own chain; a payload of another chain is never returned all the same.
+ */
+export function currentTakeover(chain: string, walletAddress: string): { grant: NonceTakeoverGrant; payload: TakeoverPayload } | null {
+  const grant = currentNonceLockScope(chain, walletAddress)?.takeoverGrant() ?? null;
   const payload = takeoverPayloadOf(grant);
-  return grant !== null && payload !== null ? { grant, payload } : null;
+  return grant !== null && payload !== null && payload.chain.toLowerCase() === chain.toLowerCase() ? { grant, payload } : null;
 }
 
 /** Settle a takeover grant (first settle wins); a no-op without one. */
@@ -266,7 +270,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
   };
   // The caller's own hold of the wallet lock (read once: while lent it reads inactive, and the scope
   // object stays this holder's).
-  const scope: NonceLockScope | null = currentNonceLockScope(wallet);
+  const scope: NonceLockScope | null = currentNonceLockScope(ctx.chain.name, wallet);
   const ownerOp = scope?.op ?? 'unlocked';
   // D-58: an anti-rug (or, from 24-18, Emergency Sell All) settle is never lent (AC-24 arrival order).
   const lendable = leg !== 'antirug-sell' && scope !== null;
@@ -298,12 +302,12 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
 
   const mark = (reason: string, takeoverBlocked: boolean): void => {
     if (stuckSince === null) stuckSince = Date.now();
-    markWalletStuck(wallet, { chain: ctx.chain.name, nonce, hash: hashes[hashes.length - 1], since: stuckSince, reason, ownerOp: ownerOp, takeoverBlocked });
+    markWalletStuck(ctx.chain.name, wallet, { nonce, hash: hashes[hashes.length - 1], since: stuckSince, reason, ownerOp: ownerOp, takeoverBlocked });
   };
 
   const finish = async (outcome: SettleOutcome): Promise<SettleOutcome> => {
     if (stuckSince !== null) {
-      clearWalletStuck(wallet);
+      clearWalletStuck(ctx.chain.name, wallet);
       const msg =
         `*[WALLET RECOVERED]* ${ctx.chain.name}: nonce ${nonce} of wallet \`${wallet}\` settled (${outcome.kind}${'hash' in outcome && outcome.hash ? ` ${outcome.hash}` : ''}) ` +
         `after ${Math.round((Date.now() - stuckSince) / 1000)} s stuck; the wallet lock is released and the wallet signs again.`;
@@ -317,7 +321,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
   /** D-57: the nonce was consumed by the taker's hash: ONE alert naming both transactions, the stuck mark cleared. */
   const preempted = async (t: { hash: string; by: string; token?: string }): Promise<SettleOutcome> => {
     if (stuckSince !== null) {
-      clearWalletStuck(wallet);
+      clearWalletStuck(ctx.chain.name, wallet);
       stuckSince = null;
     }
     const msg =
@@ -520,7 +524,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
         if (upgraded()) {
           const grant = payloadFor(ownerOp, t.ceilings);
           if (stuckSince !== null) {
-            clearWalletStuck(wallet);
+            clearWalletStuck(ctx.chain.name, wallet);
             stuckSince = null;
           }
           sink.warn({ op: 'tx.settle.antirug-takeover-due', chain: ctx.chain.name, wallet, nonce, signed: signedList(), ownerOp: ownerOp, token: opts.token ?? null }, `The ${what} at nonce ${nonce} is still settling and its exit was upgraded to anti-rug: the exit takes the nonce over itself`);

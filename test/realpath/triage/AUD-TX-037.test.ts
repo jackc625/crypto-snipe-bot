@@ -16,7 +16,7 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
 import { driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover';
@@ -36,10 +36,10 @@ describe('AUD-TX-037: the takeover lends one chain\'s settling nonce to another 
         let grantSeen = false;
         let grantChain: string | null = null;
         let ethBuyStillSettling: boolean | null = null;
-        const bscOp = withNonceLock(wallet, async () => {
+        const bscOp = withNonceLock('bsc', wallet, async () => {
             ran = true;
             ethBuyStillSettling = w.buyResult() === undefined;
-            const grant = lockMod.currentNonceLockScope(wallet)?.takeoverGrant() ?? null;
+            const grant = lockMod.currentNonceLockScope('bsc', wallet)?.takeoverGrant() ?? null;
             grantSeen = grant !== null;
             grantChain = settleMod.takeoverPayloadOf(grant)?.chain ?? null;
         }, { lane: 'priority', op: 'antirug.sell' });
@@ -55,13 +55,11 @@ describe('AUD-TX-037: the takeover lends one chain\'s settling nonce to another 
         w.held.clear();
         await driveEth(sc, { forMs: 120_000, held: w.held, mode: 'land', until: () => w.buyResult() !== undefined });
 
-        knownBug(ctx, 'AUD-TX-037', {
+        // closes-finding: AUD-TX-037
+        fixedBug(ctx, 'AUD-TX-037', {
             claim: 'cross-chain-op-lent-the-settling-nonce',
             correct: { ran: true, ethBuyStillSettling: true, lentTo: [], grantSeen: false, grantChain: null },
-            observed: { ran: true, ethBuyStillSettling: true, lentTo: ['antirug.sell'], grantSeen: true, grantChain: 'eth' },
             actual: snapshot,
-            expectedPlain: 'Each chain has its own wallet lock: the BSC anti-rug op runs on the BSC lock at once, is lent nothing, and sees no takeover grant.',
-            actualPlain: 'The wallet shares one lock across chains: the ETH settle lends its nonce to the BSC anti-rug op, whose body is handed an ETH takeover grant (payload chain eth).',
         });
     });
 });

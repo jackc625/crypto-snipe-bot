@@ -441,7 +441,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
         // held, AUD-TX-028), so the partial's first acquisition queues.
         let open!: () => void;
         const gate = new Promise<void>((resolve) => (open = resolve));
-        const holder = withNonceLock(sc.wallet.address, () => gate, { op: 'test.holder' });
+        const holder = withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => gate, { op: 'test.holder' });
         const fromSubmit = node.submitted.length;
         const fromLog = recordedLogs().length;
         await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });

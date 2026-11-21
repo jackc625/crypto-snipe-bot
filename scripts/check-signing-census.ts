@@ -118,8 +118,8 @@
 //     type_unresolved true (never dropped).
 //
 // Lock status (evidence recorded on every site):
-//   locked    lexical: the site's own function is the op argument of a
-//             withNonceLock(...) call; transitive: every reference chain to the
+//   locked    lexical: the site's own function is the op argument (index 2) of a
+//             withNonceLock(chain, walletAddress, op, opts) call; transitive: every reference chain to the
 //             enclosing function (followed through the TypeScript language
 //             service, cycle-safe) ends inside such an op, and every call on the
 //             chain is awaited or returned (a call that is not awaited can
@@ -134,7 +134,7 @@
 //             excluded.
 //   Lock key (Phase 23 review WR-24): withNonceLock is the function declared in
 //   src/utils/nonceAuthority.ts and nowhere else, and a locked site must show
-//   that the lock's key (argument 0) is its own signer's address: the signer
+//   that the lock's key (argument 1, the wallet address after the chain) is its own signer's address: the signer
 //   (receiver, contract runner, Signer-typed argument of a wrapper, or a
 //   bundle's signer) is carried up the same reference chains, re-expressed in
 //   each caller's scope through parameters and const initializers, until it
@@ -299,6 +299,12 @@ const ENTRY_FUNCTIONS = ['setTimeout', 'setInterval', 'setImmediate', 'queueMicr
 const MAX_DEPTH = 40;
 /** The one real lock (D-NONCE-AUTHORITY-ALL). A function of the same name declared anywhere else is not the lock (Phase 23 review WR-24). */
 const LOCK_MODULE_REL = 'src/utils/nonceAuthority.ts';
+/**
+ * The lock's argument positions: withNonceLock(chain, walletAddress, op, opts) (AUD-TX-037, CR-15, D-257: one
+ * lock per chain and wallet). The key the WR-24 check ties to the site's signer is the wallet address.
+ */
+const LOCK_KEY_ARG = 1;
+const LOCK_OP_ARG = 2;
 
 function posix(p: string): string {
     return p.replace(/\\/g, '/');
@@ -607,7 +613,7 @@ class Census {
     hop(n: ts.Node): string {
         let what = '';
         if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
-            if (ts.isCallExpression(n) && this.isLockCall(n)) what = `withNonceLock(${this.short(n.arguments[0]?.getText() ?? '', 40)}, ...)`;
+            if (ts.isCallExpression(n) && this.isLockCall(n)) what = `withNonceLock(${this.short(n.arguments[LOCK_KEY_ARG]?.getText() ?? '', 40)}, ...)`;
             else what = `${this.short(n.expression.getText(), 60)}(...)`;
         } else what = this.short(n.getText(), 60);
         return `${this.loc(n)} ${what} in ${this.fnName(this.enclosingFn(n))}`;
@@ -758,7 +764,7 @@ class Census {
         const callee = this.strip(call.expression);
         const calleeName = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : '';
         if (this.isLockCall(call)) {
-            if (index === 1) return this.res('locked', [[this.hop(call)]]);
+            if (index === LOCK_OP_ARG) return this.res('locked', [[this.hop(call)]]);
             return this.res('unknown', [[this.hop(call)]], 'passed to withNonceLock in a position other than the op');
         }
         if (ENTRY_FUNCTIONS.includes(calleeName) || (ts.isPropertyAccessExpression(callee) && ENTRY_REGISTRARS.includes(calleeName)))
@@ -801,7 +807,7 @@ class Census {
             if (!this.consumed(site)) return { status: 'unknown', evidence: null, chains: r.chains, reason: 'the signing call is not awaited or returned inside the locked body, so the lock can be released before the nonce is taken' };
             const f = this.enclosingFn(site);
             const pos = f ? this.argPosition(f) : undefined;
-            const lexical = !!pos && this.isLockCall(pos.call) && pos.index === 1;
+            const lexical = !!pos && this.isLockCall(pos.call) && pos.index === LOCK_OP_ARG;
             return { status: 'locked', evidence: lexical ? 'lexical' : 'transitive', chains: r.chains, reason: null };
         }
         return { status: r.status as LockStatus, evidence: null, chains: r.chains, reason: r.reason ?? null };
@@ -928,7 +934,7 @@ class Census {
 
     /** At a withNonceLock call: drop every pair whose signer's address is this lock's key (or the key of an inner lock). */
     private compareAtLock(pairs: Pair[], lock: ts.CallExpression): Pair[] | string {
-        const a0 = lock.arguments[0];
+        const a0 = lock.arguments[LOCK_KEY_ARG];
         const key = a0 ? this.refOf(a0) : null;
         if (!key && pairs.some((p) => !p.k)) return `the lock key at ${this.loc(lock)} (${this.short(a0?.getText() ?? '', 40)}) has no traceable form`;
         const out: Pair[] = [];
@@ -984,7 +990,7 @@ class Census {
         const left = this.leaveCallback(pairs, f);
         if (typeof left === 'string') return { s: 'untied', why: left };
         if (this.isLockCall(call)) {
-            if (index !== 1) return { s: 'untied', why: `passed to withNonceLock at ${this.loc(call)} other than as the op` };
+            if (index !== LOCK_OP_ARG) return { s: 'untied', why: `passed to withNonceLock at ${this.loc(call)} other than as the op` };
             const rem = this.compareAtLock(left, call);
             if (typeof rem === 'string') return { s: 'untied', why: rem };
             return this.tieWalk(call, rem, visiting, depth);
@@ -1341,7 +1347,7 @@ class Census {
                 const v = this.classifyMethodValue(n);
                 if (v) sites.push(v);
                 if (ts.isCallExpression(n)) {
-                    if (this.isLockCall(n)) lockCalls.push({ file: this.rel(sf.fileName), line: this.line(n), key: this.short(n.arguments[0]?.getText() ?? '', 60), enclosing: this.fnName(this.enclosingFn(n)) });
+                    if (this.isLockCall(n)) lockCalls.push({ file: this.rel(sf.fileName), line: this.line(n), key: this.short(n.arguments[LOCK_KEY_ARG]?.getText() ?? '', 60), enclosing: this.fnName(this.enclosingFn(n)) });
                     const s = this.classify(n);
                     if (s) sites.push(s);
                 }
@@ -2194,7 +2200,7 @@ function lockedSitesSource(n: number): string {
     const fns: string[] = [];
     for (let i = 1; i <= n; i++)
         fns.push(`export async function locked${String(i).padStart(2, '0')}(): Promise<void> {
-    await withNonceLock(wallet.address, async () => {
+    await withNonceLock('eth', wallet.address, async () => {
         await wallet.sendTransaction(tx);
     });
 }`);
@@ -2586,12 +2592,12 @@ const GATE_FAKE_LOCK_SCRIPT = `import { Wallet } from 'ethers';
 declare const wallet: Wallet;
 ${GATE_TX}
 
-async function withNonceLock<T>(_walletAddress: string, op: () => Promise<T>): Promise<T> {
+async function withNonceLock<T>(_chain: string, _walletAddress: string, op: () => Promise<T>): Promise<T> {
     return op();
 }
 
 async function main(): Promise<void> {
-    await withNonceLock(wallet.address, async () => {
+    await withNonceLock('eth', wallet.address, async () => {
         await wallet.sendTransaction(tx);
     });
 }
@@ -2608,7 +2614,7 @@ declare const otherWallet: Wallet;
 ${GATE_TX}
 
 export async function wrongKey(): Promise<void> {
-    await withNonceLock(otherWallet.address, async () => {
+    await withNonceLock('eth', otherWallet.address, async () => {
         await wallet.sendTransaction(tx);
     });
 }
@@ -2622,7 +2628,7 @@ ${GATE_TX}
 
 // The listed site after its fix: now inside withNonceLock.
 export async function simulateSell(): Promise<void> {
-    await withNonceLock(wallet.address, async () => {
+    await withNonceLock('eth', wallet.address, async () => {
         await wallet.sendTransaction(tx);
     });
 }
@@ -2903,7 +2909,7 @@ function selfTest(): number {
 // Self-test: a seeded fixture project in os.tmpdir()
 // ---------------------------------------------------------------------------
 
-const FIXTURE_LOCK = `export async function withNonceLock<T>(walletAddress: string, op: () => Promise<T>): Promise<T> {
+const FIXTURE_LOCK = `export async function withNonceLock<T>(chain: string, walletAddress: string, op: () => Promise<T>): Promise<T> {
     return op();
 }
 `;
@@ -2919,7 +2925,7 @@ const tx = { to: '0x0000000000000000000000000000000000000001', value: 1n };
 const ABI = ['function transfer(address to, uint256 amount) returns (bool)', 'function balanceOf(address) view returns (uint256)'];
 
 export async function caseLockedDirect(): Promise<void> {
-    await withNonceLock(wallet.address, async () => {
+    await withNonceLock('eth', wallet.address, async () => {
         await wallet.sendTransaction(tx); // CASE:locked-direct
     });
 }
@@ -2934,7 +2940,7 @@ export async function caseDeploy(): Promise<void> {
 
 export async function caseContractSend(): Promise<void> {
     const c = new Contract('0x0000000000000000000000000000000000000002', ABI, wallet);
-    await withNonceLock(wallet.address, async () => {
+    await withNonceLock('eth', wallet.address, async () => {
         await c.transfer.send('0x0000000000000000000000000000000000000003', 1n); // CASE:contract-send
     });
 }
@@ -2959,7 +2965,7 @@ async function middle(): Promise<void> {
     await inner();
 }
 export async function caseTransitive(): Promise<void> {
-    await withNonceLock(wallet.address, () => middle());
+    await withNonceLock('eth', wallet.address, () => middle());
 }
 
 export function caseCallback(): void {
@@ -2980,7 +2986,7 @@ export async function caseProviderRunner(): Promise<void> {
 }
 
 export async function caseNotAwaited(): Promise<void> {
-    await withNonceLock(wallet.address, async () => {
+    await withNonceLock('eth', wallet.address, async () => {
         void wallet.sendTransaction(tx); // CASE:not-awaited
     });
 }
@@ -2989,7 +2995,7 @@ async function withRetry(f: () => Promise<void>): Promise<void> {
     for (let i = 0; i < 2; i++) await f();
 }
 export async function caseHigherOrder(): Promise<void> {
-    await withNonceLock(wallet.address, () =>
+    await withNonceLock('eth', wallet.address, () =>
         withRetry(async () => {
             await wallet.sendTransaction(tx); // CASE:higher-order
         }),
@@ -3005,7 +3011,7 @@ class Impl implements Strategy {
     }
 }
 export async function caseInterface(s: Strategy): Promise<void> {
-    await withNonceLock(wallet.address, () => s.send());
+    await withNonceLock('eth', wallet.address, () => s.send());
 }
 export const implInstance: Strategy = new Impl();
 
@@ -3014,7 +3020,7 @@ async function approveVia(token: Contract): Promise<void> {
 }
 export async function caseParamRunner(): Promise<void> {
     const t = new Contract('0x0000000000000000000000000000000000000002', ABI, wallet);
-    await withNonceLock(wallet.address, () => approveVia(t));
+    await withNonceLock('eth', wallet.address, () => approveVia(t));
 }
 
 async function recursive(n: number): Promise<void> {
@@ -3022,14 +3028,14 @@ async function recursive(n: number): Promise<void> {
     await wallet.sendTransaction(tx); // CASE:recursion
 }
 export async function caseRecursion(): Promise<void> {
-    await withNonceLock(wallet.address, () => recursive(2));
+    await withNonceLock('eth', wallet.address, () => recursive(2));
 }
 
 async function mixed(): Promise<void> {
     await wallet.sendTransaction(tx); // CASE:mixed
 }
 export async function caseMixedLocked(): Promise<void> {
-    await withNonceLock(wallet.address, () => mixed());
+    await withNonceLock('eth', wallet.address, () => mixed());
 }
 export async function caseMixedUnlocked(): Promise<void> {
     await mixed();
@@ -3039,7 +3045,7 @@ function fireAndForget(f: () => Promise<void>): void {
     void f();
 }
 export async function caseFireAndForget(): Promise<void> {
-    await withNonceLock(wallet.address, async () => {
+    await withNonceLock('eth', wallet.address, async () => {
         fireAndForget(async () => {
             await wallet.sendTransaction(tx); // CASE:fire-and-forget
         });
@@ -3051,7 +3057,7 @@ function enqueue(f: () => Promise<void>): void {
     queue.push(f);
 }
 export async function caseStored(): Promise<void> {
-    await withNonceLock(wallet.address, async () => {
+    await withNonceLock('eth', wallet.address, async () => {
         enqueue(async () => {
             await wallet.sendTransaction(tx); // CASE:stored
         });
@@ -3077,7 +3083,7 @@ export async function caseComputed(fn: string): Promise<void> {
     const ro = new Contract('0x0000000000000000000000000000000000000002', ABI, provider);
     await ro[fn](); // CASE:computed-provider
     const rw = new Contract('0x0000000000000000000000000000000000000002', ABI, wallet);
-    await withNonceLock(wallet.address, async () => {
+    await withNonceLock('eth', wallet.address, async () => {
         await rw[fn](); // CASE:computed-signer
     });
 }
@@ -3087,7 +3093,7 @@ async function rawSendBundle(signed: string[]): Promise<void> {
     await wallet.signMessage(signed.join('')); // CASE:bundle-auth
 }
 export async function caseBundle(): Promise<void> {
-    await withNonceLock(wallet.address, async () => {
+    await withNonceLock('eth', wallet.address, async () => {
         const signed = await fb.signBundle([{ signer: wallet, transaction: tx }]); // CASE:bundle-sign
         await fb.sendBundle(signed, 1); // CASE:bundle-send
         await rawSendBundle(signed); // CASE:bundle-raw
@@ -3100,7 +3106,7 @@ async function invokesLater(f: () => Promise<void>): Promise<void> {
     });
 }
 export async function caseNestedInvoke(): Promise<void> {
-    await withNonceLock(wallet.address, () =>
+    await withNonceLock('eth', wallet.address, () =>
         invokesLater(async () => {
             await wallet.sendTransaction(tx); // CASE:nested-invoke
         }),
@@ -3124,7 +3130,7 @@ async function memoA(): Promise<void> {
     await wallet.sendTransaction(tx); // CASE:memo-a
 }
 export async function memoLocked(): Promise<void> {
-    await withNonceLock(wallet.address, () => memoA());
+    await withNonceLock('eth', wallet.address, () => memoA());
 }
 export async function memoUnlocked(): Promise<void> {
     await memoB();
@@ -3145,7 +3151,7 @@ export async function caseDelegatedLocal(s: TxSender): Promise<void> {
     await s.sendTransaction(tx); // CASE:delegated-local
 }
 export async function caseDelegatedLocked(s: Pick<Wallet, 'sendTransaction' | 'address'>): Promise<void> {
-    await withNonceLock(s.address, async () => {
+    await withNonceLock('eth', s.address, async () => {
         await s.sendTransaction(tx); // CASE:delegated-locked
     });
 }
@@ -3184,7 +3190,7 @@ async function retry9(f: (to: string, amount: bigint) => Promise<unknown>): Prom
 }
 export async function caseMethodCallback(): Promise<void> {
     const c = new Contract(C9, ABI, wallet);
-    await withNonceLock(wallet.address, () => retry9(c.transfer)); // CASE:method-callback
+    await withNonceLock('eth', wallet.address, () => retry9(c.transfer)); // CASE:method-callback
 }
 export async function caseMethodCallbackProvider(): Promise<void> {
     const ro = new Contract(C9, ABI, provider);
@@ -3239,13 +3245,13 @@ async function viaAny(c: any): Promise<void> {
     await c.anotherArtifactMethod(); // CASE:any-artifact-param
 }
 export async function caseAnyArtifactParam(): Promise<void> {
-    await withNonceLock(wallet.address, () => viaAny(new Contract(C9, loadArtifactAbi(), wallet) as any));
+    await withNonceLock('eth', wallet.address, () => viaAny(new Contract(C9, loadArtifactAbi(), wallet) as any));
 }
 
 // WR-24: the lock key must be the signer's address.
 declare const otherWallet: Wallet;
 export async function caseWrongKey(): Promise<void> {
-    await withNonceLock(otherWallet.address, async () => {
+    await withNonceLock('eth', otherWallet.address, async () => {
         await wallet.sendTransaction(tx); // CASE:wrong-key
     });
 }
@@ -3253,16 +3259,16 @@ async function payFrom(w: Wallet): Promise<void> {
     await w.sendTransaction(tx); // CASE:mapped-key-mismatch
 }
 export async function caseMappedMismatch(): Promise<void> {
-    await withNonceLock(wallet.address, () => payFrom(otherWallet));
+    await withNonceLock('eth', wallet.address, () => payFrom(otherWallet));
 }
 async function payFrom2(w: Wallet): Promise<void> {
     await w.sendTransaction(tx); // CASE:mapped-key-match
 }
 export async function caseMappedMatch(): Promise<void> {
-    await withNonceLock(otherWallet.address, () => payFrom2(otherWallet));
+    await withNonceLock('eth', otherWallet.address, () => payFrom2(otherWallet));
 }
 async function approveFor(owner: { wallet: Wallet }, token: Contract): Promise<void> {
-    await withNonceLock(owner.wallet.address, async () => {
+    await withNonceLock('eth', owner.wallet.address, async () => {
         await token.transfer(TO9, 1n); // CASE:contract-key-mapped
     });
 }
@@ -3272,7 +3278,7 @@ export async function caseContractKeyMapped(ctx: { wallet: Wallet }): Promise<vo
 }
 export async function caseContractKeyWrong(ctx: { wallet: Wallet }): Promise<void> {
     const t = new Contract(C9, ABI, otherWallet);
-    await withNonceLock(ctx.wallet.address, async () => {
+    await withNonceLock('eth', ctx.wallet.address, async () => {
         await t.transfer(TO9, 1n); // CASE:contract-key-wrong
     });
 }

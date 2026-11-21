@@ -113,11 +113,11 @@ describe('nonce lock: bounded waits remove the waiter (D-06, AC-22) and wallets 
         const logFrom = recordedLogs().length;
         const alertFrom = recordedAlerts().length;
         const h = controlledBody();
-        const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+        const holder = track(withNonceLock('eth', wallet, h.body, { op: 'test.holder' }));
         const queuedAt = Date.now();
         let bodyRan = false;
         const waiter = track(
-            withNonceLock(wallet, async () => {
+            withNonceLock('eth', wallet, async () => {
                 bodyRan = true;
             }, { op: 'test.routine-waiter' }),
         );
@@ -150,11 +150,11 @@ describe('nonce lock: bounded waits remove the waiter (D-06, AC-22) and wallets 
         const logFrom = recordedLogs().length;
         const alertFrom = recordedAlerts().length;
         const h = controlledBody();
-        const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+        const holder = track(withNonceLock('eth', wallet, h.body, { op: 'test.holder' }));
         const queuedAt = Date.now();
         let bodyRan = false;
         const waiter = track(
-            withNonceLock(wallet, async () => {
+            withNonceLock('eth', wallet, async () => {
                 bodyRan = true;
             }, { lane: 'priority', op: 'test.priority-waiter' }),
         );
@@ -178,11 +178,11 @@ describe('nonce lock: bounded waits remove the waiter (D-06, AC-22) and wallets 
         const a = Wallet.createRandom().address;
         const b = Wallet.createRandom().address;
         const h = controlledBody();
-        const holder = track(withNonceLock(a, h.body, { op: 'test.holder-a' }));
+        const holder = track(withNonceLock('eth', a, h.body, { op: 'test.holder-a' }));
         const startedAt = Date.now();
         let ranAt: number | null = null;
         const opB = track(
-            withNonceLock(b, async () => {
+            withNonceLock('eth', b, async () => {
                 ranAt = Date.now();
                 return 'b';
             }, { op: 'test.op-b' }),
@@ -205,19 +205,19 @@ describe('nonce lock: the grant boundary (review L130@0b6e6a0)', () => {
             const wallet = Wallet.createRandom().address;
             const logFrom = recordedLogs().length;
             const h = controlledBody();
-            const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+            const holder = track(withNonceLock('eth', wallet, h.body, { op: 'test.holder' }));
             // Both callbacks are due at the same instant; equal-time timers fire in creation order.
             if (order === 'release-first') setTimeout(() => h.release(), ROUTINE_BOUND_MS);
             let ran = false;
             const waiter = track(
-                withNonceLock(wallet, async () => {
+                withNonceLock('eth', wallet, async () => {
                     ran = true;
                 }, { op: 'test.waiter' }),
             );
             if (order === 'timer-first') setTimeout(() => h.release(), ROUTINE_BOUND_MS);
             let nextRan = false;
             const next = track(
-                withNonceLock(wallet, async () => {
+                withNonceLock('eth', wallet, async () => {
                     nextRan = true;
                 }, { op: 'test.next' }),
             );
@@ -248,20 +248,20 @@ describe('nonce lock: the grant boundary (review L130@0b6e6a0)', () => {
         // waiter's op would start one microtask after that, so the abort lands between the grant and
         // the op's first statement.
         const holder = track(
-            withNonceLock(wallet, async () => {
+            withNonceLock('eth', wallet, async () => {
                 await gate;
                 queueMicrotask(() => queueMicrotask(() => caller.abort(new Error('the caller gave up'))));
             }, { op: 'test.holder' }),
         );
         let ran = false;
         const waiter = track(
-            withNonceLock(wallet, async () => {
+            withNonceLock('eth', wallet, async () => {
                 ran = true;
             }, { op: 'test.waiter', signal: caller.signal }),
         );
         let nextRan = false;
         const next = track(
-            withNonceLock(wallet, async () => {
+            withNonceLock('eth', wallet, async () => {
                 nextRan = true;
             }, { op: 'test.next' }),
         );
@@ -289,7 +289,7 @@ describe('nonce lock: an abandoned caller never runs later (D-06, AC-22)', () =>
 
         // A routine test op takes the wallet lock and keeps it past the anti-rug watchdog.
         const h = controlledBody();
-        const holder = track(withNonceLock(sc.wallet.address, h.body, { op: 'test.routine-holder' }));
+        const holder = track(withNonceLock(sc.ctx.chain.name, sc.wallet.address, h.body, { op: 'test.routine-holder' }));
         await stepFor(10, 1);
 
         const fromLog = recordedLogs().length;
@@ -439,10 +439,10 @@ describe('nonce lock: the priority lane (D-02, AC-24)', () => {
         const wallet = Wallet.createRandom().address;
         const order: string[] = [];
         const h = controlledBody();
-        const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
-        const routine = track(withNonceLock(wallet, async () => void order.push('routine-sell'), nonceLockOptsForExit('stop-loss', 'sell')));
-        const antiRugA = track(withNonceLock(wallet, async () => void order.push('antirug-sell-A'), nonceLockOptsForExit('anti-rug', 'sell')));
-        const antiRugB = track(withNonceLock(wallet, async () => void order.push('antirug-sell-B'), nonceLockOptsForExit('anti-rug', 'sell')));
+        const holder = track(withNonceLock('eth', wallet, h.body, { op: 'test.holder' }));
+        const routine = track(withNonceLock('eth', wallet, async () => void order.push('routine-sell'), nonceLockOptsForExit('stop-loss', 'sell')));
+        const antiRugA = track(withNonceLock('eth', wallet, async () => void order.push('antirug-sell-A'), nonceLockOptsForExit('anti-rug', 'sell')));
+        const antiRugB = track(withNonceLock('eth', wallet, async () => void order.push('antirug-sell-B'), nonceLockOptsForExit('anti-rug', 'sell')));
         expect(nonceLockOptsForExit('anti-rug', 'approve')).toEqual({ lane: 'priority', op: 'antirug.approve' });
         expect(nonceLockOptsForExit('stop-loss', 'approve')).toEqual({ lane: 'routine', op: 'exit.approve' });
         h.release();
@@ -464,10 +464,10 @@ describe('nonce lock: a ticket promotion moves a queued routine waiter to the pr
         const wallet = Wallet.createRandom().address;
         const logFrom = recordedLogs().length;
         const h = controlledBody();
-        const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+        const holder = track(withNonceLock('eth', wallet, h.body, { op: 'test.holder' }));
         const ticket = createNonceLockTicket();
         let ran = false;
-        const waiter = track(withNonceLock(wallet, async () => void (ran = true), { lane: 'routine', op: 'exit.sell', ticket }));
+        const waiter = track(withNonceLock('eth', wallet, async () => void (ran = true), { lane: 'routine', op: 'exit.sell', ticket }));
         await stepFor(10_000, 1_000);
         const promotedAt = Date.now();
         ticket.promote();
@@ -477,7 +477,7 @@ describe('nonce lock: a ticket promotion moves a queued routine waiter to the pr
         expect(waiter.settledAt()! - promotedAt).toBe(PRIORITY_BOUND_MS);
         expect(logsOf('nonce.lock.wait-timeout', logFrom).map((l) => [l.obj?.lane, l.obj?.boundKey, l.obj?.requestedBy])).toEqual([['priority', 'NONCE_LOCK_PRIORITY_WAIT_MS', 'antirug.sell']]);
         let nextRan = false;
-        const next = track(withNonceLock(wallet, async () => void (nextRan = true), { op: 'test.next' }));
+        const next = track(withNonceLock('eth', wallet, async () => void (nextRan = true), { op: 'test.next' }));
         h.release();
         await Promise.allSettled([holder.promise, waiter.promise]);
         await stepFor(1_000, 100);
@@ -491,11 +491,11 @@ describe('nonce lock: a ticket promotion moves a queued routine waiter to the pr
         const { withNonceLock, createNonceLockTicket } = await lockApi();
         const wallet = Wallet.createRandom().address;
         const h = controlledBody();
-        const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+        const holder = track(withNonceLock('eth', wallet, h.body, { op: 'test.holder' }));
         const ticket = createNonceLockTicket();
         const abort = new AbortController();
         let ran = false;
-        const waiter = track(withNonceLock(wallet, async () => void (ran = true), { lane: 'routine', op: 'exit.sell', ticket, signal: abort.signal }));
+        const waiter = track(withNonceLock('eth', wallet, async () => void (ran = true), { lane: 'routine', op: 'exit.sell', ticket, signal: abort.signal }));
         await stepFor(1_000, 100);
         ticket.promote();
         const abortedAt = Date.now();
@@ -504,7 +504,7 @@ describe('nonce lock: a ticket promotion moves a queued routine waiter to the pr
         expect(errorCode(waiter.error())).toBe('NONCE_LOCK_ABORTED');
         expect(waiter.settledAt()).toBe(abortedAt);
         let nextRan = false;
-        const next = track(withNonceLock(wallet, async () => void (nextRan = true), { op: 'test.next' }));
+        const next = track(withNonceLock('eth', wallet, async () => void (nextRan = true), { op: 'test.next' }));
         h.release();
         await Promise.allSettled([holder.promise, waiter.promise]);
         await stepFor(1_000, 100);
@@ -521,14 +521,14 @@ describe('nonce lock: a ticket promotion moves a queued routine waiter to the pr
             const logFrom = recordedLogs().length;
             const order: string[] = [];
             const h = controlledBody();
-            const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+            const holder = track(withNonceLock('eth', wallet, h.body, { op: 'test.holder' }));
             const ticket = createNonceLockTicket();
-            const promoted = track(withNonceLock(wallet, async () => void order.push('promoted'), { lane: 'routine', op: 'exit.sell', ticket }));
+            const promoted = track(withNonceLock('eth', wallet, async () => void order.push('promoted'), { lane: 'routine', op: 'exit.sell', ticket }));
             await stepFor(1_000, 100);
             const firstPromotionAt = Date.now();
             ticket.promote();
             await stepFor(1_000, 100);
-            const b = track(withNonceLock(wallet, async () => void order.push('antirug-B'), { lane: 'priority', op: 'antirug.sell' }));
+            const b = track(withNonceLock('eth', wallet, async () => void order.push('antirug-B'), { lane: 'priority', op: 'antirug.sell' }));
             await stepFor(1_000, 100);
             ticket.promote();
             expect(logsOf('nonce.lock.promoted', logFrom)).toHaveLength(1);
@@ -557,7 +557,7 @@ describe('nonce lock: a ticket promotion moves a queued routine waiter to the pr
             const wallet = Wallet.createRandom().address;
             const logFrom = recordedLogs().length;
             const h = controlledBody();
-            const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+            const holder = track(withNonceLock('eth', wallet, h.body, { op: 'test.holder' }));
             const ticket = createNonceLockTicket();
             // Equal-time timers fire in creation order: a callback created before the waiter queues
             // runs before the waiter's own timer, one created after it runs after it.
@@ -568,7 +568,7 @@ describe('nonce lock: a ticket promotion moves a queued routine waiter to the pr
             // while it runs finds it holding the lock (not already gone).
             let runs = 0;
             const wGate = controlledBody();
-            const waiter = track(withNonceLock(wallet, async () => {
+            const waiter = track(withNonceLock('eth', wallet, async () => {
                 runs++;
                 await wGate.body();
             }, { lane: 'routine', op: 'exit.sell', ticket }));
@@ -600,7 +600,7 @@ describe('nonce lock: a ticket promotion moves a queued routine waiter to the pr
             // Never both: a rejected waiter never ran; a granted one ran once. And the lock is free.
             expect(runs).toBe(waiter.outcome() === 'fulfilled' ? 1 : 0);
             let laterRan = false;
-            const later = track(withNonceLock(wallet, async () => void (laterRan = true), { op: 'test.later' }));
+            const later = track(withNonceLock('eth', wallet, async () => void (laterRan = true), { op: 'test.later' }));
             await stepFor(10, 1);
             expect(later.outcome()).toBe('fulfilled');
             expect(laterRan).toBe(true);
@@ -613,13 +613,13 @@ describe('nonce lock: a ticket promotion moves a queued routine waiter to the pr
         const wallet = Wallet.createRandom().address;
         const order: string[] = [];
         const h = controlledBody();
-        const holder = track(withNonceLock(wallet, h.body, { op: 'test.holder' }));
+        const holder = track(withNonceLock('eth', wallet, h.body, { op: 'test.holder' }));
         const ticket = createNonceLockTicket();
-        const p = track(withNonceLock(wallet, async () => void order.push('promoted'), { lane: 'routine', op: 'exit.sell', ticket }));
-        const a = track(withNonceLock(wallet, async () => void order.push('antirug-A'), { lane: 'priority', op: 'antirug.sell' }));
+        const p = track(withNonceLock('eth', wallet, async () => void order.push('promoted'), { lane: 'routine', op: 'exit.sell', ticket }));
+        const a = track(withNonceLock('eth', wallet, async () => void order.push('antirug-A'), { lane: 'priority', op: 'antirug.sell' }));
         await stepFor(1_000, 100);
         ticket.promote();
-        const b = track(withNonceLock(wallet, async () => void order.push('antirug-B'), { lane: 'priority', op: 'antirug.sell' }));
+        const b = track(withNonceLock('eth', wallet, async () => void order.push('antirug-B'), { lane: 'priority', op: 'antirug.sell' }));
         h.release();
         await Promise.allSettled([holder.promise, p.promise, a.promise, b.promise]);
         await stepFor(10, 1);
@@ -656,6 +656,7 @@ async function routineSellStepsAside(): Promise<{
     expect(opEntries('exit.full.submitted', fromLog).map((o) => o.reason)).toEqual(['stop-loss']);
     const priority = { nonce: null as number | null, ranAt: null as number | null, settled: Promise.resolve() as Promise<unknown> };
     priority.settled = withNonceLock(
+        sc.ctx.chain.name,
         sc.wallet.address,
         async () => {
             priority.ranAt = Date.now();
@@ -752,14 +753,14 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         const ready = controlledBody();
         let result: unknown;
         let seen: unknown = 'not-run';
-        const lender = track(m.withNonceLock(wallet, async () => {
-            const scope = m.currentNonceLockScope(wallet)!;
+        const lender = track(m.withNonceLock('eth', wallet, async () => {
+            const scope = m.currentNonceLockScope('eth', wallet)!;
             await ready.body();
             result = await scope.lendToPriority({ nonce: 7, payload: 'p' }, isSell);
             order.push('lender-resumed');
         }, { op: 'test.lender' }));
-        const taker = track(m.withNonceLock(wallet, async () => {
-            const g = m.currentNonceLockScope(wallet)!.takeoverGrant();
+        const taker = track(m.withNonceLock('eth', wallet, async () => {
+            const g = m.currentNonceLockScope('eth', wallet)!.takeoverGrant();
             seen = g === null ? null : { wallet: g.wallet, nonce: g.nonce, payload: g.payload };
             g?.settle({ status: 'taken', hash: '0xabc' });
             order.push('taker');
@@ -777,15 +778,15 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         const order: string[] = [];
         const ready = controlledBody();
         let result: unknown;
-        const lender = track(m.withNonceLock(wallet, async () => {
-            const scope = m.currentNonceLockScope(wallet)!;
+        const lender = track(m.withNonceLock('eth', wallet, async () => {
+            const scope = m.currentNonceLockScope('eth', wallet)!;
             await ready.body();
             result = await scope.lendToPriority({ nonce: 1, payload: null }, isSell);
             order.push('lender-resumed');
         }, { op: 'test.lender' }));
-        const routine = track(m.withNonceLock(wallet, async () => void order.push('routine'), { op: 'exit.sell' }));
-        const inel = track(m.withNonceLock(wallet, async () => void order.push('ineligible'), { lane: 'priority', op: 'antirug.other' }));
-        const taker = track(m.withNonceLock(wallet, async () => void order.push('taker'), { lane: 'priority', op: 'antirug.sell' }));
+        const routine = track(m.withNonceLock('eth', wallet, async () => void order.push('routine'), { op: 'exit.sell' }));
+        const inel = track(m.withNonceLock('eth', wallet, async () => void order.push('ineligible'), { lane: 'priority', op: 'antirug.other' }));
+        const taker = track(m.withNonceLock('eth', wallet, async () => void order.push('taker'), { lane: 'priority', op: 'antirug.sell' }));
         ready.release();
         await settle(lender.promise, routine.promise, inel.promise, taker.promise);
         expect(result).toEqual({ status: 'unused' });
@@ -798,23 +799,23 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         const order: string[] = [];
         const ready = controlledBody();
         let later: Tracked<void> | undefined;
-        const lender = track(m.withNonceLock(wallet, async () => {
-            const scope = m.currentNonceLockScope(wallet)!;
+        const lender = track(m.withNonceLock('eth', wallet, async () => {
+            const scope = m.currentNonceLockScope('eth', wallet)!;
             await ready.body();
             await scope.lendToPriority({ nonce: 1, payload: null }, isSell);
             order.push('lender-resumed');
         }, { op: 'test.lender' }));
-        const routine = track(m.withNonceLock(wallet, async () => void order.push('routine'), { op: 'exit.sell' }));
+        const routine = track(m.withNonceLock('eth', wallet, async () => void order.push('routine'), { op: 'exit.sell' }));
         const takerGate = controlledBody();
-        const taker = track(m.withNonceLock(wallet, async () => {
-            m.currentNonceLockScope(wallet)!.takeoverGrant()!.settle({ status: 'taken', hash: '0x1' });
+        const taker = track(m.withNonceLock('eth', wallet, async () => {
+            m.currentNonceLockScope('eth', wallet)!.takeoverGrant()!.settle({ status: 'taken', hash: '0x1' });
             await takerGate.body();
             order.push('taker');
         }, { lane: 'priority', op: 'antirug.sell' }));
         ready.release();
         await stepFor(10, 1);
         // Queued from outside the taker's call chain while it holds the lock.
-        later = track(m.withNonceLock(wallet, async () => void order.push('priority-later'), { lane: 'priority', op: 'antirug.approve' }));
+        later = track(m.withNonceLock('eth', wallet, async () => void order.push('priority-later'), { lane: 'priority', op: 'antirug.approve' }));
         takerGate.release();
         await settle(lender.promise, routine.promise, taker.promise, later.promise);
         expect(order).toEqual(['taker', 'priority-later', 'lender-resumed', 'routine']);
@@ -829,21 +830,21 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         const abort = new AbortController();
         let result: unknown;
         let other: Tracked<void> | undefined;
-        const lender = track(m.withNonceLock(wallet, async () => {
-            const scope = m.currentNonceLockScope(wallet)!;
+        const lender = track(m.withNonceLock('eth', wallet, async () => {
+            const scope = m.currentNonceLockScope('eth', wallet)!;
             await ready.body();
             result = await scope.lendToPriority({ nonce: 1, payload: null }, isSell);
         }, { op: 'test.lender', signal: abort.signal }));
         const takerGate = controlledBody();
-        const taker = track(m.withNonceLock(wallet, async () => {
-            m.currentNonceLockScope(wallet)!.takeoverGrant()!.settle({ status: 'taken', hash: '0x1' });
+        const taker = track(m.withNonceLock('eth', wallet, async () => {
+            m.currentNonceLockScope('eth', wallet)!.takeoverGrant()!.settle({ status: 'taken', hash: '0x1' });
             await takerGate.body();
         }, { lane: 'priority', op: 'antirug.sell' }));
         ready.release();
         await stepFor(10, 1);
         // Queued (from outside the taker's call chain) while the taker holds the lock, so it runs
         // before the lender and holds the lock long.
-        other = track(m.withNonceLock(wallet, () => long.body(), { lane: 'priority', op: 'antirug.approve' }));
+        other = track(m.withNonceLock('eth', wallet, () => long.body(), { lane: 'priority', op: 'antirug.approve' }));
         takerGate.release();
         await stepFor(1_000, 100);
         abort.abort(new Error('caller gave up'));
@@ -863,17 +864,17 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         const wallet = Wallet.createRandom().address;
         const h = controlledBody();
         let scope: ReturnType<typeof m.currentNonceLockScope> = null;
-        const holder = track(m.withNonceLock(wallet, async () => {
-            scope = m.currentNonceLockScope(wallet);
+        const holder = track(m.withNonceLock('eth', wallet, async () => {
+            scope = m.currentNonceLockScope('eth', wallet);
             await h.body();
         }, { op: 'test.holder' }));
         await stepFor(10, 1);
         const woke = track(scope!.whenYieldRequested());
-        const routine = track(m.withNonceLock(wallet, async () => {}, { op: 'exit.sell' }));
+        const routine = track(m.withNonceLock('eth', wallet, async () => {}, { op: 'exit.sell' }));
         await stepFor(10, 1);
         expect(woke.outcome()).toBe('pending');
         expect(scope!.priorityWaiterOps()).toEqual([]);
-        const prio = track(m.withNonceLock(wallet, async () => {}, { lane: 'priority', op: 'antirug.sell' }));
+        const prio = track(m.withNonceLock('eth', wallet, async () => {}, { lane: 'priority', op: 'antirug.sell' }));
         await stepFor(10, 1);
         expect(woke.outcome()).toBe('fulfilled');
         expect(scope!.priorityWaiterOps()).toEqual(['antirug.sell']);
@@ -888,8 +889,8 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         const ready = controlledBody();
         let thrown: unknown = null;
         let activeAfter: boolean | null = null;
-        const holder = track(m.withNonceLock(wallet, async () => {
-            const scope = m.currentNonceLockScope(wallet)!;
+        const holder = track(m.withNonceLock('eth', wallet, async () => {
+            const scope = m.currentNonceLockScope('eth', wallet)!;
             await ready.body();
             try {
                 await scope.lendToPriority({ nonce: 1, payload: null }, isSell);
@@ -899,8 +900,8 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
             activeAfter = scope.isActive();
             order.push('holder-done');
         }, { op: 'test.holder' }));
-        const routine = track(m.withNonceLock(wallet, async () => void order.push('routine'), { op: 'exit.sell' }));
-        const inel = track(m.withNonceLock(wallet, async () => void order.push('ineligible'), { lane: 'priority', op: 'antirug.other' }));
+        const routine = track(m.withNonceLock('eth', wallet, async () => void order.push('routine'), { op: 'exit.sell' }));
+        const inel = track(m.withNonceLock('eth', wallet, async () => void order.push('ineligible'), { lane: 'priority', op: 'antirug.other' }));
         ready.release();
         await settle(holder.promise, routine.promise, inel.promise);
         expect(String(thrown)).toContain('no eligible priority waiter');
@@ -914,13 +915,13 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         const ready = controlledBody();
         const reads: Array<[string, boolean]> = [];
         let scope: ReturnType<typeof m.currentNonceLockScope> = null;
-        const lender = track(m.withNonceLock(wallet, async () => {
-            scope = m.currentNonceLockScope(wallet);
+        const lender = track(m.withNonceLock('eth', wallet, async () => {
+            scope = m.currentNonceLockScope('eth', wallet);
             await ready.body();
             await scope!.lendToPriority({ nonce: 1, payload: null }, isSell);
             reads.push(['resumed', scope!.isActive()]);
         }, { op: 'test.lender' }));
-        const taker = track(m.withNonceLock(wallet, async () => void reads.push(['while-lent', scope!.isActive()]), { lane: 'priority', op: 'antirug.sell' }));
+        const taker = track(m.withNonceLock('eth', wallet, async () => void reads.push(['while-lent', scope!.isActive()]), { lane: 'priority', op: 'antirug.sell' }));
         ready.release();
         await settle(lender.promise, taker.promise);
         expect(reads).toEqual([['while-lent', false], ['resumed', true]]);
@@ -933,22 +934,22 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         const ready = controlledBody();
         let result: unknown;
         const queued: Tracked<void>[] = [];
-        const lender = track(m.withNonceLock(wallet, async () => {
-            const scope = m.currentNonceLockScope(wallet)!;
+        const lender = track(m.withNonceLock('eth', wallet, async () => {
+            const scope = m.currentNonceLockScope('eth', wallet)!;
             await ready.body();
             result = await scope.lendToPriority({ nonce: 1, payload: null }, isSell);
             order.push('lender-resumed');
         }, { op: 'test.lender' }));
         const takerGate = controlledBody();
-        const taker = track(m.withNonceLock(wallet, async () => {
+        const taker = track(m.withNonceLock('eth', wallet, async () => {
             await takerGate.body();
             throw new Error('taker failed before signing');
         }, { lane: 'priority', op: 'antirug.sell' }));
         ready.release();
         await stepFor(10, 1);
         // Queued from outside the taker's call chain while it holds the lock.
-        queued.push(track(m.withNonceLock(wallet, async () => void order.push('ineligible'), { lane: 'priority', op: 'antirug.other' })));
-        queued.push(track(m.withNonceLock(wallet, async () => void order.push('routine'), { op: 'exit.sell' })));
+        queued.push(track(m.withNonceLock('eth', wallet, async () => void order.push('ineligible'), { lane: 'priority', op: 'antirug.other' })));
+        queued.push(track(m.withNonceLock('eth', wallet, async () => void order.push('routine'), { op: 'exit.sell' })));
         takerGate.release();
         // A bounded window (the bodies make no RPC call), so a lender that never resumes reads pending.
         await stepFor(1_000, 10);
@@ -966,19 +967,19 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         let result: unknown;
         let secondSaw: unknown = 'not-run';
         let firstRan = false;
-        const lender = track(m.withNonceLock(wallet, async () => {
-            const scope = m.currentNonceLockScope(wallet)!;
+        const lender = track(m.withNonceLock('eth', wallet, async () => {
+            const scope = m.currentNonceLockScope('eth', wallet)!;
             await ready.body();
             const lent = scope.lendToPriority({ nonce: 3, payload: null }, isSell);
             abort.abort(new Error('watchdog'));
             result = await lent;
             order.push('lender-resumed');
         }, { op: 'test.lender' }));
-        const routine = track(m.withNonceLock(wallet, async () => void order.push('routine'), { op: 'exit.sell' }));
-        const inel = track(m.withNonceLock(wallet, async () => void order.push('ineligible'), { lane: 'priority', op: 'antirug.other' }));
-        const first = track(m.withNonceLock(wallet, async () => void (firstRan = true), { lane: 'priority', op: 'antirug.sell', signal: abort.signal }));
-        const second = track(m.withNonceLock(wallet, async () => {
-            const g = m.currentNonceLockScope(wallet)!.takeoverGrant();
+        const routine = track(m.withNonceLock('eth', wallet, async () => void order.push('routine'), { op: 'exit.sell' }));
+        const inel = track(m.withNonceLock('eth', wallet, async () => void order.push('ineligible'), { lane: 'priority', op: 'antirug.other' }));
+        const first = track(m.withNonceLock('eth', wallet, async () => void (firstRan = true), { lane: 'priority', op: 'antirug.sell', signal: abort.signal }));
+        const second = track(m.withNonceLock('eth', wallet, async () => {
+            const g = m.currentNonceLockScope('eth', wallet)!.takeoverGrant();
             // It reads the grant and returns without settling it: the lent nonce stays unsettled.
             secondSaw = g === null ? null : g.nonce;
             order.push('second');
@@ -998,15 +999,15 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         const wallet = Wallet.createRandom().address;
         const h = controlledBody();
         let scope: ReturnType<typeof m.currentNonceLockScope> = null;
-        const holder = track(m.withNonceLock(wallet, async () => {
-            scope = m.currentNonceLockScope(wallet);
+        const holder = track(m.withNonceLock('eth', wallet, async () => {
+            scope = m.currentNonceLockScope('eth', wallet);
             await h.body();
         }, { op: 'test.holder' }));
         await stepFor(10, 1);
         const woke = track(scope!.whenYieldRequested(isSell));
-        const inel = track(m.withNonceLock(wallet, async () => {}, { lane: 'priority', op: 'antirug.other' }));
+        const inel = track(m.withNonceLock('eth', wallet, async () => {}, { lane: 'priority', op: 'antirug.other' }));
         const ticket = m.createNonceLockTicket();
-        const promoted = track(m.withNonceLock(wallet, async () => {}, { lane: 'routine', op: 'exit.sell', ticket }));
+        const promoted = track(m.withNonceLock('eth', wallet, async () => {}, { lane: 'routine', op: 'exit.sell', ticket }));
         await stepFor(10, 1);
         expect(woke.outcome()).toBe('pending');
         ticket.promote();
@@ -1024,8 +1025,8 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         let thrown: unknown = null;
         let seen: unknown = 'not-run';
         const ticket = m.createNonceLockTicket();
-        const lender = track(m.withNonceLock(wallet, async () => {
-            const scope = m.currentNonceLockScope(wallet)!;
+        const lender = track(m.withNonceLock('eth', wallet, async () => {
+            const scope = m.currentNonceLockScope('eth', wallet)!;
             await ready.body();
             try {
                 result = await scope.lendToPriority({ nonce: 9, payload: 'x' }, isSell);
@@ -1033,8 +1034,8 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
                 thrown = e;
             }
         }, { op: 'test.lender' }));
-        const waiter = track(m.withNonceLock(wallet, async () => {
-            const g = m.currentNonceLockScope(wallet)!.takeoverGrant();
+        const waiter = track(m.withNonceLock('eth', wallet, async () => {
+            const g = m.currentNonceLockScope('eth', wallet)!.takeoverGrant();
             seen = g === null ? null : g.nonce;
             g?.settle({ status: 'taken', hash: '0x9' });
         }, { lane: 'routine', op: 'exit.sell', ticket }));

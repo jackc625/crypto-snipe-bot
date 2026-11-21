@@ -85,10 +85,10 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
         let nestedRan = false;
         let thirdStartedAt: number | null = null;
         const outer = track(
-            withNonceLock(wallet, async () => {
+            withNonceLock(sc.ctx.chain.name, wallet, async () => {
                 outerStarted = true;
                 // The same wallet, spelled the way a checksummed caller spells it (keys are lowercased).
-                await withNonceLock(ethers.getAddress(wallet), async () => {
+                await withNonceLock(sc.ctx.chain.name, ethers.getAddress(wallet), async () => {
                     nestedRan = true;
                     return 'nested';
                 });
@@ -96,7 +96,7 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
             }),
         );
         const third = track(
-            withNonceLock(wallet.toLowerCase(), async () => {
+            withNonceLock(sc.ctx.chain.name, wallet.toLowerCase(), async () => {
                 thirdStartedAt = Date.now();
                 return 'third';
             }),
@@ -148,13 +148,13 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
         let afterRelease: Tracked<string> | null = null;
         let releasedAt: number | null = null;
         const outer = track(
-            withNonceLock(wallet, async () => {
+            withNonceLock(sc.ctx.chain.name, wallet, async () => {
                 // Fire-and-forget work started inside the hold (see the file header for the binding).
                 setTimeout(AsyncResource.bind(() => {
-                    duringHold = track(withNonceLock(wallet, async () => 'during'));
+                    duringHold = track(withNonceLock(sc.ctx.chain.name, wallet, async () => 'during'));
                 }), 1_000);
                 setTimeout(AsyncResource.bind(() => {
-                    afterRelease = track(withNonceLock(wallet, async () => 'after'));
+                    afterRelease = track(withNonceLock(sc.ctx.chain.name, wallet, async () => 'after'));
                 }), 10_000);
                 // The outer op holds the lock for 5 s of fake time.
                 await new Promise<void>((r) => setTimeout(r, 5_000));
@@ -188,13 +188,13 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
         const wallet = sc.wallet.address;
         const other = new Wallet(ethers.id('realpath.plan-23-09.other-wallet')).address;
         let nestedRan = false;
-        const outer = withNonceLock(wallet, async () => {
-            await withNonceLock(other, async () => {
+        const outer = withNonceLock(sc.ctx.chain.name, wallet, async () => {
+            await withNonceLock(sc.ctx.chain.name, other, async () => {
                 nestedRan = true;
             });
             return 'outer';
         });
-        const third = withNonceLock(wallet, async () => 'third');
+        const third = withNonceLock(sc.ctx.chain.name, wallet, async () => 'third');
         expect(await stepUntil(outer, { maxSteps: 10 })).toBe('outer');
         expect(await stepUntil(third, { maxSteps: 10 })).toBe('third');
         expect(nestedRan).toBe(true);

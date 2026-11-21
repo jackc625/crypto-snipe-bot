@@ -355,7 +355,7 @@ export async function v3LiquidityGate(ctx: ChainContext, pool: V3PoolRef, feeTie
 // only catches advancement on the NEXT attempt, not the initial collision.
 //
 // Both buy sites now call this helper. It wraps the submit in
-// withNonceLock(ctx.wallet.address, …), mirroring the sell-side idiom
+// withNonceLock(ctx.chain.name, ctx.wallet.address, …), mirroring the sell-side idiom
 // (executePublicFallbackSell / executePartialSell). NO DOUBLE-LOCK: the buy sites
 // (handleNewPairForChain / handleNewV3PoolForChain — the top-level pair/pool event
 // handlers) are NOT nested inside any other same-wallet withNonceLock hold, so this
@@ -439,7 +439,7 @@ export async function submitBuyTx(
     handle.leg = 'buy';
     // Plan 24-12 Task 10 (D-57): the token is named in the buy settle's takeover grant and alerts.
     handle.token = intent.token;
-    return withNonceLock(ctx.wallet.address, async () => {
+    return withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
         // D-12 (plan 24-10, AUD-DB-004; OD-18): the write-ahead intent, inside the nonce lock and before
         // the strategy runs. better-sqlite3 commits it before the next line, so from here on a crash,
         // kill or stop leaves a durable record that boot reconciliation checks against the chain.
@@ -1586,6 +1586,7 @@ async function deliberateBuyBody(
     let priv: Awaited<ReturnType<typeof escalatePrivateBuy>>;
     try {
         priv = await withNonceLock(
+            ctx.chain.name,
             ctx.wallet.address,
             async () => {
                 // D-12 (plan 24-13 Task 1): the write-ahead intent, inside the nonce lock and before the
@@ -1893,7 +1894,7 @@ async function deliberateBuyBody(
 
     let mined: { hash: string; nonce: number; receipt: TransactionReceipt };
     try {
-        const settled = await withNonceLock(ctx.wallet.address, async () => {
+        const settled = await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
             // Plan 24-25 Task 1 (AUD-BUY-044, CR-03, D-26; AUD-BUY-048, WR-03, D-46): signing-time safety
             // for the public leg, a separate transaction signed long after the private leg's check. Before
             // anything is populated or signed, the same check as the private leg runs on the live state:
@@ -1942,7 +1943,7 @@ async function deliberateBuyBody(
             throw new NonceLockError(
                 'NONCE_LOCK_PREEMPTED',
                 `The deliberate public buy at nonce ${settledBuy.nonce} was taken over by ${settledBuy.takenBy} (${settledBuy.takeoverHash}); nothing of it executed`,
-                { wallet: ctx.wallet.address.toLowerCase(), heldBy: settledBuy.takenBy, requestedBy: 'buy.deliberate.public' },
+                { chain: ctx.chain.name, wallet: ctx.wallet.address.toLowerCase(), heldBy: settledBuy.takenBy, requestedBy: 'buy.deliberate.public' },
                 { via: 'nonce-takeover', nonce: settledBuy.nonce, cancelledHashes: settledBuy.cancelledHashes, takeoverHash: settledBuy.takeoverHash },
             );
         }

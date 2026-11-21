@@ -111,7 +111,7 @@ function viewOf(p: JobPosition): JobPositionView {
     let state = p.state;
     let reason = p.reason;
     if (state === 'selling' && p.budget !== null && !p.budget.bodyEntered && p.wallet !== null) {
-        const holder = nonceLockHolderOp(p.wallet);
+        const holder = nonceLockHolderOp(p.trade.chain, p.wallet);
         if (holder !== null) {
             state = 'waiting-for-wallet';
             reason = holder;
@@ -130,9 +130,9 @@ export function getEmergencyJob(jobId: string): JobView | null {
     return job ? jobView(job) : null;
 }
 
-/** The wallet's stuck mark when it blocks every takeover (24-12 takeoverBlocked), else null. */
-function blockingMark(wallet: string): { nonce: number; ownerOp: string } | null {
-    const m = getStuckWallets().find((w) => w.wallet === wallet.toLowerCase() && w.takeoverBlocked);
+/** The wallet's stuck mark on `chain` when it blocks every takeover (24-12 takeoverBlocked), else null (AUD-TX-037, D-257: marks are per chain). */
+function blockingMark(chain: string, wallet: string): { nonce: number; ownerOp: string } | null {
+    const m = getStuckWallets().find((w) => w.chain.toLowerCase() === chain.toLowerCase() && w.wallet === wallet.toLowerCase() && w.takeoverBlocked);
     return m ? { nonce: m.nonce, ownerOp: m.ownerOp } : null;
 }
 
@@ -175,7 +175,7 @@ async function runPosition(contexts: ChainContext[], job: Job, p: JobPosition): 
         Object.assign(p, { state: 'failed-held', reason: 'dex-unresolved: the stored DEX is missing or not configured on this chain' });
         return;
     }
-    const stuck = blockingMark(ctx.wallet.address);
+    const stuck = blockingMark(ctx.chain.name, ctx.wallet.address);
     if (stuck) {
         Object.assign(p, { state: 'blocked', reason: `wallet-stuck on nonce ${stuck.nonce} (held by ${stuck.ownerOp})` });
         return;
@@ -227,7 +227,7 @@ async function runJob(contexts: ChainContext[], job: Job): Promise<void> {
         if (blocked.length === 0) break;
         await sleep(BLOCKED_TICK_MS);
         for (const p of blocked) {
-            if (p.wallet !== null && blockingMark(p.wallet) !== null) continue;
+            if (p.wallet !== null && blockingMark(p.trade.chain, p.wallet) !== null) continue;
             await runPosition(contexts, job, p);
         }
     }

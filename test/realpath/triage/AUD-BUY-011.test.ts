@@ -99,7 +99,7 @@ async function queuedBuy(sc: Scenario<'v2'>): Promise<{ release: () => void; loc
     const gate = new Promise<void>((r) => {
         release = r;
     });
-    const lockHeld = withNonceLock(sc.wallet.address, async () => {
+    const lockHeld = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
         entered = true;
         await gate;
     });

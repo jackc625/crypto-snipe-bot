@@ -33,7 +33,7 @@ describe('AUD-TX-044: a throw in the wallet lock\'s release leaves the holder se
             const inBody = new Promise<void>((r) => (entered = r));
             let go!: () => void;
             const release = new Promise<void>((r) => (go = r));
-            const first = m.withNonceLock(wallet, async () => {
+            const first = m.withNonceLock('eth', wallet, async () => {
                 entered();
                 await release;
                 process.env.WATCHDOG_BUDGET_MS = 'sixty-seconds';
@@ -44,7 +44,7 @@ describe('AUD-TX-044: a throw in the wallet lock\'s release leaves the holder se
                 () => (firstOutcome = 'rejected'),
             );
             await inBody;
-            const second = m.withNonceLock(wallet, async () => {
+            const second = m.withNonceLock('eth', wallet, async () => {
                 secondRan = true;
             }, { lane: 'routine', op: 'test.next' });
             second.then(
@@ -61,7 +61,7 @@ describe('AUD-TX-044: a throw in the wallet lock\'s release leaves the holder se
             else process.env.WATCHDOG_BUDGET_MS = saved;
             ticket.finish();
         }
-        const holderAfter = m.nonceLockHolderOp(wallet);
+        const holderAfter = m.nonceLockHolderOp('eth', wallet);
 
         // closes-finding: AUD-TX-044
         fixedBug(ctx, 'AUD-TX-044', {

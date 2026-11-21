@@ -181,6 +181,7 @@ function tinyCfg(overrides: Partial<ReconcileConfig> = {}): ReconcileConfig {
         // Plan 24-12 Task 6 (AUD-TX-016): the chain's tip floor (ETH 1 gwei) and its step key.
         priorityFeeFloorWei: parseUnits('1', 'gwei'),
         priorityFeeStepKey: 'ETH_PRIORITY_FEE_STEP_GWEI',
+        chain: 'eth',
         reserveSellGas: true,
         sellGasLimit: 300_000n,
         // Plan 24-12 (AUD-TX-021): the exit reserve's sell tip (the sell tip ceiling default).
@@ -994,7 +995,7 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         // the caller's transaction (a gas limit under the cap stays as built).
         const txBuilder = async (): Promise<TransactionRequest> => ({ to: BOT_WETH, gasLimit: 21_000n });
         let release: () => void = () => undefined;
-        const held = nonceAuthority.withNonceLock(BOT_WALLET.toLowerCase(), () => new Promise<void>((r) => { release = r; }));
+        const held = nonceAuthority.withNonceLock('eth', BOT_WALLET.toLowerCase(), () => new Promise<void>((r) => { release = r; }));
         try {
             await eventLoopTurn();
             // Plan 24-25 Task 2 (AUD-BUY-053, WR-08): with the buy's write-ahead intent (the intent-less
