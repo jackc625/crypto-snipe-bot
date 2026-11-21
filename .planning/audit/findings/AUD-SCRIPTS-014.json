@@ -31,7 +31,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md WR-56, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-22 checks sibling sites with its fix.",
-  "status": "candidate",
+  "status": "confirmed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -52,5 +52,11 @@
   "found_date": "2026-11-20",
   "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "runR9 runs migrateSchema alone outside any transaction and never runs runLegacyDataUpgrade, so db:upgrade's real sequence and the 'mainnet' rewrite are never proven on the copy (WR-56)",
+    "test_id": "AUD-SCRIPTS-014"
+  }
 }
