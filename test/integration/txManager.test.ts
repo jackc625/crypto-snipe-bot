@@ -145,9 +145,11 @@ describe('sendTxWithRetry (multi-chain path)', () => {
         // Phase 24 plan 24-05 (AUD-TX-012, D-04): sendTxWithRetry now always hands the strategy a
         // handle carrying the chain's inclusion re-check config (<PREFIX>_CONFIRM_DEPTH, the template
         // block time, the chain alert); this mock chain sets neither, so the defaults 3 and 12000 apply.
+        // Plan 24-27 (AUD-EXIT-035): the handle also carries the caller's builder as `rebuild` on every send, so each
+        // later attempt signs a fresh build (was: only a buy's).
         expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
             expect.any(Object), expect.anything(), expect.anything(), 5, undefined,
-            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) } },
+            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) }, rebuild: txBuilder },
         );
     });
 
@@ -160,7 +162,7 @@ describe('sendTxWithRetry (multi-chain path)', () => {
 
         expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
             expect.any(Object), expect.anything(), expect.anything(), 3, undefined,
-            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) } },
+            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) }, rebuild: txBuilder },
         );
     });
 
@@ -176,7 +178,7 @@ describe('sendTxWithRetry (multi-chain path)', () => {
 
         expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
             expect.any(Object), expect.anything(), expect.anything(), 3, 2.0,
-            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) } },
+            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) }, rebuild: txBuilder },
         );
     });
 
