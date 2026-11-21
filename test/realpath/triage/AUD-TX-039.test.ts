@@ -19,15 +19,16 @@
 //     is mined. Correct: after the last attempt the lock is kept until its nonce is decided, so the probe
 //     never starts while that nonce is still open (watched for a bounded 6 minutes of fake time).
 //
-// The passthrough claim is converted to fixedBug with its fix: every passthrough send signs first, and a
-// broadcast that timed out or failed in transport settles the signed transaction with the lock held.
+// Both claims are converted to fixedBug with their fixes: every passthrough send signs first, and a
+// broadcast that timed out or failed in transport settles the signed transaction with the lock held; a
+// bloXroute send whose last relayed transaction is still open when the helper throws cancels that nonce
+// with a 0-value transfer to the wallet, the lock held until the nonce is decided (operator ruling D-426).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { Contract, ethers } from 'ethers';
 import { fixedBug } from '../harness/fixedBug';
-import { knownBug } from '../harness/knownBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { probeWalletLock } from './fixtures/AUD-TX-002-lock';
 import { ROUTER_ABI } from '../../../src/utils/abis';
@@ -118,16 +119,14 @@ describe('AUD-TX-039: the lock is released while the last transaction can still 
         }
         const relayed = node.submitted.filter((s) => s.route === 'bloxroute' && s.tx.nonce === nonce);
 
-        knownBug(ctx, 'AUD-TX-039', {
+        // closes-finding: AUD-TX-039
+        fixedBug(ctx, 'AUD-TX-039', {
             claim: 'bloxroute-final-attempt-releases-lock-unsettled',
             correct: { relayedAtNonce: true, probeStartedWhileNonceOpen: false },
-            observed: { relayedAtNonce: true, probeStartedWhileNonceOpen: true },
             actual: {
                 relayedAtNonce: relayed.length > 0 && relayed.every((s) => node.statusOf(s.hash) !== 'mined'),
                 probeStartedWhileNonceOpen: probe.started() && probe.minedAtStart() === nonce,
             },
-            expectedPlain: 'After the last relayed attempt the lock is kept until its nonce is decided (mined, replaced or used), so no other op of the wallet signs on that nonce.',
-            actualPlain: 'After the last relayed attempt the helper throws and the lock is released while the relayed transactions can still land at the nonce: the next op of the wallet starts on it.',
         });
     });
 });

@@ -114,6 +114,13 @@ export interface SettleOptions {
    * anti-rug ceilings make the takeover bid valid, the settle returns 'antirug-takeover-due'.
    */
   antiRugUpgraded?: { requested(): boolean; whenRequested(): Promise<void> };
+  /**
+   * AUD-TX-039 (D-426): the first check signs a replacement at once instead of after the wait bound (the
+   * bloXroute cancel: `sent` is the last relayed transaction priced at its bid, and the replacement is the
+   * 0-value transfer the `sent` shape describes). When the ceiling blocks it, the wallet is marked stuck and
+   * alerted at that first check (D-05).
+   */
+  replaceAtOnce?: boolean;
 }
 
 /**
@@ -311,7 +318,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
   const startBlock = (await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber())) ?? null;
   let stuckSince: number | null = null;
   /** True while the ceiling blocks a valid replacement: the settle re-tries one every block. */
-  let blocked = false;
+  let blocked = opts.replaceAtOnce === true;
   let lastStuckAlertAt: number | null = null;
   /** AUD-TX-041: the last tx.replace.broadcast-failed alert (at most once per 10 x the bound). */
   let lastBroadcastAlertAt: number | null = null;

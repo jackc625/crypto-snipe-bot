@@ -9,7 +9,8 @@
 //     through a provider configured as the bot's providers are (src/utils/provider.ts: a static network,
 //     here chain 97, BSC testnet) on the scenario's RPC; the relay accepts what it is sent. Correct: the
 //     relayed transaction is signed for the provider's chain (97). The send is then left to end by itself
-//     (one attempt, its confirm window) within a bounded 2-minute window of fake time.
+//     (one attempt, its confirm window, then the cancel of its still-open nonce, AUD-TX-039, decided by a
+//     chain-56 transfer of the wallet mined at that nonce) within a bounded 2-minute window of fake time.
 //   - public-tip-above-leg-tip-ceiling: src/utils/mevStrategies/reconciliation.ts publicFeeOverrides (the
 //     fee of the exit's public fallback sell and of the deliberate public buy) takes the node's
 //     maxPriorityFeePerGas uncapped by the leg's tip ceiling. On the real path: an ETH scenario whose node
@@ -54,8 +55,21 @@ describe('AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip i
         );
         await stepUntilTrue(() => node.submitted.length > 0, { what: 'the relay accepting the transaction', maxSteps: 20_000 });
         const relayed = node.submitted[0];
+        // AUD-TX-039 (D-426): once its one attempt misses its window, the send cancels the still-open nonce with a
+        // public 0-value transfer signed for the provider's chain (97), which this chain-56 node refuses, and
+        // keeps the lock until the nonce is decided. Once that cancel reached the node, another 0-value
+        // transfer of the wallet signed for chain 56 (the operator's own cancel from another tool) is mined at
+        // the nonce, so the send ends by itself.
         const end = Date.now() + 2 * 60_000;
-        while (!ended && Date.now() < end) await stepFor(250, 50);
+        let consumed = false;
+        while (!ended && Date.now() < end) {
+            await stepFor(250, 50);
+            if (!consumed && node.callLog.some((c) => c.method === 'eth_sendRawTransaction')) {
+                consumed = true;
+                const raw = await sc.ctx.wallet.signTransaction({ type: 0, chainId: 56n, nonce: relayed.tx.nonce, to: wallet.address, value: 0n, data: '0x', gasLimit: 21_000n, gasPrice: 10n * GWEI });
+                node.mine({ include: [node.addForeignTransaction(raw)] });
+            }
+        }
 
         // closes-finding: AUD-TX-049
         fixedBug(ctx, 'AUD-TX-049', {
