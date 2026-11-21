@@ -186,6 +186,48 @@ None.
 - The bloXroute cancel adds about one BSC block before a sell's public fallback, and longer if the cancel needs
   the D-05 ladder. The ladder bound must count it.
 
+## Post-plan realpath fixes (slice 7)
+
+The orchestrator's whole realpath run at f297b2aa failed 5 tests. Each failed alone too, so load was not
+the cause, and all 5 passed at 916f49fb, before the plan. Each was bisected in a temporary worktree,
+which was removed afterwards.
+
+| # | Test | Cause commit | Class | Fix commit |
+|---|------|--------------|-------|------------|
+| 1 | buyClaim.test.ts "two chains" (landed 1, expected 2) | 248eab01 (one lock per chain) | a | f60cea5c |
+| 2 | AUD-API-004 (h) (no approval.preempted-by-antirug) | c7e27299 (AUD-TX-047) | a | 2dd636bc |
+| 3 | AUD-EXIT-004 antirug-takeover-of-stuck-approve-at-buy (same) | c7e27299 (AUD-TX-047) | a | 2dd636bc |
+| 4 | AUD-BUY-029 (deliberate.public.tip-capped never logged) | 06a42b80 (AUD-TX-049) | b | d3867e94 |
+| 5 | AUD-EXIT-007 presign-throw-counted-and-pauses (7 alerts, expected 2) | 44c73c11 (AUD-TX-046) | b/c | 8c266d03 |
+
+1. The stand-in second chain (the eth context renamed base) shared the eth node and key. Once each chain
+   had its own lock, both chains signed the same buy, byte for byte, at nonce 0. One transaction landed
+   and two trades rows were written. A real chain has its own nonce space and chain id, so this cannot
+   happen in production. The stand-in now signs with its own key, and the fixture's driveChain takes an
+   optional `senders` list.
+2. and 3. The taker re-sends the approval unchanged. Since AUD-TX-047, approve-at-buy reports that as its
+   own approval landed (`approval.at-buy.settled` with the taker's hash, plus one
+   `tx.takeover.same-transaction` alert), not as preempted. Only the test details changed.
+4. The tip was still capped, but publicFeeOverrides now caps it before the deliberate buy's own clamp
+   runs, so that clamp never fired and its log line was lost. publicFeeOverrides now logs
+   `tx.public.tip-capped` for every leg, and the dead clamp was removed.
+5. With MEV_SELL_FALLBACK_ATTEMPTS=0, the helper's zero-attempt exit sent "MEV submit exhausted 0 attempts
+   ... raise the budget" on every exit poll: 5 extra alerts. That alert reaches the operator only since
+   AUD-TX-046. A budget of 0 now logs `mev.escalation.no-private-attempts` (info) and sends no alert. It
+   still throws, so the fallback is unchanged.
+
+No new finding was registered and the register was not changed.
+
+Runs:
+- The five files together: 5 files, 54/54.
+- The takeover and settle set: 22 files, 70/70.
+- Scenarios: 4 files, 22/22, no recording differed.
+- Unit and integration: 166 files, 1521/1521.
+- The whole realpath project: 218 files, 928/928, 0 failed, 0 unhandled.
+
+Every run had 0 failed and 0 unhandled. tsc passed on all three configs. Census: 27 sites, 0 problems.
+The manifest check printed MANIFEST-OK, triage printed RESULT PASS and check:commits printed RESULT PASS.
+
 ## Self-Check: PASSED
 
 - Each fix commit above is an ancestor of HEAD.
