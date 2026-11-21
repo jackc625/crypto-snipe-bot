@@ -997,7 +997,20 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         const held = nonceAuthority.withNonceLock(BOT_WALLET.toLowerCase(), () => new Promise<void>((r) => { release = r; }));
         try {
             await eventLoopTurn();
-            const submitted = bot.submitBuyTx(asCtx(ctx), txBuilder);
+            // Plan 24-25 Task 2 (AUD-BUY-053, WR-08): with the buy's write-ahead intent (the intent-less
+            // branch is deleted); the db is this file's mock.
+            const submitted = bot.submitBuyTx(asCtx(ctx), txBuilder, undefined, {
+                token: V2_TOKEN,
+                source: 'factory',
+                poolType: 'v2',
+                dexName: 'uniswap-v2',
+                feeTier: null,
+                pairOrPool: V2_PAIR,
+                amountInWei: 10_000_000_000_000_000n,
+                deadlineTs: Math.floor(Date.now() / 1000) + 60,
+                id: null,
+                reservation: null,
+            });
             await eventLoopTurn();
             expect(sendTxWithRetrySpy, 'buy submits while the wallet lock is held').not.toHaveBeenCalled();
             release();

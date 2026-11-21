@@ -34,6 +34,7 @@ import { Transaction, parseEther } from 'ethers';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import { seamBuyIntent } from './fixtures/AUD-BUY-053-intent';
 
 const GWEI = 1_000_000_000n;
 const DEAD = '0x000000000000000000000000000000000000dEaD';
@@ -117,8 +118,9 @@ describe('AUD-TX-010: the strategies always run the buy model (OD-55, D-17)', ()
         sc.node.setBalance(sc.wallet.address, parseEther('10'));
         await stepFor(1_000);
         let settled = false;
-        // A buy through the real buy seam (no intent row: the seam's plain path), never included.
-        void sc.graph.bot.submitBuyTx(sc.ctx, async () => ({ to: DEAD, value: parseEther('0.01'), data: '0x', gasLimit: 100_000n })).then(
+        // A buy through the real buy seam, never included. Plan 24-25 Task 2 (AUD-BUY-053): with its
+        // write-ahead intent (was: no intent row, the seam's plain path, now deleted).
+        void sc.graph.bot.submitBuyTx(sc.ctx, async () => ({ to: DEAD, value: parseEther('0.01'), data: '0x', gasLimit: 100_000n }), undefined, seamBuyIntent(sc, parseEther('0.01'))).then(
             () => void (settled = true),
             () => void (settled = true),
         );

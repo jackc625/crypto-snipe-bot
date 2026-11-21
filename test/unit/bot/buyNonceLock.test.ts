@@ -55,11 +55,21 @@ const WALLET = '0x1111111111111111111111111111111111111111';
 
 function buildCtx() {
     return {
-        chain: { name: 'eth', displayName: '[ETH]' },
+        // Plan 24-25 Task 2 (AUD-BUY-053, D-12): the buy runs its in-lock risk re-check (snipeAmount,
+        // maxCapital) and reads the head for its intent row's created_block.
+        chain: { name: 'eth', displayName: '[ETH]', snipeAmount: '0.01', maxCapital: '1.0' },
         wallet: { address: WALLET },
-        httpProvider: {},
+        httpProvider: { getBlockNumber: async () => 100 },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
     };
+}
+
+/**
+ * Plan 24-25 Task 2 (AUD-BUY-053, WR-08): submitBuyTx needs the buy's write-ahead intent (its intent-less
+ * branch is deleted); each submit here is a V2 buy of its own token.
+ */
+function intentFor(token: string): Parameters<typeof mod.submitBuyTx>[3] {
+    return { token, source: 'factory', poolType: 'v2', dexName: 'uniswap-v2', feeTier: null, pairOrPool: '0x2222222222222222222222222222222222222222', amountInWei: 10_000_000_000_000_000n, deadlineTs: Math.floor(Date.now() / 1000) + 60, id: null, reservation: null };
 }
 
 beforeEach(async () => {
@@ -94,7 +104,7 @@ describe('Phase 21.2 / WR-01 — the buy submit routes through the REAL withNonc
         const txBuilder = async () => ({ to: '0xrouter', data: '0xdead', value: 1n });
 
         // Start the buy (acquires the wallet lock, enters its body, then awaits).
-        const buyP = mod.submitBuyTx(ctx, txBuilder);
+        const buyP = mod.submitBuyTx(ctx, txBuilder, undefined, intentFor('0x00000000000000000000000000000000000000b1'));
         // Yield so the buy body has actually started before the sell is queued.
         await Promise.resolve();
         await Promise.resolve();
@@ -126,7 +136,7 @@ describe('Phase 21.2 / WR-01 — the buy submit routes through the REAL withNonc
     it('submitBuyTx returns the real hash from sendTxWithRetry', async () => {
         buySubmitImpl = async () => '0xrealbuyhash';
         const ctx = buildCtx() as unknown as Parameters<typeof mod.submitBuyTx>[0];
-        const hash = await mod.submitBuyTx(ctx, async () => ({ to: '0xr', data: '0x', value: 0n }));
+        const hash = await mod.submitBuyTx(ctx, async () => ({ to: '0xr', data: '0x', value: 0n }), undefined, intentFor('0x00000000000000000000000000000000000000b2'));
         expect(hash).toBe('0xrealbuyhash');
     });
 });

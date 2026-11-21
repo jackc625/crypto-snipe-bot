@@ -29,6 +29,7 @@ import { Transaction, parseEther } from 'ethers';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
+import { seamBuyIntent } from './fixtures/AUD-BUY-053-intent';
 
 const GWEI = 1_000_000_000n;
 const DEAD = '0x000000000000000000000000000000000000dEaD';
@@ -93,9 +94,10 @@ describe('AUD-TX-019: no total ceiling on the gas price (OD-55, D-17)', () => {
         sc.node.mine({ include: [], baseFeePerGas: 400n * GWEI });
         sc.node.setBalance(sc.wallet.address, parseEther('10'));
         await stepFor(1_000);
-        // A buy through the real buy seam (no intent row: the seam's plain path), run until it settles.
+        // A buy through the real buy seam, run until it settles. Plan 24-25 Task 2 (AUD-BUY-053): with its
+        // write-ahead intent (was: no intent row, the seam's plain path, now deleted).
         let buySettled = false;
-        void sc.graph.bot.submitBuyTx(sc.ctx, async () => ({ to: DEAD, value: BUY_VALUE, data: '0x', gasLimit: 100_000n })).then(
+        void sc.graph.bot.submitBuyTx(sc.ctx, async () => ({ to: DEAD, value: BUY_VALUE, data: '0x', gasLimit: 100_000n }), undefined, seamBuyIntent(sc, BUY_VALUE)).then(
             () => void (buySettled = true),
             () => void (buySettled = true),
         );

@@ -3,14 +3,16 @@
 // correct-behavior test of the strategies' write-ahead hook BroadcastHandle.onSigned
 // (src/utils/mevStrategies/types.ts). Each strategy calls it once per attempt, right after the
 // attempt is signed and BEFORE any send of it, with the signed transaction's hash, its nonce and,
-// for a Flashbots bundle, its last target block. No buy handler passes the hook yet; this test
-// passes it to the real src/bot.ts submitBuyTx (the nonce-locked buy submit) on each route:
+// for a Flashbots bundle, its last target block. This test passes the hook to the real strategy
+// dispatch, src/utils/txManager.ts sendTxWithRetry on the buy leg, under the graph's own wallet nonce
+// lock (plan 24-25 Task 2, AUD-BUY-053: src/bot.ts submitBuyTx needs an intent, whose own hook is the
+// one it hands the strategy; this was its deleted intent-less branch), on each route:
 //   - eth, Flashbots (flashbots.ts): at the hook, no relay body has arrived yet (not the relay's
 //     simulate, not sendBundle) and nothing was submitted; the hash is the one the relay's bundle
 //     carried; lastTargetBlock is the bundle's last target block (MEV_BUY_TARGET_BLOCKS 3);
 //   - base, the public route (passthrough.ts, its sign-then-broadcast branch for a caller with the
 //     hook): at the hook nothing was submitted; the hash is the transaction the node received and
-//     mined, and submitBuyTx returns it;
+//     mined, and the send returns it;
 //   - bsc, bloXroute (bloxroute.ts): at the hook no relay body has arrived; the hash is the one the
 //     relay accepted.
 // The buy transaction is the one the snipe builds (the router's swapExactETHForTokens with the
@@ -51,6 +53,15 @@ function buyBuilder(sc: Scenario<'v2'>): () => Promise<ethers.TransactionRequest
         });
 }
 
+/** The buy leg's strategy dispatch under the graph's own wallet nonce lock, with `handle` (the hook). */
+async function lockedBuySend(sc: Scenario<'v2'>, builder: () => Promise<ethers.TransactionRequest>, handle: { onSigned: HookRecorderFn }): Promise<string> {
+    const { withNonceLock } = await import('../../src/utils/nonceAuthority');
+    const { sendTxWithRetry } = await import('../../src/utils/txManager');
+    return withNonceLock(sc.wallet.address, () => sendTxWithRetry(builder, sc.ctx, undefined, undefined, undefined, undefined, { leg: 'buy', ...handle }), { op: 'buy.snipe' });
+}
+
+type HookRecorderFn = (a: { hash: string; nonce: number; lastTargetBlock?: number }) => void;
+
 function hookRecorder(sc: Scenario): { calls: HookCall[]; onSigned: (a: { hash: string; nonce: number; lastTargetBlock?: number }) => void } {
     const calls: HookCall[] = [];
     return {
@@ -66,7 +77,7 @@ describe('BroadcastHandle.onSigned: every strategy reports the signed hash befor
         expect(process.env.MEV_BUY_TARGET_BLOCKS).toBe('3');
         const rec = hookRecorder(sc);
         const startHead = node.head;
-        const done = sc.graph.bot.submitBuyTx(sc.ctx, buyBuilder(sc), { onSigned: rec.onSigned });
+        const done = lockedBuySend(sc, buyBuilder(sc), { onSigned: rec.onSigned });
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bundle submitted', maxSteps: 20_000 });
         const bundle = node.submitted[0];
         await stepFor(12_000);
@@ -93,7 +104,7 @@ describe('BroadcastHandle.onSigned: every strategy reports the signed hash befor
         const { node } = sc;
         node.autoMine({ confirmations: 3 });
         const rec = hookRecorder(sc);
-        const done = sc.graph.bot.submitBuyTx(sc.ctx, buyBuilder(sc), { onSigned: rec.onSigned });
+        const done = lockedBuySend(sc, buyBuilder(sc), { onSigned: rec.onSigned });
         const hash = await stepUntil(done, { maxSteps: 20_000 });
 
         expect(rec.calls).toHaveLength(1);
@@ -113,7 +124,7 @@ describe('BroadcastHandle.onSigned: every strategy reports the signed hash befor
         const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
         const { node } = sc;
         const rec = hookRecorder(sc);
-        const done = sc.graph.bot.submitBuyTx(sc.ctx, buyBuilder(sc), { onSigned: rec.onSigned });
+        const done = lockedBuySend(sc, buyBuilder(sc), { onSigned: rec.onSigned });
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the relay accepting the transaction', maxSteps: 20_000 });
         const sent = node.submitted[0];
         await stepFor(750);
