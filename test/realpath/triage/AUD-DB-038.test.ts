@@ -15,7 +15,9 @@
 // as they do beside a running bot. The child counts the SQLite connections opened on the live file
 // itself (live-opens).
 //   Correct:  the probe retries the copy and reads user_version 7 from it: PROBE_OK 7, live-opens 0.
-//   Observed: PROBE_OK 7, live-opens 1 (the fallback read the live file).
+//   Observed before the 24-23 fix: PROBE_OK 7, live-opens 1 (the fallback read the live file).
+// Since the fix, the probe copies once more into a fresh probe folder and otherwise throws; the
+// live-file branch is gone. The claim below is a fixedBug.
 //
 // No path here opens data/. Only the harness mocks are in use (harness/setup.ts); the child mocks
 // nothing in src/.
@@ -27,7 +29,7 @@ import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { newCaseId } from './fixtures/crashRun';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'dbProbeChild.ts');
@@ -90,13 +92,11 @@ describe('AUD-DB-038: a failed probe copy falls back to opening the live databas
         const m = /^(\d+) live-opens=(\d+)$/.exec(result!);
         expect(m, `PROBE_OK line shape: ${String(result)}`).not.toBeNull();
         expect(Number(m![1])).toBe(7);
-        knownBug(ctx, 'AUD-DB-038', {
+        // closes-finding: AUD-DB-038
+        fixedBug(ctx, 'AUD-DB-038', {
             claim: 'failed-copy-opens-live-file',
             correct: { userVersion: 7, liveOpens: 0 },
-            observed: { userVersion: 7, liveOpens: 1 },
             actual: { userVersion: Number(m![1]), liveOpens: Number(m![2]) },
-            expectedPlain: 'After one failed copy the probe copies again into a fresh probe folder and reads only that copy; the live database is never opened.',
-            actualPlain: 'After one failed copy the probe opens the live database read-only itself, which can write to its -shm.',
         });
         expect(fs.readdirSync(dir).filter((n) => n.startsWith('.csb-db-probe-')), 'no probe folder left beside the database').toEqual([]);
     });

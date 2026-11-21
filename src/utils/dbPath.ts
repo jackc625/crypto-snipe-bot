@@ -244,18 +244,26 @@ function readSchemaFactsNoTouch(p: string, legacyCwd: string | undefined): Schem
 
     const dbDir = path.dirname(path.resolve(p));
     sweepLeftoverProbes(dbDir);
+    try {
+        return readSchemaFactsFromProbeCopy(p, dbDir, legacyCwd);
+    } catch {
+        // Plan 24-23 Task 3 (AUD-DB-038, 24-REVIEW.md IN-30, D-51): a copy taken while a live writer
+        // checkpoints can fail (EBUSY) or be torn. Copy once more into a fresh probe folder; if that
+        // fails too, its error is thrown and the caller fails closed. The live file is never opened:
+        // even a read-only WAL connection writes read marks to its -shm and can run wal-index
+        // recovery.
+        return readSchemaFactsFromProbeCopy(p, dbDir, legacyCwd);
+    }
+}
+
+/** One probe: copy the main file and its -wal into a fresh probe folder beside it, read the copy, remove the folder. */
+function readSchemaFactsFromProbeCopy(p: string, dbDir: string, legacyCwd: string | undefined): SchemaFacts {
     const dir = fs.mkdtempSync(path.join(dbDir, `${PROBE_PREFIX}${process.pid}-`));
     try {
         const copy = path.join(dir, 'probe.db');
         fs.copyFileSync(p, copy);
         if (fs.existsSync(`${p}-wal`)) fs.copyFileSync(`${p}-wal`, `${copy}-wal`);
         return readSchemaFacts(copy, legacyCwd);
-    } catch (err) {
-        // A copy taken while a live writer checkpoints can be torn. With -wal and -shm both
-        // present the direct read-only open creates nothing new, and a live writer rewrites
-        // -shm anyway; otherwise fail closed rather than create companions beside the file.
-        if (fs.existsSync(`${p}-wal`) && fs.existsSync(`${p}-shm`)) return readSchemaFacts(p, legacyCwd);
-        throw err;
     } finally {
         try {
             fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
