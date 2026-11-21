@@ -624,9 +624,13 @@ function isRegistered(position: RegisteredPosition): boolean {
  * sells or the position genuinely closes (unregister). One attempt is in flight at a time per
  * position; a failed attempt (refused, timed out at its watchdog, thrown, or behind a stuck nonce it
  * could not take over, D-57) is retried on each new block, one attempt at a time on the anti-rug
- * path (executeFullSell 'anti-rug', priority lane), for at most `retryBlocks` blocks counted from
- * the escape's start, then `antirug.retry.exhausted` alerts and the position stays failed-held and
- * monitored. Every attempt carries the rug event id that started it, so the breaker counts the event
+ * path (executeFullSell 'anti-rug', priority lane), for at most `retryBlocks` blocks, then
+ * `antirug.retry.exhausted` alerts and the position stays failed-held and monitored. Plan 24-27
+ * (AUD-ANTIRUG-038, operator ruling D-453, refining D-40): a block counts toward `retryBlocks` only
+ * while no attempt of the escape is running, so the window measures the time between attempts. Since
+ * AUD-EXIT-032 one attempt may run to its exit's ladder bound (657 s on ETH), longer than the window
+ * (25 x 12 s); before, its blocks counted too, so a long attempt that failed was never retried. Every
+ * attempt carries the rug event id that started it, so the breaker counts the event
  * once however many attempts fail; a later rug event (another removal transaction) takes the escape
  * over with its own id and restarts the window. Before, the detector discarded the dispatch result
  * and kept no pending state, so a failed escape was never tried again (only a new LP log could
@@ -753,8 +757,9 @@ function onEscapeBlock(ctx: ChainContext, block: number): void {
             perChain.delete(position);
             continue;
         }
-        pending.blocksSeen += 1;
+        // D-453 (AUD-ANTIRUG-038): the blocks of an attempt still running do not count toward the window.
         if (pending.inFlight) continue;
+        pending.blocksSeen += 1;
         if (pending.blocksSeen > retryBlocks) {
             perChain.delete(position);
             log.error(

@@ -28,13 +28,16 @@
 //   position (the escape ends 'sold'), and no RETRY EXHAUSTED alert is sent. Observed: no retry; one RETRY
 //   EXHAUSTED alert; the position stays held.
 //
+// Converted to fixedBug with the fix: src/anti-rug/detector.ts onEscapeBlock counts a block toward the window
+// only while no attempt of the escape is in flight.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it, vi } from 'vitest';
 import { MaxUint256 } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
 import { afterExitPoll, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
@@ -119,17 +122,14 @@ describe('AUD-ANTIRUG-038: an anti-rug attempt that outlasts the retry window an
         const done = opEntries('antirug.escape.done', fromLog).find((e) => e.rugEventId === rugEventId);
 
         // closes-finding: AUD-ANTIRUG-038
-        knownBug(ctx, 'AUD-ANTIRUG-038', {
+        fixedBug(ctx, 'AUD-ANTIRUG-038', {
             claim: 'long-failed-attempt-not-retried',
             correct: { retriedOnNextBlock: true, escapeOutcome: 'sold', exhaustedAlerts: 0 },
-            observed: { retriedOnNextBlock: false, escapeOutcome: null, exhaustedAlerts: 1 },
             actual: {
                 retriedOnNextBlock: retry !== undefined && Number(retry.block) <= headAtLongFailure + 1,
                 escapeOutcome: done?.outcome ?? null,
                 exhaustedAlerts: recordedAlerts().slice(fromAlerts).filter((a) => /ANTI-RUG RETRY EXHAUSTED/.test(a.message)).length,
             },
-            expectedPlain: 'A failed anti-rug attempt that ran longer than the retry window is retried on the next block (D-453: blocks count only while no attempt runs), and that attempt sells the position.',
-            actualPlain: 'The blocks of the long attempt used up the 25-block window, so the first block after it failed closed the escape with RETRY EXHAUSTED and the position stayed held.',
         });
         // Details: the premise (the first attempt failed at once, the retry failed with the position held after
         // more than the window of blocks, no watchdog gave it up) and the default window.
