@@ -18,11 +18,14 @@
 //      exposure and realized loss as the CURRENT risk manager's SQL computes them, the kill-switch
 //      and chain pause rows, trades rows with no dex_name (D-37) and how many of those are still
 //      held, open positions (D-30)).
-//   4. migrateSchema(copy); assert user_version === N, the same rows per table, the risk facts and the
-//      kill-switch state unchanged (unless a version in the range is listed in
-//      R9_RISK_FACTS_CHANGED_BY, whose R9_ASSERTIONS entry then states the expected values), and every
-//      R9_ASSERTIONS[v] for v in (pre, N].
-//   5. migrateSchema again: the schema description and every table hash are unchanged (AC-57).
+//   4. db:upgrade's own sequence on the copy (src/utils/dbUpgrade.ts runUpgradeTransaction, WR-56:
+//      BEGIN EXCLUSIVE, migrateSchema, runLegacyDataUpgrade with the work folder as its working
+//      folder, the user_version check, COMMIT); assert user_version === N, the same rows per table,
+//      the 'mainnet' rows rewritten (the pre-facts are read with them folded into 'eth',
+//      foldedPreFacts), the risk facts and the kill-switch state unchanged (unless a version in the
+//      range is listed in R9_RISK_FACTS_CHANGED_BY, whose R9_ASSERTIONS entry then states the
+//      expected values), and every R9_ASSERTIONS[v] for v in (pre, N].
+//   5. The same sequence again: the schema description and every table hash are unchanged (AC-57).
 //   6. Close every handle; build the probe of the copy directly (fs.statSync bigint for size and
 //      identity, one read-only open in the work folder for user_version and the sqlite_master count;
 //      never probeExistingDb, which copies a WAL database into the OS temp folder), then
@@ -67,7 +70,8 @@ import * as cp from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
-import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../src/utils/dbSchema';
+import { migrateSchema, CURRENT_SCHEMA_VERSION, normalizeLegacyMainnetRowsOn } from '../src/utils/dbSchema';
+import { runUpgradeTransaction } from '../src/utils/dbUpgrade';
 import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/utils/dbPath';
 import { isSecretSettingName } from '../src/utils/envNumber';
 
@@ -302,6 +306,26 @@ export function R9_PRE_FACTS(db: Database.Database): R9Facts {
     };
     PRE_ROWS.set(facts, captureRows(db));
     return facts;
+}
+
+/**
+ * WR-56 (AUD-SCRIPTS-014): the pre-facts as db:upgrade's sequence is meant to leave them. runR9 runs
+ * runLegacyDataUpgrade after the schema steps, which rewrites every trades row stamped chain
+ * 'mainnet' to 'eth' on purpose, so the facts are read (R9_PRE_FACTS, which also captures the rows
+ * for the per-version assertions) with that rewrite applied (normalizeLegacyMainnetRowsOn, the
+ * upgrade's own statement) inside a transaction that is then rolled back: the copy is unchanged, and
+ * every by-chain value, partial-sell match and loss join is the one the rewritten rows give, not a
+ * sum of two keys. `mainnetRows` is the count before the fold.
+ */
+export function foldedPreFacts(db: Database.Database): { facts: R9Facts; mainnetRows: number } {
+    const mainnetRows = hasTable(db, 'trades') ? Number((db.prepare(`SELECT COUNT(*) AS v FROM trades WHERE chain = 'mainnet'`).get() as { v: number }).v) : 0;
+    db.exec('BEGIN');
+    try {
+        if (mainnetRows > 0) normalizeLegacyMainnetRowsOn(db);
+        return { facts: R9_PRE_FACTS(db), mainnetRows };
+    } finally {
+        db.exec('ROLLBACK');
+    }
 }
 
 /** Rows and a content hash per table, as tableFacts reports them. */
@@ -839,6 +863,8 @@ export interface R9Report {
     exit_state_rows: number | null;
     /** Plan 24-14 (D-54): trades rows stamped chain 'mainnet' on the copy before migrating (what npm run db:upgrade rewrites). */
     legacy_mainnet_rows: number | null;
+    /** WR-56 (AUD-SCRIPTS-014): what runLegacyDataUpgrade did inside the upgrade transaction on the copy. */
+    legacy_upgrade?: { mainnet_normalized: number; json_imported: number } | null;
     /** Schema 11 (D-21, AUD-DB-013): the buy links and position totals before and after (counts, and the ids left NULL). */
     links: { pre: LinkFacts | null; post: LinkFacts | null } | null;
     /** Schema 13 (D-29, D-30): exit_state rows after the migration, and how many have no probe data or no sell tax. */
@@ -939,15 +965,20 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
         fs.copyFileSync(src, copy);
         if (fs.existsSync(`${src}-wal`)) fs.copyFileSync(`${src}-wal`, `${copy}-wal`);
         hooks.afterCopy?.(work);
-        // 3. Pre-facts.
+        // 3. Pre-facts (the risk facts with every 'mainnet' row folded into 'eth', the rewrite db:upgrade makes on purpose).
         const db = open(copy);
         const pre = Number(db.pragma('user_version', { simple: true }));
         report.pre_user_version = pre;
         const preTables = tableFacts(db);
-        const preFacts = R9_PRE_FACTS(db);
-        // 4. Migrate.
+        const { facts: preFacts, mainnetRows } = foldedPreFacts(db);
+        // 4. Upgrade: db:upgrade's own sequence (runUpgradeTransaction: BEGIN EXCLUSIVE, the schema steps,
+        // runLegacyDataUpgrade with the work folder as its working folder, the user_version check, COMMIT).
         const migrate = hooks.migrate ?? migrateSchema;
-        migrate(db);
+        const upgrade = () => runUpgradeTransaction(db, work, { migrate, current });
+        const legacy = upgrade().legacy;
+        report.legacy_upgrade = { mainnet_normalized: legacy.mainnetNormalized, json_imported: legacy.jsonImported };
+        if (legacy.mainnetNormalized !== mainnetRows) failures.push(`the legacy upgrade rewrote ${legacy.mainnetNormalized} 'mainnet' trades row(s), but the copy held ${mainnetRows}`);
+        if (legacy.jsonImported !== 0) failures.push(`the legacy upgrade imported ${legacy.jsonImported} row(s) from a .bot-state.json in the work folder, which holds none`);
         const post = Number(db.pragma('user_version', { simple: true }));
         report.user_version = post;
         if (post !== expectVersion) failures.push(`user_version after migrating is ${post}, not ${expectVersion}`);
@@ -982,14 +1013,14 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
         report.missing_dex_name_held = preFacts.missing_dex_name_held;
         report.open_positions = preFacts.open_positions;
         report.exit_state_rows = preFacts.exit_state_rows;
-        report.legacy_mainnet_rows = preFacts.legacy_mainnet_rows;
+        report.legacy_mainnet_rows = mainnetRows;
         report.links = { pre: preFacts.links, post: postFacts.links };
         report.exit_state_probe = exitStateProbeFacts(db);
         report.tiers_legacy = tiersLegacyFacts(db);
-        // 5. A second migration changes nothing (AC-57).
+        // 5. A second run of the same upgrade sequence changes nothing (AC-57).
         const schemaBefore = schemaHash(db);
         const tablesBefore = JSON.stringify(tableFacts(db));
-        migrate(db);
+        upgrade();
         report.second_migration_unchanged = schemaHash(db) === schemaBefore && JSON.stringify(tableFacts(db)) === tablesBefore;
         if (!report.second_migration_unchanged) failures.push('a second migration of the migrated copy changed its schema or a table (AC-57)');
         for (const h of handles.splice(0)) h.close();
@@ -1527,6 +1558,27 @@ function selfTest(): number {
             fs.writeFileSync(path.join(b.root, `${WORK_PREFIX}9999-deadbeef`, 'bot.db'), 'leftover');
             const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
             rec('a leftover r9-work folder from an earlier run is swept before the copy', r.result === 'pass' && !leftovers(b.root).length, JSON.stringify(r.failures));
+        }
+        {
+            // WR-56 (AUD-SCRIPTS-014): db:upgrade's own sequence on a version 9 copy holding a 'mainnet' buy
+            // and its 'mainnet' partial_sell beside an 'eth' position. The schema steps run inside the
+            // upgrade's exclusive transaction, the legacy rewrite moves both rows to 'eth' (one chain key
+            // with both positions' exposure), and the pre-facts read with the fold give exactly those values.
+            const b = fakeBackup(9);
+            const db = new Database(path.join(b.folder, 'data', 'bot.db'));
+            try {
+                db.prepare("INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp, dex_name) VALUES ('0xToken9', 'mainnet', 'buy', '1', '0x91', 'pending', 6000, 'uniswap-v2')").run();
+                db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, gas_cost, tx_hash, status, timestamp, dex_name) VALUES ('0xToken9', 'mainnet', 'partial_sell', '500', '400000000000000000', '1000', '0x92', 'sold', 6100, 'uniswap-v2')").run();
+            } finally {
+                db.close();
+            }
+            let inTx: boolean | null = null;
+            const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok, migrate: (d) => { inTx ??= d.inTransaction; migrateSchema(d); } }, quiet);
+            rec(
+                "WR-56: R9 runs db:upgrade's sequence (the steps inside the exclusive transaction, then the 'mainnet' rewrite) and judges the risk facts with the rewrite folded in",
+                r.result === 'pass' && inTx === true && r.legacy_mainnet_rows === 2 && r.legacy_upgrade?.mainnet_normalized === 2 && r.second_migration_unchanged === true,
+                JSON.stringify({ inTx, failures: r.failures, legacy: r.legacy_upgrade }),
+            );
         }
         {
             // Plan 24-14 Task 6: the R10 preflight rehearsal on an unmigrated synthetic schema-7 copy

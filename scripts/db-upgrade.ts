@@ -29,7 +29,8 @@
 //      -wal must then still equal the backup's manifest (DB_UPGRADE_CHANGED_SINCE_BACKUP otherwise).
 //   7. Inside that exclusive hold: migrateSchema and runLegacyDataUpgrade (src/utils/dbSchema.ts:
 //      the schema steps, then the legacy JSON import and the 'mainnet' -> 'eth' rewrite that used to
-//      run at every import), on this script's own connection, then COMMIT; a legacy JSON file is
+//      run at every import), on this script's own connection, then COMMIT, all through
+//      runUpgradeTransaction (src/utils/dbUpgrade.ts), the same function R9 runs on its copy; a legacy JSON file is
 //      renamed to .bak only after that commit. Any failure rolls the whole upgrade back
 //      (DB_UPGRADE_FAILED) and names the backup folder. The connection is closed only after the
 //      commit (closing the last connection of a WAL database checkpoints it, a write), so a refusal
@@ -52,10 +53,19 @@ import Database from 'better-sqlite3';
 import { computeAddress } from 'ethers';
 import { findRepoRoot } from '../src/utils/repoRoot';
 import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/utils/dbPath';
-import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, migrateSchema, pendingLegacyItems, runLegacyDataUpgrade } from '../src/utils/dbSchema';
+import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/utils/dbSchema';
+import { runUpgradeTransaction, UpgradeBeginError } from '../src/utils/dbUpgrade';
 import { acquireProcessLock, defaultLockDir, ProcessLockError } from '../src/utils/processLock';
 
 const BUSY_TIMEOUT_MS = 2000;
+
+/** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
+class ChangedSinceBackupError extends Error {
+    constructor(readonly changed: string[]) {
+        super(changed.join('; '));
+        this.name = 'ChangedSinceBackupError';
+    }
+}
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
@@ -223,25 +233,29 @@ function main(): void {
     }
     say(`backup: ${folder} (verified)`);
 
-    // 6. The exclusive hold again, then proof that the database is byte for byte what the backup holds
-    // (its manifest's data/bot.db and data/bot.db-wal), so no write slipped in while the hold was released.
-    takeExclusive('after the backup');
-    const changed = changedSinceBackup(folder, dbPath);
-    if (changed.length > 0) {
-        rollBack();
-        refuse('DB_UPGRADE_CHANGED_SINCE_BACKUP', `${changed.join('; ')}: something wrote to the database after the backup; nothing was upgraded. Stop whatever is using it and run the upgrade again.`);
-    }
-
-    // 7. The upgrade, inside the exclusive hold, then COMMIT.
-    let legacy: ReturnType<typeof runLegacyDataUpgrade>;
+    // 6-7. runUpgradeTransaction (src/utils/dbUpgrade.ts, the sequence R9 also runs on its copy, WR-56):
+    // the exclusive hold again; inside it, proof that the database is byte for byte what the backup
+    // holds (its manifest's data/bot.db and data/bot.db-wal), so no write slipped in while the hold was
+    // released; then migrateSchema, runLegacyDataUpgrade, the user_version check and COMMIT. Every
+    // failure after BEGIN is rolled back before the refusal below.
+    let legacy: LegacyUpgradeResult;
     try {
-        migrateSchema(db);
-        legacy = runLegacyDataUpgrade(db, source);
-        const to = db.pragma('user_version', { simple: true }) as number;
-        if (to !== CURRENT_SCHEMA_VERSION) throw new Error(`after the migration the database reports schema ${to}, expected ${CURRENT_SCHEMA_VERSION}`);
-        db.exec('COMMIT');
+        ({ legacy } = runUpgradeTransaction(db, source, {
+            inHold: () => {
+                const changed = changedSinceBackup(folder, dbPath);
+                if (changed.length > 0) throw new ChangedSinceBackupError(changed);
+            },
+        }));
     } catch (err) {
-        rollBack();
+        if (err instanceof UpgradeBeginError) {
+            if (isBusy(err.cause)) {
+                refuse('DB_UPGRADE_BOT_RUNNING', `another connection is writing to ${dbPath} (the exclusive lock was refused after the backup); stop whatever is using it first. The database was not touched.`);
+            }
+            throw err.cause;
+        }
+        if (err instanceof ChangedSinceBackupError) {
+            refuse('DB_UPGRADE_CHANGED_SINCE_BACKUP', `${err.changed.join('; ')}: something wrote to the database after the backup; nothing was upgraded. Stop whatever is using it and run the upgrade again.`);
+        }
         refuse('DB_UPGRADE_FAILED', `${(err as Error).message}\nThe upgrade was rolled back; the backup taken first is ${folder}.`);
     }
     if (legacy.jsonRenamePending) finishLegacyJsonRename(legacy.jsonRenamePending);

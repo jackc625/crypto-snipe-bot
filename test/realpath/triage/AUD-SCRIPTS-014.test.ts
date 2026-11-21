@@ -16,18 +16,21 @@
 // (R9's idempotence pass, after the first upgrade), how many 'mainnet' rows remain.
 //   Correct:  the first migration runs inside the upgrade transaction (inTransaction true) and the
 //             legacy rewrite has run before the second pass (0 'mainnet' rows).
-//   Observed: inTransaction false, 2 'mainnet' rows.
+//   Observed before the 24-22 fix: inTransaction false, 2 'mainnet' rows.
+// Since the fix runR9 runs src/utils/dbUpgrade.ts runUpgradeTransaction, the function db:upgrade runs,
+// and reads its pre-facts with the 'mainnet' rows folded into 'eth' (foldedPreFacts); the claim below
+// is a fixedBug.
 //
 // Nothing here touches the network, data/ or the real baseline backup; every file is under the OS
 // temp folder and removed after the test.
 
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { runR9 } from '../../../scripts/check-real-db-migration';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { tempFolder } from './fixtures/childCase';
 
 /** A fake backup folder whose data/bot.db is at user_version 7 with two 'mainnet' trades rows (R9 self-test shape). */
@@ -54,7 +57,7 @@ describe('AUD-SCRIPTS-014: R9 and the db:upgrade sequence', () => {
         let calls = 0;
         let firstInTransaction: boolean | null = null;
         let mainnetAtSecondPass: number | null = null;
-        runR9(
+        const report = runR9(
             folder,
             CURRENT_SCHEMA_VERSION,
             {
@@ -69,13 +72,16 @@ describe('AUD-SCRIPTS-014: R9 and the db:upgrade sequence', () => {
             },
             () => undefined,
         );
-        knownBug(ctx, 'AUD-SCRIPTS-014', {
+        // closes-finding: AUD-SCRIPTS-014
+        fixedBug(ctx, 'AUD-SCRIPTS-014', {
             claim: 'r9-skips-db-upgrade-sequence',
             correct: { migrateInTransaction: true, mainnetRowsAtSecondPass: 0 },
-            observed: { migrateInTransaction: false, mainnetRowsAtSecondPass: 2 },
             actual: { migrateInTransaction: firstInTransaction, mainnetRowsAtSecondPass: mainnetAtSecondPass },
-            expectedPlain: "R9 runs db:upgrade's own sequence on the copy: the schema steps inside one exclusive transaction, then the legacy 'mainnet' to 'eth' rewrite, then COMMIT.",
-            actualPlain: "R9 runs the schema steps alone, outside any transaction, and never rewrites the 'mainnet' rows, so the operator's real upgrade sequence is never proven on real rows.",
         });
+        // Correct-behavior details: the run passes with the rewrite counted, the risk facts equal once folded.
+        expect(report.failures).toEqual([]);
+        expect(report.result).toBe('pass');
+        expect(report.legacy_mainnet_rows).toBe(2);
+        expect(report.legacy_upgrade).toEqual({ mainnet_normalized: 2, json_imported: 0 });
     });
 });
