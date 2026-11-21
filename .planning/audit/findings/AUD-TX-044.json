@@ -25,7 +25,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md IN-20, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-26 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -48,9 +48,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "RED on the graph's own lock: a priority exit-run op whose release cannot read WATCHDOG_BUDGET_MS rejects with the env error and leaves the holder set, so the next op of the wallet never runs",
-    "test_id": "AUD-TX-044"
+    "note": "release clears the holder first and creates the run hold inside a try; a failed hold is logged and alerted",
+    "test_id": "AUD-TX-044",
+    "fix_commit": "c34239c9065fd1b912cd4cd127feb52ade8a0e3d"
   }
 }
