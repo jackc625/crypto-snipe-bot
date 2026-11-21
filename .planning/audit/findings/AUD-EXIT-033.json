@@ -59,5 +59,11 @@
   "found_date": "2026-11-20",
   "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "a force-sell refused while a partial sell holds the sell lock leaves the still-held position with no poll armed (real dashboard route, real partial sell)",
+    "test_id": "AUD-EXIT-033"
+  }
 }
