@@ -719,12 +719,21 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     inclusionRow({
         name: 'buy-submit-outside-lock',
         file: 'src/bot.ts',
-        // Plan 24-20: Wave C (24-18, AUD-BUY-011) added the stop/pause re-check inside the lock; the row
-        // still submits the intent-less buy outside the wallet lock, keeping the re-check before it.
-        edits: [{
-            find: "return withNonceLock(ctx.wallet.address, async () => {\n            refuseIfStoppedOrPaused(ctx);\n            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle);\n        }, { op: 'buy.snipe' });",
-            replace: 'refuseIfStoppedOrPaused(ctx);\n        return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle);',
-        }],
+        // Plan 24-20: Wave C (24-18, AUD-BUY-011) added the stop/pause re-check inside the lock.
+        // Plan 24-26 (slice 3): 24-25 deleted the intent-less branch this row edited (AUD-BUY-053, WR-08,
+        // f762231e), and AUD-TX-037 put the chain first in every lock call. The row now edits the buy submit
+        // that remains: submitBuyTx's withNonceLock call becomes an async function called at once, so the
+        // buy's body (its intent row and its send) runs while another holder has the wallet lock.
+        edits: [
+            {
+                find: 'return withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {',
+                replace: 'return (async () => {',
+            },
+            {
+                find: "}, { op: 'buy.snipe' });",
+                replace: '})();',
+            },
+        ],
         reach: 'vite',
         expected: [D_RECORD_TITLE],
         messageIncludes: 'buy submits while the wallet lock is held: expected "vi.fn()" to not be called at all, but actually been called 1 times',
