@@ -51,7 +51,8 @@ import { fixedBug } from './harness/fixedBug';
 import { serveLoopback } from './harness/loopback';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
 import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun';
-import { childMarker, realNowMs, serveThirdParty, startBuyChild, untilReal, type BuyChild } from './fixtures/buyKillParent';
+import { childMarker, childOp, realNowMs, realSleep, serveThirdParty, startBuyChild, untilReal, type BuyChild } from './fixtures/buyKillParent';
+import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -532,6 +533,148 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             await stepUntil(buy, { maxSteps: 20_000 });
             expect(buyRows(l.sc)).toMatchObject([{ status: 'pending', tx_hash: walletBuys(l.sc)[0].hash }]);
             expect(intents(l.sc)).toMatchObject([{ state: 'not-landed' }, { state: 'landed', trade_id: buyRows(l.sc)[0].id }]);
+            await settleTraffic(l.sc);
+        },
+        CASE_TIMEOUT_MS,
+    );
+});
+
+// Phase 24 plan 24-25 Task 7 (threat T-24-11016; 24-10 Task 4; AC-33 KP-closed-before-row): the hard-kill
+// variant of the in-process case in test/realpath/triage/AUD-BUY-002.test.ts ("a position closed before
+// its trades row (killed with the fault still holding) ..."), which 24-10 left unbuilt (its deviation 5).
+//   - The fault: a real SQLite trigger in the temp database file refuses every trades insert (the
+//     AUD-BUY-002 fault), installed before the child starts, so it holds in the child.
+//   - The child (fixtures/buyKillChild.ts, kill mode) runs the real V2 buy handler: the buy lands, its
+//     trades row is refused, and the position is armed under its intent identity. This process installs
+//     the sell side, another wallet dumps 30 percent of the pool's tokens (the price falls about 41
+//     percent, past STOP_LOSS_PCT=25), and the child's real exit poll (real time) sells. This process
+//     mines the wallet's transactions as a chain would. The sell lands, its sell row is refused too, so
+//     the close resolves the intent 'landed' with reason 'closed-before-row: <sell hash>' and the
+//     closed-record writer fails on the fault.
+//   - The kill: once that writer failed at least once, the child is killed (killProcessTree: SIGKILL on
+//     POSIX, taskkill /F /T on Windows, TerminateProcess, the same hard kill). Nothing is held; the fault
+//     alone keeps the writer from succeeding before the kill.
+//   - The restart: the fault is dropped (an operator fixing the disk, say), then the real
+//     startMultiChainBot boots in this process on the same file, through the WR-06 boot order.
+// Expected (24-10 Task 4, the design selectClosedBeforeRowIntents exists for): exactly one position on
+// record for the buy, its buy row 'sold' with its sell row linked, no 'pending' row, nothing armed (the
+// tokens were sold, so arming it would sell what the wallet no longer holds), the intent linked to the
+// row and not counted as an open buy, the loss counted in the daily loss, and no second buy.
+
+const TRADES_FAULT = 'injected write fault (T-24-11016 kill point)';
+
+/** The wallet's buys as the node saw them: its transactions that send ETH (an approve or a sell sends none). */
+function walletEthBuys(sc: Scenario): string[] {
+    const wallet = sc.wallet.address.toLowerCase();
+    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && (s.tx.value ?? 0n) > 0n).map((s) => s.hash);
+}
+
+/** The wallet's sells of the scenario token through its sell router. */
+function walletSellHashes(sc: Scenario): string[] {
+    const wallet = sc.wallet.address.toLowerCase();
+    const router = sellRouterOf(sc);
+    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && decodeSellRaw(s.raw, router, sc.token) !== null).map((s) => s.hash);
+}
+
+/**
+ * Run the chain on real time for the child (a block every 2 s): each block includes every accepted
+ * transaction of the wallet, a bundle only in a block it targets. The parent's clock follows the real
+ * time, so the blocks carry the time the child sees.
+ */
+async function driveChainReal(sc: Scenario, until: () => boolean, ms: number, what: string, child: BuyChild): Promise<void> {
+    const wallet = sc.wallet.address.toLowerCase();
+    const end = realNowMs() + ms;
+    let lastBlock = realNowMs();
+    while (!until()) {
+        if (!child.alive()) throw new Error(`the child ended before ${what}:\n${child.out().slice(-6000)}`);
+        if (realNowMs() > end) throw new Error(`${what} did not happen within ${ms} real ms:\n${child.out().slice(-6000)}`);
+        await realSleep(100);
+        if (realNowMs() - lastBlock < 2_000) continue;
+        vi.setSystemTime(realNowMs());
+        const next = sc.node.head + 1;
+        const include = sc.node.submitted
+            .filter((s) => s.status === 'accepted' && (s.tx.from ?? '').toLowerCase() === wallet && (s.route !== 'bundle' || s.targetBlocks.includes(next)))
+            .sort((a, b) => a.tx.nonce - b.tx.nonce)
+            .map((s) => s.hash);
+        sc.node.mine({ include });
+        lastBlock = realNowMs();
+    }
+}
+
+describe('T-24-11016: a hard-killed buy whose position closed before its trades row', () => {
+    it(
+        'KP-closed-before-row (SIGKILL): a railed child killed after its position closed under its intent identity, before its closed records were written, restarts to one sold position with its sell row linked, nothing armed, the loss counted and no duplicate buy',
+        async () => {
+            const l = await launched('v2');
+            l.sc.graph.db.exec(`CREATE TRIGGER csb_fault_trades BEFORE INSERT ON trades BEGIN SELECT RAISE(ABORT, '${TRADES_FAULT}'); END;`);
+            const { child, runId } = await startChild(l, 'kp-closed-before-row');
+            const buyHash = await bundleAccepted(l, child);
+            l.sc.node.mine({ include: [buyHash] });
+            expect(l.sc.node.succeeded(buyHash)).toBe(true);
+            // The price falls only after the exit monitor took its entry price and polled once (a dump
+            // before that would become its entry price).
+            await untilReal(() => childOp(child, 'buy.intent.armed-in-memory') && childOp(child, 'exit.monitor.started') && childOp(child, 'exit.poll.cycle'), 90_000, 'the landed buy armed under its intent identity while its trades row is refused, and its exit monitor polling', child);
+            expect(buyRows(l.sc)).toEqual([]);
+            // The sell side, from the amount the buy really paid the wallet; then the price falls.
+            installSellPath(l.sc, { bought: await walletTokenBalance(l.sc) });
+            await foreignTrade(l.sc, { sellTokens: (l.sc.reserves.token * 3n) / 10n });
+            const closed = (): boolean => {
+                const [i] = intents(l.sc);
+                return i?.state === 'landed' && (i.resolution_reason ?? '').startsWith('closed-before-row: ') && childOp(child, 'buy.intent.closed-records-retry');
+            };
+            await driveChainReal(l.sc, closed, 120_000, 'the position closing under its intent identity and its closed-record writer failing', child);
+
+            // The kill.
+            expect(childMarker(child, 'CHILD_READY'), 'the child called the real handler').toBeDefined();
+            child.kill();
+            const end = await child.ended;
+            expect(end.status === 0 && end.signal === null, 'the child was killed, not ended by itself').toBe(false);
+            expect(childMarker(child, 'CHILD_NOT_KILLED')).toBeUndefined();
+            expect(childMarker(child, 'CHILD_ERROR')).toBeUndefined();
+            expect(childMarker(child, 'HANDLER_THREW')).toBeUndefined();
+            l.sc.node.releaseAll();
+            expectRailedLoopbackOnly(runId);
+
+            // What the kill left: the buy and its sell landed, the intent closed-before-row naming the
+            // sell, and no trades row at all.
+            const sells = walletSellHashes(l.sc).filter((h) => l.sc.node.isMined(h));
+            expect(sells).toHaveLength(1);
+            const [sellHash] = sells;
+            expect(l.sc.node.succeeded(sellHash)).toBe(true);
+            expect(walletEthBuys(l.sc)).toEqual([buyHash]);
+            const [left] = intents(l.sc);
+            expect(intents(l.sc)).toHaveLength(1);
+            expect(left).toMatchObject({ state: 'landed', trade_id: null });
+            expect(left.resolution_reason).toBe(`closed-before-row: ${sellHash}`);
+            expect(l.sc.graph.db.prepare('SELECT count(*) AS n FROM trades').get()).toEqual({ n: 0 });
+
+            // The fault is gone at the next start; the real boot runs on the same file.
+            l.sc.graph.db.exec('DROP TRIGGER csb_fault_trades');
+            const fromSubmit = l.sc.node.submitted.length;
+            const r = await restartAndBoot(l.sc);
+            await stepUntilTrue(() => intents(l.sc)[0]?.trade_id !== null, { what: 'the boot writing the closed records', maxSteps: 20_000 });
+            await stepFor(24_000);
+
+            const rows = l.sc.graph.db.prepare('SELECT id, action, status, tx_hash, buy_trade_id FROM trades WHERE token = ? ORDER BY id').all(l.sc.token.toLowerCase()) as Array<{ id: number; action: string; status: string; tx_hash: string; buy_trade_id: number | null }>;
+            const buyId = rows[0]?.id;
+            expect(rows).toEqual([
+                { id: buyId, action: 'buy', status: 'sold', tx_hash: buyHash, buy_trade_id: null },
+                { id: expect.any(Number), action: 'sell', status: 'sold', tx_hash: sellHash, buy_trade_id: buyId },
+            ]);
+            expect(intents(l.sc)).toMatchObject([{ id: left.id, state: 'landed', trade_id: buyId, resolution_reason: `closed-before-row: ${sellHash}` }]);
+            expect(l.sc.graph.db.prepare("SELECT count(*) AS n FROM buy_intents WHERE state IN ('claimed', 'signed', 'held-receipt-pending')").get()).toEqual({ n: 0 });
+            expect(tracked(l.sc, r.fromAlert)).toEqual(NOTHING_TRACKED);
+            expect(recordedLogs().slice(r.fromLog).filter((x) => x.obj?.op === 'buy.intent.closed-before-row.boot')).toHaveLength(1);
+            expect(recordedLogs().slice(r.fromLog).filter((x) => x.obj?.op === 'buy.intent.closed-records-written')).toHaveLength(1);
+            expect(recordedLogs().slice(r.fromLog).some((x) => x.obj?.op === 'buy.intent.landed-not-ours')).toBe(false);
+            expect(alertsWith('[CLOSED POSITION RECORDED]', r.fromAlert)).toHaveLength(1);
+            // The loss of the stop-loss sale counts in the daily loss (the threat: it went missing there).
+            const risk = await import('../../src/riskManager');
+            expect(risk.dailyRealizedLossWei('eth', 0)).toBeLessThan(0n);
+            // No second buy, and nothing else sent by the restarted bot.
+            const wallet = l.sc.wallet.address.toLowerCase();
+            expect(l.sc.node.submitted.slice(fromSubmit).filter((s) => (s.tx.from ?? '').toLowerCase() === wallet)).toEqual([]);
+            expect(walletEthBuys(l.sc)).toEqual([buyHash]);
             await settleTraffic(l.sc);
         },
         CASE_TIMEOUT_MS,
