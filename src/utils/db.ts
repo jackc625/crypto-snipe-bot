@@ -486,6 +486,16 @@ const markExitFailedHeld = db.prepare(`
     WHERE trade_id = ?
 `);
 
+// Plan 24-27 Task 4 (AUD-EXIT-036, 24-REVIEW.md WR-11): a landed sale of the position ends its run of failed
+// exits, so the count is consecutive, as the routine pause and its alert say: exit_failure_count back to 0 and
+// the 'exit_failed_held' marker cleared (another marker, such as 'closed_zero_balance', is kept).
+const resetExitFailures = db.prepare(`
+    UPDATE exit_state
+    SET exit_failure_count = 0,
+        exit_status = CASE WHEN exit_status = 'exit_failed_held' THEN NULL ELSE exit_status END
+    WHERE trade_id = ?
+`);
+
 const deleteExitState = db.prepare(`DELETE FROM exit_state WHERE trade_id = ?`);
 
 // Phase 24 plan 24-09 Task 6 (AUD-DB-003, OD-64, OD-58, D-23): the resume's zero-balance close. A
@@ -1515,6 +1525,7 @@ export {
     getExitState,
     // Phase 21.2 / Plan 21.2-03 / D-PERSIST-FAILED-HELD
     markExitFailedHeld,
+    resetExitFailures,
     deleteExitState,
     getTradeIdForPendingToken,
     // Phase 24 plan 24-10 Task 2 (D-12): the write-ahead buy intents (schema version 12)

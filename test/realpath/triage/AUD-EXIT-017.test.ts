@@ -69,7 +69,7 @@ import { killProcessTree, spawnRailedChildAsync } from '../../rails/spawnRailedC
 import { expectRailedLoopbackOnly, newCaseId } from './fixtures/crashRun';
 import { driveChain, heldPosition, incomingHolder } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, exitStateRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
 // Real timers, captured when this module loads (before any scenario installs the fake clock): the
 // child runs on real time and the parent waits for it on real time.
@@ -313,7 +313,10 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
         await driveChain(sc, { mode: 'miss', until: () => node.submitted.some((s) => s.route === 'bundle' && decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null), what: 'the stop-loss sending its private sell' });
         const t = await holder.send(pos.bought / 10n);
         node.mine({ include: [t.hash], logs: [t.log] });
-        await driveChain(sc, { mode: 'land', until: () => opLogged('exit.failed.held'), what: 'the sell landing with the position still held' });
+        // Plan 24-27 (AUD-EXIT-036, WR-11): a landed sale that leaves the position held is not a failed exit; its
+        // uncounted outcome is logged instead of exit.failed.held.
+        const stillHeld = (): boolean => opEntries('exit.nonclosing.uncounted').some((o) => o.why === 'still-held-after-sell');
+        await driveChain(sc, { mode: 'land', until: stillHeld, what: 'the sell landing with the position still held' });
         const sell = sc.graph.db.prepare("SELECT status, amount_in FROM trades WHERE token = ? AND action = 'sell'").get(sc.token.toLowerCase()) as { status: string; amount_in: string } | undefined;
         // The setup's facts: the sale landed and the wallet still holds the transferred tokens.
         const landed = node.submitted.filter((s) => s.route === 'bundle' && node.succeeded(s.hash) && decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null);
@@ -331,7 +334,8 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
         expect(sell).toBeUndefined();
         expect(sc.graph.db.prepare("SELECT status, amount_in, tx_hash FROM trades WHERE token = ? AND action = 'partial_sell'").all(sc.token.toLowerCase())).toEqual([{ status: 'sold', amount_in: pos.bought.toString(), tx_hash: landed[0].hash }]);
         expect(buyRow(sc)?.status).toBe('pending');
-        expect(sc.graph.db.prepare('SELECT exit_status FROM exit_state WHERE trade_id = ?').get(pos.tradeId)).toEqual({ exit_status: 'exit_failed_held' });
+        // Not a failed exit (plan 24-27, AUD-EXIT-036): no exit_failed_held marker, no count.
+        expect(sc.graph.db.prepare('SELECT exit_status, exit_failure_count FROM exit_state WHERE trade_id = ?').get(pos.tradeId)).toEqual({ exit_status: null, exit_failure_count: 0 });
         // Let the next poll sell the rest, so nothing is in flight at teardown. Since plan 24-05
         // (AUD-EXIT-020, OD-42, D-36) the exit_state row is deleted only once that sell is final at the
         // confirmation depth, so the chain then goes on (two blocks, 12 s apart).

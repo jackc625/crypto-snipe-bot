@@ -16,7 +16,7 @@ import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMon
 import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle';
 import type { NonceTakeoverGrant } from './utils/nonceAuthority';
-import { insertTrade, runInTransaction, updateTradeStatus, upsertExitState, rebaselineExitState, getExitState, deleteExitState, markExitFailedHeld, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById, insertExitAttempt, appendExitAttemptHash, resolveExitAttempt, markExitAttemptReorgedOut, getExitAttempt, selectUnresolvedExitAttempts, hasUnresolvedExitAttempt, selectOtherExitAttemptsOnChain, recordLandedExitSell, parseExitAttemptHashes, deleteClosedTradeExitStates } from './utils/db';
+import { insertTrade, runInTransaction, updateTradeStatus, upsertExitState, rebaselineExitState, getExitState, deleteExitState, markExitFailedHeld, resetExitFailures, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById, insertExitAttempt, appendExitAttemptHash, resolveExitAttempt, markExitAttemptReorgedOut, getExitAttempt, selectUnresolvedExitAttempts, hasUnresolvedExitAttempt, selectOtherExitAttemptsOnChain, recordLandedExitSell, parseExitAttemptHashes, deleteClosedTradeExitStates } from './utils/db';
 import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './utils/db';
 import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types';
 import { TakeoverLostRaceError } from './utils/mevStrategies/types';
@@ -1914,6 +1914,24 @@ function lockWaitEnded(e: unknown): boolean {
     return code === 'NONCE_LOCK_WAIT_TIMEOUT' || code === 'NONCE_LOCK_ABORTED';
 }
 
+/**
+ * Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a sale of the position landed, so its run of failed exits ends: the
+ * failure count goes back to 0 (exit_state's counter, or an intent-identity position's in-memory one), and a
+ * routine pause the run engaged is lifted (the pause is for consecutive failures; a landed sale shows sells
+ * work). Logged when a pause is lifted.
+ */
+function landedSaleEndsFailures(ctx: ChainContext, tokenAddress: string, ref: PositionRef): void {
+    if (ref.kind === 'intent') {
+        const pos = intentPositions.get(ref.intentId);
+        if (pos) pos.failureCount = 0;
+    } else {
+        resetExitFailures.run(ref.tradeId);
+    }
+    if (routinePausedPositions.delete(pauseKey(ctx.chain.name, tokenAddress))) {
+        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.routine.unpaused' }, 'A sale of the position landed: its failure count is reset and routine exit retries are resumed');
+    }
+}
+
 /** A sell of the position landed, or the position closed: its non-closing alert streak ends. */
 function forgetNonClosingStreak(chainName: string, ref: PositionRef): void {
     nonClosingAlerted.delete(floorStateKey(chainName, ref));
@@ -2315,8 +2333,10 @@ interface NonClosingOpts {
      * routine-paused at EXIT_ROUTINE_MAX_FAILURES). False exactly for the enumerated no-signature outcomes
      * reached with the attempt's signedAny flag false (the pre-send no-floor, a lock wait that ended
      * NONCE_LOCK_WAIT_TIMEOUT or NONCE_LOCK_ABORTED before anything was signed) and for the takeover
-     * cancel (preempted-by-antirug, D-57): no exit_failed_held, no count, never the routine pause, no
-     * alert of its own. executeFullSell picks it by name; no call site picks it by hand.
+     * cancel (preempted-by-antirug, D-57), and for a landed sale that left the position held
+     * (still-held-after-sell, plan 24-27 AUD-EXIT-036: a sale landed, so not a failed exit; its caller sends
+     * its alert): no exit_failed_held, no count, never the routine pause, no alert of its own.
+     * executeFullSell picks it by name; no call site picks it by hand.
      */
     countsAsFailure?: boolean;
     /** The balance already re-read by the caller (-1n: the read failed, assumed held); read here when absent. */
@@ -2411,7 +2431,7 @@ async function handleNonClosingExit(
     if (!countsAsFailure) {
         ctx.log.info(
             { token: tokenAddress, reason: exitReason, why, ...positionLogFields(ref), heldBalance: held.toString(), op: 'exit.nonclosing.uncounted' },
-            'Exit ended without closing the position and without a failed exit (nothing of the attempt was signed, or a takeover cancelled it): no failure recorded; the position stays pending and armed',
+            'Exit ended without closing the position and without a failed exit (nothing of the attempt was signed, a takeover cancelled it, or a landed sale left tokens): no failure recorded; the position stays pending and armed',
         );
         if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(ref))) {
             ctx.log.info({ token: tokenAddress, reason: exitReason, why, ...positionLogFields(ref), op: 'exit.failed.held.rearm-timer' }, 'Re-arming the routine poll timer for a still-held position');
@@ -3397,6 +3417,8 @@ async function fullSellLocked(
         // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): a sell of the position landed, so its non-closing alert
         // streak ends (a later non-closing reason alerts again).
         if (txHash) forgetNonClosingStreak(ctx.chain.name, ref);
+        // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a landed sale resets the failure count (consecutive failures).
+        if (txHash) landedSaleEndsFailures(ctx, tokenAddress, ref);
         // Finding D balance-truth teardown (D-BALANCE-IS-TRUTH), SUCCESS PATH, decided by the balance read above:
         // <= dust: genuine close; > dust: still held (keep anti-rug, re-arm the timer, persist exit_failed_held).
         if (!stillHeldAfterSell) {
@@ -3455,7 +3477,10 @@ async function fullSellLocked(
         // The sell "succeeded" but the position is STILL HELD (dust check). Keep
         // monitoring rather than tear down — the trade row already recorded the
         // partial sell above; the position keeps anti-rug + a poll timer.
-        await nonClosing(position, reason, 'still-held-after-sell', { heldBalance: postSellBalance, heldAboveDust: true });
+        // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a sale landed, so this is not a failed exit (not counted, no
+        // pause); the operator is told once per such sale that the wallet still holds the position.
+        await nonClosing(position, reason, 'still-held-after-sell', { heldBalance: postSellBalance, heldAboveDust: true, countsAsFailure: false });
+        alertNoWait(ctx, `${reason === 'anti-rug' ? '*[ANTI-RUG EXIT]' : `*${reason}`} sell left tokens:* \`${tokenAddress}\`: a sell landed but the wallet still holds more than dust (balance ${postSellBalance.toString()}). Not a failed exit: the position stays monitored, anti-rug is kept and the poll timer is armed.`);
         return false;
     } catch (e) {
         if (e instanceof ExitPreemptedByAntiRug) {
@@ -3817,6 +3842,8 @@ async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAtte
             upsertExitState.run(serializeExitState(fresh));
         });
         if (live) markTargetsCompleted(live, targets);
+        // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a landed sale, recorded from chain truth, ends the run of failures.
+        landedSaleEndsFailures(ctx, tokenAddress, ref);
         ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, hash, block: receipt.blockNumber, targets, sellRowId: rec.rowId, inserted: rec.inserted, op: 'exit.attempt.recovered-partial' }, 'A landed partial sell recorded from chain truth: its row and its tiers completed, once');
         if (rec.inserted) alertNoWait(ctx, `*[EXIT RECOVERED]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${hash} landed while the bot was not tracking it; recorded from the chain (tiers ${targets.join(', ')} completed), it is not sold again.`);
         return { kind: 'resolved', state: 'landed' };
@@ -3832,6 +3859,7 @@ async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAtte
     });
     ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, hash, block: receipt.blockNumber, held: held.toString(), closed, sellRowId: rec.rowId, inserted: rec.inserted, op: 'exit.attempt.recovered-sell' }, closed ? 'A landed sell recorded from chain truth: the position is closed (sold), once' : 'A landed sell recorded from chain truth: the wallet still holds the position, which stays monitored');
     if (rec.inserted) alertNoWait(ctx, `*[EXIT RECOVERED]* \`${tokenAddress}\` (${positionLabel(ref)}): the sell ${hash} landed while the bot was not tracking it; recorded from the chain${closed ? ' and the position closed (sold)' : '; the wallet still holds part of the position, which stays monitored'}.`);
+    if (!closed) landedSaleEndsFailures(ctx, tokenAddress, ref);
     if (!closed || ref.kind !== 'trade') return { kind: 'resolved', state: 'landed' };
     const depth = ctx.chain.confirmDepth ?? 3;
     const head = await ctx.httpProvider.getBlockNumber();
@@ -4629,6 +4657,8 @@ export async function executePartialSell(
         }
 
         const totalPctSold = tiers.reduce((sum, t) => sum + t.tier.percent, 0);
+        // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a landed partial sale also ends the run of failed exits.
+        if (txHash) landedSaleEndsFailures(ctx, tokenAddress, ref);
 
         // Plan 24-27 Task 3 (AUD-EXIT-040, WR-15): balance-is-truth after the partial sale. A sale that left the
         // wallet at or below dust (a tier clamped to the whole balance) closed the position: a trade position's

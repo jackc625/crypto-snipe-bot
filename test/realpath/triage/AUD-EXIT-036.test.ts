@@ -18,13 +18,17 @@
 // exit runs. Correct: the landed sales reset the count, so after the fifth failure it is 1 and routine
 // exits are not paused.
 //
+// Converted to fixedBug with the fix: a landed sale (full or partial) resets exit_failure_count and the
+// in-memory counter and lifts the routine pause; a landed sale that left the position held
+// ('still-held-after-sell') is not counted and alerts on its own.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
 import { encodeResult } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { recordedAlerts, recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world';
 import { driveChain, exitStatusOf, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
@@ -86,13 +90,15 @@ describe('AUD-EXIT-036: exit_failure_count is never reset, so the consecutive-fa
         // Precondition: the first failure was the counted exit-error of a failed balance read.
         expect(opEntries('exit.failed.held', fromLog)[0]?.why).toBe('exit-error');
 
-        knownBug(ctx, 'AUD-EXIT-036', {
+        // closes-finding: AUD-EXIT-036
+        fixedBug(ctx, 'AUD-EXIT-036', {
             claim: 'failures-hours-apart-pause-routine-exits',
             correct: { paused: false, failureCount: 1, salesLanded: 4 },
-            observed: { paused: true, failureCount: 5, salesLanded: 2 },
             actual: { paused, failureCount: exitStatusOf(sc, pos.tradeId)?.exit_failure_count ?? null, salesLanded },
-            expectedPlain: 'A landed sale resets the failure count, so five failures an hour apart with landed sales between them leave the count at 1 and routine exits running.',
-            actualPlain: 'The count only grows (a landed sale that left tokens even adds one), so the failures add up and routine exits are paused.',
         });
+        // Every failure counted (five exit-errors), no landed sale counted, and each landed sale that left tokens alerted once.
+        expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['exit-error', 'exit-error', 'exit-error', 'exit-error', 'exit-error']);
+        expect(opEntries('exit.failed.held', fromLog).map((o) => o.failureCount)).toEqual([1, 1, 1, 1, 1]);
+        expect(recordedAlerts().filter((a) => String(a.message).includes('sell left tokens')).length).toBe(4);
     });
 });

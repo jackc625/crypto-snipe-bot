@@ -39,6 +39,11 @@
 // sell runs and the drive lands it. A fix that gives only force-sell an operator reason flips the
 // force-sell claim and leaves the emergency-sell claim recorded (in-memory mutants, review CR-05).
 //
+// Plan 24-27 (AUD-EXIT-036, WR-11) changed the setup only: a landed sale that leaves the position held is
+// no longer a failed exit, so the pause is now reached by a routine stop-loss exit whose private sells miss
+// and whose public fallback swap is refused (a counted exit-error on a position held whole). The claims and
+// their correct values are unchanged.
+//
 // Phase 24 plan 24-18 Task 4 (OD-41, D-47) fixed it: force-sell sends reason 'operator-sell' and
 // emergency-sell 'operator-emergency'; executeFullSell skips neither for the routine pause (both still take
 // the per-token sell lock and the wallet nonce lock, with routine settings at this commit). A sell that does
@@ -50,12 +55,15 @@
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { exitStatusOf, heldPosition, incomingHolder, openDashboard, postDriven, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
+import { revertReason } from '../harness/chain';
+import { createScenario, type Scenario } from '../harness/world';
+import { driveChain, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
 import { buyRow, opEntries } from './fixtures/AUD-EXIT-002-position';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
+
+const PUBLIC_FALLBACK_SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
 
 /**
  * The shared setup of both claims (see the header): a held position whose routine retries are
@@ -65,31 +73,23 @@ async function pausedPosition(): Promise<{ sc: Scenario; tradeId: number }> {
     const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV, EXIT_ROUTINE_MAX_FAILURES: '1' } });
     const { node } = sc;
     const pos = await heldPosition(sc);
-    const holder = incomingHolder(sc, { bought: pos.bought, holding: pos.bought });
-    const received = pos.bought / 10n;
 
-    // The routine stop-loss exit, landed together with the incoming transfer.
+    // The routine stop-loss exit: its private sells miss and its public fallback swap is refused, a counted
+    // failed exit on a position still held whole (plan 24-27 AUD-EXIT-036: a landed sale that left tokens no
+    // longer counts, so the pause is reached this way).
     const fromSubmit = node.submitted.length;
+    const revert = node.failNext('eth_estimateGas', {
+        selector: PUBLIC_FALLBACK_SWAP,
+        to: sc.dex.routerAddress,
+        error: { code: 3, message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED', data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert },
+    });
     await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
-    const sellOf = (): (typeof node.submitted)[number] | undefined => sellsSince(sc, fromSubmit)[0];
-    await stepUntilTrue(
-        () => {
-            const approves = node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && s.status === 'accepted').map((s) => s.hash);
-            if (approves.length > 0) node.mine({ include: approves });
-            return sellOf() !== undefined;
-        },
-        { what: 'the bot sending its stop-loss sell', maxSteps: 20_000 },
-    );
-    const sell = sellOf()!;
-    expect(sell.route).toBe('bundle');
-    const transfer = await holder.send(received);
-    await stepFor(12_000);
-    node.mine({ include: [sell.hash, transfer.hash], logs: [transfer.log] });
-    await stepUntilTrue(() => opEntries('exit.failed.held.routine-paused').length > 0, { what: 'the routine retries pausing', maxSteps: 20_000 });
+    await driveChain(sc, { mode: 'miss', until: () => opEntries('exit.failed.held.routine-paused').length > 0, what: 'the routine retries pausing' });
+    expect(revert.fired).toBe(1);
+    expect(sellsSince(sc, fromSubmit).every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
 
     // Preconditions, asserted before the request: the row is still 'pending' and the pause is on.
     expect(opEntries('exit.trigger.stop-loss').length).toBeGreaterThanOrEqual(1);
-    expect(node.statusOf(sell.hash)).toBe('mined');
     expect(buyRow(sc)?.status).toBe('pending');
     expect(sc.graph.exitEngine.isRoutinePaused('eth', sc.token)).toBe(true);
     expect(opEntries('exit.failed.held.routine-paused').map((o) => [o.tradeId, o.reason, o.failureCount])).toEqual([[pos.tradeId, 'stop-loss', 1]]);
