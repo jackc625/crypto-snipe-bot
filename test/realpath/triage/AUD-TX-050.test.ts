@@ -17,9 +17,10 @@
 // transaction mines, inside the helper's reconcile window. Correct (D-57: "a lost race is never read as
 // landed-not-ours"): the race is read as lost from chain truth, the sell is re-signed on the next nonce and
 // lands, with no landed-not-ours and no public fallback skipped by the no-double-sell guard. Every outcome is
-// read within a bounded fake-time window (TAKEOVER_WINDOW_MS). The dispatch's own result is not a claim: a
-// lender that mines after the 45 s confirm window puts the re-signed sell's block past the anti-rug
-// watchdog (WATCHDOG_BUDGET_MS, 60 s), which ends the dispatch as failed while the sell goes on and lands.
+// read within a bounded fake-time window (TAKEOVER_WINDOW_MS). The dispatch's own result is not a claim: when
+// the case was written, a lender that mined after the 45 s confirm window put the re-signed sell's block past
+// the 60 s anti-rug watchdog, which ended the dispatch as failed while the sell went on and landed; since plan
+// 24-27 (AUD-EXIT-032) the anti-rug exit gives up at its own ladder bound and the dispatch reports the sale.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 

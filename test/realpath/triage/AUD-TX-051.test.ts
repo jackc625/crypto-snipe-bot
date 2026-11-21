@@ -16,11 +16,9 @@
 // the private attempt has ended (the second exit.private.not-landed: the first is U's routine exit), inside
 // the guard's window. Correct (D-57: "a lost race is never read as landed-not-ours"): the guard reads the race
 // as lost, does not skip the public fallback, and the anti-rug sell goes out on the next nonce and lands. The
-// ETH guard runs the same code. This case raises the anti-rug watchdog (WATCHDOG_BUDGET_MS) to five minutes:
-// the guard's window starts two confirm windows after the taker signed, past the default 60 s watchdog, whose
-// abort refuses the public fallback's own lock acquisition (AUD-EXIT-032, owned by plan 24-27, which makes the
-// watchdog a floor under the ladder's own bound), so with the default the sell is not reachable in this
-// dispatch for any missed private attempt, late lender or not.
+// ETH guard runs the same code. The case runs at the default watchdog: since plan 24-27 (AUD-EXIT-032) the
+// anti-rug exit gives up at its own ladder bound, with WATCHDOG_BUDGET_MS as its floor, so the guard's window
+// (two confirm windows after the taker signed) and the public fallback are reached in this dispatch.
 //
 // Claim flashbots-after-last-target-lender-read-landed-not-ours (ETH, the world of
 // AUD-TX-036.test.ts): T's anti-rug sell goes out as a Flashbots bundle on the lent nonce and no builder
@@ -29,10 +27,10 @@
 // as lost, the sell is re-signed on the next nonce and lands, with no landed-not-ours and no public fallback
 // skipped.
 //
-// Both cases drive a fixed fake time (150 s) after the lender mines rather than until the dispatch settles. In
-// the Flashbots case the lender mines past the anti-rug watchdog (WATCHDOG_BUDGET_MS, 60 s), which ends the
-// dispatch as failed while the exit goes on under the lock and its re-signed sell lands (D-406), so the
-// dispatch's own result is not a claim.
+// Both cases drive a fixed fake time (150 s) after the lender mines rather than until the dispatch settles, and
+// the dispatch's own result is not a claim. When the cases were written the Flashbots case's lender mined past
+// the 60 s anti-rug watchdog, which ended the dispatch as failed while the exit went on under the lock and its
+// re-signed sell landed (D-406); since plan 24-27 (AUD-EXIT-032) the dispatch outlives the exit.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
@@ -50,8 +48,7 @@ const AFTER_LENDER_MS = 150_000;
 
 describe('AUD-TX-051: later reconcile windows read a late lender as landed-not-ours', () => {
     it('guard-window-lender-mined-read-inconclusive: the lender mines inside the no-double-sell guard\'s window (BSC); the guard reads a lost race and the anti-rug sell goes out on the next nonce', { timeout: 300_000 }, async (ctx) => {
-        // The watchdog raised past the guard's window (see the header: AUD-EXIT-032).
-        const { sc, tradeId: tTradeId } = await heldT('bsc', { WATCHDOG_BUDGET_MS: '300000' });
+        const { sc, tradeId: tTradeId } = await heldT('bsc');
         const { node } = sc;
         expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
         // T's router allowance is in place, so the anti-rug exit's first transaction is its sell.
