@@ -449,9 +449,12 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
     // fits under it) and it is held unmined past PUBLIC_TX_WAIT_MS. Then an anti-rug exit of the same
     // token T. Correct: the anti-rug exit's approval wrap re-sends T's approval on the stuck nonce at least
     // 12.5% above the stuck fees, within the anti-rug ceiling; the sell is signed on the next nonce;
-    // approve-at-buy ends preempted-by-antirug with no failure recorded; no acquire is re-entrant. RED
-    // under the named mutation "approvePrivatelyLocked ignores the takeover grant": 24-16 SUMMARY.
-    it('antirug-takeover-of-stuck-approve-at-buy: an approve-at-buy stuck at the routine ceiling is re-sent on its nonce by the anti-rug exit of the same token, and ends preempted with no failure', { timeout: 120_000 }, async () => {
+    // approve-at-buy ends with no failure recorded; no acquire is re-entrant. RED under the named mutation
+    // "approvePrivatelyLocked ignores the takeover grant": 24-16 SUMMARY. Since c7e27299 (AUD-TX-047,
+    // D-423) the re-sent approval is the same transaction (same token, spender and amount), so
+    // approve-at-buy reads it as its own approval landed under the taker's hash (approval.at-buy.settled,
+    // alerted once as tx.takeover.same-transaction); it was preempted-by-antirug before.
+    it('antirug-takeover-of-stuck-approve-at-buy: an approve-at-buy stuck at the routine ceiling is re-sent on its nonce by the anti-rug exit of the same token, and ends with that re-sent approval landed as its own, with no failure', { timeout: 120_000 }, async () => {
         const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true', BASE_MAX_GAS_PRICE_GWEI: '0.011' } })) as Scenario<'v3'>;
         const { node } = sc;
         expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
@@ -482,7 +485,7 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
             forMs: 5 * 60_000,
             held,
             seenAt,
-            until: () => d.settled() && opEntries('approval.preempted-by-antirug', fromLog).length + opEntries('approval.at-buy.failed', fromLog).length > 0,
+            until: () => d.settled() && opEntries('approval.at-buy.settled', fromLog).length + opEntries('approval.preempted-by-antirug', fromLog).length + opEntries('approval.at-buy.failed', fromLog).length > 0,
         });
         const resent = tApprovals().find((s) => s.tx.nonce === stuck.tx.nonce && s.hash !== stuck.hash && node.submitted.indexOf(s) >= d.from);
         const sell = node.submitted.slice(d.from).find((s) => senderOf(s) === sc.wallet.address.toLowerCase() && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.swapRouterAddress));
@@ -492,9 +495,10 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
         expect(atMost(resent!.tx.maxFeePerGas, antiRugCeiling)).toBe(true);
         expect(node.statusOf(resent!.hash)).toBe('mined');
         expect(sell?.tx.nonce).toBe(stuck.tx.nonce + 1);
-        expect(opEntries('approval.preempted-by-antirug', fromLog)).toEqual([expect.objectContaining({ tradeId, nonce: stuck.tx.nonce })]);
+        expect(opEntries('approval.at-buy.settled', fromLog)).toEqual([expect.objectContaining({ tradeId, hash: resent!.hash })]);
+        expect(opEntries('tx.takeover.same-transaction', fromLog)).toEqual([expect.objectContaining({ nonce: stuck.tx.nonce, hash: resent!.hash })]);
+        expect(opEntries('approval.preempted-by-antirug', fromLog)).toEqual([]);
         expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
-        expect(opEntries('approval.at-buy.settled', fromLog)).toEqual([]);
         expect(opEntries('nonce.lock.reentrant')).toEqual([]);
         expect(d.result()).toBe(true);
     });

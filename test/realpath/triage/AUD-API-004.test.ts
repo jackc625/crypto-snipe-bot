@@ -707,7 +707,10 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
         expect(ar.result()).toBe(true);
     });
 
-    it('(h) an Emergency Sell All approval wrap is lent the nonce of a settling approve-at-buy: it re-sends the approval on it, approve-at-buy ends preempted with no failure and no retry, and the sell follows on the next nonce', { timeout: 300_000 }, async () => {
+    // Since c7e27299 (AUD-TX-047, D-423): the wrap's re-sent approval is the same transaction (same token,
+    // spender, amount), so approve-at-buy reads it as its own approval landed under the taker's hash
+    // (approval.at-buy.settled, alerted once as tx.takeover.same-transaction), not preempted.
+    it('(h) an Emergency Sell All approval wrap is lent the nonce of a settling approve-at-buy: it re-sends the approval on it, approve-at-buy ends with that re-sent approval landed as its own, with no failure and no retry, and the sell follows on the next nonce', { timeout: 300_000 }, async () => {
         const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v3'>;
         const { node } = sc;
         expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
@@ -743,7 +746,7 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
         expect(Date.now() - seenAt.get(atBuy.hash)!).toBeLessThan(60_000);
         holding = false;
         held.clear();
-        await drivePublic(sc, { forMs: 240_000, blockMs: BASE_BLOCK_MS, held, seenAt, until: () => buyRow(sc)?.status === 'sold' && opEntries('approval.preempted-by-antirug', fromLog).length + opEntries('approval.at-buy.failed', fromLog).length > 0 });
+        await drivePublic(sc, { forMs: 240_000, blockMs: BASE_BLOCK_MS, held, seenAt, until: () => buyRow(sc)?.status === 'sold' && opEntries('approval.at-buy.settled', fromLog).length + opEntries('approval.preempted-by-antirug', fromLog).length + opEntries('approval.at-buy.failed', fromLog).length > 0 });
         await drivePublic(sc, { forMs: 4_000, blockMs: BASE_BLOCK_MS, held, seenAt });
         const router = getAddress(sc.dex.swapRouterAddress);
         const sell = node.submitted.slice(from).find((x) => x.tx.to !== null && getAddress(x.tx.to) === router && decodeSellRaw(x.raw, router, sc.token) !== null);
@@ -751,7 +754,9 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
         expect(bumped(atBuy.tx.maxFeePerGas, resent!.tx.maxFeePerGas) && bumped(atBuy.tx.maxPriorityFeePerGas, resent!.tx.maxPriorityFeePerGas)).toBe(true);
         expect(resent!.tx.maxFeePerGas!).toBeLessThanOrEqual(antiRugCeiling);
         expect(node.statusOf(resent!.hash)).toBe('mined');
-        expect(opEntries('approval.preempted-by-antirug', fromLog)).toEqual([expect.objectContaining({ tradeId, nonce: atBuy.tx.nonce })]);
+        expect(opEntries('approval.at-buy.settled', fromLog)).toEqual([expect.objectContaining({ tradeId, hash: resent!.hash })]);
+        expect(opEntries('tx.takeover.same-transaction', fromLog)).toEqual([expect.objectContaining({ nonce: atBuy.tx.nonce, hash: resent!.hash, takenBy: 'operator.emergency-approve' })]);
+        expect(opEntries('approval.preempted-by-antirug', fromLog)).toEqual([]);
         expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
         expect(tApprovals().filter((x) => node.submitted.indexOf(x) >= from && x.hash !== resent!.hash)).toEqual([]);
         expect(sell?.tx.nonce).toBe(atBuy.tx.nonce + 1);
