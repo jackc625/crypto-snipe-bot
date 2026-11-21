@@ -20,7 +20,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md IN-30, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-23 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -43,9 +43,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "one EBUSY on the probe's copy of the main file makes readSchemaFactsNoTouch open the live WAL file read-only itself (live-opens 1) (IN-30)",
-    "test_id": "AUD-DB-038"
+    "note": "the probe retries a failed copy once in a fresh probe folder and then throws; the live-file read branch is deleted, so a failed copy never opens the live database",
+    "test_id": "AUD-DB-038",
+    "fix_commit": "12243c641d4eaf6fb29aa9ab4a010848c6b31571"
   }
 }
