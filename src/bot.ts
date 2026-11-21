@@ -622,13 +622,20 @@ function deliberateGuardState(ctx: ChainContext): { paused: boolean; breakerTrip
  * for another chain, token or amount refuses; any refusing guard not in overriddenGuards refuses with
  * DeliberateBuyRefused('<guard> refused at signing time; no buy was sent'), logged
  * deliberate.refused.at-sign and alerted; nothing is sent.
+ *
+ * Plan 24-25 Task 1 (AUD-BUY-048, WR-03, D-46): a chain stopped from the dashboard refuses first, with
+ * guard 'chain-stopped', which no override covers. Plan 24-25 Task 1 (AUD-BUY-044, CR-03, D-26): the
+ * public leg runs this check too, inside its own nonce lock right before it signs; `ownIntentId` is then
+ * the buy's own intent row, left out of the in-flight buys (its amount is counted by itself), so the
+ * buy does not refuse itself on the cooldown or the caps.
  */
-function refuseDeliberateAtSign(ctx: ChainContext, token: string, amountWei: bigint, authorization: DeliberateBuyAuthorization | undefined): void {
+function refuseDeliberateAtSign(ctx: ChainContext, token: string, amountWei: bigint, authorization: DeliberateBuyAuthorization | undefined, ownIntentId: number | null = null): void {
     const refuse = (guards: string[], why: string): never => {
         ctx.log.warn({ op: 'deliberate.refused.at-sign', token, chain: ctx.chain.name, guards, amountWei: amountWei.toString(), reason: why }, `Deliberate buy REFUSED at signing time (${why}); no buy was sent`);
         sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED AT SIGNING]* \`${token}\` on ${ctx.chain.name}: ${why}; no buy was sent.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
         throw new DeliberateBuyRefused(`${why}; no buy was sent`);
     };
+    if (isChainStopped(ctx.chain.name)) refuse(['chain-stopped'], `the chain ${ctx.chain.name} was stopped from the dashboard`);
     if (authorization) {
         const same = authorization.chain === ctx.chain.name && authorization.token.toLowerCase() === token.toLowerCase() && authorization.amountWei === amountWei;
         if (!same) {
@@ -636,7 +643,7 @@ function refuseDeliberateAtSign(ctx: ChainContext, token: string, amountWei: big
         }
     }
     const overridden = new Set(authorization?.overriddenGuards ?? []);
-    const refusing = evaluateDeliberateBuyGuards(ctx, { amountWei }, { excludeReservation: authorization?.reservation ?? null, state: deliberateGuardState(ctx) }).filter((g) => !overridden.has(g));
+    const refusing = evaluateDeliberateBuyGuards(ctx, { amountWei }, { excludeReservation: authorization?.reservation ?? null, excludeIntentId: ownIntentId, state: deliberateGuardState(ctx) }).filter((g) => !overridden.has(g));
     if (refusing.length > 0) refuse(refusing, `${refusing.join(', ')} refused at signing time`);
 }
 
@@ -1744,6 +1751,14 @@ async function deliberateBuyBody(
     let mined: { hash: string; nonce: number; receipt: TransactionReceipt };
     try {
         const settled = await withNonceLock(ctx.wallet.address, async () => {
+            // Plan 24-25 Task 1 (AUD-BUY-044, CR-03, D-26; AUD-BUY-048, WR-03, D-46): signing-time safety
+            // for the public leg, a separate transaction signed long after the private leg's check. Before
+            // anything is populated or signed, the same check as the private leg runs on the live state:
+            // the dashboard Stop, the authorization, the pause, the circuit breaker and the risk guards (the
+            // buy's own intent left out of the in-flight buys). A refusal throws DeliberateBuyRefused and
+            // nothing public is sent; executeDeliberateBuy then decides the signed private attempts from
+            // chain truth.
+            refuseDeliberateAtSign(ctx, targetToken, amountInWei, authorization, run.intentId);
             // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the buy's total gas-price
             // ceiling; above it the buy is not sent (alerted).
             const feeOverrides = deliberatePublicBuyFees(ctx, await publicFeeOverrides(ctx, 'buy', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log }));
@@ -3216,6 +3231,11 @@ export function checkDeliberateBuyGuards(ctx: ChainContext, instruction: Deliber
         return { passed: false, refusals: ['held'], claim: null, reservation: null, heldDetail: held.detail };
     }
     const claim = claimBuy(ctx, instruction.token, 'deliberate');
+    // Plan 24-25 Task 1 (AUD-BUY-048, WR-03, D-46): claimBuy refuses (null, logged buy.skip.chain-stopped)
+    // only when the chain is stopped from the dashboard (a claim held by another buy is refused above), so
+    // a null claim refuses the deliberate buy as 'chain-stopped', which no override covers (the
+    // confirmation step prints, logs and alerts the refusal); no reservation is taken.
+    if (claim === null) return { passed: false, refusals: ['chain-stopped'], claim: null, reservation: null };
     const { reservation } = reserveRiskBudget(ctx.chain.name, ethers.formatEther(instruction.amountWei), ctx.chain.maxCapital, { force: true });
     const refusals = evaluateDeliberateBuyGuards(ctx, instruction, { excludeReservation: reservation, state: deliberateGuardState(ctx) });
     return { passed: refusals.length === 0, refusals, claim, reservation };
@@ -3238,6 +3258,7 @@ const DELIBERATE_GUARD_TEXT: Record<string, string> = {
     'daily-loss': "the chain's daily loss limit is reached",
     'circuit-breaker': "the chain's anti-rug circuit breaker is tripped",
     pause: 'the bot is paused',
+    'chain-stopped': 'the chain is stopped from the dashboard',
 };
 
 /** Log and alert a deliberate buy refused before signing (op deliberate.refused); not awaited (D-33). */

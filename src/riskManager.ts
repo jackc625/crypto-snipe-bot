@@ -261,12 +261,17 @@ export interface RiskReservation {
 const reservations = new Map<number, RiskReservation>();
 let nextReservationId = 1;
 
-/** The in-flight buys counted beside the open trades rows: live reservations (but `exclude`) and unresolved intents with no trades row yet. */
-function inFlightBuys(exclude: RiskReservation | null): Array<{ chain: string; wei: bigint }> {
+/**
+ * The in-flight buys counted beside the open trades rows: live reservations (but `exclude`) and unresolved
+ * intents with no trades row yet (but the intent `excludeIntentId`: plan 24-25 Task 1, AUD-BUY-044, the
+ * deliberate buy's own intent when its public leg re-runs the guards, as its amount is counted by itself).
+ */
+function inFlightBuys(exclude: RiskReservation | null, excludeIntentId: number | null = null): Array<{ chain: string; wei: bigint }> {
     const out: Array<{ chain: string; wei: bigint }> = [];
     for (const r of reservations.values()) if (r !== exclude) out.push({ chain: r.chain, wei: r.wei });
     for (const intent of selectUnresolvedIntents.all()) {
         if (intent.trade_id !== null) continue;
+        if (excludeIntentId !== null && intent.id === excludeIntentId) continue;
         // Integer text in wei; anything else throws, which canSnipe turns into a refusal (fail closed).
         out.push({ chain: intent.chain, wei: BigInt(intent.amount_in_wei) });
     }
@@ -284,23 +289,23 @@ export function riskCountedInputs(chainName: string, exclude: RiskReservation | 
 // Each part is computed only where canSnipe's check reads it, so the order of its checks is kept (the
 // open-position count reads no stored amount, as before).
 
-function countedOpenPositions(exclude: RiskReservation | null): number {
-    return (getOpenPositionCount.get() as { count: number }).count + inFlightBuys(exclude).length;
+function countedOpenPositions(exclude: RiskReservation | null, excludeIntentId: number | null = null): number {
+    return (getOpenPositionCount.get() as { count: number }).count + inFlightBuys(exclude, excludeIntentId).length;
 }
 
-function countedExposureWei(chainName: string, exclude: RiskReservation | null): bigint {
+function countedExposureWei(chainName: string, exclude: RiskReservation | null, excludeIntentId: number | null = null): bigint {
     const cur = knownCurrencyOf(chainName);
     let total = exposureWeiCountedFor(chainName);
-    for (const p of inFlightBuys(exclude)) {
+    for (const p of inFlightBuys(exclude, excludeIntentId)) {
         const pc = knownCurrencyOf(p.chain);
         if (cur === null || pc === null || pc === cur) total += p.wei;
     }
     return total;
 }
 
-function countedChainDeployedWei(chainName: string, exclude: RiskReservation | null): bigint {
+function countedChainDeployedWei(chainName: string, exclude: RiskReservation | null, excludeIntentId: number | null = null): bigint {
     let total = exposureWeiByChain()[chainName] ?? 0n;
-    for (const p of inFlightBuys(exclude)) if (p.chain === chainName) total += p.wei;
+    for (const p of inFlightBuys(exclude, excludeIntentId)) if (p.chain === chainName) total += p.wei;
     return total;
 }
 
@@ -490,24 +495,27 @@ export interface DeliberateGuardState {
  * Every guard that refuses a deliberate buy of `instruction.amountWei` on `ctx.chain`, in DELIBERATE_BUY_GUARDS
  * order (empty: all pass). `excludeReservation` is the deliberate buy's own reservation (it is counted by
  * the amount itself, so it is left out of the in-flight buys, as canSnipe's re-check excludes a snipe's).
+ * `excludeIntentId` is the deliberate buy's own intent row, left out the same way once it exists (plan 24-25
+ * Task 1, AUD-BUY-044: the public leg's signing-time check, where the intent holds the buy's slot).
  */
 export function evaluateDeliberateBuyGuards(
     ctx: { chain: { name: string; maxCapital: string } },
     instruction: { amountWei: bigint },
-    opts: { excludeReservation?: RiskReservation | null; state: DeliberateGuardState },
+    opts: { excludeReservation?: RiskReservation | null; excludeIntentId?: number | null; state: DeliberateGuardState },
 ): string[] {
     const chainName = ctx.chain.name;
     const exclude = opts.excludeReservation ?? null;
+    const ownIntent = opts.excludeIntentId ?? null;
     const amountWei = instruction.amountWei;
     const refused: string[] = [];
     try {
         if (riskConfig.maxPositionSize !== null && amountWei > ethNumberToWei(riskConfig.maxPositionSize)) refused.push('max-position-size');
-        if (countedOpenPositions(exclude) >= riskConfig.maxOpenPositions) refused.push('max-open-positions');
-        if (countedExposureWei(chainName, exclude) + amountWei > ethNumberToWei(riskConfig.maxTotalExposure)) refused.push('max-total-exposure');
-        if (countedChainDeployedWei(chainName, exclude) + amountWei > ethers.parseEther(ctx.chain.maxCapital)) refused.push('max-capital');
+        if (countedOpenPositions(exclude, ownIntent) >= riskConfig.maxOpenPositions) refused.push('max-open-positions');
+        if (countedExposureWei(chainName, exclude, ownIntent) + amountWei > ethNumberToWei(riskConfig.maxTotalExposure)) refused.push('max-total-exposure');
+        if (countedChainDeployedWei(chainName, exclude, ownIntent) + amountWei > ethers.parseEther(ctx.chain.maxCapital)) refused.push('max-capital');
         const lastTime = lastSnipeTime.get(chainName);
         const cooling = lastTime !== undefined && Date.now() - lastTime < riskConfig.snipeCooldownMs;
-        const inFlightHere = riskConfig.snipeCooldownMs > 0 && inFlightBuys(exclude).some((p) => p.chain === chainName);
+        const inFlightHere = riskConfig.snipeCooldownMs > 0 && inFlightBuys(exclude, ownIntent).some((p) => p.chain === chainName);
         if (cooling || inFlightHere) refused.push('cooldown');
         const lossWei = dailyRealizedLossWei(chainName, Math.floor(Date.now() / 1000) - 86400);
         if (lossWei <= -dailyLossThresholdWei(ctx.chain.maxCapital)) refused.push('daily-loss');

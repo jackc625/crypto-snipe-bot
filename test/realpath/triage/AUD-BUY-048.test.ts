@@ -19,12 +19,15 @@
 //     waits for the typed BUY line, then the line is typed. Correct: refused at signing time naming
 //     'chain-stopped', nothing sent. Observed: the buy is sent.
 //
+// Fixed (plan 24-25 Task 1): checkDeliberateBuyGuards refuses a null claim as 'chain-stopped' (no override),
+// and refuseDeliberateAtSign (both legs) refuses a stopped chain first. Both claims are fixedBug.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { getAddress, parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard';
@@ -108,13 +111,11 @@ describe('AUD-BUY-048: the deliberate buy ignores the dashboard Stop', () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
         await pressStop(sc);
         const r = await deliberateStep(sc, false);
-        knownBug(ctx, 'AUD-BUY-048', {
+        // closes-finding: AUD-BUY-048
+        fixedBug(ctx, 'AUD-BUY-048', {
             claim: 'stopped-chain-claim-ignored',
             correct: { refusals: ['chain-stopped'], sends: 0 },
-            observed: { refusals: [], sends: 1 },
             actual: { refusals: r.refusals, sends: r.sends },
-            expectedPlain: 'A deliberate buy on a chain stopped from the dashboard is refused (chain-stopped) before the confirmation; nothing is sent.',
-            actualPlain: 'A deliberate buy on a chain stopped from the dashboard passes its guards and is sent.',
         });
     });
 
@@ -122,13 +123,11 @@ describe('AUD-BUY-048: the deliberate buy ignores the dashboard Stop', () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
         const r = await deliberateStep(sc, true);
         expect(r.refusals).toEqual([]);
-        knownBug(ctx, 'AUD-BUY-048', {
+        // closes-finding: AUD-BUY-048
+        fixedBug(ctx, 'AUD-BUY-048', {
             claim: 'stop-during-confirmation',
             correct: { sends: 0, refusedAtSign: ['chain-stopped'] },
-            observed: { sends: 1, refusedAtSign: null },
             actual: { sends: r.sends, refusedAtSign: r.refusedAtSign },
-            expectedPlain: 'Stop pressed while the deliberate buy waits at its confirmation: the buy is refused at signing time (chain-stopped); nothing is sent.',
-            actualPlain: 'Stop pressed while the deliberate buy waits at its confirmation: the buy is still signed and sent.',
         });
     });
 });

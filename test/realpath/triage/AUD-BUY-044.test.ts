@@ -21,12 +21,16 @@
 //   Correct:  no public transaction is sent; the public leg refuses at signing time naming the guard.
 //   Observed: the public buy is sent (and mined), with no signing-time refusal.
 //
+// Fixed (plan 24-25 Task 1): the public leg runs refuseDeliberateAtSign inside its own nonce lock before it
+// populates or signs anything, the buy's own intent left out of the in-flight buys; a refusal throws
+// DeliberateBuyRefused and the signed private attempt is decided from chain truth. Both claims are fixedBug.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
@@ -60,13 +64,11 @@ describe("AUD-BUY-044: the deliberate buy's public leg signs without re-checking
         const r = await deliberateWith(sc, () => {
             sc.graph.dbModule.setPauseState.run(Math.floor(Date.now() / 1000), 'manual', 'aud-buy-044 pause during the private leg');
         });
-        knownBug(ctx, 'AUD-BUY-044', {
+        // closes-finding: AUD-BUY-044
+        fixedBug(ctx, 'AUD-BUY-044', {
             claim: 'pause-during-private-leg',
             correct: { publicSends: 0, refusedAtSign: ['pause'] },
-            observed: { publicSends: 1, refusedAtSign: null },
             actual: r,
-            expectedPlain: 'Pause pressed while the deliberate buy runs its private leg: the public leg refuses at signing time and sends nothing.',
-            actualPlain: 'Pause pressed while the deliberate buy runs its private leg: the public buy of the full amount is still sent.',
         });
     });
 
@@ -85,13 +87,11 @@ describe("AUD-BUY-044: the deliberate buy's public leg signs without re-checking
             });
             if (!cb.isCircuitBreakerTripped('eth')) throw new Error('setup: the one-trigger breaker did not trip');
         });
-        knownBug(ctx, 'AUD-BUY-044', {
+        // closes-finding: AUD-BUY-044
+        fixedBug(ctx, 'AUD-BUY-044', {
             claim: 'breaker-during-private-leg',
             correct: { publicSends: 0, refusedAtSign: ['circuit-breaker'] },
-            observed: { publicSends: 1, refusedAtSign: null },
             actual: r,
-            expectedPlain: "The chain's anti-rug circuit breaker trips while the deliberate buy runs its private leg: the public leg refuses at signing time and sends nothing.",
-            actualPlain: "The chain's anti-rug circuit breaker trips while the deliberate buy runs its private leg: the public buy of the full amount is still sent.",
         });
     });
 });
