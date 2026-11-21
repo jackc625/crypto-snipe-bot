@@ -34,6 +34,7 @@ import {
   type ReconcileOutcome,
   type SubmitResult,
   freshNonce,
+  strategyHelperAlert,
 } from './reconciliation';
 import { logger } from '../logger';
 import { boundedFetchRequest } from '../boundedRequest';
@@ -687,7 +688,8 @@ export class FlashbotsMevStrategy implements MevStrategy {
       cfg,
       { walletBalanceWei, baseFeeWei, snipeValueWei, buyGasLimit, chainPriorityWei, l1ExitFeeWei },
       { info: log.info.bind(log), warn: log.warn.bind(log), error: log.error.bind(log) },
-      undefined,
+      // AUD-TX-046 (IN-22): the helper's outcome alerts reach the operator through the send's own channel.
+      strategyHelperAlert(broadcast, log),
       // CR-02 (21.2-12): surface the ACTUALLY-BROADCAST hash + nonce to the caller.
       broadcast
     );

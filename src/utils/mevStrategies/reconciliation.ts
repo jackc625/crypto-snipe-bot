@@ -1076,6 +1076,26 @@ export async function freshNonce(provider: JsonRpcProvider, address: string): Pr
 }
 
 /**
+ * AUD-TX-046 (IN-22): the alert a strategy hands submitWithReconciliation, so the helper's outcome alerts
+ * (mined-but-reverted, landed-not-ours, ceiling-hit, budget-exhausted, unaffordable) reach the operator
+ * through the send's own channel (the caller's finality alert, sendCtxAlert from src/utils/txManager.ts).
+ * It is sent and never awaited (D-33; AUD-TX-043): the helper awaits it while the wallet lock is held, and
+ * nothing that follows (a bloXroute cancel, the lock release) waits on the operator channel; a failed send
+ * is logged. With no finality alert on the handle it sends nothing.
+ */
+export function strategyHelperAlert(broadcast: BroadcastHandle | undefined, logSink: ReconcileLogger): (msg: string) => Promise<void> {
+  return (msg: string): Promise<void> => {
+    const send = broadcast?.finality?.alert;
+    if (send) {
+      void (async () => send(msg))().catch((err: unknown) => {
+        logSink.warn({ op: 'mev.alert.failed', err }, 'Reconciliation alert could not be sent');
+      });
+    }
+    return Promise.resolve();
+  };
+}
+
+/**
  * Shared nonce-safe-retry + inclusion-reconciliation loop for all MEV strategies
  * (D-NONCE-SAFE-RETRY + D-RECONCILE-RECEIPT + D-CONFIRM-WINDOW + D-FEE-ESCALATION).
  * Replaces the base+attempt loop entirely.

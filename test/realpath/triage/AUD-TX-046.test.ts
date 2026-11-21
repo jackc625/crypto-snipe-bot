@@ -13,13 +13,16 @@
 // (bounded at 3 minutes). Correct: the send fails, and the operator gets the helper's landed-not-ours
 // alert ("was consumed by a different tx").
 //
+// Converted to fixedBug with the fix: every strategy hands the helper the send's finality alert, sent
+// without being awaited.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { Contract, ethers } from 'ethers';
 import { labelAddress } from '../harness/chain';
 import { recordedAlerts } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { ROUTER_ABI } from '../../../src/utils/abis';
 
@@ -72,13 +75,11 @@ describe('AUD-TX-046: the shared helper\'s alerts are a no-op at every strategy'
         }
         const alerted = recordedAlerts().map((a) => String(a.message)).filter((m) => m.includes('was consumed by a different tx'));
 
-        knownBug(ctx, 'AUD-TX-046', {
+        // closes-finding: AUD-TX-046
+        fixedBug(ctx, 'AUD-TX-046', {
             claim: 'landed-not-ours-never-alerted',
             correct: { sendFailed: true, landedNotOursAlerted: true },
-            observed: { sendFailed: true, landedNotOursAlerted: false },
             actual: { sendFailed: done && value instanceof Error, landedNotOursAlerted: alerted.length > 0 },
-            expectedPlain: 'A send that ends because another transaction consumed its nonce alerts the operator (the helper\'s landed-not-ours alert).',
-            actualPlain: 'The strategy passes no alert to the helper: landed-not-ours is only logged and the operator hears nothing.',
         });
     });
 });

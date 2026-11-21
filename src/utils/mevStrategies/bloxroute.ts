@@ -33,6 +33,7 @@ import {
   type SubmitResult,
   freshNonce,
   startInclusionRecheck,
+  strategyHelperAlert,
 } from './reconciliation';
 import { settleUnderLock, type SentTransaction } from '../txSettle';
 import { NonceLockError, currentNonceLockScope } from '../nonceAuthority';
@@ -354,7 +355,8 @@ export class BloxrouteMevStrategy implements MevStrategy {
         cfg,
         { walletBalanceWei, baseFeeWei, snipeValueWei, buyGasLimit, chainPriorityWei, l1ExitFeeWei },
         { info: log.info.bind(log), warn: log.warn.bind(log), error: log.error.bind(log) },
-        undefined,
+        // AUD-TX-046 (IN-22): the helper's outcome alerts reach the operator through the send's own channel.
+        strategyHelperAlert(broadcast, log),
         // CR-02 (21.2-12): surface the ACTUALLY-BROADCAST hash + nonce to the caller.
         broadcast
       );
