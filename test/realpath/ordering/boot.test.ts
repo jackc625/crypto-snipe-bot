@@ -348,16 +348,18 @@ const BOOT_PREFIX = [
 ];
 
 /**
- * The DEX listeners: one per DEX (two V2, one V3), then the per-chain line. Plan 24-25 Task 3
- * (AUD-BUY-050, WR-06): they start after the resume and the intent watchers, right before the API
- * server (were: right after the chain context, at the end of BOOT_PREFIX).
+ * The DEX listeners' per-chain line. Plan 24-25 Task 3 (AUD-BUY-050, WR-06): they start after the
+ * resume and the intent watchers, right before the API server (were: right after the chain context,
+ * at the end of BOOT_PREFIX).
  */
-const LISTENER_LINES = [
-    'Listening for PairCreated events via WebSocket',
-    'Listening for PairCreated events via WebSocket',
-    'Listening for V3 PoolCreated events via WebSocket',
-    'Chain listeners started',
-];
+const LISTENER_LINES = ['Chain listeners started'];
+
+/**
+ * Each DEX listener's own line (two V2, one V3). Plan 24-25 (AUD-BUY-058): logged once the node
+ * acknowledged the listener's factory eth_subscribe, so after the boot's own lines (were: in the boot
+ * sequence, before 'Chain listeners started', before the node had answered).
+ */
+const LISTENING_LINES = ['Listening for PairCreated events via WebSocket', 'Listening for PairCreated events via WebSocket', 'Listening for V3 PoolCreated events via WebSocket'];
 
 /**
  * Wait until no eth_subscribe or eth_unsubscribe has reached the node for one virtual second, so
@@ -405,7 +407,8 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 // antirug.backfill.gap-detected (error): SUSPECT(AUD-ANTIRUG-024), the fresh
                 // database's false gap; checked below as the only error line. The watchdog line is
                 // in the sequence (BOOT_PREFIX), right after preflight (AUD-EXIT-019 fixed).
-                const ordered = boot.filter((l) => l.level !== 'debug' && !byOp('antirug.backfill.gap-detected')(l)).map(label);
+                // The DEX listeners' own lines wait for the node's answer (LISTENING_LINES), checked below.
+                const ordered = boot.filter((l) => l.level !== 'debug' && !byOp('antirug.backfill.gap-detected')(l) && !LISTENING_LINES.includes(l.msg ?? '')).map(label);
                 expect(ordered).toEqual([
                     ...BOOT_PREFIX,
                     // the anti-rug resume: allowlist check, then the per-chain lifecycle with no position
@@ -427,7 +430,7 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 const watchdog = seqOf(byOp('watchdog.installed'), 'watchdog.installed');
                 expect(boot.filter(byOp('watchdog.installed'))).toHaveLength(1);
                 expect(watchdog).toBeGreaterThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
-                expect(watchdog).toBeLessThan(seqOf(byMsg('Listening for PairCreated events via WebSocket'), 'the first DEX listener'));
+                expect(watchdog).toBeLessThan(seqOf(byMsg('Chain listeners started'), 'the DEX listeners started'));
                 // The only error line of the boot: SUSPECT(AUD-ANTIRUG-024), at most one per chain.
                 expect(boot.filter((l) => l.level === 'error' || l.level === 'fatal').map(label).filter((x) => x !== 'op:antirug.backfill.gap-detected')).toEqual([]);
                 expect(boot.filter(byOp('antirug.backfill.gap-detected')).length).toBeLessThanOrEqual(1);
@@ -460,6 +463,11 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 expect(subscribes[0].seq).toBeGreaterThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
                 expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(subscribes[0].seq);
                 expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(seqOf(byMsg('Anti-rug allowlist verified at startup'), 'the allowlist line'));
+                // Plan 24-25 (AUD-BUY-058): each listener says it listens once the node acknowledged its
+                // subscription: the three lines, each after the first DEX subscription reached the node.
+                const listening = recordedLogs().slice(run.fromLog).filter((l) => LISTENING_LINES.includes(l.msg ?? ''));
+                expect(listening.map(label).sort()).toEqual([...LISTENING_LINES].sort());
+                for (const l of listening) expect(l.seq).toBeGreaterThan(subscribes[0].seq);
                 // Subscriptions held by the node after the boot: one per DEX and the WebSocket
                 // owner's newHeads health subscription, nothing else (was: 3, before the owner).
                 expectDexSubscriptions(sc);

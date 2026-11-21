@@ -45,7 +45,8 @@
 // with the real login, POST /api/chains/eth/stop, then start, then start again;
 //   (AC-42 c) with two held positions, after each step both pairs' rug-log subscription is live, one
 //             socket is live, and the counts equal the boot baseline (after Stop: the DEX
-//             subscriptions and their provider listeners gone, anti-rug unchanged); the second Start
+//             subscriptions gone, anti-rug unchanged; the DEX listeners hold no ethers provider
+//             listener since plan 24-25, AUD-BUY-058, so the provider's listener count is unchanged too); the second Start
 //             is refused and subscribes nothing;
 //   (AC-42 d) with no held position, the same with no anti-rug filter, the same provider throughout.
 // Under D-120 these are plain cases committed with no named-mutation RED runs (D-137).
@@ -432,14 +433,15 @@ describe('AC-42 (dashboard Stop/Start half, plan 24-18): Stop, Start and a secon
             const baseline = await stepFacts(sc, pairs);
             expect(sc.ctx.chain.dexes).toHaveLength(3);
             expect({ dex: baseline.dex, antiRug: baseline.antiRug, newHeads: baseline.newHeads, pairsCovered: baseline.pairsCovered, live: baseline.live }).toEqual({ dex: 3, antiRug: 1, newHeads: 1, pairsCovered: true, live: 1 });
-            const dexListeners = sc.ctx.chain.dexes.length;
 
             const out = await stopStartStart(sc, dash, cookie, pairs);
             expect(out.stop).toEqual({ ok: true, chain: 'eth', status: 'stopped' });
             expect(out.start).toEqual({ ok: true, chain: 'eth', status: 'running', warnings: [] });
             expect(out.startAgain).toEqual({ status: 400, body: { error: 'Chain is already running' } });
             expect(out.facts).toEqual([
-                { ...baseline, dex: 0, listeners: baseline.listeners - dexListeners },
+                // Plan 24-25 (AUD-BUY-058): a DEX listener's factory subscription is the bot's own
+                // eth_subscribe, not an ethers provider listener, so Stop leaves the listener count as it was.
+                { ...baseline, dex: 0 },
                 baseline,
                 baseline,
             ]);
@@ -464,7 +466,7 @@ describe('AC-42 (dashboard Stop/Start half, plan 24-18): Stop, Start and a secon
             const out = await stopStartStart(sc, dash, cookie, []);
             expect(out.startAgain).toEqual({ status: 400, body: { error: 'Chain is already running' } });
             expect(out.facts).toEqual([
-                { ...baseline, dex: 0, listeners: baseline.listeners - sc.ctx.chain.dexes.length },
+                { ...baseline, dex: 0 },
                 baseline,
                 baseline,
             ]);
