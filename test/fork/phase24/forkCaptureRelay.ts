@@ -14,6 +14,10 @@
 //                   eth_sendRawTransaction, once per transaction (the strategy's library send and its
 //                   multi-block fanout carry the same bytes; the repeats are not forwarded again);
 //   flashbots_getBundleStatsV2  answers a JSON-RPC error (telemetry only; the strategy ignores it).
+// withholdNext(n) (plan 24-27 Task 7) makes the relay accept the next n distinct transactions eth_sendBundle
+// receives without ever forwarding them (every repeat of the same bytes too), as a relay whose builders did not
+// include a bundle: the strategy sees no receipt and escalates, so the replay can drive a later private attempt
+// and a missed escalation through the production code.
 // Any other method answers a JSON-RPC error. Every request is logged (method, transaction hashes,
 // target block, whether it carried the X-Flashbots-Signature header), and every transaction keeps its
 // simulations and its forward result, for the replay's records. It records no URL, no raw bytes and no
@@ -46,6 +50,8 @@ export interface RelayTx {
     firstSeq: number;
     simulations: { reverted: boolean; reason: string | null }[];
     forwarded: { seq: number; error: string | null } | null;
+    /** True when eth_sendBundle accepted it under withholdNext and never forwarded it. */
+    withheld: boolean;
 }
 
 export class ForkCaptureRelay {
@@ -53,6 +59,7 @@ export class ForkCaptureRelay {
     readonly txs = new Map<string, RelayTx>();
     url = '';
     private seq = 0;
+    private withholdLeft = 0;
     private server: http.Server | null = null;
 
     constructor(private readonly node: CaptureNode) {}
@@ -92,6 +99,20 @@ export class ForkCaptureRelay {
         return this.events.filter((e) => e.seq > mark);
     }
 
+    /**
+     * Accept the next `n` distinct transactions eth_sendBundle receives without forwarding them (0 ends it).
+     * A transaction already forwarded or withheld is not counted again.
+     */
+    withholdNext(n: number): void {
+        if (!Number.isInteger(n) || n < 0) throw new Error(`forkCaptureRelay.withholdNext: ${n} is not a whole number of transactions`);
+        this.withholdLeft = n;
+    }
+
+    /** How many of the transactions withholdNext asked for are still to be withheld. */
+    withholdRemaining(): number {
+        return this.withholdLeft;
+    }
+
     /** Transactions the relay first saw after `mark`, in arrival order. */
     txsSince(mark: number): RelayTx[] {
         return [...this.txs.values()].filter((t) => t.firstSeq > mark).sort((a, b) => a.firstSeq - b.firstSeq);
@@ -101,7 +122,7 @@ export class ForkCaptureRelay {
         const hash = ethers.keccak256(raw);
         let rec = this.txs.get(hash);
         if (!rec) {
-            rec = { hash, raw, firstSeq: this.seq, simulations: [], forwarded: null };
+            rec = { hash, raw, firstSeq: this.seq, simulations: [], forwarded: null, withheld: false };
             this.txs.set(hash, rec);
         }
         return rec;
@@ -151,7 +172,13 @@ export class ForkCaptureRelay {
             case 'eth_sendBundle': {
                 for (const raw of raws) {
                     const rec = this.txRecord(raw);
-                    if (rec.forwarded) continue;
+                    if (rec.forwarded || rec.withheld) continue;
+                    if (this.withholdLeft > 0) {
+                        // Accepted, never forwarded: no block includes it (withholdNext).
+                        this.withholdLeft -= 1;
+                        rec.withheld = true;
+                        continue;
+                    }
                     // The production-signed bytes, unchanged, to the node (the relay hop).
                     const seq = this.seq;
                     try {

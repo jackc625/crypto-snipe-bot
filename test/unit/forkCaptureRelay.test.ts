@@ -153,6 +153,26 @@ describe('forkCaptureRelay (the relay hop of the post-fix production sell replay
         expect(relay.txs.get(ethers.keccak256(raw))?.forwarded?.error).toContain('INSUFFICIENT_OUTPUT_AMOUNT');
     });
 
+    it('withholdNext(n): the next n distinct transactions get a bundleHash and are never forwarded (repeats included); the next one is', async () => {
+        expect(() => relay.withholdNext(-1)).toThrow(/not a whole number/);
+        expect(() => relay.withholdNext(1.5)).toThrow(/not a whole number/);
+        relay.withholdNext(1);
+        const first = await signedTx(signer, 5);
+        const res1 = await fb.sendRawBundle([first], 101);
+        if ('error' in res1) throw new Error(`the relay answered an error to a withheld eth_sendBundle: ${res1.error.message}`);
+        expect(res1.bundleTransactions[0].hash).toBe(ethers.keccak256(first));
+        expect(relay.withholdRemaining()).toBe(0);
+        // The same bytes again (the strategy's fanout): still withheld, never forwarded.
+        await fb.sendRawBundle([first], 102);
+        // A later attempt at the same nonce (other bytes) is forwarded.
+        const second = await signedTx(signer, 5, '0x095ea7b3' + '11'.repeat(64));
+        await fb.sendRawBundle([second], 103);
+        const forwards = node.calls.filter((c) => c.method === 'eth_sendRawTransaction');
+        expect(forwards.map((c) => c.params)).toEqual([[second]]);
+        expect(relay.txs.get(ethers.keccak256(first))).toMatchObject({ withheld: true, forwarded: null });
+        expect(relay.txs.get(ethers.keccak256(second))).toMatchObject({ withheld: false, forwarded: { error: null } });
+    });
+
     it('getBundleStatsV2 answers an error object (the strategy skips its telemetry); marks read later events only', async () => {
         const raw = await signedTx(signer, 0);
         await fb.simulate([raw], 101);
