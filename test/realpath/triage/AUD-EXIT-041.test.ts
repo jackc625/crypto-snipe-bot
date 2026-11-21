@@ -20,13 +20,17 @@
 // is sent, the nonce comes back unused and the anti-rug exit fails (a relay without that simulation would spend the
 // lent nonce on a reverting approval).
 //
+// Converted to fixedBug with the fix: approvePrivatelyLocked applies the reset-first rule on the lent nonce: the
+// direct approval is estimated over a short non-zero allowance, and when it does not estimate the lent nonce carries
+// approve(spender, 0) and approve(spender, amount) follows on the next nonce.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
 import { encodeResult, revertReason } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { buyRow, ERC20, opEntries } from './fixtures/AUD-EXIT-002-position';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
 import { TAKEOVER_WINDOW_MS, dispatchAntiRug, driveBlocks, heldTAndSettlingU, senderOf, walletAccepted } from './fixtures/AUD-TX-036-takeover';
@@ -72,18 +76,17 @@ describe('AUD-EXIT-041: a takeover approval over a short non-zero allowance skip
         // Precondition: T's approval wrap was lent U's settling nonce.
         expect(opEntries('tx.takeover.lend', fromLog).length).toBeGreaterThanOrEqual(1);
 
-        knownBug(ctx, 'AUD-EXIT-041', {
+        // closes-finding: AUD-EXIT-041
+        fixedBug(ctx, 'AUD-EXIT-041', {
             claim: 'takeover-approval-skips-reset-first',
             correct: { lentNonceApproves: 'zero', amountOnNextNonce: true, approvalsReverted: 0, sold: true },
-            observed: { lentNonceApproves: 'none', amountOnNextNonce: false, approvalsReverted: 0, sold: false },
             actual: {
                 lentNonceApproves: onLent.length === 0 ? 'none' : amountOf(onLent[0]) === 0n ? 'zero' : 'amount',
                 amountOnNextNonce: tApprovals.some((s) => s.tx.nonce === w.stuckNonce + 1 && amountOf(s) > 0n && node.succeeded(s.hash)),
                 approvalsReverted: tApprovals.filter((s) => node.statusOf(s.hash) === 'mined' && !node.succeeded(s.hash)).length,
                 sold: buyRow(sc)?.status === 'sold',
             },
-            expectedPlain: 'Over a short non-zero allowance of a token that needs a reset, the lent nonce carries approve(router, 0), the amount follows on the next nonce, and the anti-rug sell lands.',
-            actualPlain: 'The takeover tries approve(router, amount) on the lent nonce, which the token refuses (here its pre-send simulation reverts and nothing is sent), and the anti-rug exit fails with no allowance.',
         });
+        expect(d.result()).toBe(true);
     });
 });

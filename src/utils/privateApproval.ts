@@ -82,6 +82,14 @@ export async function directApprovalEstimate(ctx: ChainContext, token: string, s
     }
 }
 
+/**
+ * AUD-EXIT-024 (OD-37, D-31): whether the direct approval is estimated before it is sent: the allowance is non-zero and
+ * short of the amount, or not known (approve-at-buy reads none). A zero allowance needs no reset for any token.
+ */
+function needsResetCheck(current: bigint | undefined, amount: bigint): boolean {
+    return current === undefined || (current > 0n && current < amount);
+}
+
 /** Private attempts of an approval: the routine exit budget on the 'sell' leg, one on the anti-rug leg. */
 function approvalAttempts(leg: ApprovalLeg): number {
     return leg === 'antirug-sell' ? 1 : readEnvNumber('MEV_SELL_FALLBACK_ATTEMPTS');
@@ -119,7 +127,6 @@ export async function approvePrivatelyLocked(
     }
     const erc20 = new Contract(token, ERC20_ABI, ctx.wallet);
     const buildFor = (value: bigint) => async (): Promise<TransactionRequest> => ({ ...(await erc20.approve.populateTransaction(spender, value)), from: undefined });
-    const build = buildFor(amount);
 
     // D-57 / D-58: an approval wrap handed a takeover grant signs on the lent nonce through the strategy's
     // takeover input, unless that nonce was already consumed (the settling transaction mined: lost race).
@@ -130,10 +137,20 @@ export async function approvePrivatelyLocked(
             settleTakeover(takeover, { status: 'lost-race' });
             ctx.log.warn({ op: 'tx.takeover.lost-race', token, nonce: takeover.grant.nonce, latest, what: 'approval', caller }, 'The lent nonce was consumed before this approval signed (the settling transaction mined): approving on the next nonce at the normal bid');
         } else {
+            // Plan 24-27 Task 6 (AUD-EXIT-041, WR-16): the reset-first rule (AUD-EXIT-024, below) holds on the lent
+            // nonce too. When the direct approval does not estimate over a short non-zero (or unknown) allowance, the
+            // lent nonce carries approve(spender, 0) and approve(spender, amount) follows on the next nonce, on this
+            // route and leg, under this lock; otherwise the lent nonce carries approve(spender, amount) alone.
+            const resetFirst = needsResetCheck(opts.currentAllowance, amount) && (await directApprovalEstimate(ctx, token, spender, amount)) !== 'ok';
+            if (resetFirst) {
+                ctx.log.info({ op: 'approval.reset-first', token, spender, current: opts.currentAllowance === undefined ? 'unknown' : opts.currentAllowance.toString(), amount: amount.toString(), caller, takeover: true }, 'Takeover approval: the direct approval would not execute here (or could not be estimated), so the lent nonce resets the allowance to 0 first');
+            }
+            const lentValue = resetFirst ? 0n : amount;
             const handle: BroadcastHandle = { leg: 'antirug-sell', takeover: takeoverInputOf(takeover, token), token };
-            const hash = await sendTxWithRetry(build, ctx, 0, undefined, undefined, undefined, handle);
-            ctx.log.info({ op: 'approval.private.taken-over', token, spender, amount: amount.toString(), hash, nonce: takeover.grant.nonce, caller }, 'Approval signed on the lent nonce (D-57 takeover)');
-            return { kind: 'approved', hash };
+            const hash = await sendTxWithRetry(buildFor(lentValue), ctx, 0, undefined, undefined, undefined, handle);
+            ctx.log.info({ op: 'approval.private.taken-over', token, spender, amount: lentValue.toString(), hash, nonce: takeover.grant.nonce, caller }, 'Approval signed on the lent nonce (D-57 takeover)');
+            if (!resetFirst) return { kind: 'approved', hash };
+            return sendOneApproval(amount, opts.publicSettle !== 'caller');
         }
     }
 
@@ -146,7 +163,7 @@ export async function approvePrivatelyLocked(
     // two-step path is safe for every token) approve(spender, 0) is sent and settled first, then
     // approve(spender, amount). Both go on this route and leg, under this lock.
     const current = opts.currentAllowance;
-    if (current === undefined || (current > 0n && current < amount)) {
+    if (needsResetCheck(current, amount)) {
         const estimate = await directApprovalEstimate(ctx, token, spender, amount);
         const fields = { token, spender, current: current === undefined ? 'unknown' : current.toString(), amount: amount.toString(), caller };
         if (estimate === 'ok') {
