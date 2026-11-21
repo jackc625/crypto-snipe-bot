@@ -46,8 +46,8 @@
     "capital"
   ],
   "escalation_ref": null,
-  "od_ref": "OD-45",
-  "recommendation": "Count the retry window from the end of the attempt in flight (or size retryBlocks above the anti-rug give-up bound); owner: a later Phase 24 plan or the gap-closure pass",
+  "od_ref": "OD-47",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-27 under D-120 (operator ruling D-453, refining D-40: the retry window counts blocks only while no escape attempt is running)",
   "reported_by": [
     "claude (24-27 executor, slice 2)"
   ],
