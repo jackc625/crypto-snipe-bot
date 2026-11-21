@@ -17,13 +17,16 @@
 // owner's queue is still busy. Then the queue is released and 30 s of fake time pass.
 //   Correct:  the owner is up on an open socket (the closed attempt counted as failed and the loop
 //             opened a new one).
-//   Observed: the owner reports up with no socket open, and nothing reconnects.
+//   Observed before the 24-24 fix: the owner reports up with no socket open, and nothing reconnects.
+// Since the fix an opened attempt socket that closes during the reconnect invalidates its generation,
+// and #finishAttempt counts an 'open' outcome whose socket is not OPEN as failed; the claim below is
+// a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
 import { listen, opLogged } from './fixtures/AUD-EXIT-002-position';
 
@@ -54,13 +57,11 @@ describe('AUD-TX-034: a reconnect socket that closes before #finishAttempt leave
         await busy;
         await stepFor(30_000, 50);
 
-        knownBug(ctx, 'AUD-TX-034', {
+        // closes-finding: AUD-TX-034
+        fixedBug(ctx, 'AUD-TX-034', {
             claim: 'attempt-closed-before-finish-counted-up',
             correct: { ownerUp: true, openSockets: 1 },
-            observed: { ownerUp: true, openSockets: 0 },
             actual: { ownerUp: owner.isUp(), openSockets: node.openSocketCount },
-            expectedPlain: 'An attempt socket that closed before the owner settled it counts as a failed attempt, and the loop reconnects on a new open socket.',
-            actualPlain: 'The owner marks itself up on the closed socket and no reconnect loop runs, so the chain stays deaf.',
         });
         expect(opLogged('ws.reconnected', fromLog)).toBe(true);
     });

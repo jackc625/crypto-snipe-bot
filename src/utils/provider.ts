@@ -489,6 +489,11 @@ export class ChainWsOwner {
                 settle('close');
                 return;
             }
+            // Plan 24-24 Task 4 (AUD-TX-034, WR-23): an attempt socket that opened and closed before the
+            // owner settled the attempt (#finishAttempt waits in the queue): its generation is invalidated,
+            // so #finishAttempt counts the attempt as failed and the loop goes on (before, #onDown returned
+            // because the loop was still running, and #finishAttempt then declared the dead socket up).
+            if (opened && settle && this.#reconnecting) this.#generation += 1;
             this.#onDown(gen, opened);
         });
     }
@@ -560,6 +565,8 @@ export class ChainWsOwner {
     async #finishAttempt(provider: WebSocketProvider, ws: WsWebSocket | null, gen: number, outcome: OpenOutcome): Promise<'opened' | 'retry' | 'stop'> {
         if (outcome === 'destroyed' || this.#destroyed || !this.#reconnecting) return 'stop';
         if (outcome === 'open' && (gen !== this.#generation || provider !== this.#current)) outcome = 'close';
+        // Plan 24-24 Task 4 (AUD-TX-034, WR-23): an 'open' outcome whose socket is no longer OPEN is a failed attempt.
+        if (outcome === 'open' && ws && (ws as unknown as HeartbeatSocket).readyState !== WS_READY_STATE_OPEN) outcome = 'close';
         if (outcome !== 'open') {
             if (outcome === 'timeout') {
                 // The opening deadline (the generation was invalidated when it fired, so a late
