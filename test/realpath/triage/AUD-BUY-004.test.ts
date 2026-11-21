@@ -132,6 +132,8 @@ describe('AUD-BUY-004: the already-sniped check is read once, long before the ro
         const rows = tokenRows(sc, token);
         expect(rows.map((r) => [r.action, r.status])).toEqual([['buy', 'pending']]);
         expect(rows.map((r) => r.tx_hash)).toEqual(buys.map((b) => b.sub.hash));
-        await expect(second).resolves.toBeUndefined();
+        // Plan 24-25 (AUD-BUY-056, c4f427fe): a handler refused by another detection's held claim
+        // reports 'skipped-transient' (was: returned nothing).
+        await expect(second).resolves.toBe('skipped-transient');
     });
 });
