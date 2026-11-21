@@ -31,7 +31,7 @@
     }
   ],
   "sibling_sites_checked": "The retry windows of the shipped templates (.env.example): ETH 25 blocks of 12 s and BSC 100 of 3 s (about 300 s each), Base 150 of 2 s and Arbitrum 1000 of 0.25 s (refused at boot once AUD-EXIT-044 lands). The worker watchdog's routine exits have no block-counted retry window (their failures re-arm the poll timer). The evaluation retry (antirug.event.retry) runs before any dispatch and has no in-flight attempt.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -56,9 +56,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "RED: an ETH anti-rug retry that fails after more than 25 blocks (300 s) is never retried; the next block sends RETRY EXHAUSTED and the position stays held",
-    "test_id": "AUD-ANTIRUG-038"
+    "note": "onEscapeBlock counts a block toward the retry window only while no escape attempt is in flight (D-453)",
+    "test_id": "AUD-ANTIRUG-038",
+    "fix_commit": "325a311718ebd2e24e82f6d4fd622c0ca0b72661"
   }
 }
