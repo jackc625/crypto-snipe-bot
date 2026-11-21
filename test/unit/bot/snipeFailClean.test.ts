@@ -316,7 +316,10 @@ describe('Phase 21.3 — snipe fail-clean (STOP-THE-LINE-05-D) [REAL-PATH]', () 
         expect(fields.token).toBe(targetToken);
         expect(fields.chain).toBe('eth');
         expect(fields.poolType).toBe('v2');
-        expect(fields.attempts).toBe(4);
+        // Plan 24-25 Task 4 (AUD-BUY-057, IN-08): the attempts the escalation signed (the buy intent's
+        // recorded hashes); this test's mocked sendTxWithRetry throws before any attempt is signed (was:
+        // the constant 4 whatever ran).
+        expect(fields.attempts).toBe(0);
         // The per-builder telemetry pointer (the stats live in the strategy's
         // op:flashbots.bundle.stats logs).
         expect(fields.statsRef).toBe('op:flashbots.bundle.stats');
