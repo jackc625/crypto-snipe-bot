@@ -1,0 +1,108 @@
+// test/realpath/triage/AUD-BUY-058.test.ts
+// Phase 24 plan 24-25 (D-120): AUD-BUY-058 (registered by the 24-25 slice 2 executor, card OD-6, D-01).
+//
+// The finding: src/bot.ts dexWsSubscriber (the WebSocket DEX listener, a subscriber of the chain's
+// WebSocket owner) attaches with `await factory.on(eventName, listener)` and detaches with
+// `await factory.off(...)`. ethers' Contract.on() resolves before the node answers its eth_subscribe,
+// and its SocketSubscriber.start() keeps that request with no rejection handler (the cause measured for
+// AUD-BUY-054); its stop() chains on the same request again. So a refused factory subscription, or a
+// socket destroyed before the node answered it, rejects unhandled; outside a shutdown the bot's process
+// backstop turns that into a controlled shutdown, and every position is unmonitored until a restart.
+//
+// How (on the real mechanism): an ETH V2 scenario; the real startDexListener registers the DEX on the
+// chain's real WebSocket owner, which attaches it on the current socket.
+//   - refused-factory-subscribe-unhandled: the node refuses the factory eth_subscribe (failNext, a
+//     subscription limit); the DEX is then unregistered from the owner (its detach runs). Correct:
+//     nothing rejects unhandled, the owner reports the failed attach (ws.attach.failed for the DEX's
+//     subscriber), and the listener never logs that it is listening.
+//   - destroyed-before-answer-unhandled: the bot's shutdown destroys the chain's WebSocket owner (its
+//     provider at once) while the factory eth_subscribe is still in ethers' send queue, before the
+//     node got it (ethers cancels it: "provider destroyed; cancelled request"). Correct: nothing
+//     rejects unhandled, and the owner reports the cancelled attach (ws.attach.failed for the DEX's
+//     subscriber). The node never received the subscription (checked, so the case is the one named).
+// Unhandled rejections are recorded with this test's own process listener (removed by the harness
+// teardown).
+//
+// Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
+
+import { describe, expect, it } from 'vitest';
+import { recordedLogs } from '../harness/capture';
+import { knownBug } from '../harness/knownBug';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import { opEntries } from './fixtures/AUD-EXIT-002-position';
+
+/** The last call the node received is an eth_subscribe for the scenario DEX's factory logs. */
+function factorySubscribeArriving(sc: Scenario): boolean {
+    const last = sc.node.callLog[sc.node.callLog.length - 1];
+    return last?.method === 'eth_subscribe' && JSON.stringify(last.params).toLowerCase().includes(sc.dex.factoryAddress.toLowerCase());
+}
+
+/** eth_subscribe calls for the scenario DEX's factory logs the node received since `from`. */
+function factorySubscribeCalls(sc: Scenario, from: number): number {
+    const factory = sc.dex.factoryAddress.toLowerCase();
+    return sc.node.callLog.slice(from).filter((c) => c.method === 'eth_subscribe' && JSON.stringify(c.params).toLowerCase().includes(factory)).length;
+}
+
+describe('AUD-BUY-058: the WebSocket DEX listener subscribes through ethers Contract.on(), whose eth_subscribe rejects unhandled', () => {
+    it('refused-factory-subscribe-unhandled: a factory eth_subscribe the node refuses rejects unhandled and the listener reports itself listening', { timeout: 60_000 }, async (ctx) => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const owner = sc.ctx.wsOwner;
+        if (!owner) throw new Error('the eth scenario has no WebSocket owner');
+        const rejections: unknown[] = [];
+        process.on('unhandledRejection', (reason: unknown) => rejections.push(reason));
+        const fromLog = recordedLogs().length;
+        const refusal = sc.node.failNext('eth_subscribe', { after: () => factorySubscribeArriving(sc), error: { code: -32000, message: 'subscription limit reached' } });
+
+        await stepUntil(sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry), { maxSteps: 10_000 });
+        await stepUntilTrue(() => refusal.fired >= 1, { what: 'the node refusing the factory eth_subscribe', maxSteps: 5_000 });
+        await stepFor(2_000);
+        const subscriber = `dex:${sc.dex.name}`;
+        // The DEX is removed again (its detach, if the attach returned one, runs).
+        await stepUntil(owner.unregister(subscriber), { maxSteps: 5_000 });
+        await stepFor(2_000);
+        const attachFailed = opEntries('ws.attach.failed', fromLog).some((o) => o.subscriber === subscriber);
+        const listening = recordedLogs().slice(fromLog).some((l) => l.msg === 'Listening for PairCreated events via WebSocket');
+
+        knownBug(ctx, 'AUD-BUY-058', {
+            claim: 'refused-factory-subscribe-unhandled',
+            correct: { unhandledRejections: 0, attachFailed: true, listening: false },
+            observed: { unhandledRejections: 2, attachFailed: false, listening: true },
+            actual: { unhandledRejections: rejections.length, attachFailed, listening },
+            expectedPlain: 'A factory subscription the node refuses is a failed attach the owner reports, and nothing rejects unhandled.',
+            actualPlain: 'The listener reports itself listening, and the refused subscription rejects unhandled inside ethers (again at its removal).',
+        });
+    });
+
+    it('destroyed-before-answer-unhandled: a shutdown that destroys the socket before the node got the factory eth_subscribe rejects unhandled', { timeout: 60_000 }, async (ctx) => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const owner = sc.ctx.wsOwner;
+        if (!owner) throw new Error('the eth scenario has no WebSocket owner');
+        const rejections: unknown[] = [];
+        process.on('unhandledRejection', (reason: unknown) => rejections.push(reason));
+        const fromLog = recordedLogs().length;
+        const fromCall = sc.node.callLog.length;
+
+        // The listener's attach queues its eth_subscribe in ethers' send queue, which ethers drains on a
+        // 0 ms timer; only microtasks run here, so no timer fires and nothing reaches the node.
+        const started = sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        for (let i = 0; i < 200; i++) await Promise.resolve();
+        expect(factorySubscribeCalls(sc, fromCall), 'the node has not received the factory eth_subscribe yet').toBe(0);
+        // The bot's shutdown destroys the chain's WebSocket owner, its provider at once.
+        const destroyed = owner.destroy();
+        await stepUntil(started, { maxSteps: 5_000 });
+        await stepUntil(destroyed, { maxSteps: 5_000 });
+        await stepFor(2_000);
+        expect(factorySubscribeCalls(sc, fromCall), 'the node never received the factory eth_subscribe').toBe(0);
+        const subscriber = `dex:${sc.dex.name}`;
+        const attachFailed = opEntries('ws.attach.failed', fromLog).some((o) => o.subscriber === subscriber);
+
+        knownBug(ctx, 'AUD-BUY-058', {
+            claim: 'destroyed-before-answer-unhandled',
+            correct: { unhandledRejections: 0, attachFailed: true },
+            observed: { unhandledRejections: 1, attachFailed: false },
+            actual: { unhandledRejections: rejections.length, attachFailed },
+            expectedPlain: 'A factory subscription cancelled by the shutdown is a failed attach the owner reports, and nothing rejects unhandled.',
+            actualPlain: 'The cancelled factory subscription rejects unhandled inside ethers (again at its removal).',
+        });
+    });
+});

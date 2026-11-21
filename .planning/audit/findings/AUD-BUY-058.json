@@ -53,5 +53,11 @@
   "found_date": "2026-11-21",
   "audited_sha": "19ee7da924eb9c50b36c41a4b24de1d7a66de730",
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "RED in test/realpath/triage/AUD-BUY-058.test.ts: a refused factory eth_subscribe rejects unhandled twice (subscribe and its removal) and the listener logs itself listening; a shutdown that destroys the socket before the node got the factory eth_subscribe rejects unhandled",
+    "test_id": "AUD-BUY-058"
+  }
 }
