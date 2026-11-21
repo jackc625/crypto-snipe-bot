@@ -17,13 +17,16 @@
 // the live dispatch (exit.antirug.handoff), no upgrade-cancelled release, and the live dispatch reports the
 // position's result (sold: true).
 //
+// Converted to fixedBug with the fix: requestAntiRugUpgrade gives a pending upgrade whose requester's signal aborted
+// the live requester's handoff and signal (op exit.antirug.upgrade-rejoined), keeping the promise.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { buyRow, opLogged } from './fixtures/AUD-EXIT-002-position';
@@ -62,17 +65,16 @@ describe('AUD-EXIT-038: a live anti-rug dispatch that joins an upgrade whose fir
         expect(routine).toBe(true);
         expect(buyRow(sc)?.status).toBe('sold');
 
-        knownBug(ctx, 'AUD-EXIT-038', {
+        // closes-finding: AUD-EXIT-038
+        fixedBug(ctx, 'AUD-EXIT-038', {
             claim: 'live-dispatch-joins-aborted-upgrade',
             correct: { handedOff: true, upgradeCancelled: false, liveDispatchResult: true },
-            observed: { handedOff: false, upgradeCancelled: true, liveDispatchResult: false },
             actual: {
                 handedOff: opLogged('exit.antirug.handoff', fromLog),
                 upgradeCancelled: opLogged('exit.antirug.upgrade-cancelled', fromLog),
                 liveDispatchResult: secondResult,
             },
-            expectedPlain: 'A live anti-rug dispatch that joins an upgrade whose first requester gave up takes the handoff and reports the position sold.',
-            actualPlain: "The upgrade keeps the first requester's aborted signal: the lock is freed with no handoff and the live dispatch reports failure.",
         });
+        expect(opLogged('exit.antirug.upgrade-rejoined', fromLog)).toBe(true);
     });
 });

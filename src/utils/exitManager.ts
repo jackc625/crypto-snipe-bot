@@ -129,7 +129,8 @@ export function releaseSellLock(chainOrToken: string, tokenAddress?: string): Se
  * An anti-rug exit found the sell lock held (AUD-EXIT-014, OD-45, D-03; AC-40). Returns null when
  * no exit an upgrade can reach holds the lock (none, an anti-rug exit, or a handoff in progress):
  * the caller runs its normal path. Otherwise it promotes the in-flight exit's ticket (a repeat
- * request joins the pending one and changes nothing) and returns a promise of the POSITION's
+ * request joins the pending one; it takes over the handoff and signal only when the pending
+ * requester gave up, AUD-EXIT-038) and returns a promise of the POSITION's
  * result, which `handoff` computes once the in-flight exit hands over the sell lock. The promise
  * never rejects (a throwing handoff resolves false).
  */
@@ -144,6 +145,14 @@ export function requestAntiRugUpgrade(
     if (entry === undefined || entry.ticket === null) return null;
     if (entry.upgrade !== null) {
         entry.ticket.promote();
+        // Plan 24-27 Task 5 (AUD-EXIT-038, WR-13): a pending upgrade whose requester gave up (its signal aborted)
+        // takes the live requester's handoff and signal, keeping the promise, so the release hands the sell lock to
+        // the dispatch still waiting instead of freeing it with no handoff.
+        if (entry.upgrade.signal?.aborted === true && signal?.aborted !== true) {
+            entry.upgrade.handoff = handoff;
+            entry.upgrade.signal = signal;
+            log.info({ key, op: 'exit.antirug.upgrade-rejoined' }, 'The anti-rug dispatch that requested the upgrade gave up; the live dispatch takes its handoff');
+        }
         return entry.upgrade.promise;
     }
     let resolve!: (v: boolean) => void;
