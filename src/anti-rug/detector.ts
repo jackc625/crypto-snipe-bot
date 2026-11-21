@@ -135,6 +135,12 @@ const RECONNECT_FAILURE_ALERT_THRESHOLD = 3;
  */
 const HTTP_POLL_INTERVAL_MS = 2_000;
 
+/**
+ * Plan 24-24 Task 5 (AUD-ANTIRUG-035, WR-22): this many failed HTTP polls in a row (6 s at the 2 s
+ * interval) make an HTTP-only chain 'unprotected', with one [ANTI-RUG UNPROTECTED] alert per streak.
+ */
+const HTTP_POLL_UNPROTECTED_FAILURES = 3;
+
 // ---------------------------------------------------------------------------
 // Types — registry + per-chain state
 // ---------------------------------------------------------------------------
@@ -222,6 +228,16 @@ interface ChainAntiRugState {
     httpPolling: boolean;
     /** The HTTP fallback has completed at least one poll (D-44: only then is it "connected"). */
     httpPollCompleted: boolean;
+    /**
+     * Plan 24-24 Task 5 (AUD-ANTIRUG-035, WR-22): the chain's one HTTP poller (null when none runs; a
+     * later arm finds it and starts no other), its consecutive failed polls (HTTP_POLL_UNPROTECTED_FAILURES
+     * in a row make the chain 'unprotected'), whether that streak's alert was sent, and a restart resume's
+     * rewind (the boot checkpoint) the running poller applies at its next tick.
+     */
+    httpPollTimer: NodeJS.Timeout | null;
+    httpPollFailures: number;
+    httpPollAlerted: boolean;
+    httpPollRewindTo: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -859,6 +875,11 @@ export function _resetRegistryForTesting(): void {
             clearTimeout(state.disconnectTimer);
             state.disconnectTimer = null;
         }
+        // Plan 24-24 Task 5 (AUD-ANTIRUG-035): the HTTP poller's interval, stored since then.
+        if (state.httpPollTimer) {
+            clearInterval(state.httpPollTimer);
+            state.httpPollTimer = null;
+        }
     }
     positionRegistry.clear();
     chainState.clear();
@@ -1294,6 +1315,10 @@ function ensureChainState(chainName: string): ChainAntiRugState {
             wsArmed: false,
             httpPolling: false,
             httpPollCompleted: false,
+            httpPollTimer: null,
+            httpPollFailures: 0,
+            httpPollAlerted: false,
+            httpPollRewindTo: null,
         };
         chainState.set(chainName, state);
     }
@@ -1313,6 +1338,8 @@ export async function antiRugHealth(ctx: ChainContext): Promise<AntiRugHealthSta
     const provider = ctx.wsProvider;
     if (!provider) {
         if (!state.httpPolling) return 'starting';
+        // Plan 24-24 Task 5 (AUD-ANTIRUG-035, WR-22): a fallback whose last polls all failed protects nothing.
+        if (state.httpPollFailures >= HTTP_POLL_UNPROTECTED_FAILURES) return 'unprotected';
         return state.httpPollCompleted ? (getRegisteredPositions(chainName).length === 0 ? 'armed-no-positions' : 'connected') : 'starting';
     }
     if (state.healthState === 'reconnecting') return 'reconnecting';
@@ -2183,51 +2210,70 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
     const state = chainState.get(chainName);
     if (!state) return;
 
+    // Plan 24-24 Task 5 (AUD-ANTIRUG-035, WR-22): one poller per chain. A later arm (another registration,
+    // the restart resume) starts no other; a restart resume's boot checkpoint is handed to the running
+    // poller, which reads from there at its next tick (AUD-ANTIRUG-028). Before, every arm added another
+    // setInterval with its own lastBlock, so each new block was read and each rug log dispatched once per arm.
+    // httpPolling is claimed before the first await, so an arm made while this one starts finds it.
+    if (state.httpPolling) {
+        const cp = checkpointFor(chainName);
+        if (cp.resumeFrom !== null) {
+            state.httpPollRewindTo = state.httpPollRewindTo === null ? cp.resumeFrom : Math.min(state.httpPollRewindTo, cp.resumeFrom);
+            cp.resumeFrom = null;
+            log.info({ chain: chainName, rewindTo: state.httpPollRewindTo, op: 'antirug.http-polling.rewind' }, 'Anti-rug HTTP poller already running; it reads from the boot checkpoint at its next tick');
+        }
+        return;
+    }
+    state.httpPolling = true;
+
     // Seed lastBlock from chain_state or current block.
     let lastBlock: number;
-    const chainStateRow = getChainState.get(chainName) as
-        | { last_seen_block: number; last_updated_ts: number }
-        | undefined;
-    noteBootCheckpoint(chainName, chainStateRow ? chainStateRow.last_seen_block : null);
-    if (chainStateRow) {
-        lastBlock = chainStateRow.last_seen_block;
-        // Plan 24-24 Task 1 (AUD-ANTIRUG-028): the restart resume's poller reads from the boot
-        // checkpoint when an earlier registration of this start moved the stored one past it.
-        const cp = checkpointFor(chainName);
-        if (cp.resumeFrom !== null && cp.resumeFrom < lastBlock) lastBlock = cp.resumeFrom;
-        cp.resumeFrom = null;
-    } else {
-        lastBlock = await ctx.httpProvider.getBlockNumber();
-        upsertChainState.run(
-            chainName,
-            lastBlock,
-            Math.floor(Date.now() / 1000),
-        );
+    try {
+        const chainStateRow = getChainState.get(chainName) as
+            | { last_seen_block: number; last_updated_ts: number }
+            | undefined;
+        noteBootCheckpoint(chainName, chainStateRow ? chainStateRow.last_seen_block : null);
+        if (chainStateRow) {
+            lastBlock = chainStateRow.last_seen_block;
+            // Plan 24-24 Task 1 (AUD-ANTIRUG-028): the restart resume's poller reads from the boot
+            // checkpoint when an earlier registration of this start moved the stored one past it.
+            const cp = checkpointFor(chainName);
+            if (cp.resumeFrom !== null && cp.resumeFrom < lastBlock) lastBlock = cp.resumeFrom;
+            cp.resumeFrom = null;
+        } else {
+            lastBlock = await ctx.httpProvider.getBlockNumber();
+            upsertChainState.run(
+                chainName,
+                lastBlock,
+                Math.floor(Date.now() / 1000),
+            );
+        }
+    } catch (err) {
+        // Not started: the next arm tries again.
+        state.httpPolling = false;
+        throw err;
     }
+    // stopAntiRugHttpPollers ran while the head was read (shutdown): start nothing.
+    if (!state.httpPolling) return;
 
     // Phase 24 plan 24-07 (AUD-ANTIRUG-008, D-44): the fallback is "connected" only once a poll has
     // completed (was: 'connected' broadcast here, before any poll ran).
-    state.httpPolling = true;
     state.lastSeenBlock = lastBlock;
     setAntiRugHealthSource(chainName, () => antiRugHealth(ctx));
-    await broadcastAntiRugHealth(ctx, state);
-
-    log.info(
-        {
-            chain: chainName,
-            startBlock: lastBlock,
-            pollIntervalMs: HTTP_POLL_INTERVAL_MS,
-            op: 'antirug.http-polling.started',
-        },
-        'Anti-rug HTTP polling fallback started',
-    );
 
     let tickRunning = false;
-    setInterval(async () => {
-        if (tickRunning) return;
+    const timer: NodeJS.Timeout = setInterval(async () => {
+        // A stopped poller (stopAntiRugHttpPollers) does nothing more, also after an await of a tick in flight.
+        if (tickRunning || state.httpPollTimer !== timer) return;
         tickRunning = true;
+        let failed = false;
         try {
+            if (state.httpPollRewindTo !== null) {
+                if (state.httpPollRewindTo < lastBlock) lastBlock = state.httpPollRewindTo;
+                state.httpPollRewindTo = null;
+            }
             const currentBlock = await ctx.httpProvider.getBlockNumber();
+            if (state.httpPollTimer !== timer) return;
             if (!state.httpPollCompleted) {
                 // The first completed poll (the head read; a range with no new block has nothing to scan).
                 state.httpPollCompleted = true;
@@ -2254,6 +2300,7 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
             const cap = ctx.chain.antiRug.backfillCapBlocks;
             for (const [from, to] of chunkRanges(lastBlock + 1, currentBlock, cap)) {
                 const events = await getLogsChunked(ctx.httpProvider, filter, from, to, cap);
+                if (state.httpPollTimer !== timer) return;
                 events.sort((x, y) => x.blockNumber - y.blockNumber || x.index - y.index);
                 for (const event of events) {
                     // HTTP polling is LIVE — events through this path can fire
@@ -2261,6 +2308,7 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
                     // dispatchEvent is the same router the WS path uses.
                     await dispatchEvent(ctx, event);
                 }
+                if (state.httpPollTimer !== timer) return;
                 // Plan 24-19 Task 1 (D-40): the chunk returned whole blocks, so their events are complete.
                 closeCompleteRugEvents(ctx, to + 1);
                 lastBlock = to;
@@ -2271,6 +2319,7 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
                 writeCheckpoint(chainName, Math.max(stored, fullyEvaluatedThrough(chainName, to)));
             }
         } catch (err) {
+            failed = true;
             log.error(
                 {
                     err: err instanceof Error ? err.message : String(err),
@@ -2280,9 +2329,78 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
                 'Anti-rug HTTP polling cycle failed — will retry next tick',
             );
         } finally {
+            if (state.httpPollTimer === timer) await noteHttpPollResult(ctx, state, !failed);
             tickRunning = false;
         }
     }, HTTP_POLL_INTERVAL_MS);
+    state.httpPollTimer = timer;
+
+    log.info(
+        {
+            chain: chainName,
+            startBlock: lastBlock,
+            pollIntervalMs: HTTP_POLL_INTERVAL_MS,
+            op: 'antirug.http-polling.started',
+        },
+        'Anti-rug HTTP polling fallback started',
+    );
+    await broadcastAntiRugHealth(ctx, state);
+}
+
+/**
+ * Plan 24-24 Task 5 (AUD-ANTIRUG-035, WR-22): count one poll's result. HTTP_POLL_UNPROTECTED_FAILURES failed
+ * polls in a row make the chain 'unprotected' (antiRugHealth), with one [ANTI-RUG UNPROTECTED] alert and a
+ * health broadcast per streak; the next good poll ends the streak (logged, health broadcast). Before, the
+ * fallback read 'connected' forever after its first good poll. Never throws (it runs from the poll timer).
+ */
+async function noteHttpPollResult(ctx: ChainContext, state: ChainAntiRugState, ok: boolean): Promise<void> {
+    const chainName = ctx.chain.name;
+    try {
+        if (ok) {
+            const wasUnprotected = state.httpPollFailures >= HTTP_POLL_UNPROTECTED_FAILURES;
+            state.httpPollFailures = 0;
+            state.httpPollAlerted = false;
+            if (wasUnprotected) {
+                log.info({ chain: chainName, op: 'antirug.http-polling.recovered' }, 'Anti-rug HTTP poller succeeded again after failed polls');
+                await broadcastAntiRugHealth(ctx, state);
+            }
+            return;
+        }
+        state.httpPollFailures += 1;
+        if (state.httpPollFailures < HTTP_POLL_UNPROTECTED_FAILURES || state.httpPollAlerted) return;
+        state.httpPollAlerted = true;
+        const positions = getRegisteredPositions(chainName).length;
+        log.error(
+            { chain: chainName, failures: state.httpPollFailures, positions, op: 'antirug.http-polling.unprotected' },
+            'Anti-rug HTTP poller failed polls in a row; the chain is unprotected until a poll succeeds',
+        );
+        alertQuietly(
+            ctx,
+            `*[ANTI-RUG UNPROTECTED]* ${chainName} — the anti-rug HTTP poller (no WebSocket on this chain) failed ${state.httpPollFailures} polls in a row. Rug logs of ${positions} held position(s) are not read until a poll succeeds; check the RPC provider.`,
+        );
+        await broadcastAntiRugHealth(ctx, state);
+    } catch (err) {
+        log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.http-polling.result-failed' }, 'Counting an anti-rug HTTP poll result failed (caught)');
+    }
+}
+
+/**
+ * Plan 24-24 Task 5 (AUD-ANTIRUG-035, WR-22): stop every chain's anti-rug HTTP poller (bot shutdown). A tick
+ * in flight writes nothing more after its current await; a poller still starting starts nothing. A later
+ * arm starts a new poller.
+ */
+export function stopAntiRugHttpPollers(): void {
+    for (const [chainName, state] of chainState) {
+        if (!state.httpPolling && !state.httpPollTimer) continue;
+        if (state.httpPollTimer) clearInterval(state.httpPollTimer);
+        state.httpPollTimer = null;
+        state.httpPolling = false;
+        state.httpPollCompleted = false;
+        state.httpPollFailures = 0;
+        state.httpPollAlerted = false;
+        state.httpPollRewindTo = null;
+        log.info({ chain: chainName, op: 'antirug.http-polling.stopped' }, 'Anti-rug HTTP poller stopped');
+    }
 }
 
 // ---------------------------------------------------------------------------

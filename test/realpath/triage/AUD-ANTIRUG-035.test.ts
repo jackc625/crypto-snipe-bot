@@ -22,12 +22,15 @@
 //     intervals.
 //     Correct:  health 'unprotected' and one [ANTI-RUG UNPROTECTED] alert.
 //     Observed: health 'connected' and no alert.
+// Observed values are from before the 24-24 fix. Since the fix each chain runs one poller (a later arm
+// starts none; stopAntiRugHttpPollers stops them), and 3 failed polls in a row make the chain
+// 'unprotected' with one alert until a poll succeeds; the claims below are fixedBugs.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { logQueriesFor } from './fixtures/AUD-ANTIRUG-018-range-limit';
 import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
@@ -75,13 +78,11 @@ describe('AUD-ANTIRUG-035: every anti-rug arm on a chain without a WebSocket sta
         await stepFor(4_000);
         const queriesForBlock = logQueriesFor(sc.node, sc.pair, fromCall).filter((q) => q.from <= block && q.to >= block).length;
 
-        knownBug(ctx, 'AUD-ANTIRUG-035', {
+        // closes-finding: AUD-ANTIRUG-035
+        fixedBug(ctx, 'AUD-ANTIRUG-035', {
             claim: 'stacked-http-pollers',
             correct: { queriesForBlock: 1 },
-            observed: { queriesForBlock: 3 },
             actual: { queriesForBlock },
-            expectedPlain: 'A chain without a WebSocket runs one anti-rug HTTP poller, however often anti-rug is armed, so each new block is queried once.',
-            actualPlain: 'Every arm starts another poller that is never stopped, so each new block is queried once per arm.',
         });
     });
 
@@ -101,13 +102,14 @@ describe('AUD-ANTIRUG-035: every anti-rug arm on a chain without a WebSocket sta
         failing = false;
         expect(fault.fired).toBeGreaterThanOrEqual(5);
 
-        knownBug(ctx, 'AUD-ANTIRUG-035', {
+        // closes-finding: AUD-ANTIRUG-035
+        fixedBug(ctx, 'AUD-ANTIRUG-035', {
             claim: 'failed-polls-read-connected',
             correct: { health: 'unprotected', unprotectedAlerts: 1 },
-            observed: { health: 'connected', unprotectedAlerts: 0 },
             actual: { health, unprotectedAlerts },
-            expectedPlain: 'Three failed anti-rug polls in a row turn the chain unprotected and send one [ANTI-RUG UNPROTECTED] alert.',
-            actualPlain: 'The fallback keeps reading connected after its first good poll, however many polls fail, and nothing alerts.',
         });
+        // Detail: once the node answers again, the next good poll ends the streak.
+        await stepFor(4_000, 100);
+        expect(await stepUntil(sc.graph.detector.antiRugHealth(sc.ctx))).toBe('connected');
     });
 });
