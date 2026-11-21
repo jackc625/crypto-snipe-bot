@@ -95,7 +95,7 @@ const EVAL = {
 
 beforeEach(async () => {
     vi.resetModules();
-    process.env.WATCHDOG_BUDGET_MS = '1000'; // small budget for the test
+    process.env.WATCHDOG_BUDGET_MS = '60000'; // the smallest budget the parser accepts is 50000
     mod = await import('../../../src/anti-rug/exitTrigger');
     executeFullSellMock.mockReset();
     isCircuitBreakerTrippedMock.mockReset().mockReturnValue(false);
@@ -125,7 +125,7 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
         void p.then((v) => { settled = true; value = v; });
 
         // Before the budget: still pending.
-        await vi.advanceTimersByTimeAsync(500);
+        await vi.advanceTimersByTimeAsync(59_500);
         expect(settled).toBe(false);
 
         // Cross the budget → the bound frees the awaiting path.
@@ -148,7 +148,7 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
             ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1],
             TOKEN, null, 42, EVAL,
         );
-        await vi.advanceTimersByTimeAsync(1200);
+        await vi.advanceTimersByTimeAsync(60_200);
         await p;
 
         expect(incrementCircuitBreakerMock).toHaveBeenCalledTimes(1);

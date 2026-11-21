@@ -79,7 +79,7 @@ describe('AUD-ANTIRUG-017: anti-rug numeric settings are parsed loosely', () => 
         });
         // Counterparts of the old pins (the bot started, its watchdog at 60 ms): the boot refused with
         // the parser's message before any watchdog was installed, and called no process.exit.
-        expect(boot.refused).toContain('WATCHDOG_BUDGET_MS (set to 60s) is not valid: expected integer from 1 to 2147483647');
+        expect(boot.refused).toContain('WATCHDOG_BUDGET_MS (set to 60s) is not valid: expected integer from 50000 to 2147483647');
         expect(boot.watchdogBudgetMs).toBeNull();
         expect(boot.exitCalls).toEqual([]);
     });

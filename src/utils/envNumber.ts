@@ -105,10 +105,12 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
     // Plan 24-05 (AUD-TX-003, OD-17, D-06): read by src/utils/nonceAuthority.ts at every queued
     // acquire (and once at boot, so a bad value refuses to start). Sized in 24-FIX-PROTOCOL.md
     // section 11: the longest legitimate routine hold is about 384 s (4 buy attempts), so 450 s fails
-    // no waiter behind a legitimate hold; 1 s to 1 h keeps a value that is neither instant nor endless.
+    // no waiter behind a legitimate hold. Plan 24-23 Task 4 (AUD-DB-028, 24-REVIEW.md CR-17): the
+    // minimum is 400 s, above that 384 s hold, so a routine exit waiting behind a buy is never dropped
+    // by a bound shorter than the hold it waits for; at most 1 h.
     NONCE_LOCK_WAIT_MS: {
         default: 450000,
-        min: 1000,
+        min: 400000,
         max: 3600000,
         integer: true,
         allowZero: false,
@@ -116,9 +118,11 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         description: 'longest a routine signing op waits for the wallet nonce lock; at the bound it is dropped (never runs later) and alerted',
     },
     // The anti-rug (priority) lane's bound: one anti-rug sell behind another (about 120 s) plus margin.
+    // Plan 24-23 Task 4 (AUD-DB-028, CR-17): the minimum is that 120 s, so a queued anti-rug sell is
+    // never dropped (D-06: it never runs later) before the one ahead of it can finish.
     NONCE_LOCK_PRIORITY_WAIT_MS: {
         default: 150000,
-        min: 1000,
+        min: 120000,
         max: 3600000,
         integer: true,
         allowZero: false,
@@ -289,16 +293,19 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
 
     // ---- Plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19, D-22). The exit-worker watchdog
     // (src/bot.ts) and the anti-rug exit's own bound (src/anti-rug/exitTrigger.ts) share this budget.
-    // Any positive whole number of ms was accepted and still is (a unit suffix such as `60s`, which
-    // used to be read as 60, is refused); 2147483647 ms is the longest delay Node's timers honour.
+    // A unit suffix such as `60s`, which used to be read as 60, is refused; 2147483647 ms is the
+    // longest delay Node's timers honour. Plan 24-23 Task 4 (AUD-DB-028, 24-REVIEW.md CR-17): at the
+    // bound the exit is abandoned, so a budget under one private attempt cannot sell at all. The
+    // minimum is 50000, and GLOBAL_CROSS_KEY_RULES below also refuses a budget under
+    // MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS (the defaults are exactly 60000 = 45000 + 15000).
     WATCHDOG_BUDGET_MS: {
         default: 60000,
-        min: 1,
+        min: 50000,
         max: 2147483647,
         integer: true,
         allowZero: false,
         unit: 'ms',
-        description: 'watchdog wall-clock budget per exit submit (ms); must exceed one 45 s confirm window plus margin',
+        description: 'watchdog wall-clock budget per exit submit (ms); at least MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS (one confirm window plus one RPC bound)',
     },
 
     // ---- Plan 24-23 Task 4 (AUD-DB-033, 24-REVIEW.md WR-34, D-19, D-22): the five numeric MEV
@@ -1000,17 +1007,92 @@ export function crossKeyProblems(env: NodeJS.ProcessEnv = process.env, prefixes:
     return out;
 }
 
+/** A rule over several ENV_NUMBER_SPECS keys (not per chain): a message naming the keys and values, or null. */
+export interface GlobalCrossKeyRule {
+    /** The full keys the rule reads. */
+    keys: string[];
+    check(env: NodeJS.ProcessEnv): string | null;
+}
+
+/** Thrown by assertEnvNumbers when a GLOBAL_CROSS_KEY_RULES entry fails; the message names the keys. */
+export class EnvCrossKeyError extends Error {
+    readonly code = 'ENV_CROSS_KEY_INVALID' as const;
+    readonly keys: string[];
+
+    constructor(keys: string[], message: string) {
+        super(message);
+        this.name = 'EnvCrossKeyError';
+        this.keys = keys;
+    }
+}
+
+/** Each key's effective value, or null when one of them has its own parse error (reported by that error). */
+function effectiveValues(env: NodeJS.ProcessEnv, keys: string[]): number[] | null {
+    try {
+        return keys.map((k) => readEnvNumber(k, env));
+    } catch (err) {
+        if (err instanceof EnvNumberError) return null;
+        throw err;
+    }
+}
+
+/**
+ * Plan 24-23 Task 4 (AUD-DB-028 / 24-REVIEW.md CR-17; D-22): rules over several keys of
+ * ENV_NUMBER_SPECS, on the effective values (empty means the default). The boot (assertEnvNumbers,
+ * src/bot.ts) refuses on any message and the preflight's settings stage (collectEnvProblems) lists
+ * them with every other bad setting. A key whose own value is malformed is not judged here (its own
+ * parse error reports it).
+ */
+export const GLOBAL_CROSS_KEY_RULES: ReadonlyArray<GlobalCrossKeyRule> = Object.freeze([
+    {
+        // 1. The exit watchdog covers one confirm window plus one RPC bound: an exit abandoned at a
+        // shorter budget can never land (CR-17). `>=` because the defaults are exactly
+        // 60000 = 45000 + 15000. Plan 24-27 (CR-07) sizes each exit's own budget from its ladder and
+        // keeps WATCHDOG_BUDGET_MS as the floor under it; this rule keeps that floor valid.
+        keys: ['WATCHDOG_BUDGET_MS', 'MEV_CONFIRM_WINDOW_MS', 'RPC_TIMEOUT_MS'],
+        check(env: NodeJS.ProcessEnv): string | null {
+            const v = effectiveValues(env, ['WATCHDOG_BUDGET_MS', 'MEV_CONFIRM_WINDOW_MS', 'RPC_TIMEOUT_MS']);
+            if (v === null) return null;
+            const [watchdog, window, rpc] = v;
+            if (watchdog >= window + rpc) return null;
+            return (
+                `WATCHDOG_BUDGET_MS (${watchdog} ms) must be at least MEV_CONFIRM_WINDOW_MS (${window} ms) + RPC_TIMEOUT_MS (${rpc} ms) = ${window + rpc} ms: ` +
+                `an exit is abandoned at its watchdog budget, so a budget shorter than one confirm window plus one RPC bound can never sell`
+            );
+        },
+    },
+]);
+
+/** Every GLOBAL_CROSS_KEY_RULES message, in order, as { keys, message }. */
+function globalCrossKeyProblems(env: NodeJS.ProcessEnv, rules: ReadonlyArray<GlobalCrossKeyRule>): Array<{ keys: string[]; message: string }> {
+    const out: Array<{ keys: string[]; message: string }> = [];
+    for (const rule of rules) {
+        const message = rule.check(env);
+        if (message !== null) out.push({ keys: rule.keys, message });
+    }
+    return out;
+}
+
 /**
  * Plan 24-09 Task 1 (AUD-DB-001, D-19, D-20): reads every key of ENV_NUMBER_SPECS once, so the boot
  * refuses a malformed or out-of-range value of a key that is otherwise read only later (at a buy,
  * an exit or a timer) instead of failing that operation. Throws the first EnvNumberError. The
  * per-chain keys are read by buildChainRegistry for every chain at its own boot step.
+ * Plan 24-23 Task 4 (AUD-DB-028): then every GLOBAL_CROSS_KEY_RULES entry; the first failing one
+ * throws EnvCrossKeyError naming its keys. The rules read the shipped table's keys, so they run only
+ * with it (a caller's own spec table runs none).
  */
-export function assertEnvNumbers(env: NodeJS.ProcessEnv = process.env, specs: Readonly<Record<string, EnvNumberSpec>> = ENV_NUMBER_SPECS): void {
+export function assertEnvNumbers(
+    env: NodeJS.ProcessEnv = process.env,
+    specs: Readonly<Record<string, EnvNumberSpec>> = ENV_NUMBER_SPECS,
+    rules: ReadonlyArray<GlobalCrossKeyRule> = specs === ENV_NUMBER_SPECS ? GLOBAL_CROSS_KEY_RULES : [],
+): void {
     for (const [key, spec] of Object.entries(specs)) {
         if (spec.default === null) readOptionalEnvNumber(key, env, specs);
         else readEnvNumber(key, env, specs);
     }
+    const [first] = globalCrossKeyProblems(env, rules);
+    if (first !== undefined) throw new EnvCrossKeyError(first.keys, first.message);
 }
 
 // ---------------------------------------------------------------------------
@@ -1079,6 +1161,8 @@ function shownValue(key: string, raw: string | undefined): string {
  *     the Telegram listener is configured, names the key and its allowed values);
  *   - every CROSS_KEY_RULES entry on each prefix, on the effective values, skipped for a prefix
  *     whose keys already have a per-key error (one bad value is not reported twice);
+ *   - every GLOBAL_CROSS_KEY_RULES entry (plan 24-23 Task 4), the same rules the boot runs in
+ *     assertEnvNumbers, skipped when one of its keys already has a per-key error;
  *   - the boot's two other cross-key checks (TRAILING_MIN_PCT <= TRAILING_MAX_PCT, and each prefix's
  *     anti-rug backfill ceiling >= its chunk), with the boot's messages;
  *   - every DELETED_ENV_KEYS key still set: a warning.
@@ -1141,6 +1225,10 @@ export function collectEnvProblems(env: NodeJS.ProcessEnv = process.env): EnvPro
             if (message === null) continue;
             errors.push({ key: keys.join(' + '), value: keys.map((k) => `${k} ${shownValue(k, env[k]) || '(default)'}`).join(', '), message });
         }
+    }
+    for (const p of globalCrossKeyProblems(env, GLOBAL_CROSS_KEY_RULES)) {
+        if (p.keys.some((k) => failedKeys.has(k))) continue;
+        errors.push({ key: p.keys.join(' + '), value: p.keys.map((k) => `${k} ${shownValue(k, env[k]) || '(default)'}`).join(', '), message: p.message });
     }
 
     // The two cross-key checks the boot makes outside CROSS_KEY_RULES, with the boot's own words

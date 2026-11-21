@@ -235,7 +235,7 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
     });
 
     it('(9) getStuckWallets and GET /health list the stuck wallet with its nonce and hash, a lock-wait timeout on it names the stuck nonce, and the mark is dropped on recovery', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { NONCE_LOCK_WAIT_MS: '5000', ...(await dashboardOverrides()) } });
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { NONCE_LOCK_WAIT_MS: '400000', ...(await dashboardOverrides()) } });
         const { dash } = await openDashboard(sc);
         const health = async (): Promise<unknown> => ((await stepUntil(dash.request('GET', '/health', {}))).body as { stuckWallets: unknown }).stuckWallets;
         expect(await health()).toEqual([]);
@@ -251,7 +251,7 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         const probe = lock.withNonceLock(sc.ctx.wallet.address, async () => 'ran');
         let probeErr: unknown;
         probe.catch((e) => (probeErr = e));
-        await blocksUntil(sc, () => probeErr !== undefined, 30_000, 150n);
+        await blocksUntil(sc, () => probeErr !== undefined, 430_000, 150n);
         expect(String((probeErr as Error).message)).toContain('wait timeout');
         expect(alertsMatching(new RegExp(`STUCK behind nonce ${run.sent.nonce} \\(transaction ${run.sent.hash}`))).toHaveLength(1);
         // The original mines once the fee falls: the mark is dropped.

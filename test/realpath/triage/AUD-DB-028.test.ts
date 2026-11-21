@@ -19,14 +19,19 @@
 //     WATCHDOG_BUDGET_MS=60.
 //   Correct:  each value is reported and refused; the boot refuses naming WATCHDOG_BUDGET_MS and
 //             installs no watchdog.
-//   Observed: nothing is reported or refused; the bot starts with a 60 ms exit-worker watchdog.
+//   Observed before the 24-23 fix: nothing is reported or refused; the bot starts with a 60 ms
+//             exit-worker watchdog.
+// Since the fix, the minimums are WATCHDOG_BUDGET_MS 50000, NONCE_LOCK_PRIORITY_WAIT_MS 120000 and
+// NONCE_LOCK_WAIT_MS 400000, and GLOBAL_CROSS_KEY_RULES (run by assertEnvNumbers and
+// collectEnvProblems) refuses a watchdog under MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS. Both claims
+// below are fixedBug calls.
 //
 // Anti-rug live/dry-run state is not touched (every chain stays dry-run). Only the harness mocks are
 // in use (harness/setup.ts); the boot fixture's process.exit recorder is the AC-02 permitted spy.
 
 import { describe, expect, it } from 'vitest';
 import { assertEnvNumbers, collectEnvProblems } from '../../../src/utils/envNumber';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario } from '../harness/world';
 import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-restart';
 import { bootOnce } from './fixtures/AUD-ANTIRUG-017-boot';
@@ -47,17 +52,15 @@ describe('AUD-DB-028: the timing settings accept values that switch off exits', 
         const underWindowEnv = { ...process.env, WATCHDOG_BUDGET_MS: '55000' };
         const underWindow = collectEnvProblems(underWindowEnv).errors.map((e) => e.key);
         const underWindowBootRefusal = refusal(() => assertEnvNumbers(underWindowEnv));
-        knownBug(ctx, 'AUD-DB-028', {
+        // closes-finding: AUD-DB-028
+        fixedBug(ctx, 'AUD-DB-028', {
             claim: 'timing-bounds-accept-exit-killing-values',
             correct: {
                 low: ['NONCE_LOCK_PRIORITY_WAIT_MS', 'NONCE_LOCK_WAIT_MS', 'WATCHDOG_BUDGET_MS'],
                 underWindow: ['WATCHDOG_BUDGET_MS + MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS'],
                 underWindowBootRefused: true,
             },
-            observed: { low: [], underWindow: [], underWindowBootRefused: false },
             actual: { low, underWindow, underWindowBootRefused: underWindowBootRefusal !== null && underWindowBootRefusal.includes('WATCHDOG_BUDGET_MS') },
-            expectedPlain: 'WATCHDOG_BUDGET_MS=60 and both lock waits at 1000 ms are reported, and a 55 s watchdog below the 45 s confirm window plus the 15 s RPC bound is reported and refuses the boot check.',
-            actualPlain: 'All of these values pass the settings check and the boot check.',
         });
     });
 
@@ -67,13 +70,11 @@ describe('AUD-DB-028: the timing settings accept values that switch off exits', 
         process.env.WATCHDOG_BUDGET_MS = '60';
         const boot = await bootOnce(sc);
         const refusedNamingKey = boot.refused !== null && /(^|[^A-Z0-9_])WATCHDOG_BUDGET_MS([^A-Z0-9_]|$)/.test(boot.refused);
-        knownBug(ctx, 'AUD-DB-028', {
+        // closes-finding: AUD-DB-028
+        fixedBug(ctx, 'AUD-DB-028', {
             claim: 'boot-starts-with-60ms-watchdog',
             correct: { bootRefused: true, watchdogBudgetMs: null },
-            observed: { bootRefused: false, watchdogBudgetMs: 60 },
             actual: { bootRefused: refusedNamingKey, watchdogBudgetMs: boot.watchdogBudgetMs },
-            expectedPlain: 'The boot refuses WATCHDOG_BUDGET_MS=60, naming the key, before any watchdog is installed.',
-            actualPlain: 'The bot starts and installs its exit-worker watchdog with a 60 ms budget, which abandons every exit.',
         });
         expect(boot.exitCalls).toEqual([]);
     });
