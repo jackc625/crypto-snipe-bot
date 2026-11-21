@@ -10,14 +10,15 @@
 // src/chainRegistry.ts reads the per-chain anti-rug settings through) and collectEnvProblems (the
 // R10 preflight's settings stage) on test/.env.test's environment plus ETH_ANTIRUG_LP_REMOVAL_PCT=100.
 //   Correct:  the value is refused naming the key, and the settings check reports it.
-//   Observed: it is read as 100, and nothing is reported.
+//   Observed before the 24-23 fix: it is read as 100, and nothing is reported.
+// Since the fix, the spec's maximum is 99, as for the exit percentages; the claim below is a fixedBug.
 //
 // Nothing here touches the network, data/ or any file. Only the harness mocks are in use
 // (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { collectEnvProblems, readChainEnvNumber } from '../../../src/utils/envNumber';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 describe('AUD-DB-029: ANTIRUG_LP_REMOVAL_PCT=100 is accepted and turns off anti-rug signal 1', () => {
     it('an LP-removal threshold of 100 is refused and reported', (ctx) => {
@@ -31,13 +32,11 @@ describe('AUD-DB-029: ANTIRUG_LP_REMOVAL_PCT=100 is accepted and turns off anti-
             read = message.includes('ETH_ANTIRUG_LP_REMOVAL_PCT') ? 'refused naming the key' : `threw: ${message}`;
         }
         const reported = collectEnvProblems(env).errors.map((e) => e.key);
-        knownBug(ctx, 'AUD-DB-029', {
+        // closes-finding: AUD-DB-029
+        fixedBug(ctx, 'AUD-DB-029', {
             claim: 'lp-removal-100-accepted',
             correct: { read: 'refused naming the key', reported: ['ETH_ANTIRUG_LP_REMOVAL_PCT'] },
-            observed: { read: '100', reported: [] },
             actual: { read, reported },
-            expectedPlain: 'ETH_ANTIRUG_LP_REMOVAL_PCT=100 is refused by the parser and reported by the settings check, because a threshold of 100 can never be exceeded.',
-            actualPlain: 'The value 100 is accepted, so anti-rug signal 1 can never fire on that chain.',
         });
     });
 });

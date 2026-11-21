@@ -592,11 +592,13 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
     // src/chainRegistry.ts. Defaults are the CHAIN_TEMPLATES values (unchanged).
     //
     // Signal 1's LP-removal threshold, a percentage. 0 is refused: it would trip on any LP decrease
-    // at all (an empty value used to become 0 this way).
+    // at all (an empty value used to become 0 this way). At most 99 (plan 24-23 Task 5, AUD-DB-029):
+    // the detector trips on lpRemovedPct > this value and lpRemovedPct is at most 100, so 100 could
+    // never be exceeded and would turn signal 1 off, as 100 would for the exit percentages above.
     ANTIRUG_LP_REMOVAL_PCT: {
         default: 50,
         min: 0,
-        max: 100,
+        max: 99,
         integer: false,
         allowZero: false,
         unit: 'percent',

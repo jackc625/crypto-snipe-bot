@@ -6,7 +6,7 @@
           "error": {
             "$error": {
               "code": "ENV_NUMBER_INVALID",
-              "message": "ARB_ANTIRUG_LP_REMOVAL_PCT (set to 0) is not valid: expected number from 0 to 100, not 0 (percent); leave it empty to use the default 50",
+              "message": "ARB_ANTIRUG_LP_REMOVAL_PCT (set to 0) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 50",
               "name": "EnvNumberError"
             }
           },
@@ -67,7 +67,7 @@
           "error": {
             "$error": {
               "code": "ENV_NUMBER_INVALID",
-              "message": "ARB_ANTIRUG_LP_REMOVAL_PCT (set to abc) is not valid: expected number from 0 to 100, not 0 (percent); leave it empty to use the default 50",
+              "message": "ARB_ANTIRUG_LP_REMOVAL_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 50",
               "name": "EnvNumberError"
             }
           },
