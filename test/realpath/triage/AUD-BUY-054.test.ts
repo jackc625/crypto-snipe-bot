@@ -14,8 +14,9 @@
 // waitForLiquidity is called for the scenario's pool (no Mint mined yet) on a chain context whose
 // WebSocket provider is that destroyed one, the provider a V3 handler read before the reconnect.
 //   - mint-watch-rejects-unhandled: correct: nothing rejects unhandled, and the wait ends without
-//     liquidity (false). Observed: two unhandled rejections (the wait still ends false at its 30 s
-//     timeout).
+//     liquidity (false). Observed before the fix: two unhandled rejections (the wait still ended false
+//     at its 30 s timeout). Since the fix the bot sends the Mint eth_subscribe itself and waits for
+//     the node's answer (watchPoolMints), so the refused request is caught and the pool is dropped.
 // Unhandled rejections are recorded with this test's own process listener (removed by the harness
 // teardown).
 //
@@ -23,7 +24,7 @@
 
 import { describe, it } from 'vitest';
 import type { ChainContext } from '../../../src/chainRegistry';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world';
 
 describe('AUD-BUY-054: the V3 Mint watch is an un-awaited promise outside contain', () => {
@@ -44,13 +45,11 @@ describe('AUD-BUY-054: the V3 Mint watch is an un-awaited promise outside contai
         await stepUntil(waited, { maxSteps: 10_000 });
         await stepFor(1_000);
 
-        knownBug(ctx, 'AUD-BUY-054', {
+        // closes-finding: AUD-BUY-054
+        fixedBug(ctx, 'AUD-BUY-054', {
             claim: 'mint-watch-rejects-unhandled',
             correct: { unhandledRejections: 0, verdict: false },
-            observed: { unhandledRejections: 2, verdict: false },
             actual: { unhandledRejections: rejections.length, verdict },
-            expectedPlain: 'A Mint wait whose watch cannot start (its provider was destroyed) is contained: nothing rejects unhandled, and the pool is dropped (no liquidity).',
-            actualPlain: 'The Mint watch on the destroyed provider leaves two unhandled rejections (ethers\' eth_subscribe request), which the bot turns into a shutdown.',
         });
     });
 });

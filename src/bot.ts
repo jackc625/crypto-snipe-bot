@@ -178,21 +178,93 @@ export async function waitForLiquidity(
     }
 
     // D-01: Subscribe + timeout for future Mints (30 seconds)
+    // Plan 24-25 Task 3 (AUD-BUY-054, IN-04): the watch is started by watchPoolMints, whose failure is
+    // caught here: a watch that cannot start (its WebSocket provider was destroyed, as a reconnect leaves
+    // it) drops the pool (no liquidity) instead of rejecting unhandled, which the process backstop would
+    // turn into a shutdown of the whole bot. The watch is stopped once, on a Mint or the timeout.
     return new Promise<boolean>((resolve) => {
-        const wsPool = new Contract(poolAddress, V3_POOL_ABI, ctx.wsProvider || ctx.httpProvider);
+        let settled = false;
+        let stopWatch: (() => void) | null = null;
+        const finish = (hasLiquidity: boolean): void => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            stopWatch?.(); // Pitfall 7: prevent stale callbacks
+            resolve(hasLiquidity);
+        };
         const timeout = setTimeout(() => {
-            wsPool.removeAllListeners('Mint');  // Pitfall 7: prevent stale callbacks
             ctx.log.info({ pool: poolAddress }, 'Mint timeout (30s), dropping opportunity');
-            resolve(false);
+            finish(false);
         }, 30_000);
 
-        wsPool.on('Mint', () => {
-            clearTimeout(timeout);
-            wsPool.removeAllListeners('Mint');
+        watchPoolMints(ctx, poolAddress, () => {
+            if (settled) return;
             ctx.log.info({ pool: poolAddress }, 'Mint event received, proceeding to snipe');
-            resolve(true);
-        });
+            finish(true);
+        }).then(
+            (stop) => {
+                if (settled) stop();
+                else stopWatch = stop;
+            },
+            (err: unknown) => {
+                if (settled) return;
+                ctx.log.warn({ err, pool: poolAddress, op: 'dex.v3.mint-watch.failed' }, 'The Mint watch could not start (its provider is gone): dropping the opportunity');
+                finish(false);
+            },
+        );
     });
+}
+
+/** The V3 pool's Mint event topic (computed at first use). */
+let v3MintTopic: string | null = null;
+function mintTopic(): string {
+    if (v3MintTopic === null) v3MintTopic = new ethers.Interface(V3_POOL_ABI).getEvent('Mint')!.topicHash;
+    return v3MintTopic;
+}
+
+/** The socket internals of a WebSocketProvider the acknowledged Mint subscription uses. */
+interface MintSocketProvider {
+    send(method: string, params: unknown[]): Promise<unknown>;
+    _register(filterId: unknown, subscriber: { _handleMessage(message: unknown): void }): void;
+    readonly destroyed: boolean;
+}
+
+/**
+ * Plan 24-25 Task 3 (AUD-BUY-054, IN-04): start watching `pool` for a Mint, calling `onMint` for each;
+ * resolves to the function that stops the watch, and rejects when the watch cannot start.
+ * On a WebSocket provider the bot sends the eth_subscribe itself and waits for the node's
+ * acknowledgement, as the rug-log subscription does (src/anti-rug/detector.ts subscribeRugLogs): ethers'
+ * Contract.on() resolves before the node answers and keeps its eth_subscribe request with no handler,
+ * so on a destroyed provider ("provider destroyed; cancelled request") that request rejected unhandled
+ * (twice: its stop() chains on it again). A provider without the socket internals (no WebSocket: the
+ * HTTP provider's polling listener; a test stub) is watched through Contract.on(), caught.
+ */
+async function watchPoolMints(ctx: ChainContext, pool: string, onMint: () => void): Promise<() => void> {
+    const ws = ctx.wsProvider;
+    const sp = ws as unknown as Partial<MintSocketProvider> | null;
+    if (ws && sp && typeof sp.send === 'function' && typeof sp._register === 'function') {
+        const socket = sp as MintSocketProvider;
+        const id = await socket.send('eth_subscribe', ['logs', { address: pool, topics: [mintTopic()] }]);
+        if (socket.destroyed) throw new Error('the WebSocket provider was destroyed while the Mint watch subscribed');
+        let active = true;
+        socket._register(id, {
+            _handleMessage: () => {
+                if (active) onMint();
+            },
+        });
+        return () => {
+            active = false;
+            if (!socket.destroyed) void Promise.resolve().then(() => socket.send('eth_unsubscribe', [id])).catch(() => undefined);
+        };
+    }
+    const contract = new Contract(pool, V3_POOL_ABI, ws || ctx.httpProvider);
+    const listener = (): void => onMint();
+    await contract.on('Mint', listener);
+    return () => {
+        void Promise.resolve()
+            .then(() => contract.off('Mint', listener))
+            .catch((err: unknown) => ctx.log.warn({ err, pool, op: 'dex.v3.mint-watch.stop-failed' }, 'The Mint watch could not be removed'));
+    };
 }
 
 /** A V3 pool the liquidity gate judges: its address, the target token and its DEX (the quoter). */
