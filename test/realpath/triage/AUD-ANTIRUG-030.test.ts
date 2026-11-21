@@ -24,13 +24,16 @@
 // Then the chain runs for 60 s of fake time, an empty block every 12 s and every transaction of the
 // wallet landed as the network would (driveFor).
 //   Correct:  the anti-rug escape is dispatched within the window.
-//   Observed: no anti-rug dispatch.
+//   Observed before the 24-24 fix: no anti-rug dispatch.
+// Since the fix, a failed re-read keeps the gate armed (it re-reads on the next block; after
+// retryBlocks failed re-reads one [ANTI-RUG CONFIRM FAILED] alert), and an evaluator whose gate could
+// not start gives back its claim and marks the event for retry. Both claims below are fixedBugs.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue } from '../harness/world';
 import { afterExitPoll, driveFor, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
@@ -59,13 +62,11 @@ describe('AUD-ANTIRUG-030: the confirm gate drops a confirmed rug on one RPC err
         expect(fault.fired).toBe(1);
         expect(opEntries('antirug.confirm-gate.reeval-error', fromLog).filter((o) => o.tradeId === pos.tradeId).length).toBeGreaterThanOrEqual(1);
 
-        knownBug(ctx, 'AUD-ANTIRUG-030', {
+        // closes-finding: AUD-ANTIRUG-030
+        fixedBug(ctx, 'AUD-ANTIRUG-030', {
             claim: 'confirm-reread-error-drops-rug',
             correct: { antiRugDispatched: true },
-            observed: { antiRugDispatched: false },
             actual: { antiRugDispatched: dispatched() },
-            expectedPlain: 'A confirm gate whose re-read hits one RPC error stays armed and re-reads on the next block, so the confirmed rug is exited.',
-            actualPlain: 'One RPC error at the confirm block aborts the gate; the rug is already claimed, so it is never acted on and nothing alerts.',
         });
     });
 
@@ -94,13 +95,11 @@ describe('AUD-ANTIRUG-030: the confirm gate drops a confirmed rug on one RPC err
         expect(errors.length).toBeGreaterThanOrEqual(1);
         expect(String(errors[0].err)).toMatch(/header not found/);
 
-        knownBug(ctx, 'AUD-ANTIRUG-030', {
+        // closes-finding: AUD-ANTIRUG-030
+        fixedBug(ctx, 'AUD-ANTIRUG-030', {
             claim: 'blocknumber-error-after-claim-loses-event',
             correct: { antiRugDispatched: true },
-            observed: { antiRugDispatched: false },
             actual: { antiRugDispatched: dispatched() },
-            expectedPlain: 'A claimed rug event whose confirm gate cannot start is released and evaluated again on a later block, so the rug is exited.',
-            actualPlain: 'The event stays claimed with no gate after one failed block-number read; every later log is ignored and the rug is lost.',
         });
     });
 });

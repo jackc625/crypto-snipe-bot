@@ -268,6 +268,11 @@ interface PendingV3Burn {
     blockHandler: (currentBlock: number) => void | Promise<void>;
     /** Plan 24-19 Task 1 (D-40): the Burn's rug event, claimed by a grace-timeout unsafe verdict. */
     event?: RugEventHandle;
+    /**
+     * Plan 24-24 Task 2 (AUD-ANTIRUG-037): the grace watcher's block listener could not be installed;
+     * the rug-event closer runs its timeout on the blocks it sees instead.
+     */
+    watcherFailed?: boolean;
 }
 
 /**
@@ -323,12 +328,34 @@ interface RugEventState {
     txHash: string;
     blockNumber: number;
     logs: Log[];
-    status: 'open' | 'unsafe' | 'closed-safe';
+    /**
+     * 'closed-unevaluated' (plan 24-24 Task 2, AUD-ANTIRUG-029): an evaluation that kept failing for
+     * retryBlocks blocks; alerted once (retryRugEvent), later logs of it are ignored.
+     */
+    status: 'open' | 'unsafe' | 'closed-safe' | 'closed-unevaluated';
     /**
      * Plan 24-19 Task 3 (AUD-ANTIRUG-021): an LP Transfer into the pair or to 0x0 (a step of a
      * burn) that waited for its Burn. Judged by its own `to` when the block closes without one.
      */
     awaitingBurn: Log | null;
+    /**
+     * Plan 24-24 Task 2 (AUD-ANTIRUG-029, CR-11; AUD-ANTIRUG-030, CR-12): an evaluation of the event
+     * that ended without a verdict (its reads threw, or its claimed confirm gate could not start) and
+     * is run again, once per new block, while the event stays open (so the checkpoint stays below it),
+     * for at most retryBlocks blocks. null when no evaluation is owed.
+     */
+    retry: RugEventRetry | null;
+}
+
+interface RugEventRetry {
+    /** The evaluation to run again (the last one that ended without a verdict). */
+    rerun: () => Promise<unknown>;
+    /** A run is owed (the last run ended without a verdict, or none ran yet). */
+    due: boolean;
+    /** New blocks seen while the retry is pending (the bound counts these). */
+    blocksSeen: number;
+    lastBlock: number | null;
+    inFlight: boolean;
 }
 
 /** What an evaluation is told about the rug event of the log it evaluates. */
@@ -338,6 +365,16 @@ export interface RugEventHandle {
     readonly logs: readonly Log[];
     /** Take the event's one unsafe action; false when an earlier log of the event already took it. */
     claim(): boolean;
+    /**
+     * Plan 24-24 Task 2 (AUD-ANTIRUG-030): give back a claim this evaluation took when its action (the
+     * confirm gate) could not start, so the event is open again and its retry can re-evaluate it.
+     */
+    release(): void;
+    /**
+     * Plan 24-24 Task 2 (AUD-ANTIRUG-029): this evaluation ended without a verdict; `rerun` is run again
+     * on the next block (within retryBlocks) while the event stays open.
+     */
+    markUnknown(rerun: () => Promise<unknown>): void;
     /** Plan 24-19 Task 3: this LP Transfer waits for the Burn that names the withdrawal's destination. */
     awaitBurn(transfer: Log): void;
 }
@@ -356,6 +393,19 @@ function rugEventHandle(ev: RugEventState): RugEventHandle {
             if (ev.status === 'unsafe') return false;
             ev.status = 'unsafe';
             return true;
+        },
+        release: () => {
+            if (ev.status === 'unsafe') ev.status = 'open';
+        },
+        markUnknown: (rerun: () => Promise<unknown>) => {
+            // A verdict another log of the event reached meanwhile (claimed, or closed) needs no retry.
+            if (ev.status !== 'open') return;
+            if (ev.retry) {
+                ev.retry.rerun = rerun;
+                ev.retry.due = true;
+            } else {
+                ev.retry = { rerun, due: true, blocksSeen: 0, lastBlock: null, inFlight: false };
+            }
         },
         awaitBurn: (transfer: Log) => {
             ev.awaitingBurn = transfer;
@@ -379,7 +429,7 @@ function rugEventFor(ctx: ChainContext, position: RegisteredPosition, logEvent: 
     const id = rugEventIdOf(positionKey(position.ref), logEvent);
     let ev = perPosition.get(id);
     if (!ev) {
-        ev = { id, txHash: (logEvent.transactionHash ?? '').toLowerCase(), blockNumber: logEvent.blockNumber, logs: [], status: 'open', awaitingBurn: null };
+        ev = { id, txHash: (logEvent.transactionHash ?? '').toLowerCase(), blockNumber: logEvent.blockNumber, logs: [], status: 'open', awaitingBurn: null, retry: null };
         perPosition.set(id, ev);
     }
     ensureRugEventTicker(ctx);
@@ -395,9 +445,25 @@ function sameLog(a: Log, b: Log): boolean {
  * Close every open event whose block is below `block` (its block's logs are complete) as
  * handled-safe, and forget handled events older than the backfill ceiling (no replay reaches them).
  * An event whose V3 Burn still waits for its Collect or grace timeout stays open.
+ *
+ * Plan 24-24 Task 2 (AUD-ANTIRUG-029, OD-48, CR-11): an event with an evaluation owed (its reads threw:
+ * unknown) is not closed: it stays open and the evaluation runs again once per new block, for at most
+ * retryBlocks blocks; then the event is closed 'closed-unevaluated' with one alert (an endless hold
+ * would outgrow maxBackfillBlocks). Before, an unknown was closed as handled-safe at the next block,
+ * so one RPC error while a rug's logs were evaluated lost the rug. An unrecognised-topic unknown owes
+ * no evaluation and still closes safe.
  */
 function closeCompleteRugEvents(ctx: ChainContext, block: number): void {
     const chainName = ctx.chain.name;
+    // Plan 24-24 Task 2 (AUD-ANTIRUG-037): a V3 grace watcher whose block listener could not be
+    // installed times out on the blocks this closer sees.
+    for (const p of [...pendingV3Burn.values()]) {
+        if (p.watcherFailed && p.position.chain === chainName && block >= p.timeoutBlockNumber) {
+            void Promise.resolve()
+                .then(() => p.blockHandler(block))
+                .catch((err: unknown) => logTickerFailed(ctx, err));
+        }
+    }
     const perChain = rugEvents.get(chainName);
     if (!perChain) return;
     const retention = Math.max(ctx.chain.antiRug.maxBackfillBlocks, 1);
@@ -407,17 +473,21 @@ function closeCompleteRugEvents(ctx: ChainContext, block: number): void {
         for (const [id, ev] of perPosition) {
             if (ev.status === 'open' && ev.blockNumber < block && !waitingV3.has(ev.txHash)) {
                 // Plan 24-19 Task 3 (AUD-ANTIRUG-021): an LP Transfer that waited for a Burn which never
-                // came is judged by its own `to`, as every Transfer was before (fail-closed).
+                // came is judged by its own `to`, as every Transfer was before (fail-closed). Plan 24-24
+                // Task 2: that evaluation is owed like any other, so the event stays open until it ends.
                 const transfer = ev.awaitingBurn;
                 if (transfer && !ev.logs.some((l) => l.topics[0] === PAIR_BURN_TOPIC)) {
                     ev.awaitingBurn = null;
                     const handle = rugEventHandle(ev);
-                    void evaluateV2MultiSignal(ctx, position, transfer, handle, { ownDestination: true }).catch((err: unknown) => {
-                        log.error({ ...positionLogFields(position.ref), chain: chainName, rugEventId: id, err: err instanceof Error ? err.message : String(err), op: 'antirug.event.no-burn-eval-failed' }, 'Anti-rug evaluation of an LP Transfer without a Burn failed');
-                    });
+                    const rerun = (): Promise<RugEvaluation> => evaluateV2MultiSignal(ctx, position, transfer, handle, { ownDestination: true });
+                    ev.retry = { rerun, due: true, blocksSeen: 0, lastBlock: null, inFlight: false };
                 }
-                ev.status = ev.status === 'open' ? 'closed-safe' : ev.status;
-                log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId: id, blockNumber: ev.blockNumber, logs: ev.logs.length, op: 'antirug.event.closed-safe' }, 'Anti-rug event complete with no unsafe verdict; later logs of it are ignored');
+                if (ev.retry) {
+                    retryRugEvent(ctx, position, id, ev, block);
+                } else {
+                    ev.status = 'closed-safe';
+                    logEventClosedSafe(chainName, position, id, ev);
+                }
             }
             if (ev.status !== 'open' && block - ev.blockNumber > retention) perPosition.delete(id);
         }
@@ -431,6 +501,60 @@ function closeCompleteRugEvents(ctx: ChainContext, block: number): void {
             rugEventTickers.delete(chainName);
         }
     }
+}
+
+function logEventClosedSafe(chainName: string, position: RegisteredPosition, id: string, ev: RugEventState): void {
+    log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId: id, blockNumber: ev.blockNumber, logs: ev.logs.length, op: 'antirug.event.closed-safe' }, 'Anti-rug event complete with no unsafe verdict; later logs of it are ignored');
+}
+
+/**
+ * Plan 24-24 Task 2 (AUD-ANTIRUG-029): one new block for an open event with an evaluation owed. An
+ * evaluation that ended with a verdict since (none owed, none in flight) closes the event as safe (an
+ * unsafe verdict claimed it already); otherwise the owed evaluation runs again, one run at a time,
+ * until retryBlocks blocks have passed, and then the event is closed unevaluated and alerted once.
+ */
+function retryRugEvent(ctx: ChainContext, position: RegisteredPosition, id: string, ev: RugEventState, block: number): void {
+    const chainName = ctx.chain.name;
+    const r = ev.retry!;
+    if (r.lastBlock !== null && block <= r.lastBlock) return;
+    r.lastBlock = block;
+    if (!r.due && !r.inFlight) {
+        ev.retry = null;
+        ev.status = 'closed-safe';
+        logEventClosedSafe(chainName, position, id, ev);
+        return;
+    }
+    r.blocksSeen += 1;
+    const retryBlocks = ctx.chain.antiRug.retryBlocks;
+    if (r.blocksSeen > retryBlocks) {
+        ev.retry = null;
+        ev.status = 'closed-unevaluated';
+        log.error(
+            { ...positionLogFields(position.ref), chain: chainName, token: position.tokenAddress, rugEventId: id, blockNumber: ev.blockNumber, txHash: ev.txHash, retryBlocks, op: 'antirug.event.evaluation-failed' },
+            'Anti-rug event could not be evaluated within retryBlocks blocks — closed unevaluated',
+        );
+        alertQuietly(
+            ctx,
+            `*[ANTI-RUG EVALUATION FAILED]* ${chainName} — token ${position.tokenAddress.toLowerCase()} (${positionLabel(position.ref)}): the liquidity event in transaction ${ev.txHash} (block ${ev.blockNumber}) could not be evaluated for ${retryBlocks} blocks (RPC errors), so it is not acted on. The position is still held and the exit monitor still runs; check it now.`,
+        );
+        return;
+    }
+    if (r.inFlight) return;
+    r.due = false;
+    r.inFlight = true;
+    log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId: id, block, attempt: r.blocksSeen, retryBlocks, op: 'antirug.event.retry' }, 'Anti-rug evaluation without a verdict run again on a new block');
+    // The event's block stays in flight while the evaluation runs (the checkpoint stays below it).
+    markInFlight(chainName, ev.blockNumber, true);
+    void Promise.resolve()
+        .then(r.rerun)
+        .catch((err: unknown) => {
+            log.error({ ...positionLogFields(position.ref), chain: chainName, rugEventId: id, err: err instanceof Error ? err.message : String(err), op: 'antirug.event.retry-failed' }, 'Anti-rug evaluation retry threw');
+            if (ev.status === 'open') r.due = true;
+        })
+        .finally(() => {
+            r.inFlight = false;
+            markInFlight(chainName, ev.blockNumber, false);
+        });
 }
 
 function ensureRugEventTicker(ctx: ChainContext): void {
@@ -708,6 +832,7 @@ export function _resetRegistryForTesting(): void {
     escapeTickers.clear();
     pendingEscapes.clear();
     checkpoints.clear();
+    blockListenerAlerted.clear();
 }
 
 /**
@@ -2444,6 +2569,19 @@ async function evaluateV3Signals(
  * note: we re-evaluate signals 1 + 3 only (signal-2 is the destination from the
  * ORIGINAL event — it doesn't change). If signal-1 OR signal-3 de-trips, the
  * gate aborts.
+ *
+ * Phase 24 plan 24-24 Task 2 (AUD-ANTIRUG-030, OD-45, CR-12; D-40): a re-read that throws keeps the
+ * gate armed: it re-reads on each new block, and after retryBlocks failed re-reads it ends with one
+ * [ANTI-RUG CONFIRM FAILED] alert. Only a successful re-read decides (confirm or de-trip). Before, one
+ * RPC error at the confirm block aborted the gate, and the event was already claimed, so the rug was
+ * never acted on. A throw before the gate exists (its getBlockNumber) reaches the evaluator, which
+ * gives back its claim and retries the event (`retry`). A lazy confirm block (the first block event
+ * seen + confirmBlocks) was rejected: ethers' block poll lag can confirm early and change when the
+ * bot sells.
+ *
+ * Plan 24-24 Task 2 (AUD-ANTIRUG-037, IN-18): the block listener is installed contained (D-01), as the
+ * rug-event and escape tickers' are. A failed install alerts once, gives back the claim and marks the
+ * event for retry; it never dispatches at once (that would skip the D-40 confirmation).
  */
 async function scheduleConfirmBlocksGate(
     ctx: ChainContext,
@@ -2453,6 +2591,7 @@ async function scheduleConfirmBlocksGate(
     destination: string,
     rugEventId?: string,
     eventBlock?: number,
+    retry?: { event: RugEventHandle; rerun: () => Promise<unknown> },
 ): Promise<void> {
     const confirmBlocks = ctx.chain.antiRug.confirmBlocks;
     if (confirmBlocks === 0) {
@@ -2463,70 +2602,117 @@ async function scheduleConfirmBlocksGate(
 
     const triggerBlock = await ctx.httpProvider.getBlockNumber();
     const confirmBlock = triggerBlock + confirmBlocks;
-
-    const blockHandler = async (currentBlock: number) => {
-        if (currentBlock < confirmBlock) return;
-        ctx.httpProvider.off('block', blockHandler);
-
-        // Plan 24-19 Task 1 (AUD-ANTIRUG-003 sub-claim 3): a gate of a position that closed meanwhile
-        // dispatches nothing (before, it still fired an exit for the closed position and counted).
-        if (!isRegistered(position)) {
-            log.info({ ...positionLogFields(position.ref), chain: ctx.chain.name, rugEventId, op: 'antirug.confirm-gate.position-gone' }, 'Confirm-blocks gate of a position no longer registered — nothing dispatched');
-            return;
-        }
-
-        // Re-evaluate against live state.
-        let reTripped: boolean;
-        let reSignals: RugSignals | undefined;
-        try {
-            if (poolType === 'v2') {
-                const reEval = await evaluateV2Signals(ctx, position, destination);
-                reSignals = reEval.signals;
-                reTripped =
-                    reEval.signal1Tripped &&
-                    reEval.signal2Tripped &&
-                    reEval.signal3Tripped;
-            } else {
-                const reEval = await evaluateV3Signals(ctx, position, destination);
-                reSignals = reEval.signals;
-                reTripped =
-                    reEval.signal1Tripped &&
-                    reEval.signal2Tripped &&
-                    reEval.signal3Tripped;
-            }
-        } catch (err) {
-            log.error(
-                {
-                    err: err instanceof Error ? err.message : String(err),
-                    ...positionLogFields(position.ref),
-                    chain: ctx.chain.name,
-                    op: 'antirug.confirm-gate.reeval-error',
-                },
-                'Confirm-blocks re-evaluation threw — aborting dispatch (fail-closed)',
-            );
-            return;
-        }
-
-        if (!reTripped) {
-            log.info(
-                {
-                    ...positionLogFields(position.ref),
-                    chain: ctx.chain.name,
-                    originalSignals:
-                        'signals' in evaluation ? evaluation.signals : undefined,
-                    currentSignals: reSignals,
-                    op: 'antirug.signal-detripped',
-                },
-                'Signal de-tripped during confirm-blocks delay — aborting dispatch',
-            );
-            return;
-        }
-
-        // Still unsafe at confirm block → fire the exit (plan 24-19 Task 2: through the position's
-        // escape, retried each block while it fails and the position is held).
-        await startAntiRugEscape(ctx, position, evaluation, rugEventId, eventBlock);
+    const retryBlocks = ctx.chain.antiRug.retryBlocks;
+    let failedReads = 0;
+    let done = false;
+    let running = false;
+    let lastBlock: number | null = null;
+    const finish = (): void => {
+        done = true;
+        offBlockQuietly(ctx, blockHandler);
     };
-    ctx.httpProvider.on('block', blockHandler);
+
+    const blockHandler = async (currentBlock: number): Promise<void> => {
+        if (done || running || currentBlock < confirmBlock) return;
+        if (lastBlock !== null && currentBlock <= lastBlock) return;
+        lastBlock = currentBlock;
+        running = true;
+        try {
+            // Plan 24-19 Task 1 (AUD-ANTIRUG-003 sub-claim 3): a gate of a position that closed meanwhile
+            // dispatches nothing (before, it still fired an exit for the closed position and counted).
+            if (!isRegistered(position)) {
+                finish();
+                log.info({ ...positionLogFields(position.ref), chain: ctx.chain.name, rugEventId, op: 'antirug.confirm-gate.position-gone' }, 'Confirm-blocks gate of a position no longer registered — nothing dispatched');
+                return;
+            }
+
+            // Re-evaluate against live state.
+            let reTripped: boolean;
+            let reSignals: RugSignals | undefined;
+            try {
+                if (poolType === 'v2') {
+                    const reEval = await evaluateV2Signals(ctx, position, destination);
+                    reSignals = reEval.signals;
+                    reTripped =
+                        reEval.signal1Tripped &&
+                        reEval.signal2Tripped &&
+                        reEval.signal3Tripped;
+                } else {
+                    const reEval = await evaluateV3Signals(ctx, position, destination);
+                    reSignals = reEval.signals;
+                    reTripped =
+                        reEval.signal1Tripped &&
+                        reEval.signal2Tripped &&
+                        reEval.signal3Tripped;
+                }
+            } catch (err) {
+                failedReads += 1;
+                if (failedReads > retryBlocks) {
+                    finish();
+                    log.error(
+                        { err: err instanceof Error ? err.message : String(err), ...positionLogFields(position.ref), chain: ctx.chain.name, token: position.tokenAddress, rugEventId, failedReads, retryBlocks, op: 'antirug.confirm-gate.confirm-failed' },
+                        'Confirm-blocks re-read kept failing — the gate ends without a decision',
+                    );
+                    alertQuietly(
+                        ctx,
+                        `*[ANTI-RUG CONFIRM FAILED]* ${ctx.chain.name} — token ${position.tokenAddress.toLowerCase()} (${positionLabel(position.ref)}): an unsafe liquidity event could not be confirmed, the confirm re-read failed ${failedReads} time(s) (RPC errors), so no anti-rug exit was sent. The position is still held and the exit monitor still runs; check it now.`,
+                    );
+                    return;
+                }
+                log.error(
+                    {
+                        err: err instanceof Error ? err.message : String(err),
+                        ...positionLogFields(position.ref),
+                        chain: ctx.chain.name,
+                        rugEventId,
+                        failedReads,
+                        retryBlocks,
+                        op: 'antirug.confirm-gate.reeval-error',
+                    },
+                    'Confirm-blocks re-evaluation threw — the gate stays armed and re-reads on the next block',
+                );
+                return;
+            }
+
+            finish();
+            if (!reTripped) {
+                log.info(
+                    {
+                        ...positionLogFields(position.ref),
+                        chain: ctx.chain.name,
+                        originalSignals:
+                            'signals' in evaluation ? evaluation.signals : undefined,
+                        currentSignals: reSignals,
+                        op: 'antirug.signal-detripped',
+                    },
+                    'Signal de-tripped during confirm-blocks delay — aborting dispatch',
+                );
+                return;
+            }
+
+            // Still unsafe at confirm block → fire the exit (plan 24-19 Task 2: through the position's
+            // escape, retried each block while it fails and the position is held).
+            await startAntiRugEscape(ctx, position, evaluation, rugEventId, eventBlock);
+        } finally {
+            running = false;
+        }
+    };
+
+    const installFailed = (err: unknown): void => {
+        if (done) return;
+        done = true;
+        offBlockQuietly(ctx, blockHandler);
+        blockListenerFailed(ctx, position, 'confirm gate', `confirm:${rugEventId ?? positionKey(position.ref)}`, 'antirug.confirm-gate.install-failed', err);
+        if (retry) {
+            retry.event.release();
+            retry.event.markUnknown(retry.rerun);
+        }
+    };
+    try {
+        void Promise.resolve(ctx.httpProvider.on('block', blockHandler)).catch(installFailed);
+    } catch (err) {
+        installFailed(err);
+    }
 
     log.info(
         {
@@ -2539,6 +2725,31 @@ async function scheduleConfirmBlocksGate(
             op: 'antirug.confirm-gate.scheduled',
         },
         'Anti-rug confirm-blocks gate scheduled',
+    );
+}
+
+/** Remove a block listener; a refusal is contained (the listener is then simply not removed). */
+function offBlockQuietly(ctx: ChainContext, handler: (block: number) => unknown): void {
+    try {
+        void Promise.resolve(ctx.httpProvider.off('block', handler)).catch(() => undefined);
+    } catch {
+        // contained (D-01)
+    }
+}
+
+/** Plan 24-24 Task 2 (AUD-ANTIRUG-037): block-listener install failures already alerted, per chain and key. */
+const blockListenerAlerted = new Set<string>();
+
+/** A confirm gate or V3 grace watcher could not install its block listener: logged, alerted once per key. */
+function blockListenerFailed(ctx: ChainContext, position: RegisteredPosition, what: string, key: string, op: string, err: unknown): void {
+    const reason = err instanceof Error ? err.message : String(err);
+    log.error({ ...positionLogFields(position.ref), chain: ctx.chain.name, err: reason, what, op }, `Anti-rug ${what} could not install its block listener — the rug event is evaluated again on the next block the detector sees`);
+    const alertKey = `${ctx.chain.name}|${key}`;
+    if (blockListenerAlerted.has(alertKey)) return;
+    blockListenerAlerted.add(alertKey);
+    alertQuietly(
+        ctx,
+        `*[ANTI-RUG BLOCK LISTENER FAILED]* ${ctx.chain.name} — token ${position.tokenAddress.toLowerCase()} (${positionLabel(position.ref)}): the anti-rug ${what} could not listen for new blocks (${reason}). Nothing was sent; the event is evaluated again on the next block the detector sees. Check the position.`,
     );
 }
 
@@ -2584,6 +2795,9 @@ async function evaluateV2MultiSignal(
     event?: RugEventHandle,
     opts: { ownDestination?: boolean } = {},
 ): Promise<RugEvaluation> {
+    // Plan 24-24 Task 2 (AUD-ANTIRUG-029, AUD-ANTIRUG-030): this evaluation again, for the event's retry.
+    const rerun = (): Promise<RugEvaluation> => evaluateV2MultiSignal(ctx, position, logEvent, event, opts);
+    let claimed = false;
     const destination = resolveV2Destination(position, logEvent, event, opts.ownDestination === true);
     if (!destination) {
         return {
@@ -2641,6 +2855,7 @@ async function evaluateV2MultiSignal(
                 logEventAlreadyHandled(ctx, position, event, logEvent);
                 return evaluation;
             }
+            claimed = event !== undefined;
             // Schedule confirm-blocks gate (synchronous dispatch when
             // confirmBlocks=0). Fire-and-forget at this layer; the gate
             // function handles the dispatch.
@@ -2652,6 +2867,7 @@ async function evaluateV2MultiSignal(
                 destination,
                 event?.id,
                 logEvent.blockNumber,
+                event ? { event, rerun } : undefined,
             );
             return evaluation;
         }
@@ -2671,8 +2887,15 @@ async function evaluateV2MultiSignal(
                 pair: position.pairOrPoolAddress,
                 op: 'antirug.evaluator.v2-error',
             },
-            'V2 evaluator threw — verdict=unknown (fail-closed)',
+            'V2 evaluator threw — verdict=unknown; the rug event stays open and is evaluated again on the next block',
         );
+        // Plan 24-24 Task 2 (AUD-ANTIRUG-029, CR-11; AUD-ANTIRUG-030, CR-12): a claim this evaluation took
+        // (its confirm gate could not start) is given back, and the event is evaluated again on the next
+        // block (closeCompleteRugEvents), so an RPC error never closes a rug as handled-safe.
+        if (event) {
+            if (claimed) event.release();
+            event.markUnknown(rerun);
+        }
         return { verdict: 'unknown', reason: errMsg };
     }
 }
@@ -2694,6 +2917,9 @@ async function evaluateV3MultiSignal(
     triggerSource: 'collect-arrival' | 'grace-timeout',
     event?: RugEventHandle,
 ): Promise<RugEvaluation> {
+    // Plan 24-24 Task 2 (AUD-ANTIRUG-029, AUD-ANTIRUG-030): this evaluation again, for the event's retry.
+    const rerun = (): Promise<RugEvaluation> => evaluateV3MultiSignal(ctx, position, logEvent, triggerSource, event);
+    let claimed = false;
     const destination = decodeDestination(logEvent);
     if (!destination) {
         return {
@@ -2720,6 +2946,7 @@ async function evaluateV3MultiSignal(
                 logEventAlreadyHandled(ctx, position, event, logEvent);
                 return evaluation;
             }
+            claimed = event !== undefined;
             await scheduleConfirmBlocksGate(
                 ctx,
                 position,
@@ -2728,6 +2955,7 @@ async function evaluateV3MultiSignal(
                 destination,
                 event?.id,
                 logEvent.blockNumber,
+                event ? { event, rerun } : undefined,
             );
             return evaluation;
         }
@@ -2748,8 +2976,13 @@ async function evaluateV3MultiSignal(
                 triggerSource,
                 op: 'antirug.evaluator.v3-error',
             },
-            'V3 evaluator threw — verdict=unknown (fail-closed)',
+            'V3 evaluator threw — verdict=unknown; the rug event stays open and is evaluated again on the next block',
         );
+        // Plan 24-24 Task 2 (AUD-ANTIRUG-029, AUD-ANTIRUG-030): as on the V2 path.
+        if (event) {
+            if (claimed) event.release();
+            event.markUnknown(rerun);
+        }
         return { verdict: 'unknown', reason: errMsg };
     }
 }
@@ -2839,7 +3072,20 @@ async function handleV3BurnArrival(
         'V3 Burn held pending Collect or grace timeout',
     );
 
-    ctx.httpProvider.on('block', blockHandler);
+    // Plan 24-24 Task 2 (AUD-ANTIRUG-037, IN-18): the install is contained (D-01), as the rug-event and
+    // escape tickers' are. A failed install alerts once and the rug-event closer runs the grace timeout
+    // on the blocks it sees (watcherFailed); nothing is dispatched at once.
+    const watcherFailed = (err: unknown): void => {
+        const pending = pendingV3Burn.get(burnKey);
+        if (!pending || pending.blockHandler !== blockHandler) return;
+        pending.watcherFailed = true;
+        blockListenerFailed(ctx, position, 'V3 grace window', `v3-grace:${burnKey}`, 'antirug.v3-grace.install-failed', err);
+    };
+    try {
+        void Promise.resolve(ctx.httpProvider.on('block', blockHandler)).catch(watcherFailed);
+    } catch (err) {
+        watcherFailed(err);
+    }
 }
 
 /**

@@ -19,13 +19,16 @@
 // the rejection (contained) or not (uncontained; the stub then handles it itself, so nothing reaches
 // the process).
 //   Correct:  no block listener install is left uncontained.
-//   Observed: the gate's install is uncontained (1).
+//   Observed before the 24-24 fix: the gate's install is uncontained (1).
+// Since the fix, the confirm gate and the V3 grace watcher install their block listener as the tickers
+// do; a failed install alerts once, gives back the claim and marks the event for retry, and nothing is
+// dispatched at once. The claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks a module.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, stepUntilTrue } from '../harness/world';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { opLogged } from './fixtures/AUD-EXIT-002-position';
@@ -101,13 +104,11 @@ describe('AUD-ANTIRUG-037: the confirm gate installs its block listener uncontai
         // Setup fact: the install was the confirm gate's.
         expect(opLogged('antirug.confirm-gate.scheduled', fromLog) || opLogged('antirug.confirm-gate.install-failed', fromLog)).toBe(true);
 
-        knownBug(ctx, 'AUD-ANTIRUG-037', {
+        // closes-finding: AUD-ANTIRUG-037
+        fixedBug(ctx, 'AUD-ANTIRUG-037', {
             claim: 'confirm-gate-block-listener-uncontained',
             correct: { uncontainedBlockInstalls: 0 },
-            observed: { uncontainedBlockInstalls: 1 },
             actual: { uncontainedBlockInstalls: rec.uncontained },
-            expectedPlain: "A confirm gate whose block listener cannot be installed handles the failure: it alerts and the rug event is retried.",
-            actualPlain: "The confirm gate's block listener install is left unhandled: in the bot a rejection would be an unhandled rejection and the gate would silently not exist.",
         });
     });
 });

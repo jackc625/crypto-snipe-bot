@@ -18,13 +18,17 @@
 // for 60 s of fake time, an empty block every 12 s and every transaction of the wallet landed as the
 // network would (driveFor).
 //   Correct:  the evaluation is retried on a later block and the anti-rug escape is dispatched.
-//   Observed: no anti-rug dispatch within the window (the event was closed as handled-safe).
+//   Observed before the 24-24 fix: no anti-rug dispatch within the window (the event was closed as
+//             handled-safe).
+// Since the fix, an evaluation whose reads throw marks its event for retry: the event stays open (the
+// checkpoint below it) and is evaluated again once per new block, for at most retryBlocks blocks, then
+// closed unevaluated with one [ANTI-RUG EVALUATION FAILED] alert. The claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario } from '../harness/world';
 import { afterExitPoll, driveFor, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
@@ -53,13 +57,11 @@ describe('AUD-ANTIRUG-029: one RPC error at evaluation closes the rug event as h
         expect(fault.fired).toBe(1);
         expect(opEntries('antirug.evaluator.v2-error', fromLog).filter((o) => o.tradeId === pos.tradeId)).toHaveLength(1);
 
-        knownBug(ctx, 'AUD-ANTIRUG-029', {
+        // closes-finding: AUD-ANTIRUG-029
+        fixedBug(ctx, 'AUD-ANTIRUG-029', {
             claim: 'evaluation-error-closes-event-safe',
             correct: { antiRugDispatched: true },
-            observed: { antiRugDispatched: false },
             actual: { antiRugDispatched: dispatched() },
-            expectedPlain: 'A rug whose first evaluation hits one RPC error is evaluated again on a later block and the anti-rug exit is sent.',
-            actualPlain: 'The rug event is closed as handled-safe after one RPC error; the rug is never acted on and nothing alerts.',
         });
     });
 });
