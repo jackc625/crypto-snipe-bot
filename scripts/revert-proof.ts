@@ -686,8 +686,8 @@ export function realRunner(mainRepo: string): Runner {
     return (req) => {
         const reportPath = path.join(os.tmpdir(), `csb-proof-report-${process.pid}-${randomBytes(6).toString('hex')}.json`);
         const projects = projectsOf(req.files);
-        const vitest = ['node', 'node_modules/vitest/vitest.mjs', 'run', ...projects.flatMap((p) => ['--project', p]), ...req.files, ...(req.pattern ? ['--testNamePattern', req.pattern] : []), '--reporter=json', `--outputFile=${reportPath}`];
-        const args = [path.join(mainRepo, 'node_modules', 'ts-node', 'dist', 'bin.js'), path.join(mainRepo, 'scripts', 'verify-prod-untouched.ts'), '--require-ledger', '--expect-projects', projects.join(','), '--', ...vitest];
+        const vitestArgv = ['node', 'node_modules/vitest/vitest.mjs', 'run', ...projects.flatMap((p) => ['--project', p]), ...req.files, ...(req.pattern ? ['--testNamePattern', req.pattern] : []), '--reporter=json', `--outputFile=${reportPath}`];
+        const args = [path.join(mainRepo, 'node_modules', 'ts-node', 'dist', 'bin.js'), path.join(mainRepo, 'scripts', 'verify-prod-untouched.ts'), '--require-ledger', '--expect-projects', projects.join(','), '--', ...vitestArgv];
         const started = Date.now();
         const r = cp.spawnSync(process.execPath, args, { cwd: req.cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
         if (r.error) throw new UsageError(`the wrapped Vitest run could not start: ${r.error.message}`);
