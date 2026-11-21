@@ -35,7 +35,7 @@
     }
   ],
   "sibling_sites_checked": "The helper's other alerts (mined-but-reverted, landed-not-ours, the attempt-0 affordability refusal, the below-bump replacement) each report a distinct fault and stay as they are. A partial sell and an approval are not followed by a public fallback, so their \"resubmit manually\" advice is not contradicted; the approval's failure reaches the exit's own once-per-streak exit-error alert. A budget of 0 sends no alert (24-26, D-438).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -60,9 +60,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "each poll's private sell miss sends the helper's budget-exhausted alert, which says resubmit manually before the public fallback",
-    "test_id": "AUD-EXIT-047"
+    "note": "the exit alerts a missed private sell once per failure streak with what it does next; the helper no longer alerts it per poll",
+    "test_id": "AUD-EXIT-047",
+    "fix_commit": "948002912c4009c07a7195b3cd196a459843dc33"
   }
 }
