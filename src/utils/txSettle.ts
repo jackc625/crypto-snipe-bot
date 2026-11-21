@@ -358,6 +358,39 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
   };
 
   /**
+   * AUD-TX-047 (IN-23, D-57): the taker's mined transaction is ours in substance (the same target, calldata
+   * and value: the taker re-sent this very approval), so what this settle sent took effect under the
+   * taker's hash. 'unknown' when the transaction read failed (decided at the next check, the lock held).
+   */
+  const takerSentOurs = async (hash: string): Promise<boolean | 'unknown'> => {
+    const tx = await bounded(sink, `transaction ${hash}`, () => ctx.httpProvider.getTransaction(hash));
+    if (tx === undefined) return 'unknown';
+    if (tx === null) return false;
+    return sameAddr(tx.to, sent.to) && String(tx.data).toLowerCase() === String(sent.data).toLowerCase() && BigInt(tx.value) === BigInt(sent.value);
+  };
+
+  /** D-57 / AUD-TX-047: the taker's hash mined: our outcome when it re-sent our transaction, else preempted (undefined: decide at the next check). */
+  const takenOver = async (t: { hash: string; by: string; token?: string }, r: TransactionReceipt): Promise<SettleOutcome | undefined> => {
+    const same = await takerSentOurs(t.hash);
+    if (same === 'unknown') return undefined;
+    if (!same) return preempted(t);
+    if (stuckSince !== null) {
+      clearWalletStuck(ctx.chain.name, wallet);
+      stuckSince = null;
+    }
+    const lenderHashes = [...hashes];
+    hashes.push(t.hash);
+    const executed = r.status === 1;
+    const msg =
+      `*[TX TAKEN OVER BY ANTI-RUG]* ${ctx.chain.name}: the ${what}${opts.token ? ` of \`${opts.token}\`` : ''} at nonce ${nonce} of wallet \`${wallet}\` ` +
+      `(${lenderHashes.join(', ')}; op ${ownerOp}) was re-sent unchanged (same target, calldata and value) by the anti-rug op ${t.by} as ${t.hash}, which mined` +
+      (executed ? `: the ${what} took effect under that hash.` : ` and REVERTED (status 0): gas paid, nothing executed.`);
+    sink.warn({ op: 'tx.takeover.same-transaction', chain: ctx.chain.name, wallet, nonce, hash: t.hash, takenBy: t.by, signed: signedList(), ownerOp: ownerOp, status: r.status }, msg);
+    await alert(msg);
+    return finish(executed ? { kind: 'mined', hash: t.hash, receipt: r, replaced: true } : { kind: 'reverted', hash: t.hash, receipt: r });
+  };
+
+  /**
    * The transaction that consumed the nonce, from a bounded scan of the blocks since the send.
    * AUD-TX-042 (WR-27, D-04): 'incomplete' when a block read failed and nothing was found in the blocks
    * that were read: the scan decides nothing (the missed block may hold our own copy), so it is never
@@ -545,9 +578,19 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       const r = await bounded(sink, `receipt ${h}`, () => ctx.httpProvider.getTransactionReceipt(h));
       if (r) return finish({ kind: 'lost-race', nonce, hash: h, receipt: r });
     }
+    let undecided = false;
     for (const t of takeoverHashes) {
       const r = await bounded(sink, `receipt ${t.hash}`, () => ctx.httpProvider.getTransactionReceipt(t.hash));
-      if (r) return preempted(t);
+      if (r) {
+        const o = await takenOver(t, r);
+        if (o !== undefined) return o;
+        undecided = true;
+        break;
+      }
+    }
+    if (undecided) {
+      await sleep(pollMs);
+      continue;
     }
     if (latest !== undefined && latest > nonce) {
       const head = await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber());
@@ -559,7 +602,10 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       } else if (found) {
         const r = await bounded(sink, `receipt ${found.hash}`, () => ctx.httpProvider.getTransactionReceipt(found.hash));
         const taken = takeoverHashes.find((t) => t.hash.toLowerCase() === found.hash.toLowerCase());
-        if (r && taken) return preempted(taken);
+        if (r && taken) {
+          const o = await takenOver(taken, r);
+          if (o !== undefined) return o;
+        }
         if (r && prior.some((h) => h.toLowerCase() === found.hash.toLowerCase())) return finish({ kind: 'lost-race', nonce, hash: found.hash, receipt: r });
         if (r && found.ours) {
           hashes.push(found.hash);

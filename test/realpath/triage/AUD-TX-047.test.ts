@@ -15,12 +15,14 @@
 // (replaced), with no preempted record and no "nothing executed" alert. Every outcome is read within a
 // bounded 2-minute window of fake time.
 //
+// Converted to fixedBug with the fix: a mined taker hash whose transaction has our target, calldata and value is our outcome (mined, replaced), alerted once as re-sent unchanged (tx.takeover.same-transaction).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { Interface, MaxUint256, keccak256, type TransactionResponse } from 'ethers';
 import { recordedAlerts } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
 
@@ -109,10 +111,10 @@ describe('AUD-TX-047: a same-token approval re-sent by a taker is reported as "n
         const v = lenderValue as { kind?: string; hash?: string; replaced?: boolean } | undefined;
         const nothingExecuted = recordedAlerts().map((a) => String(a.message)).filter((m) => m.includes('Nothing of the cancelled'));
 
-        knownBug(ctx, 'AUD-TX-047', {
+        // closes-finding: AUD-TX-047
+        fixedBug(ctx, 'AUD-TX-047', {
             claim: 'same-approval-taker-reported-nothing-executed',
             correct: { settled: true, kind: 'mined', takerHash: true, replaced: true, preemptedLogged: 0, nothingExecutedAlerts: 0 },
-            observed: { settled: true, kind: 'preempted-by-antirug', takerHash: false, replaced: null, preemptedLogged: 1, nothingExecutedAlerts: 1 },
             actual: {
                 settled: lenderDone,
                 kind: v?.kind ?? null,
@@ -121,8 +123,6 @@ describe('AUD-TX-047: a same-token approval re-sent by a taker is reported as "n
                 preemptedLogged: opEntries('tx.preempted.antirug').length,
                 nothingExecutedAlerts: nothingExecuted.length,
             },
-            expectedPlain: 'The taker re-sent the same approval and it mined, so the lender reports its approval mined under the taker\'s hash (replaced), with no "nothing executed" alert.',
-            actualPlain: 'The lender reports preempted-by-antirug and alerts "Nothing of the cancelled approval executed", although the identical approval mined.',
         });
     });
 });
