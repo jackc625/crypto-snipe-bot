@@ -30,7 +30,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md WR-23, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-24 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -54,9 +54,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "RED: a reconnect socket that opens and closes while the owner queue is busy leaves isUp() true with no socket open and no reconnect for 30 s",
-    "test_id": "AUD-TX-034"
+    "note": "an opened attempt socket closing during the reconnect bumps the generation; #finishAttempt treats an open outcome whose socket is not OPEN as close",
+    "test_id": "AUD-TX-034",
+    "fix_commit": "e91defea03056909b16c47adeddc07b0e9b0a64d"
   }
 }
