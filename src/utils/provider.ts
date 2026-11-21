@@ -141,6 +141,14 @@ interface WsEntry {
     state: WsSubscriberState;
     detach: WsDetach | null;
     generation: number | null;
+    /**
+     * Plan 24-24 Task 5 (AUD-TX-035, IN-17): the head this subscriber's last successful backfill read
+     * through (null before the first), and the first block of a window it still owes: a reconnect
+     * backfill that threw, whose head read failed, or that a new drop cut short. An owed window is read
+     * again on the next heartbeat (and by the next reconnect backfill) until it succeeds; no alert (D-33).
+     */
+    backfilledThrough: number | null;
+    owedFrom: number | null;
 }
 
 /** The parts of the ws socket the owner's heartbeat uses (ws 8: ping/pong frames, terminate). */
@@ -204,6 +212,9 @@ export class ChainWsOwner {
      */
     #backfilledThrough: number | null = null;
     #staleBase: number | null = null;
+    /** Plan 24-24 Task 5 (AUD-TX-035): a reconnect backfill or an owed-window retry is running (a retry then waits for the next heartbeat). */
+    #reconnectBackfilling = false;
+    #retryingOwed = false;
     #lastBlockAt = 0;
     #blockTimeMs: number | null = null;
     #readHead: (() => Promise<number>) | null = null;
@@ -327,7 +338,7 @@ export class ChainWsOwner {
     register(sub: WsSubscriber): Promise<void> {
         return this.#enqueue(async () => {
             if (this.#destroyed) return;
-            const entry: WsEntry = { sub, state: 'active', detach: null, generation: null };
+            const entry: WsEntry = { sub, state: 'active', detach: null, generation: null, backfilledThrough: null, owedFrom: null };
             const i = this.#entries.findIndex((e) => e.sub.name === sub.name);
             if (i >= 0) {
                 const old = this.#entries[i];
@@ -360,7 +371,12 @@ export class ChainWsOwner {
     /** Detach every subscriber of `kind` and keep it paused (no reconnect re-attaches it) until resume(kind). */
     pause(kind: WsSubscriber['kind']): Promise<void> {
         const entries = this.#entries.filter((e) => e.sub.kind === kind && e.state === 'active');
-        for (const e of entries) e.state = 'paused';
+        // Plan 24-24 Task 5 (AUD-TX-035): a paused subscriber owes nothing; a later resume does not replay a
+        // window from before the pause (a Stop), as no window was replayed after a Stop before.
+        for (const e of entries) {
+            e.state = 'paused';
+            e.owedFrom = null;
+        }
         return this.#enqueue(async () => {
             for (const e of entries) await this.#detachEntry(e);
         });
@@ -613,32 +629,111 @@ export class ChainWsOwner {
         });
     }
 
+    /**
+     * The reconnect backfill: each active backfill subscriber reads [from, head], where `from` is the start
+     * of a window it still owes, else the last covered block + 1.
+     *
+     * Plan 24-24 Task 5 (AUD-TX-035, IN-17): a window that is not read (the subscriber's backfill threw, the
+     * head read failed, or a new drop cut the loop short) is owed by that subscriber (WsEntry.owedFrom) and
+     * read again on the next heartbeat (#retryOwed) and by the next reconnect backfill. Before, it was only
+     * logged and the owner moved past it, so a launch mined during the outage was never seen.
+     */
     async #backfill(gen: number, lastLive: number | null): Promise<void> {
         const backfillers = this.#entries.filter((e) => e.state === 'active' && e.sub.backfill);
         if (backfillers.length === 0 || !this.#readHead) return;
-        if (lastLive === null) {
+        const fromOf = (e: WsEntry): number | null => e.owedFrom ?? (lastLive === null ? null : lastLive + 1);
+        if (backfillers.every((e) => fromOf(e) === null)) {
             wsLog.info({ chain: this.network, op: 'ws.backfill.no-last-live' }, 'No block was seen live before the drop; nothing to backfill');
             return;
         }
-        let head: number;
+        this.#reconnectBackfilling = true;
         try {
-            head = await this.#readHead();
-        } catch (err) {
-            wsLog.warn({ chain: this.network, err: errText(err), op: 'ws.backfill.head-failed' }, 'Reading the head for the reconnect backfill failed; no backfill');
-            return;
-        }
-        if (head <= lastLive) return;
-        for (const e of backfillers) {
-            if (gen !== this.#generation || this.#destroyed || e.state !== 'active') return;
+            let head: number;
             try {
-                await e.sub.backfill!(lastLive + 1, head);
+                head = await this.#readHead();
             } catch (err) {
-                wsLog.error({ chain: this.network, subscriber: e.sub.name, fromBlock: lastLive + 1, toBlock: head, err: errText(err), op: 'ws.backfill.failed' }, 'A subscriber backfill after the reconnect failed');
+                for (const e of backfillers) this.#owe(e, fromOf(e), 'head-failed');
+                wsLog.warn({ chain: this.network, err: errText(err), op: 'ws.backfill.head-failed' }, 'Reading the head for the reconnect backfill failed; the window is owed and read on the next heartbeat');
+                return;
             }
+            for (const e of backfillers) {
+                if (gen !== this.#generation || this.#destroyed) {
+                    // A new drop cut the loop short: this and every later subscriber owes its window.
+                    for (const rest of backfillers.slice(backfillers.indexOf(e))) {
+                        if (rest.state === 'active') this.#owe(rest, fromOf(rest), 'cut-short');
+                    }
+                    return;
+                }
+                if (e.state !== 'active') continue;
+                const from = fromOf(e);
+                if (from === null || from > head) continue;
+                try {
+                    await e.sub.backfill!(from, head);
+                    this.#backfillDone(e, from, head);
+                } catch (err) {
+                    wsLog.error({ chain: this.network, subscriber: e.sub.name, fromBlock: from, toBlock: head, err: errText(err), op: 'ws.backfill.failed' }, 'A subscriber backfill after the reconnect failed; the window is owed and read on the next heartbeat');
+                    this.#owe(e, from, 'failed');
+                }
+            }
+            // Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): the HTTP head is recorded apart; lastLiveBlock holds only
+            // blocks a socket delivered (before, it was set to this head, which no socket had delivered).
+            if (this.#backfilledThrough === null || this.#backfilledThrough < head) this.#backfilledThrough = head;
+        } finally {
+            this.#reconnectBackfilling = false;
         }
-        // Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): the HTTP head is recorded apart; lastLiveBlock holds only
-        // blocks a socket delivered (before, it was set to this head, which no socket had delivered).
-        if (this.#backfilledThrough === null || this.#backfilledThrough < head) this.#backfilledThrough = head;
+    }
+
+    /** Plan 24-24 Task 5 (AUD-TX-035): `entry` owes the window from `from` (kept at the earliest owed block). */
+    #owe(entry: WsEntry, from: number | null, why: 'failed' | 'head-failed' | 'cut-short' | 'retry-failed'): void {
+        if (from === null) return;
+        entry.owedFrom = entry.owedFrom === null ? from : Math.min(entry.owedFrom, from);
+        wsLog.warn({ chain: this.network, subscriber: entry.sub.name, owedFrom: entry.owedFrom, why, op: 'ws.backfill.owed' }, 'A subscriber backfill window is owed; it is read again on the next heartbeat');
+    }
+
+    #backfillDone(entry: WsEntry, from: number, head: number): void {
+        if (entry.owedFrom !== null && entry.owedFrom >= from) entry.owedFrom = null;
+        if (entry.backfilledThrough === null || entry.backfilledThrough < head) entry.backfilledThrough = head;
+    }
+
+    /**
+     * Plan 24-24 Task 5 (AUD-TX-035, IN-17): on a heartbeat of generation `gen`, read every owed window
+     * again, [owedFrom, HTTP head], one subscriber after the other. A failure keeps it owed for the next
+     * heartbeat. A retry whose generation was replaced while it ran leaves the owed state to the new
+     * connection's reconnect backfill. Never throws (it runs from a timer).
+     */
+    async #retryOwed(gen: number): Promise<void> {
+        if (this.#reconnectBackfilling || this.#retryingOwed || !this.#readHead) return;
+        const owed = this.#entries.filter((e) => e.state === 'active' && e.sub.backfill && e.owedFrom !== null);
+        if (owed.length === 0) return;
+        this.#retryingOwed = true;
+        try {
+            let head: number;
+            try {
+                head = await this.#readHead();
+            } catch (err) {
+                wsLog.warn({ chain: this.network, err: errText(err), op: 'ws.backfill.retry-head-failed' }, 'Reading the head for an owed backfill window failed; retried on the next heartbeat');
+                return;
+            }
+            for (const e of owed) {
+                if (gen !== this.#generation || this.#destroyed) return;
+                const from = e.owedFrom;
+                if (e.state !== 'active' || from === null || from > head) continue;
+                try {
+                    await e.sub.backfill!(from, head);
+                    if (gen !== this.#generation) return;
+                    this.#backfillDone(e, from, head);
+                    wsLog.info({ chain: this.network, subscriber: e.sub.name, fromBlock: from, toBlock: head, op: 'ws.backfill.retried' }, 'An owed subscriber backfill window was read');
+                } catch (err) {
+                    if (gen !== this.#generation) return;
+                    wsLog.error({ chain: this.network, subscriber: e.sub.name, fromBlock: from, toBlock: head, err: errText(err), op: 'ws.backfill.retry-failed' }, 'Reading an owed subscriber backfill window failed; retried on the next heartbeat');
+                    this.#owe(e, from, 'retry-failed');
+                }
+            }
+        } catch (err) {
+            wsLog.error({ chain: this.network, err: errText(err), op: 'ws.backfill.retry-error' }, 'The owed backfill retry threw (caught)');
+        } finally {
+            this.#retryingOwed = false;
+        }
     }
 
     #sleepFor(ms: number): Promise<void> {
@@ -691,6 +786,8 @@ export class ChainWsOwner {
                     return;
                 }
                 this.#emit({ type: 'heartbeat', attempts: 0, disconnectedMs: 0, lastPongAt });
+                // Plan 24-24 Task 5 (AUD-TX-035, IN-17): read owed backfill windows again (over HTTP).
+                void this.#retryOwed(gen);
                 if (raw.readyState !== WS_READY_STATE_OPEN) {
                     wsLog.debug({ chain: this.network, readyState: raw.readyState, op: 'ws.heartbeat.not-open' }, 'WebSocket heartbeat skipped: the socket is not open');
                     return;

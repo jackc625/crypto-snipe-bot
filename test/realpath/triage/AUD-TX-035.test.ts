@@ -14,13 +14,15 @@
 // subscriber's reconnect eth_getLogs fails once (FakeNode failNext). Then 65 s of fake time pass
 // (two of the owner's 30 s heartbeats) with a block mined every 12 s on the new socket.
 //   Correct:  the failed window is read again, so the launch block's PairCreated is replayed.
-//   Observed: no DEX backfill window ever covers the launch block.
+//   Observed before the 24-24 fix: no DEX backfill window ever covers the launch block.
+// Since the fix a window that is not read is owed by its subscriber and read again on the next
+// heartbeat (op ws.backfill.retried); the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
 import { listen, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
 
@@ -46,13 +48,12 @@ describe('AUD-TX-035: a failed DEX backfill window after a reconnect is never re
         }
 
         const windows = opEntries('dex.backfill.window', fromLog) as Array<{ fromBlock: number; toBlock: number }>;
-        knownBug(ctx, 'AUD-TX-035', {
+        // closes-finding: AUD-TX-035
+        fixedBug(ctx, 'AUD-TX-035', {
             claim: 'failed-backfill-window-never-retried',
             correct: { launchWindowRead: true },
-            observed: { launchWindowRead: false },
             actual: { launchWindowRead: windows.some((w) => w.fromBlock <= launchBlock && w.toBlock >= launchBlock) },
-            expectedPlain: 'A DEX backfill window that failed after a reconnect is owed and read again on a later heartbeat, so the launch mined during the outage is replayed.',
-            actualPlain: 'The failed window is only logged; the owner moves past it and the launch mined during the outage is never seen.',
         });
+        expect(opLogged('ws.backfill.retried', fromLog)).toBe(true);
     });
 });
