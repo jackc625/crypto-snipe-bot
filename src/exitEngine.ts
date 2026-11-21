@@ -1876,6 +1876,18 @@ export function isRoutinePaused(chainName: string, tokenAddress: string): boolea
     return routinePausedPositions.has(pauseKey(chainName, tokenAddress));
 }
 
+/**
+ * Test-only (plan 24-27, AUD-EXIT-043): which of a position's in-memory records this process still holds
+ * (its monitor state, closed or not; its cached decimals; its non-closing alert streak). Reads only.
+ */
+export function _positionMemoryForTesting(chainName: string, ref: PositionRef): { monitorState: boolean; decimals: boolean; alertStreak: boolean } {
+    return {
+        monitorState: liveExitStates.has(positionKey(ref)),
+        decimals: positionDecimals.has(positionDecimalsKey(chainName, ref)),
+        alertStreak: nonClosingAlerted.has(floorStateKey(chainName, ref)),
+    };
+}
+
 /** Test-only: clear the routine-pause registry between tests. */
 export function _resetRoutinePauseForTesting(): void {
     routinePausedPositions.clear();
