@@ -352,14 +352,16 @@ async function reserveScenario(side: Side, tag: string): Promise<void> {
                 expect(String(opEntries('buy.snipe.fail-clean')[0]?.reason)).toContain('MEV submit unaffordable');
                 // AUD-BUY-037 (registered by plan 23-22): the fail-clean line is the fixed text of an
                 // exhausted private inclusion whatever ended the snipe, so this refusal before any
-                // submission reads "hardened private inclusion exhausted" with the 4-attempt budget and
-                // a pointer to Flashbots stats lines that were never logged.
+                // submission reads "hardened private inclusion exhausted" with a pointer to Flashbots
+                // stats lines that were never logged. Its attempts field was the 4-attempt budget until
+                // plan 24-25 fixed AUD-BUY-057: it is now the attempts the escalation signed, 0 here
+                // (refused before any submission), pinned below.
                 const failClean = recordedLogs().filter((l) => l.obj?.op === 'buy.snipe.fail-clean');
                 expect(failClean).toHaveLength(1);
                 const fc = failClean[0];
+                expect(fc.obj!.attempts).toBe(0);
                 const stillFixedText =
                     fc.msg === 'Snipe FAILED CLEAN: hardened private inclusion exhausted — zero ETH spent, no trades row; snipes never auto-go-public' &&
-                    fc.obj!.attempts === 4 &&
                     fc.obj!.statsRef === 'op:flashbots.bundle.stats';
                 if (!stillFixedText) {
                     throw new Error(
