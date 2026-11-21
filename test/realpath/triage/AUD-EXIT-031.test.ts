@@ -19,8 +19,12 @@
 // gas estimate and for a mined transaction alike, as a real router). The wallet's balance counts only
 // sells that executed.
 // Correct: the fallback's floor is floorFromQuote(getAmountsOut(held x 9300 / 10000), 500 bps), its sell
-// executes and the position is sold. Today: the floor is taken from the gross quote, the router refuses
-// the sell (its gas estimate reverts, so it is never signed) and the position stays unsold.
+// executes and the position is sold. At the finding: the floor is taken from the gross quote, the router
+// refuses the sell (its gas estimate reverts with INSUFFICIENT_OUTPUT_AMOUNT, so it is never signed), the
+// exit ends as exit-error and the position stays unsold.
+//
+// Plan 24-27 Task 2 (D-250): fixed. The V2 fallback floors at sellQuoteForFloor of the held amount with the
+// position's ref (the measured tax, or the chain maximum), as the private sells already did.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
@@ -28,11 +32,11 @@ import { describe, expect, it } from 'vitest';
 import { Interface } from 'ethers';
 import { encodeResult, revertReason, revertWith } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, v2AmountOut, type Scenario } from '../harness/world';
 import { driveChain, heldPosition, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
 
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
 const SELL_TAX_BPS = 700n;
@@ -97,7 +101,7 @@ describe('AUD-EXIT-031: the V2 public fallback floor uses the gross reserve quot
             () => (settled = true),
         );
         await driveChain(sc, { mode: 'miss', until: () => settled, what: 'the stop-loss exit ending' });
-        await exit;
+        const sold = await exit;
 
         // Setup facts, true under the bug and the fix: the private escalation ended unlanded and the
         // position's measured tax was the one the buy recorded.
@@ -108,13 +112,23 @@ describe('AUD-EXIT-031: the V2 public fallback floor uses the gross reserve quot
         const executed = publicSells.filter((s) => sc.node.succeeded(s.hash));
         const fallback = executed.length === 1 ? decodeSellRaw(executed[0].raw, router, sc.token) : null;
 
-        knownBug(ctx, 'AUD-EXIT-031', {
+        // closes-finding: AUD-EXIT-031
+        fixedBug(ctx, 'AUD-EXIT-031', {
             claim: 'taxed-v2-fallback-gross-floor-reverts',
             correct: { fallbackSellExecuted: true, amountOutMin: netFloor, positionStatus: 'sold' },
-            observed: { fallbackSellExecuted: false, amountOutMin: null, positionStatus: 'pending' },
             actual: { fallbackSellExecuted: fallback !== null, amountOutMin: fallback?.minOut ?? null, positionStatus: buyRow(sc)?.status ?? null },
-            expectedPlain: 'The V2 public fallback of a 7 percent taxed token floors at the net-of-tax quote, its sell executes and the position is sold.',
-            actualPlain: 'The V2 public fallback floors at the gross quote, the router refuses the sell and the position stays unsold.',
         });
+        // After the marker: the one public sell is the fallback, mined; the floor is never above its net quote,
+        // nor that above the gross quote (AC-37); no failed exit, no refusal.
+        expect(publicSells).toHaveLength(1);
+        // The exit's own success path recorded the sell under the fallback's hash (not a balance-is-truth close
+        // of a refused or failed exit).
+        expect(sold).toBe(true);
+        const row = sc.graph.db.prepare("SELECT tx_hash FROM trades WHERE token = ? AND chain = ? AND action = 'sell' ORDER BY id DESC LIMIT 1").get(sc.token.toLowerCase(), sc.chain) as { tx_hash: string | null } | undefined;
+        expect(row?.tx_hash).toBe(executed[0].hash);
+        expect(opEntries('exit.fallback.public.mined', fromLog).map((o) => o.txHash)).toEqual([executed[0].hash]);
+        expect(netFloor <= netQuote && netQuote <= v2AmountOut(pos.bought, sc.reserves.token, sc.reserves.weth)).toBe(true);
+        expect(opEntries('exit.failed.held', fromLog)).toEqual([]);
+        expect(opEntries('exit.sell.no-floor', fromLog)).toEqual([]);
     });
 });

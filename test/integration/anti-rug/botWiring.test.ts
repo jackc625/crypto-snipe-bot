@@ -373,7 +373,6 @@ vi.mock('../../../src/exitEngine', () => ({
     resumeExitMonitor: vi.fn().mockResolvedValue(undefined),
     executeFullSell: vi.fn(),
     setExitWorkerWatchdog: () => undefined,
-    computePublicMinOut: () => 0n,
 }));
 
 const buildChainRegistryMock = vi.fn();

@@ -967,38 +967,6 @@ export function fallbackSlippagePct(reason: FullSellReason): number {
     return Math.max(antiRug, 10, routine);
 }
 
-/**
- * Compute the fee-on-transfer-safe public-sell minOut from a fresh quote and a
- * reason-aware slippage percent. BigInt-only (no float drift): minOut =
- * floor(expectedOut × (10000 - slippage bps) / 10000) (plan 24-16, D-09).
- */
-export function computePublicMinOut(expectedOut: bigint, slippagePct: number): bigint {
-    // IN-03 (21.2-13): defensive UPPER clamp. A misconfigured slippage > 100% would
-    // make `100 - slippagePct` negative → keepPct clamped to 0 → minOut = 0 (accept
-    // ANY output, including a fully-sandwiched near-zero — an unbounded-loss public
-    // sell on a typo). Cap EFFECTIVE slippage at 99% so minOut always keeps at
-    // least 1% of the quote (a real, if wide, floor). The anti-rug widening
-    // (fallbackSlippagePct: max(antiRug,10,routine)) and the never-negative env
-    // parse make >100% hard to hit operationally, but this prevents the no-floor
-    // case entirely. Lower bound 0 is retained (a 0%/negative slippage → keep 100%).
-    const effectiveSlippage = Math.min(Math.max(0, slippagePct), 99);
-    // Phase 24 plan 24-16 Task 2 (AUD-EXIT-026, OD-43, D-09): the slippage is applied exactly, in
-    // integer basis points, through the one floor helper (floorFromQuote: rounded down, never above
-    // the quote), where it was rounded to a whole percent (12.4% kept 88%). Two edges keep today's
-    // result: a quote of 0 (a drained pool) and a floor that rounds to 0 both give 0, because D-59
-    // keeps the drained-pool case recorded, not handled (no new skip of a sell into a drained pool);
-    // a 0% slippage keeps the whole quote.
-    if (expectedOut <= 0n) return 0n;
-    const slippageBps = pctToBps(effectiveSlippage);
-    if (slippageBps === 0) return expectedOut;
-    try {
-        return floorFromQuote(expectedOut, slippageBps);
-    } catch (e) {
-        if (e instanceof FloorRefused && e.code === 'floor-zero') return 0n;
-        throw e;
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Routine sell floors (Phase 24 plan 24-16 Task 1: AUD-EXIT-001, OD-14, D-28; D-59 keeps D-28 as
 // written; review L379@0b6e6a0)
@@ -1269,8 +1237,16 @@ function forgetFloorState(chainName: string, ref: PositionRef): void {
  * needed) → swapExactTokensForETHSupportingFeeOnTransferTokens (fee-on-transfer-
  * safe). Both the approval AND the swap each run inside withNonceLock so the
  * per-wallet nonce authority serializes them (D-NONCE-AUTHORITY-ALL). The
- * `amountIn` is the RE-FETCHED held balance (sell only what is still held); the
- * `minOut` uses reason-aware slippage. Returns the real on-chain tx hash.
+ * `amountIn` is the RE-FETCHED held balance (sell only what is still held).
+ *
+ * Plan 24-27 Task 2 (AUD-EXIT-030, AUD-EXIT-031; 24-REVIEW.md CR-05, CR-06; D-250, D-48): the floor is
+ * floorFromQuote(<sellQuoteForFloor of the held amount>, <the reason's slippage in bps>): the quote of the
+ * amount the pair receives net of the position's measured sell tax (or the chain maximum), so a taxed
+ * token's fallback is not refused by the router (CR-06). It is never 0, for every exit reason: when that
+ * quote fails or is 0, or the floor would round to 0, nothing is built or signed (op exit.sell.no-floor)
+ * and `sent: false` comes back with the cause; the caller keeps the position held and armed, as for the
+ * V3 fallback. This replaces, for the public fallback, the 24-16 reading of D-59 that sold into a drained
+ * pool at 0 (CR-05). Returns the real on-chain tx hash when sent.
  */
 async function executePublicFallbackSell(
     ctx: ChainContext,
@@ -1279,18 +1255,39 @@ async function executePublicFallbackSell(
     tokenAddress: string,
     heldBalance: bigint,
     reason: FullSellReason,
+    ref: PositionRef,
     lockOpts: NonceLockOptions = {},
     onSent: () => void = () => undefined,
     rec?: ExitAttemptRecorder,
-): Promise<string> {
+): Promise<{ sent: true; hash: string } | { sent: false; cause: string }> {
     const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.wallet);
     const path = [tokenAddress, ctx.chain.wethAddress];
+    const position: SellQuotePosition = { dex, tokenAddress, feeTier: null, ref };
 
-    // Fresh quote → reason-aware minOut (anti-rug widens to maximize landing).
-    const amounts: bigint[] = await router.getAmountsOut(heldBalance, path);
-    const expectedOut = amounts[1];
+    // Fresh net-of-tax quote → reason-aware floor (anti-rug widens to maximize landing), never 0.
     const slippagePct = fallbackSlippagePct(reason);
-    let minOut = computePublicMinOut(expectedOut, slippagePct);
+    const floorFor = async (amount: bigint, slippage: number): Promise<{ ok: true; quote: bigint; floor: bigint } | { ok: false; cause: string }> => {
+        const quote = await sellQuoteForFloor(ctx, position, amount);
+        if (quote === null) return { ok: false, cause: 'the V2 quote of the held amount failed or was 0' };
+        try {
+            return { ok: true, quote, floor: floorFromQuote(quote, pctToBps(slippage)) };
+        } catch (e) {
+            if (e instanceof FloorRefused) return { ok: false, cause: e.message };
+            throw e;
+        }
+    };
+    const refuse = (cause: string, stage: string): { sent: false; cause: string } => {
+        ctx.log.error(
+            { token: tokenAddress, ...positionLogFields(ref), reason, amountIn: heldBalance.toString(), cause, stage, op: 'exit.sell.no-floor' },
+            'V2 public fallback NOT sent: no usable floor (a public sell never uses a 0 floor); the position stays held and armed',
+        );
+        return { sent: false, cause };
+    };
+
+    let f = await floorFor(heldBalance, slippagePct);
+    if (!f.ok) return refuse(f.cause, 'v2-public-fallback');
+    const expectedOut = f.quote;
+    let minOut = f.floor;
 
     ctx.log.info(
         {
@@ -1357,10 +1354,12 @@ async function executePublicFallbackSell(
         }, { ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket), ...lockOpts });
         // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): the approval waited (a bounded settle) while the
         // pool may have moved, so the floor's quote is taken again now, right before the swap.
-        const fresh: bigint[] = await router.getAmountsOut(heldBalance, path);
-        minOut = computePublicMinOut(fresh[1], slippagePct);
+        // Plan 24-27 (AUD-EXIT-030, D-250): the requote refuses a 0 floor too.
+        f = await floorFor(heldBalance, slippagePct);
+        if (!f.ok) return refuse(f.cause, 'v2-public-fallback-requote');
+        minOut = f.floor;
         ctx.log.info(
-            { token: tokenAddress, reason, amountIn: heldBalance.toString(), preApproveQuote: expectedOut.toString(), quote: fresh[1].toString(), minOut: minOut.toString(), slippagePct, op: 'exit.fallback.public.requoted' },
+            { token: tokenAddress, reason, amountIn: heldBalance.toString(), preApproveQuote: expectedOut.toString(), quote: f.quote.toString(), minOut: minOut.toString(), slippagePct, op: 'exit.fallback.public.requoted' },
             'Public fallback floor taken again after its approval settled (D-32)',
         );
     }
@@ -1402,11 +1401,14 @@ async function executePublicFallbackSell(
         // the generic catch): our own repriced copy that mined is our sell under its hash, a status-0
         // receipt is recorded as a revert naming its hash. An upgraded routine exit (antirug-takeover-due)
         // takes its own stuck sell over with a sell rebuilt with anti-rug settings: a fresh quote and the
-        // anti-rug slippage floor (MEV_SELL_ANTIRUG_SLIPPAGE_PCT), for the balance still held.
+        // anti-rug slippage floor (MEV_SELL_ANTIRUG_SLIPPAGE_PCT), for the balance still held. Plan 24-27
+        // (AUD-EXIT-030, AUD-EXIT-031, D-250): floored at the net-of-tax quote and never 0, as the V3
+        // fallback's rebuild (no usable floor means no rebuild).
         const rebuildAntiRug = async (): Promise<TransactionRequest> => {
             const held: bigint = await token.balanceOf(ctx.wallet.address);
-            const quote: bigint[] = await router.getAmountsOut(held, path);
-            const antiRugMinOut = computePublicMinOut(quote[1], fallbackSlippagePct('anti-rug'));
+            const g = await floorFor(held, fallbackSlippagePct('anti-rug'));
+            if (!g.ok) throw new Error(`the V2 fallback rebuild has no usable floor: ${g.cause}`);
+            const antiRugMinOut = g.floor;
             const antiRugDeadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
             return { ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(held, antiRugMinOut, path, ctx.wallet.address, antiRugDeadline)), from: undefined };
         };
@@ -1417,7 +1419,7 @@ async function executePublicFallbackSell(
         );
         return minedHash;
     }, { ...nonceLockOptsForExit(reason, 'sell', lockOpts.ticket), ...lockOpts });
-    return txHash;
+    return { sent: true, hash: txHash };
 }
 
 /**
@@ -2258,6 +2260,8 @@ async function restoreHeldOrAlert(ctx: ChainContext, ref: PositionRef, tokenAddr
 export type NonClosingReason =
     | 'unknown-dex'
     | 'no-floor'
+    // Plan 24-27 Task 2 (AUD-EXIT-030, D-250): the V2 public fallback refused for want of a floor.
+    | 'v2-fallback-no-floor'
     | 'v3-fallback-no-floor'
     | 'private-inconclusive'
     | 'still-held-after-sell'
@@ -2305,6 +2309,8 @@ function nonClosingAlertText(tokenAddress: string, exitReason: FullSellReason, w
     switch (why) {
         case 'unknown-dex':
             return `${header} exit not built:* \`${tokenAddress}\`: unknown DEX or fee tier${d}; no sell can be built for it. ${kept} Inspect the position.`;
+        case 'v2-fallback-no-floor':
+            return `${header} public fallback not sent:* \`${tokenAddress}\`: the private sell did not land and the V2 public fallback has no usable floor (a public sell is never sent at amountOutMin 0)${d}. ${kept}`;
         case 'v3-fallback-no-floor':
             return `${header} public fallback not sent:* \`${tokenAddress}\`: the private sell did not land and the V3 public fallback has no usable quote for its floor${d}. ${kept}`;
         case 'no-floor':
@@ -3204,11 +3210,20 @@ async function fullSellLocked(
                 } else if (dex.dexType === 'v2') {
                     // (3) PUBLIC-MEMPOOL FALLBACK (the GUARANTEED exit). Sell ONLY the
                     // re-fetched held balance via the fee-on-transfer-safe router call,
-                    // reason-aware slippage, every submit nonce-locked.
-                    soldAmountIn = held;
+                    // reason-aware slippage, every submit nonce-locked. Plan 24-27 Task 2 (AUD-EXIT-030,
+                    // AUD-EXIT-031, D-250): floored at the net-of-tax quote and refused (exit.sell.no-floor)
+                    // when that quote fails or the floor would be 0, for every reason, exactly as the V3
+                    // fallback below: nothing is sent and the position stays held and armed; the private
+                    // sends already signed make it count once.
                     fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
                     budget?.check();
-                    txHash = await executePublicFallbackSell(ctx, dex, token, tokenAddress, held, reason, lockOpts, markSellSigned, fallbackRec);
+                    const v2 = await executePublicFallbackSell(ctx, dex, token, tokenAddress, held, reason, ref, lockOpts, markSellSigned, fallbackRec);
+                    if (!v2.sent) {
+                        await nonClosing(position, reason, 'v2-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v2.cause });
+                        return false;
+                    }
+                    soldAmountIn = held;
+                    txHash = v2.hash;
                     sellDeadlineSec = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
                 } else {
                     // Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35): the V3 public fallback, one

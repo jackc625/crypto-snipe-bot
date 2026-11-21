@@ -1263,7 +1263,6 @@ function installBotMocks(): void {
         resumeExitMonitor: resolved,
         executeFullSell: noop,
         setExitWorkerWatchdog: noop,
-        computePublicMinOut: () => 0n,
     }));
     vi.doMock('../../../src/riskManager', () => ({
         canSnipe: () => ({ allowed: true }),

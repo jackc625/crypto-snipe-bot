@@ -149,7 +149,6 @@ vi.doMock('../../../src/exitEngine', () => ({
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: vi.fn(),
     setExitWorkerWatchdog: vi.fn(),
-    computePublicMinOut: vi.fn(),
 }));
 
 // Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): the snipe reads the LP baseline before its trades row and stores it in the row's transaction.
