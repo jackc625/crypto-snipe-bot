@@ -14,11 +14,15 @@
 //     through the settings check boot and preflight run (collectEnvProblems) and the strict reader.
 //     Correct: the key is reported and the read refuses it. Observed: both accept it.
 //
+// Converted to fixedBug with the fix: one slippage function for both Emergency legs
+// (src/exitEngine.ts emergencySlippagePct, the setting as set, D-48), and the spec's minimum is 0.01
+// (src/utils/envNumber.ts).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, type Scenario } from '../harness/world';
 import { collectEnvProblems, readEnvNumber } from '../../../src/utils/envNumber';
 import { floorFromQuote } from '../../../src/utils/minOut';
@@ -59,17 +63,14 @@ describe('AUD-EXIT-045: the Emergency fallback slippage can differ from the priv
         const expectedOut = submit ? BigInt(String(submit.expectedOut)) : null;
 
         // closes-finding: AUD-EXIT-045
-        knownBug(ctx, 'AUD-EXIT-045', {
+        fixedBug(ctx, 'AUD-EXIT-045', {
             claim: 'emergency-fallback-slippage-differs',
             correct: { privateFloorAt3Pct: true, fallbackSlippagePct: 3, fallbackMinOutAt3Pct: true },
-            observed: { privateFloorAt3Pct: true, fallbackSlippagePct: 10, fallbackMinOutAt3Pct: false },
             actual: {
                 privateFloorAt3Pct: privateSell !== undefined && decodeSellRaw(privateSell.raw, router, sc.token)!.minOut === floorFromQuote(quote, 300),
                 fallbackSlippagePct: submit?.slippagePct ?? null,
                 fallbackMinOutAt3Pct: fallbackMinOut !== null && expectedOut !== null && fallbackMinOut === (expectedOut * 9_700n) / 10_000n,
             },
-            expectedPlain: 'With MEV_SELL_ANTIRUG_SLIPPAGE_PCT at 3, the private Emergency floor and the Emergency public fallback both accept at most 3 % below the quote.',
-            actualPlain: 'The private Emergency floor uses 3 %, but the public fallback raises it to 10 %, the anti-rug minimum.',
         });
     });
 
@@ -79,13 +80,10 @@ describe('AUD-EXIT-045: the Emergency fallback slippage can differ from the priv
         const read = readOrRefusal(() => readEnvNumber('MEV_SELL_ANTIRUG_SLIPPAGE_PCT', env));
 
         // closes-finding: AUD-EXIT-045
-        knownBug(ctx, 'AUD-EXIT-045', {
+        fixedBug(ctx, 'AUD-EXIT-045', {
             claim: 'emergency-slippage-under-min-accepted',
             correct: { reported: true, read: 'refused MEV_SELL_ANTIRUG_SLIPPAGE_PCT' },
-            observed: { reported: false, read: 0.004 },
             actual: { reported, read },
-            expectedPlain: 'A slippage under 0.01 % (0 basis points once rounded) is refused at boot, so it cannot silently refuse every Emergency sell later.',
-            actualPlain: 'Boot accepts 0.004 %, which rounds to 0 basis points, so every Emergency floor is refused at sell time.',
         });
     });
 });

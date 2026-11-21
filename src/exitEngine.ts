@@ -933,10 +933,22 @@ export function exitGiveUpMs(ctx: ChainContext, reason: FullSellReason): number 
 }
 
 /**
+ * Plan 24-27 Task 1 (AUD-EXIT-045, 24-REVIEW.md IN-13, D-48): the one slippage percent of both Emergency Sell
+ * All legs, the private floor (emergencySellFloor) and the public fallback (fallbackSlippagePct): the
+ * MEV_SELL_ANTIRUG_SLIPPAGE_PCT setting as set (15 by default; boot refuses a value under 0.01, which would
+ * round to 0 bps). Before, the fallback raised it to max(setting, 10, routine), so a setting of 3 gave a 3%
+ * private floor and a 10% public one.
+ */
+export function emergencySlippagePct(): number {
+    return readEnvNumber('MEV_SELL_ANTIRUG_SLIPPAGE_PCT');
+}
+
+/**
  * Reason-aware public-fallback slippage percent (D-FALLBACK-NO-DOUBLE-SELL §Q3).
  * Routine fallbacks reuse the engine's configured exit slippage (~5%); anti-rug
  * fallbacks WIDEN (default 15%, never below a 10% floor) to maximize landing
  * while liquidity drains. A sandwiched sell beats a stranded position (T-21.2-SANDWICH).
+ * Emergency Sell All's fallback uses the same percent as its private floor (emergencySlippagePct, D-48).
  */
 export function fallbackSlippagePct(reason: FullSellReason): number {
     // IN-02 (21.2-13): simplified from the opaque
@@ -945,8 +957,10 @@ export function fallbackSlippagePct(reason: FullSellReason): number {
     // parsed an env var when it did not. This is just the configured exit slippage
     // (defaulting to 5%) written plainly.
     const routine = CONFIG.slippagePercent || 5;
-    // Plan 24-18 Task 6 (D-48): Emergency Sell All's public fallback uses the anti-rug width too.
-    if (reason !== 'anti-rug' && reason !== 'operator-emergency') return routine;
+    // Plan 24-18 Task 6 (D-48): Emergency Sell All's public fallback uses the anti-rug setting too. Plan 24-27
+    // (AUD-EXIT-045): as set, the same percent as its private floor, without the anti-rug 10% minimum.
+    if (reason === 'operator-emergency') return emergencySlippagePct();
+    if (reason !== 'anti-rug') return routine;
     const antiRug = readEnvNumber('MEV_SELL_ANTIRUG_SLIPPAGE_PCT');
     // Never narrower than the 10% mainnet-proven floor (recover-sell-ladys.ts) and
     // never narrower than the routine slippage (anti-rug must bid AT LEAST as wide).
@@ -1123,7 +1137,8 @@ export async function emergencySellFloor(ctx: ChainContext, position: SellQuoteP
     const quote = await sellQuoteForFloor(ctx, position, amount);
     if (quote === null) return { ok: false, cause: 'the sell quote for the amount being sold failed or was 0' };
     try {
-        const slippageBps = pctToBps(readEnvNumber('MEV_SELL_ANTIRUG_SLIPPAGE_PCT'));
+        // Plan 24-27 (AUD-EXIT-045, D-48): the same percent as the Emergency public fallback.
+        const slippageBps = pctToBps(emergencySlippagePct());
         return { ok: true, quote, floor: floorFromQuote(quote, slippageBps), slippageBps };
     } catch (e) {
         if (e instanceof FloorRefused) return { ok: false, cause: e.message };

@@ -414,16 +414,18 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         unit: 'attempts',
         description: 'routine private sell attempts before the public-mempool fallback',
     },
-    // The anti-rug public fallback's slippage percent: above 0 and at most 99 (the public floor
-    // helper clamped anything higher to 99; the 10 % floor below it still applies at use).
+    // The anti-rug public fallback's slippage percent: at least 0.01 and at most 99 (the public floor
+    // helper clamped anything higher to 99; the anti-rug 10 % floor below it still applies at use).
+    // Emergency Sell All uses it as set on both legs (plan 24-27, AUD-EXIT-045, D-48); under 0.01 it
+    // rounds to 0 bps, which would refuse every Emergency floor, so it is refused at boot.
     MEV_SELL_ANTIRUG_SLIPPAGE_PCT: {
         default: 15,
-        min: 0,
+        min: 0.01,
         max: 99,
         integer: false,
         allowZero: false,
         unit: 'percent',
-        description: 'public-fallback slippage percent for anti-rug exits',
+        description: 'public-fallback slippage percent for anti-rug exits (at least 10 at use), and both legs of Emergency Sell All as set',
     },
     // The dust threshold in basis points of the original token amount. 0 keeps its meaning (only the
     // absolute floor counts); above 100 bps (1 %) a still-held remainder would be torn down as a
