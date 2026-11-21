@@ -16,7 +16,9 @@
 // inside withSentinelWalletMutex and removes the sentinel lock file afterwards (as dbUpgrade.test.ts
 // does).
 //   Correct:  exit 0 and db_meta.owner_wallet = the sentinel wallet's address, lower-cased.
-//   Observed: exit 0 and owner_wallet NULL.
+//   Observed before the 24-23 fix: exit 0 and owner_wallet NULL.
+// Since the fix, db-upgrade.ts passes its wallet to runUpgradeTransaction, which claims an unclaimed
+// owner inside the upgrade transaction; the claim below is a fixedBug.
 // The child runs with its own rail ledger, checked: rails started, loopback only, nothing denied.
 //
 // Nothing here touches the network, data/ or a real backup; every file is under the OS temp folder
@@ -31,7 +33,7 @@ import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSche
 import { defaultLockDir } from '../../../src/utils/processLock';
 import { makeTempRepo } from '../../integration/fixtures/tempRepo';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder, TS_NODE_BIN } from './fixtures/childCase';
 
 // The script (one ts-node child) plus backup-state.ts twice (build and verify, each a ts-node child
@@ -93,13 +95,11 @@ describe('AUD-DB-034: db:upgrade and the database owner', () => {
         } finally {
             check.close();
         }
-        knownBug(ctx, 'AUD-DB-034', {
+        // closes-finding: AUD-DB-034
+        fixedBug(ctx, 'AUD-DB-034', {
             claim: 'owner-not-claimed-at-upgrade',
             correct: { exit: 0, owner: sentinelWalletAddress().toLowerCase() },
-            observed: { exit: 0, owner: null },
             actual: { exit: r.status, owner },
-            expectedPlain: "npm run db:upgrade claims the configured wallet as the database's owner inside its upgrade transaction (D-08).",
-            actualPlain: 'The upgrade leaves db_meta.owner_wallet NULL, so whichever wallet starts a bot first claims the database.',
         });
     });
 });

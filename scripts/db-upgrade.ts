@@ -29,7 +29,8 @@
 //      -wal must then still equal the backup's manifest (DB_UPGRADE_CHANGED_SINCE_BACKUP otherwise).
 //   7. Inside that exclusive hold: migrateSchema and runLegacyDataUpgrade (src/utils/dbSchema.ts:
 //      the schema steps, then the legacy JSON import and the 'mainnet' -> 'eth' rewrite that used to
-//      run at every import), on this script's own connection, then COMMIT, all through
+//      run at every import) and the database owner claim for the configured wallet (D-08: written
+//      only while db_meta.owner_wallet is NULL), on this script's own connection, then COMMIT, all through
 //      runUpgradeTransaction (src/utils/dbUpgrade.ts), the same function R9 runs on its copy; a legacy JSON file is
 //      renamed to .bak only after that commit. Any failure rolls the whole upgrade back
 //      (DB_UPGRADE_FAILED) and names the backup folder. The connection is closed only after the
@@ -239,11 +240,13 @@ function main(): void {
     // 6-7. runUpgradeTransaction (src/utils/dbUpgrade.ts, the sequence R9 also runs on its copy, WR-56):
     // the exclusive hold again; inside it, proof that the database is byte for byte what the backup
     // holds (its manifest's data/bot.db and data/bot.db-wal), so no write slipped in while the hold was
-    // released; then migrateSchema, runLegacyDataUpgrade, the user_version check and COMMIT. Every
+    // released; then migrateSchema, runLegacyDataUpgrade, the owner claim for this wallet (D-08: an unclaimed
+    // db_meta.owner_wallet is set to it, AUD-DB-034), the user_version check and COMMIT. Every
     // failure after BEGIN is rolled back before the refusal below.
     let legacy: LegacyUpgradeResult;
     try {
         ({ legacy } = runUpgradeTransaction(db, source, {
+            ownerWallet: wallet,
             inHold: () => {
                 const changed = changedSinceBackup(folder, dbPath);
                 if (changed.length > 0) throw new ChangedSinceBackupError(changed);

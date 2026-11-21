@@ -5,7 +5,8 @@
 // check (scripts/check-real-db-migration.ts), run exactly the same sequence:
 //   BEGIN EXCLUSIVE, inHold (the caller's checks inside the hold), migrateSchema (every step's
 //   db.transaction() then runs as a SAVEPOINT inside this one transaction), runLegacyDataUpgrade
-//   (the .bot-state.json import and the 'mainnet' -> 'eth' rewrite), a user_version check, COMMIT.
+//   (the .bot-state.json import and the 'mainnet' -> 'eth' rewrite), the owner claim (when the caller
+//   names its wallet), a user_version check, COMMIT.
 // Since plan 24-23 (AUD-DB-040) the stored rows' 'mainnet' -> 'eth' rewrite also runs right before
 // migrateSchema, so step 11's chain-keyed backfill sees one chain name.
 // Any error after BEGIN rolls the whole transaction back and is rethrown. A legacy JSON file imported
@@ -34,6 +35,11 @@ export interface UpgradeTransactionOptions {
     migrate?: (db: Database.Database) => void;
     /** The schema version the database must report before COMMIT (default CURRENT_SCHEMA_VERSION). */
     current?: number;
+    /**
+     * The configured wallet (a 0x address): claimed as the database's owner inside the transaction when
+     * db_meta.owner_wallet is still NULL (D-08, AUD-DB-034). db:upgrade passes its wallet; R9 passes none.
+     */
+    ownerWallet?: string;
 }
 
 export interface UpgradeTransactionResult {
@@ -68,6 +74,15 @@ export function runUpgradeTransaction(db: Database.Database, cwd: string, opts: 
         (opts.migrate ?? migrateSchema)(db);
         const afterSteps = runLegacyDataUpgrade(db, cwd);
         const legacy: LegacyUpgradeResult = { ...afterSteps, mainnetNormalized: normalizedBeforeSteps + afterSteps.mainnetNormalized };
+        // Plan 24-23 Task 2 (AUD-DB-034, 24-REVIEW.md IN-26): D-08 has the database take the configured wallet
+        // as its owner at migration. Only an unclaimed owner is written, lower-cased as claimOrCheckDbOwner
+        // stores it; a database another wallet already owns is left as it is, and the bot's start refuses
+        // it (DB_REFUSED_OTHER_WALLET).
+        if (opts.ownerWallet !== undefined) {
+            const owner = opts.ownerWallet.toLowerCase();
+            if (!/^0x[0-9a-f]{40}$/.test(owner)) throw new Error(`runUpgradeTransaction: ownerWallet ${JSON.stringify(opts.ownerWallet)} is not a wallet address`);
+            db.prepare('UPDATE db_meta SET owner_wallet = ? WHERE id = 1 AND owner_wallet IS NULL').run(owner);
+        }
         const to = Number(db.pragma('user_version', { simple: true }));
         if (to !== current) throw new Error(`after the migration the database reports schema ${to}, expected ${current}`);
         db.exec('COMMIT');
