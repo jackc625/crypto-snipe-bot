@@ -149,12 +149,14 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
         expect(fees).toEqual([1_000_000_000n, 2_000_000_000n]);
         expect(new Set(sells.map((s) => s.tx.nonce)).size).toBe(1);
         expect(ceilingWei).toBe(25_000_000_000n);
-        // Both were sent inside the swap's own deadline (decoded from the signed sell): the relay
+        // Both were sent inside their own swap deadlines (decoded from the signed sells): the relay
         // simulated and accepted the second one, so it was the budget, not the deadline, that ended the leg.
-        const deadline = V2_SELL.parseTransaction({ data: sells[0].tx.data })!.args[4] as bigint;
-        expect(sells.every((s) => V2_SELL.parseTransaction({ data: s.tx.data })!.args[4] === deadline)).toBe(true);
+        // Plan 24-27 (AUD-EXIT-035): each later attempt is rebuilt when signed, so the second carries its own,
+        // later deadline (was: both attempts the one build's deadline).
+        const deadlines = sells.map((s) => V2_SELL.parseTransaction({ data: s.tx.data })!.args[4] as bigint);
+        expect(deadlines[1] > deadlines[0]).toBe(true);
         const secondSent = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === sells[1].hash)!;
-        expect(BigInt(Math.floor(secondSent.at / 1000))).toBeLessThanOrEqual(deadline);
+        expect(BigInt(Math.floor(secondSent.at / 1000))).toBeLessThanOrEqual(deadlines[1]);
         expect(opEntries('flashbots.simulate.revert', fromLog)).toEqual([]);
         // The report (each replaces a pin of the buggy shape): no ceiling-hit line; one
         // budget-exhausted line on the last attempt naming the attempts used, the highest bid and the
