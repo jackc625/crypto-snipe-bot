@@ -17,13 +17,15 @@
 // resumeAntiRugMonitoring) and 20 s of fake time pass (RPC_TIMEOUT_MS is 15 s in test/.env.test).
 //   Correct:  the first socket's opening deadline fires (op ws.connect.timeout, initial), the owner
 //             is reconnecting, and anti-rug ran its disconnect handling (op antirug.ws.disconnected).
-//   Observed: no timeout, no reconnect and no lifecycle event.
+//   Observed before the 24-24 fix: no timeout, no reconnect and no lifecycle event.
+// Since the fix create() arms the same RPC_TIMEOUT_MS opening deadline as a reconnect attempt, and an
+// anti-rug arm during a reconnect runs the disconnect handling it missed; the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world';
 import { buyAndMine, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
@@ -61,17 +63,15 @@ describe('AUD-TX-033: the first WebSocket connection has no opening deadline', (
         expect(sc.node.openSocketCount).toBe(0);
 
         const owner = sc.ctx.wsOwner!;
-        knownBug(ctx, 'AUD-TX-033', {
+        // closes-finding: AUD-TX-033
+        fixedBug(ctx, 'AUD-TX-033', {
             claim: 'stalled-first-handshake-silent',
             correct: { initialConnectTimeouts: 1, ownerReconnecting: true, antiRugDisconnected: true },
-            observed: { initialConnectTimeouts: 0, ownerReconnecting: false, antiRugDisconnected: false },
             actual: {
                 initialConnectTimeouts: opEntries('ws.connect.timeout', fromLog).filter((o) => o.initial === true).length,
                 ownerReconnecting: owner.reconnecting,
                 antiRugDisconnected: opLogged('antirug.ws.disconnected', fromLog),
             },
-            expectedPlain: 'A first WebSocket handshake that stalls times out after RPC_TIMEOUT_MS, the owner reconnects, and anti-rug runs its disconnect handling (gap and 60 s alert).',
-            actualPlain: 'The stalled first handshake is never timed out: no reconnect, no lifecycle event, no alert, and anti-rug believes it is subscribed.',
         });
     });
 });

@@ -214,6 +214,8 @@ interface ChainAntiRugState {
     disconnectTimer: NodeJS.Timeout | null;
     /** The "[WS RECONNECT FAILED]" alert fired in the current disconnect window. */
     alertedForReconnectFailures: boolean;
+    /** Plan 24-24 Task 4 (AUD-TX-033): anti-rug ran its 'disconnected' handling for the current disconnect window. */
+    inDisconnectWindow: boolean;
     /** The WebSocket lifecycle has been armed (startChainAntiRugListener finished on a WebSocket). */
     wsArmed: boolean;
     /** The chain runs the HTTP polling fallback (no WebSocket URL). */
@@ -1225,6 +1227,10 @@ export async function startChainAntiRugListener(
                     { chain: chainName, op: 'antirug.listener.deferred' },
                     'Anti-rug subscription deferred: the WebSocket is reconnecting; the owner subscribes the current positions on the new connection',
                 );
+                // Plan 24-24 Task 4 (AUD-TX-033, CR-13): a disconnect that began before anti-rug registered
+                // (a boot whose first socket never opened) never reached it; arming now runs that handling
+                // (the gap opens, the 60 s alert timer starts).
+                if (owner.reconnecting && !state.inDisconnectWindow) onAntiRugLifecycle(ctx, state, { type: 'disconnected', chain: chainName, attempts: 0, disconnectedMs: 0 });
                 return false;
             }
             await refreshRugLogSubscription(ctx, provider, state);
@@ -1284,6 +1290,7 @@ function ensureChainState(chainName: string): ChainAntiRugState {
             wsOwner: null,
             disconnectTimer: null,
             alertedForReconnectFailures: false,
+            inDisconnectWindow: false,
             wsArmed: false,
             httpPolling: false,
             httpPollCompleted: false,
@@ -1646,6 +1653,7 @@ function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, event: 
         case 'disconnected': {
             // Plan 24-19 Task 4 (D-41): a gap opens; the checkpoint holds until a backfill reads it.
             checkpointFor(chainName).gap = true;
+            state.inDisconnectWindow = true;
             state.healthState = 'reconnecting';
             state.reconnectAttempts = 0;
             state.alertedForReconnectFailures = false;
@@ -1718,6 +1726,7 @@ function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, event: 
             return;
         }
         case 'reconnected': {
+            state.inDisconnectWindow = false;
             if (state.disconnectTimer) {
                 clearTimeout(state.disconnectTimer);
                 state.disconnectTimer = null;

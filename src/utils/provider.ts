@@ -279,7 +279,16 @@ export class ChainWsOwner {
         }, this.chainId);
     }
 
-    /** Build the first provider and make it the chain's current one (getWsProvider at boot). */
+    /**
+     * Build the first provider and make it the chain's current one (getWsProvider at boot).
+     *
+     * Plan 24-24 Task 4 (AUD-TX-033, CR-13): the first socket has the same opening deadline as a reconnect
+     * attempt. If it has not emitted 'open' within RPC_TIMEOUT_MS (a handshake that stalls after the TCP
+     * accept never closes either), the owner logs ws.connect.timeout (initial), invalidates the socket's
+     * generation (its late 'open' or 'close' does nothing) and enters the reconnect loop, which emits
+     * 'disconnected' and terminates the stalled socket. Before, only reconnect attempts had a deadline, so
+     * a stalled first connect left the chain with no reconnect, no lifecycle event and no alert.
+     */
     create(): WebSocketProvider {
         if (this.#destroyed) throw new Error(`the WebSocket owner of ${this.network} was destroyed`);
         const gen = ++this.#generation;
@@ -287,8 +296,23 @@ export class ChainWsOwner {
         this.#current = provider;
         this.#up = false;
         const ws = socketOf(provider);
-        if (ws) this.#watch(provider, ws, gen, null);
+        if (ws) {
+            this.#watch(provider, ws, gen, null);
+            this.#armFirstOpenDeadline(provider, ws, gen);
+        }
         return provider;
+    }
+
+    #armFirstOpenDeadline(provider: WebSocketProvider, ws: WsWebSocket, gen: number): void {
+        const timeoutMs = readEnvNumber('RPC_TIMEOUT_MS');
+        const timer = setTimeout(() => {
+            if (gen !== this.#generation || this.#up || this.#destroyed || provider !== this.#current) return;
+            wsLog.warn({ chain: this.network, generation: gen, timeoutMs, initial: true, op: 'ws.connect.timeout' }, 'The first WebSocket did not open within RPC_TIMEOUT_MS; reconnecting');
+            this.#generation += 1;
+            this.#onDown(gen, false);
+        }, timeoutMs);
+        ws.once('open', () => clearTimeout(timer));
+        ws.once('close', () => clearTimeout(timer));
     }
 
     /** Run `fn` in the owner's queue, after every change queued before it (subscription changes of a subscriber). */
