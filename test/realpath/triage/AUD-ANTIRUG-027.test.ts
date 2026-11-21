@@ -159,11 +159,13 @@ describe('AUD-ANTIRUG-027: a restart skips an open position with no LP baseline 
         lagging = false;
         await stepUntilTrue(() => registered(sc), { what: 'the retried re-baseline registering the position', maxSteps: 20_000 });
         expect(sc.graph.db.prepare('SELECT trade_id FROM lp_baseline').all()).toEqual([{ trade_id: row.id }]);
+        // The late registration's log subscription to the pair settles before teardown. Plan 24-24 Task 3
+        // (AUD-ANTIRUG-031): the registration now waits for the node to acknowledge that subscription, so
+        // the re-baselined alert after it is read once it settled.
+        await stepUntilTrue(() => node.subscriptions.some((x) => x.kind === 'logs' && JSON.stringify(x.filter).toLowerCase().includes(sc.pair.toLowerCase())), { what: 'the late registration subscribing to the pair', maxSteps: 20_000 });
+        await stepFor(3_000);
         expect(recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('[ANTI-RUG RE-BASELINED]'))).toHaveLength(1);
         // Still one not-armed alert: the retries do not alert again.
         expect(recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('[ANTI-RUG NOT ARMED]'))).toHaveLength(1);
-        // The late registration's log subscription to the pair settles before teardown.
-        await stepUntilTrue(() => node.subscriptions.some((x) => x.kind === 'logs' && JSON.stringify(x.filter).toLowerCase().includes(sc.pair.toLowerCase())), { what: 'the late registration subscribing to the pair', maxSteps: 20_000 });
-        await stepFor(3_000);
     });
 });
