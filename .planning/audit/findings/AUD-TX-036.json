@@ -38,7 +38,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md CR-14, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-26 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -62,9 +62,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "RED on the real path: a Flashbots anti-rug taker whose lender's public transaction mines at the first target block + 1 is read landed-not-ours and the exit sells nothing",
-    "test_id": "AUD-TX-036"
+    "note": "the Flashbots taker races its own and the lender's receipts until the bundle can no longer land; a lender mined in a later target block is a lost race",
+    "test_id": "AUD-TX-036",
+    "fix_commit": "335b76a9aa15ea8643564a15ccf72e0bc6849476"
   }
 }
