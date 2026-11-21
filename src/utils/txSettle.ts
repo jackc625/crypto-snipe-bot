@@ -138,7 +138,7 @@ export interface TakeoverPayload {
   readonly feeMarket: 'eip1559' | 'legacy';
   /** The anti-rug ceilings the takeover bid is held under (total and sell tip). */
   readonly ceilings: BidCeilings;
-  /** Every hash the lender signed at the nonce (and its own prior hashes). */
+  /** Every hash signed at the nonce: the lender's, its own prior hashes, and every taker's recorded so far (read live). */
   readonly hashes: readonly string[];
   readonly kind?: 'buy' | 'approval' | 'sell';
   readonly token?: string;
@@ -427,7 +427,12 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       previousBid: lastBid,
       feeMarket,
       ceilings,
-      hashes: [...hashes, ...prior],
+      // AUD-TX-048 (IN-24): read live, not a snapshot at lend time. A taker that signed on this nonce and
+      // left the grant unsettled recorded its hash (takeoverHashes); the next taker of the nonce, whether
+      // the grant passes to it straight or is lent again, races that hash too, so its mining is a lost race.
+      get hashes(): readonly string[] {
+        return [...hashes, ...prior, ...takeoverHashes.map((t) => t.hash)];
+      },
       kind: opts.kind,
       token: opts.token,
       spender: opts.spender,

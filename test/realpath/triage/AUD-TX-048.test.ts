@@ -24,7 +24,7 @@
 import { describe, expect, it } from 'vitest';
 import { keccak256 } from 'ethers';
 import { labelAddress } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { stepFor, stepUntilTrue } from '../harness/world';
 import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
@@ -98,18 +98,16 @@ describe('AUD-TX-048: the next taker of a returned unsettled grant does not see 
         await stepUntilTrue(() => d.settled(), { what: 'T\'s anti-rug exit ending', maxSteps: 1_000 });
         const resold = sellsSince(sc, d.from).filter((s) => s.tx.nonce === w.stuckNonce + 1 && node.statusOf(s.hash) === 'mined');
 
-        knownBug(ctx, 'AUD-TX-048', {
+        // closes-finding: AUD-TX-048
+        fixedBug(ctx, 'AUD-TX-048', {
             claim: 'next-taker-misses-first-taker-hash',
             correct: { lostRace: true, soldOnNextNonce: true, exitSucceeded: true, landedNotOurs: 0 },
-            observed: { lostRace: false, soldOnNextNonce: false, exitSucceeded: false, landedNotOurs: 1 },
             actual: {
                 lostRace: opLogged('tx.takeover.lost-race'),
                 soldOnNextNonce: resold.length === 1,
                 exitSucceeded: d.result() === true,
                 landedNotOurs: opEntries('mev.reconcile.landed-not-ours').length,
             },
-            expectedPlain: 'The next taker of the nonce races every hash already signed on it, the first taker\'s included; that hash mining is a lost race and the exit sells on the next nonce.',
-            actualPlain: 'The next taker gets the lender\'s hashes only; the first taker\'s hash mining is read as landed-not-ours and the exit sells nothing.',
         });
     });
 });
