@@ -20,13 +20,15 @@
 // resumeMultiChainMonitoring, resumeAntiRugMonitoring) and the chain runs for 3 minutes of fake time.
 //   Correct:  the restart's backfill reads the pull again (an unsafe backfill verdict for the
 //             position) and the anti-rug escape sells it.
-//   Observed: neither (the checkpoint had passed the pull before the stop).
+//   Observed before the 24-24 fix: neither (the checkpoint had passed the pull before the stop).
+// Since the fix fullyEvaluatedThrough holds the checkpoint below the event block of every armed
+// confirm gate and pending escape; the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { afterExitPoll, driveFor, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
@@ -93,15 +95,13 @@ describe('AUD-ANTIRUG-033: pending escapes and confirm gates do not hold the che
         const pullReReadAfterRestart = opEntries('antirug.backfill.unsafe', fromRestart).some((o) => o.tradeId === pos.tradeId);
         const antiRugSold = buyRow(sc)!.status === 'sold' && opEntries('exit.full.submitted', fromRestart).some((o) => o.reason === 'anti-rug');
 
-        knownBug(ctx, 'AUD-ANTIRUG-033', {
+        // closes-finding: AUD-ANTIRUG-033
+        fixedBug(ctx, 'AUD-ANTIRUG-033', {
             claim: 'restart-drops-pending-escape',
             correct: { pullReReadAfterRestart: true, antiRugSold: true },
-            observed: { pullReReadAfterRestart: false, antiRugSold: false },
             actual: { pullReReadAfterRestart, antiRugSold },
-            expectedPlain: 'The restart re-reads the rug whose escape was still failing and sells the position through the anti-rug escape.',
-            actualPlain: 'The checkpoint had passed the rug before the stop, so the restart never re-reads it and nothing sells.',
         });
-        // Detail: the checkpoint had passed the pull while the escape was still pending.
-        expect(checkpointAtStop).toBeGreaterThanOrEqual(pull.block);
+        // Detail: the checkpoint stayed below the pull while the escape was pending.
+        expect(checkpointAtStop).toBeLessThan(pull.block);
     });
 });

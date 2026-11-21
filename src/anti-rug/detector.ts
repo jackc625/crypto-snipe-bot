@@ -616,6 +616,31 @@ interface PendingEscape {
 
 /** Per chain: the escapes still pending, keyed by the registered record. */
 const pendingEscapes = new Map<string, Map<RegisteredPosition, PendingEscape>>();
+/**
+ * Plan 24-24 Task 3 (AUD-ANTIRUG-033, WR-20): per chain, the rug-event block of every confirm gate
+ * that is armed (from its scheduling until it dispatches, de-trips, gives up or cannot install), keyed
+ * by the gate. fullyEvaluatedThrough holds the processed checkpoint below these blocks and below every
+ * pending escape's event block, so a stop while a gate waits or an escape keeps failing leaves the rug's
+ * block above the stored checkpoint, and the restart's backfill reads it again (nothing is persisted).
+ */
+const pendingGates = new Map<string, Map<object, number>>();
+
+function holdForGate(chainName: string, gate: object, eventBlock: number | undefined): void {
+    if (eventBlock === undefined) return;
+    let perChain = pendingGates.get(chainName);
+    if (!perChain) {
+        perChain = new Map();
+        pendingGates.set(chainName, perChain);
+    }
+    perChain.set(gate, eventBlock);
+}
+
+function releaseGateHold(chainName: string, gate: object): void {
+    const perChain = pendingGates.get(chainName);
+    if (!perChain) return;
+    perChain.delete(gate);
+    if (perChain.size === 0) pendingGates.delete(chainName);
+}
 /** Per chain: the block listener that retries pending escapes, installed while any is pending. */
 const escapeTickers = new Map<string, { provider: ChainContext['httpProvider']; handler: (block: number) => void }>();
 
@@ -831,6 +856,7 @@ export function _resetRegistryForTesting(): void {
     for (const t of escapeTickers.values()) t.provider.off('block', t.handler);
     escapeTickers.clear();
     pendingEscapes.clear();
+    pendingGates.clear();
     checkpoints.clear();
     blockListenerAlerted.clear();
 }
@@ -1605,7 +1631,8 @@ function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, event: 
  * `chain_state.last_seen_block` is the PROCESSED checkpoint: block B is written only when (a) every
  * matched log of every block up to B has been fully evaluated (no live evaluation of a block at or
  * below B still running, no rug event of such a block still open, no V3 Burn of one still waiting
- * for its Collect) and (b) no backfill range starting at or below B is pending or has failed.
+ * for its Collect, and, plan 24-24 Task 3, no confirm gate or escape of such a block still pending)
+ * and (b) no backfill range starting at or below B is pending or has failed.
  *
  * On the WebSocket path the live stream advances it on each healthy heartbeat (every 30 s) to the
  * last live block - 1 (one block of margin: a block's logs are complete once the next head came over
@@ -1686,6 +1713,10 @@ function fullyEvaluatedThrough(chainName: string, bound: number): number {
         for (const ev of perPosition.values()) if (ev.status === 'open') through = Math.min(through, ev.blockNumber - 1);
     }
     for (const p of pendingV3Burn.values()) if (p.position.chain === chainName) through = Math.min(through, p.firstBurnBlockNumber - 1);
+    // Plan 24-24 Task 3 (AUD-ANTIRUG-033, WR-20): a claimed event's armed confirm gate and its pending
+    // escape hold it too (both live only in memory; see pendingGates).
+    for (const block of pendingGates.get(chainName)?.values() ?? []) through = Math.min(through, block - 1);
+    for (const p of pendingEscapes.get(chainName)?.values() ?? []) if (p.eventBlock !== undefined) through = Math.min(through, p.eventBlock - 1);
     return through;
 }
 
@@ -2605,7 +2636,17 @@ async function scheduleConfirmBlocksGate(
         return;
     }
 
-    const triggerBlock = await ctx.httpProvider.getBlockNumber();
+    // Plan 24-24 Task 3 (AUD-ANTIRUG-033): the armed gate holds the checkpoint below its event's block
+    // until it ends (finish, installFailed, or a failed trigger-block read below).
+    const gateKey = {};
+    holdForGate(ctx.chain.name, gateKey, eventBlock);
+    let triggerBlock: number;
+    try {
+        triggerBlock = await ctx.httpProvider.getBlockNumber();
+    } catch (err) {
+        releaseGateHold(ctx.chain.name, gateKey);
+        throw err;
+    }
     const confirmBlock = triggerBlock + confirmBlocks;
     const retryBlocks = ctx.chain.antiRug.retryBlocks;
     let failedReads = 0;
@@ -2614,6 +2655,7 @@ async function scheduleConfirmBlocksGate(
     let lastBlock: number | null = null;
     const finish = (): void => {
         done = true;
+        releaseGateHold(ctx.chain.name, gateKey);
         offBlockQuietly(ctx, blockHandler);
     };
 
@@ -2706,6 +2748,7 @@ async function scheduleConfirmBlocksGate(
     const installFailed = (err: unknown): void => {
         if (done) return;
         done = true;
+        releaseGateHold(ctx.chain.name, gateKey);
         offBlockQuietly(ctx, blockHandler);
         blockListenerFailed(ctx, position, 'confirm gate', `confirm:${rugEventId ?? positionKey(position.ref)}`, 'antirug.confirm-gate.install-failed', err);
         if (retry) {
