@@ -53,6 +53,7 @@ import { STRATEGY_CHAIN, nonBinding } from '../../helpers/strategyChain';
 import { parseEther, parseUnits, keccak256, Interface } from 'ethers';
 import type { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
 import { createMockProvider } from '../../helpers/mockProvider';
+import { signThenBroadcast } from '../../helpers/passthroughWallet';
 import * as ts from 'typescript';
 import { loadRepoModules } from '../../helpers/sourceGraph';
 import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chainRegistry';
@@ -160,7 +161,8 @@ function makeLandedProvider(): JsonRpcProvider {
     }) as unknown as JsonRpcProvider;
 }
 
-const STUB_TX_REQ: TransactionRequest = { to: '0xRouter', data: '0x', gasLimit: 200_000n };
+// AUD-TX-039 (24-26): a valid address, since the passthrough strategy signs an ethers Transaction itself.
+const STUB_TX_REQ: TransactionRequest = { to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D', data: '0x', gasLimit: 200_000n };
 
 // -----------------------------------------------------------------------------
 // Helper-logic harness (plan 21.1-02 / Task 1). These exercise
@@ -386,7 +388,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
             hash: STUB_MINED_HASH,
             wait: vi.fn().mockRejectedValue(new Error('timeout waiting for tx')),
         });
-        const wallet = { address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock } as unknown as Wallet;
+        const wallet = signThenBroadcast({ address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock }) as unknown as Wallet;
         const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, wallet, provider, 3);
@@ -737,7 +739,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
             hash: STUB_MINED_HASH,
             wait: vi.fn().mockResolvedValue({ status: 1, blockNumber: 25182801 }),
         });
-        const wallet = { address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock } as unknown as Wallet;
+        const wallet = signThenBroadcast({ address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock }) as unknown as Wallet;
         const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
 
         await strategy.sendTransaction(STUB_TX_REQ, wallet, provider, 3);
@@ -862,8 +864,8 @@ describe('STOP-THE-LINE-02 (SC4) — sell leg inherits reconciliation', () => {
         // strategy): tx.wait(3) times out while the receipt says status 1.
         const { PassthroughMevStrategy } = await import('../../../src/utils/mevStrategies/passthrough');
         const sellShapedTx: TransactionRequest = {
-            to: '0xRouter',
-            data: '0xSELLcalldata', // swapExactTokensForETH-shaped (no value)
+            to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
+            data: '0x18cbafe5', // swapExactTokensForETH-shaped (no value; its selector, valid hex for the signed Transaction)
             gasLimit: 250_000n,
         };
         const provider = makeLandedProvider(); // receipt status 1, call→'0x'
@@ -871,7 +873,7 @@ describe('STOP-THE-LINE-02 (SC4) — sell leg inherits reconciliation', () => {
             hash: STUB_MINED_HASH,
             wait: vi.fn().mockRejectedValue(new Error('timeout waiting for sell tx')),
         });
-        const wallet = { address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock } as unknown as Wallet;
+        const wallet = signThenBroadcast({ address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock }) as unknown as Wallet;
         const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
 
         const result = await strategy.sendTransaction(sellShapedTx, wallet, provider, 3);

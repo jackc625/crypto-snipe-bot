@@ -29,6 +29,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE, STRATEGY_CHAIN } from '../../helpers/strategyChain';
 import { createMockProvider } from '../../helpers/mockProvider';
+import { signThenBroadcast } from '../../helpers/passthroughWallet';
 
 // Plan 24-12 (AUD-TX-002, OD-54, D-04, D-05): the passthrough strategy no longer reads tx.wait(3); it settles
 // the send through the bounded settle helper (src/utils/txSettle.ts), which returns only once the nonce is
@@ -67,10 +68,11 @@ function buildCtx(overrides: Record<string, unknown> = {}) {
             mevStrategy: 'passthrough',
             gas: { multiplier: 1.0, maxGasLimit: 500_000n, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS, /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE },
         },
-        wallet: {
+        // AUD-TX-039 (24-26): the passthrough strategy signs, then broadcasts through the wallet's provider.
+        wallet: signThenBroadcast({
             address: WALLET,
             sendTransaction: vi.fn(),
-        },
+        }),
         httpProvider: createMockProvider({
             // Every attempt: receipt is NULL (not landed) and the nonce never
             // advances past what we submitted → the loop escalates to the budget.
@@ -159,7 +161,7 @@ describe('WR-04 + WR-05 — escalatePrivateSell submission count equals the docu
             hash: '0xsenthash',
             wait: vi.fn().mockRejectedValue(new Error('wait timeout')),
         }));
-        const txBuilder = async () => ({ to: '0xrouter', data: '0xdead', value: 0n, gasLimit: 500_000n });
+        const txBuilder = async () => ({ to: '0x2222222222222222222222222222222222222222', data: '0xdead', value: 0n, gasLimit: 500_000n });
         const res = await escalatePrivateSell(
             txBuilder,
             ctx as unknown as Parameters<typeof escalatePrivateSell>[1],
@@ -195,7 +197,7 @@ describe('WR-04 — explicit 0 retries is honored; the buy default is unchanged'
             hash: '0xsenthash',
             wait: vi.fn().mockRejectedValue(new Error('wait timeout')),
         }));
-        const txBuilder = async () => ({ to: '0xrouter', data: '0xdead', value: 0n, gasLimit: 500_000n });
+        const txBuilder = async () => ({ to: '0x2222222222222222222222222222222222222222', data: '0xdead', value: 0n, gasLimit: 500_000n });
         try {
             await sendTxWithRetry(
                 txBuilder,

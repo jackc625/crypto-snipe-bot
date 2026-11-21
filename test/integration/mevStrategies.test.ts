@@ -60,6 +60,7 @@ vi.mock('ethers', async () => {
 
 import { createMockTxRequest } from '../fixtures/txManager.fixtures';
 import { createMockProvider } from '../helpers/mockProvider';
+import { signThenBroadcast } from '../helpers/passthroughWallet';
 
 // ---------------------------------------------------------------------------
 // FlashbotsMevStrategy
@@ -372,7 +373,7 @@ describe('PassthroughMevStrategy', () => {
         vi.resetModules();
     });
 
-    it('sendTransaction calls wallet.sendTransaction directly', async () => {
+    it('sendTransaction signs and broadcasts once through the wallet provider, at the fetched nonce', async () => {
         vi.doMock('@flashbots/ethers-provider-bundle', () => ({
             FlashbotsBundleProvider: { create: vi.fn() },
         }));
@@ -385,10 +386,10 @@ describe('PassthroughMevStrategy', () => {
             wait: vi.fn().mockResolvedValue({ status: 1, blockNumber: 18000001 }),
         };
 
-        const wallet = {
+        const wallet = signThenBroadcast({
             address: '0x1234',
             sendTransaction: vi.fn().mockResolvedValue(txResponse),
-        } as any;
+        }) as any;
 
         const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
 
@@ -429,13 +430,13 @@ describe('PassthroughMevStrategy', () => {
         // createMockProvider defaults getTransactionReceipt → {status:1} (landed).
         const provider = createMockProvider();
 
-        const wallet = {
+        const wallet = signThenBroadcast({
             address: '0x1234',
             sendTransaction: vi.fn().mockResolvedValue({
                 hash: '0xretry-success',
                 wait: vi.fn().mockRejectedValue(new Error('tx.wait timeout under RPC lag')),
             }),
-        } as any;
+        }) as any;
 
         const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.arb));
 
@@ -459,10 +460,10 @@ describe('PassthroughMevStrategy', () => {
         const { PassthroughMevStrategy } = await import('../../src/utils/mevStrategies/passthrough');
         const provider = createMockProvider();
 
-        const wallet = {
+        const wallet = signThenBroadcast({
             address: '0x1234',
             sendTransaction: vi.fn().mockRejectedValue(new Error('always fails')),
-        } as any;
+        }) as any;
 
         const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
 
