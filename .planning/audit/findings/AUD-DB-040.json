@@ -31,7 +31,7 @@
     }
   ],
   "sibling_sites_checked": "Searched the schema steps for every statement keyed on trades.chain: only the version 11 backfill (buy_trade_id, and position_token_units through it) compares chain; steps 9, 10 and 13 key on action, status and trade_id. runR9 (scripts/check-real-db-migration.ts) runs the same runUpgradeTransaction, so the fix there covers R9 too. db.ts migrates only a fresh Vitest database and db-init.ts only a new one (no rows), so neither can hold the pair.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -57,9 +57,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "runUpgradeTransaction runs the 'mainnet' rewrite after migrateSchema, so step 11 leaves an 'eth' sell unlinked from its 'mainnet' buy (buy_trade_id and position_token_units NULL)",
-    "test_id": "AUD-DB-040"
+    "note": "runUpgradeTransaction rewrites stored 'mainnet' rows before migrateSchema and adds the count to legacy.mainnetNormalized",
+    "test_id": "AUD-DB-040",
+    "fix_commit": "87a40d1bc5a2acb8e8cdb56590e053167a85f1d6"
   }
 }
