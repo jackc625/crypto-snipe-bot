@@ -42,7 +42,10 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract). This card covers S1 capital findings, which cannot rest on the default: until it is decided and fixed it blocks the live re-entry gate.",
   "behavior_impact": "Decides whether an exit sell can ever fill at any price.",
   "findings": [
-    "AUD-EXIT-001"
+    "AUD-EXIT-001",
+    "AUD-SCRIPTS-018",
+    "AUD-EXIT-030",
+    "AUD-EXIT-044"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)"
 }

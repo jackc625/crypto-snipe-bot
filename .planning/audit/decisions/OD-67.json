@@ -29,7 +29,9 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract); live execute stays off by default meanwhile.",
   "behavior_impact": "Decides what record the operator uses to arm anti-rug live selling and what the dashboard panel claims.",
   "findings": [
-    "AUD-DASH-003"
+    "AUD-DASH-003",
+    "AUD-DASH-022",
+    "AUD-DASH-023"
   ],
   "decided": {
     "date": "2026-11-13",

@@ -23,7 +23,12 @@
   "default": "Keep current behaviour until the operator rules (milestone contract).",
   "behavior_impact": "Decides whether the gate and proof tools the review found passing wrongly are fixed in Phase 24; no bot runtime behaviour changes.",
   "findings": [
-    "AUD-SCRIPTS-011"
+    "AUD-SCRIPTS-011",
+    "AUD-SCRIPTS-012",
+    "AUD-SCRIPTS-013",
+    "AUD-SCRIPTS-015",
+    "AUD-SCRIPTS-017",
+    "AUD-SCRIPTS-019"
   ],
   "decided": {
     "date": "2026-11-20",

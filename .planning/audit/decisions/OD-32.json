@@ -29,7 +29,8 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract). The linked finding is S3.",
   "behavior_impact": "Decides how long a snipe stays valid while the bot escalates fees.",
   "findings": [
-    "AUD-BUY-018"
+    "AUD-BUY-018",
+    "AUD-EXIT-035"
   ],
   "decided": {
     "date": "2026-11-13",

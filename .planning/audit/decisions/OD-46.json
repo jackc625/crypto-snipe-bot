@@ -36,7 +36,8 @@
   "behavior_impact": "Decides what the bot does with an out-of-range exit setting.",
   "findings": [
     "AUD-EXIT-016",
-    "AUD-EXIT-022"
+    "AUD-EXIT-022",
+    "AUD-DB-028"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "EXIT-12"

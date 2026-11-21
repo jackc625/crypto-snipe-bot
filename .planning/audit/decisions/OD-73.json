@@ -35,7 +35,8 @@
   "default": "Keep current behaviour until the operator rules (milestone contract).",
   "behavior_impact": "Decides where, if anywhere, the startup probe writes its temporary copy of the database.",
   "findings": [
-    "AUD-DB-025"
+    "AUD-DB-025",
+    "AUD-DB-038"
   ],
   "decided": {
     "date": "2026-11-13",

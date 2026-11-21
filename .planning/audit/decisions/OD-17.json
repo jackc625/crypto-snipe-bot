@@ -43,7 +43,8 @@
   "findings": [
     "AUD-TX-001",
     "AUD-TX-002",
-    "AUD-TX-003"
+    "AUD-TX-003",
+    "AUD-TX-044"
   ],
   "decided": {
     "date": "2026-11-13",

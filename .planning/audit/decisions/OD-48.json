@@ -42,7 +42,11 @@
   "behavior_impact": "Decides whether a rug that happened during a WebSocket outage is sold, alerted, or missed.",
   "findings": [
     "AUD-ANTIRUG-005",
-    "AUD-ANTIRUG-018"
+    "AUD-ANTIRUG-018",
+    "AUD-ANTIRUG-028",
+    "AUD-ANTIRUG-030",
+    "AUD-ANTIRUG-031",
+    "AUD-ANTIRUG-034"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "ANTIRUG-02"

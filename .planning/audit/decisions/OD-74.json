@@ -30,7 +30,10 @@
   "behavior_impact": "Decides whether the operator's read-only preflight can change the live database, and how the live database is upgraded to a new schema.",
   "findings": [
     "AUD-DB-026",
-    "AUD-DB-006"
+    "AUD-DB-006",
+    "AUD-SCRIPTS-014",
+    "AUD-SCRIPTS-016",
+    "AUD-DB-030"
   ],
   "decided": {
     "date": "2026-11-13",

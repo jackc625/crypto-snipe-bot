@@ -29,7 +29,8 @@
   "default": "Keep current behaviour until the owning phase rules (milestone contract); nothing changes in Phase 22. The bot is off for all of v7.0; deliberate buys are only run by the operator by hand.",
   "behavior_impact": "Decides which limits a manual buy respects and what the operator must do before it is signed.",
   "findings": [
-    "AUD-SCRIPTS-004"
+    "AUD-SCRIPTS-004",
+    "AUD-BUY-044"
   ],
   "decided": {
     "date": "2026-11-13",

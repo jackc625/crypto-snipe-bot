@@ -29,7 +29,9 @@
   "default": "Keep current behaviour until Phase 24 rules (milestone contract). This card covers an S1 capital finding, which cannot rest on the default: until it is decided and fixed it blocks the live re-entry gate.",
   "behavior_impact": "Decides whether a still-held position whose exit failed can be seen and sold from the dashboard.",
   "findings": [
-    "AUD-API-001"
+    "AUD-API-001",
+    "AUD-API-024",
+    "AUD-DASH-025"
   ],
   "decided": {
     "date": "2026-11-13",

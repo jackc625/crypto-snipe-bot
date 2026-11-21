@@ -43,7 +43,10 @@
   "behavior_impact": "Decides whether an anti-rug exit always gets its emergency treatment.",
   "findings": [
     "AUD-EXIT-014",
-    "AUD-ANTIRUG-004"
+    "AUD-ANTIRUG-004",
+    "AUD-EXIT-029",
+    "AUD-EXIT-037",
+    "AUD-EXIT-038"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "EXIT-11"

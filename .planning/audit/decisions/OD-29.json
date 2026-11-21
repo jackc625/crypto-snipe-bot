@@ -29,7 +29,12 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract). This card covers S0/S1 capital findings, which cannot rest on the default: until it is decided and fixed it blocks the live re-entry gate.",
   "behavior_impact": "Decides whether the per-chain stop control actually stops buying.",
   "findings": [
-    "AUD-BUY-011"
+    "AUD-BUY-011",
+    "AUD-BUY-042",
+    "AUD-BUY-047",
+    "AUD-BUY-048",
+    "AUD-API-028",
+    "AUD-DASH-020"
   ],
   "decided": {
     "date": "2026-11-13",

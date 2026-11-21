@@ -30,7 +30,9 @@
   "behavior_impact": "Decides which Telegram signals reach the buy path.",
   "findings": [
     "AUD-BUY-017",
-    "AUD-BUY-021"
+    "AUD-BUY-021",
+    "AUD-BUY-052",
+    "AUD-BUY-056"
   ],
   "decided": {
     "date": "2026-11-13",

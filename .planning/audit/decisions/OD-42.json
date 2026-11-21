@@ -39,7 +39,9 @@
     "AUD-EXIT-017",
     "AUD-EXIT-020",
     "AUD-EXIT-023",
-    "AUD-EXIT-025"
+    "AUD-EXIT-025",
+    "AUD-EXIT-040",
+    "AUD-EXIT-043"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "EXIT-08"

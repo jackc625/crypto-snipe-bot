@@ -38,7 +38,8 @@
   "findings": [
     "AUD-TX-014",
     "AUD-DB-009",
-    "AUD-DB-010"
+    "AUD-DB-010",
+    "AUD-DB-036"
   ],
   "decided": {
     "date": "2026-11-13",

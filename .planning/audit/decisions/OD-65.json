@@ -36,7 +36,19 @@
   "behavior_impact": "Decides how the dashboard panic button sells, what it reports, and whether it stops new buys.",
   "findings": [
     "AUD-API-004",
-    "AUD-API-015"
+    "AUD-API-015",
+    "AUD-EXIT-045",
+    "AUD-API-019",
+    "AUD-API-020",
+    "AUD-API-021",
+    "AUD-API-022",
+    "AUD-API-030",
+    "AUD-API-031",
+    "AUD-DASH-012",
+    "AUD-DASH-014",
+    "AUD-DASH-018",
+    "AUD-DASH-019",
+    "AUD-DASH-021"
   ],
   "decided": {
     "date": "2026-11-13",

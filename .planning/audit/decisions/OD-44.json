@@ -35,7 +35,8 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract). This card covers S1 capital findings, which cannot rest on the default: until it is decided and fixed it blocks the live re-entry gate.",
   "behavior_impact": "Decides which router and pool an existing position uses.",
   "findings": [
-    "AUD-EXIT-013"
+    "AUD-EXIT-013",
+    "AUD-API-029"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "EXIT-10"

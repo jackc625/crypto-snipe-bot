@@ -1,0 +1,67 @@
+{
+  "id": "AUD-BUY-043",
+  "title": "A boot failure after listeners and resume are live exits with no Telegram alert and no controlled shutdown; one failed anti-rug registration aborts the whole resume",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S1",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C11"
+  ],
+  "files": [
+    "src/bot.ts",
+    "src/main.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/bot.ts:3653@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-01"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:5040-5047@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-01"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:5084@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-01"
+    },
+    {
+      "type": "code",
+      "ref": "src/main.ts:124-128@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-01"
+    },
+    {
+      "type": "code",
+      "ref": "src/main.ts:212@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-01"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md CR-01, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-25 checks sibling sites with its fix.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, capital STRAND, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: a boot failure after listeners and resume are live exits with no Telegram alert and no controlled shutdown, and one failed anti-rug registration aborts the whole resume, so held positions go unmonitored without the operator being told. Condition: a DB error or unexpected throw after listeners start. Registered from 24-REVIEW.md CR-01 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": "ESC-BUY-06",
+  "od_ref": "OD-6",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-25 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R1, reviewer ID CR-01; 24-REVIEW.md CR-01)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24"
+}

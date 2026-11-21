@@ -44,7 +44,13 @@
     "AUD-BUY-005",
     "AUD-BUY-002",
     "AUD-BUY-008",
-    "AUD-TX-009"
+    "AUD-TX-009",
+    "AUD-ANTIRUG-037",
+    "AUD-BUY-043",
+    "AUD-DB-027",
+    "AUD-BUY-054",
+    "AUD-EXIT-046",
+    "AUD-API-023"
   ],
   "decided": {
     "date": "2026-11-13",

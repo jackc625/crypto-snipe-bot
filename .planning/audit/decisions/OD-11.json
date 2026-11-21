@@ -32,7 +32,12 @@
     "AUD-API-002",
     "AUD-ANTIRUG-001",
     "AUD-ANTIRUG-002",
-    "AUD-BUY-008"
+    "AUD-BUY-008",
+    "AUD-TX-033",
+    "AUD-ANTIRUG-032",
+    "AUD-ANTIRUG-035",
+    "AUD-TX-034",
+    "AUD-TX-035"
   ],
   "decided": {
     "date": "2026-11-13",

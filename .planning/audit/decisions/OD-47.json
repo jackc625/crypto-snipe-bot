@@ -44,7 +44,10 @@
   "findings": [
     "AUD-ANTIRUG-003",
     "AUD-ANTIRUG-004",
-    "AUD-ANTIRUG-021"
+    "AUD-ANTIRUG-021",
+    "AUD-ANTIRUG-029",
+    "AUD-ANTIRUG-033",
+    "AUD-ANTIRUG-036"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "ANTIRUG-01"

@@ -42,7 +42,11 @@
   "behavior_impact": "Decides whether a buy can land without the bot knowing about it, how a stop treats an in-flight buy, and the database durability mode.",
   "findings": [
     "AUD-DB-004",
-    "AUD-DB-021"
+    "AUD-DB-021",
+    "AUD-BUY-045",
+    "AUD-BUY-049",
+    "AUD-BUY-050",
+    "AUD-BUY-053"
   ],
   "decided": {
     "date": "2026-11-13",

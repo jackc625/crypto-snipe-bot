@@ -43,7 +43,8 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract). Capital-relevant, but the linked findings are S2 or lower, so the default is safe to rest on until then.",
   "behavior_impact": "Decides whether taxed tokens can be sold privately and at all on V3.",
   "findings": [
-    "AUD-EXIT-006"
+    "AUD-EXIT-006",
+    "AUD-EXIT-031"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "EXIT-05"

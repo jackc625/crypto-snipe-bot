@@ -47,7 +47,8 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract); S2, the setup is not used today.",
   "behavior_impact": "Decides whether a database can be shared across wallets.",
   "findings": [
-    "AUD-DB-015"
+    "AUD-DB-015",
+    "AUD-DB-034"
   ],
   "needed_by": "Phase 24 discussion (with the 22-13 lock re-audit in 22-29)",
   "proposed_from": "DB-02"

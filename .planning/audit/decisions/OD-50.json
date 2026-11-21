@@ -41,7 +41,10 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract).",
   "behavior_impact": "Decides whether a breaker trip survives a restart.",
   "findings": [
-    "AUD-ANTIRUG-010"
+    "AUD-ANTIRUG-010",
+    "AUD-DASH-017",
+    "AUD-DASH-024",
+    "AUD-DASH-026"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "ANTIRUG-04"

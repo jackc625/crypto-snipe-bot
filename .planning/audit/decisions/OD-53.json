@@ -42,7 +42,10 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract).",
   "behavior_impact": "Decides how a malformed anti-rug setting is handled.",
   "findings": [
-    "AUD-ANTIRUG-017"
+    "AUD-ANTIRUG-017",
+    "AUD-DB-029",
+    "AUD-DB-033",
+    "AUD-DB-037"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "ANTIRUG-07"

@@ -46,7 +46,13 @@
     "AUD-DB-013",
     "AUD-DB-014",
     "AUD-API-016",
-    "AUD-API-017"
+    "AUD-API-017",
+    "AUD-DB-031",
+    "AUD-DB-032",
+    "AUD-ROOT-012",
+    "AUD-API-025",
+    "AUD-API-027",
+    "AUD-DASH-015"
   ],
   "needed_by": "Phase 24 discussion before Wave A (capital fixes, after the Phase 23 real-path proof)",
   "related_od": "OD-25",

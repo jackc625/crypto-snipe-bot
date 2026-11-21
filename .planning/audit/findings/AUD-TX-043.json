@@ -1,0 +1,77 @@
+{
+  "id": "AUD-TX-043",
+  "title": "The settle loop awaits Telegram alerts inside the wallet lock before its next money action (D-33)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/utils/txSettle.ts",
+    "src/utils/notifier.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:311@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-28"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:331@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-28"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:374@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-28"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:389@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-28"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:468@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-28"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:592@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-28"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/notifier.ts:90-110@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-28"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md WR-28, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-26 checks sibling sites with its fix.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: the settle loop awaits Telegram alerts inside the wallet lock before its next money action (D-33), delaying exits by the Telegram timeout. Condition: a slow or failing Telegram. Registered from 24-REVIEW.md WR-28 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-38",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-26 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R4, reviewer ID WR-05; 24-REVIEW.md WR-28)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24"
+}

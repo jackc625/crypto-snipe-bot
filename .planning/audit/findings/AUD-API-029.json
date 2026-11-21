@@ -1,0 +1,50 @@
+{
+  "id": "AUD-API-029",
+  "title": "The live-value helper resolves the DEX by first match for legacy rows, and `valueWei` is derived from a float",
+  "kind": "finding",
+  "area": "src",
+  "slice": "API",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C01"
+  ],
+  "files": [
+    "src/api/helpers/positions.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/api/helpers/positions.ts:79-85@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md IN-40"
+    },
+    {
+      "type": "code",
+      "ref": "src/api/helpers/positions.ts:174@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md IN-40"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md IN-40, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-28 checks sibling sites with its fix.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: the live-value helper resolves the DEX by first match for legacy rows, and valueWei is derived from a float. Imprecise figures. Registered from 24-REVIEW.md IN-40 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-44",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-28 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R6, reviewer ID IN-06; 24-REVIEW.md IN-40)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24"
+}

@@ -36,7 +36,8 @@
   "behavior_impact": "Decides how the bot records and protects a buy whose bookkeeping fails.",
   "findings": [
     "AUD-BUY-002",
-    "AUD-BUY-020"
+    "AUD-BUY-020",
+    "AUD-BUY-057"
   ],
   "decided": {
     "date": "2026-11-13",
