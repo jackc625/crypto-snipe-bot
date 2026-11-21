@@ -14,17 +14,21 @@
 // (as test/realpath/triage/AUD-BUY-002.test.ts faults it), so recordAndArmDeliberateBuy throws after the
 // trades row was written and the outcome is decided from chain truth (deliberateOutcomeAfterError),
 // which arms the position through ensureArmedWithRetry.
-//   - no-pool-no-exit-monitor: correct: the landed position's exit monitor runs. Observed: no exit
-//     monitor (the arming escalates "LANDED BUY NOT ARMED" and stops).
+//   - no-pool-no-exit-monitor: correct: the landed position's exit monitor runs. Observed before the
+//     fix: no exit monitor (the arming escalated "LANDED BUY NOT ARMED" and stopped). Since the fix the
+//     exit monitor starts whenever the DEX is known, and anti-rug resolves the pair from the factory
+//     (poolForTrade), alerting once while it cannot and retrying each block.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, stepFor, type Scenario } from '../harness/world';
+import { fixedBug } from '../harness/fixedBug';
+import { encodeResult } from '../harness/chain';
+import { recordedAlerts } from '../harness/capture';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
-import { opLogged } from './fixtures/AUD-EXIT-002-position';
+import { opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
 
 function pendingBuy(sc: Scenario): { id: number } | undefined {
     return sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND chain = ? AND action = 'buy' AND status = 'pending'").get(sc.token.toLowerCase(), sc.chain) as { id: number } | undefined;
@@ -34,6 +38,8 @@ describe('AUD-BUY-049: arming a landed buy skips the exit monitor when its inten
     it('no-pool-no-exit-monitor: a landed deliberate buy whose pair read failed is never given an exit monitor', { timeout: 120_000 }, async (ctx) => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         const { node } = sc;
+        // The factory knows the pair (as AUD-BUY-047 answers it); the fault below fails its read meanwhile.
+        node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
         let pairReadFails = true;
         const pairFault = node.failNext('eth_call', { selector: 'getPair(address,address)', to: sc.dex.factoryAddress, after: () => pairReadFails, times: 1_000, error: { code: -32000, message: 'header not found' } });
         let mined = false;
@@ -59,14 +65,19 @@ describe('AUD-BUY-049: arming a landed buy skips the exit monitor when its inten
         expect(pendingBuy(sc)).toBeDefined();
         expect(sc.graph.db.prepare('SELECT pair_or_pool FROM buy_intents').all()).toEqual([{ pair_or_pool: null }]);
 
-        knownBug(ctx, 'AUD-BUY-049', {
+        // closes-finding: AUD-BUY-049
+        fixedBug(ctx, 'AUD-BUY-049', {
             claim: 'no-pool-no-exit-monitor',
             correct: { exitMonitor: true, armFailedEscalated: false },
-            observed: { exitMonitor: false, armFailedEscalated: true },
             actual: { exitMonitor: sc.graph.exitManager.hasExitMonitorTimer(sc.chain, sc.token.toLowerCase()), armFailedEscalated: opLogged('buy.intent.arm-failed') },
-            expectedPlain: 'A landed buy whose intent recorded no pool still gets its exit monitor; only anti-rug waits for the pool, resolved from the factory and retried each block.',
-            actualPlain: 'The arming escalates "LANDED BUY NOT ARMED" and stops: the held position has no exit monitor and no anti-rug until a restart.',
         });
+        // Anti-rug waits for the pool: one alert says the position has none yet; once the factory answers
+        // again, a later block's retry resolves the pair and registers the position.
+        expect(recordedAlerts().filter((a) => String(a.message).includes('[ANTI-RUG NOT ARMED]') && String(a.message).toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(1);
+        expect(sc.graph.detector.getRegisteredPositions(sc.chain)).toEqual([]);
         pairReadFails = false;
+        await stepUntilTrue(() => sc.graph.detector.getRegisteredPositions(sc.chain).some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()), { what: 'the retried arming registering the position with anti-rug', maxSteps: 20_000 });
+        await stepUntilTrue(() => subscribedTo(sc, sc.pair), { what: 'the late registration subscribing to the pair', maxSteps: 20_000 });
+        await stepFor(3_000);
     });
 });

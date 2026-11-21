@@ -4460,14 +4460,19 @@ async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, landed: 
 async function armUnderIntent(ctx: ChainContext, row: BuyIntentRow, landed: LandedTruth, cause: unknown): Promise<void> {
     const ref = intentRef(row.id);
     const dex = intentDex(ctx, row);
-    if (!dex || !row.pair_or_pool) {
-        escalate(ctx, 'buy.intent.arm-failed', new Error(`no configured DEX ${String(row.dex_name)} or no pool recorded`), `LANDED BUY NOT ARMED for ${row.token} (buy intent ${row.id}): its trades row cannot be written and its DEX is unknown; check the wallet by hand`, { intentId: row.id });
+    if (!dex) {
+        escalate(ctx, 'buy.intent.arm-failed', new Error(`no configured DEX ${String(row.dex_name)}`), `LANDED BUY NOT ARMED for ${row.token} (buy intent ${row.id}): its trades row cannot be written and its DEX is unknown; check the wallet by hand`, { intentId: row.id });
         return;
     }
     const balance: bigint = landed.balance ?? (await new Contract(row.token, ERC20_ABI, ctx.httpProvider).balanceOf(ctx.wallet.address));
+    // Plan 24-25 Task 4 (AUD-BUY-049, WR-04): an intent with no pool recorded is still armed (the exit
+    // monitor needs none); anti-rug reads the pool from the factory, and a failed read is handled as a
+    // failed baseline read (alerted once; the position has no anti-rug).
+    let pool: string | null = row.pair_or_pool;
     let baseline: LpBaselineReading | null = null;
     try {
-        baseline = await readLpBaseline(ctx, dex, row.pair_or_pool, intentFeeTier(row));
+        pool ??= await factoryPool(ctx, dex, row.token, intentFeeTier(row));
+        baseline = await readLpBaseline(ctx, dex, pool, intentFeeTier(row));
     } catch (err) {
         ctx.log.error({ err, op: 'antirug.baseline-snapshot-failed', intentId: row.id, pair: row.pair_or_pool }, 'Anti-rug baseline read failed for a position armed under its buy intent; position UNMONITORED by anti-rug');
         alertOnce(ctx, row.id, 'antirug-not-armed', `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${row.token.toLowerCase()} (buy intent ${row.id}, no trade row yet) has NO anti-rug protection: its LP baseline could not be read (${errText(err)}). The exit monitor still runs; check the position.`);
@@ -4482,7 +4487,7 @@ async function armUnderIntent(ctx: ChainContext, row: BuyIntentRow, landed: Land
     );
     alertOnce(ctx, row.id, 'bookkeeping', `*[BUY LANDED — RECORD NOT WRITTEN]* \`${row.token}\` on ${ctx.chain.name}: the buy ${landed.hash} landed, but its trades row could not be written (${reason}). The position is monitored in memory under buy intent ${row.id} (exit monitor and anti-rug); the row is retried each block.`);
     await startExitMonitor(ctx, dex, row.token, intentFeeTier(row), ctx.chain.snipeAmount, ref, balance);
-    if (baseline) await registerAntiRugPosition(ctx, dex, row.token, row.pair_or_pool, ref, intentFeeTier(row), baseline);
+    if (baseline && pool) await registerAntiRugPosition(ctx, dex, row.token, pool, ref, intentFeeTier(row), baseline);
 }
 
 /** Inside the trades-insert transaction of a rebind: the exit_state seed and the LP baseline for the new id. */
@@ -4514,17 +4519,28 @@ function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, tradeId: num
         const trade = getTradeById.get(tradeId) as { status: string; action: string } | undefined;
         if (!trade || trade.action !== 'buy' || trade.status !== 'pending') return;
         const dex = intentDex(ctx, row);
-        if (!dex || !row.pair_or_pool) {
-            escalate(ctx, 'buy.intent.arm-failed', new Error(`no configured DEX ${String(row.dex_name)} or no pool recorded`), `LANDED BUY NOT ARMED for ${row.token} (trade ${tradeId})`, { intentId: row.id, tradeId });
+        if (!dex) {
+            escalate(ctx, 'buy.intent.arm-failed', new Error(`no configured DEX ${String(row.dex_name)}`), `LANDED BUY NOT ARMED for ${row.token} (trade ${tradeId})`, { intentId: row.id, tradeId });
             return;
         }
+        // Plan 24-25 Task 4 (AUD-BUY-049, WR-04): the exit monitor needs no pool, so it starts whenever the
+        // DEX is known (was: nothing armed, and no retry, when the intent recorded no pool, as a deliberate
+        // buy whose pair read failed leaves it). Anti-rug resolves the pool from the factory when the intent
+        // has none (poolForTrade); a failed resolve alerts once and is retried each block like any arming step.
         if (!hasExitMonitorTimer(ctx.chain.name, row.token, positionKey(ref))) {
             const balance: bigint = await new Contract(row.token, ERC20_ABI, ctx.httpProvider).balanceOf(ctx.wallet.address);
             await startExitMonitor(ctx, dex, row.token, intentFeeTier(row), ctx.chain.snipeAmount, ref, balance);
         }
         if (!getRegisteredPositions(ctx.chain.name).some((p) => positionKey(p.ref) === positionKey(ref))) {
-            if (!getLpBaseline.get(tradeId)) await snapshotLpBaseline(ctx, dex, tradeId, row.pair_or_pool, intentFeeTier(row));
-            await registerAntiRugPosition(ctx, dex, row.token, row.pair_or_pool, ref, intentFeeTier(row));
+            let pool: string;
+            try {
+                pool = row.pair_or_pool ?? (await poolForTrade(ctx, dex, tradeId, row.token, intentFeeTier(row)));
+            } catch (err) {
+                alertOnce(ctx, row.id, 'antirug-no-pool', `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${row.token.toLowerCase()} (trade ${tradeId}) has NO anti-rug protection yet: its pool was not recorded and the factory read failed (${alertErrorText(err)}). The exit monitor runs; the pool is retried each block.`);
+                throw err;
+            }
+            if (!getLpBaseline.get(tradeId)) await snapshotLpBaseline(ctx, dex, tradeId, pool, intentFeeTier(row));
+            await registerAntiRugPosition(ctx, dex, row.token, pool, ref, intentFeeTier(row));
         }
         if (buyHash) await recordBuyGas(ctx, tradeId, buyHash);
         ctx.log.info({ op: 'buy.outcome.armed', intentId: row.id, tradeId, token: row.token }, 'The landed buy is armed (exit monitor and anti-rug)');
@@ -5066,6 +5082,11 @@ function alertRebaselineOnce(ctx: ChainContext, tradeId: number, key: string, me
 async function poolForTrade(ctx: ChainContext, dex: DexConfig, tradeId: number, token: string, feeTier: number | null): Promise<string> {
     const fromIntent = (getIntentPoolForTrade.get(tradeId) as { pair_or_pool: string | null } | undefined)?.pair_or_pool;
     if (fromIntent) return fromIntent;
+    return factoryPool(ctx, dex, token, feeTier);
+}
+
+/** The DEX factory's pool of `token` with WETH (V2 getPair, V3 getPool with the fee tier); throws when it has none. */
+async function factoryPool(ctx: ChainContext, dex: DexConfig, token: string, feeTier: number | null): Promise<string> {
     let pool: string;
     if (dex.dexType === 'v3') {
         if (feeTier === null) throw new Error('the V3 trade has no fee tier recorded');
