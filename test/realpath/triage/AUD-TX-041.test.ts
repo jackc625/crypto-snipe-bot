@@ -14,13 +14,15 @@
 // marked stuck while it fails (so its recovery is logged when the nonce settles); the operator gets one
 // alert naming the node's error (the 10 x bound rate); the accepted replacement settles the nonce.
 //
+// Converted to fixedBug with the fix: hashes are deduplicated, and a refused broadcast raises the bid, re-tries every check, marks the wallet stuck and alerts (tx.replace.broadcast-failed).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
 import { parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain';
 import { recordedAlerts } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
 
@@ -74,10 +76,10 @@ describe('AUD-TX-041: a failed replacement broadcast is retried silently every p
         const v = run.value() as { kind?: string } | undefined;
         const alerted = recordedAlerts().map((a) => String(a.message)).filter((m) => m.includes(NODE_ERROR));
 
-        knownBug(ctx, 'AUD-TX-041', {
+        // closes-finding: AUD-TX-041
+        fixedBug(ctx, 'AUD-TX-041', {
             claim: 'failed-replacement-broadcast-retried-silently',
             correct: { settled: true, kind: 'mined', refused: REFUSED, duplicateOnSigned: 0, broadcastFailedLogged: REFUSED, stuckRecovered: 1, alerted: 1 },
-            observed: { settled: true, kind: 'mined', refused: REFUSED, duplicateOnSigned: REFUSED, broadcastFailedLogged: 0, stuckRecovered: 0, alerted: 0 },
             actual: {
                 settled: run.done(),
                 kind: v?.kind ?? null,
@@ -87,8 +89,6 @@ describe('AUD-TX-041: a failed replacement broadcast is retried silently every p
                 stuckRecovered: opEntries('tx.stuck.recovered').length,
                 alerted: alerted.length,
             },
-            expectedPlain: 'Each replacement hash reaches the write-ahead record once; a refused broadcast is logged, raises the bid, marks the wallet stuck and alerts the operator with the node error.',
-            actualPlain: 'Each poll re-signs the same replacement: its hash reaches onSigned again every time, nothing is logged under its own op, the wallet is not marked stuck and the operator is not alerted.',
         });
     });
 });

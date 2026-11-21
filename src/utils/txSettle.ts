@@ -222,6 +222,25 @@ function bidText(b: FeeBid): string {
   return 'gasPrice' in b ? `gasPrice ${gwei(b.gasPrice)} gwei` : `maxFee ${gwei(b.maxFeePerGas)} gwei, tip ${gwei(b.maxPriorityFeePerGas)} gwei`;
 }
 
+/** AUD-TX-041: each fee field the higher of the two bids (one fee market; a mixed pair keeps `b`). */
+function higherBid(a: FeeBid, b: FeeBid): FeeBid {
+  if ('gasPrice' in a && 'gasPrice' in b) return { gasPrice: a.gasPrice > b.gasPrice ? a.gasPrice : b.gasPrice };
+  if (!('gasPrice' in a) && !('gasPrice' in b)) {
+    return {
+      maxFeePerGas: a.maxFeePerGas > b.maxFeePerGas ? a.maxFeePerGas : b.maxFeePerGas,
+      maxPriorityFeePerGas: a.maxPriorityFeePerGas > b.maxPriorityFeePerGas ? a.maxPriorityFeePerGas : b.maxPriorityFeePerGas,
+    };
+  }
+  return b;
+}
+
+/** The node's own error text of a failed RPC call (ethers keeps it under info.error), else the error's message. */
+function nodeErrorText(err: unknown): string {
+  const e = err as { info?: { error?: { message?: unknown } }; error?: { message?: unknown }; shortMessage?: unknown; message?: unknown } | null;
+  const text = e?.info?.error?.message ?? e?.error?.message ?? e?.shortMessage ?? e?.message;
+  return typeof text === 'string' && text !== '' ? text : String(err);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => {
     const t = setTimeout(r, ms);
@@ -292,6 +311,8 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
   /** True while the ceiling blocks a valid replacement: the settle re-tries one every block. */
   let blocked = false;
   let lastStuckAlertAt: number | null = null;
+  /** AUD-TX-041: the last tx.replace.broadcast-failed alert (at most once per 10 x the bound). */
+  let lastBroadcastAlertAt: number | null = null;
   /** tx.stuck.antirug-blocked: the last alert per waiting eligible op (at most once per 10 x the bound each). */
   const blockedAlertAt = new Map<string, number>();
   let emptyScans = 0;
@@ -380,17 +401,43 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       ...bid,
     });
     const hash = keccak256(raw);
+    // AUD-TX-041 (WR-26): a hash already signed at this nonce (the same bid signed again) is not recorded
+    // or pushed a second time; only a new hash reaches the caller's write-ahead record.
+    const known = hashes.some((h) => h.toLowerCase() === hash.toLowerCase());
+    if (!known) {
+      try {
+        opts.onSigned?.(hash, nonce, { deadlineTs: opts.deadlineTs });
+      } catch (err) {
+        const msg = `*[TX NOT REPLACED]* ${ctx.chain.name}: the ${what} at nonce ${nonce} (${hashes[hashes.length - 1]}) is still unmined, and its replacement could not be recorded before broadcast (${err instanceof Error ? err.message : String(err)}); nothing was sent. The wallet lock is kept; the next check tries again.`;
+        sink.error({ op: 'tx.replace.record-failed', chain: ctx.chain.name, wallet, nonce, hash, err }, msg);
+        await alert(msg);
+        return false;
+      }
+      hashes.push(hash);
+    }
     try {
-      opts.onSigned?.(hash, nonce, { deadlineTs: opts.deadlineTs });
+      await withTimeout(() => ctx.httpProvider.broadcastTransaction(raw), rpcTimeoutMs(), 'broadcast replacement');
     } catch (err) {
-      const msg = `*[TX NOT REPLACED]* ${ctx.chain.name}: the ${what} at nonce ${nonce} (${hashes[hashes.length - 1]}) is still unmined, and its replacement could not be recorded before broadcast (${err instanceof Error ? err.message : String(err)}); nothing was sent. The wallet lock is kept; the next check tries again.`;
-      sink.error({ op: 'tx.replace.record-failed', chain: ctx.chain.name, wallet, nonce, hash, err }, msg);
-      await alert(msg);
+      // AUD-TX-041 (WR-26, D-05): the broadcast failed (refused, or timed out and maybe accepted). The bid
+      // is treated as possibly live: the last bid rises to it field by field, so the next replacement
+      // clears it by the bump; the settle re-tries every check (blocked), the wallet is marked stuck, and
+      // the operator is alerted with the node's text at most once per 10 x the bound.
+      lastBid = higherBid(lastBid, bid);
+      blocked = true;
+      const nodeText = nodeErrorText(err);
+      mark(`replacement ${hash} at ${bidText(bid)} could not be broadcast: ${nodeText}`, false);
+      const now = Date.now();
+      const msg =
+        `*[TX REPLACEMENT NOT BROADCAST]* ${ctx.chain.name}: the ${what} at nonce ${nonce} of wallet \`${wallet}\` is unmined after ${Math.round((now - waitStart) / 1000)} s; ` +
+        `its replacement ${hash} at ${bidText(bid)} could not be broadcast: ${nodeText}. The wallet lock is KEPT (D-05) and the wallet is marked stuck; ` +
+        `the bot re-checks every block and sends a higher replacement while one fits under the ceiling, and recovers by itself when the nonce settles.`;
+      sink.error({ op: 'tx.replace.broadcast-failed', chain: ctx.chain.name, wallet, nonce, hash, bid: bidText(bid), nodeError: nodeText, leg, err }, msg);
+      if (lastBroadcastAlertAt === null || now - lastBroadcastAlertAt >= 10 * boundMs) {
+        lastBroadcastAlertAt = now;
+        await alert(msg);
+      }
       return false;
     }
-    hashes.push(hash);
-    const sentOk = await bounded(sink, 'broadcast replacement', () => ctx.httpProvider.broadcastTransaction(raw));
-    if (sentOk === undefined) return false;
     const prev = lastBid;
     lastBid = bid;
     const msg =
