@@ -19,6 +19,14 @@
 //                         (the force-kill point AC-65 names: after the copy, before the cleanup).
 //                         The copy itself is the real fs.copyFileSync; only the block is added,
 //                         through the fs module object dbPath.ts calls, in this child only.
+//   copy-fails <db> <tmp> (plan 24-23 Task 3, AUD-DB-038) the same as return, but the probe's first
+//                         copy of the main database file throws EBUSY (as a copy racing a live
+//                         writer can), injected through the same fs module object; later copies are
+//                         the real fs.copyFileSync. Every better-sqlite3 connection that reads a
+//                         pragma is recorded by its file name (a recorder on the shared
+//                         Database.prototype.pragma; it changes nothing), and the child prints
+//                         `PROBE_OK <user_version> live-opens=<n>` (n: connections on <db> itself)
+//                         or, when the probe throws, `PROBE_THREW <code> live-opens=<n>`.
 // The OS temp folder is set by TEMP, TMP and TMPDIR inside this process, before the probe runs (the
 // spawner keeps those OS keys for itself, and os.tmpdir() reads them at each call).
 // Anything unexpected prints `ERROR <message as JSON>` and exits 2.
@@ -62,7 +70,7 @@ try {
         say('CREATED');
         process.exit(0);
     }
-    if (mode !== 'return' && mode !== 'throw' && mode !== 'hang') {
+    if (mode !== 'return' && mode !== 'throw' && mode !== 'hang' && mode !== 'copy-fails') {
         say(`ERROR ${JSON.stringify(`unknown mode ${String(mode)}`)}`);
         process.exit(2);
     }
@@ -78,6 +86,34 @@ try {
                 for (;;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
             }
         };
+    }
+    if (mode === 'copy-fails') {
+        const realCopy = fsModule.copyFileSync;
+        let failed = false;
+        (fsModule as { copyFileSync: typeof fs.copyFileSync }).copyFileSync = (src, dest, flags) => {
+            if (!failed && String(src) === db) {
+                failed = true;
+                throw Object.assign(new Error(`EBUSY: resource busy or locked, copyfile '${String(src)}' -> '${String(dest)}'`), { code: 'EBUSY', errno: -4082, syscall: 'copyfile' });
+            }
+            realCopy(src, dest, flags);
+        };
+        const opened = new Set<{ name: string }>();
+        const proto = Database.prototype as unknown as { pragma: (this: { name: string }, ...args: unknown[]) => unknown };
+        const realPragma = proto.pragma;
+        proto.pragma = function (this: { name: string }, ...args: unknown[]) {
+            opened.add(this);
+            return realPragma.apply(this, args);
+        };
+        const liveOpens = (): number => [...opened].filter((c) => path.resolve(c.name).toLowerCase() === path.resolve(db).toLowerCase()).length;
+        let probe;
+        try {
+            probe = probeExistingDb(db);
+        } catch (err) {
+            say(`PROBE_THREW ${String((err as { code?: unknown }).code ?? 'no-code')} live-opens=${liveOpens()}`);
+            process.exit(0);
+        }
+        say(`PROBE_OK ${String(probe.userVersion)} live-opens=${liveOpens()}`);
+        process.exit(0);
     }
     if (mode === 'throw') {
         try {
