@@ -1,0 +1,58 @@
+{
+  "id": "AUD-ANTIRUG-038",
+  "title": "Since the exit watchdog gives up at the ladder bound, one anti-rug attempt can outlast the D-40 retry window, so a failed long attempt is never retried",
+  "kind": "finding",
+  "area": "src",
+  "slice": "ANTIRUG",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/anti-rug/detector.ts",
+    "src/exitEngine.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:743-768@c9cc309b5be608dfce18d373cfd09c79b3ee74de",
+      "note": "onEscapeBlock counts blocksSeen on every new block, the in-flight attempt's blocks included, and closes the escape (antirug.retry.exhausted) once blocksSeen > retryBlocks after the attempt returns"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:915-933@c9cc309b5be608dfce18d373cfd09c79b3ee74de",
+      "note": "exitGiveUpMs (plan 24-27, AUD-EXIT-032): the anti-rug dispatch now gives up at the exit's own ladder bound, 657 s on ETH and 843 s on BSC at test/.env.test values, never at the old 60 s"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-ANTIRUG-004.test.ts escape-behind-unreplaceable-stuck-nonce-dropped (24-27 slice 2, Node 22.16.0)",
+      "note": "with NONCE_LOCK_PRIORITY_WAIT_MS raised past the give-up bound, the first escape runs ~597 s on Base (150 retry blocks of 2 s = 300 s), and the retry window has ended when it returns; the case was kept at the default lock bound (150 s), which leaves room for the retries"
+    }
+  ],
+  "sibling_sites_checked": "The retry windows of the shipped templates (.env.example): ETH 25 blocks of 12 s and BSC 100 of 3 s (about 300 s each), Base 150 of 2 s and Arbitrum 1000 of 0.25 s (refused at boot once AUD-EXIT-044 lands). The worker watchdog's routine exits have no block-counted retry window (their failures re-arm the poll timer). The evaluation retry (antirug.event.retry) runs before any dispatch and has no in-flight attempt.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 24-27 slice 2 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: an anti-rug escape whose first attempt fails after running longer than the retry window (about 300 s on ETH and BSC) gets no retry for that rug event: the position stays held and monitored with one RETRY EXHAUSTED alert. Condition: an attempt that runs past 300 s and still fails (the private attempt, the no-double-sell guard and the public fallback's settle all slow, e.g. RPC timeouts or a stuck-nonce wait); a normal miss reaches its fallback in about 100-160 s. Before AUD-EXIT-032's fix every attempt was given up at 60 s, so retries ran but none reached the public fallback; this is not worse than that, but it narrows D-40's retry design.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-032",
+    "AUD-ANTIRUG-004"
+  ],
+  "tags": [
+    "phase-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-45",
+  "recommendation": "Count the retry window from the end of the attempt in flight (or size retryBlocks above the anti-rug give-up bound); owner: a later Phase 24 plan or the gap-closure pass",
+  "reported_by": [
+    "claude (24-27 executor, slice 2)"
+  ],
+  "found_date": "2026-11-21",
+  "audited_sha": "c9cc309b5be608dfce18d373cfd09c79b3ee74de",
+  "owner_phase": "24",
+  "found_phase": "24"
+}
