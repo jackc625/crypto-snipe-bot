@@ -63,5 +63,11 @@
   "found_date": "2026-11-20",
   "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "real path: two held positions, P2 pulled 95 percent while stopped; the restart backfill gives no verdict for P2",
+    "test_id": "AUD-ANTIRUG-028"
+  }
 }
