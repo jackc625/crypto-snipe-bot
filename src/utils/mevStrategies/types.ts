@@ -116,7 +116,8 @@ export interface TakeoverInput {
   priorHashes: readonly string[];
   /** The taker's token (named in the lender's alert). */
   token?: string;
-  recordSigned(hash: string, nonce: number, info?: { token?: string }): void;
+  /** `lastTargetBlock`: a Flashbots bundle transaction's last target block (AUD-TX-040); unset for a public or relayed one. */
+  recordSigned(hash: string, nonce: number, info?: { token?: string; lastTargetBlock?: number }): void;
   settle(result: { status: 'taken'; hash: string } | { status: 'lost-race' }): void;
   /**
    * Plan 24-12 Task 12 (D-57, AC-40): set by an upgraded routine exit taking its OWN settling transaction

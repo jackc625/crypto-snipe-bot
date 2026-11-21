@@ -10,21 +10,28 @@
 // fixtures/AUD-TX-036-takeover.ts): T bought and armed (its allowance in place), a deliberate public buy
 // of B accepted by the node and held unmined (the lender). T's anti-rug exit (the real
 // src/anti-rug/exitTrigger.ts dispatch) is lent the nonce and sends its sell as a Flashbots bundle on it;
-// no bundle is ever included. The exit runs to its end, and the grant comes back unsettled from both of
-// its acquisitions (its approval acquisition signs nothing: the allowance is in place). Then the base fee rises above the lender's maxFee (below the routine
-// ceiling ETH_MAX_GAS_PRICE_GWEI) and blocks keep coming for 90 s of fake time. Correct: the dead bundle
-// hash (its last target block passed) does not stop the lender's ladder, so the lender signs a
-// same-nonce replacement at a valid bump.
+// no bundle is ever included, and every public transaction of the wallet on that nonce (the lender's and
+// any replacement of it) is kept out of blocks. The exit runs to its end, and the grant comes back
+// unsettled from both of its acquisitions (its approval acquisition signs nothing: the allowance is in
+// place). Then the base fee rises above the lender's maxFee (below the routine ceiling
+// ETH_MAX_GAS_PRICE_GWEI) and blocks keep coming for 90 s of fake time. Correct: the dead bundle hash
+// (its last target block passed) does not stop the lender's ladder, so the lender signs a same-nonce
+// replacement at a valid bump.
+//
+// Converted to fixedBug with the fix: the Flashbots taker records its hash with its last target block, and
+// past that block the hash no longer stops the lender's replacements. In the conversion the lender's
+// replacements are held unmined like its first transaction, and are counted from the dispatch: the fixed
+// ladder replaces once its wait bound passed, which can be before the base fee rises.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { stepFor } from '../harness/world';
 import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { ETH_BLOCK_MS, GWEI, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic, walletPublicSends } from './fixtures/AUD-TX-036-takeover';
+import { ETH_BLOCK_MS, GWEI, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic, senderOf } from './fixtures/AUD-TX-036-takeover';
 
 describe('AUD-TX-040: a dead Flashbots takeover hash turns off the lender\'s replacement ladder', () => {
     it('dead-flashbots-taker-hash-stops-replacement-ladder: T\'s takeover bundle misses every target block and the exit ends; the base fee then rises above the lender\'s maxFee and the lender replaces its transaction', { timeout: 300_000 }, async (ctx) => {
@@ -35,7 +42,12 @@ describe('AUD-TX-040: a dead Flashbots takeover hash turns off the lender\'s rep
         const takers = () => sellsSince(sc, d.from).filter((s) => s.route === 'bundle' && s.tx.nonce === w.stuckNonce);
         const returned = () => opEntries('tx.takeover.returned');
         const exitEnded = () => recordedLogs().some((l) => l.obj?.op === 'exit.failed.held' || l.obj?.op === 'exit.full.failed');
-        await driveEth(sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, mode: 'miss', until: () => d.settled() && exitEnded() && returned().length > 0 });
+        const wallet = sc.wallet.address.toLowerCase();
+        const lenderTarget = String(w.publicSend.tx.to).toLowerCase();
+        const lenderSends = () => node.submitted.filter((s) => s.route === 'public' && s.tx.nonce === w.stuckNonce && senderOf(s) === wallet && String(s.tx.to).toLowerCase() === lenderTarget);
+        // The lender's first transaction and every replacement of it stay out of blocks.
+        const heldLender = { has: (h: string) => w.held.has(h) || lenderSends().some((s) => s.hash === h) } as unknown as ReadonlySet<string>;
+        await driveEth(sc, { forMs: TAKEOVER_WINDOW_MS, held: heldLender, mode: 'miss', until: () => d.settled() && exitEnded() && returned().length > 0 });
         // Setup facts: T took the lender's nonce over with a bundle, which never mined, and the grant came back.
         expect(takers().length).toBeGreaterThan(0);
         expect(takers().every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
@@ -44,7 +56,6 @@ describe('AUD-TX-040: a dead Flashbots takeover hash turns off the lender\'s rep
         // The base fee rises above the lender's maxFee; an empty block every 12 s for 90 s.
         const lenderMaxFee = w.publicSend.tx.maxFeePerGas!;
         const baseFee = lenderMaxFee + 5n * GWEI;
-        const fromSubmit = node.submitted.length;
         const end = Date.now() + 90_000;
         let next = Date.now();
         while (Date.now() < end) {
@@ -54,12 +65,12 @@ describe('AUD-TX-040: a dead Flashbots takeover hash turns off the lender\'s rep
             }
             await stepFor(250, 50);
         }
-        const replacements = walletPublicSends(sc, fromSubmit).filter((s) => s.tx.nonce === w.stuckNonce);
+        const replacements = lenderSends().filter((s) => s.hash !== w.publicSend.hash);
 
-        knownBug(ctx, 'AUD-TX-040', {
+        // closes-finding: AUD-TX-040
+        fixedBug(ctx, 'AUD-TX-040', {
             claim: 'dead-flashbots-taker-hash-stops-replacement-ladder',
             correct: { headPastLastTarget: true, lentTo: 'antirug.approve,antirug.sell', grantReturned: 'unused,unused', lenderReplaced: true, replacedLogged: true },
-            observed: { headPastLastTarget: true, lentTo: 'antirug.approve,antirug.sell', grantReturned: 'unused,unused', lenderReplaced: false, replacedLogged: false },
             actual: {
                 headPastLastTarget: node.head > lastTarget,
                 lentTo: opEntries('tx.takeover.lend').map((e) => String(e.takenBy)).join(','),
@@ -67,8 +78,6 @@ describe('AUD-TX-040: a dead Flashbots takeover hash turns off the lender\'s rep
                 lenderReplaced: replacements.length > 0,
                 replacedLogged: opEntries('tx.replaced.stuck').length > 0,
             },
-            expectedPlain: 'A Flashbots taker hash whose last target block passed cannot land, so it does not stop the lender: with the base fee above its maxFee the lender signs a same-nonce replacement.',
-            actualPlain: 'The dead bundle hash closes the lender\'s replacement branch: the lender never replaces, marks nothing stuck and sends no alert.',
         });
     });
 });

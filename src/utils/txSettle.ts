@@ -148,9 +148,11 @@ export interface TakeoverPayload {
   /**
    * Call with the takeover transaction's hash after signing it and BEFORE any send: it reaches the
    * lender's write-ahead record (onSigned, tagged takeover) synchronously; a throw means send nothing.
-   * `token` is the taker's token, named in the lender's alert.
+   * `token` is the taker's token, named in the lender's alert. `lastTargetBlock` (a Flashbots bundle
+   * transaction, AUD-TX-040): the last block it can land in; past it the hash no longer stops the lender's
+   * own replacement ladder.
    */
-  recordSigned(hash: string, nonce: number, info?: { token?: string }): void;
+  recordSigned(hash: string, nonce: number, info?: { token?: string; lastTargetBlock?: number }): void;
 }
 
 const lentPayloads = new WeakSet<object>();
@@ -303,7 +305,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
   const hashes: string[] = [sent.hash];
   const prior: readonly string[] = opts.priorHashes ?? [];
   /** D-57: the hashes a taker signed on this nonce (reported through the grant's recordSigned), with the taker's op. */
-  const takeoverHashes: Array<{ hash: string; by: string; token?: string }> = [];
+  const takeoverHashes: Array<{ hash: string; by: string; token?: string; lastTargetBlock?: number }> = [];
   let lastBid: FeeBid = bidOf(sent);
   let waitStart = Date.now();
   const startBlock = (await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber())) ?? null;
@@ -355,6 +357,21 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
     );
     await alert(msg);
     return finish({ kind: 'preempted-by-antirug', nonce, cancelledHashes: [...hashes], takeoverHash: t.hash, takenBy: t.by });
+  };
+
+  /**
+   * AUD-TX-040 (WR-25, D-05, D-57): true while a taker's transaction on this nonce can still land, so the
+   * settle signs no replacement of its own over it: a public or bloXroute taker transaction (no last
+   * target block) until the nonce settles; a Flashbots bundle transaction only until the head passes its
+   * last target block. A dead bundle hash no longer closes the D-05 ladder (its replacement, stuck mark
+   * and alert). A failed head read counts as "can still land" (the next check reads again).
+   */
+  const takerMayStillLand = async (): Promise<boolean> => {
+    if (takeoverHashes.length === 0) return false;
+    if (takeoverHashes.some((t) => t.lastTargetBlock === undefined)) return true;
+    const head = await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber());
+    if (head === undefined) return true;
+    return takeoverHashes.some((t) => t.lastTargetBlock !== undefined && head <= t.lastTargetBlock);
   };
 
   /**
@@ -531,11 +548,11 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       token: opts.token,
       spender: opts.spender,
       ownerOp: ownerOp,
-      recordSigned: (hash: string, n: number, info?: { token?: string }) => {
+      recordSigned: (hash: string, n: number, info?: { token?: string; lastTargetBlock?: number }) => {
         // Durable before broadcast (D-57): the lender's write-ahead record gets the tagged hash; a throw
         // reaches the taker, which then sends nothing.
         opts.onSigned?.(hash, n, { takeover: { by: takerOp } });
-        takeoverHashes.push({ hash, by: takerOp, token: info?.token });
+        takeoverHashes.push({ hash, by: takerOp, token: info?.token, ...(info?.lastTargetBlock !== undefined ? { lastTargetBlock: info.lastTargetBlock } : {}) });
       },
     };
     lentPayloads.add(p);
@@ -650,9 +667,10 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       } else if (t !== undefined && t.r.kind === 'below-bump' && Date.now() - waitStart >= boundMs) {
         await takeoverBlockedNow(t.r, t.r.field === 'maxPriorityFeePerGas' ? 'MEV_SELL_MAX_PRIORITY_FEE_GWEI' : t.knob);
       }
-    } else if (takeoverHashes.length === 0 && (Date.now() - waitStart >= boundMs || blocked)) {
+    } else if ((Date.now() - waitStart >= boundMs || blocked) && !(await takerMayStillLand())) {
       // Still pending at the bound (or stuck at the ceiling: re-tried every block). A nonce a taker
-      // signed on (an unsettled grant came back) is never outbid by a replacement of ours.
+      // signed on (an unsettled grant came back) is never outbid by a replacement of ours while the
+      // taker's transaction can still land (AUD-TX-040: a Flashbots one only until its last target block).
       await tryReplace();
     }
     if (lendable && scope !== null && eligibleWaiter() === undefined && !upgraded()) {

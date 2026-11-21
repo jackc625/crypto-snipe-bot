@@ -471,7 +471,8 @@ export class FlashbotsMevStrategy implements MevStrategy {
         // D-57: the takeover transaction's hash reaches the lender's write-ahead record before the
         // bundle reaches the relay; a throw sends nothing and leaves the grant unsettled.
         const takeoverHash = keccak256(signedBundle[0]);
-        tk.recordSigned(takeoverHash, a.nonce, { token: tk.token });
+        // AUD-TX-040 (WR-25): with its last target block, so the lender's ladder is not stopped by it once it can no longer land.
+        tk.recordSigned(takeoverHash, a.nonce, { token: tk.token, lastTargetBlock });
         log.warn(
           { op: 'tx.takeover.signed', route: 'flashbots', nonce: a.nonce, hash: takeoverHash, cancelled: tk.priorHashes.map((hash) => ({ hash })), maxFeePerGas: populatedTx.maxFeePerGas?.toString() ?? null, maxPriorityFeePerGas: populatedTx.maxPriorityFeePerGas?.toString() ?? null, gasPrice: populatedTx.gasPrice?.toString() ?? null },
           'Anti-rug takeover: bundle transaction signed on the settling nonce at the replacement bump, before any relay send',
