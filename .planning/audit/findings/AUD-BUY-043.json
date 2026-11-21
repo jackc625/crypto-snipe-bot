@@ -41,7 +41,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md CR-01, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-25 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -65,9 +65,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "RED in test/realpath/triage/AUD-BUY-043.test.ts: a position whose anti-rug registration throws, or a chain whose anti-rug arm throws, at the boot's resume fails the whole start (escalateStartupFailure, exit 1 at once) with no alert",
-    "test_id": "AUD-BUY-043"
+    "note": "the anti-rug resume contains each position's registration and each chain's arm (alerted, retried each block); a boot step failing from the reconciliation on alerts UNMONITORED and starts the controlled shutdown",
+    "test_id": "AUD-BUY-043",
+    "fix_commit": "19ee7da924eb9c50b36c41a4b24de1d7a66de730"
   }
 }
