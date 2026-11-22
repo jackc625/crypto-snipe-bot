@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
 Plan: 22 of 29
 Status: Executing the 8 gap-closure plans 24-22..24-29 (`/gsd-execute-phase 24 --gaps-only`, after verification gaps_found); plans 24-01..24-21 complete
-Last activity: 2026-11-20 — gap-closure execution started (24-22 first)
+Last activity: 2026-11-21 — paused after 24-27: gap plans 24-22..24-27 complete (6 of 8; the operator's fork replay passed, 24-FORK-GAPFIX.json); next 24-28, then 24-29 (hand-off: phases/24-capital-safety-fixes/.continue-here.md)
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)

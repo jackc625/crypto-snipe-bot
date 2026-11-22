@@ -1,42 +1,41 @@
 {
   "version": "1.0",
-  "timestamp": "2026-11-18T06:42:46.373Z",
+  "timestamp": "2026-11-21T23:58:18.978Z",
   "phase": "24",
   "phase_name": "Capital-Safety Fixes",
   "phase_dir": ".planning/phases/24-capital-safety-fixes",
-  "plan": 12,
-  "task": 11,
-  "total_tasks": 12,
+  "plan": 28,
+  "task": 0,
+  "total_tasks": 10,
   "status": "paused",
   "completed_tasks": [
-    {"id": "24-05", "name": "Nonce lock, signing-path bounds, same-token anti-rug upgrade (11 findings)", "status": "done", "commit": "4011517"},
-    {"id": "24-06", "name": "Boot, containment, process lock, DB probe, DB owner (8 findings)", "status": "done", "commit": "254bab9"},
-    {"id": "24-07", "name": "WebSocket owner (6 findings + D-63 net)", "status": "done", "commit": "c226a96"},
-    {"id": "24-08", "name": "Wave A gate (25 findings verified)", "status": "done", "commit": "5a1e98c"},
-    {"id": "24-09", "name": "Risk limits and settings (12 findings)", "status": "done", "commit": "5f3b874"},
-    {"id": "24-10", "name": "Buy records and exclusivity (8 findings)", "status": "done", "commit": "fcbef77"},
-    {"id": "24-11", "name": "Buy intake, floors, safety gates (14 findings)", "status": "done", "commit": "83db00c"},
-    {"id": "24-12", "name": "Fee model, bounded settle, D-57/D-58 takeover: Tasks 1-10 done (10 findings incl. AUD-TX-002), Tasks 11-12 not started", "status": "in_progress", "commit": "076a0a6"}
+    {"id": "24-22", "name": "G7 tools and registration of the 112 gap findings", "status": "done", "commit": "2ef7077c"},
+    {"id": "24-23", "name": "G5 settings, DB and risk", "status": "done", "commit": "ee09b263"},
+    {"id": "24-24", "name": "G1 anti-rug detector and WebSocket owner", "status": "done", "commit": "4bc62aae"},
+    {"id": "24-25", "name": "G4 buy path, boot and alerts", "status": "done", "commit": "2a9b73e4"},
+    {"id": "24-26", "name": "G3 wallet lock, settle and relays", "status": "done", "commit": "596c50c3"},
+    {"id": "24-27", "name": "G2 exits and the operator's fork replay (24-FORK-GAPFIX.json)", "status": "done", "commit": "1a96d1ad"}
   ],
   "remaining_tasks": [
-    {"id": "24-12 Task 11", "name": "AUD-BUY-025 (Flashbots taker)", "status": "not_started"},
-    {"id": "24-12 Task 12", "name": "AUD-EXIT-009 (bloXroute taker, every exit wait site)", "status": "not_started"},
-    {"id": "24-12 close", "name": "one flip gate --since 4634e75, one end gate wave-gate.sh A, SUMMARY, STATE/ROADMAP", "status": "not_started"},
-    {"id": "24-13..24-21", "name": "remaining plans (24-15 and 24-20 are wave gates; 24-16 and 24-21 have operator steps)", "status": "not_started"}
+    {"id": "24-28", "name": "G6 API and dashboard (10 tasks; Task 10 operator dashboard checks)", "status": "not_started"},
+    {"id": "24-29", "name": "Close-out: gate run D, final R9, R10 re-run, documents, SEAL-24b", "status": "not_started"}
   ],
   "blockers": [],
   "async_jobs": [],
   "human_actions_pending": [
-    {"action": "Add TELEGRAM_ALLOW_MODE (sender|channel|both|either, no default) to the real .env before the bot's next start", "context": "24-11 AUD-BUY-006: boot refuses without it", "blocking": false},
-    {"action": "Confirm the agent-chosen BSC/Base/Arbitrum gas ceilings (20/60, 5/15, 5/15 gwei) and tip floor/step (0.1/0.1, 0.01/0.01, 0.01/0.01) before enabling those chains", "context": "24-12 Tasks 5-6 defaults", "blocking": false},
-    {"action": "Optional: powercfg /change standby-timeout-ac 0 so the PC does not sleep during long runs", "context": "the PC slept 9.5 h during 24-12 on 2026-11-17", "blocking": false}
+    {"action": "Dashboard checks at 24-28 Task 10", "context": "checkpoint:human-verify after the dashboard rebuild (WR-53)", "blocking": true},
+    {"action": "R10 preflight re-run at 24-29", "context": "new setting bounds from 24-23/24-27 refuse boot outside range", "blocking": true},
+    {"action": "Confirm or reverse D-376 (UUPS proxies refused), note D-385 and D-428", "context": "listed in orchestrator/notes/24-29-relay.md", "blocking": false},
+    {"action": "Live npm run db:upgrade (bot stopped)", "context": "only after 24-28's IN-39 schema step; 24-29 records when safe", "blocking": false}
   ],
   "decisions": [
-    {"decision": "D-61 test-run economy: no duplicate orchestrator gate, trust recorded results, author proof once (wave gates validate records)", "rationale": "operator 2026-11-16", "phase": "24"},
-    {"decision": "D-62..D-66, D-69 operator rulings mid-phase (AUD-ANTIRUG-026 fix in 24-07; D-01 net covers uncaught exceptions; envSentinel counts parser keys; AUD-EXIT-017 stricter claim; AUD-ANTIRUG-027 fixed in 24-10; one redo of 52ff220)", "rationale": "operator answers to executor checkpoints", "phase": "24"},
-    {"decision": "D-68 speed rules: lean start-up reading, one flip gate per plan, AC-10 at wave gates, executors decide safer-reading conflicts", "rationale": "operator 2026-11-17", "phase": "24"}
+    {"decision": "D-404 fix AUD-TX-050 in 24-26", "rationale": "operator choice", "phase": "24"},
+    {"decision": "D-411 fix AUD-TX-051 in 24-26; same-family late-lender rule", "rationale": "operator choice", "phase": "24"},
+    {"decision": "D-426 bloXroute cancels the open nonce under the lock", "rationale": "operator choice", "phase": "24"},
+    {"decision": "D-453 anti-rug retry window counts only while no attempt runs", "rationale": "operator choice", "phase": "24"},
+    {"decision": "Orchestrator runs the whole realpath project and check:recordings-compared after each plan", "rationale": "drift hidden by per-slice test scoping", "phase": "24"}
   ],
-  "uncommitted_files": [" M .planning/config.json", " M .planning/state.json"],
-  "next_action": "In a fresh session: /gsd-execute-phase 24. The safe-resume gate will see 24-12 commits without a SUMMARY: that is the expected mid-plan pause, not an anomaly. Rebuild the 24-12 prompt with node .planning/phases/24-capital-safety-fixes/orchestrator/build-prompt.js 24-12 false > <new scratchpad>/prompt-24-12-c7.md and dispatch a gsd-executor continuation (CONTINUATION 7 in orchestrator/notes/24-12.md).",
-  "context_notes": "Paused because the orchestrator context passed 65%: its CONTEXT WARNING percentage reached the executor agents, which then stopped early (226-415K tokens instead of 600-850K), multiplying restarts. Executor hand-offs now live in the repo under orchestrator/handoffs/<plan>/."
+  "uncommitted_files": [" M .planning/config.json", " M .planning/intel/API-SURFACE.md", " M .planning/state.json"],
+  "next_action": "/gsd-execute-phase 24 --gaps-only; confirm 24-27's post-plan check; write orchestrator/notes/24-28-s1.md and dispatch 24-28 slice 1",
+  "context_notes": "Sequential gap closure with one-page cards (orchestrator/gap-mkcard.sh). Next free decision number D-499. Relay list for 24-29 in orchestrator/notes/24-29-relay.md."
 }
