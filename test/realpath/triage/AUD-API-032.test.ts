@@ -23,15 +23,19 @@
 // public sells submitted after the read is answered, and the row after.
 //   Correct:  the row reads failed-held budget-expired, no public sell is submitted after the budget ended, and the
 //             row stays failed-held budget-expired.
-//   Observed: the row reads failed-held budget-expired, then the fallback sell is signed and submitted, lands, and the
-//             row flips to sold (late).
+//   Observed before the 24-28 fix: the row reads failed-held budget-expired, then the fallback sell is signed and
+//             submitted, lands, and the row flips to sold.
+// Since the fix, executeFullSell passes the public fallbacks (V2 and V3) a hook that runs right after the fallback sell
+// is signed and before anything of it is sent (the takeover path too): it checks the budget (ExitAbort
+// 'budget-expired', nothing broadcast) and, when the check passes, marks the sell signed in the same step. The claim
+// below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import type { Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, type Scenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { holdWalletLock, openEmergencyDash, positionOf, senderOf } from './fixtures/AUD-API-004-emergency';
@@ -98,13 +102,11 @@ describe('AUD-API-032: the public fallback sell can still be signed after the jo
         // Setup fact: the body that was parked is the fallback's (its submit was logged once).
         expect(opEntries('exit.fallback.public.submit', fromLog)).toHaveLength(1);
 
-        knownBug(ctx, 'AUD-API-032', {
+        // closes-finding: AUD-API-032
+        fixedBug(ctx, 'AUD-API-032', {
             claim: 'fallback-signed-after-budget-expired',
             correct: { atExpiry: ['failed-held', 'budget-expired'], publicSellsAfterExpiry: 0, after: ['failed-held', 'budget-expired'] },
-            observed: { atExpiry: ['failed-held', 'budget-expired'], publicSellsAfterExpiry: 1, after: ['sold', null] },
             actual: { atExpiry: [atExpiry?.state ?? null, atExpiry?.reason ?? null], publicSellsAfterExpiry: sellsOf(sc, from, 'public').length - publicBefore, after: [after?.state ?? null, after?.reason ?? null] },
-            expectedPlain: 'once the job gave the position up at its budget, the fallback sell is never signed or sent',
-            actualPlain: 'the fallback sell is signed and sent after the budget ended, lands, and the row flips to sold',
         });
     });
 });

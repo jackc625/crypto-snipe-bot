@@ -1288,8 +1288,16 @@ async function executePublicFallbackSell(
     lockOpts: NonceLockOptions = {},
     onSent: () => void = () => undefined,
     rec?: ExitAttemptRecorder,
+    beforeSend?: () => void,
 ): Promise<{ sent: true; hash: string } | { sent: false; cause: string }> {
     const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.wallet);
+    // Plan 24-28 slice 2 (AUD-API-032, the WR-39 window on the fallback): `beforeSend` runs synchronously after the
+    // sell is signed and before anything of it is sent (on the takeover path too, through its onSigned); a throw there
+    // (a dashboard sell whose budget ended during the body's own reads) broadcasts nothing.
+    const sellSigned = (a: AttemptSigned): void => {
+        beforeSend?.();
+        rec?.onSigned(a);
+    };
     const path = [tokenAddress, ctx.chain.wethAddress];
     const position: SellQuotePosition = { dex, tokenAddress, feeTier: null, ref };
 
@@ -1410,7 +1418,7 @@ async function executePublicFallbackSell(
         if (takeover !== null) {
             // Plan 24-17 Task 10 (D-57): the taker's attempt records the stuck hashes it races (contested).
             rec?.contest(takeover.payload.hashes);
-            const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(heldBalance, minOut, path, ctx.wallet.address, deadline)), from: undefined }), tokenAddress, 'sell', rec?.onSigned);
+            const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(heldBalance, minOut, path, ctx.wallet.address, deadline)), from: undefined }), tokenAddress, 'sell', sellSigned);
             rec?.clearContest();
             if (taken !== null) {
                 sent();
@@ -1430,7 +1438,7 @@ async function executePublicFallbackSell(
         const swapPop = await ctx.wallet.populateTransaction(swapReq);
         delete swapPop.from;
         const swapRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(swapPop));
-        rec?.onSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
+        sellSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
         if (!ctx.wallet.provider) throw new Error('the wallet has no provider to broadcast the fallback sell through');
         const stx = await ctx.wallet.provider.broadcastTransaction(swapRaw);
         sent();
@@ -1487,8 +1495,14 @@ async function executePublicFallbackSellV3(
     lockOpts: NonceLockOptions,
     onSent: () => void,
     rec?: ExitAttemptRecorder,
+    beforeSend?: () => void,
 ): Promise<{ sent: true; hash: string } | { sent: false; cause: string }> {
     let slippagePct = fallbackSlippagePct(reason);
+    // AUD-API-032: as the V2 fallback, `beforeSend` runs after the sell is signed and before anything of it is sent.
+    const sellSigned = (a: AttemptSigned): void => {
+        beforeSend?.();
+        rec?.onSigned(a);
+    };
     const position: SellQuotePosition = { dex, tokenAddress, feeTier, ref };
     const floorFor = async (amount: bigint, pct: number = slippagePct): Promise<{ ok: true; quote: bigint; floor: bigint } | { ok: false; cause: string }> => {
         const quote = await sellQuoteForFloor(ctx, position, amount);
@@ -1587,7 +1601,7 @@ async function executePublicFallbackSellV3(
         }
         if (takeover !== null) {
             rec?.contest(takeover.payload.hashes);
-            const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)])), from: undefined }), tokenAddress, 'sell', rec?.onSigned);
+            const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)])), from: undefined }), tokenAddress, 'sell', sellSigned);
             rec?.clearContest();
             if (taken !== null) {
                 sent();
@@ -1602,7 +1616,7 @@ async function executePublicFallbackSellV3(
         const swapPop = await ctx.wallet.populateTransaction(swapReq);
         delete swapPop.from;
         const swapRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(swapPop));
-        rec?.onSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
+        sellSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
         if (!ctx.wallet.provider) throw new Error('the wallet has no provider to broadcast the V3 fallback sell through');
         const stx = await ctx.wallet.provider.broadcastTransaction(swapRaw);
         sent();
@@ -2950,6 +2964,18 @@ async function fullSellLocked(
         markSigned();
         budget?.markSellSigned();
     };
+    // Plan 24-28 slice 2 (AUD-API-032, the WR-39 window on the public fallback, D-06): a dashboard sell's budget is
+    // checked again right after the fallback sell is signed and before anything of it is sent (inside the fallback's
+    // wallet lock; the plain and the takeover path). The body's own reads after its start check (fee overrides, the
+    // populate: nonce and gas) can outlast the budget; a budget that ended there sends nothing (ExitAbort
+    // 'budget-expired'), and a check that passes marks the sell signed in the same step, so the job never gives up a
+    // row whose fallback sell then goes out.
+    const fallbackBeforeSend = budget === undefined
+        ? undefined
+        : (): void => {
+              budget.check();
+              budget.markSellSigned();
+          };
     // AUD-EXIT-014 (OD-45, D-03): an exit an anti-rug exit of the same token upgraded is an anti-rug
     // exit from then on (attempt budget, gas multiplier, fallback slippage, failed-held handling).
     const adoptUpgrade = (): void => {
@@ -3399,7 +3425,7 @@ async function fullSellLocked(
                     budget?.check();
                     // AUD-EXIT-037 (WR-12): a promotion since the private leg is adopted right before the fallback.
                     adoptUpgrade();
-                    const v2 = await executePublicFallbackSell(ctx, dex, token, tokenAddress, held, reason, ref, lockOpts, markSellSigned, fallbackRec);
+                    const v2 = await executePublicFallbackSell(ctx, dex, token, tokenAddress, held, reason, ref, lockOpts, markSellSigned, fallbackRec, fallbackBeforeSend);
                     if (!v2.sent) {
                         await nonClosing(position, reason, 'v2-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v2.cause });
                         return false;
@@ -3417,7 +3443,7 @@ async function fullSellLocked(
                     fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
                     budget?.check();
                     adoptUpgrade();
-                    const v3 = await executePublicFallbackSellV3(ctx, dex as DexConfigV3, token, tokenAddress, held, feeTier as number, reason, ref, lockOpts, markSellSigned, fallbackRec);
+                    const v3 = await executePublicFallbackSellV3(ctx, dex as DexConfigV3, token, tokenAddress, held, feeTier as number, reason, ref, lockOpts, markSellSigned, fallbackRec, fallbackBeforeSend);
                     if (!v3.sent) {
                         await nonClosing(position, reason, 'v3-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v3.cause });
                         return false;
