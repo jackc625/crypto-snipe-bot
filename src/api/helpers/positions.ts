@@ -3,7 +3,7 @@
 // Used by the positions API route and any other consumer needing enriched position data.
 
 import type { ChainContext } from '../../chainRegistry';
-import { getPnL, getExitState, getTradeIdForPendingToken } from '../../utils/db';
+import { getPnL, getExitState } from '../../utils/db';
 import { queryPrice, exitConfig } from '../../exitEngine';
 import type { ExitStateRow } from '../../exitEngine';
 import { weiToEth } from '../../utils/amounts';
@@ -84,9 +84,10 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
             return true;
         }) ?? null;
 
-        // 5. Look up trade ID and exit state
-        const tradeIdRow = getTradeIdForPendingToken.get(trade.token, trade.chain) as { id: number } | undefined;
-        const tradeId = tradeIdRow?.id ?? null;
+        // 5. Trade ID and exit state. Plan 24-28 Task 3 (AUD-API-024, 24-REVIEW.md WR-47): the position's own buy
+        // row id (was: the newest pending buy of the same token on the chain, so two open positions in one token both
+        // carried the newer one's id, exit state and status, and Force Sell on the older one posted the other trade).
+        const tradeId: number | null = trade.buy_id;
 
         let exitState: LivePosition['exitState'] = null;
         let exitStatus: string | null = null;

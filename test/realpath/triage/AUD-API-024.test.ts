@@ -13,12 +13,15 @@
 // fixtures/AUD-API-019-job.ts secondPendingRow, its timestamp one minute on); the older position's exit is marked
 // failed-held with one counted failure through the graph's own statement. Measured: GET /api/positions on the real dashboard (the real login), each row's tradeId and exit status.
 //   Correct:  each row carries its own buy id, and only the older row shows the failed-held status.
-//   Observed: both rows carry the newer buy's id, and the older row's failed-held status is shown on neither.
+//   Observed before the 24-28 fix: both rows carry the newer buy's id, and the older row's failed-held status is
+//            shown on neither.
+// Since the fix, each row's tradeId is its own getPnL buy_id: the claim below is a fixedBug. The rows come newest buy
+// first (getPnL's order), so the ids are compared in ascending order.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, type Scenario } from '../harness/world';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { secondPendingRow } from './fixtures/AUD-API-019-job';
@@ -42,16 +45,14 @@ describe('AUD-API-024: each position row resolves its trade id by token and chai
         // Setup fact: two open positions in the scenario token.
         expect(rows.map((p) => p.token)).toEqual([sc.token.toLowerCase(), sc.token.toLowerCase()]);
 
-        knownBug(ctx, 'AUD-API-024', {
+        // closes-finding: AUD-API-024
+        fixedBug(ctx, 'AUD-API-024', {
             claim: 'positions-share-newest-trade-id',
             correct: { tradeIds: [first.tradeId, second], failedHeldOn: [first.tradeId] },
-            observed: { tradeIds: [second, second], failedHeldOn: [] },
             actual: {
-                tradeIds: rows.map((p) => p.tradeId),
+                tradeIds: rows.map((p) => p.tradeId).sort((a, b) => (a ?? 0) - (b ?? 0)),
                 failedHeldOn: rows.filter((p) => p.exitStatus === 'exit_failed_held').map((p) => p.tradeId),
             },
-            expectedPlain: 'each position row carries its own buy id and its own exit status',
-            actualPlain: 'both rows carry the newer buy id, so the older position\'s failed-held status is shown on neither and Force Sell on it posts the other trade',
         });
     });
 });
