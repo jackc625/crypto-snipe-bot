@@ -15,13 +15,16 @@
 //   Correct: the answer says the pause failed and why, the decision carries that reason (pauseFailed), and the page
 //            shows "Buying was NOT paused (<why>)".
 //   Observed before the fix: the decision carries no pause failure and the page shows nothing.
+// Since the 24-28 fix, startOrReuse returns pauseFailed (the answer's pauseError) whenever the answer says paused
+// false, and handleEmergencySell shows "Buying was NOT paused (<why>). Selling continues. Run npm run pause on the host
+// now." through setEmergencyError: the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, type Scenario } from '../harness/world';
 import { startOrReuse } from '../../../dashboard/src/lib/emergencyJob';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
@@ -44,7 +47,7 @@ describe('AUD-DASH-012: a failed Emergency pause is never shown to the operator'
         expect(typeof body.jobId).toBe('string');
         expect(harnessState().broadcasts.slice(fromBroadcast).filter((b) => b.type === 'pause_state_change')).toEqual([]);
 
-        const decision = startOrReuse(null, { status: reply.status, body: reply.body }) as ReturnType<typeof startOrReuse> & { pauseFailed?: unknown };
+        const decision = startOrReuse(null, { status: reply.status, body: reply.body });
         const page = dashboardSource('pages/ChainControls.tsx');
         const handler = variableInit(page, 'handleEmergencySell') ?? functionNamed(page, 'handleEmergencySell');
         expect(handler, 'ChainControls handleEmergencySell').not.toBeNull();
@@ -53,19 +56,17 @@ describe('AUD-DASH-012: a failed Emergency pause is never shown to the operator'
         const namesIt = stringTextsUnder(handler!).some((t) => t.includes('Buying was NOT paused'));
         const shows = readsPauseFailed && namesIt && callsOf(handler!, 'setEmergencyError').length > 0;
 
-        knownBug(ctx, 'AUD-DASH-012', {
+        // closes-finding: AUD-DASH-012
+        fixedBug(ctx, 'AUD-DASH-012', {
             claim: 'emergency-pause-failure-not-shown',
             correct: { status: 200, paused: false, pauseError: PAUSE_FAULT, decisionPauseFailed: PAUSE_FAULT, pageShowsPauseFailure: true },
-            observed: { status: 200, paused: false, pauseError: PAUSE_FAULT, decisionPauseFailed: null, pageShowsPauseFailure: false },
             actual: {
                 status: reply.status,
                 paused: body.paused ?? null,
                 pauseError: body.pauseError ?? null,
-                decisionPauseFailed: decision.pauseFailed ?? null,
+                decisionPauseFailed: decision.pauseFailed,
                 pageShowsPauseFailure: shows,
             },
-            expectedPlain: 'When Emergency Sell All could not pause buying, the dashboard says "Buying was NOT paused" and why',
-            actualPlain: 'The route answers paused false with the error, but the dialog ignores it and the page shows nothing: the operator believes buying stopped',
         });
     });
 });

@@ -19,19 +19,19 @@ function job(status: EmergencyJob['status'], positions: JobPosition[]): Emergenc
 
 describe('emergencyJob (dialog job handling)', () => {
   it('a first press starts polling the new job', () => {
-    expect(startOrReuse(null, { status: 200, body: { jobId: 'job-1' } })).toEqual({ jobId: 'job-1', startPolling: true, error: null });
+    expect(startOrReuse(null, { status: 200, body: { jobId: 'job-1' } })).toEqual({ jobId: 'job-1', startPolling: true, error: null, pauseFailed: null });
   });
 
   it('a second press during a running job reuses the same job id and starts no second poll loop', () => {
-    expect(startOrReuse('job-1', { status: 200, body: { jobId: 'job-1' } })).toEqual({ jobId: 'job-1', startPolling: false, error: null });
+    expect(startOrReuse('job-1', { status: 200, body: { jobId: 'job-1' } })).toEqual({ jobId: 'job-1', startPolling: false, error: null, pauseFailed: null });
   });
 
   it('a press answered with a new job id after a finished one starts polling it', () => {
-    expect(startOrReuse('job-1', { status: 200, body: { jobId: 'job-2' } })).toEqual({ jobId: 'job-2', startPolling: true, error: null });
+    expect(startOrReuse('job-1', { status: 200, body: { jobId: 'job-2' } })).toEqual({ jobId: 'job-2', startPolling: true, error: null, pauseFailed: null });
   });
 
   it('a failed press keeps the shown job and names the error', () => {
-    expect(startOrReuse('job-1', { status: 500, body: { error: 'boom' } })).toEqual({ jobId: 'job-1', startPolling: false, error: 'boom' });
+    expect(startOrReuse('job-1', { status: 500, body: { error: 'boom' } })).toEqual({ jobId: 'job-1', startPolling: false, error: 'boom', pauseFailed: null });
     expect(startOrReuse(null, { status: 0, body: null }).error).toMatch(/failed to start/);
   });
 

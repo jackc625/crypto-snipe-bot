@@ -136,10 +136,16 @@ export function ChainControls() {
       answer = { status: 0, body: null };
     }
     const decision = startOrReuse(pollingJobId.current, answer);
+    // Plan 24-28 Task 5 (AUD-DASH-012, WR-40): the route sells even when its pause failed; buying is then still live,
+    // and the operator is told so.
+    const pauseMessage = decision.pauseFailed
+      ? `Buying was NOT paused (${decision.pauseFailed}). Selling continues. Run npm run pause on the host now.`
+      : null;
     if (decision.error) {
-      setEmergencyError(`Emergency sell encountered errors. ${decision.error}. Check the bot logs immediately.`);
+      setEmergencyError([pauseMessage, `Emergency sell encountered errors. ${decision.error}. Check the bot logs immediately.`].filter(Boolean).join(' '));
       return;
     }
+    if (pauseMessage) setEmergencyError(pauseMessage);
     if (decision.startPolling && decision.jobId) {
       pollingJobId.current = decision.jobId;
       if (pollTimer.current) clearTimeout(pollTimer.current);

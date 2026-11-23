@@ -2,7 +2,8 @@
 // Phase 24 plan 24-18 Task 6 (AUD-API-004, OD-65, D-48): the Emergency Sell All dialog's job handling,
 // as a pure module (no React, no DOM) so its behavior has unit evidence (test/unit/emergencyJob.test.ts).
 // The dialog only renders what these functions return:
-//   - startOrReuse: a press while a job is shown reuses that job (no second poll loop);
+//   - startOrReuse: a press while a job is shown reuses that job (no second poll loop); an answer saying the pause
+//     before the sells failed (paused false) carries that failure (pauseFailed), which the page shows;
 //   - nextPoll: one GET /api/controls/jobs/:jobId answer turns into rows, whether to keep polling (while the
 //     job's status is running) and a summary (only once the job is finished); a 404 or a network error
 //     keeps the last rows and keeps polling;
@@ -64,6 +65,11 @@ export interface StartDecision {
   /** True only when a new poll loop must start (a job id the dialog is not already polling). */
   startPolling: boolean;
   error: string | null;
+  /**
+   * Plan 24-28 Task 5 (AUD-DASH-012, 24-REVIEW.md WR-40): why the pause Emergency Sell All sets before it sells
+   * failed, when the answer says it did (paused false; the route sells anyway), else null. Buying is still live.
+   */
+  pauseFailed: string | null;
 }
 
 const LABELS: Record<JobPositionState, string> = {
@@ -93,12 +99,20 @@ function jobIdIn(body: unknown): string | null {
  * job with that job's id, so a press while `currentJobId` is shown reuses it and starts no second poll loop.
  */
 export function startOrReuse(currentJobId: string | null, postResponse: HttpAnswer): StartDecision {
+  const pauseFailed = pauseFailureIn(postResponse.body);
   const id = postResponse.status === 200 ? jobIdIn(postResponse.body) : null;
   if (id === null) {
     const msg = (postResponse.body as { error?: unknown } | null | undefined)?.error;
-    return { jobId: currentJobId, startPolling: false, error: typeof msg === 'string' ? msg : `Emergency Sell All failed to start (HTTP ${postResponse.status})` };
+    return { jobId: currentJobId, startPolling: false, error: typeof msg === 'string' ? msg : `Emergency Sell All failed to start (HTTP ${postResponse.status})`, pauseFailed };
   }
-  return { jobId: id, startPolling: id !== currentJobId, error: null };
+  return { jobId: id, startPolling: id !== currentJobId, error: null, pauseFailed };
+}
+
+/** The pause failure an Emergency Sell All answer reports (paused false), with its reason, or null. */
+function pauseFailureIn(body: unknown): string | null {
+  const b = body as { paused?: unknown; pauseError?: unknown } | null | undefined;
+  if (b?.paused !== false) return null;
+  return typeof b.pauseError === 'string' && b.pauseError.length > 0 ? b.pauseError : 'unknown error';
 }
 
 function isJob(body: unknown): body is EmergencyJob {
