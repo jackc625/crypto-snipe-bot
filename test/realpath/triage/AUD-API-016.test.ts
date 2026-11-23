@@ -42,7 +42,10 @@ async function positions(sc: Scenario): Promise<Array<Record<string, unknown>>> 
 }
 
 describe('AUD-API-016: the dashboard position value falls back to made-up numbers', () => {
-    it('quote-fail-shows-hwm: when the live quote fails, the position value shown is the high-water mark', async (ctx) => {
+    // Plan 24-28 slice 4 (AUD-TESTI-042): the file's first case (it carries the first scenario's module load). Measured
+    // on Node 22 (2026-11-23): 2.9 to 5.5 s alone; it reached the realpath project's 15 s default under load (15.05 to
+    // 15.17 s, timed out). 60 s keeps four times that.
+    it('quote-fail-shows-hwm: when the live quote fails, the position value shown is the high-water mark', { timeout: 60_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } });
         const pos = await heldPosition(sc);
         const state = exitStateRow(sc, pos.tradeId);

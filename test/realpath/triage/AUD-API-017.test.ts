@@ -30,7 +30,10 @@ import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyRow } from './fixtures/AUD-EXIT-002-position';
 
 describe('AUD-API-017: the daily-loss gauge mixes an absolute sum with a percentage', () => {
-    it('daily-loss-gauge-mixed-units: after a real stop-loss loss on eth, /api/risk/limits reports a summed amount next to a percentage, not eth\'s loss against its own breaker threshold', async (ctx) => {
+    // Plan 24-28 slice 4 (AUD-TESTI-042): the file's only case (it carries the scenario's module load). Measured on Node 22
+    // (2026-11-23): 3.0 to 5.7 s alone; it reached the realpath project's 15 s default under load (15.05 to 15.17 s,
+    // timed out). 60 s keeps four times that.
+    it('daily-loss-gauge-mixed-units: after a real stop-loss loss on eth, /api/risk/limits reports a summed amount next to a percentage, not eth\'s loss against its own breaker threshold', { timeout: 60_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()), ETH_MAX_CAPITAL: '0.1', DAILY_LOSS_PCT: '10' } });
         await heldPosition(sc);
         const fromSubmit = sc.node.submitted.length;

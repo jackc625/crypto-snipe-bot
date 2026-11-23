@@ -260,7 +260,17 @@ export interface RecordingFacts {
     addresses: Set<string>;
 }
 
-function sentinelAddresses(s: Sentinels): string[] {
+/**
+ * The addresses of the key sentinels, keyed by the sentinel values they come from. Plan 24-28 (AUD-TESTI-042): they
+ * were derived again for every file (a secp256k1 multiplication per key, about a tenth of the whole-folder scan);
+ * the key is the values themselves, so a changed sentinel set is never answered from another's entry.
+ */
+const SENTINEL_ADDRESSES = new Map<string, readonly string[]>();
+
+function sentinelAddresses(s: Sentinels): readonly string[] {
+    const key = [...s.values].join('\n');
+    const hit = SENTINEL_ADDRESSES.get(key);
+    if (hit) return hit;
     const out: string[] = [];
     for (const v of s.values) {
         if (!HASH_VALUE.test(v)) continue;
@@ -268,21 +278,37 @@ function sentinelAddresses(s: Sentinels): string[] {
         if (n === 0n || n >= SECP256K1_N) continue;
         out.push(computeAddress(v).toLowerCase());
     }
+    SENTINEL_ADDRESSES.set(key, out);
     return out;
+}
+
+/** A signed transaction's hash and signer, lower-case, or null when the text does not parse as one. */
+interface SignedFacts {
+    hash: string | null;
+    from: string | null;
 }
 
 /** The facts of one file: `docs` are its parsed lines (or its one .json document), `text` its raw text. */
 export function recordingFacts(docs: unknown[], text: string, s: Sentinels): RecordingFacts {
     const facts: RecordingFacts = { txHashes: new Set(), bundleHashes: new Set(), addresses: new Set(sentinelAddresses(s)) };
     for (const m of text.match(ADDRESS_RUN) ?? []) facts.addresses.add(m.toLowerCase());
-    const signed = (raw: unknown): Transaction | null => {
+    // Plan 24-28 (AUD-TESTI-042): one signed transaction appears several times in a file (its submit line, the relay
+    // body, the bundle), about five times on average, and ethers recomputes the hash and recovers the signer on every
+    // read of tx.hash and tx.from; each distinct text is now parsed, hashed and recovered once per file.
+    const parsed = new Map<string, SignedFacts | null>();
+    const signed = (raw: unknown): SignedFacts | null => {
         if (typeof raw !== 'string') return null;
+        if (parsed.has(raw)) return parsed.get(raw)!;
         const tx = parseSigned(raw);
-        if (tx?.hash) {
-            facts.txHashes.add(tx.hash.toLowerCase());
-            if (tx.from) facts.addresses.add(tx.from.toLowerCase());
+        const hash = tx?.hash ? tx.hash.toLowerCase() : null;
+        const from = hash !== null && tx!.from ? tx!.from.toLowerCase() : null;
+        const out: SignedFacts | null = tx ? { hash, from } : null;
+        parsed.set(raw, out);
+        if (hash !== null) {
+            facts.txHashes.add(hash);
+            if (from !== null) facts.addresses.add(from);
         }
-        return tx;
+        return out;
     };
     const visit = (v: unknown, relay: string | null): void => {
         if (Array.isArray(v)) {

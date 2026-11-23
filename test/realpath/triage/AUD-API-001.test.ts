@@ -103,7 +103,10 @@ async function failedHeldPosition(): Promise<FailedHeld> {
 }
 
 describe('AUD-API-001: dashboard force-sell and emergency-sell skip a still-held position whose exit failed (ESC-PRE-04)', () => {
-    it('force-sell-skips-failed-held: after the catch path marks the position failed while its tokens are still held, force-sell answers 404 and sends no sell', async (ctx) => {
+    // Plan 24-28 slice 4 (AUD-TESTI-042): the file's first case (it carries the first scenario's module load). Measured
+    // on Node 22 (2026-11-23): 3.0 to 6.0 s alone; it reached the realpath project's 15 s default under load (15.05 to
+    // 15.17 s, timed out). 60 s keeps four times that.
+    it('force-sell-skips-failed-held: after the catch path marks the position failed while its tokens are still held, force-sell answers 404 and sends no sell', { timeout: 60_000 }, async (ctx) => {
         const { sc, dash, cookie, pos } = await failedHeldPosition();
         const fromSubmit = sc.node.submitted.length;
         const reply = await postDriven(sc, dash, `/api/controls/force-sell/${pos.tradeId}`, cookie, 'land');

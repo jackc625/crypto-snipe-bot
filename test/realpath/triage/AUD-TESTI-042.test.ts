@@ -15,6 +15,8 @@
 // limit is the defect) and the realpath project's default from vitest.config.ts.
 //   Correct:  the case declares a limit of its own of at least twice its recorded time under load.
 //   Observed before the 24-28 fix: no limit of its own; the project default 15 000 ms applies, under that time.
+// Since the fix, each case declares { timeout: 60_000 } with its measurements in a comment (and the recordings scan
+// does less repeated work): each claim below is a fixedBug.
 //
 // Nothing here touches data/, .env or the network. Only the harness mocks are in use (harness/setup.ts); nothing here
 // mocks anything.
@@ -23,7 +25,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 /** The largest time recorded for the three API cases when they timed out (24-28 slice 3, the pinned set's first run). */
@@ -72,54 +74,45 @@ function limitFacts(relFile: string, titlePrefix: string, recordedMs: number): {
 }
 
 const CORRECT = { ownLimit: true, limitCoversTwiceRecorded: true };
-const OBSERVED = { ownLimit: false, limitCoversTwiceRecorded: false };
 
 describe('AUD-TESTI-042: four realpath first cases run under the 15 s project default they reached under load', () => {
     it('force-sell-case-under-project-default: AUD-API-001 "force-sell-skips-failed-held" declares a limit of its own of at least twice its recorded time', (ctx) => {
         const actual = limitFacts('test/realpath/triage/AUD-API-001.test.ts', 'force-sell-skips-failed-held:', RECORDED_API_MS);
-        knownBug(ctx, 'AUD-TESTI-042', {
+        // closes-finding: AUD-TESTI-042
+        fixedBug(ctx, 'AUD-TESTI-042', {
             claim: 'force-sell-case-under-project-default',
             correct: CORRECT,
-            observed: OBSERVED,
             actual,
-            expectedPlain: 'the case has its own limit, at least twice the 15 s it took under load',
-            actualPlain: 'the case runs under the 15 s project default, which it reached under load',
         });
     });
 
     it('quote-fail-case-under-project-default: AUD-API-016 "quote-fail-shows-hwm" declares a limit of its own of at least twice its recorded time', (ctx) => {
         const actual = limitFacts('test/realpath/triage/AUD-API-016.test.ts', 'quote-fail-shows-hwm:', RECORDED_API_MS);
-        knownBug(ctx, 'AUD-TESTI-042', {
+        // closes-finding: AUD-TESTI-042
+        fixedBug(ctx, 'AUD-TESTI-042', {
             claim: 'quote-fail-case-under-project-default',
             correct: CORRECT,
-            observed: OBSERVED,
             actual,
-            expectedPlain: 'the case has its own limit, at least twice the 15 s it took under load',
-            actualPlain: 'the case runs under the 15 s project default, which it reached under load',
         });
     });
 
     it('daily-loss-case-under-project-default: AUD-API-017 "daily-loss-gauge-mixed-units" declares a limit of its own of at least twice its recorded time', (ctx) => {
         const actual = limitFacts('test/realpath/triage/AUD-API-017.test.ts', 'daily-loss-gauge-mixed-units:', RECORDED_API_MS);
-        knownBug(ctx, 'AUD-TESTI-042', {
+        // closes-finding: AUD-TESTI-042
+        fixedBug(ctx, 'AUD-TESTI-042', {
             claim: 'daily-loss-case-under-project-default',
             correct: CORRECT,
-            observed: OBSERVED,
             actual,
-            expectedPlain: 'the case has its own limit, at least twice the 15 s it took under load',
-            actualPlain: 'the case runs under the 15 s project default, which it reached under load',
         });
     });
 
     it('recordings-scan-case-under-project-default: the recordings guard\'s whole-folder case declares a limit of its own of at least twice its recorded time', (ctx) => {
         const actual = limitFacts('test/realpath/recordingsGuard.test.ts', 'every recording under test/realpath/recordings passes', RECORDED_GUARD_MS);
-        knownBug(ctx, 'AUD-TESTI-042', {
+        // closes-finding: AUD-TESTI-042
+        fixedBug(ctx, 'AUD-TESTI-042', {
             claim: 'recordings-scan-case-under-project-default',
             correct: CORRECT,
-            observed: OBSERVED,
             actual,
-            expectedPlain: 'the case has its own limit, at least twice the 16.7 s it took in the whole realpath run',
-            actualPlain: 'the case runs under the 15 s project default, which its whole-run time passed',
         });
     });
 });

@@ -136,7 +136,12 @@ const relayAccepted = (relayHash: unknown, signedTxHash: string, opName = 'bloxr
 const recording = (name: string, ...body: string[]): string => `${[header(name), ...body, EMPTY_SUBMITTED_LINE].join('\n')}\n`;
 
 describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
-    it('every recording under test/realpath/recordings passes AC-21, AC-22, AC-26 and AC-51', () => {
+    // Plan 24-28 slice 4 (AUD-TESTI-042): the whole-folder scan. Measured on Node 22 (2026-11-23): 3.3 to 5.7 s alone
+    // and 16.7 s (timed out at the realpath project's 15 s default) in a whole realpath run under memory pressure,
+    // before the scan stopped re-deriving the sentinel addresses per file and re-recovering each repeated signed
+    // transaction (recordingsScan.ts: about 3.0 s to 1.2 s for the scan itself). 60 s keeps over three times the
+    // loaded time.
+    it('every recording under test/realpath/recordings passes AC-21, AC-22, AC-26 and AC-51', { timeout: 60_000 }, () => {
         const files = recordingFiles(RECORDINGS_DIR);
         expect(files.length).toBeGreaterThanOrEqual(1);
         expect(scanRecordingsDir(RECORDINGS_DIR)).toEqual([]);
