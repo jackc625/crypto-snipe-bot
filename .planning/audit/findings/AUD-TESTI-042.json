@@ -1,0 +1,55 @@
+{
+  "id": "AUD-TESTI-042",
+  "title": "Three realpath triage cases (AUD-API-001 \"force-sell-skips-failed-held\", AUD-API-016 \"quote-fail-shows-hwm\", AUD-API-017 \"daily-loss-gauge-mixed-units\") declare no limit of their own and run under the realpath project's 15 s default; under extra CPU load all three timed out at 15 000 ms, so a gate run can fail on load alone",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C19"
+  ],
+  "files": [
+    "test/realpath/triage/AUD-API-001.test.ts",
+    "test/realpath/triage/AUD-API-016.test.ts",
+    "test/realpath/triage/AUD-API-017.test.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "test/realpath/triage/AUD-API-001.test.ts:106@67960aa027be672fe5fcb4310a9e6931cc79fdfa",
+      "note": "it('force-sell-skips-failed-held: ...', async (ctx) => { ... }) with no timeout option; the same at AUD-API-016.test.ts:45 (quote-fail-shows-hwm) and AUD-API-017.test.ts:33 (daily-loss-gauge-mixed-units): vitest.config.ts gives the realpath project testTimeout 15000"
+    },
+    {
+      "type": "command",
+      "ref": "vitest run --project realpath --project unit <every AUD-API-* and AUD-DASH-* triage file> test/unit/dashboard (24-28 slice 3 executor, 2026-11-23)",
+      "note": "first run, with seven tsc runs of mine on the machine at the same time: these three cases 'Error: Test timed out in 15000ms' (15 054 to 15 170 ms), the other 159 passed; AUD-API-001's timed-out case also left its armed eth_estimateGas fault unfired. Rerun with nothing else running: 34 files 162/162, the three at 9 955 ms, 5 386 ms and 6 615 ms. Alone: 5.99 s, 5.45 s and 5.73 s. Each is the first case of its file (it carries the file's first module load); none of the slice's changes is on their path beyond the positions route's added currency field"
+    }
+  ],
+  "sibling_sites_checked": "Only the AUD-API-* and AUD-DASH-* triage files were run here. AUD-TESTI-041 (fixed) is the same load-versus-default class for AUD-ANTIRUG-005; other realpath first cases near the 15 s default were not surveyed.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4 (test hygiene), capital none, graded by the 24-28 slice 3 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts), without a stop. The cases and the code they cover are right; their limit is the project default, 1.5 to 2.8 times their time under the pinned set's own load, and the load of other work on the machine took them past it.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TESTI-041",
+    "AUD-TESTI-040"
+  ],
+  "tags": [
+    "test-quality",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Give each case its own limit from measurement with clear margin (60 s, as AUD-TESTI-041 did), with the measurements in a comment; or survey the realpath first cases near the default and set limits for all of them at once.",
+  "reported_by": [
+    "claude (24-28 slice 3 executor)"
+  ],
+  "found_date": "2026-11-23",
+  "audited_sha": "67960aa027be672fe5fcb4310a9e6931cc79fdfa",
+  "affected_cases": [],
+  "owner_phase": "24",
+  "found_phase": "24"
+}
