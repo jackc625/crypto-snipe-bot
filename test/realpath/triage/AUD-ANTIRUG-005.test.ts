@@ -146,7 +146,9 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         expect(opLogged('antirug.backfill.unsafe', fromLog)).toBe(false);
     });
 
-    it('failed-backfill-gap-skipped: a reconnect backfill that fails leaves the checkpoint at the pre-gap block, and the rug log inside the gap is acted on once after the retry', async (ctx) => {
+    // Plan 24-28 slice 2 (AUD-TESTI-041): measured on Node 22 (2026-11-23) 8.5 to 10.5 s alone; it reached the realpath
+    // project's 15 s default in both whole realpath runs of that slice. 60 s keeps four times its time alone.
+    it('failed-backfill-gap-skipped: a reconnect backfill that fails leaves the checkpoint at the pre-gap block, and the rug log inside the gap is acted on once after the retry', { timeout: 60_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
         const { node } = sc;
         liveGates(sc, TRIGGERS);

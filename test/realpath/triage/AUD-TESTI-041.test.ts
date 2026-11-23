@@ -9,7 +9,9 @@
 // How: the test reads the case's own declaration (the TypeScript AST of AUD-ANTIRUG-005.test.ts, the subject of this
 // finding: its limit is the defect) and the realpath project's default from vitest.config.ts.
 //   Correct:  the case declares a limit of its own of at least twice its recorded whole-run time (15 045 ms).
-//   Observed: no limit of its own; the project default 15 000 ms applies, under its recorded whole-run time.
+//   Observed before the 24-28 fix: no limit of its own; the project default 15 000 ms applies, under its recorded
+//             whole-run time.
+// Since the fix, the case declares { timeout: 60_000 } with its measurements in a comment: the claim below is a fixedBug.
 //
 // Nothing here touches data/, .env or the network. Only the harness mocks are in use (harness/setup.ts); nothing here
 // mocks anything.
@@ -18,7 +20,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const SUBJECT = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'AUD-ANTIRUG-005.test.ts');
@@ -63,13 +65,11 @@ describe('AUD-TESTI-041: the anti-rug backfill-gap case runs under the 15 s proj
         const declared = declaredLimitMs();
         const applied = declared ?? projectDefaultMs();
 
-        knownBug(ctx, 'AUD-TESTI-041', {
+        // closes-finding: AUD-TESTI-041
+        fixedBug(ctx, 'AUD-TESTI-041', {
             claim: 'gap-case-under-project-default',
             correct: { ownLimit: true, limitCoversTwiceRecorded: true },
-            observed: { ownLimit: false, limitCoversTwiceRecorded: false },
             actual: { ownLimit: declared !== null, limitCoversTwiceRecorded: applied >= 2 * RECORDED_WHOLE_RUN_MS },
-            expectedPlain: 'the case has its own limit, at least twice the 15 s it took in the whole realpath run',
-            actualPlain: 'the case runs under the 15 s project default, which its whole-run time reached',
         });
     });
 });
