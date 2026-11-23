@@ -25,7 +25,7 @@
     }
   ],
   "sibling_sites_checked": "The file's KP-E1 and KP-E2 checks (childOp right after untilReal on a parked receipt read, lines 231-234) have the same shape and passed in this run; other child-process realpath files were not surveyed.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -51,9 +51,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "KP-E3 reads the child's log at once after the parked balance read; the static check reads the case's statement order",
-    "test_id": "AUD-TESTI-043"
+    "note": "Each expected child log line is waited for (bounded 10 s, ends early when the child ends, never throws) before the unchanged expectation reads the log",
+    "test_id": "AUD-TESTI-043",
+    "fix_commit": "5da1c082bbb257e6d6d20a202f91c14add5a717c"
   }
 }
