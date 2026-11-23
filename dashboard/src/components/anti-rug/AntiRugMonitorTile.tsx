@@ -18,6 +18,7 @@ import type { AntiRugEvent, ChainWsHealthChange } from '../../types/api';
 import { ChainBadge } from '../ChainBadge';
 import { WsHealthIndicator } from './WsHealthIndicator';
 import { formatAddress, formatTimeAgo } from '../../utils/formatters';
+import { antiRugView, monitorStatusSentence } from '../../lib/antiRugSurfaces';
 
 interface AntiRugMonitorTileProps {
   chain: string;
@@ -26,20 +27,8 @@ interface AntiRugMonitorTileProps {
   wsHealth?: ChainWsHealthChange;
 }
 
-/**
- * Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): the bot broadcasts the truthful anti-rug
- * state. The tile shows three states: connected (protected: a live rug-log subscription for the
- * held positions, or a completed HTTP fallback poll), armed with no positions, and not connected
- * (reconnecting or starting in yellow; disconnected, or connected without a live subscription for
- * the held positions, in red).
- */
-function antiRugView(state: ChainWsHealthChange['state']): { kind: 'armed' } | { kind: 'indicator'; state: 'connected' | 'reconnecting' | 'disconnected' } {
-  if (state === 'armed-no-positions') return { kind: 'armed' };
-  if (state === 'connected') return { kind: 'indicator', state: 'connected' };
-  if (state === 'reconnecting' || state === 'starting') return { kind: 'indicator', state: 'reconnecting' };
-  return { kind: 'indicator', state: 'disconnected' };
-}
-
+// The indicator and the protection sentence: dashboard/src/lib/antiRugSurfaces.ts (plan 24-07 D-44; plan 24-28
+// AUD-DASH-016: the empty state says "active" only when anti-rug is connected).
 export function AntiRugMonitorTile({ chain, events, onEventClick, wsHealth }: AntiRugMonitorTileProps) {
   const view = wsHealth ? antiRugView(wsHealth.state) : null;
   // Per-chain stats — events from today on this chain only.
@@ -98,7 +87,7 @@ export function AntiRugMonitorTile({ chain, events, onEventClick, wsHealth }: An
         <div className="text-sm text-text-muted py-4">
           <p className="font-bold mb-1">No anti-rug events yet</p>
           <p>
-            Anti-rug monitoring is active on {chain.toUpperCase()}. Confirmed rug signals and allowlist suppressions will appear here as the bot operates.
+            {monitorStatusSentence(chain, wsHealth)} Confirmed rug signals and allowlist suppressions will appear here as the bot operates.
           </p>
         </div>
       ) : (

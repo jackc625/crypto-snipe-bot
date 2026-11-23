@@ -20,29 +20,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApi } from '../../hooks/useApi';
 import { useWs } from '../../hooks/WebSocketContext';
-import { formatAddress, formatDuration } from '../../utils/formatters';
+import { formatAddress } from '../../utils/formatters';
+import { outcomeCellText, outcomeKind, signalLines } from '../../lib/dryRunRows';
 
 interface FrontrunDistributionPanelProps {
   chain: string;
-}
-
-/** One fired signal: its name and the value the detector measured. */
-interface DryRunSignal {
-  name: string;
-  value: number | string;
-}
-
-/** What happened an hour after the detection (src/anti-rug/dryRunOutcomes.ts). */
-interface DryRunOutcome {
-  position: 'held' | 'sold' | 'unknown';
-  sold_at?: number | null;
-  price_1h_wei?: string;
-  change_pct?: number | null;
-  change_reason?: string;
-  status?: 'price-unavailable';
-  reason?: string;
-  measured_at: number;
-  late_ms: number;
 }
 
 interface DryRunEvent {
@@ -52,11 +34,12 @@ interface DryRunEvent {
   pool: string | null;
   block: number | null;
   detectedAt: number;
-  signals: DryRunSignal[] | null;
+  // Plan 24-28 (AUD-DASH-022): as the route answers it, so possibly { unparsed: <text> }; read by dashboard/src/lib/dryRunRows.ts.
+  signals: unknown;
   verdict: string;
   tradeId: number | null;
   priceAtDetection: string | null;
-  outcome: DryRunOutcome | null;
+  outcome: unknown;
   outcomeAt: number | null;
 }
 
@@ -70,42 +53,10 @@ const LATE_SHOWN_MS = 5 * 60 * 1000;
 /** How often the panel refetches, so outcomes the server writes later appear. */
 const REFRESH_MS = 60 * 1000;
 
-type OutcomeKind = 'pending' | 'held' | 'sold' | 'price-unavailable' | 'unknown';
-
-function outcomeKind(e: DryRunEvent): OutcomeKind {
-  if (!e.outcome) return 'pending';
-  if (e.outcome.status === 'price-unavailable') return 'price-unavailable';
-  return e.outcome.position;
-}
-
-function formatSignalValue(s: DryRunSignal): string {
-  if (typeof s.value === 'number') return s.name.endsWith('-pct') ? `${s.value.toFixed(2)}%` : String(s.value);
-  return /^0x[0-9a-fA-F]{40}$/.test(s.value) ? formatAddress(s.value) : s.value;
-}
-
-function formatChange(o: DryRunOutcome): string {
-  if (typeof o.change_pct === 'number') return `${o.change_pct >= 0 ? '+' : ''}${o.change_pct.toFixed(2)}%`;
-  return o.change_reason === 'no-price-at-detection' ? 'change unknown (no price at detection)' : 'change unknown';
-}
-
 function OutcomeCell({ e }: { e: DryRunEvent }) {
-  const o = e.outcome;
-  if (!o) return <span className="text-text-muted">pending</span>;
-  const late = o.late_ms > LATE_SHOWN_MS ? ` (late by ${formatDuration(Math.floor(o.late_ms / 1000))})` : '';
-  if (o.status === 'price-unavailable') {
-    return (
-      <span title={o.reason}>
-        {o.position === 'unknown' ? '' : `${o.position}, `}price unavailable{late}
-      </span>
-    );
-  }
-  const where = o.position === 'unknown' ? 'position unknown' : o.position;
-  return (
-    <span>
-      {where}, {formatChange(o)}
-      {late}
-    </span>
-  );
+  // Plan 24-28 (AUD-DASH-022): the text comes from dashboard/src/lib/dryRunRows.ts, which never trusts the stored shape.
+  const cell = outcomeCellText(e.outcome, LATE_SHOWN_MS);
+  return <span className={cell.text === 'pending' ? 'text-text-muted' : undefined} title={cell.title}>{cell.text}</span>;
 }
 
 function CopyAddress({ address }: { address: string }) {
@@ -148,7 +99,7 @@ export function FrontrunDistributionPanel({ chain }: FrontrunDistributionPanelPr
   const counts = useMemo(() => {
     const c = { total: events.length, pending: 0, held: 0, sold: 0, unavailable: 0 };
     for (const e of events) {
-      const k = outcomeKind(e);
+      const k = outcomeKind(e.outcome);
       if (k === 'pending') c.pending++;
       else if (k === 'held') c.held++;
       else if (k === 'sold') c.sold++;
@@ -205,13 +156,11 @@ export function FrontrunDistributionPanel({ chain }: FrontrunDistributionPanelPr
                     <td className="px-2 py-1">{e.pool ? <span title={e.pool}>{formatAddress(e.pool)}</span> : '--'}</td>
                     <td className="px-2 py-1">{e.block ?? '--'}</td>
                     <td className="px-2 py-1">
-                      {(e.signals ?? []).length === 0
-                        ? '--'
-                        : (e.signals ?? []).map((s) => (
-                            <div key={s.name} className="whitespace-nowrap">
-                              {s.name}: {formatSignalValue(s)}
-                            </div>
-                          ))}
+                      {signalLines(e.signals)?.map((line, i) => (
+                        <div key={i} className="whitespace-nowrap">
+                          {line}
+                        </div>
+                      )) ?? '--'}
                     </td>
                     <td className="px-2 py-1">{e.verdict}</td>
                     <td className="px-2 py-1"><OutcomeCell e={e} /></td>

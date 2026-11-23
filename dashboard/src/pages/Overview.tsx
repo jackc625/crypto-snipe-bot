@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { Fragment, useState, useMemo } from 'react';
 import { useWs } from '../hooks/WebSocketContext';
 import { useApi } from '../hooks/useApi';
 import { StatCard } from '../components/StatCard';
@@ -12,11 +12,13 @@ import { AntiRugMonitorTile } from '../components/anti-rug/AntiRugMonitorTile';
 import { AntiRugExitDetailModal } from '../components/anti-rug/AntiRugExitDetailModal';
 import { FrontrunDistributionPanel } from '../components/anti-rug/FrontrunDistributionPanel';
 import { GapDetectedBanner } from '../components/anti-rug/GapDetectedBanner';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { RiskExposure, RiskLimits, HealthResponse, AntiRugEvent } from '../types/api';
 import { dailyPnLCardText, exposureCardText, totalPnLCardText } from '../lib/currencyFigures';
+import { antiRugTileChains } from '../lib/antiRugSurfaces';
 
 export function Overview() {
-  const { positions, notifications, antiRugEvents, circuitBreakerTrips, chainWsHealth } = useWs();
+  const { positions, notifications, antiRugEvents, circuitBreakerTrips, chainWsHealth, chainStatuses } = useWs();
   const { data: exposure } = useApi<RiskExposure>('/api/risk/exposure');
   const { data: limits } = useApi<RiskLimits>('/api/risk/limits');
   const { data: health } = useApi<HealthResponse>('/health');
@@ -38,14 +40,12 @@ export function Overview() {
     chain: string;
   } | null>(null);
 
-  // Determine the active chain — for the Anti-Rug Monitor + Frontrun panel.
-  // For v6.17 ETH is the only enabled chain; fall back gracefully.
-  const activeChain = useMemo(() => {
-    const chainSet = new Set<string>();
-    positions.forEach((p) => chainSet.add(p.chain));
-    Object.keys(antiRugEvents).forEach((c) => chainSet.add(c));
-    return Array.from(chainSet)[0] ?? 'eth';
-  }, [positions, antiRugEvents]);
+  // Plan 24-28 Task 7 (AUD-DASH-024, 24-REVIEW.md IN-48): one Anti-Rug Monitor tile and one dry-run panel per enabled
+  // chain (GET /api/chains), then any other chain the page has heard of; before, only the first chain seen was shown.
+  const antiRugChains = useMemo(
+    () => antiRugTileChains(chainStatuses, positions, antiRugEvents, chainWsHealth),
+    [chainStatuses, positions, antiRugEvents, chainWsHealth],
+  );
 
   // Per-chain most-recent gap-detected event (drives GapDetectedBanner).
   const gapEventByChain = useMemo(() => {
@@ -225,12 +225,21 @@ export function Overview() {
         </div>
       </div>
 
-      {/* Phase 19 — Anti-Rug Monitor tile + Frontrun distribution panel */}
+      {/* Phase 19 — Anti-Rug Monitor tile + dry-run panel, one pair per chain (plan 24-28 AUD-DASH-024); each in its
+          own ErrorBoundary (AUD-DASH-022), so a panel that cannot render leaves the positions and Force Sell on screen. */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {antiRugChains.length === 0 && (
+          <div className="bg-surface-light border border-border rounded-lg p-4 text-sm text-text-muted">
+            Anti-rug: waiting for the list of enabled chains.
+          </div>
+        )}
+        {antiRugChains.map((chain) => (
+        <Fragment key={chain}>
+        <ErrorBoundary label={`The ${chain.toUpperCase()} Anti-Rug Monitor`}>
         <AntiRugMonitorTile
-          chain={activeChain}
-          events={antiRugEvents[activeChain] ?? []}
-          wsHealth={chainWsHealth[activeChain]}
+          chain={chain}
+          events={antiRugEvents[chain] ?? []}
+          wsHealth={chainWsHealth[chain]}
           onEventClick={(evt) => {
             // Find the matching position by pair (best-effort — fallback opens modal with empty target)
             const matchPos = positions.find(
@@ -245,7 +254,12 @@ export function Overview() {
             }
           }}
         />
-        <FrontrunDistributionPanel chain={activeChain} />
+        </ErrorBoundary>
+        <ErrorBoundary label={`The ${chain.toUpperCase()} dry-run review`}>
+          <FrontrunDistributionPanel chain={chain} />
+        </ErrorBoundary>
+        </Fragment>
+        ))}
       </div>
 
       {/* Force sell confirmation dialog */}

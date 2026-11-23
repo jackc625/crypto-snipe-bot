@@ -23,6 +23,7 @@
 import { AlertOctagon } from 'lucide-react';
 import type { CbTrippedPayload } from '../../types/api';
 import { ChainBadge } from '../ChainBadge';
+import { breakerBody, breakerHeadline } from '../../lib/antiRugSurfaces';
 
 interface CircuitBreakerBannerProps {
   /** Per-chain map of currently-tripped circuit breakers. */
@@ -35,7 +36,9 @@ export function CircuitBreakerBanner({ trips, onResetClick }: CircuitBreakerBann
   const trippedChains = Object.keys(trips);
   if (trippedChains.length === 0) return null;
 
-  // For single-chain trip, headline includes chain + count; for multi, aggregate.
+  // For single-chain trip, headline includes chain + count; for multi, aggregate. Plan 24-28 Task 7 (AUD-DASH-017,
+  // AUD-DASH-024): the headline and body come from dashboard/src/lib/antiRugSurfaces.ts (the trip's own window, as it
+  // was when it tripped; "halted" throughout; "these chains" for several).
   const isSingle = trippedChains.length === 1;
   const single = isSingle ? trips[trippedChains[0]] : null;
   // Plan 24-19 Task 9 (AUD-ANTIRUG-010): a trip is persisted, so it can predate this run of the bot.
@@ -48,16 +51,12 @@ export function CircuitBreakerBanner({ trips, onResetClick }: CircuitBreakerBann
         <AlertOctagon className="w-5 h-5 shrink-0 mt-0.5 text-loss" />
         <div className="flex-1">
           <h2 className="text-xl font-bold leading-[1.2] text-loss">
-            {isSingle && single
-              ? `ANTI-RUG HALTED ON ${trippedChains[0].toUpperCase()} — ${single.triggerCount} triggers in last hour`
-              : `ANTI-RUG HALTED ON ${trippedChains.length} CHAINS`}
+            {breakerHeadline(trips)}
           </h2>
           {isSingle && single && since(single) && (
             <p className="text-sm mt-1 text-loss">Tripped since {since(single)}. It stays tripped across restarts until you reset it.</p>
           )}
-          <p className="text-sm mt-1 text-text-muted">
-            Anti-rug monitoring is paused on this chain. New positions will open without anti-rug coverage until you review the triggers and reset the breaker.
-          </p>
+          <p className="text-sm mt-1 text-text-muted">{breakerBody(trippedChains.length)}</p>
           <div className="flex flex-wrap gap-2 mt-3">
             {trippedChains.map((chain) => (
               <button

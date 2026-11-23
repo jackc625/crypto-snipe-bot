@@ -13,15 +13,18 @@
 // a day ago.
 //   Correct:  "ANTI-RUG HALTED ON ETH — 3 triggers within 6 h when it tripped".
 //   Observed before the fix: "ANTI-RUG HALTED ON ETH — 3 triggers in last hour".
+// Since the 24-28 fix the h2 shows dashboard/src/lib/antiRugSurfaces.ts breakerHeadline(trips); the claim runs the same
+// h2 of the banner (now calling it) on the same trip: a fixedBug.
 //
 // Nothing here touches data/, .env or the network. Only the harness mocks are in use (harness/setup.ts); nothing here
 // mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
 import { jsxText } from './fixtures/AUD-DASH-016-dashboard-eval';
+import { breakerHeadline } from '../../../dashboard/src/lib/antiRugSurfaces';
 
 /** A persisted trip as cb_tripped carries it (src/anti-rug/circuitBreaker.ts): 3 triggers within a 6 h window, a day ago. */
 const TRIP = { chain: 'eth', triggers: [], windowHours: 6, triggerCount: 3, trippedAt: Date.now() - 24 * 3600 * 1000 };
@@ -34,18 +37,16 @@ function singleHeadline(): string {
     );
     expect(h2, 'the banner headline').toBeDefined();
     const trips = { eth: TRIP };
-    return jsxText(h2!, { trips, trippedChains: ['eth'], isSingle: true, single: TRIP }).trim();
+    return jsxText(h2!, { trips, trippedChains: ['eth'], isSingle: true, single: TRIP, breakerHeadline }).trim();
 }
 
 describe('AUD-DASH-017: the breaker banner headline names a fixed one-hour window', () => {
     it('headline-says-last-hour: a persisted trip of 3 triggers within a 6 h window is headlined "in last hour"', (ctx) => {
-        knownBug(ctx, 'AUD-DASH-017', {
+        // closes-finding: AUD-DASH-017
+        fixedBug(ctx, 'AUD-DASH-017', {
             claim: 'headline-says-last-hour',
             correct: { headline: 'ANTI-RUG HALTED ON ETH — 3 triggers within 6 h when it tripped' },
-            observed: { headline: 'ANTI-RUG HALTED ON ETH — 3 triggers in last hour' },
             actual: { headline: singleHeadline() },
-            expectedPlain: 'the headline gives the trip\'s own window and says the count is from when it tripped',
-            actualPlain: 'the headline says "in last hour" for a 6 h window and a trip from yesterday',
         });
     });
 });

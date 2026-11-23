@@ -15,15 +15,18 @@
 //   Correct: active only for 'connected'; armed with no positions; reconnecting for 'reconnecting' and 'starting';
 //            NOT protecting for 'disconnected' and 'unprotected'; not received yet with no state.
 //   Observed before the fix: "Anti-rug monitoring is active on ETH." for every state.
+// Since the 24-28 fix the branch says dashboard/src/lib/antiRugSurfaces.ts monitorStatusSentence(chain, wsHealth); the
+// claim runs the same branch of the tile (now calling it) on the same states: a fixedBug.
 //
 // Nothing here touches data/, .env or the network. Only the harness mocks are in use (harness/setup.ts); nothing here
 // mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
 import { jsxText } from './fixtures/AUD-DASH-016-dashboard-eval';
+import { antiRugView, monitorStatusSentence } from '../../../dashboard/src/lib/antiRugSurfaces';
 
 const HEADING = 'No anti-rug events yet';
 
@@ -47,7 +50,7 @@ function emptyStateSentence(state: string | undefined): string {
     const branch = nodesUnder(tile.file).find((n): n is ts.ConditionalExpression => ts.isConditionalExpression(n) && n.condition.getText() === 'lastTen.length === 0');
     expect(branch, 'the tile\'s empty-state branch').toBeDefined();
     const wsHealth = state === undefined ? undefined : { chain: 'eth', state, lastPongTs: Date.now() };
-    const text = jsxText(branch!.whenTrue, { chain: 'eth', wsHealth }).replace(/\s+/g, ' ').trim();
+    const text = jsxText(branch!.whenTrue, { chain: 'eth', wsHealth, view: wsHealth ? antiRugView(wsHealth.state as never) : null, monitorStatusSentence }).replace(/\s+/g, ' ').trim();
     expect(text.startsWith(HEADING), `the empty state starts with "${HEADING}": ${text}`).toBe(true);
     const rest = text.slice(HEADING.length).trim();
     return rest.slice(0, rest.indexOf('.') + 1);
@@ -65,9 +68,9 @@ describe('AUD-DASH-016: the Anti-Rug Monitor\'s empty state claims protection wh
             disconnected: emptyStateSentence('disconnected'),
             unprotected: emptyStateSentence('unprotected'),
         };
-        const active = 'Anti-rug monitoring is active on ETH.';
 
-        knownBug(ctx, 'AUD-DASH-016', {
+        // closes-finding: AUD-DASH-016
+        fixedBug(ctx, 'AUD-DASH-016', {
             claim: 'empty-state-claims-active',
             correct: {
                 notReceived: 'Anti-rug status on ETH has not been received yet.',
@@ -78,10 +81,7 @@ describe('AUD-DASH-016: the Anti-Rug Monitor\'s empty state claims protection wh
                 disconnected: 'Anti-rug is NOT protecting positions on ETH.',
                 unprotected: 'Anti-rug is NOT protecting positions on ETH.',
             },
-            observed: { notReceived: active, connected: active, armedNoPositions: active, reconnecting: active, starting: active, disconnected: active, unprotected: active },
             actual,
-            expectedPlain: 'the empty state says active only when anti-rug is connected, and otherwise what the state is',
-            actualPlain: 'the empty state says "Anti-rug monitoring is active" whatever the state, even disconnected or not received',
         });
     });
 });

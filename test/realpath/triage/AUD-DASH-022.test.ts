@@ -18,14 +18,18 @@
 //   Correct:  the signals cell shows "--", the outcome cell "outcome unreadable", and a top-level ErrorBoundary.
 //   Observed before the fix: the signals cell throws (TypeError), the outcome reads ", change unknown", no
 //             ErrorBoundary.
+// Since the 24-28 fix the cells read the row through dashboard/src/lib/dryRunRows.ts (signalLines, outcomeCellText),
+// which never trusts the stored shape, and App.tsx wraps its routes in an ErrorBoundary (the Overview wraps each
+// anti-rug panel in one too). The claim runs the panel's same cells (now calling the module) on the same real answer:
+// a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil } from '../harness/world';
-import { formatAddress, formatDuration } from '../../../dashboard/src/utils/formatters';
+import { outcomeCellText, signalLines } from '../../../dashboard/src/lib/dryRunRows';
 import { dashboardOverrides, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { dashboardSource, functionNamed, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
 import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval';
@@ -37,9 +41,8 @@ function signalsCell(row: Record<string, unknown>): string {
         (n): n is ts.JsxExpression => ts.isJsxExpression(n) && n.expression !== undefined && n.parent !== undefined && ts.isJsxElement(n.parent) && n.getText().includes('signals') && n.parent.openingElement.tagName.getText() === 'td',
     );
     expect(cell, 'the panel\'s signals cell').toBeDefined();
-    const formatSignalValue = evalNode(functionNamed(panel, 'formatSignalValue')!, { formatAddress });
     try {
-        return jsxText(cell!.expression!, { e: row, formatSignalValue }).trim();
+        return jsxText(cell!.expression!, { e: row, signalLines }).trim();
     } catch (err) {
         return `throws: ${(err as Error).name}`;
     }
@@ -48,9 +51,8 @@ function signalsCell(row: Record<string, unknown>): string {
 /** What the panel's OutcomeCell shows for this row. */
 function outcomeCell(row: Record<string, unknown>): string {
     const panel = dashboardSource('components/anti-rug/FrontrunDistributionPanel.tsx');
-    const formatChange = evalNode(functionNamed(panel, 'formatChange')!, {});
     const LATE_SHOWN_MS = evalNode(variableInit(panel, 'LATE_SHOWN_MS')!, {});
-    const cell = evalNode(functionNamed(panel, 'OutcomeCell')!, { formatChange, formatDuration, LATE_SHOWN_MS }) as (p: { e: unknown }) => unknown;
+    const cell = evalNode(functionNamed(panel, 'OutcomeCell')!, { outcomeCellText, LATE_SHOWN_MS }) as (p: { e: unknown }) => unknown;
     return String(cell({ e: row })).replace(/\s+/g, ' ').trim();
 }
 
@@ -77,13 +79,11 @@ describe('AUD-DASH-022: a stored dry-run row the panel does not expect takes the
         expect(row.signals).toEqual({ unparsed: '{"name":"lp-removed-pct"' });
         expect(row.outcome).toEqual({ measured_at: 1, late_ms: 0 });
 
-        knownBug(ctx, 'AUD-DASH-022', {
+        // closes-finding: AUD-DASH-022
+        fixedBug(ctx, 'AUD-DASH-022', {
             claim: 'corrupt-row-crashes-overview',
             correct: { signalsCell: '--', outcomeCell: 'outcome unreadable', topLevelErrorBoundary: true },
-            observed: { signalsCell: 'throws: TypeError', outcomeCell: ', change unknown', topLevelErrorBoundary: false },
             actual: { signalsCell: signalsCell(row), outcomeCell: outcomeCell(row), topLevelErrorBoundary: appHasErrorBoundary() },
-            expectedPlain: 'the row shows "--" and "outcome unreadable", and a crash anywhere is caught by a top-level boundary',
-            actualPlain: 'rendering the row throws (the Overview unmounts) and its outcome reads ", change unknown"',
         });
     });
 });

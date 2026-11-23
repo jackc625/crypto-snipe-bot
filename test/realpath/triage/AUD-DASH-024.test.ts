@@ -16,15 +16,20 @@
 // /api/chains lists them): one per chain only when the element is rendered once per chain.
 //   Correct:  the body uses the headline's word ("halted"), names "these chains" for two, and two tiles.
 //   Observed before the fix: "paused", "this chain" for two chains, one tile.
+// Since the 24-28 fix the body is dashboard/src/lib/antiRugSurfaces.ts breakerBody(trippedChains.length) (the claim
+// runs the banner's same paragraph, now calling it), and the Overview renders the tile inside a .map over
+// antiRugChains = antiRugTileChains(chainStatuses, positions, antiRugEvents, chainWsHealth): the claim checks that
+// wiring in the page's source and runs the module on the two enabled chains. A fixedBug.
 //
 // Nothing here touches data/, .env or the network. Only the harness mocks are in use (harness/setup.ts); nothing here
 // mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
-import { ancestorsOf, dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
+import { fixedBug } from '../harness/fixedBug';
+import { ancestorsOf, callsOf, dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
 import { jsxText } from './fixtures/AUD-DASH-016-dashboard-eval';
+import { antiRugTileChains, breakerBody } from '../../../dashboard/src/lib/antiRugSurfaces';
 
 const TRIP = (chain: string) => ({ chain, triggers: [], windowHours: 1, triggerCount: 3, trippedAt: Date.now() });
 
@@ -37,18 +42,23 @@ function bannerBody(chains: string[]): string {
     );
     expect(body, 'the banner body paragraph').toBeDefined();
     const trips = Object.fromEntries(chains.map((c) => [c, TRIP(c)]));
-    return jsxText(body!, { trips, trippedChains: chains, isSingle: chains.length === 1, single: chains.length === 1 ? trips[chains[0]] : null }).replace(/\s+/g, ' ').trim();
+    return jsxText(body!, { trips, trippedChains: chains, isSingle: chains.length === 1, single: chains.length === 1 ? trips[chains[0]] : null, breakerBody }).replace(/\s+/g, ' ').trim();
 }
 
-/** How many Anti-Rug Monitor tiles the Overview renders for two enabled chains: 1 unless the element is in a .map. */
+/** How many Anti-Rug Monitor tiles the Overview renders for two enabled chains: one per entry of the list it maps over. */
 function tilesForTwoChains(): number {
     const page = dashboardSource('pages/Overview.tsx');
     const tiles = nodesUnder(page.file).filter(
         (n) => (ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) && n.tagName.getText() === 'AntiRugMonitorTile',
     );
-    expect(tiles, 'the Overview\'s Anti-Rug Monitor tile element').toHaveLength(1);
-    const inMap = ancestorsOf(tiles[0]).some((a) => ts.isCallExpression(a) && ts.isPropertyAccessExpression(a.expression) && a.expression.name.text === 'map');
-    return inMap ? -1 : 1;
+    expect(tiles, "the Overview's Anti-Rug Monitor tile element").toHaveLength(1);
+    const map = ancestorsOf(tiles[0]).find((a): a is ts.CallExpression => ts.isCallExpression(a) && ts.isPropertyAccessExpression(a.expression) && a.expression.name.text === 'map');
+    if (!map) return 1;
+    const listInit = variableInit(page, (map.expression as ts.PropertyAccessExpression).expression.getText());
+    const call = listInit ? callsOf(listInit, 'antiRugTileChains')[0] : undefined;
+    const args = call?.arguments.map((a) => a.getText()) ?? [];
+    if (JSON.stringify(args) !== JSON.stringify(['chainStatuses', 'positions', 'antiRugEvents', 'chainWsHealth'])) return -1;
+    return antiRugTileChains([{ name: 'eth' }, { name: 'bsc' }], [], {}, {}).length;
 }
 
 describe('AUD-DASH-024: the breaker banner\'s wording and the Overview\'s single anti-rug chain', () => {
@@ -61,13 +71,11 @@ describe('AUD-DASH-024: the breaker banner\'s wording and the Overview\'s single
             tilesForTwoEnabledChains: tilesForTwoChains(),
         };
 
-        knownBug(ctx, 'AUD-DASH-024', {
+        // closes-finding: AUD-DASH-024
+        fixedBug(ctx, 'AUD-DASH-024', {
             claim: 'banner-wording-single-chain-tile',
             correct: { bodyUsesHeadlineWord: true, twoChainBodySaysTheseChains: true, tilesForTwoEnabledChains: 2 },
-            observed: { bodyUsesHeadlineWord: false, twoChainBodySaysTheseChains: false, tilesForTwoEnabledChains: 1 },
             actual,
-            expectedPlain: 'the banner says "halted" throughout, "these chains" for several, and each enabled chain has its anti-rug tile',
-            actualPlain: 'the body says "paused" and "this chain" for several chains, and only one chain\'s anti-rug tile is shown',
         });
     });
 });
