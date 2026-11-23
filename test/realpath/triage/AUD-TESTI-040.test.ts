@@ -16,7 +16,10 @@
 // the two scans of the run that timed out, so 32.1 s each).
 //   Correct:  one full-tree scan per run of the case, and that scan's recorded full-run time fits in half the limit
 //             (the margin the case's own comment promises).
-//   Observed: two scans, whose recorded full-run time (64.2 s) is over the whole 60 s limit.
+//   Observed before the 24-28 fix: two scans, whose recorded full-run time (64.2 s) is over the whole 60 s limit.
+// Since the fix, the case makes one scan (scripts/check-realpath-mocks.ts scanRealpathTree, the CLI's own scan, each
+// file parsed once and each folder's specifiers resolved once) and checks its report (reportTreeScan) under a 180 s
+// limit: the claim below is a fixedBug.
 // The time of one scan alone here is measured and logged as a setup fact (the RED evidence's measurement); it is not
 // part of the claim, because this project's own load changes it.
 //
@@ -27,8 +30,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
-import { checkRealpathMocks, checkVitestConfig, collectReachedFiles, collectRealpathFiles, loadAllowList, REALPATH_ROOT } from '../../../scripts/check-realpath-mocks';
+import { fixedBug } from '../harness/fixedBug';
+import { REALPATH_CONFIG, REALPATH_ROOT, scanRealpathTree } from '../../../scripts/check-realpath-mocks';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const GATE_TEST = path.join(REPO_ROOT, 'test', 'unit', 'realpathMockGate.test.ts');
@@ -89,24 +92,19 @@ describe('AUD-TESTI-040: the real-path mock gate case scans the whole tree twice
 
         // Setup fact and the RED evidence's measurement: one full-tree scan, alone, as the gate makes it.
         const started = Date.now();
-        const cfg = checkVitestConfig(path.join(REPO_ROOT, 'vitest.config.ts'));
-        const allow = loadAllowList();
-        const files = collectReachedFiles([...collectRealpathFiles(REALPATH_ROOT), ...cfg.setupFiles], allow.options);
-        const scan = checkRealpathMocks(files, allow);
+        const scan = scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG);
         const oneScanMs = Date.now() - started;
         expect(scan.violations).toEqual([]);
-        console.log(`AUD-TESTI-040: one full-tree scan here took ${oneScanMs} ms over ${files.length} files; the case declares ${facts.limitMs} ms and makes ${facts.fullTreeScans} scans`);
+        console.log(`AUD-TESTI-040: one full-tree scan here took ${oneScanMs} ms over ${scan.files.length} files; the case declares ${facts.limitMs} ms and makes ${facts.fullTreeScans} scans`);
 
-        knownBug(ctx, 'AUD-TESTI-040', {
+        // closes-finding: AUD-TESTI-040
+        fixedBug(ctx, 'AUD-TESTI-040', {
             claim: 'gate-case-scans-twice-under-fixed-limit',
             correct: { fullTreeScans: 1, recordedFullRunWithinHalfLimit: true },
-            observed: { fullTreeScans: 2, recordedFullRunWithinHalfLimit: false },
             actual: {
                 fullTreeScans: facts.fullTreeScans,
                 recordedFullRunWithinHalfLimit: facts.fullTreeScans * RECORDED_FULL_RUN_PER_SCAN_MS <= facts.limitMs! / 2,
             },
-            expectedPlain: 'the case scans the real-path tree once, and that scan\'s recorded time under the full unit+integration run is under half the case\'s limit',
-            actualPlain: 'the case scans the whole tree twice; their recorded full-run time, 64.2 s, is over its whole 60 s limit',
         });
     });
 });
