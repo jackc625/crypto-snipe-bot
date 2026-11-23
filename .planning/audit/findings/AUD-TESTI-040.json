@@ -30,7 +30,7 @@
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
-  "severity_rationale": "S4 (test hygiene), capital none, graded by the 24-28 slice 1 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts), without a stop. The gate itself is right; its fixed limit is too close to its full-run time now (about 6x its time alone under load), so a D-260 run can fail with no defect. Confirmed: seen once in this slice.",
+  "severity_rationale": "S4 (test hygiene), capital none, graded by the 24-28 slice 1 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts), without a stop. The gate itself is right; its fixed limit is too close to its full-run time now (about 6x its time alone under load), so a D-260 run can fail with no defect. Confirmed: seen once in this slice. Moved into Phase 24 by plan 24-28 slice 2 (the orchestrator's slice notes), still S4, capital none: it can fail 24-29's one full unit+integration run.",
   "duplicate_of": null,
   "related": [],
   "tags": [
@@ -46,6 +46,12 @@
   "found_date": "2026-11-23",
   "audited_sha": "871028a0ef8cb6b739946d69975d6542c984103c",
   "affected_cases": [],
-  "owner_phase": "29",
-  "found_phase": "24"
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Reproduced from the case itself: its body makes two full-tree scans (collectReachedFiles, then the CLI with no arguments) under a fixed 60 s limit, whose recorded full-run time (64.2 s) is over the limit; one scan alone measured 7.5 s here (the case 10.1 s alone)",
+    "test_id": "AUD-TESTI-040"
+  }
 }
