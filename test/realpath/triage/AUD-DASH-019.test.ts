@@ -118,7 +118,7 @@ describe('AUD-DASH-019: the job panel loops on a gone job, cannot be closed, out
         // answer into the running job's view.
         const mountEffects = callsOf(page.file, 'useEffect').filter((c) => stringTextsUnder(c).some((t) => t.includes('/api/controls/jobs/current')));
         const reattached = currentJobView({ status: current.status, body: current.body });
-        const readOnMount = mountEffects.length === 1 && callsOf(mountEffects[0], 'currentJobView').length === 1 && reattached?.jobId === jobId && reattached.keepPolling;
+        const readOnMount = mountEffects.length === 1 && callsOf(mountEffects[0], 'currentJobView').length === 1 && reattached !== null && reattached.jobId === jobId && reattached.keepPolling;
 
         // closes-finding: AUD-DASH-019
         fixedBug(ctx, 'AUD-DASH-019', {
