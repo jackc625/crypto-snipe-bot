@@ -18,7 +18,6 @@
 // net.Socket.prototype.connect, which still judges the real (loopback) connect. Nothing else is changed.
 
 import * as http from 'node:http';
-import * as path from 'node:path';
 
 const [portArg, script, ...rest] = process.argv.slice(2);
 const closedPort = Number(portArg);
@@ -35,5 +34,7 @@ agentProto.createConnection = function (this: unknown, options: Record<string, u
     return original.call(this, { ...options, host: '127.0.0.1', port: closedPort }, cb);
 };
 
-// The script reads process.argv only for --reason; the probe's own two arguments carry none.
-require(path.resolve(__dirname, '..', '..', '..', 'scripts', script));
+// The script reads process.argv only for --reason; the probe's own two arguments carry none. Literal specifiers only
+// (the spawn-site gate, test/unit/rails/spawnSites.test.ts, reads every require under test/).
+if (script === 'pause.ts') require('../../../scripts/pause');
+else require('../../../scripts/resume');
