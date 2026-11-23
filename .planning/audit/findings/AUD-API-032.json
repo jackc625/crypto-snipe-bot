@@ -31,7 +31,7 @@
     }
   ],
   "sibling_sites_checked": "The private sell (submitPrivateSell via the strategies onSigned hook) checks the budget before any send since AUD-API-022 (abfb6fa2). The exit-time approval checks it right before its signature (ensureApproval beforeSign). The fallback takeover path (sendAsTakeover with rec.onSigned) has the same gap as the plain fallback. Found by the 24-28 slice 1 executor while fixing WR-39; not reproduced on the real path yet.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -55,9 +55,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Reproduced on the real server: an Emergency Sell All exit whose private leg signed nothing reaches its V2 public fallback; with the fallback's swap body started inside the budget and its nonce read answered after the budget ended, the job reads failed-held budget-expired, then the fallback sell is signed and submitted, lands, and the row flips to sold. With a private sell signed the job reads settling instead (not this finding)",
-    "test_id": "AUD-API-032"
+    "note": "executeFullSell passes the public fallbacks a hook run right after the fallback sell is signed and before any send (V2, V3, plain and takeover path): budget check (ExitAbort budget-expired, nothing broadcast), then the sell marked signed in the same step",
+    "test_id": "AUD-API-032",
+    "fix_commit": "82c7e43e5deb83b665bc83d3636c89c1c157ef98"
   }
 }
