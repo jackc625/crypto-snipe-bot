@@ -1,0 +1,50 @@
+{
+  "id": "AUD-DASH-028",
+  "title": "The position table's halted anti-rug badge tooltip says \"Anti-rug monitoring is paused until manual reset\", while a tripped breaker halts only anti-rug exits (detection keeps running) and the breaker banner now says \"halted\"",
+  "kind": "finding",
+  "area": "dashboard",
+  "slice": "DASH",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "dashboard/src/components/PositionTable.tsx"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "dashboard/src/components/PositionTable.tsx:114-115@15de4d2b7ae669a07270636bd42d656cb051a944",
+      "note": "antiRugTooltips.halted: `Circuit breaker tripped on ${chain}. Anti-rug monitoring is paused until manual reset.`; src/anti-rug/exitTrigger.ts gate 2 (line 286) suppresses only the exit (outcome 'breaker-tripped'), and the breaker banner (dashboard/src/lib/antiRugSurfaces.ts breakerBody, AUD-DASH-024) says the exits are halted"
+    },
+    {
+      "type": "command",
+      "ref": "grep of the rebuilt dashboard/dist bundle (24-28 slice 5 executor, 2026-11-23)",
+      "note": "the old wording \"Anti-rug monitoring is paused\" is still in the served bundle, from this tooltip only"
+    }
+  ],
+  "sibling_sites_checked": "dashboard/src searched for \"paused\" near anti-rug wording: the breaker banner was fixed by AUD-DASH-024 (1a19c6f1); this tooltip is the only remaining site.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4 (wording), capital none, graded by the 24-28 slice 5 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts), without a stop. The operator's conclusion is the same either way (anti-rug will not sell until the reset); the tooltip names the wrong thing as stopped and disagrees with the banner beside it.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-DASH-024"
+  ],
+  "tags": [
+    "phase-24",
+    "dashboard"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Say what the trip does, in the banner's words: \"Circuit breaker tripped on <CHAIN>. Anti-rug exits are halted until you review the triggers and reset the breaker.\"",
+  "reported_by": [
+    "claude (24-28 slice 5 executor)"
+  ],
+  "found_date": "2026-11-23",
+  "audited_sha": "15de4d2b7ae669a07270636bd42d656cb051a944",
+  "affected_cases": [],
+  "owner_phase": "24",
+  "found_phase": "24"
+}
