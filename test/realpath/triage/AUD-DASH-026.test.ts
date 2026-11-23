@@ -14,17 +14,22 @@
 // check: the dashboard has no renderer, test/unit/dashboard/pauseBanner.test.ts:5-13): when the only guard on its
 // pause-state set is `pauseRes.ok`, the snapshot is applied over the push.
 //   Correct: the state after both is the push's (paused). Observed before the fix: the snapshot's (not paused).
+// Since the 24-28 fix, the hook stamps every push and every snapshot request in the order received
+// (dashboard/src/lib/restHydration.ts) and applies a snapshot only where no push for its state arrived since (the
+// breaker trips chain by chain). The claim drives that module in the race's order with the real snapshot and push,
+// and checks that the hook stamps the pause push and guards its pause set with it: a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
+import { newHydrationClock, pushReceived, snapshotIsCurrent, snapshotRequested } from '../../../dashboard/src/lib/restHydration';
 import { createScenario, type Scenario } from '../harness/world';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { ancestorsOf, callsOf, dashboardSource, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
+import { ancestorsOf, callsOf, dashboardSource, importsOf, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
 
 describe('AUD-DASH-026: the REST hydration at connect can overwrite a newer push', () => {
     it('rest-snapshot-overwrites-push: a pause snapshot requested before a pause_state_change push and applied after it replaces the push', { timeout: 120_000 }, async (ctx) => {
@@ -46,17 +51,26 @@ describe('AUD-DASH-026: the REST hydration at connect can overwrite a newer push
         expect(refresh, 'useWebSocket refreshFromRest').not.toBeNull();
         const sets = callsOf(refresh!, 'setPauseState');
         expect(sets.length, 'refreshFromRest sets the pause state').toBeGreaterThan(0);
-        const guards = sets.map((c) => ancestorsOf(c, refresh!).filter((a): a is ts.IfStatement => ts.isIfStatement(a)).map((a) => a.expression.getText()));
-        const snapshotWins = guards.every((g) => g.every((t) => t === 'pauseRes.ok'));
-        const finalPaused = snapshotWins ? (snapshot.body as { paused: boolean }).paused : push.paused;
+        // The hook's pause set in refreshFromRest is guarded by snapshotIsCurrent(.., 'pause', ..), and its
+        // pause_state_change case stamps the push.
+        const guards = sets.map((c) => ancestorsOf(c, refresh!).filter((a): a is ts.IfStatement => ts.isIfStatement(a)).map((a) => a.expression));
+        const guarded = guards.every((g) => g.some((e) => callsOf(e, 'snapshotIsCurrent').some((c) => c.arguments.length === 3 && ts.isStringLiteral(c.arguments[1]) && c.arguments[1].text === 'pause')));
+        const pauseCase = nodesUnder(hook.file).find((n): n is ts.CaseClause => ts.isCaseClause(n) && ts.isStringLiteral(n.expression) && n.expression.text === 'pause_state_change');
+        const stamped = pauseCase !== undefined && callsOf(pauseCase, 'pushReceived').some((c) => c.arguments.length === 2 && ts.isStringLiteral(c.arguments[1]) && c.arguments[1].text === 'pause');
+        const hookUsesModule = importsOf(hook, 'snapshotIsCurrent').includes('../lib/restHydration') && guarded && stamped;
+        // The race's order through the module: the snapshot is requested, the push arrives, the snapshot is applied.
+        const clock = newHydrationClock();
+        const requestedAt = snapshotRequested(clock);
+        pushReceived(clock, 'pause');
+        // A hook that does not guard its pause set this way applies the late snapshot whatever the module says.
+        const snapshotApplied = !hookUsesModule || snapshotIsCurrent(clock, 'pause', requestedAt);
+        const finalPaused = snapshotApplied ? (snapshot.body as { paused: boolean }).paused : push.paused;
 
-        knownBug(ctx, 'AUD-DASH-026', {
+        // closes-finding: AUD-DASH-026
+        fixedBug(ctx, 'AUD-DASH-026', {
             claim: 'rest-snapshot-overwrites-push',
             correct: { finalPaused: true },
-            observed: { finalPaused: false },
             actual: { finalPaused },
-            expectedPlain: 'A pause pushed after the connect snapshot was requested stays on screen when the older snapshot arrives',
-            actualPlain: 'The older snapshot replaces the newer pause push, so the dashboard shows not paused until the next reconnect',
         });
     });
 });

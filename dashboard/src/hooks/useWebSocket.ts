@@ -13,6 +13,7 @@ import type {
   PauseStateChangePayload,
 } from '../types/api';
 import { pauseStateFromRest } from '../lib/pauseState';
+import { mergeTrips, newHydrationClock, pushReceived, snapshotIsCurrent, snapshotRequested, tripKey } from '../lib/restHydration';
 
 interface UseWebSocketResult {
   connected: boolean;
@@ -68,6 +69,9 @@ export function useWebSocket(): UseWebSocketResult {
   const [antiRugActivity, setAntiRugActivity] = useState(0);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Plan 24-28 Task 5 (AUD-DASH-026, 24-REVIEW.md IN-50): the order pushes and REST snapshots were received in, so a
+  // snapshot requested before a push and answered after it never replaces that push (dashboard/src/lib/restHydration.ts).
+  const hydrationClock = useRef(newHydrationClock());
 
   const refreshFromRest = useCallback(async () => {
     try {
@@ -76,6 +80,8 @@ export function useWebSocket(): UseWebSocketResult {
       // ensures banner reconciles to authoritative server state within one
       // reconnect cycle (in case a pause_state_change event was missed
       // mid-disconnect).
+      const clock = hydrationClock.current;
+      const requestedAt = snapshotRequested(clock);
       const [posRes, chainRes, pauseRes, cbRes] = await Promise.all([
         fetch('/api/positions', { credentials: 'include' }),
         fetch('/api/chains', { credentials: 'include' }),
@@ -85,23 +91,24 @@ export function useWebSocket(): UseWebSocketResult {
       ]);
       if (cbRes.ok) {
         const cbData = await cbRes.json() as { trips?: Record<string, CbTrippedPayload> };
-        setCircuitBreakerTrips(cbData.trips ?? {});
+        // A chain tripped or reset by a push since the request keeps the pushed state.
+        setCircuitBreakerTrips((prev) => mergeTrips(clock, prev, cbData.trips ?? {}, requestedAt));
       }
       // A push may have been missed while disconnected: anti-rug record readers refetch.
       setAntiRugActivity((n) => n + 1);
       if (posRes.ok) {
         const posData = await posRes.json();
-        setPositions(posData.positions || []);
+        if (snapshotIsCurrent(clock, 'positions', requestedAt)) setPositions(posData.positions || []);
       }
       if (chainRes.ok) {
         const chainData = await chainRes.json();
-        setChainStatuses(chainData.chains || []);
+        if (snapshotIsCurrent(clock, 'chains', requestedAt)) setChainStatuses(chainData.chains || []);
       }
       // Plan 24-28 Task 5 (AUD-DASH-014, 24-REVIEW.md WR-45): the route's fail-closed 503 (paused true, pausedBy
       // 'unknown': the bot could not read its pause row) is applied like a 200, so the banner shows
       // (dashboard/src/lib/pauseState.ts pauseStateFromRest); any other answer keeps the state shown.
       const pause = pauseStateFromRest({ status: pauseRes.status, body: await pauseRes.json().catch(() => null) });
-      if (pause) setPauseState(pause);
+      if (pause && snapshotIsCurrent(clock, 'pause', requestedAt)) setPauseState(pause);
     } catch {
       // REST refresh failed silently -- WebSocket push will deliver state
     }
@@ -144,6 +151,7 @@ export function useWebSocket(): UseWebSocketResult {
         switch (msg.type) {
           case 'positions_update': {
             const data = msg.data as { positions: Position[] };
+            pushReceived(hydrationClock.current, 'positions');
             setPositions(data.positions || []);
             break;
           }
@@ -158,6 +166,7 @@ export function useWebSocket(): UseWebSocketResult {
           }
           case 'chain_status_change': {
             const data = msg.data as { chains: ChainStatus[] };
+            pushReceived(hydrationClock.current, 'chains');
             setChainStatuses(data.chains || []);
             break;
           }
@@ -239,6 +248,7 @@ export function useWebSocket(): UseWebSocketResult {
             try {
               const trip = msg.data as CbTrippedPayload;
               if (!trip || typeof trip.chain !== 'string') break;
+              pushReceived(hydrationClock.current, tripKey(trip.chain));
               setCircuitBreakerTrips((prev) => ({ ...prev, [trip.chain]: trip }));
             } catch (err) {
               console.warn('[WS] cb_tripped: malformed payload', err);
@@ -249,6 +259,7 @@ export function useWebSocket(): UseWebSocketResult {
             try {
               const reset = msg.data as CbResetPayload;
               if (!reset || typeof reset.chain !== 'string') break;
+              pushReceived(hydrationClock.current, tripKey(reset.chain));
               setCircuitBreakerTrips((prev) => {
                 // Remove the chain key; per UI-SPEC §CB-banner: if no chains
                 // remain tripped, the banner hides automatically.
@@ -273,6 +284,7 @@ export function useWebSocket(): UseWebSocketResult {
             try {
               const payload = msg.data as PauseStateChangePayload;
               if (!payload || typeof payload.paused !== 'boolean') break;
+              pushReceived(hydrationClock.current, 'pause');
               setPauseState({
                 paused: payload.paused,
                 pausedAt: payload.pausedAt ?? null,
