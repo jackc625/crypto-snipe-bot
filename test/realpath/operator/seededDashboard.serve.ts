@@ -21,8 +21,8 @@
 //     its currency BNB, and its own wallet, so its positions, sells, Stop and breaker are its own. Its RPC details on
 //     Chain Controls are the eth node's.
 //   - The seeded database (schema at the current version, made by the real migrations), written through the bot's
-//     own db functions: five open positions (eth: two in one token and one whose value cannot be quoted; bsc: one,
-//     and one whose exit failed while it is still held, with 3 attempts), a tripped anti-rug circuit breaker on bsc
+//     own db functions: six open positions (eth: two in one token, one whose value cannot be quoted, and one in a
+//     second token; bsc: one, and one whose exit failed while it is still held, with 3 attempts), a tripped anti-rug circuit breaker on bsc
 //     (the real incrementCircuitBreaker, 3 triggers in its window), and dry-run review rows on both chains, one whose
 //     stored signals is not an array and one whose outcome cannot be read.
 //   - Sells act on the simulated node: Force Sell and Emergency Sell All run the real executeFullSell; the node
@@ -279,7 +279,8 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     const tokenB: TokenSpec = { address: labelAddress('seeded.bsc.token-b'), symbol: 'SDB', reserves: { weth: parseEther('40'), token: parseEther('2000000') }, pair: labelAddress('seeded.bsc.pair-b') };
     const tokenC: TokenSpec = { address: labelAddress('seeded.eth.token-c-unquotable'), symbol: 'SDC', reserves: null, pair: labelAddress('seeded.eth.pair-c') };
     const tokenD: TokenSpec = { address: labelAddress('seeded.bsc.token-d-failed-held'), symbol: 'SDD', reserves: { weth: parseEther('25'), token: parseEther('500000') }, pair: labelAddress('seeded.bsc.pair-d') };
-    const tokens = [tokenA, tokenB, tokenC, tokenD];
+    const tokenE: TokenSpec = { address: labelAddress('seeded.eth.token-e'), symbol: 'SDE', reserves: { weth: parseEther('30'), token: parseEther('900000') }, pair: labelAddress('seeded.eth.pair-e') };
+    const tokens = [tokenA, tokenB, tokenC, tokenD, tokenE];
     const unitsFor = (t: TokenSpec, cost: bigint): bigint => (t.reserves ? v2AmountOut(cost, t.reserves.weth, t.reserves.token) : parseUnits('750000', 18));
     const seed = (chain: 'eth' | 'bsc', token: TokenSpec, cost: string, ageSec: number, failedAttempts = 0): SeedPosition => {
         const costWei = parseEther(cost);
@@ -291,6 +292,9 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
         seed('eth', tokenC, '0.03', 2 * 3600),
         seed('bsc', tokenB, '0.5', 5 * 3600),
         seed('bsc', tokenD, '0.2', 7 * 3600, 3),
+        // A second quotable eth token: a Force Sell of it holds the eth wallet while Emergency Sell All's first eth
+        // position waits for it (the job panel's "waiting for wallet").
+        seed('eth', tokenE, '0.04', 90 * 60),
     ];
     installTokenSide(sc, tokens, positions);
 
