@@ -35,7 +35,7 @@ import { comparePositionsByPnl, pnlCellText } from '../../../dashboard/src/lib/p
 const GET_AMOUNTS_OUT = 'getAmountsOut(uint256,address[])';
 
 /** GET /api/positions on the real dashboard while every router quote fails. */
-async function positionsWithQuoteFailing(sc: Scenario): Promise<Array<Record<string, unknown>>> {
+async function positionsWithQuoteFailing(sc: Scenario<'v2'>): Promise<Array<Record<string, unknown>>> {
     const { dash, cookie } = await openDashboard(sc);
     let failing = false;
     const fault = sc.node.failNext('eth_call', { selector: GET_AMOUNTS_OUT, to: sc.dex.routerAddress, times: 1_000, after: () => failing });
@@ -70,7 +70,7 @@ function sortedIds(list: Array<Record<string, unknown>>, scope: Record<string, u
 
 describe('AUD-DASH-015: a position with no live value shows its whole cost as a loss', () => {
     it('null-pnl-shows-cost-loss: with the quote failing, the P&L cell shows the realized P&L and the position sorts first', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } });
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
         await heldPosition(sc);
         const [p] = await positionsWithQuoteFailing(sc);
         // Setup facts: no live value, no unrealized P&L, and the realized P&L is the whole cost as a loss.

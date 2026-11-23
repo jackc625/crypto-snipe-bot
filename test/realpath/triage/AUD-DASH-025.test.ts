@@ -12,8 +12,8 @@
 //
 // Proof: the table's own rowKey and the badge's span, taken from its source with the TypeScript parser and run
 // (fixtures/AUD-DASH-016-dashboard-eval.ts; no renderer, the one allowed source check) on two positions of one token
-// (trade ids 1 and 2) and on a failed-held position with a count of 0; and the two declared tradeId types, read from
-// both sources.
+// (trade ids 1 and 2) and on a failed-held position with a count of 0; and the dashboard's declared tradeId type (the
+// server's, which allows null, is checked at the type level).
 //   Correct:  distinct keys, "Exit failed — still held" with no count, and the dashboard type `number | null` as the
 //             server's.
 //   Observed before the fix: one key for both, "(0 attempts)", `number`.
@@ -24,14 +24,13 @@
 // Nothing here touches data/, .env or the network. Only the harness mocks are in use (harness/setup.ts); nothing here
 // mocks anything.
 
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug';
 import { dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
 import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval';
 import { failedHeldBadge, positionRowKey } from '../../../dashboard/src/lib/positionRows';
+import type { LivePosition } from '../../../src/api/helpers/positions';
 
 const TOKEN = '0x1111111111111111111111111111111111111111';
 
@@ -44,10 +43,11 @@ function tradeIdType(file: ts.SourceFile, name: string): string {
     return '<none>';
 }
 
-function serverTradeIdType(): string {
-    const file = path.resolve(__dirname, '..', '..', '..', 'src', 'api', 'helpers', 'positions.ts');
-    return tradeIdType(ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS), 'LivePosition');
-}
+/**
+ * The server's LivePosition.tradeId allows null: a type-level fact (checked by tsc in strict mode on this file), read
+ * without opening src/ as text (the AC-37 source-text gate, test/unit/sourceTextGate.test.ts).
+ */
+const SERVER_TRADE_ID_ALLOWS_NULL: null extends LivePosition['tradeId'] ? true : false = true;
 
 /** The keys the table gives two positions in one token (trade ids 1 and 2). */
 function keysOfTwoInOneToken(scope: Record<string, unknown> = {}): unknown[] {
@@ -69,7 +69,7 @@ function badgeAtZero(scope: Record<string, unknown> = {}): string {
 describe('AUD-DASH-025: the position table keys rows by token and counts zero attempts', () => {
     it('row-key-badge-trade-id: two positions in one token share a key, a zero count reads "(0 attempts)", and tradeId is typed number', (ctx) => {
         const [a, b] = keysOfTwoInOneToken({ positionRowKey });
-        expect(serverTradeIdType()).toBe('number | null');
+        expect(SERVER_TRADE_ID_ALLOWS_NULL).toBe(true);
 
         // closes-finding: AUD-DASH-025
         fixedBug(ctx, 'AUD-DASH-025', {
