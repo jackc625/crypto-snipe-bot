@@ -16,53 +16,105 @@
 //     after the unmount nothing reconnects: either onclose checks an unmounted flag before it schedules, or the
 //     cleanup detaches onclose before close(). Correct: reconnects after a drop, never after the unmount.
 //     Observed: it reconnects after both.
+// Since the 24-28 fix, Chain Controls reads useWs(), and the hook's socket is dashboard/src/lib/socketLoop.ts
+// startSocketLoop, stopped by the effect cleanup (the pending reconnect cancelled, the socket's handlers detached
+// before it is closed). The second claim now drives that loop on the real dashboard server: its real /ws endpoint,
+// logged in through the real login, with the ws client as the socket. The socket is cut once without the loop (as a
+// network drop: terminate()), then the loop is stopped (the unmount); the clock then runs past three reconnect
+// delays. It also checks that the hook opens its socket only through the loop and stops it in its cleanup. Both
+// claims are fixedBug.
 //
-// Nothing here starts a server or touches the chain. Only the harness mocks are in use (harness/setup.ts).
+// Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
-import { callsOf, dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
+import { describe, expect, it, vi } from 'vitest';
+import { WebSocket as WsClient } from 'ws';
+import { fixedBug } from '../harness/fixedBug';
+import { createScenario, type Scenario } from '../harness/world';
+import { startSocketLoop, type LoopSocket } from '../../../dashboard/src/lib/socketLoop';
+import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
+import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
+
+// The real setImmediate, captured when this module loads (before a scenario installs the fake clock).
+const REAL_SET_IMMEDIATE: (cb: () => void) => unknown = globalThis.setImmediate;
+const realTurn = (): Promise<void> => new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
+
+/** Move the fake clock 10 ms per real event-loop turn (a socket is real I/O) until `done` holds or `ms` passed. */
+async function turnFor(ms: number, done: () => boolean = () => false): Promise<void> {
+    const end = Date.now() + ms;
+    while (!done() && Date.now() < end) {
+        await vi.advanceTimersByTimeAsync(10);
+        await realTurn();
+    }
+}
 
 describe('AUD-DASH-020: Chain Controls opens its own socket, and the socket reconnects after unmount', () => {
     it('chaincontrols-own-socket: Chain Controls calls useWebSocket() itself instead of the shared useWs() context', (ctx) => {
         const page = dashboardSource('pages/ChainControls.tsx');
 
-        knownBug(ctx, 'AUD-DASH-020', {
+        // closes-finding: AUD-DASH-020
+        fixedBug(ctx, 'AUD-DASH-020', {
             claim: 'chaincontrols-own-socket',
             correct: { opensOwnSocket: false, readsSharedContext: true },
-            observed: { opensOwnSocket: true, readsSharedContext: false },
             actual: { opensOwnSocket: callsOf(page.file, 'useWebSocket').length > 0, readsSharedContext: callsOf(page.file, 'useWs').length > 0 },
-            expectedPlain: 'Chain Controls reads the one shared dashboard socket (useWs)',
-            actualPlain: 'Chain Controls opens a second socket of its own on every visit',
         });
     });
 
-    it('reconnects-after-unmount: the hook\'s onclose schedules a reconnect even after the cleanup closed the socket', (ctx) => {
+    it('reconnects-after-unmount: the hook\'s onclose schedules a reconnect even after the cleanup closed the socket', { timeout: 120_000 }, async (ctx) => {
+        // The hook opens its socket only through the loop, and its effect cleanup stops the loop.
         const hook = dashboardSource('hooks/useWebSocket.ts');
-        const connect = variableInit(hook, 'connect');
-        expect(connect, 'useWebSocket connect').not.toBeNull();
-        // ws.onclose = () => { ... setTimeout(() => connect(), ...) ... }
-        const onclose = nodesUnder(connect!).find(
-            (n): n is ts.BinaryExpression => ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(n.left) && n.left.name.text === 'onclose',
-        );
-        expect(onclose, 'the socket onclose handler').toBeDefined();
-        const timers = callsOf(onclose!.right, 'setTimeout');
-        const reconnectsAfterDrop = timers.some((t) => callsOf(t, 'connect').length > 0);
-        // A guard on an unmounted flag inside onclose, before its reconnect.
-        const guarded = nodesUnder(onclose!.right).some((n) => ts.isIfStatement(n) && /unmounted/i.test(n.expression.getText()));
-        // The effect cleanup: does it set onclose to null (detach) before it closes the socket?
-        const cleanupDetaches = callsOf(hook.file, 'useEffect').some((e) =>
-            nodesUnder(e).some((n) => ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && /\.onclose$/.test(n.left.getText()) && n.right.kind === ts.SyntaxKind.NullKeyword),
-        );
+        const loops = callsOf(hook.file, 'startSocketLoop');
+        const sockets = nodesUnder(hook.file).filter((n): n is ts.NewExpression => ts.isNewExpression(n) && n.expression.getText() === 'WebSocket');
+        const effects = callsOf(hook.file, 'useEffect').filter((e) => callsOf(e, 'startSocketLoop').length > 0);
+        const hookUsesLoop =
+            importsOf(hook, 'startSocketLoop').includes('../lib/socketLoop') &&
+            loops.length === 1 &&
+            sockets.length === 1 &&
+            sockets[0].pos >= loops[0].pos && sockets[0].end <= loops[0].end &&
+            effects.length === 1 && callsOf(effects[0], 'stop').length === 1;
 
-        knownBug(ctx, 'AUD-DASH-020', {
-            claim: 'reconnects-after-unmount',
-            correct: { reconnectsAfterDrop: true, reconnectsAfterUnmount: false },
-            observed: { reconnectsAfterDrop: true, reconnectsAfterUnmount: true },
-            actual: { reconnectsAfterDrop, reconnectsAfterUnmount: reconnectsAfterDrop && !guarded && !cleanupDetaches },
-            expectedPlain: 'A dropped socket reconnects, but leaving the page closes it for good',
-            actualPlain: 'Leaving the page closes the socket and its onclose opens a new one three seconds later, which then reconnects for good',
+        // The loop on the real dashboard server's /ws, logged in.
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+        const { dash, cookie } = await openDashboard(sc);
+        const url = `${dash.baseUrl.replace(/^http:/, 'ws:')}/ws`;
+        const opened: WsClient[] = [];
+        let opens = 0;
+        let closes = 0;
+        const loop = startSocketLoop({
+            open: () => {
+                const ws = new WsClient(url, { headers: { cookie } });
+                opened.push(ws);
+                return ws as unknown as LoopSocket;
+            },
+            onOpen: () => void (opens += 1),
+            onMessage: () => {},
+            onClose: () => void (closes += 1),
+            reconnectMs: 3000,
+            setTimer: (fn, ms) => setTimeout(fn, ms),
+            clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
         });
+        try {
+            await turnFor(10_000, () => opens === 1);
+            expect(opens, 'the first socket opened on the real /ws').toBe(1);
+            // A drop: the socket is cut under the loop, as the network would.
+            opened[0].terminate();
+            await turnFor(10_000, () => opens === 2);
+            const reconnectsAfterDrop = closes === 1 && opens === 2 && opened.length === 2;
+            // The unmount, then three reconnect delays.
+            loop.stop();
+            await turnFor(10_000);
+            expect(opened[1].readyState, 'the socket open at the unmount is closed').toBe(WsClient.CLOSED);
+
+            // closes-finding: AUD-DASH-020
+            fixedBug(ctx, 'AUD-DASH-020', {
+                claim: 'reconnects-after-unmount',
+                correct: { reconnectsAfterDrop: true, reconnectsAfterUnmount: false },
+                actual: { reconnectsAfterDrop: hookUsesLoop && reconnectsAfterDrop, reconnectsAfterUnmount: !hookUsesLoop || opened.length > 2 },
+            });
+        } finally {
+            loop.stop();
+            for (const ws of opened) if (ws.readyState !== WsClient.CLOSED) ws.terminate();
+        }
     });
 });

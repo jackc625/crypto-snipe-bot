@@ -6,7 +6,7 @@ import { EmergencyConfirmDialog } from '../components/EmergencyConfirmDialog';
 import { EmergencyJobPanel } from '../components/EmergencyJobPanel';
 import { nextPoll, startOrReuse, type HttpAnswer, type JobView } from '../lib/emergencyJob';
 import { useApi } from '../hooks/useApi';
-import { useWebSocket } from '../hooks/useWebSocket';
+import { useWs } from '../hooks/WebSocketContext';
 
 interface ChainsResponse {
   chains: ChainStatus[];
@@ -20,7 +20,8 @@ type DialogState =
 
 export function ChainControls() {
   const { data, error, refetch } = useApi<ChainsResponse>('/api/chains');
-  const { chainStatuses: wsChainStatuses, positions } = useWebSocket();
+  // Plan 24-28 Task 6 (AUD-DASH-020, WR-43): the one shared dashboard socket, not a second one of this page's own.
+  const { chainStatuses: wsChainStatuses, positions } = useWs();
   const [dialog, setDialog] = useState<DialogState>({ type: 'none' });
   const [actionError, setActionError] = useState<string | null>(null);
   const [emergencyError, setEmergencyError] = useState<string | null>(null);

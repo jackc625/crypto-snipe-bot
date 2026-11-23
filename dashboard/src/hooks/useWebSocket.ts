@@ -14,6 +14,7 @@ import type {
 } from '../types/api';
 import { pauseStateFromRest } from '../lib/pauseState';
 import { mergeTrips, newHydrationClock, pushReceived, snapshotIsCurrent, snapshotRequested, tripKey } from '../lib/restHydration';
+import { startSocketLoop, type LoopSocket } from '../lib/socketLoop';
 
 interface UseWebSocketResult {
   connected: boolean;
@@ -50,7 +51,7 @@ interface UseWebSocketResult {
  * - antiRugActivity moves on each anti-rug push and each connect: the dry-run review panel refetches
  *   its server records on it (a refresh signal only; plan 24-19 Task 10, AUD-DASH-003)
  *
- * Auto-reconnects with 3-second delay on disconnect.
+ * Auto-reconnects with 3-second delay on disconnect; never after unmount (dashboard/src/lib/socketLoop.ts).
  * On reconnect, triggers REST refresh of positions and chain status.
  */
 export function useWebSocket(): UseWebSocketResult {
@@ -67,8 +68,6 @@ export function useWebSocket(): UseWebSocketResult {
   const [pauseState, setPauseState] = useState<PauseState | null>(null);
   // Plan 24-19 Task 10 (AUD-DASH-003): refresh signal for server-side anti-rug records.
   const [antiRugActivity, setAntiRugActivity] = useState(0);
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Plan 24-28 Task 5 (AUD-DASH-026, 24-REVIEW.md IN-50): the order pushes and REST snapshots were received in, so a
   // snapshot requested before a push and answered after it never replaces that push (dashboard/src/lib/restHydration.ts).
   const hydrationClock = useRef(newHydrationClock());
@@ -114,38 +113,10 @@ export function useWebSocket(): UseWebSocketResult {
     }
   }, []);
 
-  const connect = useCallback(() => {
-    // WR-05: bail if the previous socket is OPEN or CONNECTING. The
-    // original short-circuit only checked OPEN — when the reconnect
-    // timer fired while the previous CONNECTING socket was still
-    // negotiating, we created a second socket, overwrote wsRef.current,
-    // and dangled the previous one. The old socket would finish
-    // negotiation, attach its onopen/onclose handlers (which schedule
-    // ANOTHER reconnect on close), and the orphaned-sockets count would
-    // grow over time in a long-running dashboard tab. With two live
-    // sockets both attached to onmessage, positions_update and
-    // antirug_event would also be duplicated into state.
-    if (
-      wsRef.current &&
-      wsRef.current.readyState !== WebSocket.CLOSED &&
-      wsRef.current.readyState !== WebSocket.CLOSING
-    ) {
-      return;
-    }
-
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      setConnected(true);
-      // Refresh state from REST on connect/reconnect
-      refreshFromRest();
-    };
-
-    ws.onmessage = (event) => {
+  // One message from the socket, dispatched by its type.
+  const handleMessage = useCallback((data: unknown) => {
       try {
-        const msg = JSON.parse(event.data) as WsEvent<unknown>;
+        const msg = JSON.parse(String(data)) as WsEvent<unknown>;
         setLastMessage(msg);
 
         switch (msg.type) {
@@ -307,34 +278,31 @@ export function useWebSocket(): UseWebSocketResult {
         // WR-09: log JSON.parse failures instead of dropping silently
         console.warn('[WS] failed to parse message:', err);
       }
-    };
+  }, []);
 
-    ws.onclose = () => {
-      setConnected(false);
-      wsRef.current = null;
-      // Auto-reconnect with 3-second delay
-      reconnectTimerRef.current = setTimeout(() => {
-        connect();
-      }, 3000);
-    };
-
-    ws.onerror = () => {
-      // onclose will fire after onerror, triggering reconnect
-    };
-  }, [refreshFromRest]);
-
+  // Plan 24-28 Task 6 (AUD-DASH-020, 24-REVIEW.md WR-43): the socket's connect and reconnect loop
+  // (dashboard/src/lib/socketLoop.ts). A socket that drops is replaced after 3 seconds; the effect cleanup stops the
+  // loop for good (the pending reconnect cancelled, the socket's handlers detached before it is closed), so leaving a
+  // page leaves no socket reconnecting behind. The loop never opens a second socket while one is open or connecting
+  // (WR-05).
   useEffect(() => {
-    connect();
-
-    return () => {
-      if (reconnectTimerRef.current) {
-        clearTimeout(reconnectTimerRef.current);
-      }
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
-    };
-  }, [connect]);
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const loop = startSocketLoop({
+      // The browser WebSocket has every member LoopSocket names; its handler types are the DOM's own event types.
+      open: () => new WebSocket(`${protocol}//${window.location.host}/ws`) as unknown as LoopSocket,
+      onOpen: () => {
+        setConnected(true);
+        // Refresh state from REST on connect/reconnect
+        void refreshFromRest();
+      },
+      onMessage: handleMessage,
+      onClose: () => setConnected(false),
+      reconnectMs: 3000,
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    });
+    return () => loop.stop();
+  }, [refreshFromRest, handleMessage]);
 
   return {
     connected,
