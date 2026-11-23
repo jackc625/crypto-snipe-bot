@@ -20,27 +20,36 @@
 //   Correct: "Stopped: no new buys." / "... Anti-rug still protects 1 held position." / "... 1 held position; anti-rug
 //            is not reported yet on this chain: check the Anti-Rug Monitor."
 //   Observed before the fix: "protects 0 held positions" / "protects 1 held positions" / "protects 1 held positions".
+// Since the 24-28 fix, stoppedNote is dashboard/src/lib/stopNote.ts stopNote(chainName, positions, positionsLoaded,
+// chainWsHealth), all three read from the shared useWs() context (positionsLoaded is new in the hook: false until the
+// first positions arrive). The claim checks that wiring in the page's source and runs the module on the same real
+// inputs: a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
+import { stopNote } from '../../../dashboard/src/lib/stopNote';
 import { createScenario, stepUntil, type Scenario } from '../harness/world';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { dashboardSource, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
+import { callsOf, dashboardSource, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
 
-type Note = (chainName: string) => string;
-
-/** ChainControls' own stoppedNote, transpiled and bound to the page state it closes over. */
-function pageNote(state: { positions: unknown[]; positionsLoaded: boolean; chainWsHealth: Record<string, unknown> }): Note {
+/** True when ChainControls' stoppedNote is stopNote(chainName, positions, positionsLoaded, chainWsHealth), all from useWs(). */
+function pageUsesModule(): boolean {
     const page = dashboardSource('pages/ChainControls.tsx');
     const fn = variableInit(page, 'stoppedNote');
-    expect(fn, 'ChainControls stoppedNote').not.toBeNull();
-    const js = ts.transpileModule(`(${fn!.getText()})`, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.None } }).outputText;
-    // The page's own function, with the names it reads from the page in scope.
-    return new Function('positions', 'positionsLoaded', 'chainWsHealth', `return ${js.trim().replace(/;$/, '')};`)(state.positions, state.positionsLoaded, state.chainWsHealth) as Note;
+    if (fn === null) return false;
+    const call = callsOf(fn, 'stopNote')[0];
+    const args = call?.arguments.map((a) => a.getText()) ?? [];
+    const fromContext = callsOf(page.file, 'useWs').some((c) => {
+        const decl = c.parent;
+        if (!ts.isVariableDeclaration(decl) || !ts.isObjectBindingPattern(decl.name)) return false;
+        const names = decl.name.elements.map((e) => e.name.getText());
+        return ['positions', 'positionsLoaded', 'chainWsHealth'].every((n) => names.includes(n));
+    });
+    return JSON.stringify(args) === JSON.stringify(['chainName', 'positions', 'positionsLoaded', 'chainWsHealth']) && fromContext;
 }
 
 describe('AUD-DASH-013: the Stop note claims anti-rug protection it never checked', () => {
@@ -58,25 +67,22 @@ describe('AUD-DASH-013: the Stop note claims anti-rug protection it never checke
             .at(-1);
         expect(health?.state, "the bot's last anti-rug state for eth").toBe('connected');
 
-        const beforeLoad = pageNote({ positions: [], positionsLoaded: false, chainWsHealth: { eth: health } })('eth');
-        const protectedNote = pageNote({ positions, positionsLoaded: true, chainWsHealth: { eth: health } })('eth');
-        const healthNotReported = pageNote({ positions, positionsLoaded: true, chainWsHealth: {} })('eth');
+        const wired = pageUsesModule();
+        const note = (list: Array<{ chain: string }>, loaded: boolean, healthMap: Record<string, { state: string } | undefined>): string | null =>
+            wired ? stopNote('eth', list, loaded, healthMap) : null;
+        const beforeLoad = note([], false, { eth: health });
+        const protectedNote = note(positions, true, { eth: health });
+        const healthNotReported = note(positions, true, {});
 
-        knownBug(ctx, 'AUD-DASH-013', {
+        // closes-finding: AUD-DASH-013
+        fixedBug(ctx, 'AUD-DASH-013', {
             claim: 'stop-note-claims-protection',
             correct: {
                 beforeLoad: 'Stopped: no new buys.',
                 protected: 'Stopped: no new buys. Anti-rug still protects 1 held position.',
                 healthNotReported: 'Stopped: no new buys. 1 held position; anti-rug is not reported yet on this chain: check the Anti-Rug Monitor.',
             },
-            observed: {
-                beforeLoad: 'Stopped: no new buys. Anti-rug still protects 0 held positions.',
-                protected: 'Stopped: no new buys. Anti-rug still protects 1 held positions.',
-                healthNotReported: 'Stopped: no new buys. Anti-rug still protects 1 held positions.',
-            },
             actual: { beforeLoad, protected: protectedNote, healthNotReported },
-            expectedPlain: 'The Stop note shows no count before the positions load, uses the right plural, and claims protection only while anti-rug is connected',
-            actualPlain: 'The note reads "protects 0 held positions" while loading, "1 held positions", and claims protection with no anti-rug state known',
         });
     });
 });

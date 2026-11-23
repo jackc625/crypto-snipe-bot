@@ -15,6 +15,8 @@ interface WebSocketContextValue {
   connected: boolean;
   lastMessage: WsEvent<unknown> | null;
   positions: Position[];
+  // Plan 24-28 Task 6 (AUD-DASH-013): false until the first positions arrive.
+  positionsLoaded: boolean;
   notifications: NotificationEvent[];
   chainStatuses: ChainStatus[];
   // Phase 19 / Plan 19-06 — anti-rug push state

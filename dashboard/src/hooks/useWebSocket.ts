@@ -20,6 +20,9 @@ interface UseWebSocketResult {
   connected: boolean;
   lastMessage: WsEvent<unknown> | null;
   positions: Position[];
+  // Plan 24-28 Task 6 (AUD-DASH-013): false until the first positions arrive (the REST hydration or a push), so a
+  // reader never shows the empty start list as "0 positions".
+  positionsLoaded: boolean;
   notifications: NotificationEvent[];
   chainStatuses: ChainStatus[];
   // Phase 19 / Plan 19-06 — anti-rug push state
@@ -58,6 +61,7 @@ export function useWebSocket(): UseWebSocketResult {
   const [connected, setConnected] = useState(false);
   const [lastMessage, setLastMessage] = useState<WsEvent<unknown> | null>(null);
   const [positions, setPositions] = useState<Position[]>([]);
+  const [positionsLoaded, setPositionsLoaded] = useState(false);
   const [notifications, setNotifications] = useState<NotificationEvent[]>([]);
   const [chainStatuses, setChainStatuses] = useState<ChainStatus[]>([]);
   // Phase 19 — anti-rug push state
@@ -97,7 +101,10 @@ export function useWebSocket(): UseWebSocketResult {
       setAntiRugActivity((n) => n + 1);
       if (posRes.ok) {
         const posData = await posRes.json();
-        if (snapshotIsCurrent(clock, 'positions', requestedAt)) setPositions(posData.positions || []);
+        if (snapshotIsCurrent(clock, 'positions', requestedAt)) {
+          setPositions(posData.positions || []);
+          setPositionsLoaded(true);
+        }
       }
       if (chainRes.ok) {
         const chainData = await chainRes.json();
@@ -124,6 +131,7 @@ export function useWebSocket(): UseWebSocketResult {
             const data = msg.data as { positions: Position[] };
             pushReceived(hydrationClock.current, 'positions');
             setPositions(data.positions || []);
+            setPositionsLoaded(true);
             break;
           }
           case 'notification': {
@@ -308,6 +316,7 @@ export function useWebSocket(): UseWebSocketResult {
     connected,
     lastMessage,
     positions,
+    positionsLoaded,
     notifications,
     chainStatuses,
     antiRugEvents,

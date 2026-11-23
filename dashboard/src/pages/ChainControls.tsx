@@ -7,6 +7,7 @@ import { EmergencyJobPanel } from '../components/EmergencyJobPanel';
 import { nextPoll, startOrReuse, type HttpAnswer, type JobView } from '../lib/emergencyJob';
 import { useApi } from '../hooks/useApi';
 import { useWs } from '../hooks/WebSocketContext';
+import { stopNote } from '../lib/stopNote';
 
 interface ChainsResponse {
   chains: ChainStatus[];
@@ -21,7 +22,7 @@ type DialogState =
 export function ChainControls() {
   const { data, error, refetch } = useApi<ChainsResponse>('/api/chains');
   // Plan 24-28 Task 6 (AUD-DASH-020, WR-43): the one shared dashboard socket, not a second one of this page's own.
-  const { chainStatuses: wsChainStatuses, positions } = useWs();
+  const { chainStatuses: wsChainStatuses, positions, positionsLoaded, chainWsHealth } = useWs();
   const [dialog, setDialog] = useState<DialogState>({ type: 'none' });
   const [actionError, setActionError] = useState<string | null>(null);
   const [emergencyError, setEmergencyError] = useState<string | null>(null);
@@ -162,10 +163,9 @@ export function ChainControls() {
   // Plan 24-18 Task 2 (AUD-BUY-011, D-46): a stopped chain buys nothing from any source, while anti-rug
   // and the exit engine keep protecting what it holds. N is the chain's open positions from the
   // positions endpoint (GET /api/positions, kept current by the WebSocket push).
-  const stoppedNote = (chainName: string): string => {
-    const held = positions.filter((p) => p.chain === chainName).length;
-    return `Stopped: no new buys. Anti-rug still protects ${held} held positions.`;
-  };
+  // Plan 24-28 Task 6 (AUD-DASH-013, WR-42; D-44): the note claims protection only while the chain's anti-rug state
+  // is 'connected', shows no count before the positions load, and says "1 held position" (dashboard/src/lib/stopNote.ts).
+  const stoppedNote = (chainName: string): string => stopNote(chainName, positions, positionsLoaded, chainWsHealth);
 
   return (
     <div>
