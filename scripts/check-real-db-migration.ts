@@ -709,11 +709,43 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
                 const b = post[t];
                 if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 17 step`);
             }
-            for (const t of Object.keys(post)) if (t !== 'antirug_dryrun_events' && !(t in preTables)) failures.push(`table ${t} appeared across the version 17 step`);
+            for (const t of Object.keys(post)) if (t !== 'antirug_dryrun_events' && !(t in preTables) && !laterStepTable(db, t)) failures.push(`table ${t} appeared across the version 17 step`);
+        }
+        return failures;
+    },
+    // Schema 18 (Phase 24 plan 24-28 Task 4, D-259, AUD-API-028): each chain's dashboard Stop, saved. The step is
+    // additive: chain_stop exists with exactly its version 18 columns (chain the primary key, stopped_at INTEGER NOT
+    // NULL) and holds no row (no chain is stopped by the migration: the bot writes a chain's row only when the operator
+    // presses Stop). When version 18 is the only step this run applied (the copy was at version 17), every table that
+    // existed before is unchanged row for row and no other table appeared; a run through earlier versions leaves those
+    // tables to their own entries.
+    18: (db, pre, preTables) => {
+        if (!hasTable(db, 'chain_stop')) return ['the chain_stop table does not exist after the version 18 step'];
+        const failures: string[] = [];
+        const cols = db.prepare(`SELECT name, type, "notnull" AS nn, dflt_value AS d, pk FROM pragma_table_info('chain_stop') ORDER BY cid`).all() as { name: string; type: string; nn: number; d: string | null; pk: number }[];
+        const got = JSON.stringify(cols.map((c) => [c.name, c.type, c.nn, c.d, c.pk]));
+        if (got !== JSON.stringify(CHAIN_STOP_COLUMNS)) failures.push(`chain_stop has the columns ${got}, not ${JSON.stringify(CHAIN_STOP_COLUMNS)}`);
+        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM chain_stop').get() as { v: number }).v);
+        if (rows !== 0) failures.push(`chain_stop holds ${rows} row(s) after the version 18 step, which stops no chain`);
+        const captured = PRE_ROWS.get(pre);
+        if (!captured) return [...failures, 'the pre-migration version was not captured'];
+        if (captured.version === 17) {
+            const post = tableFacts(db);
+            for (const [t, a] of Object.entries(preTables)) {
+                const b = post[t];
+                if (!b || b.rows !== a.rows || b.sha256 !== a.sha256) failures.push(`table ${t} changed across the version 18 step`);
+            }
+            for (const t of Object.keys(post)) if (t !== 'chain_stop' && !(t in preTables)) failures.push(`table ${t} appeared across the version 18 step`);
         }
         return failures;
     },
 };
+
+/** The chain_stop columns of schema version 18, in order: [name, type, notnull, default, pk] (R9_ASSERTIONS[18]). */
+const CHAIN_STOP_COLUMNS = [
+    ['chain', 'TEXT', 0, null, 1],
+    ['stopped_at', 'INTEGER', 1, null, 0],
+];
 
 /** The antirug_dryrun_events columns of schema version 17, in order: [name, type, notnull, default, pk] (R9_ASSERTIONS[17]). */
 const ANTIRUG_DRYRUN_COLUMNS = [
@@ -755,7 +787,7 @@ const EXIT_ATTEMPT_COLUMNS = [
 /** A table a later schema step creates on this same run (its own R9_ASSERTIONS entry states it). */
 function laterStepTable(db: Database.Database, table: string): boolean {
     const v = Number(db.pragma('user_version', { simple: true }));
-    return (table === 'exit_attempts' && v >= 15) || (table === 'antirug_breaker' && v >= 16) || (table === 'antirug_dryrun_events' && v >= 17);
+    return (table === 'exit_attempts' && v >= 15) || (table === 'antirug_breaker' && v >= 16) || (table === 'antirug_dryrun_events' && v >= 17) || (table === 'chain_stop' && v >= 18);
 }
 
 /** The exit_state columns of schema version 13, in order (R9_ASSERTIONS[13]). */
@@ -838,6 +870,7 @@ export const R9_TABLES_CHANGED_BY: Readonly<Record<number, readonly string[]>> =
     15: ['exit_attempts'],
     16: ['antirug_breaker'],
     17: ['antirug_dryrun_events'],
+    18: ['chain_stop'],
 };
 
 /** Rows and a content hash per table (rows in rowid order, JSON with BigInt and Buffers as text). */

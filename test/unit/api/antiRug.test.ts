@@ -87,6 +87,11 @@ vi.mock('../../../src/api/routes/controls', () => ({
 }));
 
 vi.mock('../../../src/utils/db', () => ({
+    // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
+    // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
+    listChainStops: { all: () => [] },
+    insertChainStop: { run: () => ({ changes: 1 }) },
+    deleteChainStop: { run: () => ({ changes: 1 }) },
     getOpenPositionCount: { get: () => ({ count: 0 }) },
     getTotalExposure: { get: () => ({ total: 0 }) },
     getPnL: () => [],

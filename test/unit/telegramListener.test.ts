@@ -30,7 +30,9 @@ vi.mock('../../src/alphaDrop', () => ({
 
 // Mock logger
 vi.mock('../../src/utils/logger', () => ({
-    logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) },
+    // info/warn/error/debug at the top too (plan 24-28 Task 4): src/chainStop.ts reads the saved stops from the real test
+    // database, whose migration logs through logger itself.
+    logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) },
 }));
 
 // Import after mocks are set up (no resetModules needed since env vars are read at call time)

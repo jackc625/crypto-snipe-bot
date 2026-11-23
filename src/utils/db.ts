@@ -1033,6 +1033,15 @@ const getPauseState = db.prepare(`SELECT paused, paused_at, paused_by, reason FR
 const setPauseState = db.prepare(`UPDATE pause_state SET paused = 1, paused_at = ?, paused_by = ?, reason = ? WHERE id = 1`);
 const clearPauseState = db.prepare(`UPDATE pause_state SET paused = 0, paused_at = NULL, paused_by = NULL, reason = NULL WHERE id = 1`);
 
+// --- Per-chain Stop (Phase 24 / Plan 24-28 Task 4 / D-259, AUD-API-028) ---
+//
+// One chain_stop row per chain stopped from the dashboard (schema version 18), read and written only by
+// src/chainStop.ts: the Stop route inserts it (stopped_at, ms), Start deletes it, and the first read of the stopped set
+// after a start loads every row, so a stopped chain stays stopped across a crash or restart until Start.
+const listChainStops = db.prepare(`SELECT chain, stopped_at FROM chain_stop ORDER BY chain`);
+const insertChainStop = db.prepare(`INSERT OR REPLACE INTO chain_stop (chain, stopped_at) VALUES (?, ?)`);
+const deleteChainStop = db.prepare(`DELETE FROM chain_stop WHERE chain = ?`);
+
 // --- Anti-Rug Dry-Run Gate (Phase 20 / Plan 20-01 / D-ANTIRUG-LIVE-GATE-CODE) ---
 //
 // setAntirugDryRunStarted is intentionally idempotent: ONLY the first call per
@@ -1584,6 +1593,9 @@ export {
     getChainState,
     // Phase 20 / Plan 20-01 / OPS-LIVE-09 / D-PAUSE-STORAGE + D-ANTIRUG-LIVE-GATE-CODE
     getPauseState,
+    listChainStops,
+    insertChainStop,
+    deleteChainStop,
     setPauseState,
     clearPauseState,
     setAntirugDryRunStarted,

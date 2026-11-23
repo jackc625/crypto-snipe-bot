@@ -14,18 +14,53 @@
 // handle here keyed chain:dex, and markChainStopped calls its stop(). Start finds the same handle
 // and starts it again, so a second Start never adds a second poller. Anti-rug and the exit monitors
 // are not touched by any of this (D-14, D-39).
+//
+// Plan 24-28 Task 4 (AUD-API-028, 24-REVIEW.md IN-39, D-259): each Stop is saved in the database (the chain_stop
+// table, schema version 18) and survives a crash or restart until Start: Stop writes the chain's row, Start deletes
+// it, and the first read of the stopped set in a process loads every saved row (logged, op chain.stop.restored).
+// Was: in memory only, so a restart silently resumed buying on a chain the operator had stopped. Fail closed: while
+// the saved stops cannot be read, every chain reads as stopped (op chain.stop.read-failed; the read is retried at the
+// next check); a Stop whose row cannot be written still stops the chain in this process and says so; a Start whose
+// row cannot be deleted is refused (the chain stays stopped, in memory and on disk).
 
 import { EPOCH } from './guards/epoch';
 import { registerSingleton } from './guards/singleton';
+import { deleteChainStop, insertChainStop, listChainStops } from './utils/db';
+import { logger } from './utils/logger';
 
 registerSingleton('chainStop', __filename, EPOCH);
+
+const log = logger.child({ module: 'chainStop' });
 
 /**
  * Chain names (ChainConfig.name) stopped from the dashboard. Owned by this module: the Stop and Start
  * routes change it through markChainStopped / markChainStarted, every buy entry point reads it through
- * isChainStopped, and the status route reads it to show "stopped".
+ * isChainStopped, and the status route reads it to show "stopped". Seeded from the saved stops on first read.
  */
 const stopped = new Set<string>();
+
+/** True once the saved stops were loaded into `stopped` in this process. */
+let seeded = false;
+
+/** Load the saved stops into the set once per process; false while they cannot be read (fail closed). */
+function ensureSeeded(): boolean {
+    if (seeded) return true;
+    try {
+        const rows = listChainStops.all() as Array<{ chain: string; stopped_at: number }>;
+        for (const r of rows) stopped.add(r.chain);
+        seeded = true;
+        if (rows.length > 0) {
+            log.warn(
+                { op: 'chain.stop.restored', chains: rows.map((r) => ({ chain: r.chain, stoppedAt: r.stopped_at })) },
+                'Chains stopped from the dashboard before this start stay stopped: nothing buys on them until Start',
+            );
+        }
+        return true;
+    } catch (err) {
+        log.error({ err, op: 'chain.stop.read-failed' }, 'The saved chain stops could not be read: every chain reads as stopped until they can be');
+        return false;
+    }
+}
 
 /**
  * An HTTP poller's handle (src/bot.ts): start() starts its interval (idempotent: a running or starting
@@ -42,25 +77,45 @@ function pollerKey(chain: string, dex: string): string {
     return `${chain}:${dex}`;
 }
 
-/** True while the chain is stopped from the dashboard. */
+/** True while the chain is stopped from the dashboard (and for every chain while the saved stops cannot be read). */
 export function isChainStopped(chain: string): boolean {
+    if (!ensureSeeded()) return true;
     return stopped.has(chain);
 }
 
 /** The chains stopped now (a copy). */
 export function stoppedChainNames(): string[] {
+    ensureSeeded();
     return [...stopped];
 }
 
+/** What a Stop did: whether it changed anything, and whether the stop was saved (it survives a restart). */
+export interface ChainStopResult {
+    /** False when the chain was already stopped (nothing changed). */
+    changed: boolean;
+    /** True when the stop is saved; false with `error` when its row could not be written (stopped in this process only). */
+    saved: boolean;
+    error?: string;
+}
+
 /**
- * Mark the chain stopped and stop its HTTP pollers, in one synchronous step. Returns false (and
- * changes nothing) when it was already stopped.
+ * Mark the chain stopped and stop its HTTP pollers, in one synchronous step, then save the stop (its chain_stop
+ * row). Changes nothing when it was already stopped. A row that cannot be written leaves the chain stopped in this
+ * process (the safe direction) and is reported in the result.
  */
-export function markChainStopped(chain: string): boolean {
-    if (stopped.has(chain)) return false;
+export function markChainStopped(chain: string): ChainStopResult {
+    ensureSeeded();
+    if (stopped.has(chain)) return { changed: false, saved: true };
     stopped.add(chain);
     for (const p of pollers.values()) if (p.chain === chain) p.handle.stop();
-    return true;
+    try {
+        insertChainStop.run(chain, Date.now());
+        return { changed: true, saved: true };
+    } catch (err) {
+        const error = err instanceof Error ? err.message : String(err);
+        log.error({ err, chain, op: 'chain.stop.save-failed' }, 'Chain stopped, but the stop could not be saved: a restart would start it again');
+        return { changed: true, saved: false, error };
+    }
 }
 
 /**
@@ -72,9 +127,29 @@ export function stopAllChainPollers(): void {
     for (const p of pollers.values()) p.handle.stop();
 }
 
-/** Clear the chain's stopped mark. Returns false when it was not stopped. */
-export function markChainStarted(chain: string): boolean {
-    return stopped.delete(chain);
+/** What a Start did: whether it cleared the stop, and why not when it could not. */
+export interface ChainStartResult {
+    /** False when the chain was not stopped, or when its saved stop could not be deleted (`error`). */
+    changed: boolean;
+    error?: string;
+}
+
+/**
+ * Clear the chain's stopped mark: its saved stop is deleted first, and only then the mark in memory, so a Start
+ * whose row cannot be deleted changes nothing (the chain stays stopped, here and after a restart).
+ */
+export function markChainStarted(chain: string): ChainStartResult {
+    ensureSeeded();
+    if (!stopped.has(chain)) return { changed: false };
+    try {
+        deleteChainStop.run(chain);
+    } catch (err) {
+        const error = err instanceof Error ? err.message : String(err);
+        log.error({ err, chain, op: 'chain.start.save-failed' }, 'Start refused: the saved stop could not be deleted, so the chain stays stopped');
+        return { changed: false, error };
+    }
+    stopped.delete(chain);
+    return { changed: true };
 }
 
 /** The registered HTTP poller of chain:dex, or undefined. */
@@ -82,10 +157,19 @@ export function chainPoller(chain: string, dex: string): ChainPollerHandle | und
     return pollers.get(pollerKey(chain, dex))?.handle;
 }
 
-/** Tests only: forget every stopped mark and poller handle (a test file's cases share this module). */
+/**
+ * Tests only: forget every stopped mark and poller handle (a test file's cases share this module), and delete the
+ * saved stops of the test database, so the next case starts with no chain stopped.
+ */
 export function _resetChainStopForTesting(): void {
     stopped.clear();
     pollers.clear();
+    seeded = false;
+    try {
+        for (const r of listChainStops.all() as Array<{ chain: string }>) deleteChainStop.run(r.chain);
+    } catch {
+        // A database the test mocked or closed holds nothing to forget.
+    }
 }
 
 /** Register the HTTP poller of chain:dex (one per chain:dex; a second registration throws). */

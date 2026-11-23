@@ -240,6 +240,7 @@ beforeEach(() => {
 
     // Capture upsertChainState.run + getChainState.get bindings.
     vi.doMock('../../../src/utils/db', () => ({
+        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         upsertChainState: { run: upsertChainStateRun },
         getChainState: { get: getChainStateGet },
         // Stubs for any other db symbols that detector.ts may import.

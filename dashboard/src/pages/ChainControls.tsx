@@ -75,6 +75,12 @@ export function ChainControls() {
         const body = await res.json().catch(() => ({ error: 'Unknown error' }));
         throw new Error(body.error || 'Unknown error');
       }
+      // Plan 24-28 Task 4 (AUD-API-028, IN-39): a Stop that holds but whose listener pause or save failed answers
+      // ok with a warning; it is shown on the chain's card.
+      const data = await res.json().catch(() => ({}));
+      if (typeof data.warning === 'string' && data.warning.length > 0) {
+        setChainWarnings(prev => ({ ...prev, [chainName]: [data.warning] }));
+      }
       refetch();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error';

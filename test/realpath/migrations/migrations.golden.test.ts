@@ -4,7 +4,8 @@
 //
 // Each test runs src/utils/dbSchema.ts migrateSchema itself (never a mirror of it) on an
 // in-memory database and compares the result with the recording of the current schema version,
-// fixtures/schema-v17.json (Phase 24 plan 24-19 Task 10, D-45: schema-v16.json plus the antirug_dryrun_events table);
+// fixtures/schema-v18.json (Phase 24 plan 24-28 Task 4, D-259: schema-v17.json plus the chain_stop table);
+// schema-v17.json (Phase 24 plan 24-19 Task 10, D-45: schema-v16.json plus the antirug_dryrun_events table);
 // schema-v16.json (Phase 24 plan 24-19 Task 9, D-43: schema-v15.json plus the antirug_breaker table);
 // schema-v15.json (Phase 24 plan 24-17 Task 10, D-36: schema-v14.json plus the exit_attempts table);
 // schema-v14.json (Phase 24 plan 24-17 Task 9, D-36: schema-v13.json plus
@@ -48,7 +49,7 @@ import { R9_ASSERTIONS, R9_PRE_FACTS, exitStateProbeFacts, tableFacts, tiersLega
 import { applyV4Schema } from './fixtures/v4Schema';
 import { V11_EXIT_STATE, V11_EXPECTED_LINKS, V11_EXPECTED_TOTALS, V11_TRADES } from './fixtures/v11-backfill';
 
-const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v17.json');
+const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v18.json');
 
 type Row = Record<string, unknown>;
 
@@ -385,6 +386,7 @@ describe('real migrations, golden schema (CHAR-05)', () => {
                 antirug_dryrun_events: [],
                 buy_intents: [],
                 chain_state: [],
+                chain_stop: [],
                 db_meta: [{ id: 1, owner_wallet: null }],
                 exit_attempts: [],
                 exit_state: [],
@@ -880,7 +882,7 @@ describe('version 14 completed tiers by target value (Phase 24 plan 24-17 Task 9
 });
 
 describe('version 16 anti-rug circuit breaker state (Phase 24 plan 24-19 Task 9, D-43, OD-50, AUD-ANTIRUG-010)', () => {
-    /** A copy at version 15 with rows in trades and exit_state (the current schema without antirug_breaker and the later antirug_dryrun_events). */
+    /** A copy at version 15 with rows in trades and exit_state (the current schema without antirug_breaker and the later antirug_dryrun_events and chain_stop). */
     function v15Populated(): Database.Database {
         const db = new Database(':memory:');
         migrateSchema(db);
@@ -888,6 +890,7 @@ describe('version 16 anti-rug circuit breaker state (Phase 24 plan 24-19 Task 9,
         insertRow(db, 'exit_state', { ...V4_EXIT_STATE, partial_tiers_completed: '[]' });
         db.exec('DROP TABLE antirug_breaker');
         db.exec('DROP TABLE antirug_dryrun_events');
+        db.exec('DROP TABLE chain_stop');
         db.pragma('user_version = 15');
         return db;
     }
@@ -905,9 +908,10 @@ describe('version 16 anti-rug circuit breaker state (Phase 24 plan 24-19 Task 9,
 
             expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
             expect(describeSchema(db)).toEqual(loadRecording());
-            const { antirug_breaker: breakerRows, antirug_dryrun_events: dryRunRows, ...restAfter } = allRows(db);
+            const { antirug_breaker: breakerRows, antirug_dryrun_events: dryRunRows, chain_stop: stopRows, ...restAfter } = allRows(db);
             expect(breakerRows).toEqual([]);
             expect(dryRunRows).toEqual([]);
+            expect(stopRows).toEqual([]);
             expect(restAfter).toEqual(before);
             expect(R9_ASSERTIONS[16](db, pre, preTables)).toEqual([]);
         } finally {
@@ -945,7 +949,7 @@ describe('version 16 anti-rug circuit breaker state (Phase 24 plan 24-19 Task 9,
 });
 
 describe('version 17 anti-rug dry-run evidence (Phase 24 plan 24-19 Task 10, D-45, OD-67, AUD-DASH-003)', () => {
-    /** A copy at version 16 with rows in trades, exit_state and antirug_breaker (the current schema without antirug_dryrun_events). */
+    /** A copy at version 16 with rows in trades, exit_state and antirug_breaker (the current schema without antirug_dryrun_events and the later chain_stop). */
     function v16Populated(): Database.Database {
         const db = new Database(':memory:');
         migrateSchema(db);
@@ -953,6 +957,7 @@ describe('version 17 anti-rug dry-run evidence (Phase 24 plan 24-19 Task 10, D-4
         insertRow(db, 'exit_state', { ...V4_EXIT_STATE, partial_tiers_completed: '[]' });
         db.prepare('INSERT INTO antirug_breaker (chain, tripped_at) VALUES (?, ?)').run('eth', 1_700_000_000_000);
         db.exec('DROP TABLE antirug_dryrun_events');
+        db.exec('DROP TABLE chain_stop');
         db.pragma('user_version = 16');
         return db;
     }
@@ -978,8 +983,9 @@ describe('version 17 anti-rug dry-run evidence (Phase 24 plan 24-19 Task 10, D-4
 
             expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
             expect(describeSchema(db)).toEqual(loadRecording());
-            const { antirug_dryrun_events: dryRunRows, ...restAfter } = allRows(db);
+            const { antirug_dryrun_events: dryRunRows, chain_stop: stopRows, ...restAfter } = allRows(db);
             expect(dryRunRows).toEqual([]);
+            expect(stopRows).toEqual([]);
             expect(restAfter).toEqual(before);
             expect(R9_ASSERTIONS[17](db, pre, preTables)).toEqual([]);
         } finally {
@@ -1015,6 +1021,72 @@ describe('version 17 anti-rug dry-run evidence (Phase 24 plan 24-19 Task 10, D-4
             db.prepare('UPDATE trades SET amount_in = ? WHERE id = 1').run('1');
             const failures = R9_ASSERTIONS[17](db, pre, preTables);
             expect(failures).toEqual(expect.arrayContaining([expect.stringContaining('antirug_dryrun_events holds 1 row(s)'), expect.stringContaining('table trades changed across the version 17 step')]));
+        } finally {
+            db.close();
+        }
+    });
+});
+
+describe('version 18 each chain\'s dashboard Stop, saved (Phase 24 plan 24-28 Task 4, D-259, AUD-API-028)', () => {
+    /** A copy at version 17 with rows in trades, exit_state, antirug_breaker and antirug_dryrun_events (the current schema without chain_stop). */
+    function v17Populated(): Database.Database {
+        const db = new Database(':memory:');
+        migrateSchema(db);
+        insertRow(db, 'trades', V4_TRADES[0]);
+        insertRow(db, 'exit_state', { ...V4_EXIT_STATE, partial_tiers_completed: '[]' });
+        db.prepare('INSERT INTO antirug_breaker (chain, tripped_at) VALUES (?, ?)').run('eth', 1_700_000_000_000);
+        db.prepare("INSERT INTO antirug_dryrun_events (chain, token, detected_at, signals_json, verdict, rug_event_id) VALUES ('eth', '0xAbC', 1, '[]', 'unsafe', 'trade:1@0xaaaa')").run();
+        db.exec('DROP TABLE chain_stop');
+        db.pragma('user_version = 17');
+        return db;
+    }
+
+    it('creates the empty chain_stop table (no chain stopped at migration), leaves every other table unchanged, and matches the recording', () => {
+        const db = v17Populated();
+        try {
+            const before = allRows(db);
+            expect(before.trades).toHaveLength(1);
+            expect(before.antirug_dryrun_events).toHaveLength(1);
+            expect(before.chain_stop).toBeUndefined();
+            const pre = R9_PRE_FACTS(db);
+            const preTables = tableFacts(db);
+
+            migrateSchema(db);
+
+            expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
+            expect(describeSchema(db)).toEqual(loadRecording());
+            const { chain_stop: stopRows, ...restAfter } = allRows(db);
+            expect(stopRows).toEqual([]);
+            expect(restAfter).toEqual(before);
+            expect(R9_ASSERTIONS[18](db, pre, preTables)).toEqual([]);
+        } finally {
+            db.close();
+        }
+    });
+
+    it('a chain has one row, and its stop time refuses NULL', () => {
+        const db = new Database(':memory:');
+        try {
+            migrateSchema(db);
+            db.prepare('INSERT INTO chain_stop (chain, stopped_at) VALUES (?, ?)').run('eth', 1_700_000_000_000);
+            expect(db.prepare('SELECT chain, stopped_at FROM chain_stop').all()).toEqual([{ chain: 'eth', stopped_at: 1_700_000_000_000 }]);
+            expect(() => db.prepare('INSERT INTO chain_stop (chain, stopped_at) VALUES (?, ?)').run('eth', 1)).toThrow(/UNIQUE constraint failed: chain_stop.chain/);
+            expect(() => db.prepare('INSERT INTO chain_stop (chain, stopped_at) VALUES (?, NULL)').run('bsc')).toThrow(/NOT NULL constraint failed: chain_stop.stopped_at/);
+        } finally {
+            db.close();
+        }
+    });
+
+    it('R9_ASSERTIONS[18] fails a copy whose step stopped a chain or changed another table, naming them', () => {
+        const db = v17Populated();
+        try {
+            const pre = R9_PRE_FACTS(db);
+            const preTables = tableFacts(db);
+            migrateSchema(db);
+            db.prepare('INSERT INTO chain_stop (chain, stopped_at) VALUES (?, ?)').run('eth', 1);
+            db.prepare('UPDATE trades SET amount_in = ? WHERE id = 1').run('1');
+            const failures = R9_ASSERTIONS[18](db, pre, preTables);
+            expect(failures).toEqual(expect.arrayContaining([expect.stringContaining('chain_stop holds 1 row(s)'), expect.stringContaining('table trades changed across the version 18 step')]));
         } finally {
             db.close();
         }

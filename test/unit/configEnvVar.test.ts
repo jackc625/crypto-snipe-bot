@@ -164,6 +164,7 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
             registerExitMonitor: vi.fn(),
         }));
         vi.doMock('../../src/utils/db', () => ({
+            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             insertExitState: { run: vi.fn() },
             getExitState: { get: vi.fn() },
             updateExitState: { run: vi.fn() },

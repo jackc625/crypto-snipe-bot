@@ -47,6 +47,7 @@ vi.mock('ethers', async () => {
 function setupBaseMocks() {
     vi.doMock('../../src/utils/db', () => ({ db: {} }));
     vi.doMock('../../src/utils/logger', () => ({
+        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         logger: {
             child: () => ({
                 info: vi.fn(), warn: vi.fn(), debug: vi.fn(),

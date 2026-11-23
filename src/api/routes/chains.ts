@@ -140,10 +140,15 @@ export function chainRoutes(
         // Phase 24 plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): marking the chain stopped stops its
         // HTTP pollers in the same synchronous step, and from here every buy entry point refuses on it
         // (the claim step, the Telegram routing, and the re-check inside the nonce lock before signing).
-        if (!markChainStopped(ctx.chain.name)) {
+        // Plan 24-28 Task 4 (AUD-API-028, IN-39, D-259): the stop is also saved (it survives a restart until Start);
+        // a stop that could not be saved still holds in this process and is reported as a warning.
+        const stop = markChainStopped(ctx.chain.name);
+        if (!stop.changed) {
             res.status(400).json({ error: 'Chain already stopped' });
             return;
         }
+        const warnings: string[] = [];
+        if (!stop.saved) warnings.push(`The stop could not be saved (${stop.error ?? 'unknown error'}): the chain is stopped now, but a restart would start it again`);
 
         // Phase 24 plan 24-18 (AUD-API-002, OD-51, OD-11, D-39): Stop detaches only the chain's DEX
         // factory subscribers, through the WebSocket owner's serialized pause('dex'): a paused
@@ -151,12 +156,22 @@ export function chainRoutes(
         // and every other listener on the shared provider are left alone, so the positions already
         // held keep their rug-log subscription. Never an argument-less remove-all-listeners call on
         // the shared provider: it removed the anti-rug filter too. The provider is not destroyed (D-14).
+        // Plan 24-28 Task 4 (AUD-API-028, IN-39): the chain is stopped from the step above whatever the pause does, so
+        // a pause that rejects is caught: the reply still says stopped (ok, with the warning) and the status is still
+        // broadcast (was: a 500 with the chain already stopped and no broadcast, so the card kept showing running and
+        // a retry answered "Chain already stopped").
         if (ctx.wsOwner) {
-            await ctx.wsOwner.pause('dex');
+            try {
+                await ctx.wsOwner.pause('dex');
+            } catch (err) {
+                const msg = err instanceof Error ? err.message : String(err);
+                ctx.log.error({ err, op: 'chain.stop.pause-failed' }, 'Chain stopped (nothing buys on it), but pausing its DEX subscribers failed');
+                warnings.push(`The chain is stopped (nothing buys on it), but pausing its DEX listeners failed: ${msg}`);
+            }
         }
 
-        ctx.log.info('Chain listeners stopped via dashboard');
-        res.json({ ok: true, chain: ctx.chain.name, status: 'stopped' });
+        ctx.log.info({ warnings }, 'Chain listeners stopped via dashboard');
+        res.json({ ok: true, chain: ctx.chain.name, status: 'stopped', ...(warnings.length > 0 ? { warning: warnings.join('; ') } : {}) });
 
         // D-06, D-07: Broadcast full chain list to all connected sessions.
         // Fire-and-forget so HTTP response is not delayed by async getBlockNumber() calls.
@@ -179,8 +194,14 @@ export function chainRoutes(
         }
 
         // Idempotent (D-46): a second Start is refused here, and onRestart attaches nothing twice and
-        // starts no second poller.
-        if (!markChainStarted(ctx.chain.name)) {
+        // starts no second poller. Plan 24-28 Task 4 (AUD-API-028, D-259): the saved stop is deleted first; when it
+        // cannot be, Start is refused and the chain stays stopped (here and after a restart).
+        const start = markChainStarted(ctx.chain.name);
+        if (!start.changed) {
+            if (start.error !== undefined) {
+                res.status(500).json({ error: `The saved stop could not be cleared (${start.error}); the chain stays stopped` });
+                return;
+            }
             res.status(400).json({ error: 'Chain is already running' });
             return;
         }

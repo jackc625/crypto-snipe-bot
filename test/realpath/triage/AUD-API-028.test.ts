@@ -21,16 +21,20 @@
 //     reply, the chain status shown afterwards, and the chain_status_change broadcasts (the harness broadcaster).
 //       Correct:  200 { ok: true, ... status: 'stopped', warning }, eth shown stopped, the status broadcast.
 //       Observed: 500, eth shown stopped, no broadcast.
+// Fixed by plan 24-28 Task 4 (D-259): schema step 18 creates chain_stop (chain TEXT PRIMARY KEY, stopped_at INTEGER NOT
+// NULL); Stop writes the chain's row, Start deletes it, and src/chainStop.ts seeds its set from the table on first read
+// (op chain.stop.restored); the route catches a rejected pause, still broadcasts the status and answers
+// { ok: true, ..., warning }. Both claims below are fixedBug (observed values were the ones above).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything (the stand-in owner is a plain
 // object on a copy of the scenario's context, given to the real route).
 
 import { describe, expect, it } from 'vitest';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from './fixtures/AUD-BUY-011-dashboard';
-import { buyRow, listen } from './fixtures/AUD-EXIT-002-position';
+import { buyRow, listen, opEntries } from './fixtures/AUD-EXIT-002-position';
 
 /** The real dashboard over `contexts` on this scenario's graph, logged in. */
 async function dashboardOver(contexts: unknown[]): Promise<{ dash: Dashboard; cookie: string }> {
@@ -63,14 +67,16 @@ describe('AUD-API-028: the dashboard Stop does not survive a restart, and a paus
         const end = Date.now() + 30_000;
         while (sc.node.submitted.length === 0 && buyRow(sc) === undefined && Date.now() < end) await stepFor(500);
 
-        knownBug(ctx, 'AUD-API-028', {
+        // closes-finding: AUD-API-028
+        fixedBug(ctx, 'AUD-API-028', {
             claim: 'stop-lost-on-restart',
             correct: { statusAfterRestart: [['eth', 'stopped']], boughtAfterRestart: false },
-            observed: { statusAfterRestart: [['eth', 'running']], boughtAfterRestart: true },
             actual: { statusAfterRestart: statusAfter, boughtAfterRestart: sc.node.submitted.length > 0 || buyRow(sc) !== undefined },
-            expectedPlain: 'a chain stopped from the dashboard stays stopped after a restart, until Start: nothing is bought on it',
-            actualPlain: 'after a restart the chain shows running and the next launch on it is bought',
         });
+        // The restored stop is logged once, naming the chain.
+        const restored = opEntries('chain.stop.restored');
+        expect(restored).toHaveLength(1);
+        expect((restored[0].chains as Array<{ chain: string }>).map((c) => c.chain)).toEqual(['eth']);
     });
 
     it('pause-reject-500: when pausing the DEX listeners rejects, Stop answers 500 with the chain stopped and broadcasts nothing', { timeout: 120_000 }, async (ctx) => {
@@ -91,10 +97,10 @@ describe('AUD-API-028: the dashboard Stop does not survive a restart, and a paus
         const body = stop.body as Record<string, unknown> | null;
         const broadcastsAfter = harnessState().broadcasts.slice(fromBroadcast).filter((b) => b.type === 'chain_status_change').length;
 
-        knownBug(ctx, 'AUD-API-028', {
+        // closes-finding: AUD-API-028
+        fixedBug(ctx, 'AUD-API-028', {
             claim: 'pause-reject-500',
             correct: { status: 200, ok: true, stopped: true, warned: true, statusShown: [['eth', 'stopped']], statusBroadcast: true },
-            observed: { status: 500, ok: false, stopped: false, warned: false, statusShown: [['eth', 'stopped']], statusBroadcast: false },
             actual: {
                 status: stop.status,
                 ok: body?.ok === true,
@@ -103,8 +109,6 @@ describe('AUD-API-028: the dashboard Stop does not survive a restart, and a paus
                 statusShown,
                 statusBroadcast: broadcastsAfter > 0,
             },
-            expectedPlain: 'Stop answers ok with a warning when pausing the listeners fails (the chain is stopped), and the status is broadcast',
-            actualPlain: 'Stop answers 500 although the chain is stopped, and no status is broadcast',
         });
     });
 });

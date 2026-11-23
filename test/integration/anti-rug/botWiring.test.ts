@@ -206,6 +206,11 @@ const resumeAntiRugAllMock = vi.fn().mockReturnValue([]);
 const resumeExitMonitorAllMock = vi.fn().mockReturnValue([]);
 
 vi.mock('../../../src/utils/db', () => ({
+    // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
+    // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
+    listChainStops: { all: () => [] },
+    insertChainStop: { run: () => ({ changes: 1 }) },
+    deleteChainStop: { run: () => ({ changes: 1 }) },
     db: { prepare: prepareSpy },
     insertTrade: { run: vi.fn() },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.

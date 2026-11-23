@@ -136,7 +136,13 @@ const logInfo = vi.fn();
 const logWarn = vi.fn();
 const logError = vi.fn();
 vi.mock('../../../src/utils/logger', () => ({
+    // info/warn/error/debug at the top too (plan 24-28 Task 4): src/chainStop.ts reads the saved stops through the
+    // database module, whose migration logs through logger itself.
     logger: {
+        info: () => {},
+        warn: () => {},
+        error: () => {},
+        debug: () => {},
         child: () => ({ info: logInfo, warn: logWarn, error: logError, debug: vi.fn() }),
     },
 }));
@@ -1163,6 +1169,7 @@ function installBotMocks(): void {
         clearLpBaseline: noop,
     }));
     vi.doMock('../../../src/utils/db', () => ({
+        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: { prepare: () => ({ all: () => [], get: noop, run: noop }) },
         insertTrade: { run: insertTradeRunSpy },
         // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.

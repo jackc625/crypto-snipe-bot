@@ -11,7 +11,7 @@ import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
 import { logger } from './logger';
 
-export const CURRENT_SCHEMA_VERSION = 17;
+export const CURRENT_SCHEMA_VERSION = 18;
 
 /**
  * Brings the database to CURRENT_SCHEMA_VERSION. Plan 24-23 Task 1 (AUD-DB-031, 24-REVIEW.md WR-32):
@@ -681,6 +681,27 @@ function migrateSchemaSteps(db: Database.Database): void {
         })();
         logger.info('Created antirug_dryrun_events table (schema version 17)');
         stampUserVersion(db, 17);
+    }
+
+    if (version < 18) {
+        // Phase 24 / Plan 24-28 Task 4 / D-259 (AUD-API-028, 24-REVIEW.md IN-39): the dashboard's per-chain Stop lived only
+        // in module memory (src/chainStop.ts), so a crash or restart silently resumed buying on a chain the operator had
+        // stopped. One row per stopped chain: chain (ChainConfig.name) and stopped_at (ms since the epoch, when Stop was
+        // pressed). Stop writes the row, Start deletes it, and src/chainStop.ts seeds its set from the table on first
+        // read. chain_state cannot carry it: its last_seen_block is the anti-rug checkpoint.
+        // Additive only: no existing table, row or column changes, and the new table starts empty (no chain is stopped
+        // by the migration; R9 proves it on a real copy). IF NOT EXISTS makes a re-run a no-op. One-way: the Phase 22
+        // newer-schema guard then refuses a version 17 build on this database.
+        db.transaction(() => {
+            db.exec(`
+                CREATE TABLE IF NOT EXISTS chain_stop (
+                    chain TEXT PRIMARY KEY,
+                    stopped_at INTEGER NOT NULL
+                );
+            `);
+        })();
+        logger.info('Created chain_stop table (schema version 18)');
+        stampUserVersion(db, 18);
     }
 
     // Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54): written only when it changes, so a run on a database
