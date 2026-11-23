@@ -33,7 +33,7 @@
     }
   ],
   "sibling_sites_checked": "The AUD-API-* and AUD-DASH-* triage files and the whole realpath project were run here; the four cases above are the ones that reached the 15 s default. AUD-TESTI-041 (fixed) is the same load-versus-default class for AUD-ANTIRUG-005; the realpath first cases near the default were not surveyed one by one.",
-  "status": "candidate",
+  "status": "confirmed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -57,5 +57,11 @@
   "audited_sha": "67960aa027be672fe5fcb4310a9e6931cc79fdfa",
   "affected_cases": [],
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "The four cases declare no limit of their own (15 s project default); the static check reads each declaration",
+    "test_id": "AUD-TESTI-042"
+  }
 }
