@@ -5,8 +5,12 @@
 //   - startOrReuse: a press while a job is shown reuses that job (no second poll loop); an answer saying the pause
 //     before the sells failed (paused false) carries that failure (pauseFailed), which the page shows;
 //   - nextPoll: one GET /api/controls/jobs/:jobId answer turns into rows, whether to keep polling (while the
-//     job's status is running) and a summary (only once the job is finished); a 404 or a network error
-//     keeps the last rows and keeps polling;
+//     job's status is running) and a summary (only once the job is finished); a network error or another
+//     failed answer keeps the last rows and keeps polling. Plan 24-28 Task 6 (AUD-DASH-019, WR-41): a job is
+//     in the bot's memory only, so 5 404s in a row (a restart, or the job pruned) stop the polling with "The job
+//     is no longer known to the bot (restarted?). Check positions.";
+//   - initialJobView / currentJobView: the view a new poll loop starts from, and the one GET
+//     /api/controls/jobs/current gives when the page mounts (a reload re-attaches to the running job);
 //   - rowLabel: the state a row shows ("sold (late)" for a late sale).
 
 export type JobPositionState = 'queued' | 'waiting-for-wallet' | 'blocked' | 'selling' | 'settling' | 'sold' | 'failed-held' | 'skipped';
@@ -54,6 +58,10 @@ export interface JobSummary {
 export interface JobView {
   jobId: string | null;
   keepPolling: boolean;
+  /** Consecutive 404 answers (AUD-DASH-019); at MAX_MISSED_POLLS the job is gone. */
+  missedPolls: number;
+  /** True once the bot no longer knows the job (polling stopped). */
+  gone: boolean;
   rows: JobRow[];
   summary: JobSummary | null;
   /** The last request problem, shown beside the rows (null when the last poll answered). */
@@ -82,6 +90,27 @@ const LABELS: Record<JobPositionState, string> = {
   'failed-held': 'failed (still held)',
   skipped: 'skipped',
 };
+
+/** Consecutive 404 answers after which a polled job is taken as no longer known to the bot. */
+export const MAX_MISSED_POLLS = 5;
+
+export const JOB_GONE_MESSAGE = 'The job is no longer known to the bot (restarted?). Check positions.';
+
+/** The view a new poll loop of job `jobId` starts from. */
+export function initialJobView(jobId: string): JobView {
+  return { jobId, keepPolling: true, missedPolls: 0, gone: false, rows: [], summary: null, error: null };
+}
+
+/**
+ * The view GET /api/controls/jobs/current gives when the page mounts: the running job's, or null (no job running,
+ * or the answer is not one).
+ */
+export function currentJobView(answer: HttpAnswer): JobView | null {
+  if (answer.status !== 200) return null;
+  const job = (answer.body as { job?: unknown } | null | undefined)?.job;
+  if (!isJob(job) || job.status !== 'running') return null;
+  return nextPoll(null, { status: 200, body: job });
+}
 
 /** The label a position's row shows. A sale that landed after its budget expired reads "sold (late)". */
 export function rowLabel(p: Pick<JobPosition, 'state' | 'late'>): string {
@@ -133,8 +162,9 @@ function summarize(job: EmergencyJob): JobSummary {
 
 /**
  * One poll of the job. A job answer replaces the rows; polling continues while its status is running and
- * stops at finished, when the summary appears (never before). A 404 or a failed request keeps the last rows
- * and keeps polling (the job may not be readable yet, or the network blinked).
+ * stops at finished, when the summary appears (never before). A failed request keeps the last rows and keeps
+ * polling (the network blinked); a 404 does too until MAX_MISSED_POLLS in a row, then polling stops with
+ * JOB_GONE_MESSAGE (the bot restarted or pruned the job: it will never answer again).
  */
 export function nextPoll(prev: JobView | null, getResponse: HttpAnswer): JobView {
   if (getResponse.status === 200 && isJob(getResponse.body)) {
@@ -143,11 +173,19 @@ export function nextPoll(prev: JobView | null, getResponse: HttpAnswer): JobView
     return {
       jobId: job.jobId,
       keepPolling: !finished,
+      missedPolls: 0,
+      gone: false,
       rows: job.positions.map((p) => ({ tradeId: p.tradeId, chain: p.chain, token: p.token, label: rowLabel(p), reason: p.reason, txHash: p.txHash })),
       summary: finished ? summarize(job) : null,
       error: null,
     };
   }
+  const base = { jobId: prev?.jobId ?? null, rows: prev?.rows ?? [], summary: null };
+  if (getResponse.status === 404) {
+    const missedPolls = (prev?.missedPolls ?? 0) + 1;
+    if (missedPolls >= MAX_MISSED_POLLS) return { ...base, keepPolling: false, missedPolls, gone: true, error: JOB_GONE_MESSAGE };
+    return { ...base, keepPolling: true, missedPolls, gone: false, error: `Could not read the job (HTTP 404); retrying` };
+  }
   const error = getResponse.status === 0 ? 'Network error while reading the job; retrying' : `Could not read the job (HTTP ${getResponse.status}); retrying`;
-  return { jobId: prev?.jobId ?? null, keepPolling: true, rows: prev?.rows ?? [], summary: null, error };
+  return { ...base, keepPolling: true, missedPolls: 0, gone: false, error };
 }

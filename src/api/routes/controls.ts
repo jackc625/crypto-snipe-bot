@@ -8,7 +8,7 @@ import type { ChainContext, DexConfig } from '../../chainRegistry';
 import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../utils/db';
 import { clearAllTimersForToken } from '../../utils/exitManager';
 import { executeFullSell, type FullSellReport } from '../../exitEngine';
-import { getEmergencyJob, startEmergencyJob } from '../emergencyJob';
+import { getEmergencyJob, getRunningEmergencyJob, startEmergencyJob } from '../emergencyJob';
 import { positionDexUnresolved, storedPositionDex } from '../../utils/positionDex';
 import { tradeRef } from '../../utils/positionRef';
 import { logger } from '../../utils/logger';
@@ -191,6 +191,13 @@ export function controlRoutes(contexts: ChainContext[]): Router {
                 paused: pause.ok,
             });
         }
+    });
+
+    // ── GET /jobs/current ── the Emergency Sell All job running now, or null (plan 24-28 Task 6, AUD-DASH-019) ──
+    // Read by Chain Controls when it mounts, so a reload re-attaches the job panel without a new press. Registered
+    // before /jobs/:jobId, which would otherwise read "current" as a job id.
+    router.get('/jobs/current', (_req: Request, res: Response) => {
+        res.json({ job: getRunningEmergencyJob() });
     });
 
     // ── GET /jobs/:jobId ── the Emergency Sell All job's progress (plan 24-18 Task 6, D-48) ──

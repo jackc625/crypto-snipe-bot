@@ -22,14 +22,19 @@
 //     fixtures/AUD-API-019-job.ts, as AUD-API-019 runs it), then GET /api/controls/jobs/current.
 //     Correct: it answers the running job, and Chain Controls reads it when the page mounts.
 //     Observed before the fix: no such route (the path is read as job id "current": 404), and the page reads nothing.
+// Since the 24-28 fix: nextPoll stops after MAX_MISSED_POLLS (5) 404s in a row with JOB_GONE_MESSAGE; the panel's
+// close button is always rendered ("Hide (the job keeps running)" while it runs; hiding stops only the page's
+// polling); the page's unmount cleanup clears pollingJobId; GET /api/controls/jobs/current answers { job } (the
+// running job, or null), registered before /jobs/:jobId, and Chain Controls reads it on mount through currentJobView
+// to re-attach. Both claims are fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, type Scenario } from '../harness/world';
-import { nextPoll, type JobView } from '../../../dashboard/src/lib/emergencyJob';
+import { currentJobView, initialJobView, nextPoll } from '../../../dashboard/src/lib/emergencyJob';
 import { heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { openEmergencyDash } from './fixtures/AUD-API-004-emergency';
 import { markBlocked, pressed } from './fixtures/AUD-API-019-job';
@@ -69,14 +74,17 @@ describe('AUD-DASH-019: the job panel loops on a gone job, cannot be closed, out
         const gone = await second.dash.request('GET', `/api/controls/jobs/${String(jobId)}`, { cookie: second.cookie });
         expect(gone.status, 'the restarted bot no longer knows the job').toBe(404);
 
-        let view: JobView = { jobId: String(jobId), keepPolling: true, rows: [], summary: null, error: null } as JobView;
+        let view = initialJobView(String(jobId));
         for (let i = 0; i < 5; i++) view = nextPoll(view, { status: gone.status, body: gone.body });
 
         const panel = dashboardSource('components/EmergencyJobPanel.tsx');
-        // The Close button: is it under a `... && (...)` whose left side reads keepPolling?
-        const closeTexts = nodesUnder(panel.file).filter((n): n is ts.JsxText => ts.isJsxText(n) && n.text.trim() === 'Close');
-        expect(closeTexts.length, 'the panel has a Close button').toBeGreaterThan(0);
-        const closeGatedOnPolling = closeTexts.every((t) =>
+        // The close button (the element whose onClick is onClose): is it under a `... && (...)` whose left side reads
+        // keepPolling?
+        const closeButtons = nodesUnder(panel.file).filter(
+            (n): n is ts.JsxAttribute => ts.isJsxAttribute(n) && n.name.getText() === 'onClick' && n.initializer !== undefined && /^\{\s*onClose\s*\}$/.test(n.initializer.getText()),
+        );
+        expect(closeButtons.length, 'the panel has a close button').toBe(1);
+        const closeGatedOnPolling = closeButtons.every((t) =>
             nodesUnder(panel.file).some((n) => ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && /keepPolling/.test(n.left.getText()) && n.right.pos <= t.pos && t.end <= n.right.end),
         );
         const page = dashboardSource('pages/ChainControls.tsx');
@@ -84,13 +92,11 @@ describe('AUD-DASH-019: the job panel loops on a gone job, cannot be closed, out
             nodesUnder(c).some((n) => ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && n.left.getText() === 'pollingJobId.current' && n.right.kind === ts.SyntaxKind.NullKeyword),
         );
 
-        knownBug(ctx, 'AUD-DASH-019', {
+        // closes-finding: AUD-DASH-019
+        fixedBug(ctx, 'AUD-DASH-019', {
             claim: 'job-404-polls-forever',
             correct: { keepPollingAfterFive404s: false, message: GONE_MESSAGE, closeWhileRunning: true, unmountStopsPolling: true },
-            observed: { keepPollingAfterFive404s: true, message: 'Could not read the job (HTTP 404); retrying', closeWhileRunning: false, unmountStopsPolling: false },
             actual: { keepPollingAfterFive404s: view.keepPolling, message: view.error, closeWhileRunning: !closeGatedOnPolling, unmountStopsPolling: cleanupClearsId },
-            expectedPlain: 'A job the bot no longer knows stops the panel after five tries with "no longer known to the bot", the panel can always be closed, and leaving the page stops its polling',
-            actualPlain: 'The panel retries a gone job forever, offers no Close while it does, and keeps polling after the page is left',
         });
     });
 
@@ -108,15 +114,17 @@ describe('AUD-DASH-019: the job panel loops on a gone job, cannot be closed, out
         const current = await d.get('/api/controls/jobs/current');
         const currentJob = (current.body as { job?: { jobId?: unknown; status?: unknown } | null } | null)?.job ?? null;
         const page = dashboardSource('pages/ChainControls.tsx');
-        const readOnMount = callsOf(page.file, 'useEffect').some((c) => stringTextsUnder(c).some((t) => t.includes('/api/controls/jobs/current')));
+        // The page reads the route in a mount effect and re-attaches through currentJobView, which turns the real
+        // answer into the running job's view.
+        const mountEffects = callsOf(page.file, 'useEffect').filter((c) => stringTextsUnder(c).some((t) => t.includes('/api/controls/jobs/current')));
+        const reattached = currentJobView({ status: current.status, body: current.body });
+        const readOnMount = mountEffects.length === 1 && callsOf(mountEffects[0], 'currentJobView').length === 1 && reattached?.jobId === jobId && reattached.keepPolling;
 
-        knownBug(ctx, 'AUD-DASH-019', {
+        // closes-finding: AUD-DASH-019
+        fixedBug(ctx, 'AUD-DASH-019', {
             claim: 'job-lost-on-reload',
             correct: { status: 200, currentJobId: jobId, currentStatus: 'running', readOnMount: true },
-            observed: { status: 404, currentJobId: null, currentStatus: null, readOnMount: false },
             actual: { status: current.status, currentJobId: currentJob?.jobId ?? null, currentStatus: currentJob?.status ?? null, readOnMount },
-            expectedPlain: 'GET /api/controls/jobs/current answers the running job and Chain Controls reads it on load, so a reload re-attaches the panel',
-            actualPlain: 'There is no way to read the running job without its id, so a reload loses the panel until Emergency Sell All is pressed again',
         });
     });
 });

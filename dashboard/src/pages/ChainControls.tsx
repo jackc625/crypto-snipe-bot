@@ -4,7 +4,7 @@ import { ChainStatusCard } from '../components/ChainStatusCard';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmergencyConfirmDialog } from '../components/EmergencyConfirmDialog';
 import { EmergencyJobPanel } from '../components/EmergencyJobPanel';
-import { nextPoll, startOrReuse, type HttpAnswer, type JobView } from '../lib/emergencyJob';
+import { currentJobView, initialJobView, nextPoll, startOrReuse, type HttpAnswer, type JobView } from '../lib/emergencyJob';
 import { useApi } from '../hooks/useApi';
 import { useWs } from '../hooks/WebSocketContext';
 import { stopNote } from '../lib/stopNote';
@@ -32,8 +32,31 @@ export function ChainControls() {
   const pollingJobId = useRef<string | null>(null);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => () => {
-    if (pollTimer.current) clearTimeout(pollTimer.current);
+  // Plan 24-28 Task 6 (AUD-DASH-019, WR-41): on mount, re-attach to the job running now (a reload mid-job keeps its
+  // panel without a new press); on unmount, stop polling for good: the polled id is cleared, so a poll still in
+  // flight schedules nothing.
+  useEffect(() => {
+    let mounted = true;
+    void (async () => {
+      let answer: HttpAnswer;
+      try {
+        const res = await fetch('/api/controls/jobs/current', { credentials: 'include' });
+        answer = { status: res.status, body: await res.json().catch(() => null) };
+      } catch {
+        answer = { status: 0, body: null };
+      }
+      const view = currentJobView(answer);
+      if (!mounted || view === null || view.jobId === null || pollingJobId.current !== null) return;
+      pollingJobId.current = view.jobId;
+      setJobView(view);
+      pollTimer.current = setTimeout(() => pollJob(view.jobId as string, view), 1000);
+    })();
+    return () => {
+      mounted = false;
+      pollingJobId.current = null;
+      if (pollTimer.current) clearTimeout(pollTimer.current);
+      pollTimer.current = null;
+    };
   }, []);
 
   const pollJob = (jobId: string, prev: JobView | null) => {
@@ -46,7 +69,7 @@ export function ChainControls() {
         answer = { status: 0, body: null };
       }
       if (pollingJobId.current !== jobId) return;
-      const view = nextPoll(prev ?? { jobId, keepPolling: true, rows: [], summary: null, error: null }, answer);
+      const view = nextPoll(prev ?? initialJobView(jobId), answer);
       setJobView(view);
       if (view.keepPolling) {
         pollTimer.current = setTimeout(() => pollJob(jobId, view), 1000);
@@ -55,6 +78,14 @@ export function ChainControls() {
         refetch();
       }
     })();
+  };
+
+  // Close (or hide, while the job runs): the panel goes and this page stops polling; the job itself is not touched.
+  const closeJobPanel = () => {
+    pollingJobId.current = null;
+    if (pollTimer.current) clearTimeout(pollTimer.current);
+    pollTimer.current = null;
+    setJobView(null);
   };
 
   const handleStopConfirm = async () => {
@@ -151,7 +182,7 @@ export function ChainControls() {
     if (decision.startPolling && decision.jobId) {
       pollingJobId.current = decision.jobId;
       if (pollTimer.current) clearTimeout(pollTimer.current);
-      setJobView({ jobId: decision.jobId, keepPolling: true, rows: [], summary: null, error: null });
+      setJobView(initialJobView(decision.jobId));
       pollJob(decision.jobId, null);
     }
   };
@@ -190,7 +221,7 @@ export function ChainControls() {
           <p className="text-sm text-text">{actionError}</p>
         </div>
       )}
-      {jobView && <EmergencyJobPanel view={jobView} onClose={() => setJobView(null)} />}
+      {jobView && <EmergencyJobPanel view={jobView} onClose={closeJobPanel} />}
       {emergencyError && (
         <div className="p-4 mb-4 border-l-4 border-loss bg-surface-light rounded">
           <p className="text-sm text-text">{emergencyError}</p>

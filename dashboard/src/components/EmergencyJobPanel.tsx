@@ -20,18 +20,18 @@ export function EmergencyJobPanel({ view, onClose }: EmergencyJobPanelProps) {
     <div className="p-4 mb-4 border-l-4 border-loss bg-surface-light rounded">
       <div className="flex items-center justify-between mb-2">
         <h2 className="text-sm font-bold text-text">
-          Emergency Sell All {view.keepPolling ? '— running' : '— finished'}
+          Emergency Sell All {view.keepPolling ? '— running' : view.gone ? '— no longer known to the bot' : '— finished'}
           {view.jobId ? <span className="ml-2 text-xs text-text-muted">({view.jobId})</span> : null}
         </h2>
-        {!view.keepPolling && (
-          <button type="button" onClick={onClose} className="text-xs text-text-muted hover:text-text">
-            Close
-          </button>
-        )}
+        {/* Plan 24-28 Task 6 (AUD-DASH-019, WR-41): always closable; while the job runs, hiding the panel stops only
+            the dashboard's polling, the job keeps running on the bot (a reload or a new press re-attaches). */}
+        <button type="button" onClick={onClose} className="text-xs text-text-muted hover:text-text">
+          {view.keepPolling ? 'Hide (the job keeps running)' : 'Close'}
+        </button>
       </div>
       {view.error && <p className="text-xs text-loss mb-2">{view.error}</p>}
       {view.rows.length === 0 ? (
-        <p className="text-sm text-text-muted">{view.keepPolling ? 'Starting…' : 'No open positions to sell.'}</p>
+        <p className="text-sm text-text-muted">{view.keepPolling ? 'Starting…' : view.gone ? 'Check the positions page and the bot logs.' : 'No open positions to sell.'}</p>
       ) : (
         <table className="w-full text-sm">
           <thead>

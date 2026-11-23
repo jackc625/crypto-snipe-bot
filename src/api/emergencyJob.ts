@@ -138,6 +138,14 @@ export function jobView(job: Job): JobView {
     return { jobId: job.jobId, startedAt: job.startedAt, status: isRunning(job) ? 'running' : 'finished', positions: job.positions.map(viewOf) };
 }
 
+/**
+ * Plan 24-28 Task 6 (AUD-DASH-019, 24-REVIEW.md WR-41): the job running now, or null, so a reloaded dashboard
+ * re-attaches its panel without a new press (GET /api/controls/jobs/current).
+ */
+export function getRunningEmergencyJob(): JobView | null {
+    return running !== null && isRunning(running) ? jobView(running) : null;
+}
+
 /** The job with this id (running or one of the newest finished), or null. */
 export function getEmergencyJob(jobId: string): JobView | null {
     const job = jobs.get(jobId);
