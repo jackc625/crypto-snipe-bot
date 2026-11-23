@@ -235,34 +235,53 @@ async function runPositionSafe(contexts: ChainContext[], job: Job, p: JobPositio
 }
 
 async function runJob(contexts: ChainContext[], job: Job): Promise<void> {
-    for (const p of job.positions) await runPositionSafe(contexts, job, p);
-    // Blocked positions are attempted again once their wallet's stuck mark clears (no budget spent meanwhile).
+    // Queued positions run first, in order; a press while the job runs may add more (AUD-API-020), so the queue is
+    // read again after every position. Blocked positions are attempted again once their wallet's stuck mark clears
+    // (no budget spent meanwhile); settling positions finish on their own. The job reads finished once none is active.
     for (;;) {
-        const blocked = job.positions.filter((p) => p.state === 'blocked');
-        if (blocked.length === 0) break;
+        const next = job.positions.find((p) => p.state === 'queued');
+        if (next !== undefined) {
+            await runPositionSafe(contexts, job, next);
+            continue;
+        }
+        if (!isRunning(job)) break;
         await sleep(BLOCKED_TICK_MS);
-        for (const p of blocked) {
+        for (const p of job.positions) {
+            if (p.state !== 'blocked') continue;
             if (p.wallet !== null && blockingMark(p.trade.chain, p.wallet) !== null) continue;
             await runPositionSafe(contexts, job, p);
         }
     }
-    // Settling positions finish on their own; the job reads finished once none is active.
-    while (isRunning(job)) await sleep(BLOCKED_TICK_MS);
     log.info({ jobId: job.jobId, positions: jobView(job).positions.map((p) => ({ tradeId: p.tradeId, state: p.state, reason: p.reason, late: p.late })), op: 'operator.emergency.finished' }, 'Emergency Sell All job finished');
 }
 
+function queuedPosition(trade: JobTradeRow): JobPosition {
+    return { trade, state: 'queued', reason: null, late: false, txHash: null, budget: null, wallet: null };
+}
+
 /**
- * Start Emergency Sell All, or return the job already running (a second press). `select` reads the positions
- * to sell; it is called only when a new job starts.
+ * Start Emergency Sell All, or answer the job already running (a second press). `select` reads the positions to
+ * sell. Plan 24-28 Task 1 (AUD-API-020, 24-REVIEW.md WR-37): a press while a job runs (for example one kept running
+ * by a blocked row while its wallet's stuck mark persists) also selects, and adds every selected position the job
+ * does not hold (one opened since the job started) as queued, so the job attempts it; `addedCount` says how many
+ * (0 for a press that starts a new job: its positions are `positionCount`).
  */
-export function startEmergencyJob(contexts: ChainContext[], select: () => JobTradeRow[]): { job: JobView; reused: boolean } {
-    if (running !== null && isRunning(running)) return { job: jobView(running), reused: true };
+export function startEmergencyJob(contexts: ChainContext[], select: () => JobTradeRow[]): { job: JobView; reused: boolean; addedCount: number } {
+    if (running !== null && isRunning(running)) {
+        const job = running;
+        const known = new Set(job.positions.map((p) => p.trade.id));
+        const added = select().filter((t) => !known.has(t.id));
+        for (const trade of added) job.positions.push(queuedPosition(trade));
+        if (added.length > 0)
+            log.warn({ jobId: job.jobId, addedCount: added.length, tradeIds: added.map((t) => t.id), op: 'operator.emergency.job-extended' }, 'Emergency Sell All pressed while its job runs: positions opened since are added to it');
+        return { job: jobView(job), reused: true, addedCount: added.length };
+    }
     const trades = select();
     seq += 1;
     const job: Job = {
         jobId: `emergency-${Date.now()}-${seq}`,
         startedAt: Date.now(),
-        positions: trades.map((trade) => ({ trade, state: 'queued', reason: null, late: false, txHash: null, budget: null, wallet: null })),
+        positions: trades.map(queuedPosition),
     };
     jobs.set(job.jobId, job);
     running = job;
@@ -277,7 +296,7 @@ export function startEmergencyJob(contexts: ChainContext[], select: () => JobTra
         for (const p of job.positions)
             if (p.state === 'queued' || p.state === 'blocked' || p.state === 'waiting-for-wallet') Object.assign(p, { state: 'failed-held', reason: `job error: ${err instanceof Error ? err.message : String(err)}` });
     });
-    return { job: jobView(job), reused: false };
+    return { job: jobView(job), reused: false, addedCount: 0 };
 }
 
 /** Test-only: forget every job. */

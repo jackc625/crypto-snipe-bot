@@ -173,9 +173,10 @@ export function controlRoutes(contexts: ChainContext[]): Router {
         const pause = pauseForEmergency(emergencyLog);
 
         try {
-            const { job, reused } = startEmergencyJob(contexts, () => getAllPendingTrades.all('pending', 'buy') as PendingTradeRow[]);
-            emergencyLog.info({ jobId: job.jobId, reused, positionCount: job.positions.length }, reused ? 'Emergency sell: the running job answers this press' : 'Emergency sell job started');
-            res.json({ jobId: job.jobId, reused, positionCount: job.positions.length, paused: pause.ok, ...(pause.ok ? {} : { pauseError: pause.error }) });
+            // AUD-API-020 (WR-37): a press while a job runs adds the positions opened since to it (addedCount).
+            const { job, reused, addedCount } = startEmergencyJob(contexts, () => getAllPendingTrades.all('pending', 'buy') as PendingTradeRow[]);
+            emergencyLog.info({ jobId: job.jobId, reused, addedCount, positionCount: job.positions.length }, reused ? 'Emergency sell: the running job answers this press' : 'Emergency sell job started');
+            res.json({ jobId: job.jobId, reused, addedCount, positionCount: job.positions.length, paused: pause.ok, ...(pause.ok ? {} : { pauseError: pause.error }) });
         } catch (err) {
             emergencyLog.error({ err }, 'Emergency sell failed to start');
             res.status(500).json({

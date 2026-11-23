@@ -13,12 +13,14 @@
 // row) appears, and the operator presses again. Measured: the second press's answer and the job's rows.
 //   Correct: the press answers the running job (reused), adds B to it (addedCount 1), and B is attempted: it reads
 //            blocked on the same mark, like A.
-//   Observed: the press answers the running job with no addedCount, and the job holds A only.
+//   Observed before the 24-28 fix: the press answers the running job with no addedCount, and the job holds A only.
+// Since the fix, a press while a job runs also selects and adds every position the job does not hold as queued (the
+// job's loop reads its queue again after every position) and answers addedCount: the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, type Scenario } from '../harness/world';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { openEmergencyDash, positionOf } from './fixtures/AUD-API-004-emergency';
@@ -44,10 +46,10 @@ describe('AUD-API-020: a press while a blocked job runs never selects positions 
         const job = await jobOf(d, second);
         const body = second.body as { jobId?: string; reused?: boolean; addedCount?: number };
 
-        knownBug(ctx, 'AUD-API-020', {
+        // closes-finding: AUD-API-020
+        fixedBug(ctx, 'AUD-API-020', {
             claim: 'reused-press-skips-new-positions',
             correct: { sameJob: true, reused: true, addedCount: 1, tradeIds: [a.tradeId, b], bState: 'blocked' },
-            observed: { sameJob: true, reused: true, addedCount: null, tradeIds: [a.tradeId], bState: null },
             actual: {
                 sameJob: body.jobId === running.jobId,
                 reused: body.reused ?? null,
@@ -55,8 +57,6 @@ describe('AUD-API-020: a press while a blocked job runs never selects positions 
                 tradeIds: job.positions.map((p) => p.tradeId),
                 bState: positionOf(job, b)?.state ?? null,
             },
-            expectedPlain: 'the press adds the position opened since to the running job (addedCount 1) and attempts it',
-            actualPlain: 'the press answers the running job without selecting anything: the position opened since is in no job',
         });
     });
 });
