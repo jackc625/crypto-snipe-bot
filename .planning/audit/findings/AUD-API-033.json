@@ -1,0 +1,45 @@
+{
+  "id": "AUD-API-033",
+  "title": "The Overview \"Total P&L\" stat card adds the open positions' P&L of every chain into one number, ETH and BNB together (the IN-38 mixed-currency sum, on the card next to the ones AUD-API-025 and AUD-API-027 made per currency)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "API",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "dashboard/src/pages/Overview.tsx"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "dashboard/src/pages/Overview.tsx:63@5bb725fd098d8cc0b1544ddf31e83198f51543fd",
+      "note": "totalPnL = positions.reduce((sum, p) => sum + (p.pnl ?? 0), 0): each open position's realized P&L in its chain's native currency (getPnL realized_pnl, ETH or BNB), added across chains and shown as one figure"
+    }
+  ],
+  "sibling_sites_checked": "Found by the 24-28 slice 2 executor while fixing AUD-API-027 (IN-38) and AUD-API-025 (WR-51): the Total Exposure and 24h P&L cards, GET /api/risk/exposure, /api/risk/limits exposureLimit, /health positions and the exposure donut's center text are per currency since c770d13f. Left: this card, and GET /api/risk/pnl (the P&L series sums every sell event's P&L across chains into one running line). Only ETH is enabled today, so both read right until a second currency holds a position.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-28 slice 2 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts), without a stop. A wrong figure on screen once a BSC position is open; nothing reads it to decide a buy or a sell.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-API-027",
+    "AUD-API-025"
+  ],
+  "tags": [
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Show the card per native currency through dashboard/src/lib/currencyFigures.ts (the positions carry their chain; the API can publish each position's currency, or a per-currency total as /health does for the 24h P&L), and give GET /api/risk/pnl one series per currency; a real-path test with an ETH and a BSC position, as test/realpath/triage/AUD-API-027.test.ts sets them up.",
+  "reported_by": [
+    "claude (24-28 slice 2 executor)"
+  ],
+  "found_date": "2026-11-23",
+  "audited_sha": "5bb725fd098d8cc0b1544ddf31e83198f51543fd",
+  "affected_cases": [],
+  "owner_phase": "24",
+  "found_phase": "24"
+}
