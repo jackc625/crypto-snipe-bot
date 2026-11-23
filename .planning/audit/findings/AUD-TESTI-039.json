@@ -32,7 +32,7 @@
     }
   ],
   "sibling_sites_checked": "grep -rln 8080 test/unit test/integration: only test/integration/pauseCli.test.ts names the port. Its other cases dial a closedPort() (bound, read and closed by the test), a LoginRefuser server the test starts, or an explicit DASHBOARD_URL, so only the two default-URL cases (pause.ts and resume.ts) depend on the host. No src/ code is involved; nothing here changes what the bot buys or sells.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -55,9 +55,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Reproduced with an HTTP listener on 127.0.0.1:8080 (this test's stand-in, or Docker Desktop on the operator's machine): the shared default-URL case sees pause.ts and resume.ts exit 1 after a refused login instead of exit 2 naming http://127.0.0.1:8080",
-    "test_id": "AUD-TESTI-039"
+    "note": "The default-URL case (test/integration/fixtures/cliDefaultUrl.ts, used by test/integration/pauseCli.test.ts) runs each unchanged CLI through a dial probe that records its socket target and sends it to a closed loopback port, so it proves the 127.0.0.1:8080 default whatever listens on 8080",
+    "test_id": "AUD-TESTI-039",
+    "fix_commit": "a9e89a2aeadbe2ee54fbf9ca61ab1e6b41b991dd"
   }
 }
