@@ -14,6 +14,9 @@
 // nothing here can run a build without writing into dashboard/).
 //   Correct:  the build's tsc step emits nothing (noEmit), so nothing lands beside the sources.
 //   Observed: it emits, beside the sources.
+// Fixed by plan 24-28 Task 9: dashboard/tsconfig.json sets "noEmit": true, so `tsc -b` only type-checks and Vite alone
+// writes dashboard/dist; the 38 git-ignored shadow copies were deleted and dist rebuilt. A fixedBug (the observed value
+// was the one above).
 //
 // Nothing here touches data/, .env or the network. Only the harness mocks are in use (harness/setup.ts); nothing here
 // mocks anything.
@@ -22,7 +25,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 const DASHBOARD = path.resolve(__dirname, '../../../dashboard');
 
@@ -49,13 +52,11 @@ describe('AUD-DASH-018: the dashboard build writes .js copies beside the sources
     it('tsc-emits-shadow-js: the build script runs tsc on a tsconfig with no noEmit and no outDir, so every source gets a .js copy beside it', (ctx) => {
         const actual = buildEmit();
 
-        knownBug(ctx, 'AUD-DASH-018', {
+        // closes-finding: AUD-DASH-018
+        fixedBug(ctx, 'AUD-DASH-018', {
             claim: 'tsc-emits-shadow-js',
             correct: { buildRunsTsc: true, tscEmitsJs: false, emitsBesideSources: false },
-            observed: { buildRunsTsc: true, tscEmitsJs: true, emitsBesideSources: true },
             actual,
-            expectedPlain: 'The dashboard build only type-checks with tsc; Vite alone writes dashboard/dist, so nothing shadows the .tsx sources.',
-            actualPlain: 'The dashboard build runs tsc with no noEmit and no outDir, so it writes a .js copy beside every source, and Vite loads those stale copies first.',
         });
     });
 });
