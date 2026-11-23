@@ -116,6 +116,21 @@ function childOp(c: ExitChild, op: string): boolean {
     return c.out().split(/\r?\n/).some((l) => l.includes(`"op":"${op}"`));
 }
 
+/** How long a check waits for a child's log line to reach this process (AUD-TESTI-043); it arrives in milliseconds. */
+const LOG_LINE_WAIT_MS = 10_000;
+
+/**
+ * Wait, up to `ms` real ms, for the child's log line with this op to reach this process. Plan 24-28 (AUD-TESTI-043):
+ * the child writes the line before the request this process then sees parked, but the line comes over the child's
+ * stdout pipe and the request over its loopback RPC socket, with no order between the two, so the parked request can
+ * be seen first. Returns when the line is here, when the child has ended, or at the deadline, never throwing: the
+ * expectation that follows judges the log exactly as before.
+ */
+async function untilChildOp(c: ExitChild, op: string, ms: number = LOG_LINE_WAIT_MS): Promise<void> {
+    const end = realNowMs() + ms;
+    while (!childOp(c, op) && c.alive() && realNowMs() <= end) await realSleep(20);
+}
+
 async function untilReal(pred: () => boolean, ms: number, what: string, c: ExitChild): Promise<void> {
     const end = realNowMs() + ms;
     while (!pred()) {
@@ -229,6 +244,9 @@ async function partialMinedThenKilled(sc: Scenario, file: string, label: string,
     const hold: HoldHandle = sc.node.hold('eth_getTransactionReceipt', { after: () => walletSells(sc).some((x) => x.mined) });
     await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
     await untilReal(() => hold.parkedNow === 1, 60_000, 'the partial sell landing and the child reading its receipt', child);
+    // AUD-TESTI-043: the lines written before the parked read can still be on their way here.
+    await untilChildOp(child, 'exit.attempt.recorded');
+    await untilChildOp(child, 'exit.partial.submitted');
     expect(childOp(child, 'exit.attempt.recorded')).toBe(true);
     expect(childOp(child, 'exit.partial.submitted')).toBe(true);
     expect(childOp(child, 'exit.partial.executed')).toBe(false);
@@ -254,6 +272,11 @@ async function fullMinedThenKilled(sc: Scenario, file: string, label: string, po
             : sc.node.hold('eth_call', { to: sc.token, selector: 'balanceOf(address)', after: mined });
     await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
     await untilReal(() => hold.parkedNow === 1, 60_000, point === 'receipt' ? 'the full sell landing and the child reading its receipt' : 'the child reading the post-sell balance', child);
+    // AUD-TESTI-043: the lines written before the parked read can still be on their way here (KP-E3's decoded line
+    // is written just before the parked balance read).
+    await untilChildOp(child, 'exit.attempt.recorded');
+    await untilChildOp(child, 'exit.full.submitted');
+    if (point === 'balance') await untilChildOp(child, 'exit.receipt.decoded');
     expect(childOp(child, 'exit.attempt.recorded')).toBe(true);
     expect(childOp(child, 'exit.full.submitted')).toBe(true);
     // KP-E3: the receipt was read and decoded, the sell row not written; KP-E4: not even the receipt read.
@@ -278,6 +301,8 @@ describe('AUD-EXIT-017 kill points: an exit killed at any point restarts with it
             const hold: HoldHandle = sc.node.hold('eth_sendRawTransaction', { after: () => attempts(sc).length > 0 });
             await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
             await untilReal(() => hold.parkedNow === 1, 60_000, 'the partial sell reaching the node', child);
+            // AUD-TESTI-043: the line written before the parked broadcast can still be on its way here.
+            await untilChildOp(child, 'exit.attempt.recorded');
             expect(childOp(child, 'exit.attempt.recorded')).toBe(true);
             await killChild(sc, child, runId);
             // Nothing reached the chain: the held broadcast was answered with an error after the kill.

@@ -14,6 +14,8 @@
 //   Correct:  an awaited wait for the exit.receipt.decoded line itself (bounded, so a missing line still fails the
 //             expectation that follows).
 //   Observed before the 24-28 fix: no statement between them; the expectation reads the log at once.
+// Since the fix, the case waits up to 10 s for each line it then expects (untilChildOp, which ends early when the
+// child ends and never throws; the expectations are unchanged): the claim below is a fixedBug.
 //
 // Nothing here touches data/, .env or the network. Only the harness mocks are in use (harness/setup.ts); nothing here
 // mocks anything.
@@ -22,7 +24,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const SUBJECT = path.join(REPO_ROOT, 'test', 'realpath', 'exitAttemptKillPoints.test.ts');
@@ -50,13 +52,11 @@ describe('AUD-TESTI-043: KP-E3 reads the child\'s log before its exit.receipt.de
         expect(check, 'the expectation on exit.receipt.decoded').toBeGreaterThan(parked);
         const between = stmts.slice(parked + 1, check);
 
-        knownBug(ctx, 'AUD-TESTI-043', {
+        // closes-finding: AUD-TESTI-043
+        fixedBug(ctx, 'AUD-TESTI-043', {
             claim: 'kp-e3-reads-log-before-line',
             correct: { waitsForDecodedLine: true },
-            observed: { waitsForDecodedLine: false },
             actual: { waitsForDecodedLine: between.some((s) => s.includes('await ') && s.includes(DECODED)) },
-            expectedPlain: 'the case waits (bounded) for the child\'s exit.receipt.decoded line before it checks for it',
-            actualPlain: 'the case checks the child\'s log as soon as the balance read is parked, before the line can have arrived',
         });
     });
 });
