@@ -26,7 +26,7 @@
     }
   ],
   "sibling_sites_checked": "The other scan-based gates in test/unit (spawnSites.test.ts 60 s, the commit taxonomy self-test) passed in both full runs; only this one scans every module a real-path test reaches twice.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -49,9 +49,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Reproduced from the case itself: its body makes two full-tree scans (collectReachedFiles, then the CLI with no arguments) under a fixed 60 s limit, whose recorded full-run time (64.2 s) is over the limit; one scan alone measured 7.5 s here (the case 10.1 s alone)",
-    "test_id": "AUD-TESTI-040"
+    "note": "The case makes one whole-tree scan (scanRealpathTree, the CLI's own; each file parsed once, each folder's specifiers resolved once) under a 180 s limit; 6.0-6.4 s alone (was 10.1 s); the full-run measurement is in the 24-28 slice 2 hand-off",
+    "test_id": "AUD-TESTI-040",
+    "fix_commit": "1915555a78c6d257aa36c52aba6ae5d6eaeff822"
   }
 }
