@@ -28,6 +28,12 @@ const CASES = [
     'WR-57-text-after-the-sha-is-invalid',
     'WR-57-a-ratifier-on-a-side-line-not-descended-from-the-ratified-commit-is-invalid',
     'WR-57-a-behavior-merge-carrying-ratifies-is-invalid',
+    // Plan 24-28 (D-499): a behavior: commit citing no ID can be ratified too.
+    'D-499-ratify-a-behavior-commit-citing-no-id-passes',
+    'D-499-ratify-a-behavior-commit-citing-no-id-by-an-id-registered-after-it-fails',
+    'D-499-a-ratifier-citing-no-id-or-an-unregistered-id-is-invalid',
+    'D-499-an-unknown-id-or-an-invalid-ratification-cannot-be-ratified',
+    'D-499-one-ratifier-clears-both-kinds-and-a-repeat-is-invalid',
     'AC-41-behavior-without-an-id-fails',
     'AC-41-behavior-citing-an-id-absent-from-the-register-fails',
     'AC-41-an-id-inside-a-longer-token-is-not-an-id',
