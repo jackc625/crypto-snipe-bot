@@ -11,7 +11,7 @@ import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
 import type { ChainContext } from '../chainRegistry';
-import { healthRoutes } from './routes/health';
+import { healthDetailRoutes, healthRoutes } from './routes/health';
 import { authRoutes } from './routes/auth';
 import { positionRoutes } from './routes/positions';
 import { tradeRoutes } from './routes/trades';
@@ -157,6 +157,8 @@ export function startApiServer(
     apiRouter.use('/chains', chainRoutes(contexts, onRestart));
     apiRouter.use('/controls', controlRoutes(contexts));
     apiRouter.use('/anti-rug', antiRugRoutes(contexts));
+    // Plan 24-28 Task 2 (AUD-API-026, IN-36): the anti-rug state and the stuck-wallet quarantine, behind the session.
+    apiRouter.use('/health', healthDetailRoutes(contexts));
     app.use('/api', authMiddleware, apiRouter);
 
     // 4. Static file serving for SPA (D-07)

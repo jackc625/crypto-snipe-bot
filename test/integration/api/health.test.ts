@@ -20,21 +20,21 @@ vi.mock('../../../src/riskManager', () => ({
 }));
 
 // Dynamic import after mocks
-const { healthRoutes } = await import('../../../src/api/routes/health');
+const { healthRoutes, healthDetailRoutes } = await import('../../../src/api/routes/health');
 const nonceAuthority = await import('../../../src/utils/nonceAuthority');
 
 /**
  * Helper: create an Express app with healthRoutes mounted,
  * then use Node's built-in http to make a request.
  */
-async function requestHealth(app: express.Express): Promise<{ status: number; body: Record<string, unknown> }> {
+async function requestHealth(app: express.Express, path = '/health'): Promise<{ status: number; body: Record<string, unknown> }> {
     const http = await import('http');
     return new Promise((resolve, reject) => {
         const server = http.createServer(app);
         server.listen(0, '127.0.0.1', () => {
             const addr = server.address() as { port: number };
             const req = http.request(
-                { hostname: '127.0.0.1', port: addr.port, path: '/health', method: 'GET' },
+                { hostname: '127.0.0.1', port: addr.port, path, method: 'GET' },
                 (res) => {
                     let data = '';
                     res.on('data', (chunk: Buffer) => { data += chunk; });
@@ -167,18 +167,23 @@ describe('Phase 8 harm-prevention: DASH/MON /health emits version from package.j
     });
 
     // Plan 24-12 (AUD-TX-002, D-05; review L289@0b6e6a0): the quarantine of a ceiling-blocked wallet is visible.
+    // Plan 24-28 Task 2 (AUD-API-026, IN-36): at the authenticated GET /api/health/detail (healthDetailRoutes), never on
+    // the unauthenticated /health.
     it('reports stuckWallets: [] when no wallet is stuck, and a marked wallet until its mark is cleared', async () => {
         const app = express();
         app.use('/health', healthRoutes([createMockChainContext()]));
-        expect((await requestHealth(app)).body.stuckWallets).toEqual([]);
+        app.use('/api/health', healthDetailRoutes([createMockChainContext()]));
+        const requestDetail = () => requestHealth(app, '/api/health/detail');
+        expect((await requestDetail()).body.stuckWallets).toEqual([]);
         nonceAuthority.markWalletStuck('eth', '0xAbC0000000000000000000000000000000000001', { nonce: 7, hash: '0x' + '11'.repeat(32), since: 1_700_000_000_000, reason: 'test', ownerOp: 'test', takeoverBlocked: false });
         try {
-            expect((await requestHealth(app)).body.stuckWallets).toEqual([
+            expect((await requestDetail()).body.stuckWallets).toEqual([
                 { chain: 'eth', wallet: '0xabc0000000000000000000000000000000000001', nonce: 7, hash: '0x' + '11'.repeat(32), since: 1_700_000_000_000, reason: 'test', ownerOp: 'test', takeoverBlocked: false },
             ]);
+            expect('stuckWallets' in (await requestHealth(app)).body).toBe(false);
         } finally {
             nonceAuthority.clearWalletStuck('eth', '0xabc0000000000000000000000000000000000001');
         }
-        expect((await requestHealth(app)).body.stuckWallets).toEqual([]);
+        expect((await requestDetail()).body.stuckWallets).toEqual([]);
     });
 });

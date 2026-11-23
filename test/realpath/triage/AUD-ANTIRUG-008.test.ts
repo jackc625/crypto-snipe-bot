@@ -41,7 +41,9 @@
 //   - "the health route says connected" is read through the real dashboard server
 //     (startApiServer, GET /health, unauthenticated): the chain's `antiRug` field when the route
 //     has one (D-44 adds it: the anti-rug state token, 'connected' only with a live rug-log
-//     subscription or a completed fallback poll), otherwise today's `wsConnected`;
+//     subscription or a completed fallback poll), otherwise today's `wsConnected`. Since plan
+//     24-28 (AUD-API-026) the field is served behind the session, at GET /api/health/detail, and
+//     is read there (the same value);
 //   - claim 3 reads the detector's registered positions, not the node's subscriptions, so
 //     AUD-ANTIRUG-025 (a resume drops the subscription) cannot change it.
 //
@@ -82,11 +84,15 @@ function healthStates(chain: string, from = 0): string[] {
         .map((b) => String((b.data as { state?: unknown }).state));
 }
 
-/** The real health route's row for `chain` (see the header). */
+/**
+ * The real health route's row for `chain` (see the header). Plan 24-28 Task 2 (AUD-API-026, IN-36): the chain's
+ * `antiRug` state is served behind the session, at GET /api/health/detail (it was on the unauthenticated /health).
+ */
 async function healthRow(sc: Scenario): Promise<Record<string, unknown>> {
     const { startApiServer } = await import('../../../src/api/server');
     const dash = await startDashboard(startApiServer as never, [sc.ctx]);
-    const reply = await dash.request('GET', '/health');
+    const cookie = await dash.login();
+    const reply = await dash.request('GET', '/api/health/detail', { cookie });
     const chains = (reply.body as { chains?: Array<Record<string, unknown>> }).chains ?? [];
     const row = chains.find((c) => c.name === sc.chain);
     if (!row) throw new Error(`health route has no row for ${sc.chain}: ${JSON.stringify(reply.body)}`);

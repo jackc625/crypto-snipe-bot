@@ -236,8 +236,9 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
 
     it('(9) getStuckWallets and GET /health list the stuck wallet with its nonce and hash, a lock-wait timeout on it names the stuck nonce, and the mark is dropped on recovery', { timeout: 60_000 }, async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { NONCE_LOCK_WAIT_MS: '400000', ...(await dashboardOverrides()) } });
-        const { dash } = await openDashboard(sc);
-        const health = async (): Promise<unknown> => ((await stepUntil(dash.request('GET', '/health', {}))).body as { stuckWallets: unknown }).stuckWallets;
+        const { dash, cookie } = await openDashboard(sc);
+        // Plan 24-28 Task 2 (AUD-API-026, IN-36): the quarantine is served behind the session, at /api/health/detail.
+        const health = async (): Promise<unknown> => ((await stepUntil(dash.request('GET', '/api/health/detail', { cookie }))).body as { stuckWallets: unknown }).stuckWallets;
         expect(await health()).toEqual([]);
         const { lock } = await graphModules();
         const run = await sendAndSettle(sc, { maxFee: 60n, tip: 2n });

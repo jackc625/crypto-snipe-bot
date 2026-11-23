@@ -12,13 +12,16 @@
 // /health answers with no session, and what GET /api/health/detail answers with no session and with the session.
 //   Correct: /health carries neither field (liveness and counts only); /api/health/detail refuses a request with no
 //            session (401) and, with the session, carries the stuck mark and each chain's anti-rug state.
-//   Observed: /health carries both fields to anyone; there is no detail route (with the session the path answers
-//            the dashboard's page, not the fields).
+//   Observed before the 24-28 fix: /health carries both fields to anyone; there is no detail route (with the
+//            session the path answers the dashboard's page, not the fields).
+// Since the fix, /health answers liveness and counts only and healthDetailRoutes serves both fields at
+// /api/health/detail behind the API's auth middleware: the claim below is a fixedBug. No dashboard page read either
+// field from /health (dashboard/src HealthResponse never had them), so no dashboard reader moved.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, type Scenario } from '../harness/world';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { STUCK_NONCE, markBlocked } from './fixtures/AUD-API-019-job';
@@ -42,10 +45,10 @@ describe('AUD-API-026: the unauthenticated /health exposes the stuck-wallet quar
         const detailBody = asBody(detail.body);
         const ethRow = (b: Body) => b?.chains?.find((c) => c.name === 'eth') ?? null;
 
-        knownBug(ctx, 'AUD-API-026', {
+        // closes-finding: AUD-API-026
+        fixedBug(ctx, 'AUD-API-026', {
             claim: 'health-exposes-quarantine',
             correct: { healthStuckWallets: false, healthAntiRug: false, detailNoSessionStatus: 401, detailStuckNonces: [STUCK_NONCE], detailAntiRug: true },
-            observed: { healthStuckWallets: true, healthAntiRug: true, detailNoSessionStatus: 401, detailStuckNonces: null, detailAntiRug: false },
             actual: {
                 healthStuckWallets: health !== null && 'stuckWallets' in health,
                 healthAntiRug: ethRow(health) !== null && 'antiRug' in ethRow(health)!,
@@ -53,8 +56,6 @@ describe('AUD-API-026: the unauthenticated /health exposes the stuck-wallet quar
                 detailStuckNonces: Array.isArray(detailBody?.stuckWallets) ? detailBody!.stuckWallets!.map((w) => w.nonce) : null,
                 detailAntiRug: typeof ethRow(detailBody)?.antiRug === 'string',
             },
-            expectedPlain: '/health answers liveness and counts only; the stuck mark and the anti-rug state need a session, at /api/health/detail',
-            actualPlain: '/health hands the stuck mark and every chain\'s anti-rug state to anyone who reaches the port',
         });
     });
 });

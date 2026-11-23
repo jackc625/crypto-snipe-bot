@@ -2,6 +2,11 @@
 // GET /health route factory.
 // Unauthenticated endpoint (per D-20) returning chain connectivity,
 // position summary, and bot liveness data.
+//
+// Plan 24-28 Task 2 (AUD-API-026, 24-REVIEW.md IN-36): /health keeps liveness and counts only. The stuck-wallet
+// quarantine (wallet, nonce, hash, owner op, reason) and each chain's anti-rug protection state say when the bot
+// cannot sell or is unprotected, so they are served only behind the session, at GET /api/health/detail
+// (healthDetailRoutes, mounted under the API's auth middleware by src/api/server.ts).
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -45,13 +50,13 @@ export function healthRoutes(
                     // 'reconnecting', 'disconnected', 'unprotected', 'starting' otherwise), and
                     // `wsConnected` is whether the chain's WebSocket is open (was: whether a provider
                     // object existed, which said "connected" with no live socket).
+                    // AUD-API-026 (IN-36): the chain's anti-rug state is served by GET /api/health/detail only.
                     return {
                         name: ctx.chain.name,
                         displayName: ctx.chain.displayName,
                         connected,
                         latestBlock,
                         wsConnected: ctx.wsOwner ? ctx.wsOwner.isUp() : ctx.wsProvider !== null,
-                        antiRug: await readAntiRugHealth(ctx.chain.name),
                     };
                 }),
             );
@@ -59,7 +64,7 @@ export function healthRoutes(
             const chains = chainResults.map((r) =>
                 r.status === 'fulfilled'
                     ? r.value
-                    : { name: 'unknown', displayName: '?', connected: false, latestBlock: null, wsConnected: false, antiRug: 'starting' },
+                    : { name: 'unknown', displayName: '?', connected: false, latestBlock: null, wsConnected: false },
             );
 
             const anyDisconnected = chains.some((c) => !c.connected);
@@ -96,6 +101,40 @@ export function healthRoutes(
                 },
                 telegramConnected: telegramStatus.connected,    // D-19
                 telegramError: telegramStatus.error,             // D-19
+            });
+        }),
+    );
+
+    return router;
+}
+
+/**
+ * Plan 24-28 Task 2 (AUD-API-026, 24-REVIEW.md IN-36): GET /detail, mounted at /api/health behind the session (the
+ * API's auth middleware). Each chain's anti-rug protection state and the stuck-wallet quarantine.
+ */
+export function healthDetailRoutes(contexts: ChainContext[]): Router {
+    const router = Router();
+
+    router.get(
+        '/detail',
+        asyncHandler(async (_req, res) => {
+            const chains = await Promise.all(
+                contexts.map(async (ctx) => {
+                    // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): `antiRug` is the chain's anti-rug protection
+                    // state ('connected' only with a live rug-log subscription for every held position, or a completed
+                    // HTTP fallback poll; 'armed-no-positions', 'reconnecting', 'disconnected', 'unprotected',
+                    // 'starting' otherwise).
+                    let antiRug: string;
+                    try {
+                        antiRug = await readAntiRugHealth(ctx.chain.name);
+                    } catch {
+                        antiRug = 'starting';
+                    }
+                    return { name: ctx.chain.name, displayName: ctx.chain.displayName, antiRug };
+                }),
+            );
+            res.json({
+                chains,
                 // Plan 24-12 (AUD-TX-002, D-05; review L289@0b6e6a0): wallets whose lock holder keeps the
                 // lock behind a public nonce the fee ceiling blocks from being replaced (the quarantine).
                 stuckWallets: getStuckWallets(),
