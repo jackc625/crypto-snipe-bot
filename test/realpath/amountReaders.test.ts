@@ -130,12 +130,15 @@ describe('amount readers: every stored amount is read in its unit and reported i
         // Task 9) and the exposure (the cost of the unsold 75%, per chain and per currency).
         const series = (await get('/api/risk/pnl?range=all')).dataPoints as Array<{ value: number }>;
         expect(series.map((d) => d.value)).toEqual([Math.round(eth(eventPnl) * 1e8) / 1e8]);
+        // Plan 24-28 Task 3 (AUD-API-027, D-21): per chain and per currency, no mixed-currency total.
         const exposure = await get('/api/risk/exposure');
-        expect(exposure).toEqual({ total: eth(unsoldCost), byChain: { eth: eth(unsoldCost) } });
+        expect(exposure).toEqual({ byChain: { eth: eth(unsoldCost) }, byCurrency: { ETH: eth(unsoldCost) } });
 
-        // Health: the 24 h realized P&L.
+        // Health: the 24 h realized P&L. Plan 24-28 Task 3 (AUD-API-025, 24-REVIEW.md WR-51): the old pin (the
+        // position's whole realized P&L, its buy made in the window) pinned the bug; its counterpart: what the sell
+        // event of the window realized (its cost-basis share), per currency; and the exposure per currency.
         const health = await stepUntil(dash.request('GET', '/health', {}));
-        expect((health.body as { positions: { dailyPnL: number } }).positions.dailyPnL).toBe(eth(pnl));
+        expect((health.body as { positions: Record<string, unknown> }).positions).toEqual({ open: 1, totalExposureByCurrency: { ETH: eth(unsoldCost) }, dailyPnLByCurrency: { ETH: eth(eventPnl) } });
     });
 
     it.each([18, 6])('the share sold is soldTokenUnits / original_token_amount for an open position of a %i-decimal token', { timeout: 120_000 }, async (decimals) => {

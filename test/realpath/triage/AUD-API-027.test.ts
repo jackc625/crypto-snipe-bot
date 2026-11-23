@@ -16,13 +16,17 @@
 //     renderer (test/unit/dashboard/pauseBanner.test.ts:5-13), so the card is read from its source (the one allowed
 //     source check). Correct: the route publishes the exposure per currency and the card does not show `total`.
 //     Observed: the route publishes only the sum and per chain, and the card shows the sum.
+// Since the 24-28 fix, /api/risk/limits publishes exposureLimit.usedByCurrency, /api/risk/exposure publishes byChain and
+// byCurrency (no total), and the Overview cards show each currency on its own through the pure module
+// dashboard/src/lib/currencyFigures.ts (driven below with the route's real answer): both claims are fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
+import { exposureCardText } from '../../../dashboard/src/lib/currencyFigures';
 import { createScenario, stepUntil, type Scenario } from '../harness/world';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { secondPendingRow } from './fixtures/AUD-API-019-job';
@@ -55,13 +59,11 @@ describe('AUD-API-027: the published exposure adds ETH and BNB', () => {
         const { get, byCurrency } = await twoCurrencies();
         const limit = (await get('/api/risk/limits')).exposureLimit as { used?: unknown; usedByCurrency?: unknown };
 
-        knownBug(ctx, 'AUD-API-027', {
+        // closes-finding: AUD-API-027
+        fixedBug(ctx, 'AUD-API-027', {
             claim: 'exposure-limit-sums-currencies',
             correct: { summedFigure: false, usedByCurrency: byCurrency },
-            observed: { summedFigure: true, usedByCurrency: null },
             actual: { summedFigure: 'used' in limit, usedByCurrency: limit.usedByCurrency ?? null },
-            expectedPlain: 'the exposure limit shows what is deployed in each currency, as the cap is compared',
-            actualPlain: 'the exposure limit shows one number, ETH plus BNB',
         });
     });
 
@@ -70,13 +72,16 @@ describe('AUD-API-027: the published exposure adds ETH and BNB', () => {
         const exposure = await get('/api/risk/exposure');
         const overview = fs.readFileSync(OVERVIEW, 'utf8');
 
-        knownBug(ctx, 'AUD-API-027', {
+        // closes-finding: AUD-API-027
+        fixedBug(ctx, 'AUD-API-027', {
             claim: 'overview-exposure-card-sums-currencies',
             correct: { routeByCurrency: byCurrency, cardShowsTotal: false },
-            observed: { routeByCurrency: null, cardShowsTotal: true },
             actual: { routeByCurrency: exposure.byCurrency ?? null, cardShowsTotal: /exposure\?\.total\b/.test(overview) },
-            expectedPlain: 'the route publishes the exposure per currency and the Total Exposure card shows each currency',
-            actualPlain: 'the route publishes only the mixed sum, and the card shows ETH plus BNB as one number',
         });
+        // The card's text for the route's real answer: each currency on its own, never their sum; and the card takes it
+        // from the pure module.
+        expect(exposure.total).toBeUndefined();
+        expect(exposureCardText(exposure.byCurrency as Record<string, number>)).toBe(`${byCurrency.BNB.toFixed(4)} BNB · ${byCurrency.ETH.toFixed(4)} ETH`);
+        expect(overview).toMatch(/totalExposure: exposureCardText\(exposure\?\.byCurrency\)/);
     });
 });

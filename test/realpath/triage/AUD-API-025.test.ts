@@ -12,12 +12,15 @@
 // GET /health publishes (positions.dailyPnLByCurrency.ETH; at the time of the finding the one number
 // positions.dailyPnL, all of it ETH here).
 //   Correct:  0 (no sell-side event in the window).
-//   Observed: minus the position's cost and buy gas (its getPnL realized_pnl).
+//   Observed before the 24-28 fix: minus the position's cost and buy gas (its getPnL realized_pnl).
+// Since the fix, GET /health sums the sell-side events of the last 24 h (riskManager pnlEvents, as /api/risk/pnl and
+// the daily-loss breaker read them) in wei per native currency, every chain's currency listed (0 with no event): the
+// claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, type Scenario } from '../harness/world';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 
@@ -38,13 +41,13 @@ describe('AUD-API-025: the 24h P&L card counts the open positions bought today a
         const p = (r.body as { positions: HealthPositions }).positions;
         const ethDaily = p.dailyPnLByCurrency !== undefined ? p.dailyPnLByCurrency.ETH : p.dailyPnL;
 
-        knownBug(ctx, 'AUD-API-025', {
+        // closes-finding: AUD-API-025
+        fixedBug(ctx, 'AUD-API-025', {
             claim: 'daily-pnl-counts-open-buys',
             correct: { ethDailyPnL: 0 },
-            observed: { ethDailyPnL: own!.realized_pnl },
             actual: { ethDailyPnL: ethDaily },
-            expectedPlain: 'the 24 h P&L is what the sells of the last 24 h realized: nothing sold, 0',
-            actualPlain: 'the 24 h P&L shows the cost and gas of the position bought today as a loss',
         });
+        // The mixed-currency number is gone: only the per-currency figures are published.
+        expect(p.dailyPnL).toBeUndefined();
     });
 });

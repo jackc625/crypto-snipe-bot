@@ -76,32 +76,34 @@ describe('GET /api/risk/exposure', () => {
         vi.clearAllMocks();
     });
 
-    it('returns total and byChain exposure', async () => {
+    // Plan 24-28 Task 3 (AUD-API-027, 24-REVIEW.md IN-38, D-21): the old case "returns total and byChain exposure"
+    // pinned the mixed-currency `total`; its counterpart: by chain and by currency, no total.
+    it('returns byChain and byCurrency exposure, and no total adding ETH and BNB', async () => {
         (getPortfolioExposure as ReturnType<typeof vi.fn>).mockReturnValue({
             total: 2.5,
             byChain: { eth: 1.5, bsc: 1.0 },
+            byCurrency: { ETH: 1.5, BNB: 1.0 },
         });
 
         const app = createTestApp();
         const res = await request(app, '/exposure');
 
         expect(res.status).toBe(200);
-        expect(res.body.total).toBe(2.5);
-        expect(res.body.byChain).toEqual({ eth: 1.5, bsc: 1.0 });
+        expect(res.body).toEqual({ byChain: { eth: 1.5, bsc: 1.0 }, byCurrency: { ETH: 1.5, BNB: 1.0 } });
     });
 
     it('returns zero exposure when no positions', async () => {
         (getPortfolioExposure as ReturnType<typeof vi.fn>).mockReturnValue({
             total: 0,
             byChain: {},
+            byCurrency: {},
         });
 
         const app = createTestApp();
         const res = await request(app, '/exposure');
 
         expect(res.status).toBe(200);
-        expect(res.body.total).toBe(0);
-        expect(res.body.byChain).toEqual({});
+        expect(res.body).toEqual({ byChain: {}, byCurrency: {} });
     });
 });
 
@@ -204,7 +206,8 @@ describe('GET /api/risk/limits', () => {
 
         expect(res.status).toBe(200);
         expect(res.body.positionLimit).toEqual({ used: 3, max: 10 });
-        expect(res.body.exposureLimit).toEqual({ used: 1.5, max: 10.0 });
+        // Plan 24-28 Task 3 (AUD-API-027, D-21): the exposure used per currency (was `used`, every currency added).
+        expect(res.body.exposureLimit).toEqual({ usedByCurrency: { ETH: 1.5 }, max: 10.0 });
         expect(res.body.dailyLoss).toBeDefined();
         expect(res.body.dailyLoss.limitPct).toBe(10);
         // Plan 24-09 Task 12 (AUD-API-017, OD-58, D-21): the old pin "daily loss is the sum across chains

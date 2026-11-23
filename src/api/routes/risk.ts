@@ -33,13 +33,15 @@ const RANGE_MS: Record<string, number | undefined> = {
 export function riskRoutes(contexts: ChainContext[]): Router {
     const router = Router();
 
-    // GET /exposure -- Portfolio exposure total and by-chain breakdown (D-33 donut chart)
+    // GET /exposure -- Portfolio exposure by chain (D-33 donut chart) and by native currency. Plan 24-28 Task 3
+    // (AUD-API-027, 24-REVIEW.md IN-38, D-21): no figure adds ETH and BNB any more (was `total`, every chain's amount
+    // summed, shown by the Overview Total Exposure card); byCurrency keeps them apart, as canSnipe compares the cap.
     router.get('/exposure', asyncHandler(async (_req: Request, res: Response) => {
         const exposure = getPortfolioExposure();
 
         res.json({
-            total: exposure.total,
             byChain: exposure.byChain,
+            byCurrency: exposure.byCurrency,
         });
     }));
 
@@ -85,9 +87,10 @@ export function riskRoutes(contexts: ChainContext[]): Router {
         // Current open positions
         const posResult = getOpenPositionCount.get() as { count: number };
 
-        // Current total exposure: the display sum of every chain (the exposure cap itself is compared
-        // per currency in canSnipe, plan 24-09 Task 9; the per-currency display is Task 12's)
-        const exposureEth = getPortfolioExposure().total;
+        // Plan 24-28 Task 3 (AUD-API-027, 24-REVIEW.md IN-38, D-21): the exposure used per native currency, as canSnipe
+        // compares the cap (each currency's deployed capital against MAX_TOTAL_EXPOSURE; ETH chains together, BNB
+        // apart). Was `used`, ETH plus BNB in one number.
+        const { byCurrency } = getPortfolioExposure();
 
         res.json({
             positionLimit: {
@@ -95,7 +98,7 @@ export function riskRoutes(contexts: ChainContext[]): Router {
                 max: maxOpenPositions,
             },
             exposureLimit: {
-                used: Math.round(exposureEth * 10000) / 10000,
+                usedByCurrency: byCurrency,
                 max: maxTotalExposure,
             },
             // Per chain { lossWei, thresholdWei, pct } (pct: the loss as a percentage of that chain's

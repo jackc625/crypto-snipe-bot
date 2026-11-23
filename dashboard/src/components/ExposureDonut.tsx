@@ -7,11 +7,12 @@ import {
   type Plugin,
 } from 'chart.js';
 import { formatEth } from '../utils/formatters';
+import { exposureCenterLines } from '../lib/currencyFigures';
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
 interface ExposureDonutProps {
-  exposure: { total: number; byChain: Record<string, number> };
+  exposure: { byChain: Record<string, number>; byCurrency: Record<string, number> };
 }
 
 const chainColors: Record<string, string> = {
@@ -28,13 +29,15 @@ const chainLabels: Record<string, string> = {
   arb: 'Arbitrum',
 };
 
-// Plugin to render center text
+// Plugin to render center text. Plan 24-28 Task 3 (AUD-API-027, D-21): one line per native currency (the
+// exposure's byCurrency), never the chains' amounts added (ETH plus BNB); read from the plugin's options.
 const centerTextPlugin: Plugin<'doughnut'> = {
   id: 'centerText',
-  afterDraw(chart) {
+  afterDraw(chart, _args, options) {
     const { ctx, width, height } = chart;
     const meta = chart.getDatasetMeta(0);
     if (!meta || !meta.data.length) return;
+    const lines = ((options as { lines?: string[] } | undefined)?.lines) ?? [];
 
     ctx.save();
 
@@ -45,12 +48,11 @@ const centerTextPlugin: Plugin<'doughnut'> = {
     ctx.textBaseline = 'middle';
     ctx.fillText('Total Exposure', width / 2, height / 2 - 10);
 
-    // Value
-    const totalExposure = (chart.config.data as { datasets: { data: number[] }[] }).datasets[0].data
-      .reduce((sum: number, v: number) => sum + v, 0);
-    ctx.font = '700 20px Inter, sans-serif';
+    // Values, one line per currency
+    ctx.font = lines.length > 1 ? '700 14px Inter, sans-serif' : '700 20px Inter, sans-serif';
     ctx.fillStyle = '#f1f5f9';
-    ctx.fillText(formatEth(totalExposure), width / 2, height / 2 + 12);
+    const step = lines.length > 1 ? 16 : 22;
+    lines.forEach((line, i) => ctx.fillText(line, width / 2, height / 2 + 12 + i * step));
 
     ctx.restore();
   },
@@ -79,6 +81,7 @@ export function ExposureDonut({ exposure }: ExposureDonutProps) {
     maintainAspectRatio: false,
     cutout: '65%',
     plugins: {
+      centerText: { lines: exposureCenterLines(exposure.byCurrency) },
       legend: {
         position: 'bottom' as const,
         labels: {

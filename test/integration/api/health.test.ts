@@ -15,8 +15,15 @@ vi.mock('../../../src/utils/db', () => ({
 }));
 
 // Mock riskManager
+// Plan 24-28 Task 3 (AUD-API-025, AUD-API-027): the 24 h P&L is the sell-side events of the window (pnlEvents),
+// per native currency (nativeCurrencyOf).
 vi.mock('../../../src/riskManager', () => ({
-    getPortfolioExposure: () => ({ total: 0.15, byChain: { eth: 0.15 } }),
+    getPortfolioExposure: () => ({ total: 0.15, byChain: { eth: 0.15 }, byCurrency: { ETH: 0.15 } }),
+    pnlEvents: () => [
+        { sellTime: 1, sellId: 1, chain: 'eth', token: '0xa', action: 'sell', pnlWei: 50_000_000_000_000_000n },
+        { sellTime: 2, sellId: 2, chain: 'eth', token: '0xb', action: 'sell', pnlWei: -20_000_000_000_000_000n },
+    ],
+    nativeCurrencyOf: (chain: string) => (chain === 'bsc' ? 'BNB' : 'ETH'),
 }));
 
 // Dynamic import after mocks
@@ -69,6 +76,7 @@ describe('GET /health', () => {
         expect(body.version).toMatch(/^\d+\.\d+\.\d+/);
         expect((body.chains as Array<Record<string, unknown>>)[0].connected).toBe(true);
         expect((body.positions as Record<string, unknown>).open).toBeTypeOf('number');
+        expect(body.positions).toEqual({ open: 3, totalExposureByCurrency: { ETH: 0.15 }, dailyPnLByCurrency: { ETH: 0.03 } });
         expect(body.uptime).toBeTypeOf('number');
     });
 

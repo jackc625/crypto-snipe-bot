@@ -14,6 +14,7 @@ import { FrontrunDistributionPanel } from '../components/anti-rug/FrontrunDistri
 import { GapDetectedBanner } from '../components/anti-rug/GapDetectedBanner';
 import type { RiskExposure, RiskLimits, HealthResponse, AntiRugEvent } from '../types/api';
 import { formatPnL } from '../utils/formatters';
+import { dailyPnLCardText, exposureCardText } from '../lib/currencyFigures';
 
 export function Overview() {
   const { positions, notifications, antiRugEvents, circuitBreakerTrips, chainWsHealth } = useWs();
@@ -61,14 +62,15 @@ export function Overview() {
   const stats = useMemo(() => {
     const totalPnL = positions.reduce((sum, p) => sum + (p.pnl ?? 0), 0);
     const openCount = positions.length;
-    const totalExposure = exposure?.total ?? 0;
-    const dailyPnL = health?.positions?.dailyPnL ?? 0;
 
+    // Plan 24-28 Task 3 (AUD-API-027 and AUD-API-025, D-21): Total Exposure and 24h P&L show each native currency on
+    // its own (dashboard/src/lib/currencyFigures.ts), never ETH plus BNB; the 24h P&L is what the last 24 h's sells
+    // realized (GET /health dailyPnLByCurrency).
     return {
       totalPnL: formatPnL(totalPnL),
       openPositions: String(openCount),
-      totalExposure: totalExposure.toFixed(4),
-      dailyPnL: formatPnL(dailyPnL),
+      totalExposure: exposureCardText(exposure?.byCurrency),
+      dailyPnL: dailyPnLCardText(health?.positions?.dailyPnLByCurrency),
     };
   }, [positions, exposure, health]);
 

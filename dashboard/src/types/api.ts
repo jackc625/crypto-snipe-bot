@@ -273,14 +273,16 @@ export interface ChainStatus {
   dexes: string[];
 }
 
+// Plan 24-28 Task 3 (AUD-API-027, D-21): exposure by chain and by native currency; no figure adds ETH and BNB (was
+// `total` here and `exposureLimit.used` below). Each currency's amount is compared against the cap on its own.
 export interface RiskExposure {
-  total: number;
   byChain: Record<string, number>;
+  byCurrency: Record<string, number>;
 }
 
 export interface RiskLimits {
   positionLimit: { used: number; max: number };
-  exposureLimit: { used: number; max: number };
+  exposureLimit: { usedByCurrency: Record<string, number>; max: number };
   // Plan 24-09 Task 12 (AUD-API-017, D-21): each enabled chain's daily loss against its own breaker
   // threshold (wei as integer text; pct = the loss as a percentage of the threshold, 100 = tripped).
   dailyLoss: { limitPct: number; byChain: Record<string, ChainDailyLoss> };
@@ -307,10 +309,12 @@ export interface HealthResponse {
     latestBlock: number | null;
     wsConnected: boolean;
   }>;
+  // Plan 24-28 Task 3 (AUD-API-025, AUD-API-027, D-21): per native currency. dailyPnLByCurrency is what the sells of
+  // the last 24 h realized (was the realized P&L of the buys made in the last 24 h, ETH and BNB added).
   positions: {
     open: number;
-    totalExposure: number;
-    dailyPnL: number;
+    totalExposureByCurrency: Record<string, number>;
+    dailyPnLByCurrency: Record<string, number>;
   };
   telegramConnected: boolean;       // D-19: Telegram client connection status
   telegramError: string | null;     // D-19: Error message when disconnected
