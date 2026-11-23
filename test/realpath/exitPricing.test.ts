@@ -17,7 +17,8 @@
 //   - with the probe quote null and the held-amount sell quote available, a due urgency exit sends one
 //     sell with its D-28 floor; with both unusable, nothing is sent and 24-16's no-floor alert fires;
 //   - the dashboard value is unchanged in meaning: GET /api/positions shows queryPrice(held token base
-//     units) / 1e18 ETH (queryPrice keeps "total WETH wei out for the given raw token amount").
+//     units) / 1e18 ETH (queryPrice keeps "total WETH wei out for the given raw token amount"; since plan 24-28,
+//     AUD-API-029, as an exact bigint).
 //
 // The RED run of this file against the code before the fix is recorded in the 24-17 SUMMARY (it is
 // committed inside the AUD-EXIT-003 fix commit, so the suite stays green at every commit).
@@ -256,9 +257,9 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
         const r = await stepUntil(dash.request('GET', '/api/positions', { cookie }));
         expect(r.status).toBe(200);
         const [p] = (r.body as { positions: Array<Record<string, unknown>> }).positions;
-        // queryPrice(held) is the router's quote of the held amount as a Number (its contract, unchanged);
-        // the route shows it in wei and in ETH.
-        const quoted = Number(v2AmountOut(bought, sc.reserves.token, sc.reserves.weth));
-        expect(p).toMatchObject({ valueWei: BigInt(Math.round(quoted)).toString(), currentPrice: quoted / 1e18, priceStale: false });
+        // queryPrice(held) is the router's quote of the held amount; the route shows it in wei (plan 24-28 Task 3,
+        // AUD-API-029: the exact integer, was the quote rounded through a Number) and in ETH.
+        const quotedWei = v2AmountOut(bought, sc.reserves.token, sc.reserves.weth);
+        expect(p).toMatchObject({ valueWei: quotedWei.toString(), currentPrice: Number(quotedWei) / 1e18, priceStale: false });
     });
 });

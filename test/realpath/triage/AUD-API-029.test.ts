@@ -16,11 +16,14 @@
 //     'quote-failed' (the sell path cannot resolve its DEX either). Observed: the first V2 DEX's quote as its value.
 //   - value-wei-from-float: the held amount's exact quote is not a float-representable number of wei. Correct: valueWei
 //     is the exact quote. Observed: the quote rounded through a float.
+// Since the 24-28 fix, the helper resolves the DEX with storedPositionDex (a row naming none is not quoted: no value,
+// 'quote-failed') and queryPrice returns the exact bigint the router answered (valueWei is its text): both claims below
+// are fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, v2AmountOut, type Scenario } from '../harness/world';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 
@@ -47,13 +50,11 @@ describe('AUD-API-029: the live-value helper guesses the DEX of a legacy row and
         const [p] = await positions(sc);
         expect(p.tradeId).toBe(pos.tradeId);
 
-        knownBug(ctx, 'AUD-API-029', {
+        // closes-finding: AUD-API-029
+        fixedBug(ctx, 'AUD-API-029', {
             claim: 'legacy-row-quoted-first-dex',
             correct: { valueShown: false, valueReason: 'quote-failed' },
-            observed: { valueShown: true, valueReason: null },
             actual: { valueShown: p.valueWei !== null, valueReason: p.valueReason },
-            expectedPlain: 'a position whose DEX the sell path cannot resolve shows no value (quote failed)',
-            actualPlain: 'the legacy row is valued on the first V2 DEX configured, a DEX the sell path will not use for it',
         });
     });
 
@@ -66,13 +67,11 @@ describe('AUD-API-029: the live-value helper guesses the DEX of a legacy row and
         const [p] = await positions(sc);
         expect(p.valueReason).toBeNull();
 
-        knownBug(ctx, 'AUD-API-029', {
+        // closes-finding: AUD-API-029
+        fixedBug(ctx, 'AUD-API-029', {
             claim: 'value-wei-from-float',
             correct: { valueWei: exact.toString() },
-            observed: { valueWei: BigInt(Number(exact)).toString() },
             actual: { valueWei: p.valueWei },
-            expectedPlain: 'valueWei is the router\'s quote of the held amount, exact integer wei',
-            actualPlain: 'valueWei is that quote rounded through a JavaScript number',
         });
     });
 });

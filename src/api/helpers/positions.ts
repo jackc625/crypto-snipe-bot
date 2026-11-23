@@ -7,6 +7,7 @@ import { getPnL, getExitState } from '../../utils/db';
 import { queryPrice, exitConfig } from '../../exitEngine';
 import type { ExitStateRow } from '../../exitEngine';
 import { weiToEth } from '../../utils/amounts';
+import { storedPositionDex } from '../../utils/positionDex';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -75,14 +76,11 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
         // 3. Resolve ChainContext per trade (D-04)
         const ctx = contexts.find(c => c.chain.name === trade.chain);
 
-        // 4. Resolve DexConfig per trade using dex_name when available (D-02, D-03)
-        const dex = ctx?.chain.dexes.find(d => {
-            if (d.dexType !== trade.pool_type) return false;
-            // When dex_name is available (new trades), require exact match (D-02)
-            if (trade.dex_name) return d.name === trade.dex_name;
-            // Legacy trades (dex_name NULL): fall back to first-match (D-03)
-            return true;
-        }) ?? null;
+        // 4. Resolve the position's DEX. Plan 24-28 Task 3 (AUD-API-029, 24-REVIEW.md IN-40, D-37): the DEX its stored
+        // dex_name names (storedPositionDex, as every sell resolves it), never the first DEX of its pool type; a row
+        // naming none, or a DEX not configured, is not quoted (valueReason 'quote-failed' below), because no sell
+        // would use any other DEX for it. Display only: the sell paths report and hold such a position themselves.
+        const dex = ctx ? storedPositionDex(ctx, { dex_name: trade.dex_name ?? null, pool_type: trade.pool_type }) : null;
 
         // 5. Trade ID and exit state. Plan 24-28 Task 3 (AUD-API-024, 24-REVIEW.md WR-47): the position's own buy
         // row id (was: the newest pending buy of the same token on the chain, so two open positions in one token both
@@ -135,13 +133,15 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
         // { valueWei: null, valueReason: 'position-amount-unknown' } and a failed quote (including a DEX
         // that cannot be resolved) { valueWei: null, valueReason: 'quote-failed' }, with currentPrice null
         // and priceStale true; never the exit engine's high-water mark.
-        let quotedWei: number | null = null;
+        // Plan 24-28 Task 3 (AUD-API-029, D-21): the quote is the exact integer wei queryPrice returns; valueWei is
+        // that integer as text, and only the ETH figures (currentPrice, unrealizedPnl) are numbers.
+        let quotedWei: bigint | null = null;
         let valueReason: LivePosition['valueReason'] = null;
         const held = trade.held_token_units === null || trade.held_token_units === undefined ? null : BigInt(trade.held_token_units);
         if (held === null) {
             valueReason = 'position-amount-unknown';
         } else if (held === 0n) {
-            quotedWei = 0;
+            quotedWei = 0n;
         } else if (ctx && dex) {
             try {
                 quotedWei = await queryPrice(ctx, dex, trade.token, trade.fee_tier, held);
@@ -159,7 +159,8 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
         // 8. Unrealized P&L (D-05), only with a live value: the value (wei / 1e18) plus the position's
         // realized P&L so far (getPnL: proceeds - cost - buy gas - sell gas, all in ETH).
         const buyCostEth = trade.buy_cost_wei ? weiToEth(BigInt(trade.buy_cost_wei)) : null;
-        const unrealizedPnl = quotedWei !== null ? quotedWei / 1e18 + trade.realized_pnl : null;
+        const quotedEth = quotedWei !== null ? Number(quotedWei) / 1e18 : null;
+        const unrealizedPnl = quotedEth !== null ? quotedEth + trade.realized_pnl : null;
 
         // 9. Return enriched position
         return {
@@ -170,9 +171,9 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
             // liquidation-value currentPrice below. (Previously the engine's internal price
             // reference, which the dashboard mis-rendered as e.g. "4053 ETH" via formatEth.)
             entryPrice: buyCostEth,
-            currentPrice: quotedWei !== null ? quotedWei / 1e18 : null,
+            currentPrice: quotedEth,
             priceStale,
-            valueWei: quotedWei !== null ? BigInt(Math.round(quotedWei)).toString() : null,
+            valueWei: quotedWei !== null ? quotedWei.toString() : null,
             valueReason,
             unrealizedPnl,
             pnl: trade.realized_pnl,

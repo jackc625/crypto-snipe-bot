@@ -437,8 +437,9 @@ export function deserializeExitState(row: ExitStateRow): ExitStateData {
 
 /**
  * Query current price for a position. Dispatches to V2 (getAmountsOut) or V3 (QuoterV2).
- * Returns price as a Number for ratio comparisons. Returns null on error.
- * Token amounts stay as BigInt; only the price ratio is Number (safe for comparison).
+ * Returns the total WETH wei out for the given raw token amount, as the exact integer the router or quoter
+ * answered (plan 24-28 Task 3, AUD-API-029, D-21: was Number(amountOut), a float labeled as wei by its reader).
+ * Returns null on error.
  */
 export async function queryPrice(
     ctx: ChainContext,
@@ -446,7 +447,7 @@ export async function queryPrice(
     tokenAddress: string,
     feeTier: number | null,
     buyAmountWei: bigint,
-): Promise<number | null> {
+): Promise<bigint | null> {
     try {
         if (dex.dexType === 'v3' && feeTier != null) {
             const quoter = new Contract(dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
@@ -458,12 +459,12 @@ export async function queryPrice(
                 sqrtPriceLimitX96: 0n,
             };
             const [amountOut] = await quoter.quoteExactInputSingle.staticCall(quoteParams);
-            return Number(amountOut);
+            return BigInt(amountOut);
         } else if (dex.dexType === 'v2') {
             const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.httpProvider);
             const path = [tokenAddress, ctx.chain.wethAddress];
             const amounts = await router.getAmountsOut(buyAmountWei, path);
-            return Number(amounts[1]);
+            return BigInt(amounts[1]);
         }
         return null;
     } catch (e) {
