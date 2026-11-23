@@ -127,13 +127,17 @@ describe('GET /api/risk/pnl', () => {
         const res = await request(app, '/pnl?range=7d');
 
         expect(res.status).toBe(200);
-        expect(res.body.dataPoints).toHaveLength(3);
-        expect(res.body.dataPoints[0].time).toBe(1700002000);
-        expect(res.body.dataPoints[1].time).toBe(1700003000);
-        expect(res.body.dataPoints[2].time).toBe(1700005000);
-        // Verify cumulative sum is calculated: 0.0035, then + 0.0135, then + 0.098 (exact in wei)
-        expect(res.body.dataPoints.map((d: { value: number }) => d.value)).toEqual([0.0035, 0.017, 0.115]);
-        expect(res.body.dataPoints[2].value).toBeGreaterThan(res.body.dataPoints[1].value);
+        // Plan 24-28 (AUD-API-033, D-21): one running series per native currency. The old pin added the bsc event to
+        // the eth events' line (0.0035, 0.017, 0.115: ETH plus BNB); each currency now runs on its own: ETH 0.0035
+        // then + 0.0135, BNB 0.098.
+        expect(res.body.dataPoints).toBeUndefined();
+        expect(res.body.seriesByCurrency).toEqual({
+            ETH: [
+                { time: 1700002000, value: 0.0035 },
+                { time: 1700003000, value: 0.017 },
+            ],
+            BNB: [{ time: 1700005000, value: 0.098 }],
+        });
     });
 
     it('defaults to 7d range', async () => {
@@ -160,7 +164,8 @@ describe('GET /api/risk/pnl', () => {
         const res = await request(app, '/pnl?range=all');
 
         expect(res.status).toBe(200);
-        expect(res.body.dataPoints).toHaveLength(0);
+        // Each enabled chain's currency is listed, empty (AUD-API-033).
+        expect(res.body.seriesByCurrency).toEqual({ ETH: [], BNB: [] });
     });
 
     it('handles all range values', async () => {

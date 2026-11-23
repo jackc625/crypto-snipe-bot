@@ -10,6 +10,7 @@ import type { ChainContext } from '../../chainRegistry';
 import { getPortfolioExposure, getRiskLimits, pnlEvents } from '../../riskManager';
 import { getOpenPositionCount } from '../../utils/db';
 import { weiToEth } from '../../utils/amounts';
+import { nativeCurrencyOf } from '../../utils/nativeCurrency';
 
 // Inline async handler to avoid dependency on errorHandler middleware timing (parallel plan execution)
 function asyncHandler(fn: (req: Request, res: Response) => Promise<void>) {
@@ -45,7 +46,9 @@ export function riskRoutes(contexts: ChainContext[]): Router {
         });
     }));
 
-    // GET /pnl -- Cumulative P&L data points for line chart (D-31, D-32, D-07)
+    // GET /pnl -- Cumulative P&L data points for line chart (D-31, D-32, D-07). Plan 24-28 (AUD-API-033, D-21): one
+    // running series per native currency (seriesByCurrency, each enabled chain's currency listed even with no event);
+    // an ETH event and a BNB event are never added into one line (was `dataPoints`, every chain's events summed).
     router.get('/pnl', asyncHandler(async (req: Request, res: Response) => {
         const range = (req.query.range as string) || '7d';
         const validRanges = ['24h', '7d', '30d', 'all'];
@@ -63,16 +66,19 @@ export function riskRoutes(contexts: ChainContext[]): Router {
         // gas, the closing row the rest), computed in wei and shown in ETH; never an even split by
         // sell count.
         const sellEvents = pnlEvents(fromTimestamp);
-        let runningSum = 0;
-        const dataPoints = sellEvents.map(e => {
-            runningSum += weiToEth(e.pnlWei);
-            return {
+        const seriesByCurrency: Record<string, Array<{ time: number; value: number }>> = {};
+        for (const ctx of contexts) if (ctx.chain.enabled) seriesByCurrency[nativeCurrencyOf(ctx.chain.name)] = [];
+        const runningSum: Record<string, number> = {};
+        for (const e of sellEvents) {
+            const cur = nativeCurrencyOf(e.chain);
+            runningSum[cur] = (runningSum[cur] ?? 0) + weiToEth(e.pnlWei);
+            (seriesByCurrency[cur] ??= []).push({
                 time: e.sellTime,        // epoch seconds for Lightweight Charts
-                value: Math.round(runningSum * 1e8) / 1e8, // avoid floating point drift
-            };
-        });
+                value: Math.round(runningSum[cur] * 1e8) / 1e8, // avoid floating point drift
+            });
+        }
 
-        res.json({ dataPoints, range: effectiveRange });
+        res.json({ seriesByCurrency, range: effectiveRange });
     }));
 
     // GET /limits -- Position limit, exposure limit, and daily loss utilization

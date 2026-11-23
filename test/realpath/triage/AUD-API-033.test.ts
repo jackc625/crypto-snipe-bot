@@ -18,16 +18,21 @@
 //     figure. Observed: no currency on a position, and the card sums them.
 //   - pnl-series-sums-currencies: GET /api/risk/pnl?range=all. Correct: no mixed series; one running series per
 //     currency, as the risk manager's own sell events give it. Observed: one series over both currencies.
+// Since the 24-28 fix, GET /api/positions names each position's currency (nativeCurrencyOf its chain), the Overview
+// card is dashboard/src/lib/currencyFigures.ts totalPnLCardText (each currency added on its own; driven below with the
+// route's real positions), and GET /api/risk/pnl publishes seriesByCurrency (no `dataPoints`): both claims are
+// fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
+import { totalPnLCardText } from '../../../dashboard/src/lib/currencyFigures';
 import { createScenario, stepUntil, type Scenario } from '../harness/world';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { secondPendingRow } from './fixtures/AUD-API-019-job';
-import { callsOf, dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
+import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
 
 type Point = { time: number; value: number };
 
@@ -80,17 +85,19 @@ describe('AUD-API-033: the Total P&L card and the P&L series add ETH and BNB', (
         const overview = dashboardSource('pages/Overview.tsx');
         // The card's figure: a reduce over the positions adding each one's pnl.
         const sumsPnl = callsOf(overview.file, 'reduce').some((c) => nodesUnder(c).some((n) => ts.isPropertyAccessExpression(n) && n.name.text === 'pnl'));
+        // The card is the pure module's text, and that text for the route's real positions names each currency once.
+        const cardUsesModule = importsOf(overview, 'totalPnLCardText').includes('../lib/currencyFigures') && callsOf(overview.file, 'totalPnLCardText').length === 1;
+        const text = totalPnLCardText(positions as Array<{ chain: string; currency?: string; pnl: number | null }>);
+        const cardPerCurrency = cardUsesModule && /^[+-]\d+\.\d{4} BNB · [+-]\d+\.\d{4} ETH$/.test(text);
 
-        knownBug(ctx, 'AUD-API-033', {
+        // closes-finding: AUD-API-033
+        fixedBug(ctx, 'AUD-API-033', {
             claim: 'total-pnl-card-sums-currencies',
             correct: { currencies: { bsc: 'BNB', eth: 'ETH' }, cardSumsAcrossCurrencies: false },
-            observed: { currencies: { bsc: null, eth: null }, cardSumsAcrossCurrencies: true },
             actual: {
                 currencies: Object.fromEntries(positions.map((p) => [String(p.chain), typeof p.currency === 'string' ? p.currency : null]).sort()),
-                cardSumsAcrossCurrencies: sumsPnl,
+                cardSumsAcrossCurrencies: sumsPnl || !cardPerCurrency,
             },
-            expectedPlain: 'The Total P&L card shows each currency on its own (the positions name their currency)',
-            actualPlain: 'The card adds the ETH and the BNB positions\' P&L into one number',
         });
     });
 
@@ -98,13 +105,11 @@ describe('AUD-API-033: the Total P&L card and the P&L series add ETH and BNB', (
         const { get, expectedSeries } = await twoCurrencies();
         const body = await get('/api/risk/pnl?range=all');
 
-        knownBug(ctx, 'AUD-API-033', {
+        // closes-finding: AUD-API-033
+        fixedBug(ctx, 'AUD-API-033', {
             claim: 'pnl-series-sums-currencies',
             correct: { mixedSeries: false, seriesByCurrency: expectedSeries },
-            observed: { mixedSeries: true, seriesByCurrency: null },
             actual: { mixedSeries: 'dataPoints' in body, seriesByCurrency: body.seriesByCurrency ?? null },
-            expectedPlain: 'The P&L series is one running line per currency',
-            actualPlain: 'One running line adds the ETH and the BNB sell events together',
         });
     });
 });

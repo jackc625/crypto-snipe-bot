@@ -181,6 +181,8 @@ export interface Position {
   tradeId: number;
   token: string;
   chain: string;
+  // Plan 24-28 (AUD-API-033, D-21): the chain's native currency ('ETH', 'BNB'), the unit of every amount here.
+  currency: string;
   entryPrice: number | null;
   currentPrice: number | null;
   priceStale: boolean;              // D-03: true when no live value (plan 24-09 Task 11: there is no fallback value)
@@ -299,6 +301,15 @@ export interface ChainDailyLoss {
 export interface PnLDataPoint {
   time: number;
   value: number;
+}
+
+/**
+ * GET /api/risk/pnl. Plan 24-28 (AUD-API-033, D-21): one running series per native currency (each enabled chain's
+ * currency listed, empty with no sell event); ETH and BNB events are never added into one line.
+ */
+export interface PnLSeriesResponse {
+  seriesByCurrency: Record<string, PnLDataPoint[]>;
+  range: string;
 }
 
 export interface HealthResponse {

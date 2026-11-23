@@ -3,35 +3,40 @@ import { PnLChart } from '../components/PnLChart';
 import { ExposureDonut } from '../components/ExposureDonut';
 import { RiskGauge } from '../components/RiskGauge';
 import { useApi } from '../hooks/useApi';
-import type { RiskExposure as RiskExposureType, RiskLimits, PnLDataPoint } from '../types/api';
-
-interface PnLResponse {
-  dataPoints: PnLDataPoint[];
-  range: string;
-}
+import type { RiskExposure as RiskExposureType, RiskLimits, PnLSeriesResponse } from '../types/api';
 
 export function RiskExposure() {
   const [pnlRange, setPnlRange] = useState('7d');
 
-  const { data: pnlData, loading: pnlLoading } = useApi<PnLResponse>(
+  const { data: pnlData, loading: pnlLoading } = useApi<PnLSeriesResponse>(
     `/api/risk/pnl?range=${pnlRange}`
   );
   const { data: exposureData } = useApi<RiskExposureType>('/api/risk/exposure');
   const { data: limitsData } = useApi<RiskLimits>('/api/risk/limits');
+  const pnlSeries = Object.entries(pnlData?.seriesByCurrency ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 
   return (
     <div>
       <h1 className="text-xl font-bold leading-[1.2] mb-6">Risk & Exposure</h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* P&L Chart - spans 2 columns on large screens */}
-        <div className="lg:col-span-2">
-          <PnLChart
-            dataPoints={pnlData?.dataPoints || []}
-            range={pnlRange}
-            onRangeChange={setPnlRange}
-            loading={pnlLoading}
-          />
+        {/* P&L Chart - spans 2 columns on large screens. Plan 24-28 (AUD-API-033, D-21): one chart per native
+            currency; ETH and BNB events are never added into one line. */}
+        <div className="lg:col-span-2 space-y-6">
+          {pnlSeries.length === 0 ? (
+            <PnLChart dataPoints={[]} range={pnlRange} onRangeChange={setPnlRange} loading={pnlLoading} />
+          ) : (
+            pnlSeries.map(([currency, points]) => (
+              <PnLChart
+                key={currency}
+                title={`Cumulative P&L (${currency})`}
+                dataPoints={points}
+                range={pnlRange}
+                onRangeChange={setPnlRange}
+                loading={pnlLoading}
+              />
+            ))
+          )}
         </div>
 
         {/* Right column: donut + gauges */}

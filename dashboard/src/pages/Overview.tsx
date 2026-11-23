@@ -13,8 +13,7 @@ import { AntiRugExitDetailModal } from '../components/anti-rug/AntiRugExitDetail
 import { FrontrunDistributionPanel } from '../components/anti-rug/FrontrunDistributionPanel';
 import { GapDetectedBanner } from '../components/anti-rug/GapDetectedBanner';
 import type { RiskExposure, RiskLimits, HealthResponse, AntiRugEvent } from '../types/api';
-import { formatPnL } from '../utils/formatters';
-import { dailyPnLCardText, exposureCardText } from '../lib/currencyFigures';
+import { dailyPnLCardText, exposureCardText, totalPnLCardText } from '../lib/currencyFigures';
 
 export function Overview() {
   const { positions, notifications, antiRugEvents, circuitBreakerTrips, chainWsHealth } = useWs();
@@ -60,14 +59,14 @@ export function Overview() {
 
   // Calculate stat card values from positions data
   const stats = useMemo(() => {
-    const totalPnL = positions.reduce((sum, p) => sum + (p.pnl ?? 0), 0);
     const openCount = positions.length;
 
     // Plan 24-28 Task 3 (AUD-API-027 and AUD-API-025, D-21): Total Exposure and 24h P&L show each native currency on
     // its own (dashboard/src/lib/currencyFigures.ts), never ETH plus BNB; the 24h P&L is what the last 24 h's sells
-    // realized (GET /health dailyPnLByCurrency).
+    // realized (GET /health dailyPnLByCurrency). Plan 24-28 (AUD-API-033): the Total P&L card too, from each
+    // position's own currency.
     return {
-      totalPnL: formatPnL(totalPnL),
+      totalPnL: totalPnLCardText(positions),
       openPositions: String(openCount),
       totalExposure: exposureCardText(exposure?.byCurrency),
       dailyPnL: dailyPnLCardText(health?.positions?.dailyPnLByCurrency),

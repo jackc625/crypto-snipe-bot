@@ -8,6 +8,7 @@ import { queryPrice, exitConfig } from '../../exitEngine';
 import type { ExitStateRow } from '../../exitEngine';
 import { weiToEth } from '../../utils/amounts';
 import { storedPositionDex } from '../../utils/positionDex';
+import { nativeCurrencyOf } from '../../utils/nativeCurrency';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -17,6 +18,11 @@ export interface LivePosition {
     tradeId: number | null;
     token: string;
     chain: string;
+    /**
+     * Plan 24-28 (AUD-API-033, D-21): the chain's native currency ('ETH', 'BNB'), the unit of every amount of this
+     * position, so a reader shows each currency on its own (the Overview Total P&L card).
+     */
+    currency: string;
     entryPrice: number | null;
     currentPrice: number | null;
     priceStale: boolean;
@@ -167,6 +173,7 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
             tradeId,
             token: trade.token,
             chain: trade.chain,
+            currency: nativeCurrencyOf(trade.chain),
             // Phase 21.4: "Entry" is the ETH cost basis — a consistent ETH unit with the
             // liquidation-value currentPrice below. (Previously the engine's internal price
             // reference, which the dashboard mis-rendered as e.g. "4053 ETH" via formatEth.)

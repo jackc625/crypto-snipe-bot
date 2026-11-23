@@ -128,7 +128,8 @@ describe('amount readers: every stored amount is read in its unit and reported i
 
         // Risk: the P&L series (one sell event, charged its 25% share of the cost and buy gas, plan 24-09
         // Task 9) and the exposure (the cost of the unsold 75%, per chain and per currency).
-        const series = (await get('/api/risk/pnl?range=all')).dataPoints as Array<{ value: number }>;
+        // Plan 24-28 (AUD-API-033, D-21): the series is per native currency.
+        const series = ((await get('/api/risk/pnl?range=all')).seriesByCurrency as Record<string, Array<{ value: number }>>).ETH;
         expect(series.map((d) => d.value)).toEqual([Math.round(eth(eventPnl) * 1e8) / 1e8]);
         // Plan 24-28 Task 3 (AUD-API-027, D-21): per chain and per currency, no mixed-currency total.
         const exposure = await get('/api/risk/exposure');
