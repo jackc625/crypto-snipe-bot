@@ -19,14 +19,17 @@
 // read is parked past the budget, the sells signed and submitted after the read is answered, and the row after.
 //   Correct: the row reads failed-held budget-expired, nothing is signed after the budget ended, and the row stays
 //            failed-held budget-expired.
-//   Observed: the row reads failed-held budget-expired, then the sell is signed and submitted, lands, and the row
-//            flips to sold.
+//   Observed before the 24-28 fix: the row reads failed-held budget-expired, then the sell is signed and submitted,
+//            lands, and the row flips to sold.
+// Since the fix, the private sell's onSigned hook (called by the strategy after it signed an attempt and before any
+// send, inside the sell's wallet lock) checks the budget first, so an attempt signed after the budget ended is never
+// sent; the job's late writer always writes the exit's final outcome: the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import type { Submitted } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, v2AmountOut, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { holdWalletLock, isApproveOf, openEmergencyDash, positionOf, senderOf } from './fixtures/AUD-API-004-emergency';
@@ -86,13 +89,11 @@ describe('AUD-API-022: a sell can still be signed after the job gave the positio
         await stepFor(3_000);
         const after = positionOf(await jobOf(d, p.reply()!), tradeId);
 
-        knownBug(ctx, 'AUD-API-022', {
+        // closes-finding: AUD-API-022
+        fixedBug(ctx, 'AUD-API-022', {
             claim: 'sell-signed-after-budget-expired',
             correct: { atExpiry: ['failed-held', 'budget-expired'], sellsAfterExpiry: 0, after: ['failed-held', 'budget-expired'] },
-            observed: { atExpiry: ['failed-held', 'budget-expired'], sellsAfterExpiry: 1, after: ['sold', null] },
             actual: { atExpiry: [atExpiry?.state ?? null, atExpiry?.reason ?? null], sellsAfterExpiry: sellsOf(sc, from).length - sellsBefore, after: [after?.state ?? null, after?.reason ?? null] },
-            expectedPlain: 'once the budget ended nothing of the position is signed, and the row stays failed-held budget-expired',
-            actualPlain: 'the sell is signed and sent after the job gave the position up at its budget, lands, and the row flips to sold',
         });
     });
 });

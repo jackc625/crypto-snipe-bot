@@ -227,10 +227,10 @@ async function runPosition(contexts: ChainContext[], job: Job, p: JobPosition): 
     }
     Object.assign(p, { state: 'failed-held', reason: 'budget-expired' });
     log.warn({ jobId: job.jobId, tradeId: t.id, op: 'operator.emergency.budget-expired' }, 'Emergency sell budget expired before the sell was signed: the position is given up by this job');
-    // Defensive: an outcome that still closes the position (never expected: no body signs after the expiry) is written in.
-    void exit.then(() => {
-        if (result || report.sold === true) finish(p, result, report, true);
-    });
+    // Plan 24-28 Task 2 (AUD-API-022, WR-39): the exit's own final outcome is always written in when it ends (late):
+    // held with its reason, or sold should a sell still have gone out, so the row never keeps a reason the exit
+    // did not end with.
+    void exit.then(() => finish(p, result, report, true));
 }
 
 /**

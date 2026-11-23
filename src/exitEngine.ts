@@ -3243,6 +3243,12 @@ async function fullSellLocked(
         // the wallet that would sign at the nonce the missed attempt left free waits until the guard decided.
         let guard: { recon: ReconcileOutcome | null; held: bigint } | null = null;
         const priv = await submitPrivateSell(ctx, sellBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason), (a) => {
+            // Plan 24-28 Task 2 (AUD-API-022, 24-REVIEW.md WR-39, D-06): a dashboard sell's budget is checked again
+            // right after the strategy signed the attempt and before anything of it is sent (the strategy's onSigned
+            // hook, inside this sell's wallet lock): the strategy's own reads after the build (nonce, fees) can
+            // outlast the budget, and a budget that ended there signs nothing that reaches the network (the throw
+            // stops the attempt before its send; the exit ends budget-expired).
+            budget?.check();
             pRec.onSigned(a);
             markSigned();
             budget?.markSellSigned();
