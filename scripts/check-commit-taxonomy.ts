@@ -29,6 +29,13 @@
 //     non-ancestor commit, one with nothing to ratify, a repeat, or no shared ID (24-REVIEW.md
 //     WR-57). A rejected ratification never withdraws the original violation. Accepted
 //     ratifications are printed as RATIFIED lines.
+//   - ratification of a behavior: commit that cites no ID (plan 24-28, operator ruling D-499): the
+//     same exact Ratifies line on a later non-merge behavior: commit also withdraws a judged
+//     ancestor's behavior-without-id violation, when the ratifying commit cites at least one ID
+//     whose register record is in BOTH commits' own trees (so an ID registered after the ratified
+//     commit cannot clear it). behavior-unknown-id and ratification-invalid violations cannot be
+//     ratified; every other rule above (unknown, later, non-ancestor, repeat, misplaced, malformed,
+//     a rejected ratification keeps the original) applies unchanged.
 //
 // How git is read (RESEARCH Pattern 8, measured on a throwaway repo with core.autocrlf=true):
 //   - commits to judge: git rev-list --no-merges --reverse --topo-order <first>..HEAD. A merge
@@ -226,13 +233,17 @@ function readMessages(root: string, shas: string[], env: NodeJS.ProcessEnv): Map
 
 export type ViolationCode = 'protected-change-not-behavior' | 'behavior-without-id' | 'behavior-unknown-id' | 'ratification-invalid';
 
-/** A non-behavior recording change a later behavior: commit took responsibility for (plan 24-20). */
+/** A non-behavior recording change (plan 24-20) or a behavior: commit citing no ID (plan 24-28) that a later behavior: commit took responsibility for. */
 export interface Ratification {
-    /** The ratified commit (its protected-change-not-behavior violation is withdrawn). */
+    /** The ratified commit (its protected-change-not-behavior or, plan 24-28, behavior-without-id violation is withdrawn). */
     sha: string;
     /** The behavior: commit carrying `Ratifies: <sha>`. */
     by: string;
-    /** The IDs both commits cite, each in both commits' own trees. */
+    /**
+     * The IDs that justify it, each in both commits' own trees: for protected-change-not-behavior
+     * the IDs both commits cite; for behavior-without-id (plan 24-28, D-499) the IDs the ratifying
+     * commit cites.
+     */
     ids: string[];
 }
 
@@ -416,6 +427,9 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
         for (const r of rs) {
             if (!judgedSet.has(r)) continue;
             for (const m of (messages.get(r) ?? '').matchAll(CITED_ID_RE)) want.push(`${r}:${idPath(m[1])}`);
+            // Plan 24-28 (D-499): the ratifier's own IDs in the ratified commit's tree, for a
+            // ratified commit that cites none.
+            for (const m of msg.matchAll(CITED_ID_RE)) want.push(`${r}:${idPath(m[1])}`);
         }
     }
     const uniqueWant = [...new Set(want)];
@@ -506,7 +520,12 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
     // commit's own time: an ID registered later cannot ratify it). History is never rewritten; the
     // behavior: commit takes the responsibility the original commit's type did not. Anything else
     // on a Ratifies line fails closed (ratification-invalid) and the original violation stays.
+    // Plan 24-28 (operator ruling D-499): a behavior: commit that cites no ID (behavior-without-id)
+    // is accepted the same way when the ratifying commit cites at least one ID whose register
+    // record is in both commits' own trees. behavior-unknown-id and ratification-invalid cannot be
+    // ratified.
     const ratified: Ratification[] = [];
+    const withdrawn = new Set<string>();
     const invalid: Violation[] = [];
     const citedIn = (sha: string) => [...new Set([...(messages.get(sha) ?? '').matchAll(CITED_ID_RE)].map((m) => m[1]))];
     for (const [c, rs] of ratifies) {
@@ -514,21 +533,29 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
         for (const r of rs) {
             let problem: string | null = null;
             let ids: string[] = [];
+            const target = violations.find((v) => v.sha === r && (v.code === 'protected-change-not-behavior' || v.code === 'behavior-without-id'));
             if (!judgedSet.has(r)) problem = `names ${short(r)}, which is not a judged non-merge commit of this history`;
             else if (!ancestors(c).has(r)) problem = `names ${short(r)}, which is not an ancestor of this commit (a ratification follows what it ratifies)`;
-            else if (!violations.some((v) => v.sha === r && v.code === 'protected-change-not-behavior')) problem = `names ${short(r)}, which has no protected-change-not-behavior violation to ratify`;
+            else if (!target) problem = `names ${short(r)}, which has no protected-change-not-behavior or behavior-without-id violation to ratify`;
             else if (ratified.some((x) => x.sha === r)) problem = `names ${short(r)}, which an earlier Ratifies line already ratified`;
             else {
                 const mine = new Set(citedIn(c).filter((id) => lookups.get(`${c}:${idPath(id)}`) === true));
-                ids = citedIn(r).filter((id) => mine.has(id) && lookups.get(`${r}:${idPath(id)}`) === true);
-                if (!ids.length) problem = `names ${short(r)}, but cites no ID that ${short(r)} also cites with the register record in both commits' own trees (AC-41)`;
+                if (target.code === 'protected-change-not-behavior') {
+                    ids = citedIn(r).filter((id) => mine.has(id) && lookups.get(`${r}:${idPath(id)}`) === true);
+                    if (!ids.length) problem = `names ${short(r)}, but cites no ID that ${short(r)} also cites with the register record in both commits' own trees (AC-41)`;
+                } else {
+                    ids = [...mine].filter((id) => lookups.get(`${r}:${idPath(id)}`) === true);
+                    if (!ids.length) problem = `names ${short(r)}, a behavior: commit that cites no ID, but cites no ID of its own with the register record in both commits' own trees (AC-41; an ID registered after ${short(r)} does not count)`;
+                }
             }
             if (problem) invalid.push({ sha: c, subject, code: 'ratification-invalid', message: problem });
-            else ratified.push({ sha: r, by: c, ids });
+            else {
+                ratified.push({ sha: r, by: c, ids });
+                withdrawn.add(`${r}:${(target as Violation).code}`);
+            }
         }
     }
-    const ratifiedShas = new Set(ratified.map((x) => x.sha));
-    const kept = violations.filter((v) => !(v.code === 'protected-change-not-behavior' && ratifiedShas.has(v.sha)));
+    const kept = violations.filter((v) => !withdrawn.has(`${v.sha}:${v.code}`));
     violations.length = 0;
     violations.push(...kept, ...misplaced, ...invalid);
 
