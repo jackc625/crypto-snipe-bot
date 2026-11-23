@@ -16,15 +16,21 @@
 // scripts.
 //   Correct:  the case's verdict does not depend on what listens on 8080: each script exits 2 and names
 //             http://127.0.0.1:8080 as the address it dialed.
-//   Observed: each script reaches the listener, its login is refused, and it exits 1 naming no address.
+//   Observed before the 24-28 fix: each script reaches the listener, its login is refused, and it exits 1
+//             naming no address.
+// Since the fix, the shared case runs each unchanged script through test/integration/fixtures/cliDialProbe.ts:
+// the connection its HTTP stack opens is recorded (host:port as asked for) and sent to a loopback port the case
+// proved closed, so nothing on 8080 can answer it. The claim below is a fixedBug, and it also pins that the one
+// connection each script opened asked for 127.0.0.1:8080 and that this test's own stand-in (when it holds the
+// port) was sent nothing.
 //
 // The listener is test-owned loopback (or the host's own program); the CLIs send only the inert sentinel key
 // of test/.env.test. Nothing here touches data/, .env or any network beyond loopback. Only the harness mocks are
 // in use (harness/setup.ts); nothing here mocks anything.
 
 import * as http from 'node:http';
-import { describe, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { describe, expect, it } from 'vitest';
+import { fixedBug } from '../harness/fixedBug';
 import { CLI_TEST_TIMEOUT_MS, runDefaultUrlCase } from '../../integration/fixtures/cliDefaultUrl';
 
 interface Holder {
@@ -67,14 +73,14 @@ describe('AUD-TESTI-039: the CLI default-URL case depends on what listens on the
             try {
                 const pause = await runDefaultUrlCase('pause.ts');
                 const resume = await runDefaultUrlCase('resume.ts');
-                knownBug(ctx, 'AUD-TESTI-039', {
+                // closes-finding: AUD-TESTI-039
+                fixedBug(ctx, 'AUD-TESTI-039', {
                     claim: 'default-url-case-depends-on-port-8080',
                     correct: { pause: { status: 2, dialed: 'http://127.0.0.1:8080' }, resume: { status: 2, dialed: 'http://127.0.0.1:8080' } },
-                    observed: { pause: { status: 1, dialed: null }, resume: { status: 1, dialed: null } },
                     actual: { pause: { status: pause.status, dialed: pause.dialed }, resume: { status: resume.status, dialed: resume.dialed } },
-                    expectedPlain: 'whatever listens on 127.0.0.1:8080, each script exits 2 naming http://127.0.0.1:8080 as the address it dialed',
-                    actualPlain: 'each script reaches the program on 127.0.0.1:8080, its login is refused, and it exits 1 naming no address',
                 });
+                expect({ pause: pause.sockets, resume: resume.sockets }).toEqual({ pause: ['127.0.0.1:8080'], resume: ['127.0.0.1:8080'] });
+                if (holder.ownStandIn) expect(holder.requests).toBe(0);
             } finally {
                 await holder.close();
             }

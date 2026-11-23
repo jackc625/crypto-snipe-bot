@@ -30,7 +30,7 @@ import * as http from 'node:http';
 import * as net from 'node:net';
 import axios from 'axios';
 import { spawnRailedChild } from '../rails/spawnRailedChild';
-import { CLI_TEST_TIMEOUT_MS, dialed, runCliScript, runDefaultUrlCase, type CliScript } from './fixtures/cliDefaultUrl';
+import { CLI_TEST_TIMEOUT_MS, closedPort, dialed, runCliScript, runDefaultUrlCase, type CliScript } from './fixtures/cliDefaultUrl';
 
 // Hoisted module-scope spies. vitest.config.ts has mockReset:true which wipes
 // vi.fn() impls between tests — Plan 20-04 cascade-fix precedent.
@@ -295,15 +295,6 @@ describe('npm run pause CLI subprocess invariants (OPS-LIVE-11)', () => {
 // A unique key value: if any part of it reaches either output stream, the test sees it.
 const PLANTED_KEY = 'csb-23-31-dashboard-key-5f0c2e9a';
 
-/** A loopback port with nothing listening on it (bound, read, closed). */
-async function closedPort(): Promise<number> {
-    const srv = net.createServer();
-    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
-    const { port } = srv.address() as net.AddressInfo;
-    await new Promise<void>((resolve) => srv.close(() => resolve()));
-    return port;
-}
-
 interface LoginRefuser {
     url: string;
     port: number;
@@ -407,8 +398,10 @@ describe('T-20-05 mitigation: apiKey never logged in CLI scripts', () => {
 // 20-09: CLI default URL derived from DASHBOARD_HOST/DASHBOARD_PORT (the server bind), NOT the old
 // hardcoded http://localhost:3000. Each test runs the script against a closed loopback port and
 // reads the address it reports from its connection-error message, which names the URL it dialed.
-// (127.0.0.1:8080 itself must have nothing listening for the default case; the assertion message
-// shows the output if it does.)
+// The default case (all three empty) runs the script through the dial probe (fixtures/cliDefaultUrl.ts
+// runDefaultUrlCase, AUD-TESTI-039): its HTTP stack's connection is recorded as the host:port it asked
+// for and sent to a closed loopback port, so whatever listens on the host's 127.0.0.1:8080 (Docker
+// Desktop on the operator's machine) cannot answer it and the verdict does not depend on the host.
 // ---------------------------------------------------------------------------
 
 describe('20-09: CLI default URL derives from DASHBOARD_HOST/DASHBOARD_PORT', () => {
@@ -419,6 +412,8 @@ describe('20-09: CLI default URL derives from DASHBOARD_HOST/DASHBOARD_PORT', ()
                 const r = await runDefaultUrlCase(script);
                 expect(r.status, r.output).toBe(2);
                 expect(r.dialed, r.output).toBe('http://127.0.0.1:8080');
+                // The one connection the script opened (its login) asked for 127.0.0.1:8080.
+                expect(r.sockets, r.output).toEqual(['127.0.0.1:8080']);
                 expect(r.output).not.toContain(':3000');
             },
             CLI_TEST_TIMEOUT_MS,
