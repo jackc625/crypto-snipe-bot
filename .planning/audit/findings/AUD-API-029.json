@@ -25,7 +25,7 @@
     }
   ],
   "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md IN-40, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-28 checks sibling sites with its fix.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -48,9 +48,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "Reproduced on the real server: a position row with no dex_name is valued on the first V2 DEX (the sell path's storedPositionDex resolves none for it), and valueWei is the router's quote rounded through a JavaScript number, not the exact wei",
-    "test_id": "AUD-API-029"
+    "note": "The helper resolves the DEX with storedPositionDex (a row naming none: no value, quote-failed); queryPrice returns the exact bigint and valueWei is its text",
+    "test_id": "AUD-API-029",
+    "fix_commit": "10dfa2af3980e7673ab712c88cac79a54e674b12"
   }
 }
