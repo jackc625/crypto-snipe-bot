@@ -27,8 +27,14 @@ import { describe, it } from 'vitest';
 import { WebSocketServer } from 'ws';
 import { recordedLogs } from '../harness/capture';
 import { knownBug } from '../harness/knownBug';
+// The harness's op-log timeline lives in world.ts: an op log (the handler's socket-error log) needs it loaded.
+import '../harness/world';
 
-/** A socket whose peer already reset the connection: every write fails with ECONNRESET. */
+/**
+ * A socket whose peer already reset the connection: a write fails at once and the socket destroys itself with that
+ * error, as net.Socket does when its handle's write returns ECONNRESET (lib/net.js _writeGeneric), so the 'error' is
+ * emitted on the next tick.
+ */
 class ResetSocket extends Duplex {
     listenersAtWrite: number | null = null;
     caught: Error | null = null;
@@ -37,9 +43,9 @@ class ResetSocket extends Duplex {
         /* the peer sends nothing more */
     }
 
-    override _write(_chunk: unknown, _enc: BufferEncoding, cb: (err?: Error | null) => void): void {
+    override _write(_chunk: unknown, _enc: BufferEncoding, _cb: (err?: Error | null) => void): void {
         if (this.listenersAtWrite === null) this.listenersAtWrite = this.listenerCount('error');
-        cb(Object.assign(new Error('write ECONNRESET'), { code: 'ECONNRESET', errno: -4077, syscall: 'write' }));
+        this.destroy(Object.assign(new Error('write ECONNRESET'), { code: 'ECONNRESET', errno: -4077, syscall: 'write' }));
     }
 }
 
@@ -52,7 +58,7 @@ async function ticks(n = 3): Promise<void> {
     for (let i = 0; i < n; i++) await new Promise<void>((resolve) => process.nextTick(resolve));
 }
 
-async function rejectOnResetSocket(url: string): Promise<{ errorListenersAtWrite: number | null; handlerLogged: boolean }> {
+async function rejectOnResetSocket(url: string): Promise<{ errorListenersAtWrite: number | null; handlerLogged: boolean; errorEmitted: string | null }> {
     const { handleUpgrade } = await import('../../../src/api/ws/handler');
     const wss = new WebSocketServer({ noServer: true });
     const socket = new ResetSocket();
@@ -62,7 +68,11 @@ async function rejectOnResetSocket(url: string): Promise<{ errorListenersAtWrite
         // The test's own catch-all, added after the handler returned: in the bot nothing would be here.
         socket.on('error', (e: Error) => (socket.caught = e));
         await ticks();
-        return { errorListenersAtWrite: socket.listenersAtWrite, handlerLogged: recordedLogs().slice(from).some((l) => l.obj?.op === 'api.ws.upgrade-socket-error') };
+        return {
+            errorListenersAtWrite: socket.listenersAtWrite,
+            handlerLogged: recordedLogs().slice(from).some((l) => l.obj?.op === 'api.ws.upgrade-socket-error'),
+            errorEmitted: (socket.caught as (Error & { code?: string }) | null)?.code ?? null,
+        };
     } finally {
         wss.close();
     }
@@ -74,8 +84,14 @@ describe('AUD-API-023: a rejected WebSocket upgrade writes to a socket with no e
         const unauthorized = await rejectOnResetSocket('/ws');
         knownBug(ctx, 'AUD-API-023', {
             claim: 'rejected-upgrade-write-error-unhandled',
-            correct: { notFound: { errorListenersAtWrite: 1, handlerLogged: true }, unauthorized: { errorListenersAtWrite: 1, handlerLogged: true } },
-            observed: { notFound: { errorListenersAtWrite: 0, handlerLogged: false }, unauthorized: { errorListenersAtWrite: 0, handlerLogged: false } },
+            correct: {
+                notFound: { errorListenersAtWrite: 1, handlerLogged: true, errorEmitted: 'ECONNRESET' },
+                unauthorized: { errorListenersAtWrite: 1, handlerLogged: true, errorEmitted: 'ECONNRESET' },
+            },
+            observed: {
+                notFound: { errorListenersAtWrite: 0, handlerLogged: false, errorEmitted: 'ECONNRESET' },
+                unauthorized: { errorListenersAtWrite: 0, handlerLogged: false, errorEmitted: 'ECONNRESET' },
+            },
             actual: { notFound, unauthorized },
             expectedPlain: 'the handler listens for the socket error before it writes the rejection, and logs it',
             actualPlain: 'the rejection is written with no error listener on the socket, so a reset peer makes the error uncaught',
