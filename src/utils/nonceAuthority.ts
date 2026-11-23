@@ -961,6 +961,19 @@ export function nonceLockHolderOp(chain: string, walletAddress: string): string 
 }
 
 /**
+ * Plan 24-28 Task 1 (AUD-API-030, 24-REVIEW.md IN-41): whether an acquisition of the exit run `ticket` is queued on a
+ * wallet lock now, and the op holding that lock (null while nobody holds it). Null when the run has no queued
+ * acquisition: it holds the lock, runs between acquisitions, or has not asked yet. Read only (the Emergency Sell All
+ * job's row view: "waiting for the wallet" at any acquisition, not only before the run's first locked body).
+ */
+export function ticketLockWait(ticket: NonceLockTicket): { holderOp: string | null } | null {
+    const run = runOf(ticket);
+    const q = run?.waiter ?? null;
+    if (q === null || q.w.state !== 'queued') return null;
+    return { holderOp: locks.get(q.key)?.holder?.op ?? null };
+}
+
+/**
  * Test-only hook: clears all per-wallet locks so tests start from a clean
  * state. Underscore prefix signals test-only (mirrors `_resetForTesting` in
  * circuitBreaker.ts / `_resetRegistryForTesting` in detector.ts).

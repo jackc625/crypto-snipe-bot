@@ -13,14 +13,17 @@
 // (priority lane, op test.holder) and holds the wallet once the approval lands, and the job's sell acquisition queues
 // behind it. Measured three seconds later: the row's state and reason.
 //   Correct: waiting-for-wallet, reason test.holder (the op holding the wallet).
-//   Observed: selling, no reason.
+//   Observed before the 24-28 fix: selling, no reason.
 // The holder then releases and the position sells.
+// Since the fix, the job reads "waiting for the wallet" from the exit run's nonce-lock ticket (attached to the
+// position's budget; the nonce authority's ticketLockWait answers whether one of the run's acquisitions is queued
+// and who holds the lock), at any acquisition of the exit: the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import type { Submitted } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, v2AmountOut, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { holdWalletLock, isApproveOf, openEmergencyDash, positionOf, senderOf } from './fixtures/AUD-API-004-emergency';
@@ -56,13 +59,11 @@ describe('AUD-API-030: a job row reads selling while its sell acquisition waits 
         const waiting = await jobOf(d, p.reply()!);
         const row = positionOf(waiting, tradeId);
 
-        knownBug(ctx, 'AUD-API-030', {
+        // closes-finding: AUD-API-030
+        fixedBug(ctx, 'AUD-API-030', {
             claim: 'selling-while-waiting-after-approval',
             correct: { state: 'waiting-for-wallet', reason: 'test.holder' },
-            observed: { state: 'selling', reason: null },
             actual: { state: row?.state ?? null, reason: row?.reason ?? null },
-            expectedPlain: 'the row reads waiting-for-wallet naming the op that holds the wallet',
-            actualPlain: 'the row reads selling while its sell acquisition is queued behind another op',
         });
 
         holder.release();

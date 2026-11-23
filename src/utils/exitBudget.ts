@@ -14,6 +14,7 @@ import type { ChainContext } from '../chainRegistry';
 import { readEnvNumber } from './envNumber';
 import { bundleTargetBlocks } from './mevStrategies/flashbots';
 import { buildReconcileConfig, reconcileInclusionBoundMs } from './mevStrategies/reconciliation';
+import type { NonceLockTicket } from './nonceAuthority';
 import { publicTxWaitMs } from './txSettle';
 
 import { ExitAbort } from './exitAbort';
@@ -31,6 +32,11 @@ export interface ExitBudget {
     readonly bodyEntered: boolean;
     /** True once a sell (private or public) of the exit was signed: from then on an expiry means settling. */
     readonly sellSigned: boolean;
+    /**
+     * Plan 24-28 Task 1 (AUD-API-030, IN-41): the exit run's nonce-lock ticket once the exit made it (every
+     * acquisition of the run carries it), else null. The job reads from it whether the exit waits for the wallet.
+     */
+    readonly ticket: NonceLockTicket | null;
     /** True once the clock started and `ms` has passed. */
     expired(): boolean;
     /** Start the clock (a repeat call changes nothing). */
@@ -41,6 +47,8 @@ export interface ExitBudget {
     enter(): void;
     /** Mark a sell signed. */
     markSellSigned(): void;
+    /** Attach the exit run's ticket (a repeat call changes nothing). */
+    attachTicket(ticket: NonceLockTicket): void;
 }
 
 export function createExitBudget(ms: number): ExitBudget {
@@ -48,6 +56,7 @@ export function createExitBudget(ms: number): ExitBudget {
     let startedBy: ExitBudget['startedBy'] = null;
     let bodyEntered = false;
     let sellSigned = false;
+    let ticket: NonceLockTicket | null = null;
     const budget: ExitBudget = {
         ms,
         get startedAt() {
@@ -61,6 +70,9 @@ export function createExitBudget(ms: number): ExitBudget {
         },
         get sellSigned() {
             return sellSigned;
+        },
+        get ticket() {
+            return ticket;
         },
         expired: () => startedAt !== null && Date.now() - startedAt >= ms,
         begin: (by) => {
@@ -76,6 +88,9 @@ export function createExitBudget(ms: number): ExitBudget {
         },
         markSellSigned: () => {
             sellSigned = true;
+        },
+        attachTicket: (t) => {
+            if (ticket === null) ticket = t;
         },
     };
     return budget;

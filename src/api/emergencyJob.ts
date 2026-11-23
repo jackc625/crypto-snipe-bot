@@ -30,7 +30,7 @@ import type { ChainContext } from '../chainRegistry';
 import { executeFullSell, type FullSellReport } from '../exitEngine';
 import { createExitBudget, dashboardSellBudgetMs, type ExitBudget } from '../utils/exitBudget';
 import { clearAllTimersForToken } from '../utils/exitManager';
-import { getStuckWallets, nonceLockHolderOp } from '../utils/nonceAuthority';
+import { getStuckWallets, nonceLockHolderOp, ticketLockWait } from '../utils/nonceAuthority';
 import { logger } from '../utils/logger';
 import { positionDexUnresolved, storedPositionDex } from '../utils/positionDex';
 import { tradeRef } from '../utils/positionRef';
@@ -106,15 +106,29 @@ function isRunning(job: Job): boolean {
     return job.positions.some((p) => ACTIVE.has(p.state));
 }
 
-/** The position's state as read now: a selling position whose exit has not entered a locked body waits for the wallet. */
+/**
+ * The position's state as read now: a selling position whose exit is queued on the wallet lock waits for the wallet
+ * (reason: the op holding it). Plan 24-28 Task 1 (AUD-API-030, 24-REVIEW.md IN-41): read from the exit run's ticket,
+ * so a sell acquisition queued after the exit-time approval's body ran reads waiting too; before the exit made its
+ * ticket, a selling row whose exit entered no locked body reads waiting while another op holds the wallet.
+ */
 function viewOf(p: JobPosition): JobPositionView {
     let state = p.state;
     let reason = p.reason;
-    if (state === 'selling' && p.budget !== null && !p.budget.bodyEntered && p.wallet !== null) {
-        const holder = nonceLockHolderOp(p.trade.chain, p.wallet);
-        if (holder !== null) {
-            state = 'waiting-for-wallet';
-            reason = holder;
+    if (state === 'selling' && p.budget !== null) {
+        const ticket = p.budget.ticket;
+        if (ticket !== null) {
+            const wait = ticketLockWait(ticket);
+            if (wait !== null) {
+                state = 'waiting-for-wallet';
+                reason = wait.holderOp;
+            }
+        } else if (!p.budget.bodyEntered && p.wallet !== null) {
+            const holder = nonceLockHolderOp(p.trade.chain, p.wallet);
+            if (holder !== null) {
+                state = 'waiting-for-wallet';
+                reason = holder;
+            }
         }
     }
     return { tradeId: p.trade.id, chain: p.trade.chain, token: p.trade.token, state, reason, late: p.late, txHash: p.txHash, budgetStartedAt: p.budget?.startedBy ?? null };

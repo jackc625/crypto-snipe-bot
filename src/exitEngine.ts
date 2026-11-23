@@ -2730,6 +2730,9 @@ export async function executeFullSell(
     // acquisition of this exit run also carries the run's ticket, which an anti-rug exit of the same
     // token promotes (requestAntiRugUpgrade).
     const ticket = createNonceLockTicket();
+    // Plan 24-28 Task 1 (AUD-API-030, IN-41): the dashboard job reads from the run's ticket whether this exit waits for
+    // the wallet at any of its acquisitions.
+    budget?.attachTicket(ticket);
     // Plan 24-18 Task 6 (AUD-API-004, D-48): a dashboard sell's budget is checked at the start of every locked
     // body of this exit (withNonceLock's atBody, after the grant and before the body's own first statement): a
     // swap or fallback-sell body starts the clock if no approval did, then checks it; an approval body checks it
