@@ -18,7 +18,7 @@
     }
   ],
   "sibling_sites_checked": "Found by the 24-28 slice 2 executor while fixing AUD-API-027 (IN-38) and AUD-API-025 (WR-51): the Total Exposure and 24h P&L cards, GET /api/risk/exposure, /api/risk/limits exposureLimit, /health positions and the exposure donut's center text are per currency since c770d13f. Left: this card, and GET /api/risk/pnl (the P&L series sums every sell event's P&L across chains into one running line). Only ETH is enabled today, so both read right until a second currency holds a position.",
-  "status": "candidate",
+  "status": "confirmed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -41,5 +41,11 @@
   "audited_sha": "5bb725fd098d8cc0b1544ddf31e83198f51543fd",
   "affected_cases": [],
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Reproduced on the real server with an open ETH and an open BSC position, each partly sold: the positions carry no currency and the Overview Total P&L card sums every position's pnl; GET /api/risk/pnl publishes one running series over both currencies' sell events",
+    "test_id": "AUD-API-033"
+  }
 }
