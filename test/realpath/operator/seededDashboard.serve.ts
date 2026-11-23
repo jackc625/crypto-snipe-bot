@@ -31,16 +31,17 @@
 //     fake clock runs at wall-clock speed.
 //   - A small control page (its own loopback port and a secret path, printed at start) that sets each chain's
 //     anti-rug state (pushed to the dashboard as the detector pushes it, and repeated every 30 s, as its heartbeat
-//     does), trips the bsc breaker again after a reset, and makes the next pause write fail (a TEMP trigger on this
-//     database connection), so the Stop note, the monitor tiles and "Buying was NOT paused" can all be seen.
+//     does), trips the bsc breaker again after a reset, makes the pause write fail (a TEMP trigger on this database
+//     connection) so "Buying was NOT paused" can be seen, and stops the whole thing.
 //
 // The dashboard broadcaster is the real one here (vi.unmock below, a module on the realpath mock list): pushes must
 // reach the browser's WebSocket. Every other harness mock stays (the logger, the notifier, axios, Telegram).
 //
-// On Ctrl+C (seededDashboardMain.ts holds Vitest's main process for it) the servers close, the harness teardown closes
-// the database and deletes its temp folder, and the result is printed. A start first removes any folder an earlier
-// run of this file could not delete (it was stopped at once, by a second Ctrl+C), recognised by the owner file it
-// writes there.
+// On Ctrl+C (seededDashboardMain.ts holds Vitest's main process for it), or the control page's Stop button (for a
+// terminal that does not pass Ctrl+C on to Node), the servers close, the harness teardown closes the database and
+// deletes its temp folder, and the result is printed. A start first removes any folder an earlier run of this file
+// could not delete (it was stopped at once: a second Ctrl+C, a closed window, or a terminal that ends Node outright on
+// Ctrl+C), recognised by the owner file it writes there.
 
 import * as fs from 'node:fs';
 import * as http from 'node:http';
@@ -399,6 +400,8 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     if (port === 8080) throw new Error('seeded dashboard: the OS gave port 8080, which this machine reserves for Docker Desktop');
 
     // --- The control page ---------------------------------------------------------------------------------------
+    // Set by Ctrl+C, or by the control page's Stop button (for a terminal that does not pass Ctrl+C on to Node).
+    let stopping = false;
     const secret = randomBytes(12).toString('hex');
     const page = (): string => {
         const rows = contexts
@@ -412,7 +415,8 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
 <h2>Seeded dashboard controls</h2><p>Dashboard: <a href="${dash.baseUrl}/" target="_blank">${dash.baseUrl}/</a>. Each button pushes that state to the dashboard now (and every 30 s after, as the bot's heartbeat does).</p>
 ${rows}<hr>
 <form method="post" action="/${secret}/trip/bsc"><button>Trip the BSC circuit breaker again</button> (after a reset on the dashboard; tripped now: <code>${breaker.isCircuitBreakerTripped('bsc')}</code>)</form><hr>
-<form method="post" action="/${secret}/refuse-pause/${refusingPause ? 'off' : 'on'}"><button>${refusingPause ? 'Let pause writes succeed again' : 'Make pause writes fail'}</button> (now: pause writes <b>${refusingPause ? 'fail' : 'succeed'}</b>)</form>
+<form method="post" action="/${secret}/refuse-pause/${refusingPause ? 'off' : 'on'}"><button>${refusingPause ? 'Let pause writes succeed again' : 'Make pause writes fail'}</button> (now: pause writes <b>${refusingPause ? 'fail' : 'succeed'}</b>)</form><hr>
+<form method="post" action="/${secret}/stop"><button>Stop the seeded dashboard</button> (the same as Ctrl+C: the servers close and the temp database is deleted)</form>
 </body>`;
     };
     const control = http.createServer((req, res) => {
@@ -447,6 +451,11 @@ ${rows}<hr>
                         tripBsc();
                         say('control: the bsc breaker tripped again');
                     }
+                } else if (parts[1] === 'stop') {
+                    say('control: Stop pressed');
+                    stopping = true;
+                    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end('The seeded dashboard is stopping: the servers close and the temp database is deleted. See its window.');
+                    return;
                 } else if (parts[1] === 'refuse-pause') {
                     setRefusePause(parts[2] === 'on');
                     say(`control: pause writes now ${refusingPause ? 'FAIL' : 'succeed'}`);
@@ -472,10 +481,9 @@ ${rows}<hr>
     say(`control page:   ${controlUrl}   (anti-rug state per chain, breaker, pause-write failure)`);
     say(`database:       ${dbFile} (schema ${schema}, deleted when this stops)`);
     say(`chains:         eth and bsc (bsc is a stand-in on the same simulated node); trade ids ${tradeIds.join(', ')}`);
-    say('stop:           press Ctrl+C once in this window.');
+    say('stop:           press Ctrl+C once in this window (or the Stop button on the control page).');
 
     // --- Run until Ctrl+C: the fake clock follows the wall clock, the network answers the wallets -----------------
-    let stopping = false;
     process.once('SIGINT', () => {
         stopping = true;
     });
