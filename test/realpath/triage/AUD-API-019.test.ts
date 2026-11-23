@@ -17,13 +17,16 @@
 // whether a later press starts a new job.
 //   Correct: each position is contained: A and B both read failed-held with a "position error" reason (B was
 //            attempted), the job finishes, and a later press starts a new job.
-//   Observed: A and B stay blocked (B never attempted), the job reads running, and the later press is answered by
-//            the same dead job.
+//   Observed before the 24-28 fix: A and B stay blocked (B never attempted), the job reads running, and the later
+//            press is answered by the same dead job.
+// Since the fix, the job runs each position through runPositionSafe (a throw leaves that position failed-held with
+// a "position error" reason and the job goes on), and the job's own catch finalizes every queued, blocked and
+// waiting-for-wallet row: the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, type Scenario } from '../harness/world';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { openEmergencyDash, positionOf } from './fixtures/AUD-API-004-emergency';
@@ -64,10 +67,10 @@ describe('AUD-API-019: one throwing position aborts Emergency Sell All and leave
         const second = await pressed(sc, d);
         const secondBody = second.body as { jobId?: string; reused?: boolean };
 
-        knownBug(ctx, 'AUD-API-019', {
+        // closes-finding: AUD-API-019
+        fixedBug(ctx, 'AUD-API-019', {
             claim: 'throwing-position-aborts-job',
             correct: { a: 'failed-held', aReason: 'position error', b: 'failed-held', bReason: 'position error', status: 'finished', laterPressReused: false },
-            observed: { a: 'blocked', aReason: 'wallet-stuck on nonce 7 (held by antirug.sell)', b: 'blocked', bReason: 'wallet-stuck on nonce 7 (held by antirug.sell)', status: 'running', laterPressReused: true },
             actual: {
                 a: positionOf(after, a.tradeId)?.state ?? null,
                 aReason: reasonKind(positionOf(after, a.tradeId)?.reason),
@@ -76,8 +79,6 @@ describe('AUD-API-019: one throwing position aborts Emergency Sell All and leave
                 status: after.status,
                 laterPressReused: secondBody.reused ?? null,
             },
-            expectedPlain: 'each position is contained: both read failed-held with a position error, the job finishes and a later press starts a new job',
-            actualPlain: 'the retry of the first position throws: both rows stay blocked, the job reads running forever and every later press answers the dead job',
         });
     });
 });

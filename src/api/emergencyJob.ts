@@ -219,8 +219,23 @@ async function runPosition(contexts: ChainContext[], job: Job, p: JobPosition): 
     });
 }
 
+/**
+ * Plan 24-28 Task 1 (AUD-API-019, 24-REVIEW.md WR-36): one position's throw is contained to that position. A throw
+ * out of runPosition (its sell setup: the budget's config reads fail closed on a malformed key or a missing tip
+ * schedule) leaves the position failed-held with the error and the job goes on to the next one; a settling position
+ * keeps settling (its outcome is written in when it arrives).
+ */
+async function runPositionSafe(contexts: ChainContext[], job: Job, p: JobPosition): Promise<void> {
+    try {
+        await runPosition(contexts, job, p);
+    } catch (err) {
+        if (ACTIVE.has(p.state) && p.state !== 'settling') Object.assign(p, { state: 'failed-held', reason: `position error: ${err instanceof Error ? err.message : String(err)}` });
+        log.error({ err, jobId: job.jobId, tradeId: p.trade.id, op: 'operator.emergency.position-threw' }, 'Emergency sell of a position threw: it is left held and the job goes on');
+    }
+}
+
 async function runJob(contexts: ChainContext[], job: Job): Promise<void> {
-    for (const p of job.positions) await runPosition(contexts, job, p);
+    for (const p of job.positions) await runPositionSafe(contexts, job, p);
     // Blocked positions are attempted again once their wallet's stuck mark clears (no budget spent meanwhile).
     for (;;) {
         const blocked = job.positions.filter((p) => p.state === 'blocked');
@@ -228,7 +243,7 @@ async function runJob(contexts: ChainContext[], job: Job): Promise<void> {
         await sleep(BLOCKED_TICK_MS);
         for (const p of blocked) {
             if (p.wallet !== null && blockingMark(p.trade.chain, p.wallet) !== null) continue;
-            await runPosition(contexts, job, p);
+            await runPositionSafe(contexts, job, p);
         }
     }
     // Settling positions finish on their own; the job reads finished once none is active.
@@ -257,7 +272,10 @@ export function startEmergencyJob(contexts: ChainContext[], select: () => JobTra
     log.warn({ jobId: job.jobId, positionCount: trades.length, op: 'operator.emergency.job-started' }, 'Emergency Sell All job started');
     void runJob(contexts, job).catch((err: unknown) => {
         log.error({ err, jobId: job.jobId, op: 'operator.emergency.job-failed' }, 'Emergency Sell All job failed');
-        for (const p of job.positions) if (p.state === 'queued') Object.assign(p, { state: 'failed-held', reason: `job error: ${err instanceof Error ? err.message : String(err)}` });
+        // AUD-API-019 (WR-36): every row the dead job would still have run is finalized, so the job reads finished and
+        // a later press starts a new one (a selling or settling row's own exit writes its outcome in).
+        for (const p of job.positions)
+            if (p.state === 'queued' || p.state === 'blocked' || p.state === 'waiting-for-wallet') Object.assign(p, { state: 'failed-held', reason: `job error: ${err instanceof Error ? err.message : String(err)}` });
     });
     return { job: jobView(job), reused: false };
 }
