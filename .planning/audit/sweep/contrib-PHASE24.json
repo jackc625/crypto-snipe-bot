@@ -168,6 +168,14 @@
         "AUD-TESTI-038"
       ],
       "search": "24-16 executor (continuation 5, Task 9): grep -rn ForkCaptureRelay test at 687485a (users: test/fork/phase24/production-sell-replay.fork.test.ts, test/unit/forkCaptureRelay.test.ts), read of test/fork/phase24/forkCaptureRelay.ts 100-108 and 151-160 and of the replay's beforeAll (502-516), pinFork calls and the taxed exits' evm_revert (706-724), and the attempt count (callBundle, sendBundle, forwarded transactions) and fees of every relay-routed send in both operator reports (24-FORK-POSTFIX.json)"
+    },
+    {
+      "class": "C19",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-039"
+      ],
+      "search": "24-28 slice 0 executor: grep -rln 8080 test/unit test/integration at 5d8be6e (only test/integration/pauseCli.test.ts), read of its 20-09 default-URL cases (432-455), closedPort (324-330) and the other cases' addresses, scripts/pause.ts and scripts/resume.ts resolveDashboardUrl, and netstat -ano for 127.0.0.1:8080 (com.docker.backend.exe)"
     }
   ]
 }
