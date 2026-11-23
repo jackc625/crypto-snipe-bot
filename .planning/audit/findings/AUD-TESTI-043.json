@@ -25,7 +25,7 @@
     }
   ],
   "sibling_sites_checked": "The file's KP-E1 and KP-E2 checks (childOp right after untilReal on a parked receipt read, lines 231-234) have the same shape and passed in this run; other child-process realpath files were not surveyed.",
-  "status": "candidate",
+  "status": "confirmed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -49,5 +49,11 @@
   "audited_sha": "b16950a26a030d0917f7b09e20944b0eba3666a7",
   "affected_cases": [],
   "owner_phase": "24",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "KP-E3 reads the child's log at once after the parked balance read; the static check reads the case's statement order",
+    "test_id": "AUD-TESTI-043"
+  }
 }
