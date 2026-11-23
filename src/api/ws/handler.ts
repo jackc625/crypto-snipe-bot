@@ -45,6 +45,14 @@ export function handleUpgrade(
     sessions: Map<string, { createdAt: number }>,
 ): (req: IncomingMessage, socket: Duplex, head: Buffer) => void {
     return (req, socket, head) => {
+        // Plan 24-28 Task 2 (AUD-API-023, 24-REVIEW.md WR-46): Node's http server removes its own socket error
+        // listener before it emits 'upgrade', so a rejection written to a peer that already reset the connection
+        // would emit an 'error' with no listener (an uncaught exception, which ends the bot). The handler listens
+        // first; the listener is removed once the ws library owns the socket (handleUpgrade's callback).
+        const onSocketError = (err: Error): void => {
+            log.warn({ op: 'api.ws.upgrade-socket-error', err: err.message }, 'WebSocket upgrade socket error (the connection is closed)');
+        };
+        socket.on('error', onSocketError);
         try {
             // Only handle /ws path
             let pathname: string;
@@ -77,6 +85,7 @@ export function handleUpgrade(
             }
 
             wss.handleUpgrade(req, socket, head, (ws) => {
+                socket.removeListener('error', onSocketError);
                 addClient(ws);
                 wss.emit('connection', ws, req);
                 log.info('WebSocket client connected');

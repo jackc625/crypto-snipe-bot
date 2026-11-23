@@ -16,7 +16,10 @@
 // its own catch-all listener, so the error never reaches the process here; it reads whether the handler's own listener
 // took the error (its log op api.ws.upgrade-socket-error).
 //   Correct: the handler attached an 'error' listener before writing (one at write time) and logs the socket error.
-//   Observed: no 'error' listener at write time, nothing logged by the handler: in the bot the error is uncaught.
+//   Observed before the 24-28 fix: no 'error' listener at write time, nothing logged by the handler: in the bot
+//             the error is uncaught.
+// Since the fix, the handler attaches its socket error listener first and removes it only in handleUpgrade's
+// callback (the ws library then owns the socket): the claim below is a fixedBug.
 //
 // Nothing here touches the network, data/ or any file. Only the harness mocks are in use (harness/setup.ts);
 // nothing here mocks anything.
@@ -26,7 +29,7 @@ import { Duplex } from 'node:stream';
 import { describe, it } from 'vitest';
 import { WebSocketServer } from 'ws';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 // The harness's op-log timeline lives in world.ts: an op log (the handler's socket-error log) needs it loaded.
 import '../harness/world';
 
@@ -82,19 +85,14 @@ describe('AUD-API-023: a rejected WebSocket upgrade writes to a socket with no e
     it('rejected-upgrade-write-error-unhandled: the 404 and 401 rejections of a reset peer write with no error listener on the socket', async (ctx) => {
         const notFound = await rejectOnResetSocket('/other');
         const unauthorized = await rejectOnResetSocket('/ws');
-        knownBug(ctx, 'AUD-API-023', {
+        // closes-finding: AUD-API-023
+        fixedBug(ctx, 'AUD-API-023', {
             claim: 'rejected-upgrade-write-error-unhandled',
             correct: {
                 notFound: { errorListenersAtWrite: 1, handlerLogged: true, errorEmitted: 'ECONNRESET' },
                 unauthorized: { errorListenersAtWrite: 1, handlerLogged: true, errorEmitted: 'ECONNRESET' },
             },
-            observed: {
-                notFound: { errorListenersAtWrite: 0, handlerLogged: false, errorEmitted: 'ECONNRESET' },
-                unauthorized: { errorListenersAtWrite: 0, handlerLogged: false, errorEmitted: 'ECONNRESET' },
-            },
             actual: { notFound, unauthorized },
-            expectedPlain: 'the handler listens for the socket error before it writes the rejection, and logs it',
-            actualPlain: 'the rejection is written with no error listener on the socket, so a reset peer makes the error uncaught',
         });
     });
 });
