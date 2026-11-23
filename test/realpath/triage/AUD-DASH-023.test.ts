@@ -13,14 +13,18 @@
 // settled.
 //   Correct:  "copied" is never set; the button reports the failure.
 //   Observed before the fix: "copied" is set.
+// Since the 24-28 fix the handler awaits dashboard/src/lib/copyText.ts copyText(write, address) and sets what it
+// answered ('copied' only on success, 'failed' otherwise); the claim runs the same handler (now calling it) with the
+// same refusing clipboard: a fixedBug.
 //
 // Nothing here touches data/, .env or the network. Only the harness mocks are in use (harness/setup.ts); nothing here
 // mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { dashboardSource, functionNamed, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
 import { evalNode } from './fixtures/AUD-DASH-016-dashboard-eval';
+import { copyText } from '../../../dashboard/src/lib/copyText';
 import * as ts from 'typescript';
 
 /** A clipboard whose write is refused, as a browser refuses it. The rejection is handled here so it is never unhandled. */
@@ -62,17 +66,15 @@ async function copyWithRefusal(scope: Record<string, unknown> = {}): Promise<{ w
 
 describe('AUD-DASH-023: the copy button says "copied" when the clipboard refused the write', () => {
     it('copied-on-refused-write: with the clipboard write refused, the handler sets "copied"', async (ctx) => {
-        const { writes, set } = await copyWithRefusal();
+        const { writes, set } = await copyWithRefusal({ copyText });
         // Setup fact: the handler did ask the clipboard to write the address.
         expect(writes).toEqual(['0x2222222222222222222222222222222222222222']);
 
-        knownBug(ctx, 'AUD-DASH-023', {
+        // closes-finding: AUD-DASH-023
+        fixedBug(ctx, 'AUD-DASH-023', {
             claim: 'copied-on-refused-write',
             correct: { copiedShown: false },
-            observed: { copiedShown: true },
             actual: { copiedShown: set.includes(true) || set.includes('copied') },
-            expectedPlain: 'a refused clipboard write never shows "copied"',
-            actualPlain: 'the button shows "copied" although the clipboard refused the write',
         });
     });
 });

@@ -178,7 +178,9 @@ export interface ExitStateInfo {
 }
 
 export interface Position {
-  tradeId: number;
+  // Plan 24-28 (AUD-DASH-025): as the server's LivePosition (src/api/helpers/positions.ts): null for a position the
+  // server could not tie to its buy row. Such a row cannot be force-sold from the table (there is no id to send).
+  tradeId: number | null;
   token: string;
   chain: string;
   // Plan 24-28 (AUD-API-033, D-21): the chain's native currency ('ETH', 'BNB'), the unit of every amount here.

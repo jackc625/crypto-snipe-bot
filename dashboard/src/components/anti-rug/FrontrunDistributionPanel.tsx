@@ -22,6 +22,7 @@ import { useApi } from '../../hooks/useApi';
 import { useWs } from '../../hooks/WebSocketContext';
 import { formatAddress } from '../../utils/formatters';
 import { outcomeCellText, outcomeKind, signalLines } from '../../lib/dryRunRows';
+import { copyText, type CopyResult } from '../../lib/copyText';
 
 interface FrontrunDistributionPanelProps {
   chain: string;
@@ -60,21 +61,18 @@ function OutcomeCell({ e }: { e: DryRunEvent }) {
 }
 
 function CopyAddress({ address }: { address: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    try {
-      void navigator.clipboard.writeText(address);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // clipboard unavailable -- best-effort
-    }
+  // Plan 24-28 (AUD-DASH-023): the write is awaited (dashboard/src/lib/copyText.ts); "copied" only when it succeeded.
+  const [copyState, setCopyState] = useState<CopyResult | 'idle'>('idle');
+  const copy = async () => {
+    const result = await copyText(navigator.clipboard?.writeText.bind(navigator.clipboard), address);
+    setCopyState(result);
+    setTimeout(() => setCopyState('idle'), 2000);
   };
   return (
     <span className="whitespace-nowrap">
       <span title={address}>{formatAddress(address)}</span>{' '}
       <button type="button" onClick={copy} className="text-xs text-text-muted hover:text-text underline">
-        {copied ? 'copied' : 'copy'}
+        {copyState === 'copied' ? 'copied' : copyState === 'failed' ? 'copy failed' : 'copy'}
       </button>
     </span>
   );

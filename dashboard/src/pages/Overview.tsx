@@ -1,4 +1,4 @@
-import { Fragment, useState, useMemo } from 'react';
+import { Fragment, useRef, useState, useMemo } from 'react';
 import { useWs } from '../hooks/WebSocketContext';
 import { useApi } from '../hooks/useApi';
 import { StatCard } from '../components/StatCard';
@@ -16,6 +16,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { RiskExposure, RiskLimits, HealthResponse, AntiRugEvent } from '../types/api';
 import { dailyPnLCardText, exposureCardText, totalPnLCardText } from '../lib/currencyFigures';
 import { antiRugTileChains } from '../lib/antiRugSurfaces';
+import { FORCE_SELL_BUSY_LABEL, FORCE_SELL_IDLE, FORCE_SELL_LABEL, forceSellAnswered, forceSellFailureText, forceSellPressed, type ForceSellState } from '../lib/forceSellDialog';
 
 export function Overview() {
   const { positions, notifications, antiRugEvents, circuitBreakerTrips, chainWsHealth, chainStatuses } = useWs();
@@ -29,7 +30,14 @@ export function Overview() {
     token: string;
     chain: string;
   } | null>(null);
-  const [forceSellError, setForceSellError] = useState<string | null>(null);
+  // Plan 24-28 Task 8 (AUD-DASH-027): the request's state (dashboard/src/lib/forceSellDialog.ts). The ref is read by a
+  // press, so a second press in the same frame sees the first one's request; the state renders the dialog.
+  const [forceSell, setForceSell] = useState<ForceSellState>(FORCE_SELL_IDLE);
+  const forceSellRef = useRef<ForceSellState>(FORCE_SELL_IDLE);
+  const setForceSellState = (s: ForceSellState) => {
+    forceSellRef.current = s;
+    setForceSell(s);
+  };
 
   // Phase 19 / Plan 19-06 — Modal-open state lifted to Overview (single source
   // of truth across PositionTable click + AntiRugMonitorTile row click triggers).
@@ -75,8 +83,11 @@ export function Overview() {
 
   const handleForceSell = async () => {
     if (!forceSellTarget) return;
-    setForceSellError(null);
+    const pressed = forceSellPressed(forceSellRef.current);
+    if (!pressed.send) return;
+    setForceSellState(pressed.state);
 
+    let next: ForceSellState;
     try {
       const response = await fetch(`/api/controls/force-sell/${forceSellTarget.tradeId}`, {
         method: 'POST',
@@ -85,18 +96,15 @@ export function Overview() {
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({ error: 'Unknown error' }));
-        setForceSellError(
-          `Force sell failed: ${errData.error || 'Unknown error'}. The position may still be open. Check the bot logs.`
-        );
-        return;
+        next = forceSellAnswered(pressed.state, { ok: false, error: forceSellFailureText(String(errData.error ?? '')) });
+      } else {
+        next = forceSellAnswered(pressed.state, { ok: true });
       }
-
-      setForceSellTarget(null);
     } catch {
-      setForceSellError(
-        'Force sell failed: Network error. The position may still be open. Check the bot logs.'
-      );
+      next = forceSellAnswered(pressed.state, { ok: false, error: forceSellFailureText(null) });
     }
+    setForceSellState(next);
+    if (next.error === null) setForceSellTarget(null);
   };
 
   // Risk gauge helper
@@ -167,9 +175,10 @@ export function Overview() {
       {/* Positions table */}
       <PositionTable
         positions={positions}
-        onForceSell={(tradeId, token, chain) =>
-          setForceSellTarget({ tradeId, token, chain })
-        }
+        onForceSell={(tradeId, token, chain) => {
+          setForceSellState(FORCE_SELL_IDLE);
+          setForceSellTarget({ tradeId, token, chain });
+        }}
         onAntiRugBadgeClick={(tradeId, token, chain) =>
           setAntiRugDetailTarget({ tradeId, token, chain })
         }
@@ -245,7 +254,7 @@ export function Overview() {
             const matchPos = positions.find(
               (p) => p.chain === evt.chain && p.token.toLowerCase() === (evt.token ?? '').toLowerCase(),
             );
-            if (matchPos) {
+            if (matchPos && matchPos.tradeId !== null) {
               setAntiRugDetailTarget({
                 tradeId: matchPos.tradeId,
                 token: matchPos.token,
@@ -269,13 +278,16 @@ export function Overview() {
         body={`This will immediately market sell your entire ${
           forceSellTarget?.token ? forceSellTarget.token.slice(0, 10) + '...' : 'token'
         } position on ${forceSellTarget?.chain?.toUpperCase() || 'unknown chain'}. This action cannot be undone.`}
-        confirmLabel="Force Sell"
+        confirmLabel={FORCE_SELL_LABEL}
         dismissLabel="Keep Position"
         variant="destructive"
+        busy={forceSell.inFlight}
+        busyLabel={FORCE_SELL_BUSY_LABEL}
+        error={forceSell.error}
         onConfirm={handleForceSell}
         onDismiss={() => {
           setForceSellTarget(null);
-          setForceSellError(null);
+          setForceSellState(FORCE_SELL_IDLE);
         }}
       />
 
@@ -303,12 +315,6 @@ export function Overview() {
         onDismiss={() => setAntiRugDetailTarget(null)}
       />
 
-      {/* Force sell error banner */}
-      {forceSellError && (
-        <div className="border-l-2 border-loss bg-surface-light rounded-r-lg px-4 py-3">
-          <p className="text-sm text-loss">{forceSellError}</p>
-        </div>
-      )}
     </div>
   );
 }

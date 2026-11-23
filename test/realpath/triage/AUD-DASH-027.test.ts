@@ -14,15 +14,21 @@
 // sent; and whether the page hands the force-sell error to the confirm dialog it shows.
 //   Correct:  one request for two presses, and the error shown in the dialog.
 //   Observed before the fix: two requests, and the error not in the dialog.
+// Since the 24-28 fix the handler reads and writes the request state through dashboard/src/lib/forceSellDialog.ts
+// (forceSellPressed sends only when none runs; the page's setForceSellState keeps a ref beside the React state, so a
+// second press in the same frame sees the first), and the dialog gets error={forceSell.error} (Confirm reads
+// "Selling…", disabled, while it runs). The claim runs the page's same handler, with the page's own setForceSellState
+// on a ref, pressed twice: a fixedBug.
 //
 // Nothing here touches data/, .env or the network. Only the harness mocks are in use (harness/setup.ts); nothing here
 // mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
 import { evalNode } from './fixtures/AUD-DASH-016-dashboard-eval';
+import { FORCE_SELL_IDLE, forceSellAnswered, forceSellFailureText, forceSellPressed } from '../../../dashboard/src/lib/forceSellDialog';
 
 /** A fetch whose answers wait until released; it counts the requests. */
 function heldFetch(): { fetch: (url: string, init?: unknown) => Promise<unknown>; urls: string[]; release: () => void } {
@@ -72,17 +78,18 @@ function errorInDialog(): boolean {
 
 describe('AUD-DASH-027: the Overview Force Sell can be sent twice and its error is off-screen', () => {
     it('force-sell-double-submit: two presses while the first force sell runs send two requests, and the error is not in the dialog', async (ctx) => {
-        const urls = await twoPresses();
+        const page = dashboardSource('pages/Overview.tsx');
+        const forceSellRef = { current: FORCE_SELL_IDLE };
+        const setForceSellState = evalNode(variableInit(page, 'setForceSellState')!, { forceSellRef, setForceSell: () => undefined });
+        const urls = await twoPresses({ forceSellRef, setForceSellState, forceSellPressed, forceSellAnswered, forceSellFailureText });
         // Setup fact: each request is the force sell of the confirmed trade.
         expect(new Set(urls)).toEqual(new Set(['/api/controls/force-sell/7']));
 
-        knownBug(ctx, 'AUD-DASH-027', {
+        // closes-finding: AUD-DASH-027
+        fixedBug(ctx, 'AUD-DASH-027', {
             claim: 'force-sell-double-submit',
             correct: { requestsForTwoPresses: 1, errorShownInDialog: true },
-            observed: { requestsForTwoPresses: 2, errorShownInDialog: false },
             actual: { requestsForTwoPresses: urls.length, errorShownInDialog: errorInDialog() },
-            expectedPlain: 'a second press while the force sell runs sends nothing, and a failure shows in the dialog',
-            actualPlain: 'a second press sends a second force sell, and the failure shows at the bottom of the page',
         });
     });
 });

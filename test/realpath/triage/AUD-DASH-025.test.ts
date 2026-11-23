@@ -17,6 +17,9 @@
 //   Correct:  distinct keys, "Exit failed — still held" with no count, and the dashboard type `number | null` as the
 //             server's.
 //   Observed before the fix: one key for both, "(0 attempts)", `number`.
+// Since the 24-28 fix rowKey is dashboard/src/lib/positionRows.ts positionRowKey(pos, index) (the trade id), the badge
+// shows failedHeldBadge(pos.exitFailureCount), and Position.tradeId is `number | null`; the claim runs the table's same
+// rowKey and badge (now calling them) on the same inputs: a fixedBug.
 //
 // Nothing here touches data/, .env or the network. Only the harness mocks are in use (harness/setup.ts); nothing here
 // mocks anything.
@@ -25,9 +28,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
 import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval';
+import { failedHeldBadge, positionRowKey } from '../../../dashboard/src/lib/positionRows';
 
 const TOKEN = '0x1111111111111111111111111111111111111111';
 
@@ -64,16 +68,14 @@ function badgeAtZero(scope: Record<string, unknown> = {}): string {
 
 describe('AUD-DASH-025: the position table keys rows by token and counts zero attempts', () => {
     it('row-key-badge-trade-id: two positions in one token share a key, a zero count reads "(0 attempts)", and tradeId is typed number', (ctx) => {
-        const [a, b] = keysOfTwoInOneToken();
+        const [a, b] = keysOfTwoInOneToken({ positionRowKey });
         expect(serverTradeIdType()).toBe('number | null');
 
-        knownBug(ctx, 'AUD-DASH-025', {
+        // closes-finding: AUD-DASH-025
+        fixedBug(ctx, 'AUD-DASH-025', {
             claim: 'row-key-badge-trade-id',
             correct: { keysDistinct: true, badgeAtZero: 'Exit failed — still held', dashboardTradeIdType: 'number | null' },
-            observed: { keysDistinct: false, badgeAtZero: 'Exit failed — still held (0 attempts)', dashboardTradeIdType: 'number' },
-            actual: { keysDistinct: a !== b, badgeAtZero: badgeAtZero(), dashboardTradeIdType: tradeIdType(dashboardSource('types/api.ts').file, 'Position') },
-            expectedPlain: 'each position has its own row key, a zero count is not shown, and tradeId may be null as the server sends it',
-            actualPlain: 'two positions in one token share a row key, the badge reads "(0 attempts)", and tradeId is typed number',
+            actual: { keysDistinct: a !== b, badgeAtZero: badgeAtZero({ failedHeldBadge }), dashboardTradeIdType: tradeIdType(dashboardSource('types/api.ts').file, 'Position') },
         });
     });
 });

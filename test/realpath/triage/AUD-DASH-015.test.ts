@@ -16,17 +16,21 @@
 // beside a second position of known unrealized P&L one unit of currency below the first's realized P&L.
 //   Correct:  "P&L unavailable", and the position with no P&L sorts after the one with a P&L.
 //   Observed before the fix: formatPnL of the realized P&L (the whole cost as a loss), and it sorts first.
+// Since the 24-28 fix the cell shows dashboard/src/lib/positionRows.ts pnlCellText(pos) and the table sorts with
+// comparePositionsByPnl; the claim runs the table's same cell and sort (now calling them) on the same real position:
+// a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, type Scenario } from '../harness/world';
 import { formatPnL } from '../../../dashboard/src/utils/formatters';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
 import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval';
+import { comparePositionsByPnl, pnlCellText } from '../../../dashboard/src/lib/positionRows';
 
 const GET_AMOUNTS_OUT = 'getAmountsOut(uint256,address[])';
 
@@ -74,13 +78,11 @@ describe('AUD-DASH-015: a position with no live value shows its whole cost as a 
         expect(typeof p.pnl === 'number' && p.pnl < 0).toBe(true);
         const other = { ...p, tradeId: Number(p.tradeId) + 1, unrealizedPnl: (p.pnl as number) - 1 };
 
-        knownBug(ctx, 'AUD-DASH-015', {
+        // closes-finding: AUD-DASH-015
+        fixedBug(ctx, 'AUD-DASH-015', {
             claim: 'null-pnl-shows-cost-loss',
             correct: { pnlCell: 'P&L unavailable', order: [other.tradeId, p.tradeId] },
-            observed: { pnlCell: formatPnL(p.pnl as number), order: [p.tradeId, other.tradeId] },
-            actual: { pnlCell: pnlCell(p), order: sortedIds([p, other]) },
-            expectedPlain: 'a position with no live value shows "P&L unavailable" and sorts after the positions with a P&L',
-            actualPlain: 'it shows its realized P&L, the whole cost as a loss, and sorts as if that loss were real',
+            actual: { pnlCell: pnlCell(p, { pnlCellText }), order: sortedIds([p, other], { comparePositionsByPnl }) },
         });
     });
 });

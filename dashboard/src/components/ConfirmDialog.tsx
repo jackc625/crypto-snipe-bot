@@ -10,6 +10,14 @@ interface ConfirmDialogProps {
   onConfirm: () => void;
   onDismiss: () => void;
   requireConfirmText?: string;
+  /**
+   * Plan 24-28 (AUD-DASH-027): the confirmed action is running. Confirm shows `busyLabel` and both buttons are
+   * disabled (a second press would send it again; closing would hide its outcome).
+   */
+  busy?: boolean;
+  busyLabel?: string;
+  /** Plan 24-28 (AUD-DASH-027): the action's failure, shown in the dialog. */
+  error?: string | null;
 }
 
 export function ConfirmDialog({
@@ -22,17 +30,21 @@ export function ConfirmDialog({
   onConfirm,
   onDismiss,
   requireConfirmText,
+  busy = false,
+  busyLabel,
+  error,
 }: ConfirmDialogProps) {
   const [inputValue, setInputValue] = useState('');
   const [validationError, setValidationError] = useState('');
 
   if (!open) return null;
 
-  const confirmDisabled = requireConfirmText
+  const confirmDisabled = busy || (requireConfirmText
     ? inputValue !== requireConfirmText
-    : false;
+    : false);
 
   const handleConfirm = () => {
+    if (busy) return;
     if (requireConfirmText && inputValue !== requireConfirmText) {
       setValidationError('You must type CONFIRM exactly to proceed.');
       return;
@@ -43,6 +55,7 @@ export function ConfirmDialog({
   };
 
   const handleDismiss = () => {
+    if (busy) return;
     setInputValue('');
     setValidationError('');
     onDismiss();
@@ -84,10 +97,15 @@ export function ConfirmDialog({
           </div>
         )}
 
+        {error && (
+          <p role="alert" className="text-sm text-loss mt-4">{error}</p>
+        )}
+
         <div className="flex justify-end gap-3 mt-6">
           <button
             onClick={handleDismiss}
-            className="px-4 py-2 rounded text-sm bg-surface-lighter text-text-muted hover:text-text transition-colors"
+            disabled={busy}
+            className={`px-4 py-2 rounded text-sm bg-surface-lighter text-text-muted transition-colors ${busy ? 'opacity-50 cursor-not-allowed' : 'hover:text-text'}`}
           >
             {dismissLabel}
           </button>
@@ -98,7 +116,7 @@ export function ConfirmDialog({
               confirmDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:opacity-90'
             }`}
           >
-            {confirmLabel}
+            {busy && busyLabel ? busyLabel : confirmLabel}
           </button>
         </div>
       </div>
