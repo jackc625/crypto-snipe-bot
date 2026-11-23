@@ -2,7 +2,7 @@
 # Usage: bash mkcard.sh <plan 24-NN> <slice> "<tasks>"   (notes at orchestrator/notes/<plan>-s<slice>.md)
 # Writes <scratchpad>/card-<plan>-s<slice>.md : build-card.js output plus the commit-trailer block.
 set -e
-SP="${ORCH_SP:?set ORCH_SP to this session's scratchpad}"
+SP="${ORCH_SP:?set ORCH_SP to this session scratchpad}"
 cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot
 export PATH="/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH"
 N=.planning/phases/24-capital-safety-fixes/orchestrator/notes/$1-s$2.md

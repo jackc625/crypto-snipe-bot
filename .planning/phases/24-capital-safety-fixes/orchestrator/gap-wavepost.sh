@@ -1,4 +1,4 @@
-SP="${ORCH_SP:?set ORCH_SP to this session's scratchpad}"; source "$SP/gsd.sh" 2>/dev/null; cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot
+SP="${ORCH_SP:?set ORCH_SP to this session scratchpad}"; source "$SP/gsd.sh" 2>/dev/null; cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot
 PLAN="$1"
 for q in verify-schema-drift verify-codebase-drift ui-safety-gate; do R=$(gsd_run check $q 24 --raw 2>/dev/null) && E=0 || E=$?; echo "$q exit=$E $(echo "$R" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log("block="+j.block+" msg="+String(j.message||"").slice(0,200)+(j.spawn_mapper?" spawn_mapper":""))}catch{console.log("unparseable: "+s.slice(0,200))}})')"; done
 R=$(gsd_run check evaluation-scope --plan "24-${PLAN#24-}" --commits-only --raw 2>/dev/null) && E=0 || E=$?; echo "evaluation-scope exit=$E commits=$(echo "$R" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).commits.length)}catch{console.log("?")}})')"
