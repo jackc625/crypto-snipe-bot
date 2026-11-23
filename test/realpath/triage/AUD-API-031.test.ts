@@ -11,12 +11,14 @@
 // simulated ETH chain with no open position. The operator presses Emergency Sell All, two minutes of fake time pass,
 // and the operator presses again. Measured: the pause row's paused_at and paused_by after each press.
 //   Correct: the second press keeps the first press's paused_at (still paused by emergency-sell).
-//   Observed: the second press writes its own time into paused_at.
+//   Observed before the 24-28 fix: the second press writes its own time into paused_at.
+// Since the fix, pauseForEmergency keeps a pause already set by Emergency Sell All as it is: the claim below is a
+// fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, type Scenario } from '../harness/world';
 import { openEmergencyDash } from './fixtures/AUD-API-004-emergency';
 import { driveFor, pressed } from './fixtures/AUD-API-019-job';
@@ -44,13 +46,11 @@ describe('AUD-API-031: a second Emergency press re-writes the pause time', () =>
         expect((await pressed(sc, d)).status).toBe(200);
         const second = pauseRow(sc);
 
-        knownBug(ctx, 'AUD-API-031', {
+        // closes-finding: AUD-API-031
+        fixedBug(ctx, 'AUD-API-031', {
             claim: 'second-press-rewrites-pause-time',
             correct: { paused: 1, pausedBy: 'emergency-sell', pausedAtMovedBySeconds: 0 },
-            observed: { paused: 1, pausedBy: 'emergency-sell', pausedAtMovedBySeconds: 120 },
             actual: { paused: second.paused, pausedBy: second.paused_by, pausedAtMovedBySeconds: (second.paused_at ?? 0) - (first.paused_at ?? 0) },
-            expectedPlain: 'the second press keeps the time the first press paused buying',
-            actualPlain: 'the second press writes its own time into the pause row, so the banner shows the latest press',
         });
     });
 });

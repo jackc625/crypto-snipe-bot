@@ -57,6 +57,13 @@ export const EMERGENCY_PAUSED_BY = 'emergency-sell';
  */
 function pauseForEmergency(emergencyLog: typeof log): { ok: true } | { ok: false; error: string } {
     try {
+        // Plan 24-28 Task 2 (AUD-API-031, 24-REVIEW.md IN-42): a press while buying is already paused by Emergency
+        // Sell All keeps that pause as it is, so paused_at (and the banner's time) stays the time buying stopped.
+        const current = getPauseState.get() as { paused: number; paused_at: number | null; paused_by: string | null } | undefined;
+        if (current !== undefined && current.paused === 1 && current.paused_by === EMERGENCY_PAUSED_BY) {
+            emergencyLog.info({ pausedAt: current.paused_at, op: 'operator.emergency.already-paused' }, 'Emergency Sell All: buying is already paused by Emergency Sell All; the pause is kept as it is');
+            return { ok: true };
+        }
         const ts = Math.floor(Date.now() / 1000);
         const reason = 'Emergency Sell All pressed on the dashboard';
         setPauseState.run(ts, EMERGENCY_PAUSED_BY, reason);
