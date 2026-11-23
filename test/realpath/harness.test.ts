@@ -134,8 +134,8 @@ describe('realpath harness', () => {
         // D-30): schema 13, the exit_state rebuild (nullable entry price, probe and sell-tax columns); Task 9
         // (D-36): schema 14, completed tiers by target value; plan 24-17 (AUD-EXIT-017): schema 15, the
         // exit_attempts table; plan 24-19: schema 16, the antirug_breaker table, and schema 17 (AUD-DASH-003),
-        // the antirug_dryrun_events table.
-        expect(graph.db.pragma('user_version', { simple: true })).toBe(17);
+        // the antirug_dryrun_events table; plan 24-28 Task 4 (D-259): schema 18, the chain_stop table.
+        expect(graph.db.pragma('user_version', { simple: true })).toBe(18);
 
         await graph.bot.startDexListener(ctx, dex, sc.registry);
         await stepUntilTrue(

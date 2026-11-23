@@ -3276,8 +3276,17 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
             ctx.log.debug({ op: 'dex.poll.skip-in-flight', dex: dex.name }, v3 ? 'V3 HTTP poll tick skipped: the previous tick is still running' : 'HTTP poll tick skipped: the previous tick is still running');
             return;
         }
-        // D-46: a stopped chain's poller has no interval; this holds if a tick still fires.
-        if (isChainStopped(ctx.chain.name)) {
+        // D-46: a stopped chain's poller has no interval; this holds if a tick still fires. Plan 24-28 Task 4 (AUD-API-028,
+        // D-259): the stopped set is read from the saved stops on first use, and that read can fail; the tick is then
+        // skipped (fail closed, logged), never left to reject the un-awaited tick.
+        let stoppedNow: boolean;
+        try {
+            stoppedNow = isChainStopped(ctx.chain.name);
+        } catch (err) {
+            ctx.log.error({ err, op: 'dex.poll.stop-read-failed', chain: ctx.chain.name, dex: dex.name }, 'HTTP poll tick skipped: the saved chain stops could not be read');
+            return;
+        }
+        if (stoppedNow) {
             ctx.log.info({ op: 'buy.skip.chain-stopped', chain: ctx.chain.name, dex: dex.name, source: 'http-poller' }, 'HTTP poll tick skipped: the chain is stopped from the dashboard');
             return;
         }

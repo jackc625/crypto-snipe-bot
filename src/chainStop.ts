@@ -19,9 +19,11 @@
 // table, schema version 18) and survives a crash or restart until Start: Stop writes the chain's row, Start deletes
 // it, and the first read of the stopped set in a process loads every saved row (logged, op chain.stop.restored).
 // Was: in memory only, so a restart silently resumed buying on a chain the operator had stopped. Fail closed: while
-// the saved stops cannot be read, every chain reads as stopped (op chain.stop.read-failed; the read is retried at the
-// next check); a Stop whose row cannot be written still stops the chain in this process and says so; a Start whose
-// row cannot be deleted is refused (the chain stays stopped, in memory and on disk).
+// the saved stops cannot be read, isChainStopped throws that read's error (op chain.stop.read-failed; the read is
+// retried at the next check), so every caller fails as on any other failed database read there: a buy handler
+// rejects (contained at its dispatch, AUD-BUY-005), a deliberate buy is refused, an HTTP poll tick is skipped; a Stop
+// still stops the chain in this process (its row is written when the database allows, else it says so); a Start whose
+// saved stop cannot be read or deleted is refused (the chain stays stopped, in memory and on disk).
 
 import { EPOCH } from './guards/epoch';
 import { registerSingleton } from './guards/singleton';
@@ -42,23 +44,23 @@ const stopped = new Set<string>();
 /** True once the saved stops were loaded into `stopped` in this process. */
 let seeded = false;
 
-/** Load the saved stops into the set once per process; false while they cannot be read (fail closed). */
-function ensureSeeded(): boolean {
-    if (seeded) return true;
+/** Load the saved stops into the set once per process; throws the read's error while they cannot be read. */
+function ensureSeeded(): void {
+    if (seeded) return;
+    let rows: Array<{ chain: string; stopped_at: number }>;
     try {
-        const rows = listChainStops.all() as Array<{ chain: string; stopped_at: number }>;
-        for (const r of rows) stopped.add(r.chain);
-        seeded = true;
-        if (rows.length > 0) {
-            log.warn(
-                { op: 'chain.stop.restored', chains: rows.map((r) => ({ chain: r.chain, stoppedAt: r.stopped_at })) },
-                'Chains stopped from the dashboard before this start stay stopped: nothing buys on them until Start',
-            );
-        }
-        return true;
+        rows = listChainStops.all() as Array<{ chain: string; stopped_at: number }>;
     } catch (err) {
-        log.error({ err, op: 'chain.stop.read-failed' }, 'The saved chain stops could not be read: every chain reads as stopped until they can be');
-        return false;
+        log.error({ err, op: 'chain.stop.read-failed' }, 'The saved chain stops could not be read: no chain can be told running until they can be');
+        throw err;
+    }
+    for (const r of rows) stopped.add(r.chain);
+    seeded = true;
+    if (rows.length > 0) {
+        log.warn(
+            { op: 'chain.stop.restored', chains: rows.map((r) => ({ chain: r.chain, stoppedAt: r.stopped_at })) },
+            'Chains stopped from the dashboard before this start stay stopped: nothing buys on them until Start',
+        );
     }
 }
 
@@ -77,9 +79,9 @@ function pollerKey(chain: string, dex: string): string {
     return `${chain}:${dex}`;
 }
 
-/** True while the chain is stopped from the dashboard (and for every chain while the saved stops cannot be read). */
+/** True while the chain is stopped from the dashboard. Throws while the saved stops cannot be read (fail closed). */
 export function isChainStopped(chain: string): boolean {
-    if (!ensureSeeded()) return true;
+    ensureSeeded();
     return stopped.has(chain);
 }
 
@@ -104,7 +106,12 @@ export interface ChainStopResult {
  * process (the safe direction) and is reported in the result.
  */
 export function markChainStopped(chain: string): ChainStopResult {
-    ensureSeeded();
+    try {
+        ensureSeeded();
+    } catch {
+        // The saved stops cannot be read: the chain is stopped in this process all the same (the safe direction); its
+        // row is written below if the database takes it.
+    }
     if (stopped.has(chain)) return { changed: false, saved: true };
     stopped.add(chain);
     for (const p of pollers.values()) if (p.chain === chain) p.handle.stop();
@@ -139,7 +146,11 @@ export interface ChainStartResult {
  * whose row cannot be deleted changes nothing (the chain stays stopped, here and after a restart).
  */
 export function markChainStarted(chain: string): ChainStartResult {
-    ensureSeeded();
+    try {
+        ensureSeeded();
+    } catch (err) {
+        return { changed: false, error: `the saved stops could not be read: ${err instanceof Error ? err.message : String(err)}` };
+    }
     if (!stopped.has(chain)) return { changed: false };
     try {
         deleteChainStop.run(chain);

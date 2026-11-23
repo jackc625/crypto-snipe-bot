@@ -81,7 +81,7 @@ describe('AUD-SCRIPTS-013: R9 on a multi-version range and tables checked by row
             actual: { r9Passes: r.result === 'pass' },
         });
         // Correct-behavior detail: the failure names the table and the declared-changes rule.
-        expect(r.failures.some((f) => f.startsWith('table lp_baseline changed across the upgrade, and no version in 8..17 declares that it changes')), JSON.stringify(r.failures)).toBe(true);
+        expect(r.failures.some((f) => f.startsWith(`table lp_baseline changed across the upgrade, and no version in 8..${CURRENT_SCHEMA_VERSION} declares that it changes`)), JSON.stringify(r.failures)).toBe(true);
     });
 
     it("a 7 -> current run whose step flips a zero-amount open buy's status fails R9", (ctx) => {
