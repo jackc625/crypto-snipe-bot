@@ -28,20 +28,27 @@
 //   - dashboard/src/components/anti-rug/CircuitBreakerBanner.tsx — visual analog
 //   - dashboard/src/hooks/WebSocketContext.tsx — useWs().pauseState source
 
+//
+// Plan 24-28 Task 5 (AUD-DASH-021 and AUD-DASH-014, 24-REVIEW.md WR-44 and WR-45): the Resume button's state and the
+// banner's variant come from dashboard/src/lib/pauseState.ts. A press is tied to the pause it was made on, so a later
+// pause always shows an enabled Resume (the banner stays mounted while not paused); a failed Resume shows its reason
+// here, not only in the console. A pause state the bot could not read (GET /pause's 503) shows "Pause state unknown
+// (DB read failed): treat as paused; see the logs."
+
 import { useState } from 'react';
 import { PauseCircle } from 'lucide-react';
 import { useWs } from '../hooks/WebSocketContext';
+import type { HttpAnswer } from '../lib/emergencyJob';
+import { RESUME_IDLE, UNKNOWN_PAUSE_HEADING, pauseBannerVariant, resumeAnswered, resumeButton, resumePressed, type ResumeControl } from '../lib/pauseState';
 
 export function PauseBanner() {
   const { pauseState } = useWs();
   // WR-04 fix: track in-flight resume so a double-click cannot fire a second
-  // POST /api/controls/resume. The previous version allowed two POSTs to race
-  // → two clearPauseState writes → two broadcast events → audit-log noise.
-  // On network failure we re-enable the button so the operator can retry; on
-  // success, the WS pause_state_change event drives the component to unmount
-  // (no need to reset resuming).
-  const [resuming, setResuming] = useState(false);
+  // POST /api/controls/resume (the button is disabled while the request runs).
+  const [resume, setResume] = useState<ResumeControl>(RESUME_IDLE);
   if (!pauseState || !pauseState.paused) return null;
+  const button = resumeButton(resume, pauseState);
+  const variant = pauseBannerVariant(pauseState);
 
   // Format unix seconds → operator-localised string. Null falls back to a
   // sentinel rather than rendering "Invalid Date" — the GET /api/controls/pause
@@ -50,24 +57,24 @@ export function PauseBanner() {
     ts ? new Date(ts * 1000).toLocaleString() : 'unknown';
 
   async function handleResume() {
-    if (resuming) return;
-    setResuming(true);
+    if (button.disabled) return;
+    const pressed = resumePressed(pauseState);
+    setResume(pressed);
+    let answer: HttpAnswer;
     try {
       // credentials: 'include' is required by the dashboard session-cookie auth
       // middleware (matches the same pattern as useApi.ts and the CB-reset POST).
       const res = await fetch('/api/controls/resume', { method: 'POST', credentials: 'include' });
-      if (!res.ok) throw new Error(`Resume failed: ${res.status}`);
-      // Deliberately do NOT setPauseState locally — the WS pause_state_change
-      // event (broadcast by controls.ts POST /resume handler) drives the
-      // component unmount. This keeps the server as the single source of truth
-      // for pause state.
-    } catch (e) {
-      // Network failure → leave the banner visible and re-enable the button so
-      // the operator can retry by clicking Resume again, or fall back to
-      // `npm run resume` on the host.
-      console.error('Resume request failed', e);
-      setResuming(false);
+      answer = { status: res.status, body: await res.json().catch(() => null) };
+      // Deliberately do NOT set the pause state locally — the WS pause_state_change
+      // event (broadcast by controls.ts POST /resume handler) hides the banner.
+      // This keeps the server as the single source of truth for pause state.
+    } catch {
+      answer = { status: 0, body: null };
     }
+    if (answer.status !== 200) console.error('Resume request failed', answer);
+    // Only the press this request belongs to takes its answer.
+    setResume((current) => (current === pressed ? resumeAnswered(current, answer) : current));
   }
 
   return (
@@ -75,7 +82,12 @@ export function PauseBanner() {
       <div className="flex items-start gap-3">
         <PauseCircle className="w-5 h-5 shrink-0 mt-0.5 text-loss" />
         <div className="flex-1">
-          {pauseState.pausedBy === 'emergency-sell' ? (
+          {variant === 'unknown' ? (
+            <>
+              <h2 className="text-xl font-bold leading-[1.2] text-loss">{UNKNOWN_PAUSE_HEADING}</h2>
+              <p className="text-sm mt-1 text-text-muted">{pauseState.reason ?? 'The pause state could not be read.'}</p>
+            </>
+          ) : variant === 'emergency-sell' ? (
             <>
               {/* Plan 24-18 Task 5 (AUD-API-015, D-48): Emergency Sell All paused buying before it sold. */}
               <h2 className="text-xl font-bold leading-[1.2] text-loss">BOT PAUSED</h2>
@@ -94,13 +106,14 @@ export function PauseBanner() {
           <button
             type="button"
             onClick={handleResume}
-            disabled={resuming}
+            disabled={button.disabled}
             className={`inline-flex items-center gap-2 mt-3 bg-accent text-white rounded px-4 py-2 text-sm hover:opacity-90 transition-colors ${
-              resuming ? 'opacity-50 cursor-not-allowed' : ''
+              button.disabled ? 'opacity-50 cursor-not-allowed' : ''
             }`}
           >
-            {resuming ? 'Resuming...' : 'Resume'}
+            {button.label}
           </button>
+          {button.error && <p className="text-sm mt-2 text-loss">{button.error}</p>}
         </div>
       </div>
     </div>

@@ -17,18 +17,19 @@
 //   - bannerHeading: the banner's heading for a pause state read as unknown.
 //   Correct: the 503's paused true and pausedBy 'unknown' are applied, and the banner reads "Pause state unknown (DB
 //            read failed): treat as paused; see the logs." Observed before the fix: nothing applied, no such heading.
+// Since the 24-28 fix, refreshFromRest hands the answer to dashboard/src/lib/pauseState.ts pauseStateFromRest (a 503 is
+// applied as paused by 'unknown') and PauseBanner shows UNKNOWN_PAUSE_HEADING for pauseBannerVariant 'unknown': the
+// claim reads both through the pure module with the real answer, and checks that the hook and the banner use it.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
-import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, type Scenario } from '../harness/world';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { ancestorsOf, callsOf, dashboardSource, stringTextsUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
-
-const UNKNOWN_HEADING = 'Pause state unknown (DB read failed): treat as paused; see the logs.';
+import { UNKNOWN_PAUSE_HEADING, pauseBannerVariant, pauseStateFromRest } from '../../../dashboard/src/lib/pauseState';
+import { callsOf, dashboardSource, importsOf, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
 
 describe("AUD-DASH-014: the dashboard discards GET /pause's fail-closed 503", () => {
     it('pause-503-discarded: a 503 paused true / pausedBy unknown answer is not applied, so no banner shows', { timeout: 120_000 }, async (ctx) => {
@@ -50,22 +51,19 @@ describe("AUD-DASH-014: the dashboard discards GET /pause's fail-closed 503", ()
         const hook = dashboardSource('hooks/useWebSocket.ts');
         const refresh = variableInit(hook, 'refreshFromRest');
         expect(refresh, 'useWebSocket refreshFromRest').not.toBeNull();
-        const sets = callsOf(refresh!, 'setPauseState');
-        expect(sets.length, 'refreshFromRest sets the pause state').toBeGreaterThan(0);
-        // The guards (if conditions) between refreshFromRest and its pause-state set.
-        const guards = sets.map((c) => ancestorsOf(c, refresh!).filter((a): a is ts.IfStatement => ts.isIfStatement(a)).map((a) => a.expression.getText()));
-        const onlyOk = guards.every((g) => g.length > 0 && g.every((t) => t === 'pauseRes.ok'));
-        const applied = onlyOk ? null : { paused: body.paused, pausedBy: body.pausedBy };
+        // The hook hands the pause answer to the pure module and sets what it returns.
+        const hookUsesModule = importsOf(hook, 'pauseStateFromRest').includes('../lib/pauseState') && callsOf(refresh!, 'pauseStateFromRest').length === 1;
+        const state = pauseStateFromRest({ status: reply.status, body: reply.body });
+        const applied = hookUsesModule && state !== null ? { paused: state.paused, pausedBy: state.pausedBy } : null;
         const banner = dashboardSource('components/PauseBanner.tsx');
-        const bannerHeading = stringTextsUnder(banner.file).includes(UNKNOWN_HEADING) ? UNKNOWN_HEADING : null;
+        const bannerUsesModule = importsOf(banner, 'pauseBannerVariant').includes('../lib/pauseState') && importsOf(banner, 'UNKNOWN_PAUSE_HEADING').includes('../lib/pauseState');
+        const bannerHeading = bannerUsesModule && state !== null && pauseBannerVariant(state) === 'unknown' ? UNKNOWN_PAUSE_HEADING : null;
 
-        knownBug(ctx, 'AUD-DASH-014', {
+        // closes-finding: AUD-DASH-014
+        fixedBug(ctx, 'AUD-DASH-014', {
             claim: 'pause-503-discarded',
-            correct: { status: 503, applied: { paused: true, pausedBy: 'unknown' }, bannerHeading: UNKNOWN_HEADING },
-            observed: { status: 503, applied: null, bannerHeading: null },
+            correct: { status: 503, applied: { paused: true, pausedBy: 'unknown' }, bannerHeading: 'Pause state unknown (DB read failed): treat as paused; see the logs.' },
             actual: { status: reply.status, applied, bannerHeading },
-            expectedPlain: 'A pause state the bot cannot read shows the banner "Pause state unknown (DB read failed): treat as paused"',
-            actualPlain: "The hook drops GET /pause's 503 paused-true answer, so the dashboard shows no banner, as if not paused",
         });
     });
 });

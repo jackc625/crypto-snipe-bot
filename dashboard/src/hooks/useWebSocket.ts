@@ -12,6 +12,7 @@ import type {
   PauseState,
   PauseStateChangePayload,
 } from '../types/api';
+import { pauseStateFromRest } from '../lib/pauseState';
 
 interface UseWebSocketResult {
   connected: boolean;
@@ -96,17 +97,11 @@ export function useWebSocket(): UseWebSocketResult {
         const chainData = await chainRes.json();
         setChainStatuses(chainData.chains || []);
       }
-      if (pauseRes.ok) {
-        const pauseData = await pauseRes.json() as PauseState;
-        // Normalise the GET /api/controls/pause shape to PauseState
-        // (controls.ts:GET returns the same shape verbatim per Plan 20-05).
-        setPauseState({
-          paused: !!pauseData.paused,
-          pausedAt: pauseData.pausedAt ?? null,
-          pausedBy: pauseData.pausedBy ?? null,
-          reason: pauseData.reason ?? null,
-        });
-      }
+      // Plan 24-28 Task 5 (AUD-DASH-014, 24-REVIEW.md WR-45): the route's fail-closed 503 (paused true, pausedBy
+      // 'unknown': the bot could not read its pause row) is applied like a 200, so the banner shows
+      // (dashboard/src/lib/pauseState.ts pauseStateFromRest); any other answer keeps the state shown.
+      const pause = pauseStateFromRest({ status: pauseRes.status, body: await pauseRes.json().catch(() => null) });
+      if (pause) setPauseState(pause);
     } catch {
       // REST refresh failed silently -- WebSocket push will deliver state
     }

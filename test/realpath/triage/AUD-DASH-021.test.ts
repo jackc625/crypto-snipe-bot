@@ -17,16 +17,21 @@
 //   - failureShown: does the catch of a failed Resume set anything the banner renders (beyond the console and
 //     re-enabling the button)?
 //   Correct: both true. Observed before the fix: both false.
+// Since the 24-28 fix, the button's state comes from dashboard/src/lib/pauseState.ts (resumePressed, resumeAnswered,
+// resumeButton): a press is tied to the pause it was made on, a 200 re-enables the button, and a failed answer gives
+// a message the banner renders. The claim drives that module with the real answers above (the success, then the
+// second pause as GET /pause reads it, then the real 500) and checks that the banner uses it.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
+import { pauseStateFromRest, resumeAnswered, resumeButton, resumePressed } from '../../../dashboard/src/lib/pauseState';
 import { createScenario, type Scenario } from '../harness/world';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { ancestorsOf, callsOf, dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
+import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
 
 /** The message the database gives for the refused resume write. */
 const RESUME_FAULT = 'test: the resume write is refused';
@@ -41,6 +46,8 @@ describe('AUD-DASH-021: the Resume button stays disabled after a successful Resu
 
         // Setup facts through the real routes: pause, a Resume that succeeds, a second pause, a Resume that fails.
         await pause();
+        const paused = await dash.request('GET', '/api/controls/pause', { cookie });
+        expect(paused).toMatchObject({ status: 200, body: { paused: true, pausedBy: 'dashboard' } });
         const resumeOk = await dash.request('POST', '/api/controls/resume', { cookie });
         expect(resumeOk.status).toBe(200);
         await pause();
@@ -51,27 +58,25 @@ describe('AUD-DASH-021: the Resume button stays disabled after a successful Resu
         expect(resumeFailed).toMatchObject({ status: 500, body: { error: `Resume failed: ${RESUME_FAULT}` } });
 
         const banner = dashboardSource('components/PauseBanner.tsx');
-        const resets = callsOf(banner.file, 'setResuming').filter((c) => c.arguments.length === 1 && c.arguments[0].kind === ts.SyntaxKind.FalseKeyword);
-        const resetOutsideCatch = resets.some((c) => !ancestorsOf(c).some((a) => ts.isCatchClause(a)));
-        // A failed Resume's catch: every call in it other than console.* and setResuming(...).
-        const catches = nodesUnder(banner.file).filter((n): n is ts.CatchClause => ts.isCatchClause(n));
-        const shownInCatch = catches.some((c) =>
-            nodesUnder(c.block).some((n) => {
-                if (!ts.isCallExpression(n)) return false;
-                const e = n.expression;
-                if (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === 'console') return false;
-                if (ts.isIdentifier(e) && e.text === 'setResuming') return false;
-                return true;
-            }),
-        );
+        const uses = (name: string): boolean => importsOf(banner, name).includes('../lib/pauseState');
+        const bannerUsesModule = uses('resumePressed') && uses('resumeAnswered') && uses('resumeButton') && callsOf(banner.file, 'resumeButton').length > 0;
+        // The rendered error is the button view's error (button.error), not a console line.
+        const rendersError = nodesUnder(banner.file).some((n) => ts.isJsxExpression(n) && n.expression !== undefined && /\bbutton\.error\b/.test(n.expression.getText()));
+        // The first and the second pause as the banner holds them (GET /pause's answers through the hook's module).
+        const firstPause = pauseStateFromRest({ status: paused.status, body: paused.body });
+        const secondPause = pauseStateFromRest({ status: repaused.status, body: repaused.body });
+        const afterSuccess = resumeAnswered(resumePressed(firstPause), { status: resumeOk.status, body: resumeOk.body });
+        const onRepause = resumeButton(afterSuccess, secondPause);
+        const afterFailure = resumeButton(resumeAnswered(resumePressed(secondPause), { status: resumeFailed.status, body: resumeFailed.body }), secondPause);
 
-        knownBug(ctx, 'AUD-DASH-021', {
+        // closes-finding: AUD-DASH-021
+        fixedBug(ctx, 'AUD-DASH-021', {
             claim: 'resume-stays-disabled',
             correct: { buttonEnabledAfterRepause: true, failureShown: true },
-            observed: { buttonEnabledAfterRepause: false, failureShown: false },
-            actual: { buttonEnabledAfterRepause: resetOutsideCatch, failureShown: shownInCatch },
-            expectedPlain: 'After a successful Resume the next pause shows an enabled Resume button, and a failed Resume shows a message on the banner',
-            actualPlain: 'The button stays disabled ("Resuming...") after its first success until a reload, and a failed Resume shows only in the console',
+            actual: {
+                buttonEnabledAfterRepause: bannerUsesModule && !onRepause.disabled && onRepause.label === 'Resume',
+                failureShown: bannerUsesModule && rendersError && afterFailure.error === `Resume failed (HTTP 500: ${RESUME_FAULT}). Try again or run npm run resume on the host.`,
+            },
         });
     });
 });

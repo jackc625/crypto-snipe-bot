@@ -129,7 +129,9 @@ export interface CbResetPayload {
 export interface PauseState {
   paused: boolean;
   pausedAt: number | null;  // unix seconds
-  pausedBy: 'dashboard' | 'cli' | 'preflight' | 'manual' | 'emergency-sell' | null;
+  // 'unknown': GET /api/controls/pause failed closed (503: the bot could not read its pause row), plan 24-28 Task 5
+  // (AUD-DASH-014); shown as paused.
+  pausedBy: 'dashboard' | 'cli' | 'preflight' | 'manual' | 'emergency-sell' | 'unknown' | null;
   reason: string | null;
 }
 
