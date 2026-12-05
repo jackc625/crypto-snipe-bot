@@ -47,7 +47,7 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { Transaction, getAddress } from 'ethers';
+import { MaxUint256, Transaction, getAddress } from 'ethers';
 import { REVERT_EMPTY, encodeResult, harnessState, revertReason, type HoldHandle, type Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
@@ -559,6 +559,105 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
         expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([r.pos.tradeId]);
         // trades.status is not pinned: the failed-held row's status is AUD-API-001's claim (D-23, 24-09).
+    });
+
+    // Plan 24-30 Task 3 (threat T-24-10515, ruling D-601; a coverage case, not a finding): the re-arm of the exit
+    // poll after the anti-rug dispatch's watchdog gives up an upgrade it requested (src/exitEngine.ts
+    // executeFullSell's finally: releaseSellLock answers 'upgrade-cancelled', then rearmPollIfHeld). The routine
+    // stop-loss exit runs through the real poll and worker and holds the sell lock; the anti-rug exit goes through
+    // the real dispatch (src/anti-rug/exitTrigger.ts triggerAntiRugExit, which clears the token's poll timer and
+    // gives up at its own watchdog bound, exitGiveUpMs). Every private bundle misses, and the upgraded exit's public
+    // fallback is kept out of blocks past that bound, so the watchdog gives up while the routine exit still holds
+    // the lock; then the fallback mines and reverts (status 0), so the routine exit ends with the position NOT sold.
+    // Asserted: when the lock is released with the upgrade cancelled the poll is armed again (a poll timer
+    // registered, re-armed once since the give-up), the position is polled again, and it can still exit (once sells
+    // execute again, the next stop-loss sells it).
+    it('watchdog-gave-up-upgrade-rearms-poll: a routine exit that outlives the anti-rug dispatch\'s watchdog ends unsold and the exit poll is re-armed, polls again and can still exit', { timeout: 300_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
+        const { node } = sc;
+        const pos = await heldPosition(sc);
+        node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+        const router = sellRouterOf(sc);
+        const wallet = sc.wallet.address.toLowerCase();
+        // The wallet's balance counts only sells that executed (status 1): a reverted sell leaves the position held.
+        sc.node.setRead(sc.token, 'balanceOf(address)', ({ args }) => {
+            const who = String(args[0]).toLowerCase();
+            if (who === sc.pair.toLowerCase()) return encodeResult(['uint256'], [sc.reserves.token]);
+            if (who !== wallet) return encodeResult(['uint256'], [0n]);
+            const sold = sellsSince(sc, 0).filter((x) => node.succeeded(x.hash)).reduce((a, x) => a + decodeSellRaw(x.raw, router, sc.token)!.amountIn, 0n);
+            const left = pos.bought - sold;
+            return encodeResult(['uint256'], [left > 0n ? left : 0n]);
+        });
+        // The public fallback sell reverts on chain while `revertFallback` holds (one read decides estimate and execution).
+        let revertFallback = true;
+        sc.node.setRead(router, FOT_SELL_SIG, () => (revertFallback && sellsSince(sc, fromSubmit).some((x) => x.route === 'public') ? revertReason('UniswapV2: K') : '0x'));
+        const fromSubmit = node.submitted.length;
+        const fromLog = recordedLogs().length;
+        const publicSells = (): Submitted[] => sellsSince(sc, fromSubmit).filter((x) => x.route === 'public');
+        // The chain: no builder includes a bundle; the wallet's public transactions mine within half a second but the
+        // fallback sells while `holdFallback`; an empty block every 12 s.
+        let holdFallback = true;
+        let lastBlockAt = Date.now();
+        const drive = async (until: () => boolean, maxMs: number, what: string): Promise<void> => {
+            const end = Date.now() + maxMs;
+            while (!until()) {
+                if (Date.now() >= end) throw new Error(`watchdog-gave-up-upgrade-rearms-poll: ${what} did not happen within ${maxMs} virtual ms`);
+                await stepFor(500, 100);
+                const fallback = new Set(publicSells().map((x) => x.hash));
+                const mineNow = node.submitted.filter((x) => x.status === 'accepted' && x.route === 'public' && (x.tx.from ?? '').toLowerCase() === wallet && !(holdFallback && fallback.has(x.hash))).map((x) => x.hash);
+                if (mineNow.length > 0 || Date.now() - lastBlockAt >= 12_000) {
+                    node.mine({ include: mineNow });
+                    lastBlockAt = Date.now();
+                }
+            }
+        };
+
+        // The routine stop-loss exit: another wallet dumps 30 percent of the pool's tokens; the real poll fires it.
+        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+        await drive(() => opEntries('exit.full.submitted', fromLog).some((o) => o.reason === 'stop-loss'), 60_000, 'the routine stop-loss exit starting');
+        // The anti-rug exit through the real dispatch: it requests the upgrade of the routine exit and waits.
+        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+        let dispatched: boolean | 'threw' | undefined;
+        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId: pos.tradeId }, { verdict: 'unsafe', reason: 'three-signal-trigger', signals: { lpRemovedPct: 80, destination: '0x000000000000000000000000000000000000dead', allowlistHit: 'unsafe', sellSimSlippagePct: 90, v2ReservePctBelow: null } }).then(
+            (v) => (dispatched = v),
+            () => (dispatched = 'threw'),
+        );
+        await drive(() => opLogged('exit.antirug.upgrade-requested', fromLog), 10_000, 'the anti-rug dispatch requesting the upgrade');
+        const giveUpMs = sc.graph.exitEngine.exitGiveUpMs(sc.ctx, 'anti-rug');
+        await drive(() => dispatched !== undefined, giveUpMs + 120_000, "the dispatch's watchdog giving up");
+        // Setup facts: the dispatch gave up at its watchdog while the routine exit, upgraded, still holds the sell
+        // lock with its anti-rug public fallback unmined; the position is held.
+        expect(dispatched).toBe(false);
+        expect(opEntries('antirug.exit.bounded-abort', fromLog)).toHaveLength(1);
+        expect(opLogged('exit.antirug.upgrade-cancelled', fromLog)).toBe(false);
+        expect(publicSells().length).toBeGreaterThanOrEqual(1);
+        expect(publicSells().every((x) => node.statusOf(x.hash) !== 'mined')).toBe(true);
+        expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(false);
+
+        // The fallback mines and reverts: the routine exit ends with the position not sold and frees the lock.
+        holdFallback = false;
+        await drive(() => opLogged('exit.antirug.upgrade-cancelled', fromLog), 300_000, 'the routine exit ending (upgrade-cancelled)');
+        const cancelledAt = recordedLogs().findIndex((l, i) => i >= fromLog && l.obj?.op === 'exit.antirug.upgrade-cancelled');
+        expect(publicSells().some((x) => node.statusOf(x.hash) === 'mined' && !node.succeeded(x.hash))).toBe(true);
+        expect(publicSells().some((x) => node.succeeded(x.hash))).toBe(false);
+        expect(buyRow(sc)!.status).toBe('pending');
+        // The re-arm itself: when the lock is released with the upgrade cancelled, the poll timer the dispatch
+        // cleared is registered again, re-armed once since the watchdog gave up. Today the routine exit's own
+        // failed-held handling (handleNonClosingExit) re-arms it first; the release's rearmPollIfHeld then finds the
+        // timer and does not arm a second one.
+        expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
+        const abortAt = recordedLogs().findIndex((l, i) => i >= fromLog && l.obj?.op === 'antirug.exit.bounded-abort');
+        expect(abortAt).toBeLessThan(cancelledAt);
+        const rearms = recordedLogs()
+            .slice(abortAt)
+            .filter((l) => l.obj?.op === 'exit.failed.held.rearm-timer');
+        expect(rearms).toHaveLength(1);
+        // Polled again, and it can still exit: once sells execute again, the next stop-loss sells the position.
+        const fromRearm = recordedLogs().length;
+        revertFallback = false;
+        await drive(() => opLogged('exit.poll.cycle', fromRearm), 60_000, 'the re-armed poll running');
+        await drive(() => buyRow(sc)!.status === 'sold', 15 * 60_000, 'the position selling after the re-arm');
+        expect(sellsSince(sc, fromSubmit).filter((x) => node.succeeded(x.hash))).toHaveLength(1);
     });
 });
 
