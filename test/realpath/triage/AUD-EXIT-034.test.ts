@@ -22,8 +22,9 @@
 // attempt is resolved.
 //
 // Converted to fixedBug with the fix: the guard's reconcile and balance re-read run inside the private
-// sell's wallet-lock hold (submitPrivateSell's afterMiss), and decideExitAttempt reads a used nonce whose own
-// hashes are all bundles past their last target block, with no receipt, as not-landed (nonce-used-by-other).
+// sell's wallet-lock hold (submitPrivateSell's afterMiss), and decideExitAttempt resolves the private attempt
+// not-landed (nonce-used-by-other) from the transaction found on chain at its nonce, B's buy (plan 24-30, D-599:
+// never from the missing receipt alone, AUD-EXIT-048).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
@@ -86,10 +87,12 @@ describe('AUD-EXIT-034: a buy on the nonce freed during the no-double-sell guard
         expect(opLogged('exit.fallback.failsafe.inconclusive', fromLog)).toBe(false);
         expect(result).toBe(true);
         expect(privateAttempt?.state).toBe('not-landed');
-        const outcome = JSON.parse((sc.graph.db.prepare("SELECT outcome_json FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1").get(pos.tradeId) as { outcome_json: string }).outcome_json) as { reason: string };
+        const outcome = JSON.parse((sc.graph.db.prepare("SELECT outcome_json FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1").get(pos.tradeId) as { outcome_json: string }).outcome_json) as { reason: string; hash?: string };
         expect(outcome.reason).toBe('nonce-used-by-other');
         // B's buy, queued while the guard held the lock, signed at the freed nonce; the fallback signed at the next.
         const bMined = node.submitted.find((x) => bBuys().includes(x.hash) && node.isMined(x.hash))!;
+        // Plan 24-30 (D-599): decided from the transaction found on chain at the nonce, B's buy.
+        expect(outcome.hash?.toLowerCase()).toBe(bMined.hash.toLowerCase());
         const fallback = sellsSince(sc, fromSubmit).find((x) => x.route === 'public' && node.succeeded(x.hash))!;
         expect(fallback.tx.nonce).toBe(bMined.tx.nonce + 1);
     });

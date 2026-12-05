@@ -19,10 +19,15 @@
 // partial sell is signed, and once the receipt is visible the landed sale is recorded once (one partial_sell
 // row with its hash, the tier completed).
 //
+// Converted to fixedBug with the fix (plan 24-30, D-599): decideExitAttempt identifies the transaction that used
+// the nonce on chain (the bounded block scan decideIntent uses, src/utils/walletNonceScan.ts): one of the attempt's
+// own hashes keeps it open until its receipt decides it; another transaction resolves it not-landed; a search
+// that has not finished stays open.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario } from '../harness/world';
 import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
@@ -96,13 +101,11 @@ describe('AUD-EXIT-048: a landed Flashbots partial sell whose receipt lags is cl
         const rows = partialRows();
         const landedSaleRecordedOnce = rows.length === 1 && rows[0].tx_hash?.toLowerCase() === landed!.hash.toLowerCase();
 
-        knownBug(ctx, 'AUD-EXIT-048', {
+        // closes-finding: AUD-EXIT-048
+        fixedBug(ctx, 'AUD-EXIT-048', {
             claim: 'lagging-receipt-flashbots-partial-resold',
             correct: { closedNotLandedWhileLagging: false, secondPartialSigned: false, landedSaleRecordedOnce: true },
-            observed: { closedNotLandedWhileLagging: true, secondPartialSigned: true, landedSaleRecordedOnce: false },
             actual: { closedNotLandedWhileLagging, secondPartialSigned, landedSaleRecordedOnce },
-            expectedPlain: 'A landed Flashbots partial sell whose receipt lags stays open, the tier is not sold again, and the sale is recorded once when the receipt appears',
-            actualPlain: 'The attempt is closed not-landed from the missing receipt once the head passes the bundle\'s last target block, the tier is sold a second time, and the first sale is never recorded',
         });
     });
 });

@@ -24,6 +24,7 @@ import { sendCtxAlert } from './utils/notifier';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
 import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides, type ReconcileOutcome } from './utils/mevStrategies/reconciliation';
 import { decodeReceipt } from './utils/receiptDecoder';
+import { scanForWalletNonce } from './utils/walletNonceScan';
 import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateApproval';
 // Phase 19 / Plan 19-05 — terminate the anti-rug position subscription on
 // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
@@ -3754,9 +3755,10 @@ async function fullSellLocked(
 // chain truth; status 0 is resolved reverted; a receipt of a takeover hash (none of its own) is resolved
 // preempted-by-antirug, unless that receipt sold this position's token (an upgraded exit's own takeover of its
 // stuck sell, recorded as its landed sale); a receipt of a contested hash resolves a taker's attempt not-landed
-// (lost race); the nonce consumed by another of our attempts' transactions resolves it not-landed; the nonce
-// consumed with no receipt of any hash leaves it unresolved, re-checked each block (never resolved from the
-// missing receipt alone); the nonce unconsumed with every recorded window passed resolves it not-landed.
+// (lost race); the nonce consumed by another of our attempts' transactions resolves it not-landed, and so does
+// the nonce consumed by a wallet transaction found on chain at that nonce that is none of the attempt's hashes
+// (plan 24-30, D-599); the nonce consumed with no receipt of any hash and no such transaction found leaves it
+// unresolved, re-checked each block (never resolved from the missing receipt alone); the nonce unconsumed with every recorded window passed resolves it not-landed.
 // ---------------------------------------------------------------------------
 
 /** A signed transaction reported to an attempt (the strategies' SignedAttempt shape). */
@@ -3916,6 +3918,8 @@ type ExitAttemptDecision = { kind: 'resolved'; state: Exclude<ExitAttemptState, 
 /** Attempts whose re-check loop is running, and the head when each was first seen with its nonce used and no receipt. */
 const watchedExitAttempts = new Set<number>();
 const exitAttemptUnresolvedSince = new Map<number, number>();
+/** Per attempt: the next block its nonce-identity scan reads (scanForWalletNonce resumes there). */
+const exitAttemptScanCursor = new Map<number, number>();
 const exitAttemptAlerted = new Map<number, Set<string>>();
 
 function exitAttemptAlertOnce(ctx: ChainContext, id: number, key: string, message: string): void {
@@ -4099,11 +4103,18 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
                     if (receipt) return done('not-landed', { reason: 'nonce-used-by-attempt', attemptId: other.id, hash: h.hash, nonce: row.nonce });
                 }
             }
-            // Plan 24-27 Task 4 (AUD-EXIT-034, CR-09): every own hash is a bundle past its last target block and none
-            // has a receipt, while the nonce is used: some other transaction of the wallet (a buy, an approval)
-            // took it, and this attempt can no longer land (chain truth, not a guess).
-            if (own.length > 0 && own.every((h) => h.lastTargetBlock !== undefined && head > h.lastTargetBlock)) {
-                return done('not-landed', { reason: 'nonce-used-by-other', nonce: row.nonce, head });
+            // Plan 24-30 Task 1 (AUD-EXIT-048, T-24-11711; operator ruling D-599, refining AUD-EXIT-034's CR-09 fix):
+            // the transaction that used the nonce is identified on chain, as the buy side does (decideIntent): the
+            // blocks from the attempt's created_block are scanned (bounded per re-check) for the wallet's transaction
+            // at this nonce. One of this attempt's own, takeover or contested hashes means it is ours, and its
+            // receipt is not visible yet (all were read above): the attempt stays open until the receipt decides it.
+            // Any other transaction means this attempt can no longer land (some other transaction of the wallet, a
+            // buy or an approval, took the nonce). A search that has not finished stays open; a failed block read is
+            // inconclusive (open). Nothing is decided from a missing receipt alone.
+            const known = new Set(hashes.map((h) => h.hash.toLowerCase()));
+            const scan = await scanForWalletNonce(ctx.httpProvider, exitAttemptScanCursor, row.id, ctx.wallet.address, row.nonce, row.created_block, head);
+            if (scan.found && !known.has(scan.hash.toLowerCase())) {
+                return done('not-landed', { reason: 'nonce-used-by-other', hash: scan.hash, nonce: row.nonce, head });
             }
             const depth = ctx.chain.confirmDepth ?? 3;
             const since = exitAttemptUnresolvedSince.get(row.id) ?? head;
@@ -4111,7 +4122,7 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
             if (head - since >= 2 * depth) {
                 exitAttemptAlertOnce(ctx, row.id, 'by-hand', `*[EXIT UNRESOLVED]* \`${row.token}\` (${positionLabel(ref)}): the exit attempt ${row.id}'s nonce ${row.nonce} is used but no receipt of its hashes is visible; the bot keeps checking each block and does not sell this attempt's tokens again meanwhile. Check the wallet by hand.`);
             }
-            return { kind: 'open', why: 'nonce used, no receipt visible yet' };
+            return { kind: 'open', why: scan.found ? 'nonce used by our hash, no receipt visible yet' : 'nonce used, transaction not identified yet' };
         }
         const latestBlock = await ctx.httpProvider.getBlock('latest');
         const windowed = own.filter((h) => h.lastTargetBlock !== undefined || h.deadlineTs !== undefined);

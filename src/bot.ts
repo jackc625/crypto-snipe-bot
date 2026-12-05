@@ -68,6 +68,7 @@ import { logger } from "./utils/logger";
 import { getProvider, getWallet, type WsSubscriber } from "./utils/provider";
 import { chunkRanges, getLogsChunked } from "./utils/logRange";
 import { withinRpcTimeout } from "./utils/boundedRequest";
+import { scanForWalletNonce } from "./utils/walletNonceScan";
 import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from "./utils/abis";
 import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from "./utils/txManager";
 import type { TransactionReceipt, TransactionRequest } from "ethers";
@@ -4190,8 +4191,6 @@ const watchedIntents = new Set<number>();
 /** Per intent: the next block its nonce-identity scan reads, and the head when its nonce was first seen used with no conclusion. */
 const scanCursor = new Map<number, number>();
 const unresolvedSince = new Map<number, number>();
-/** Blocks one re-check scans at most (the scan resumes from there at the next block). */
-const SCAN_BLOCKS_PER_CHECK = 64;
 /** Intents whose "may still land" / "check by hand" alert was sent (once each). */
 const intentAlerted = new Map<number, Set<string>>();
 
@@ -4340,7 +4339,7 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
                 return await recordLandedIntent(ctx, row, { hash: lastHash ?? 'unconfirmed', block: null, held: true, received: null, balance }, live);
             }
             const ours = new Set(hashes.map((h) => h.hash.toLowerCase()));
-            const scan = await scanForWalletNonce(ctx, row.id, wallet, intentNonce, row.created_block, head);
+            const scan = await scanForWalletNonce(ctx.httpProvider, scanCursor, row.id, wallet, intentNonce, row.created_block, head);
             if (scan.found && !ours.has(scan.hash.toLowerCase()) && balance === 0n) {
                 resolveBuyIntent.run({ id: row.id, state: 'landed-not-ours', reason: `landed-not-ours: ${scan.hash}` });
                 ctx.log.warn({ op: 'buy.intent.landed-not-ours', intentId: row.id, token: row.token, nonce: intentNonce, foreignHash: scan.hash }, 'The buy nonce was used by another transaction of the wallet and the token is not held: intent resolved landed-not-ours');
@@ -4370,25 +4369,6 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
         ctx.log.warn({ err, op: 'buy.intent.inconclusive', intentId: row.id, token: row.token }, 'Buy intent re-check inconclusive (a chain read failed): left open, re-checked at the next block');
         return { kind: 'open', why: 'inconclusive' };
     }
-}
-
-/**
- * Find the wallet's transaction at `nonce` in the blocks from the intent's created_block to the head
- * (full transactions, the bounded provider), SCAN_BLOCKS_PER_CHECK blocks per call; the scan resumes
- * where it stopped at the next call. A block that cannot be read throws (the re-check is inconclusive).
- */
-async function scanForWalletNonce(ctx: ChainContext, id: number, wallet: string, nonce: number, fromBlock: number, head: number): Promise<{ found: true; hash: string } | { found: false }> {
-    const start = scanCursor.get(id) ?? Math.max(0, fromBlock);
-    const end = Math.min(head, start + SCAN_BLOCKS_PER_CHECK - 1);
-    for (let n = start; n <= end; n++) {
-        const block = await ctx.httpProvider.getBlock(n, true);
-        if (!block) throw new Error(`block ${n} is not available for the nonce-identity scan`);
-        for (const tx of block.prefetchedTransactions) {
-            if (tx.from.toLowerCase() === wallet && tx.nonce === nonce) return { found: true, hash: tx.hash };
-        }
-        scanCursor.set(id, n + 1);
-    }
-    return { found: false };
 }
 
 /**
