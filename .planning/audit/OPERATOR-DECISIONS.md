@@ -207,7 +207,7 @@ _None._
 
 - **Area / capital / status:** BUY / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-BUY-005, AUD-BUY-002, AUD-BUY-008, AUD-TX-009
+- **Findings:** AUD-BUY-005, AUD-BUY-002, AUD-BUY-008, AUD-TX-009, AUD-ANTIRUG-037, AUD-BUY-043, AUD-DB-027, AUD-BUY-054, AUD-EXIT-046, AUD-API-023, AUD-BUY-058
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -270,7 +270,7 @@ _None._
 
 - **Area / capital / status:** API / capital / decided
 - **Needed by:** Phase 24 discussion before Wave C (capital fixes, after the Phase 23 real-path proof); research asks to re-surface it immediately
-- **Findings:** AUD-API-002, AUD-ANTIRUG-001, AUD-ANTIRUG-002, AUD-BUY-008
+- **Findings:** AUD-API-002, AUD-ANTIRUG-001, AUD-ANTIRUG-002, AUD-BUY-008, AUD-TX-033, AUD-ANTIRUG-032, AUD-ANTIRUG-035, AUD-TX-034, AUD-TX-035
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -290,7 +290,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-001
+- **Findings:** AUD-EXIT-001, AUD-SCRIPTS-018, AUD-EXIT-030, AUD-EXIT-044, AUD-TESTI-038
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -352,7 +352,7 @@ _None._
 
 - **Area / capital / status:** TX / capital / decided
 - **Needed by:** Phase 24 discussion before Wave A (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-TX-001, AUD-TX-002, AUD-TX-003
+- **Findings:** AUD-TX-001, AUD-TX-002, AUD-TX-003, AUD-TX-044
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -374,7 +374,7 @@ _None._
 
 - **Area / capital / status:** DB / capital / decided
 - **Needed by:** Phase 24 discussion before Wave A (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-DB-004, AUD-DB-021
+- **Findings:** AUD-DB-004, AUD-DB-021, AUD-BUY-045, AUD-BUY-049, AUD-BUY-050, AUD-BUY-053
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -455,7 +455,7 @@ _None._
 
 - **Area / capital / status:** BUY / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-BUY-002, AUD-BUY-020
+- **Findings:** AUD-BUY-002, AUD-BUY-020, AUD-BUY-057
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -497,7 +497,7 @@ _None._
 
 - **Area / capital / status:** BUY / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-BUY-011
+- **Findings:** AUD-BUY-011, AUD-BUY-042, AUD-BUY-047, AUD-BUY-048, AUD-API-028, AUD-DASH-020
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -517,7 +517,7 @@ _None._
 
 - **Area / capital / status:** BUY / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-BUY-013, AUD-BUY-014, AUD-BUY-015, AUD-BUY-016, AUD-BUY-027, AUD-BUY-028, AUD-BUY-032
+- **Findings:** AUD-BUY-013, AUD-BUY-014, AUD-BUY-015, AUD-BUY-016, AUD-BUY-027, AUD-BUY-028, AUD-BUY-032, AUD-BUY-046, AUD-BUY-051, AUD-BUY-055
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -538,7 +538,7 @@ _None._
 
 - **Area / capital / status:** BUY / non-capital / decided
 - **Needed by:** Phase 24 discussion (with OD-16) or Phase 29
-- **Findings:** AUD-BUY-017, AUD-BUY-021
+- **Findings:** AUD-BUY-017, AUD-BUY-021, AUD-BUY-052, AUD-BUY-056
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -558,7 +558,7 @@ _None._
 
 - **Area / capital / status:** BUY / non-capital / decided
 - **Needed by:** Phase 24 discussion (with the TX slice submit changes) or Phase 29
-- **Findings:** AUD-BUY-018
+- **Findings:** AUD-BUY-018, AUD-EXIT-035
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -618,7 +618,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-002
+- **Findings:** AUD-EXIT-002, AUD-DB-035
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -658,7 +658,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-004, AUD-BUY-029, AUD-EXIT-024
+- **Findings:** AUD-EXIT-004, AUD-BUY-029, AUD-EXIT-024, AUD-EXIT-039
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -679,7 +679,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-005, AUD-EXIT-019, AUD-EXIT-021
+- **Findings:** AUD-EXIT-005, AUD-EXIT-019, AUD-EXIT-021, AUD-TX-043, AUD-EXIT-032
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -698,7 +698,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-006
+- **Findings:** AUD-EXIT-006, AUD-EXIT-031
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -719,7 +719,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-007
+- **Findings:** AUD-EXIT-007, AUD-EXIT-033, AUD-EXIT-042, AUD-EXIT-047
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -739,7 +739,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-008
+- **Findings:** AUD-EXIT-008, AUD-EXIT-036, AUD-DASH-027
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -759,7 +759,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-010, AUD-EXIT-017, AUD-EXIT-020, AUD-EXIT-023, AUD-EXIT-025
+- **Findings:** AUD-EXIT-010, AUD-EXIT-017, AUD-EXIT-020, AUD-EXIT-023, AUD-EXIT-025, AUD-EXIT-040, AUD-EXIT-043
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -797,7 +797,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-013
+- **Findings:** AUD-EXIT-013, AUD-API-029
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -816,7 +816,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-014, AUD-ANTIRUG-004
+- **Findings:** AUD-EXIT-014, AUD-ANTIRUG-004, AUD-EXIT-029, AUD-EXIT-037, AUD-EXIT-038
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -836,7 +836,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-016, AUD-EXIT-022
+- **Findings:** AUD-EXIT-016, AUD-EXIT-022, AUD-DB-028
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -855,7 +855,7 @@ _None._
 
 - **Area / capital / status:** ANTIRUG / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-ANTIRUG-003, AUD-ANTIRUG-004, AUD-ANTIRUG-021
+- **Findings:** AUD-ANTIRUG-003, AUD-ANTIRUG-004, AUD-ANTIRUG-021, AUD-ANTIRUG-029, AUD-ANTIRUG-033, AUD-ANTIRUG-036, AUD-ANTIRUG-038
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -876,7 +876,7 @@ _None._
 
 - **Area / capital / status:** ANTIRUG / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-ANTIRUG-005, AUD-ANTIRUG-018
+- **Findings:** AUD-ANTIRUG-005, AUD-ANTIRUG-018, AUD-ANTIRUG-028, AUD-ANTIRUG-030, AUD-ANTIRUG-031, AUD-ANTIRUG-034
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -917,7 +917,7 @@ _None._
 
 - **Area / capital / status:** ANTIRUG / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-ANTIRUG-010
+- **Findings:** AUD-ANTIRUG-010, AUD-DASH-017, AUD-DASH-024, AUD-DASH-026, AUD-DASH-028
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -937,7 +937,7 @@ _None._
 
 - **Area / capital / status:** ANTIRUG / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-ANTIRUG-001
+- **Findings:** AUD-ANTIRUG-001, AUD-DASH-013, AUD-DASH-016
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -977,7 +977,7 @@ _None._
 
 - **Area / capital / status:** ANTIRUG / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-ANTIRUG-017
+- **Findings:** AUD-ANTIRUG-017, AUD-DB-029, AUD-DB-033, AUD-DB-037
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -997,7 +997,7 @@ _None._
 
 - **Area / capital / status:** TX / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-TX-002, AUD-TX-008, AUD-TX-011, AUD-TX-012, AUD-TX-020
+- **Findings:** AUD-TX-002, AUD-TX-008, AUD-TX-011, AUD-TX-012, AUD-TX-020, AUD-TX-036, AUD-TX-038, AUD-TX-045, AUD-TX-047, AUD-TX-048, AUD-TX-037, AUD-TX-039, AUD-TX-042, AUD-TX-040, AUD-TX-041, AUD-TX-046, AUD-EXIT-034, AUD-EXIT-041, AUD-API-026, AUD-TX-050, AUD-TX-051
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1017,7 +1017,7 @@ _None._
 
 - **Area / capital / status:** TX / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-TX-007, AUD-TX-010, AUD-TX-016, AUD-TX-018, AUD-TX-019, AUD-TX-021
+- **Findings:** AUD-TX-007, AUD-TX-010, AUD-TX-016, AUD-TX-018, AUD-TX-019, AUD-TX-021, AUD-TX-049
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1037,7 +1037,7 @@ _None._
 
 - **Area / capital / status:** TX / capital / decided
 - **Needed by:** Phase 29 discussion (S2-S4 fixes); the operator may choose to check logs earlier
-- **Findings:** AUD-TX-014, AUD-DB-009, AUD-DB-010
+- **Findings:** AUD-TX-014, AUD-DB-009, AUD-DB-010, AUD-DB-036
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1058,7 +1058,7 @@ _None._
 
 - **Area / capital / status:** DB / capital / decided
 - **Needed by:** Phase 24 discussion before Wave A (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-DB-002, AUD-DB-003, AUD-DB-013, AUD-DB-014, AUD-API-016, AUD-API-017
+- **Findings:** AUD-DB-002, AUD-DB-003, AUD-DB-013, AUD-DB-014, AUD-API-016, AUD-API-017, AUD-DB-031, AUD-DB-032, AUD-ROOT-012, AUD-API-025, AUD-API-027, AUD-DASH-015, AUD-API-033
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1078,7 +1078,7 @@ _None._
 
 - **Area / capital / status:** DB / capital / decided
 - **Needed by:** Phase 24 discussion (with the 22-13 lock re-audit in 22-29)
-- **Findings:** AUD-DB-015
+- **Findings:** AUD-DB-015, AUD-DB-034
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1099,7 +1099,7 @@ _None._
 
 - **Area / capital / status:** API / capital / decided
 - **Needed by:** Phase 24 capital discussion (AUDIT-05), before Wave A
-- **Findings:** AUD-API-001
+- **Findings:** AUD-API-001, AUD-API-024, AUD-DASH-025
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1119,7 +1119,7 @@ _None._
 
 - **Area / capital / status:** API / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof), together with OD-41
-- **Findings:** AUD-API-004, AUD-API-015
+- **Findings:** AUD-API-004, AUD-API-015, AUD-EXIT-045, AUD-API-019, AUD-API-020, AUD-API-021, AUD-API-022, AUD-API-030, AUD-API-031, AUD-DASH-012, AUD-DASH-014, AUD-DASH-018, AUD-DASH-019, AUD-DASH-021, AUD-API-032
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1140,7 +1140,7 @@ _None._
 
 - **Area / capital / status:** DASH / capital / decided
 - **Needed by:** Phase 24 capital discussion (AUDIT-05), before any ANTIRUG_LIVE_EXECUTE switch is turned on
-- **Findings:** AUD-DASH-003
+- **Findings:** AUD-DASH-003, AUD-DASH-022, AUD-DASH-023
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1160,7 +1160,7 @@ _None._
 
 - **Area / capital / status:** SCRIPTS / capital / decided
 - **Needed by:** Phase 24 capital discussion (with OD-26), or Phase 29 HYG-03 at the latest
-- **Findings:** AUD-SCRIPTS-004
+- **Findings:** AUD-SCRIPTS-004, AUD-BUY-044
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1221,7 +1221,7 @@ _None._
 
 - **Area / capital / status:** DB / non-capital / decided
 - **Needed by:** Phase 24
-- **Findings:** AUD-DB-025
+- **Findings:** AUD-DB-025, AUD-DB-038
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1242,7 +1242,7 @@ _None._
 
 - **Area / capital / status:** DB / capital / decided
 - **Needed by:** Phase 24
-- **Findings:** AUD-DB-026, AUD-DB-006
+- **Findings:** AUD-DB-026, AUD-DB-006, AUD-SCRIPTS-014, AUD-SCRIPTS-016, AUD-DB-030, AUD-DB-040
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1256,4 +1256,23 @@ _None._
 - **Decided:** 2026-11-13: - **D-54 (preflight writes the live database; new finding with real alternatives, so a new card records this ruling): make preflight not write.** `npm run preflight` imports `src/preflight.ts`, which imports `src/utils/db.ts`. At import that opens `data/bot.db` read-write, sets the WAL pragmas and runs `migrateSchema`, which writes `user_version` every time (`src/utils/dbSchema.ts:216`). Evidence: the Phase 23 UAT test 1 "read-only preflight" (2026-11-13 00:10) added a page-1 frame to the live `data/bot.db-wal`. All six tables were unchanged, checked on file copies against the SAFE-01 backup. Phase 24 registers this as a new finding with a new card recording this ruling, and fixes it before the R10 operator step. Preflight must open the live database without any write (no pragma write, no `user_version` write, no migration). It reports a pending schema upgrade instead of applying it. The live database is upgraded only by a deliberate, separate step that takes a fresh backup first, never as a side effect of a check. R10 is then a true read-only check. — **Reversibility:** costly — the operator's preflight command changes meaning, and a new upgrade step joins the runbook.
 - **Decided options:** preflight-no-write
 - **Ruling IDs:** D-54
+- **Ruling ref:** .planning/phases/24-capital-safety-fixes/24-CONTEXT.md
+
+### OD-75: Whether the Phase 24 gate and proof tools the code review found passing wrongly are fixed in Phase 24: keep them as they are, or fix each gap with its own failing test first (D-120, 24-REVIEW.md G7 tooling)
+
+- **Area / capital / status:** SCRIPTS / non-capital / decided
+- **Needed by:** Phase 24
+- **Findings:** AUD-SCRIPTS-011, AUD-SCRIPTS-012, AUD-SCRIPTS-013, AUD-SCRIPTS-015, AUD-SCRIPTS-017, AUD-SCRIPTS-019, AUD-TESTI-039, AUD-TESTI-040, AUD-TESTI-041, AUD-TESTI-042, AUD-TESTI-043
+
+| Option | Name | Behavior impact | Risk |
+|---|---|---|---|
+| keep-current (keep current) | Keep current behaviour: the proof validator, the knownBug flip gate, the commit-taxonomy check, the R9 real-database migration check, db:upgrade and fork capture stay as they are | none | Gates that decide whether a capital-safety fix is proven can pass wrongly: a finding proof record with no fix commit and no RED run validates (CR-18), a run with an unhandled error counts as FLIPS OK (WR-54), an undeclared table change passes R9 (WR-55), a malformed Ratifies line is ignored (WR-57), so a broken fix or migration can be recorded as proven. |
+| fix-gate-tools | Fix each tool gap in Phase 24 with the D-120 process: a failing real-path test on the reviewer's case first, then the fix, then the test converted | The gate and proof tools refuse what the review showed they pass; no bot runtime path changes (the tools never buy, sell or sign). | Stricter gates can refuse a record or run that passed before, so an earlier proof may need its own fix commit or a re-run. |
+
+- **Recommendation:** fix-gate-tools: the operator ruled the gap plans fix every gap and every carried behaviour-changing item (D-254) under the D-120 process; these tools are the evidence the phase's capital-safety fixes rest on.
+- **Default if undecided:** Keep current behaviour until the operator rules (milestone contract).
+- **Behavior impact:** Decides whether the gate and proof tools the review found passing wrongly are fixed in Phase 24; no bot runtime behaviour changes.
+- **Decided:** 2026-11-20: - **D-120 (process cuts for the rest of Phase 24; operator, 2026-11-20, during plan 24-17, after Tasks 1-9):** Fact: fix plans were taking 4-6 h of agent time each (24-12 used 8 agents, 24-16 used 6); the operator said the process is far heavier than fixing known bugs needs. The orchestrator asked four multi-select questions listing specific cuts (labels and descriptions were the orchestrator's); the operator selected: "4-run revert proof", "Deliberate-break checks", "Per-plan flip gate"; "3x repeat at wave gate", "Per-plan full run", "Pinned tests per fix"; "Register records", "Commit message rules", "STATE.md per plan", "76 KB protocol reading"; "Wave C gate ceremony", "Sliced dispatch". Not selected (kept): "Extra test cases". From 24-17's remaining tasks to the end of the phase this amends SPEC R2 / AC-11..AC-15 / AC-10 / AC-48, D-56, D-61, D-68 and 24-FIX-PROTOCOL.md sections 2, 3, 9 and 10 as follows:   - **Per bug:** a real-path test that fails on the bug (committed first, `test(24-NN)`), then the fix (`behavior(24-NN)`, a plain message ending with one `Fixes: <ID>` line per finding in the final trailer block), then that bug's own tests and the extra edge-case tests the plan asks for, green, plus the unit and integration projects. The failing-test commit before the fix is the proof: no `revert-proof.ts` run, no proof record, no deliberate-break (mutation) checks, no flip gate, no hunt for every pinning real-path test. A behavior commit that fixes no finding still names one test with `Pinned-by:`.   - **Test runs:** no full suite at the end of each plan; the full suite runs once per wave, at the Wave C gate (24-20), and once at the phase close (24-21). No AC-10 three-times repeat.   - **Records:** one status line per finding (the finding's status and its fix commit); no review records for executor decisions, no audit-ledger re-audit rows, no card or ruling citations required in commit messages. Operator rulings are still recorded here in 24-CONTEXT.md. STATE.md and ROADMAP are updated once, at the phase end.   - **Agents:** each agent gets a one-page card for a 2-3 task slice (`orchestrator/executor-card-template.md`); no agent reads 24-FIX-PROTOCOL.md, the full plan, or the long orchestrator notes; it reads its slice's task blocks and the files they name.   - **Wave C gate (24-20):** one full gate run plus marking the Wave C findings verified; no record validation, census ratchet, renders or AC-10 run.   - **Kept:** the failing-test-first rule, the extra edge-case tests plans ask for, the safety rails (bot off, no live network, never `data/` or `.env`), the R9 schema check on a backup copy for each schema step, and the stop rules for a new S0/S1, a rail change, and a change to what is bought or sold, when, at what price or size.   - **Tooling:** `.planning/audit/tools/check.ts` accepts a finding fixed after the D-120 commit without a proof record (a fix commit carrying `Fixes:` and a `test(` commit before it that names the finding), skips the AC-48 citation rule and the re-audit-row rule for commits after the D-120 commit, and keeps every earlier record and rule as it was.
+- **Decided options:** fix-gate-tools
+- **Ruling IDs:** D-120
 - **Ruling ref:** .planning/phases/24-capital-safety-fixes/24-CONTEXT.md
