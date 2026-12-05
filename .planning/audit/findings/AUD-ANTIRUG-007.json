@@ -2,7 +2,7 @@
   "kind": "finding",
   "area": "src",
   "slice": "ANTIRUG",
-  "duplicate_of": null,
+  "duplicate_of": "AUD-ANTIRUG-035",
   "related": [
     "AUD-EXIT-005",
     "AUD-ANTIRUG-003",
@@ -78,5 +78,27 @@
   "sibling_sites_checked": "Every setInterval in the slice: detector.ts:782 (heartbeat, cleared on close and replaced on re-arm) and :1261 (this poller, never cleared). RC-21 owns the setInterval(async) overlap pattern; the exit-engine sites are AUD-EXIT-005 and the bot.ts factory pollers are AUD-BUY-011 (start adds a second poller); this is the anti-rug site named in RC-21 (detector.ts:1261).",
   "status": "confirmed",
   "severity_rationale": "S2. With N registrations on a chain without a WS URL, each rug log is evaluated N times and N confirm gates fire. The sell lock keeps the sells serialized, so there is no double sell, but each extra dispatch is a circuit-breaker count (AUD-ANTIRUG-003 carries the S1 consequence) and RPC load grows with every buy until rate limits make every poll fail. Linked to the RC-21 entry AUD-EXIT-005.",
-  "recommendation": "One poller per chain (store the handle, start it once, stop it on shutdown), an in-flight guard per tick, and a health state that reflects the last successful poll. No behaviour decision needed; Phase 24 together with the ANTIRUG-01 dedupe, because the breaker count depends on it."
+  "recommendation": "One poller per chain (store the handle, start it once, stop it on shutdown), an in-flight guard per tick, and a health state that reflects the last successful poll. No behaviour decision needed; Phase 24 together with the ANTIRUG-01 dedupe, because the breaker count depends on it.",
+  "triage": {
+    "outcome": "duplicate",
+    "phase": "24",
+    "note": "closed through AUD-ANTIRUG-035 (fixed 0f8c7d91, test test/realpath/triage/AUD-ANTIRUG-035.test.ts); the tick in-flight guard came with AUD-ANTIRUG-018's fix 9bdfda16; set-triage refuses --fix-commit 0f8c7d91 because it carries only Fixes: AUD-ANTIRUG-035",
+    "evidence": [
+      {
+        "type": "code",
+        "ref": "src/anti-rug/detector.ts:2208-2222@91c896aaa4aa08eaf274635ee8a88d59f7a9f0e7",
+        "note": "one HTTP poller per chain: a later arm starts no other (0f8c7d91, Fixes: AUD-ANTIRUG-035, the same defect re-found as WR-22); this was 007's main claim"
+      },
+      {
+        "type": "code",
+        "ref": "src/anti-rug/detector.ts:1345-1348@91c896aaa4aa08eaf274635ee8a88d59f7a9f0e7",
+        "note": "health reflects the polls: 3 failed polls in a row read unprotected (0f8c7d91, AUD-ANTIRUG-035), no longer connected forever"
+      },
+      {
+        "type": "code",
+        "ref": "src/anti-rug/detector.ts:2259-2263@91c896aaa4aa08eaf274635ee8a88d59f7a9f0e7",
+        "note": "in-flight guard per tick (tickRunning, added by 9bdfda16, Fixes: AUD-ANTIRUG-018), so a slow tick no longer overlaps the next and repeats a block range"
+      }
+    ]
+  }
 }
