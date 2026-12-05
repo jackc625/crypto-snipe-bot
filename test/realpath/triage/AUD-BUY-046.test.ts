@@ -40,6 +40,11 @@ const IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a92
 const ADMIN_SLOT = '0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103';
 /** AUD-BUY-014's minimal EIP-1967 proxy: SLOAD the implementation slot and DELEGATECALL it. */
 const PROXY_RUNTIME = `0x363d3d373d3d363d7f${IMPLEMENTATION_SLOT.slice(2)}545af43d6000803e6038573d6000fd5b3d6000f3`;
+/** EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.beacon')) - 1). */
+const BEACON_SLOT = '0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50';
+/** UUPS upgradeTo(address) and upgradeToAndCall(address,bytes). */
+const UPGRADE_TO = '3659cfe6';
+const UPGRADE_TO_AND_CALL = '4f1ef286';
 /** The EIP-1167 minimal proxy runtime around a 20-byte implementation address. */
 function cloneRuntime(implementation: string): string {
     return `0x363d3d373d3d3d363d73${implementation.slice(2).toLowerCase()}5af43d82803e903d91602b57fd5bf3`;
@@ -119,5 +124,56 @@ describe('AUD-BUY-046: the bytecode gate reads only EIP-1967 implementations and
         });
         // The bank refused on the upgrade admin alone.
         expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: ['proxy-upgrade-admin'] }));
+    });
+
+    // Plain cases (no fixedBug claim): the other refusals of the same gate, each through the real V2 launch.
+    it('beacon-proxy-refused: a beacon proxy whose beacon resolves to a clean implementation is refused', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const impl = labelAddress('AUD-BUY-046.beacon-implementation');
+        const beacon = labelAddress('AUD-BUY-046.beacon');
+        sc.node.setCode(sc.token, PROXY_RUNTIME);
+        sc.node.setStorage(sc.token, BEACON_SLOT, ethers.zeroPadValue(beacon, 32));
+        sc.node.setCode(impl, dispatcher(ERC20_SELECTORS));
+        sc.node.setRead(beacon, 'implementation()', ethers.zeroPadValue(impl, 32));
+        const r = await launchAndWatch(sc);
+
+        expect(r.bought).toBe(false);
+        expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: ['beacon-proxy'] }));
+    });
+
+    it.each([
+        ['upgradeTo(address)', UPGRADE_TO],
+        ['upgradeToAndCall(address,bytes)', UPGRADE_TO_AND_CALL],
+    ])('uups-proxy-refused: an EIP-1967 proxy with an empty admin slot whose implementation has %s is refused', async (_name, selector) => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const impl = labelAddress(`AUD-BUY-046.uups-implementation-${selector}`);
+        sc.node.setCode(sc.token, PROXY_RUNTIME);
+        sc.node.setStorage(sc.token, IMPLEMENTATION_SLOT, ethers.zeroPadValue(impl, 32));
+        sc.node.setCode(impl, dispatcher([...ERC20_SELECTORS, selector]));
+        // Setup fact: the admin slot is empty (nothing else marks the proxy) and no listed setter is present.
+        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan');
+        expect(MUTABLE_SELECTORS.includes(selector)).toBe(false);
+        const r = await launchAndWatch(sc);
+
+        expect(r.bought).toBe(false);
+        expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: ['proxy-upgradeable-uups'] }));
+    });
+
+    it('delegatecall-unresolved-refused: a token with a reachable DELEGATECALL and no resolvable implementation fails closed', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        // The minimal proxy's code, with every proxy slot left empty: its DELEGATECALL target cannot be resolved.
+        sc.node.setCode(sc.token, PROXY_RUNTIME);
+        const r = await launchAndWatch(sc);
+
+        expect(r.bought).toBe(false);
+        expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: ['delegatecall-proxy-unscanned'] }));
+    });
+
+    it('clean-token-control: the scenario ERC-20 with no proxy and no setter is not refused by the gate', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const r = await launchAndWatch(sc);
+
+        expect(r.skippedChecks).toBeUndefined();
+        expect(r.bought).toBe(true);
     });
 });

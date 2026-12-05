@@ -30,6 +30,7 @@ import { fixedBug } from '../harness/fixedBug';
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
 const RPC_TIMEOUT_MS = '1000';
+const MUDRA_FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'mudraHeldAnswer.ts');
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'goplusHeldAnswer.ts');
 const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
@@ -95,6 +96,34 @@ describe('AUD-BUY-051: the GoPlus lock read has no wall-clock bound', () => {
             actual: { settledWithinBound: out.settled },
         });
         // The one bounded attempt counts no GoPlus lock.
+        expect(out.records).toEqual([]);
+        expect(out.requests).toBe(1);
+    });
+
+    // Plain case (no fixedBug claim): the sibling Mudra read has the same bound.
+    it('mudra-lock-read-bounded: a Mudra answer held open leaves mudraLocks settled within 2 x RPC_TIMEOUT_MS with no lock counted', { timeout: TEST_TIMEOUT_MS }, () => {
+        const cwd = tempFolder('cwd-mudra');
+        const ledgerRunId = newCaseId('mudra-held');
+        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', MUDRA_FIXTURE], {
+            cwd,
+            envOverrides: { RPC_TIMEOUT_MS },
+            ledgerRunId,
+            timeoutMs: CHILD_TIMEOUT_MS,
+        });
+        onTestFailed(() => {
+            console.error(`[AUD-BUY-051 mudra] ${describeRun(run)}`);
+        });
+        expect(run.stdout, 'the fixture reported no setup error').not.toContain('FIXTURE_SETUP_ERROR');
+        expect(run.status, 'the child exited 0').toBe(0);
+        const done = run.stdout.split(/\r?\n/).find((l) => l.startsWith('MUDRA_DONE '));
+        expect(done, 'the child printed MUDRA_DONE').toBeDefined();
+        const out = JSON.parse(done!.slice('MUDRA_DONE '.length)) as { boundMs: number; settled: boolean; elapsedMs: number | null; records: unknown; requests: number };
+        // Setup facts: the bound is 2 x RPC_TIMEOUT_MS and the request reached the held server.
+        expect(out.boundMs).toBe(2 * Number(RPC_TIMEOUT_MS));
+        expect(out.requests).toBeGreaterThanOrEqual(1);
+        expectRailedLoopbackOnly(ledgerRunId);
+
+        expect(out.settled, 'mudraLocks settled within the bound').toBe(true);
         expect(out.records).toEqual([]);
         expect(out.requests).toBe(1);
     });

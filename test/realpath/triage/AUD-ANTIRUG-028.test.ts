@@ -29,10 +29,12 @@
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
+import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
 import { pullSecondV2 } from './fixtures/AUD-ANTIRUG-004-retry';
-import { buyAndMine, listen, opEntries, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { buyAndMine, buyRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import type { SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 
@@ -110,5 +112,66 @@ describe('AUD-ANTIRUG-028: the restart backfill covers only the first resumed po
             correct: { p2UnsafeBackfillVerdicts: 1 },
             actual: { p2UnsafeBackfillVerdicts: p2Unsafe },
         });
+    });
+
+    // Plain case (no fixedBug claim): the side branch of the same fix on a chain WITHOUT a WebSocket URL
+    // (24-24 D-319/D-345): the anti-rug HTTP poller is already running when the restart resume arms the chain.
+    it('http-chain-resume-rewinds-running-poller: a pull during the downtime is read when the resume arms a chain whose HTTP poller already moved its cursor to the head', { timeout: 90_000 }, async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { ETH_WS_URL: '' } });
+        expect(sc.ctx.wsProvider).toBeNull();
+        deployLockers(sc);
+        const cursor = (): number | undefined => (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
+
+        // First start: the HTTP DEX poller finds the snipe; it is bought and armed.
+        let fromLog = recordedLogs().length;
+        await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await stepUntilTrue(() => recordedLogs().slice(fromLog).some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'), { what: 'the HTTP DEX poller starting' });
+        // The chain's anti-rug poller (no positions yet): its first tick moves the cursor to the head.
+        await sc.graph.detector.startChainAntiRugListener(sc.ctx);
+        await stepUntilTrue(() => cursor() === sc.node.head, { what: 'the anti-rug poller moving the cursor to the head' });
+        await sc.fireNewPair();
+        await stepUntilTrue(() => sc.node.submitted.length === 1, { what: 'the bot submitting its buy', maxSteps: 20_000 });
+        const buy = sc.node.submitted[0];
+        await stepFor(12_000);
+        sc.node.mine({ include: [buy.hash] });
+        await stepUntilTrue(() => opLogged('exit.monitor.started') && opLogged('antirug.register'), { what: 'the position being armed', maxSteps: 20_000 });
+        installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
+        const tradeId = buyRow(sc)!.id;
+        sc.node.mine();
+        sc.node.mine();
+        await stepUntilTrue(() => cursor() === sc.node.head, { what: 'the anti-rug poll following the head' });
+        const storedBeforeRestart = cursor()!;
+
+        // The bot stops; while it is down 95 percent of the liquidity is pulled and the chain moves on.
+        await restartGraph(sc);
+        deployLockers(sc);
+        const pull = await pullLiquidity(sc, { removeBps: 9_500n });
+        for (let i = 0; i < 3; i++) sc.node.mine();
+        expect(pull.block).toBeGreaterThan(storedBeforeRestart);
+        expect(sc.node.head).toBeGreaterThan(pull.block);
+
+        // The next start: an earlier arm of the chain (as a reconciled buy intent's registration makes, before
+        // the resume) starts the HTTP poller with no position registered. Its no-positions tick moves the
+        // stored cursor past the downtime.
+        fromLog = recordedLogs().length;
+        await sc.graph.detector.startChainAntiRugListener(sc.ctx);
+        await stepUntilTrue(() => opLogged('antirug.http-polling.started', fromLog), { what: 'the anti-rug HTTP poller starting' });
+        await stepUntilTrue(() => cursor() === sc.node.head, { what: 'the position-less poller moving the cursor to the head' });
+        // Setup fact: the downtime is behind the cursor and nothing has evaluated the pull.
+        expect(cursor()!).toBeGreaterThanOrEqual(pull.block);
+        expect(opEntries('antirug.confirm-gate.scheduled', fromLog)).toEqual([]);
+        expect(sc.graph.detector.getRegisteredPositions('eth')).toEqual([]);
+
+        // The boot's resume: registers the position without arming, then arms the chain once as a restart
+        // resume, with the poller already running (the httpPollRewindTo branch).
+        await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]), { maxSteps: 20_000 });
+        expect(opEntries('antirug.http-polling.rewind', fromLog).length, 'the resume handed its boot checkpoint to the running poller').toBe(1);
+        expect(opEntries('antirug.http-polling.started', fromLog).length, 'no second poller started').toBe(1);
+        await stepFor(10_000);
+
+        // The downtime's pull is read, not skipped.
+        const scheduled = opEntries('antirug.confirm-gate.scheduled', fromLog).filter((o) => o.tradeId === tradeId);
+        expect(scheduled.length, 'the downtime pull was evaluated for the position').toBeGreaterThanOrEqual(1);
+        expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
     });
 });
