@@ -35,7 +35,7 @@
     }
   ],
   "sibling_sites_checked": "decideIntent (src/bot.ts) already identifies the wallet's transaction at the nonce by a bounded block scan before it resolves landed-not-ours; the exit guard (fullSellLocked) and the helper's reconcile keep the lock until the nonce is settled. The only branch that settles an exit attempt from a missing receipt is this one.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -61,9 +61,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a landed ETH Flashbots partial sell whose receipt lags past the bundle's last target block is resolved not-landed (nonce-used-by-other) and its tier sold again; the first sale is never recorded",
-    "test_id": "AUD-EXIT-048"
+    "note": "the attempt is decided from the wallet's transaction found on chain at its nonce (bounded scan): ours stays open until its receipt, another transaction resolves it not-landed, an unfinished search stays open",
+    "test_id": "AUD-EXIT-048",
+    "fix_commit": "b1f370b8b27b3b8e0bf71fc0b4a4989946bfbead"
   }
 }
