@@ -141,7 +141,7 @@ covered_files:
   - src/utils/txSettle.ts
   - src/utils/withTimeout.ts
 covered_digest: "v4:sha256:6ddbba49d5a9198e4c853d841f6905082246d5627bf226a2940974c1d19e88c3"
-behavior_unverified: 1
+behavior_unverified: 0
 overrides_applied: 1
 overrides:
   - must_have: "Every CAP item closes with proof: a real-path test written RED before the fix goes GREEN after it, and a separate reviewer re-runs that proof independently"
@@ -436,11 +436,15 @@ deferred:
   - truth: "SC1 census wording: every signing site is under withNonceLock (AUD-SCRIPTS-002: 12 unlocked sites in scripts/addLiquidity.ts, scripts/deploySepoliaTest.ts, scripts/recover-sell-ladys.ts; 0 in src/)"
     addressed_in: "Phase 29"
     evidence: "Operator escalation ESC-SCRIPTS-01 ('Acknowledge. Decide in phase 29'); ROADMAP Phase 29 requirements include HYG-03 (scripts audited, signing scripts go through the nonce lock or are guarded by the process lock); SC5 allows an explicit operator escalation"
-behavior_unverified_items:
+behavior_unverified_items: []
+# Closed 2026-12-05 (plan 24-29), kept for the record:
+behavior_unverified_closed:
   - truth: "T-24-11016 (24-10): a hard kill between a buy's closed intent and its trades row leaves exactly one tracked position after restart"
     test: "Run the AC-33 KP-closed-before-row kill point as a railed child process killed with SIGKILL (24-10 deviation 5 left this variant unbuilt), then restart on the same database"
     expected: "selectClosedBeforeRowIntents at boot reconciles the intent into one trades row; the position is armed; no duplicate buy"
     why_human: "The invariant is exercised only in-process; the code mitigation and its mutation RED are present, but a real kill of a child process is the form the invariant needs and no test runs it"
+    closed_by: "9bc87fac (24-25 Task 7): the KP-closed-before-row kill point runs as a railed child killed with SIGKILL, then the real boot on the same database file; the case passes"
+    closed_note: "D-385: the expected text above was off. At this kill point the position has already been sold before the kill, so after the restart the right outcome is one sold buy row with its linked sell row, nothing left open or armed, the loss counted in daily loss, and no second buy of the same token (the 24-10 design). The test checks exactly that."
 human_verification:
   - test: "Prerequisite for the dashboard checks: delete the 38 stale git-ignored .js copies in dashboard/src (git ls-files --others --ignored --exclude-standard dashboard/src) and rebuild dashboard/dist"
     expected: "Vite resolves the .tsx components and the served build contains the Phase 24 dashboard; today dashboard/dist is dated 2026-05-27 and the old UI shows nothing after an Emergency Sell All press (WR-53)"
@@ -654,7 +658,7 @@ Verifier note for the planner (does not change their grading, which is the revie
 
 - **T-24-12002** (open, medium, D-251): R7 reviewed 34c1020d and 822b5fb8 and found both sound; the single gap is WR-57 (malformed `Ratifies:` lines ignored). Caveat from R7: none of the six re-pointed mutant rows was re-run RED after the move (D-120), so "still targets the behavior" is a reading. Closes when WR-57 is fixed.
 - **T-24-11805** (open, medium, D-250): is CR-05; closes with it.
-- **T-24-11016 railed-child kill-point variant** (24-10 left the SIGKILL child-process version unbuilt; the in-process kill point and `selectClosedBeforeRowIntents` mitigation are present): carried as behavior-unverified above.
+- **T-24-11016 railed-child kill-point variant** (24-10 left the SIGKILL child-process version unbuilt; the in-process kill point and `selectClosedBeforeRowIntents` mitigation are present): carried as behavior-unverified above. **Closed 2026-12-05:** 9bc87fac (24-25 Task 7) runs it as a SIGKILL of a railed child and it passes; the outcome checked is one sold buy row with its linked sell row, nothing armed, the loss counted, no re-buy (D-385: the position is already sold at that kill point).
 - **Fork replay freshness:** 24-FORK-POSTFIX.json (2026-11-19/20, 24-16) predates the 24-17 to 24-19 edits to exitEngine.ts, and the 24-20 gate dropped its precondition under D-120. The CR-05/CR-06/CR-07 fix changes the V2 public fallback and must be followed by a new operator fork replay (calldata and accounting only, D-EVIDENCE-BAR).
 - **Dropped records accepted by D-252:** no Wave C proof records (18 of 34 Wave C entries closed by the D-120 rule), no `proofs/wave-C/DASHBOARD-CHECKS.md`. T-24-10801, T-24-11501, T-24-12001, T-24-12004 are recorded accepted risks.
 - **24-UI-REVIEW.md** scored 17/24, code-only; its items are folded into WR-41..WR-53 and IN-43..IN-51.
