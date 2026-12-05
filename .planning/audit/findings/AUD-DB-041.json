@@ -1,0 +1,59 @@
+{
+  "id": "AUD-DB-041",
+  "title": "npm run preflight passes a configuration the boot refuses: with base or arbitrum in ENABLED_CHAINS the preflight mev-health check returns passed for the passthrough strategy and the preflight CLI never runs assertNoPassthroughChains, so the operator sees \"Preflight passed\" while src/bot.ts refuses the boot (AUD-EXIT-044, D-258)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C18"
+  ],
+  "files": [
+    "src/preflight.ts",
+    "scripts/preflight.ts",
+    "src/bot.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/preflight.ts:569-578@de8db5e38c3b25ec54a249c84432f8d5f104447f",
+      "note": "checkMevHealth returns { passed: true, reason: 'passthrough' } for a passthrough chain (Base and Arbitrum in src/chainRegistry.ts:370 and :429)"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:3697-3707@de8db5e38c3b25ec54a249c84432f8d5f104447f",
+      "note": "assertNoPassthroughChains (24-27, AUD-EXIT-044, D-258) throws \"Boot refused\" for any enabled passthrough chain; its only call is src/bot.ts:3753 in startMultiChainBot, before the boot preflight"
+    },
+    {
+      "type": "command",
+      "ref": "git grep -n assertNoPassthroughChains de8db5e3 -- src scripts",
+      "note": "two hits, both in src/bot.ts (definition and the boot call); scripts/preflight.ts and src/preflight.ts never call it, so the no-trade preflight cannot report the refusal"
+    }
+  ],
+  "sibling_sites_checked": "The other boot-only refusals were compared with the preflight settings stage: the numeric bounds and the cross-key rules (WATCHDOG_BUDGET_MS vs MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS, STALE_WARN_SEC vs STALE_ERROR_SEC) are in src/utils/envNumber.ts ENV_NUMBER_SPECS / GLOBAL_CROSS_KEY_RULES, which collectEnvProblems (the preflight settings stage) applies, and TELEGRAM_ALLOW_MODE is listed there too; the passthrough refusal is the one boot refusal preflight does not apply. AUD-DB-017 (preflight checks that pass when they should not) predates the 24-27 refusal and does not name it.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 24-29 slice 2 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts). The boot refusal itself holds (fail-safe: nothing is bought or sold on a passthrough chain); the defect is that the no-trade check the operator runs before a start reports pass for a configuration that will not boot, so it misleads rather than risks funds. The operator R10 configuration enables eth only.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-044",
+    "AUD-DB-017"
+  ],
+  "tags": [
+    "phase-24",
+    "preflight"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Have the preflight apply the same rule as the boot: a failing per-chain check (for example mev-health failing with reason \"passthrough refused at boot, D-258\") or a call to assertNoPassthroughChains on the preflight registry, with a test that enables base and asserts preflight fails; owner Phase 29.",
+  "reported_by": [
+    "claude (24-29 slice 2 executor)"
+  ],
+  "found_date": "2026-12-05",
+  "audited_sha": "de8db5e38c3b25ec54a249c84432f8d5f104447f",
+  "owner_phase": "29",
+  "found_phase": "24"
+}
