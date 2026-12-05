@@ -34,7 +34,7 @@
     }
   ],
   "sibling_sites_checked": "passthrough.ts bridges its settle's onSigned to broadcast.onSigned (takeover-tagged hashes too); the deliberate buy's public leg (bot.ts executeDeliberateBuy) passes its intent hook; the exit's settles pass the attempt recorder's onSettleSigned. The bloXroute cancel is the only settle of a write-ahead-recorded send with no onSigned.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -59,9 +59,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "the bloXroute nonce cancel records neither an anti-rug taker's hash nor its own transfer in the buy intent, which resolves landed-not-ours with a [BUY NONCE USED] alert, live and at boot",
-    "test_id": "AUD-TX-052"
+    "note": "the cancel's settle records a takeover tagged takeover and its own transfer tagged cancel; the buy intent resolves preempted-by-antirug or not-landed (cancelled), live and at boot",
+    "test_id": "AUD-TX-052",
+    "fix_commit": "d030327b2e736220be809c168632bb72a980d174"
   }
 }
