@@ -27,12 +27,17 @@
 //     cancel (never as a plain buy hash) and the intent resolves not-landed as cancelled, with no
 //     [BUY NONCE USED] alert.
 //
+// Converted to fixedBug with the fix (plan 24-30, D-600): the cancel's settle gets an onSigned
+// (bloxroute.ts cancelOnSigned) that forwards a takeover-tagged hash to the send's write-ahead record, as the
+// passthrough route does, and records each cancel transfer tagged cancel; decideIntent resolves a receipt of a
+// cancel not-landed (cancelled) and counts every recorded hash as ours in its nonce-identity scan.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts } from '../harness/capture';
 import { encodeResult, type Submitted } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
 import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyAndMine, buyRow, listen, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
@@ -142,13 +147,11 @@ describe('AUD-TX-052: the bloXroute nonce cancel records neither the taker nor i
         expect(uBuySends(sc, w.u, r.from).every((s) => sc.node.statusOf(s.hash) !== 'mined')).toBe(true);
         const intent = uIntent(sc, nonce)!;
 
-        knownBug(ctx, 'AUD-TX-052', {
+        // closes-finding: AUD-TX-052
+        fixedBug(ctx, 'AUD-TX-052', {
             claim: 'takeover-read-landed-not-ours',
             correct: { state: 'not-landed', reason: `preempted-by-antirug: ${taker!.hash}`, nonceUsedAlerts: 0 },
-            observed: { state: 'landed-not-ours', reason: `landed-not-ours: ${taker!.hash}`, nonceUsedAlerts: 1 },
             actual: { state: intent.state, reason: intent.resolution_reason, nonceUsedAlerts: nonceUsedAlerts(fromAlert) },
-            expectedPlain: 'A buy whose cancelled nonce an anti-rug sell took over resolves not-landed (preempted-by-antirug), with no nonce-used alert',
-            actualPlain: 'The taker\'s hash never reaches the buy intent, so it resolves landed-not-ours and the operator is told another transaction used the nonce',
         });
     });
 
@@ -177,13 +180,11 @@ describe('AUD-TX-052: the bloXroute nonce cancel records neither the taker nor i
         await driveWallet(sc, { forMs: 5 * 60_000, held: r.held, holdIf: r.holdIf, until: () => uIntent(sc, nonce)?.state !== 'signed' });
         const intent = uIntent(sc, nonce)!;
 
-        knownBug(ctx, 'AUD-TX-052', {
+        // closes-finding: AUD-TX-052
+        fixedBug(ctx, 'AUD-TX-052', {
             claim: 'takeover-read-landed-not-ours-at-boot',
             correct: { state: 'not-landed', reason: `preempted-by-antirug: ${taker.hash}`, nonceUsedAlerts: 0 },
-            observed: { state: 'landed-not-ours', reason: `landed-not-ours: ${taker.hash}`, nonceUsedAlerts: 1 },
             actual: { state: intent.state, reason: intent.resolution_reason, nonceUsedAlerts: nonceUsedAlerts(fromAlert) },
-            expectedPlain: 'After a restart the boot reconcile resolves the taken-over buy not-landed (preempted-by-antirug), with no nonce-used alert',
-            actualPlain: 'After a restart the boot reconcile resolves the buy landed-not-ours with a nonce-used alert',
         });
     });
 
@@ -203,13 +204,13 @@ describe('AUD-TX-052: the bloXroute nonce cancel records neither the taker nor i
         const intent = uIntent(sc, nonce)!;
         const recorded = (JSON.parse(intent.signed_hashes) as Array<{ hash: string; cancel?: true }>).find((h) => h.hash.toLowerCase() === cancel!.hash.toLowerCase());
 
-        knownBug(ctx, 'AUD-TX-052', {
+        // closes-finding: AUD-TX-052
+        fixedBug(ctx, 'AUD-TX-052', {
             claim: 'cancel-read-landed-not-ours',
             correct: { state: 'not-landed', reason: `cancelled: ${cancel!.hash}`, cancelRecordedAsCancel: true, nonceUsedAlerts: 0 },
-            observed: { state: 'landed-not-ours', reason: `landed-not-ours: ${cancel!.hash}`, cancelRecordedAsCancel: false, nonceUsedAlerts: 1 },
             actual: { state: intent.state, reason: intent.resolution_reason, cancelRecordedAsCancel: recorded?.cancel === true, nonceUsedAlerts: nonceUsedAlerts(fromAlert) },
-            expectedPlain: 'The cancel transfer is recorded in the buy intent tagged as a cancel and the intent resolves not-landed (cancelled), with no nonce-used alert',
-            actualPlain: 'The cancel is not recorded, so the intent resolves landed-not-ours and the alert calls the bot\'s own cancel another transaction',
         });
+        // The cancel's status-1 receipt is never read as a landed buy: no trades row for U.
+        expect((sc.graph.db.prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ?').get(w.u.token.toLowerCase()) as { n: number }).n).toBe(0);
     });
 });

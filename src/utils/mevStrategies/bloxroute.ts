@@ -43,6 +43,36 @@ import { withTimeout } from '../withTimeout';
 
 const log = logger.child({ module: 'mev-bloxroute' });
 
+/**
+ * Plan 24-30 Task 2 (AUD-TX-052, T-24-11214; ruling D-600): the nonce cancel's settle reports every transaction
+ * signed at the cancelled nonce to the send's write-ahead record (the buy intent, the exit attempt), as the
+ * passthrough route bridges its settle:
+ *   - a D-57 anti-rug transaction that takes the nonce over arrives tagged takeover and is forwarded tagged
+ *     takeover, before it is broadcast; a throw reaches the taker, which then sends nothing (D-57 durability);
+ *   - every transaction the settle signs itself is the cancel's 0-value transfer to the wallet: forwarded tagged
+ *     cancel, never as a plain buy or sell hash (a status-1 receipt of it is not a landed buy or a sale). A
+ *     cancel that cannot be recorded is still sent (it frees the wallet's nonce; the record's chain-truth check
+ *     then finds it as another transaction of the wallet, never as the buy or the sale).
+ */
+function cancelOnSigned(
+  broadcast: BroadcastHandle | undefined,
+  nonce: number
+): ((hash: string, n: number, validity: { deadlineTs?: number; takeover?: { by: string } }) => void) | undefined {
+  const record = broadcast?.onSigned;
+  if (!record) return undefined;
+  return (hash, n, validity) => {
+    if (validity.takeover) {
+      record({ hash, nonce: n, takeover: validity.takeover });
+      return;
+    }
+    try {
+      record({ hash, nonce: n, cancel: true });
+    } catch (err) {
+      log.error({ op: 'bloxroute.cancel.record-failed', nonce, hash, err }, `The nonce cancel ${hash} could not be recorded before broadcast; it is sent anyway to free nonce ${nonce}`);
+    }
+  };
+}
+
 export class BloxrouteMevStrategy implements MevStrategy {
   readonly name = 'bloxroute-bsc';
   private endpoint: string;
@@ -373,8 +403,9 @@ export class BloxrouteMevStrategy implements MevStrategy {
    * its nonce. Still holding the wallet lock, the nonce is cancelled: a public 0-value transfer to the wallet
    * itself on that nonce, its gas price the replacement bump over the last relayed bid, under the leg's
    * ceiling, signed and settled by settleUnderLock (D-05: replaced while unmined; when the ceiling blocks it
-   * the wallet is marked stuck and the operator alerted). The lock is released only once the nonce is
-   * decided:
+   * the wallet is marked stuck and the operator alerted). Each cancel transfer, and an anti-rug transaction
+   * that takes the nonce over, reaches the send's write-ahead record before it is broadcast, tagged cancel or
+   * takeover (cancelOnSigned, plan 24-30, D-600). The lock is released only once the nonce is decided:
    *   - a relayed transaction mined first: reported landed (its hash is returned, never a failure);
    *   - the cancel mined: the send ends with the helper's error, and the decided attempt is cleared from the
    *     caller's handle (nothing relayed can land any more, so the no-double-buy/sell guard does not read the
@@ -422,6 +453,7 @@ export class BloxrouteMevStrategy implements MevStrategy {
         token: broadcast?.token,
         priorHashes: atNonce.slice(0, -1).map((r) => r.hash),
         replaceAtOnce: true,
+        onSigned: cancelOnSigned(broadcast, nonce),
       }
     );
     const keepHandle = (hash: string): void => {

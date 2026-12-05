@@ -53,7 +53,7 @@ import { escapeTelegramMarkdown } from "./utils/telegramMarkdown";
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
 import { sendTelegramAlert } from "./utils/notifier";
 import { sendCtxAlert } from "./utils/notifier";
-import { db, insertTradeInTransaction, isTokenSniped, selectOpenBuyOfToken, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, hasUnresolvedExitAttempt, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
+import { db, insertTradeInTransaction, isTokenSniped, selectOpenBuyOfToken, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, hasUnresolvedExitAttempt, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, ownIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
 import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from "./utils/db";
 import type { BroadcastHandle, FinalityHandler, SignedAttempt } from "./utils/mevStrategies/types";
 import { BuyGasAboveMaxError } from "./utils/mevStrategies/types";
@@ -481,15 +481,19 @@ export async function submitBuyTx(
         // Each attempt's signed hash, nonce and validity window are appended BEFORE its send (the
         // strategies' onSigned hook): a Flashbots bundle's last target block, else the swap deadline.
         // Plan 24-12 Task 10 (D-57): an anti-rug transaction that takes this buy's settling nonce over is
-        // appended too, tagged takeover (it extends no window), before it is broadcast.
+        // appended too, tagged takeover (it extends no window), before it is broadcast. Plan 24-30 Task 2
+        // (AUD-TX-052, D-600): the bloXroute nonce cancel's own transfer is appended tagged cancel, never as a
+        // buy hash (a status-1 receipt of it is not a landed buy).
         handle.onSigned = (a) => {
             appendIntentHash.run(
                 id,
                 a.takeover !== undefined
                     ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
-                    : a.lastTargetBlock !== undefined
-                      ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
-                      : { hash: a.hash, nonce: a.nonce, deadlineTs: intent.deadlineTs },
+                    : a.cancel === true
+                      ? { hash: a.hash, nonce: a.nonce, cancel: true }
+                      : a.lastTargetBlock !== undefined
+                        ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
+                        : { hash: a.hash, nonce: a.nonce, deadlineTs: intent.deadlineTs },
             );
             inFlightBuys.add(id);
         };
@@ -1442,7 +1446,7 @@ async function deliberateOutcomeAfterError(ctx: ChainContext, token: string, run
     }
     if (d.kind === 'intent') {
         watchIntent(ctx, id);
-        const own = parseIntentHashes(getBuyIntent.get(id) ?? row).filter((h) => !h.takeover);
+        const own = ownIntentHashes(getBuyIntent.get(id) ?? row);
         return own.length ? own[own.length - 1].hash : null;
     }
     if (d.kind === 'open') {
@@ -1530,9 +1534,11 @@ async function deliberateBuyBody(
             id,
             a.takeover !== undefined
                 ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
-                : a.lastTargetBlock !== undefined
-                  ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
-                  : { hash: a.hash, nonce: a.nonce, deadlineTs: hookDeadline },
+                : a.cancel === true
+                  ? { hash: a.hash, nonce: a.nonce, cancel: true }
+                  : a.lastTargetBlock !== undefined
+                    ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
+                    : { hash: a.hash, nonce: a.nonce, deadlineTs: hookDeadline },
         );
         inFlightBuys.add(id);
     };
@@ -1837,7 +1843,7 @@ async function deliberateBuyBody(
     // nonce), is this buy's own outcome ('lost-race': recorded as the private landing), never a
     // cancellation and never "consumed by a transaction that is not ours".
     const intentAtPublic = run.intentId !== null ? getBuyIntent.get(run.intentId) : undefined;
-    const signedPrivately = intentAtPublic ? parseIntentHashes(intentAtPublic).filter((h) => !h.takeover) : [];
+    const signedPrivately = intentAtPublic ? ownIntentHashes(intentAtPublic) : [];
     const pinnedNonce: number | null = signedPrivately.length > 0 && intentAtPublic?.nonce != null ? intentAtPublic.nonce : (priv.lastNonce ?? null);
     const privateHashesAtNonce = pinnedNonce === null ? [] : signedPrivately.filter((h) => h.nonce === pinnedNonce).map((h) => h.hash);
 
@@ -4291,9 +4297,13 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
     }
     let hashes: IntentSignedHash[];
     let takeovers: IntentSignedHash[];
+    let cancels: IntentSignedHash[];
+    let all: IntentSignedHash[];
     try {
-        hashes = parseIntentHashes(row).filter((h) => !h.takeover);
-        takeovers = parseIntentHashes(row).filter((h) => h.takeover);
+        all = parseIntentHashes(row);
+        hashes = ownIntentHashes(row);
+        takeovers = all.filter((h) => h.takeover);
+        cancels = all.filter((h) => h.cancel && !h.takeover);
     } catch (err) {
         escalate(ctx, 'buy.intent.unreadable', err, `BUY INTENT ${row.id} UNREADABLE for ${row.token}: its signed hashes cannot be parsed; check the wallet by hand`, { intentId: row.id });
         return { kind: 'open', why: 'unreadable' };
@@ -4327,6 +4337,16 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
             ctx.log.info({ op: 'buy.intent.preempted-by-antirug', intentId: row.id, token: row.token, nonce: row.nonce, takeoverHash: t.hash, takenBy: t.takeover?.by ?? null, block: receipt.blockNumber }, 'An anti-rug sell took the buy\'s nonce over: intent resolved not-landed, nothing was bought');
             return { kind: 'resolved', state: 'not-landed' };
         }
+        // Plan 24-30 Task 2 (AUD-TX-052, D-600): a receipt (any status) of the bloXroute nonce cancel's own
+        // 0-value transfer, with none for the buy's own hashes or a takeover: the buy's nonce was cancelled and
+        // nothing was bought. Resolved not-landed (cancelled), never a trades row from that receipt.
+        for (const c of cancels) {
+            const receipt = await ctx.httpProvider.getTransactionReceipt(c.hash);
+            if (!receipt) continue;
+            resolveBuyIntent.run({ id: row.id, state: 'not-landed', reason: `cancelled: ${c.hash}` });
+            ctx.log.info({ op: 'buy.intent.cancelled', intentId: row.id, token: row.token, nonce: row.nonce, cancelHash: c.hash, block: receipt.blockNumber }, 'The buy\'s nonce was cancelled by the bot\'s own 0-value transfer: intent resolved not-landed, nothing was bought');
+            return { kind: 'resolved', state: 'not-landed' };
+        }
         if (row.state === 'held-receipt-pending') return { kind: 'open', why: 'held, receipt not yet visible' };
         const intentNonce = row.nonce;
         if (intentNonce === null) return { kind: 'open', why: 'no nonce recorded' };
@@ -4338,7 +4358,9 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
                 const lastHash = hashes.length ? hashes[hashes.length - 1].hash : null;
                 return await recordLandedIntent(ctx, row, { hash: lastHash ?? 'unconfirmed', block: null, held: true, received: null, balance }, live);
             }
-            const ours = new Set(hashes.map((h) => h.hash.toLowerCase()));
+            // Every hash the intent recorded (its own, a takeover, the cancel) is ours: only a transaction that is
+            // none of them is another transaction of the wallet (plan 24-30, AUD-TX-052).
+            const ours = new Set(all.map((h) => h.hash.toLowerCase()));
             const scan = await scanForWalletNonce(ctx.httpProvider, scanCursor, row.id, wallet, intentNonce, row.created_block, head);
             if (scan.found && !ours.has(scan.hash.toLowerCase()) && balance === 0n) {
                 resolveBuyIntent.run({ id: row.id, state: 'landed-not-ours', reason: `landed-not-ours: ${scan.hash}` });
@@ -4785,7 +4807,7 @@ function reconcileClosedBeforeRowIntents(contexts: ChainContext[]): void {
 async function closedRecordsFromChain(ctx: ChainContext, row: BuyIntentRow): Promise<ClosedRecords> {
     const wallet = ctx.wallet.address.toLowerCase();
     let buy: { hash: string; receipt: ethers.TransactionReceipt } | null = null;
-    for (const h of parseIntentHashes(row).filter((x) => !x.takeover)) {
+    for (const h of ownIntentHashes(row)) {
         const r = await ctx.httpProvider.getTransactionReceipt(h.hash);
         if (r && r.status === 1) {
             buy = { hash: h.hash, receipt: r };
@@ -4837,7 +4859,7 @@ async function holdWhileBuyCanLand(ctx: ChainContext, row: BuyIntentRow, err: un
     let logged = false;
     for (;;) {
         try {
-            const hashes = parseIntentHashes(row).filter((h) => !h.takeover);
+            const hashes = ownIntentHashes(row);
             for (const h of hashes) if (await ctx.httpProvider.getTransactionReceipt(h.hash)) return;
             if ((await ctx.httpProvider.getTransactionCount(ctx.wallet.address, 'latest')) > row.nonce) return;
             const head = await ctx.httpProvider.getBlockNumber();
@@ -4884,7 +4906,7 @@ function signedAttempts(intent: BuyIntentHandle | null): number {
     if (!intent || intent.id === null) return 0;
     try {
         const row = getBuyIntent.get(intent.id);
-        return row ? parseIntentHashes(row).filter((h) => !h.takeover).length : 0;
+        return row ? ownIntentHashes(row).length : 0;
     } catch {
         return 0;
     }

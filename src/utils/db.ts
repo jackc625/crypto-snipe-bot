@@ -596,6 +596,8 @@ export interface IntentSignedHash {
     deadlineTs?: number;
     /** An anti-rug transaction that took the intent's stuck nonce over (plan 24-12, D-57/D-58): extends no window. */
     takeover?: { by: string };
+    /** Plan 24-30 (AUD-TX-052, D-600): the bloXroute nonce cancel's 0-value transfer, never a buy hash: extends no window. */
+    cancel?: true;
 }
 
 /** A buy_intents row as stored (signed_hashes is JSON text). */
@@ -681,9 +683,17 @@ export function parseIntentHashes(row: Pick<BuyIntentRow, 'id' | 'signed_hashes'
 }
 
 /**
+ * The intent's own buy hashes: every signed hash but an anti-rug takeover of its nonce (D-57) and the bloXroute
+ * nonce cancel's transfer (plan 24-30, D-600). Only these can be the buy itself.
+ */
+export function ownIntentHashes(row: Pick<BuyIntentRow, 'id' | 'signed_hashes'>): IntentSignedHash[] {
+    return parseIntentHashes(row).filter((h) => !h.takeover && !h.cancel);
+}
+
+/**
  * Appends one signed hash to an unresolved intent, in one transaction, BEFORE its send: the state becomes
  * 'signed' (a 'held-receipt-pending' intent keeps its state), `nonce` the element's nonce, and the
- * window columns the latest lastTargetBlock / deadlineTs over the non-takeover elements. Refuses (throws)
+ * window columns the latest lastTargetBlock / deadlineTs over the elements that are neither a takeover nor a cancel. Refuses (throws)
  * when the intent does not exist or is already resolved, so a hash is never attached to a closed record.
  */
 const appendIntentHash = {
@@ -697,7 +707,7 @@ const appendIntentHash = {
             let validUntilBlock: number | null = null;
             let validUntilTs: number | null = null;
             for (const h of hashes) {
-                if (h.takeover) continue;
+                if (h.takeover || h.cancel) continue;
                 if (typeof h.lastTargetBlock === 'number') validUntilBlock = Math.max(validUntilBlock ?? h.lastTargetBlock, h.lastTargetBlock);
                 if (typeof h.deadlineTs === 'number') validUntilTs = Math.max(validUntilTs ?? h.deadlineTs, h.deadlineTs);
             }
@@ -1184,6 +1194,8 @@ export interface ExitAttemptHash {
     takeover?: { by: string };
     /** D-57: a stuck transaction of another op this taker attempt races at the same nonce (not ours to record). */
     contested?: true;
+    /** Plan 24-30 (AUD-TX-052, D-600): the bloXroute nonce cancel's 0-value transfer, never this attempt's sale. */
+    cancel?: true;
 }
 
 /** An exit_attempts row as stored. */

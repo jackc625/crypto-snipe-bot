@@ -165,6 +165,12 @@ export interface SignedAttempt {
   lastTargetBlock?: number;
   /** Plan 24-12 Task 10 (D-57): an anti-rug transaction that took this buy's settling nonce over (extends no window). */
   takeover?: { by: string };
+  /**
+   * Plan 24-30 Task 2 (AUD-TX-052, D-600): the bloXroute nonce cancel's own 0-value transfer to the wallet
+   * (bloxroute.ts settleOpenNonce). Never a buy or sell of the record: a receipt of it means the nonce was
+   * cancelled (extends no window).
+   */
+  cancel?: true;
 }
 
 /**

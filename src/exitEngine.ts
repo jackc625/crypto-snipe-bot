@@ -1296,7 +1296,8 @@ async function executePublicFallbackSell(
     // sell is signed and before anything of it is sent (on the takeover path too, through its onSigned); a throw there
     // (a dashboard sell whose budget ended during the body's own reads) broadcasts nothing.
     const sellSigned = (a: AttemptSigned): void => {
-        beforeSend?.();
+        // Plan 24-30 (D-600): a bloXroute nonce cancel is not this sell: recorded, never refused by beforeSend.
+        if (a.cancel !== true) beforeSend?.();
         rec?.onSigned(a);
     };
     const path = [tokenAddress, ctx.chain.wethAddress];
@@ -1501,7 +1502,8 @@ async function executePublicFallbackSellV3(
     let slippagePct = fallbackSlippagePct(reason);
     // AUD-API-032: as the V2 fallback, `beforeSend` runs after the sell is signed and before anything of it is sent.
     const sellSigned = (a: AttemptSigned): void => {
-        beforeSend?.();
+        // Plan 24-30 (D-600): a bloXroute nonce cancel is not this sell: recorded, never refused by beforeSend.
+        if (a.cancel !== true) beforeSend?.();
         rec?.onSigned(a);
     };
     const position: SellQuotePosition = { dex, tokenAddress, feeTier, ref };
@@ -3276,6 +3278,12 @@ async function fullSellLocked(
             // hook, inside this sell's wallet lock): the strategy's own reads after the build (nonce, fees) can
             // outlast the budget, and a budget that ended there signs nothing that reaches the network (the throw
             // stops the attempt before its send; the exit ends budget-expired).
+            // Plan 24-30 (AUD-TX-052, D-600): a bloXroute nonce cancel's transfer is recorded on the attempt, tagged;
+            // it is not this sell, so no budget check (it frees the nonce) and the sell is not marked signed by it.
+            if (a.cancel === true) {
+                pRec.onSigned(a);
+                return;
+            }
             budget?.check();
             pRec.onSigned(a);
             markSigned();
@@ -3754,7 +3762,8 @@ async function fullSellLocked(
 // (decideExitAttempt), with the buy intents' rules: a status-1 receipt of its own hash is recorded once from
 // chain truth; status 0 is resolved reverted; a receipt of a takeover hash (none of its own) is resolved
 // preempted-by-antirug, unless that receipt sold this position's token (an upgraded exit's own takeover of its
-// stuck sell, recorded as its landed sale); a receipt of a contested hash resolves a taker's attempt not-landed
+// stuck sell, recorded as its landed sale); a receipt of the bloXroute nonce cancel's own transfer (tagged cancel,
+// plan 24-30, D-600) resolves it not-landed (cancelled); a receipt of a contested hash resolves a taker's attempt not-landed
 // (lost race); the nonce consumed by another of our attempts' transactions resolves it not-landed, and so does
 // the nonce consumed by a wallet transaction found on chain at that nonce that is none of the attempt's hashes
 // (plan 24-30, D-599); the nonce consumed with no receipt of any hash and no such transaction found leaves it
@@ -3767,6 +3776,8 @@ interface AttemptSigned {
     nonce: number;
     lastTargetBlock?: number;
     takeover?: { by: string };
+    /** Plan 24-30 (AUD-TX-052, D-600): the bloXroute nonce cancel's 0-value transfer (never this attempt's sale). */
+    cancel?: true;
 }
 
 /** Seconds added to an attempt's own deadline bound for the window check (clock skew between the bot and the chain). */
@@ -3852,10 +3863,12 @@ export class ExitAttemptRecorder {
             }
             const el: ExitAttemptHash = a.takeover
                 ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
-                : a.lastTargetBlock !== undefined
-                  ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
-                  : { hash: a.hash, nonce: a.nonce, deadlineTs: deadlineTs ?? Math.floor(Date.now() / 1000) + this.deadlineSec + EXIT_ATTEMPT_DEADLINE_MARGIN_SEC };
-            if (!a.takeover) this.own.add(a.hash.toLowerCase());
+                : a.cancel === true
+                  ? { hash: a.hash, nonce: a.nonce, cancel: true }
+                  : a.lastTargetBlock !== undefined
+                    ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
+                    : { hash: a.hash, nonce: a.nonce, deadlineTs: deadlineTs ?? Math.floor(Date.now() / 1000) + this.deadlineSec + EXIT_ATTEMPT_DEADLINE_MARGIN_SEC };
+            if (!a.takeover && a.cancel !== true) this.own.add(a.hash.toLowerCase());
             if (this.id === null) {
                 const contested: ExitAttemptHash[] = this.contested.map((hash) => ({ hash, nonce: a.nonce, contested: true }));
                 this.id = insertExitAttempt({
@@ -3878,8 +3891,9 @@ export class ExitAttemptRecorder {
         } catch (err) {
             // A partial take-profit sell sends nothing it could not record (a throw here stops the send). A
             // protective sell (stop-loss, trailing, urgency, anti-rug, its fallback) still goes: a sale the bot
-            // cannot record is safer than a stop-loss or rug exit that does not run (D-122).
-            if (this.opts.failClosed) throw err;
+            // cannot record is safer than a stop-loss or rug exit that does not run (D-122). A bloXroute nonce
+            // cancel (plan 24-30) is not a sale: it always goes, so the wallet's nonce is freed.
+            if (this.opts.failClosed && a.cancel !== true) throw err;
             this.ctx.log.error({ err, token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, hash: a.hash, op: 'exit.attempt.write-failed' }, 'Exit attempt record could not be written; the sell is sent anyway (a protective exit)');
             if (!this.alerted) {
                 this.alerted = true;
@@ -4054,9 +4068,10 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
         exitAttemptAlertOnce(ctx, row.id, 'unreadable', `*[EXIT ATTEMPT UNREADABLE]* \`${row.token}\` attempt ${row.id}: its signed hashes cannot be parsed; check the wallet by hand.`);
         return { kind: 'open', why: 'unreadable' };
     }
-    const own = hashes.filter((h) => !h.takeover && !h.contested);
+    const own = hashes.filter((h) => !h.takeover && !h.contested && !h.cancel);
     const takeovers = hashes.filter((h) => h.takeover);
     const contested = hashes.filter((h) => h.contested);
+    const cancels = hashes.filter((h) => h.cancel && !h.takeover);
     const done = (state: Exclude<ExitAttemptState, 'signed'>, outcome: Record<string, unknown>): ExitAttemptDecision => {
         if (resolveExitAttempt(row.id, state, outcome)) ctx.log.info({ token: row.token, ...positionLogFields(ref), attemptId: row.id, kind: row.kind, state, outcome, op: 'exit.attempt.resolved' }, `Exit attempt resolved ${state} from chain truth`);
         return { kind: 'resolved', state };
@@ -4076,6 +4091,13 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
             // D-57 (OD-17, OD-54): an anti-rug transaction took this attempt's nonce over and mined; nothing of the
             // attempt executed and it is not a failed exit.
             return done('preempted-by-antirug', { takeoverHash: t.hash, takenBy: t.takeover?.by ?? null, nonce: row.nonce, block: receipt.blockNumber });
+        }
+        // Plan 24-30 Task 2 (AUD-TX-052, D-600): the bloXroute nonce cancel's own 0-value transfer mined at this
+        // attempt's nonce: nothing of the attempt executed (never recorded as its sale).
+        for (const c of cancels) {
+            const receipt = await ctx.httpProvider.getTransactionReceipt(c.hash);
+            if (!receipt) continue;
+            return done('not-landed', { reason: 'cancelled', cancelHash: c.hash, nonce: row.nonce, block: receipt.blockNumber });
         }
         for (const c of contested) {
             const receipt = await ctx.httpProvider.getTransactionReceipt(c.hash);
