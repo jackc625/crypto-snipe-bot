@@ -1,0 +1,4 @@
+RATIFIED c2e0e19aaeb6 by behavior: commit 4fd260b8a5ec (AUD-ANTIRUG-003)
+RATIFIED 53de0b6b965b by behavior: commit 5d8be6e97dbd (AUD-EXIT-033)
+check-commit-taxonomy: first recording commit babd7e40f002 "test(23-20): golden-master recording format, guards and the Flashbots V2 trailing-stop scenario"; judged 1305 commit(s) after it (7 merge commit(s), 0 of them judged because their own result changes test/realpath/recordings/); 55 non-merge commit(s) touch it: 157 new path(s) added, 522 existing path(s) changed, removed or re-added; 0 violation(s)
+RESULT PASS

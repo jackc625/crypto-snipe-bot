@@ -1,0 +1,8 @@
+check-recordings-compared: run vpu-20261205T072927-17256-31870a chosen by --run-log "C:/Users/jackc/AppData/Local/Temp/gate-24-29/vitest.log"
+scope: one run that executed every realpath test (CI npm run test:realpath, the wave gate full suite); a filtered run compares only some recordings and fails here by design
+record: C:\Users\jackc\AppData\Local\Temp\crypto-snipe-bot-recordings-compared\vpu-20261205T072927-17256-31870a (5 worker file(s), 158 compareRecording call(s))
+tracked recordings: 158 (22 scenario .jsonl, 136 env/*.json)
+not recordings (cannot be compared, not judged): 1 (".gitattributes")
+compared paths: 158 distinct
+outcomes: match 158, written 0, differs 0, absent 0, error 0; tracked recordings matched: 158 of 158
+RESULT PASS (tracked 158, compared 158)
