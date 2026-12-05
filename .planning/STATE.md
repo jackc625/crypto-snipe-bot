@@ -5,10 +5,10 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: "Phase 24 gates run 2026-11-20: verification gaps_found (18 code-review criticals verified real: 7 confirmed, 11 narrower, 0 refuted); next /gsd-plan-phase 24 --gaps"
+stopped_at: "Completed 24-29-PLAN.md (Phase 24 plans 29/29; SEAL-24b; phase gates next, phase not marked complete)"
 last_updated: "2026-11-21T00:35:23.650Z"
-last_activity: 2026-11-20
-last_activity_desc: Phase 24 execution started
+last_activity: 2026-12-05
+last_activity_desc: 24-29 close-out (gate run D, final R9, R10 preflight, documents, SEAL-24b)
 state_head: 28c210b574d08c4aebc1d3faa00bbbe9274004c8
 progress:
   total_phases: 11
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 22 of 29
-Status: Executing the 8 gap-closure plans 24-22..24-29 (`/gsd-execute-phase 24 --gaps-only`, after verification gaps_found); plans 24-01..24-21 complete
-Last activity: 2026-11-21 — paused after 24-27: gap plans 24-22..24-27 complete (6 of 8; the operator's fork replay passed, 24-FORK-GAPFIX.json); next 24-28, then 24-29 (hand-off: phases/24-capital-safety-fixes/.continue-here.md)
+Plan: 29 of 29
+Status: All 29 Phase 24 plans complete (gap-closure plans 24-22..24-29 done after verification gaps_found); phase gates next (aggregate results, verification); phase not marked complete
+Last activity: 2026-12-05 — 24-29 close-out: gate run D passed (441 files, 2526/2526 tests, triage and phase24 PASS), final R9 schema 7 → 18 pass on a baseline copy, R10 preflight on the real `.env` pass (data/ untouched), documents updated once, SEAL-24b sealed
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
@@ -89,6 +89,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
   5. The verifier recorded an override for SC1's "a separate reviewer re-runs that proof independently", resting on D-61/D-120/D-252, with the ROADMAP wording not amended. The operator should confirm or reword it.
   6. Re-verify after the fixes in parallel slices; this verifier read only the plans' must_haves.
 - **Phase 24 gap planning (2026-11-20, `/gsd-plan-phase 24 --gaps`): 8 gap plans 24-22..24-29 written, short form (D-260), checker 0 blockers.** Rulings D-253..D-260 in 24-CONTEXT.md (no UI-SPEC; gaps + carried bugs; SC1 reword; refuse upgradeable proxies; one wallet lock per chain; boot refuses Base and Arbitrum until D-28 is revisited; persist chain Stop; short-form plans with per-bug runs of only its own tests). Scope: 112 register IDs (IN-31 carried to Phase 29 with 19 other carried items). The one checker warning (24-27 CR-07 would refuse the default watchdog) was fixed in b6fe3f54. **Decision-coverage gate override (operator, "Proceed anyway"):** D-60, D-62..D-70, D-92 and D-249 are cited by no plan; all were mid-execution rulings already uncovered before the gap plans; re-surface at verification. Next: `/gsd-execute-phase 24 --gaps-only`.
+- **Live `npm run db:upgrade` is now safe to run (24-29, 2026-12-05).** Every fix it waited for is in: 24-23's WR-31, WR-32, IN-26 and IN-27, and 24-28's IN-39 step (the `chain_stop` table, schema 18). It takes the live database from schema 7 to 18; the final R9 proved that on a copy of the baseline backup (r9/24-29-final-7-to-current.json). Run it only with the bot stopped; it takes a fresh, verified backup first: `npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups`. No agent runs it. Before a live start also: set `DASHBOARD_PORT` to a free port or quit Docker Desktop (it holds 127.0.0.1:8080, the dashboard default; preflight does not check the port is free), and keep `ENABLED_CHAINS` off base and arbitrum (the boot refuses them, D-258; preflight does not catch it, AUD-DB-041, Phase 29).
 - **Operator checks pending from 24-18 and 24-19 (24-20 SUMMARY checklist; no agent can do them):** (1) before any dashboard visual check, delete the 38 stale git-ignored `.js` build copies in dashboard/src (`git ls-files --others --ignored --exclude-standard dashboard/src` lists them; Vite resolves `.js` first). (2) Dashboard: the Stop/Start note, the Emergency Sell All pause banner and the job panel states. (3) The circuit-breaker banner and reset dialog on a seeded test database. (4) The dry-run review panel (seven columns, counts strip) on a seeded test database at 127.0.0.1.
 
 ## Operating Notes (carry to next session)
@@ -200,7 +201,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 ## Session
 
 **Last session:** 2026-11-20T16:37:35.384Z
-**Stopped at:** Completed 24-21-PLAN.md (SEAL-24 VALID; Phase 24 plans 21/21; phase gates next, phase not marked complete)
+**Stopped at:** Completed 24-29-PLAN.md (SEAL-24b; Phase 24 plans 29/29; phase gates next, phase not marked complete)
 **Resume file:** None
 
 ## Decisions
