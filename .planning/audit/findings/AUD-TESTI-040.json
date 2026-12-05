@@ -38,7 +38,7 @@
     "phase-24"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-75",
   "recommendation": "Scan once (share collectReachedFiles between the two checks, or cache the parsed sources), or scale the limit with the number of real-path files, or move the whole-tree scan to the CLI gate (check:realpath-mocks) and keep the unit test on fixtures; re-measure alone and under the full run.",
   "reported_by": [
     "claude (24-28 slice 1 executor)"

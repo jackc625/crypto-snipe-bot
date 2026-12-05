@@ -44,7 +44,7 @@
     "phase-24"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-75",
   "recommendation": "Make the default case not depend on the host: run the script with a DASHBOARD_HOST the test can prove closed while leaving DASHBOARD_PORT empty (for example a loopback address such as 127.0.0.3, checked first by binding and closing a listener on 127.0.0.3:8080), so the 8080 fallback is still what is asserted; or, if 127.0.0.1:8080 is kept, probe it first and fail with a plain 'port 8080 is in use by another program' message instead of a misleading exit-code mismatch.",
   "reported_by": [
     "claude (24-28 slice 0 executor)"

@@ -1319,6 +1319,62 @@
       "card": "OD-14",
       "wave": "D",
       "severity": "S4"
+    },
+    {
+      "id": "AUD-API-032",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-API-033",
+      "ruling": "D-21",
+      "card": "OD-58",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-028",
+      "ruling": "D-43",
+      "card": "OD-50",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-TESTI-039",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-TESTI-040",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-TESTI-041",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-TESTI-042",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-TESTI-043",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S4"
     }
   ],
   "removals": []

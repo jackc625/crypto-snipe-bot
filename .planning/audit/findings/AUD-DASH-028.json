@@ -37,7 +37,7 @@
     "dashboard"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-50",
   "recommendation": "Say what the trip does, in the banner's words: \"Circuit breaker tripped on <CHAIN>. Anti-rug exits are halted until you review the triggers and reset the breaker.\"",
   "reported_by": [
     "claude (24-28 slice 5 executor)"

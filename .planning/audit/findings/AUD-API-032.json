@@ -44,7 +44,7 @@
     "phase-24"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-65",
   "recommendation": "Check the budget right after the fallback sell is signed and before it is broadcast (a beforeSend hook passed to executePublicFallbackSell and executePublicFallbackSellV3, called before rec.onSigned in both the plain and the takeover path), as the private sell does since AUD-API-022; a real-path test parks the fallback eth_getTransactionCount (populate) across the budget end, as test/realpath/triage/AUD-API-022.test.ts does for the private sell.",
   "reported_by": [
     "claude (24-28 slice 1 executor)"

@@ -32,7 +32,7 @@
     "phase-24"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-58",
   "recommendation": "Show the card per native currency through dashboard/src/lib/currencyFigures.ts (the positions carry their chain; the API can publish each position's currency, or a per-currency total as /health does for the 24h P&L), and give GET /api/risk/pnl one series per currency; a real-path test with an ETH and a BSC position, as test/realpath/triage/AUD-API-027.test.ts sets them up.",
   "reported_by": [
     "claude (24-28 slice 2 executor)"

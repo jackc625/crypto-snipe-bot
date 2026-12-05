@@ -40,7 +40,7 @@
     "phase-24"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-75",
   "recommendation": "Give the case its own limit from measurement with clear margin (alone up to 10.5 s; over 15 s under the whole realpath run): 60 s, with the measurements in a comment.",
   "reported_by": [
     "claude (24-28 slice 2 executor)"

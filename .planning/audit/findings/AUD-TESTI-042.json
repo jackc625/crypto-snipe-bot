@@ -48,7 +48,7 @@
     "phase-24"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-75",
   "recommendation": "Give each case its own limit from measurement with clear margin (60 s, as AUD-TESTI-041 did), with the measurements in a comment; or survey the realpath first cases near the default and set limits for all of them at once.",
   "reported_by": [
     "claude (24-28 slice 3 executor)"

@@ -40,7 +40,7 @@
     "phase-24"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-75",
   "recommendation": "Wait for the log line itself (untilReal(() => childOp(child, 'exit.receipt.decoded'), ...) for the balance point) before the expectations that read the child's stdout, the same in KP-E1 and KP-E2.",
   "reported_by": [
     "claude (24-28 slice 3 executor)"
