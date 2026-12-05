@@ -1,0 +1,92 @@
+{
+  "status": "pass",
+  "status_note": "one run (2026-12-05, 18:27 UTC) on the operator's real .env after the last behaviour commit of the gap round (SPEC AC-60): every setting valid, the one enabled chain (eth) passed all 6 checks, preflight exit 0, data/ untouched; no failing key, so no re-run",
+  "recorded_by": "plan 24-29 slice 3 executor (an agent that wrote no Phase 24 fix), 2026-12-05",
+  "prepared_by": "plan 24-29 slice 2 executor (the rehearsal, the line and the Task 2 checkpoint), 2026-12-05",
+  "prepared_at_head": "6d2a07a7",
+  "shape": "24-R10-PREFLIGHT.json's shape (status, command, baseline, line formats, rehearsal, data_check, operator_run, setting_lines); 24-21's confirm_keys survey and operator_answers are not repeated: no key was added or default-changed after it except the bounds listed under boot_refusing_settings",
+  "command": "export PATH=\"/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH\" && cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --source . --dest /c/Users/jackc/crypto-snipe-bot-backups && node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" -- npm run preflight",
+  "baseline_manifest": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json",
+  "baseline_manifest_sha256": "27a71676ba06d31eb768ff778aa59dbcd361337e993902999abaf7a4555796d0",
+  "key_line_format": "  SETTING <KEY> = <value> (<default|set>)[ (confirm this value)] -- printed by scripts/preflight.ts printEffectiveSettings as the msg of a pino JSON line; a secret-named key prints only set or unset (unchanged from 24-R10-PREFLIGHT.json)",
+  "other_line_formats": {
+    "settings_stage": "--- SETTINGS --- every setting is valid",
+    "per_chain_header": "--- ETH --- (one per enabled chain, after --- GLOBAL ---)",
+    "check_pass": "  PASS <check>",
+    "check_fail": "a fatal line naming the chain, the check and the reason",
+    "pending_upgrade": "  NOTE db-schema: schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot",
+    "setting_fail": "  FAIL setting <KEY>: ... (stage 1; the run stops with 'Preflight stopped before the checks: <n> setting problems' before any chain check)",
+    "wrapper_verdict": "verify-prod-untouched: verdict: untouched | run vpu-... | child exit <n> | manifest: equal | ..."
+  },
+  "boot_refusing_settings": {
+    "source": "the gap round's tightened settings (24-23 CR-17, WR-30, WR-34, IN-13, IN-29; 24-27 CR-07), listed for the operator in the 24-29 Task 2 checkpoint; each is checked by preflight's settings stage, so 'every setting is valid' covers them",
+    "WATCHDOG_BUDGET_MS": "60000 (default); bound: >= 50000 and >= MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS (45000 + 15000 = 60000)",
+    "NONCE_LOCK_PRIORITY_WAIT_MS": "150000 (default); bound >= 120000",
+    "NONCE_LOCK_WAIT_MS": "450000 (default); bound >= 400000",
+    "MEV_BUY_TARGET_BLOCKS": "3 (default); bound 1 to 8, refused (no longer clamped) outside it",
+    "STALE_WARN_SEC / STALE_ERROR_SEC": "120 / 600 (defaults); bound warn <= error",
+    "ETH_ANTIRUG_LP_REMOVAL_PCT": "50 (set); bound <= 99 (BSC_ form 50, set)",
+    "MEV_SELL_ANTIRUG_SLIPPAGE_PCT": "15 (default); bound >= 0.01",
+    "ENABLED_CHAINS": "eth only (chain registry enabledChains [\"eth\"] of 4). Not checked by preflight: a base or arbitrum entry would pass preflight and still refuse boot (D-258); registered as AUD-DB-041 (S4, owner Phase 29), not applicable to this .env",
+    "DASHBOARD_PORT": "8080 (set). Preflight checks only that it is a valid port, not that it is free; Docker Desktop holds 127.0.0.1:8080 on this machine (AUD-TESTI-039), so before a live start the operator sets a free port or quits Docker Desktop (User Setup)"
+  },
+  "rehearsal": {
+    "report": "r9/24-29-preflight-rehearsal.json",
+    "commit": "de8db5e3",
+    "wrapper": "verify-prod-untouched --manifest <baseline> run vpu-20261205T074815-12400-0d05e2: verdict untouched, manifest equal, child exit 0",
+    "result": "pass",
+    "userVersion": 7,
+    "legacy_mainnet_rows": 0,
+    "copyUnchanged": true,
+    "secretValuesSeen": 0,
+    "preflightExit": 1,
+    "preflightExit_cause": "Expected, not a defect, the same cause as 24-R10-PREFLIGHT.json rehearsal.preflightExit_cause: the rehearsal runs scripts/preflight.ts on the schema-7 copy in a railed child with sentinel settings and no network, so the chain checks cannot pass. The tool fails the run on a settings-stage stop ('Preflight stopped before the checks') and on a missing db-schema NOTE; neither happened. The operator's run below gives the real per-chain result.",
+    "pending_notes": [
+      "schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot"
+    ]
+  },
+  "data_check": {
+    "result": "unchanged",
+    "runs": [
+      "verdict: untouched | run vpu-20261205T182705-25348-8eaf63 | child exit 0 | manifest: equal | ledger: not required"
+    ],
+    "runs_source": "the wrapper's own output in the run log the orchestrator kept: a snapshot of 6 entries under data/ before the run, then each data/ file (bot.db, bot.db-shm, bot.db-wal and the three capture logs) reported '== manifest' after it; no DATA CHANGED or MANIFEST MISMATCH line",
+    "pre_run_backup": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-05 (BACKUP OK, 17 entries; MANIFEST.json sha256 2ec16fa84f6b87d0e35856899af6c9b3558889d5f7fcc5a0e2fca8b7056fd54a; archive crypto-snipe-bot-state-2026-12-05.tar.gz sha256 bcb73a51be220610461749f51f4da362da000a30cf148b7fce4a02277e65309c)",
+    "agent_cross_check": "read-only, by the slice 3 executor: the MANIFEST.json and archive sha256 recomputed from the files equal the values above (the archive also equals its .sha256 side file); all 17 entries of the 2026-12-05 MANIFEST (each status PRESENT) equal the 2026-11-14 baseline MANIFEST in path, sha256, size and mtime. Only the two MANIFEST.json files were read; data/ was not opened.",
+    "task7": "skipped: data/ unchanged; no recovery decision needed"
+  },
+  "operator_run": {
+    "ran_at": "2026-12-05T18:27Z (wrapper run id vpu-20261205T182705-25348-8eaf63)",
+    "ran_by": "the execute-phase orchestrator, at the operator's request (\"You run it\"), running exactly the slice 2 line above on the operator's real .env; the orchestrator never opened .env, which only the preflight process read",
+    "source": "the run's full output, kept by the orchestrator (147 lines) and checked by it for secrets; the slice 3 executor read it and copied only the lines below. No secret value is in it: secret-named settings print only set or unset, and the only URLs are the public Flashbots relay and dotenv's tip",
+    "overall_exit": 0,
+    "backup_line": "BACKUP OK; verified folder C:\\Users\\jackc\\crypto-snipe-bot-backups\\2026-12-05; archive sha256 bcb73a51be220610461749f51f4da362da000a30cf148b7fce4a02277e65309c; MANIFEST sha256 2ec16fa84f6b87d0e35856899af6c9b3558889d5f7fcc5a0e2fca8b7056fd54a; 17 entries",
+    "new_backup_folder": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-05",
+    "settings_stage": "--- SETTINGS --- every setting is valid (no WARN setting or FAIL setting line)",
+    "chain_registry": "enabledChains [\"eth\"] of 4",
+    "per_chain": {
+      "GLOBAL": "1 passed 0 failed (NOTE db-schema)",
+      "ETH": "6 passed 0 failed: rpc-chainid, rpc-block-age, wallet-balance, mev-health, honeypot-checker-code, antirug-live-gate"
+    },
+    "flashbots": "health check passed",
+    "summary_line": "Preflight passed: 7 checks across 2 chains",
+    "pending_upgrade_line": "NOTE db-schema: schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot",
+    "wrapper_verdict": "verdict: untouched | run vpu-20261205T182705-25348-8eaf63 | child exit 0 | manifest: equal | ledger: not required",
+    "failing_keys": []
+  },
+  "setting_lines": {
+    "TELEGRAM_ALLOW_MODE": "both (set)",
+    "ETH_MAX_GAS_PRICE_GWEI": "20 (set)",
+    "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "50 (set)",
+    "ETH_PRIORITY_FEE_FLOOR_GWEI": "1 (set)",
+    "ETH_PRIORITY_FEE_STEP_GWEI": "1 (set)",
+    "ETH_SNIPE_AMOUNT": "0.001 (set)",
+    "ETH_MAX_CAPITAL": "0.009 (set)",
+    "MAX_POSITION_SIZE": "0.003 (set)",
+    "MAX_TOTAL_EXPOSURE": "0.009 (set)",
+    "MAX_OPEN_POSITIONS": "1 (set)",
+    "STOP_LOSS_PCT": "25 (set): the value 24-R10-PREFLIGHT.json after_run_change recorded, now proven valid by a run",
+    "DASHBOARD_PORT": "8080 (set): see boot_refusing_settings.DASHBOARD_PORT",
+    "non_eth_chains": "BSC, Base and Arbitrum gas ceilings and tip floor/step still at their defaults (those chains are not enabled)"
+  }
+}
