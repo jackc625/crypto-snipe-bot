@@ -4,6 +4,7 @@ import { ChainBadge } from './ChainBadge';
 import { AntiRugStateBadge } from './anti-rug/AntiRugStateBadge';
 import { formatAddress, formatEth, formatDuration, pnlColor } from '../utils/formatters';
 import { comparePositionsByPnl, failedHeldBadge, pnlCellText, positionRowKey } from '../lib/positionRows';
+import { haltedBadgeTooltip } from '../lib/antiRugSurfaces';
 
 interface PositionTableProps {
   positions: Position[];
@@ -111,8 +112,9 @@ const antiRugTooltips: Record<string, (chain: string) => string> = {
     `Dry-run detected a confirmed rug signal. Click for evidence.`,
   'exit-fired': () =>
     `Anti-rug exit fired. Click for tx artifacts.`,
-  'halted': (chain) =>
-    `Circuit breaker tripped on ${chain.toUpperCase()}. Anti-rug monitoring is paused until manual reset.`,
+  // Plan 24-28 (AUD-DASH-028): a trip halts only the anti-rug exits (src/anti-rug/exitTrigger.ts gate 2); detection
+  // keeps running. Said in the breaker banner's words.
+  'halted': (chain) => haltedBadgeTooltip(chain),
   'unmonitored': () =>
     `No LP baseline recorded for this position. Anti-rug monitoring is not active.`,
 };

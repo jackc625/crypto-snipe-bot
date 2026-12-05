@@ -8,6 +8,8 @@
 //     count is the trip's own, within the trip's own window, as it was when the breaker tripped (a trip is persisted
 //     across restarts); the body says "halted", the headline's word, and "these chains" for several. A trip halts
 //     anti-rug exits (src/anti-rug/exitTrigger.ts gate 2) until the operator's reset.
+//   - haltedBadgeTooltip (AUD-DASH-028): the position table's halted anti-rug badge tooltip, in the banner's words
+//     (the exits are halted; detection keeps running).
 //   - antiRugTileChains (AUD-DASH-024, IN-48): the chains the Overview shows an Anti-Rug Monitor tile and a dry-run
 //     panel for: every enabled chain (GET /api/chains), then any other chain the page has heard of.
 // Type imports only.
@@ -53,6 +55,11 @@ export function breakerHeadline(trips: Record<string, Pick<CbTrippedPayload, 'tr
 export function breakerBody(trippedCount: number): string {
   const where = trippedCount > 1 ? 'these chains' : 'this chain';
   return `Anti-rug exits are halted on ${where}: a confirmed rug signal will not sell a position until you review the triggers and reset the breaker.`;
+}
+
+/** The position table's halted anti-rug badge tooltip for this chain: what a trip stops, in breakerBody's words. */
+export function haltedBadgeTooltip(chain: string): string {
+  return `Circuit breaker tripped on ${chain.toUpperCase()}. Anti-rug exits are halted until you review the triggers and reset the breaker.`;
 }
 
 /**
