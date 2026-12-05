@@ -29,10 +29,11 @@
 //     answers each position's token reads and mines what the wallets send, as fixtures/AUD-API-001-dashboard-sell.ts
 //     driveChain does (a public transaction in the next block, a bundle one 12 s slot after it is first seen). The
 //     fake clock runs at wall-clock speed.
-//   - A small control page (its own loopback port and a secret path, printed at start) that sets each chain's
-//     anti-rug state (pushed to the dashboard as the detector pushes it, and repeated every 30 s, as its heartbeat
-//     does), trips the bsc breaker again after a reset, makes the pause write fail (a TEMP trigger on this database
-//     connection) so "Buying was NOT paused" can be seen, and stops the whole thing.
+//   - A small control page (its own loopback port and a secret path, printed at start) that lists the seeded
+//     positions (trade id, chain, token address as the position table shows it, seeded symbol, what the row is for),
+//     sets each chain's anti-rug state (pushed to the dashboard as the detector pushes it, and repeated every 30 s, as
+//     its heartbeat does), trips the bsc breaker again after a reset, makes the pause write fail (a TEMP trigger on
+//     this database connection) so "Buying was NOT paused" can be seen, and stops the whole thing.
 //
 // The dashboard broadcaster is the real one here (vi.unmock below, a module on the realpath mock list): pushes must
 // reach the browser's WebSocket. Every other harness mock stays (the logger, the notifier, axios, Telegram).
@@ -120,6 +121,8 @@ interface SeedPosition {
     units: bigint;
     ageSec: number;
     failedAttempts: number;
+    /** What the row is for in the operator's checklist (shown on the control page's position map). */
+    role: string;
 }
 
 /** The sender of a submission, read once (ethers recovers it from the signature on every read). */
@@ -282,19 +285,19 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     const tokenE: TokenSpec = { address: labelAddress('seeded.eth.token-e'), symbol: 'SDE', reserves: { weth: parseEther('30'), token: parseEther('900000') }, pair: labelAddress('seeded.eth.pair-e') };
     const tokens = [tokenA, tokenB, tokenC, tokenD, tokenE];
     const unitsFor = (t: TokenSpec, cost: bigint): bigint => (t.reserves ? v2AmountOut(cost, t.reserves.weth, t.reserves.token) : parseUnits('750000', 18));
-    const seed = (chain: 'eth' | 'bsc', token: TokenSpec, cost: string, ageSec: number, failedAttempts = 0): SeedPosition => {
+    const seed = (chain: 'eth' | 'bsc', token: TokenSpec, cost: string, ageSec: number, role: string, failedAttempts = 0): SeedPosition => {
         const costWei = parseEther(cost);
-        return { chain, token, wallet: chain === 'eth' ? ethWallet : bscWalletLc, costWei, units: unitsFor(token, costWei), ageSec, failedAttempts };
+        return { chain, token, wallet: chain === 'eth' ? ethWallet : bscWalletLc, costWei, units: unitsFor(token, costWei), ageSec, failedAttempts, role };
     };
     const positions: SeedPosition[] = [
-        seed('eth', tokenA, '0.05', 3 * 3600),
-        seed('eth', tokenA, '0.02', 40 * 60),
-        seed('eth', tokenC, '0.03', 2 * 3600),
-        seed('bsc', tokenB, '0.5', 5 * 3600),
-        seed('bsc', tokenD, '0.2', 7 * 3600, 3),
+        seed('eth', tokenA, '0.05', 3 * 3600, "The first of two positions in one token (two rows). Emergency Sell All: \"waiting for wallet\" while a Force Sell of SDE runs, then sold; its sale sells the token's whole balance (AUD-EXIT-028, known)."),
+        seed('eth', tokenA, '0.02', 40 * 60, 'The second position in the same token (two rows). Emergency Sell All: reads "sold" without a sale of its own once the first sells (AUD-EXIT-028, known).'),
+        seed('eth', tokenC, '0.03', 2 * 3600, 'Cannot be quoted: "value unavailable (quote failed)", "P&L unavailable", sorts last. Force Sell fails inside the dialog; Emergency Sell All ends "failed (still held)", no-sell-quote.'),
+        seed('bsc', tokenB, '0.5', 5 * 3600, 'An ordinary held position: the Force Sell example ("Selling…", a second press sends nothing, success closes).'),
+        seed('bsc', tokenD, '0.2', 7 * 3600, 'Exit failed while still held: "Exit failed — still held (3 attempts)".', 3),
         // A second quotable eth token: a Force Sell of it holds the eth wallet while Emergency Sell All's first eth
         // position waits for it (the job panel's "waiting for wallet").
-        seed('eth', tokenE, '0.04', 90 * 60),
+        seed('eth', tokenE, '0.04', 90 * 60, 'A second quotable eth token: Force Sell it, then press Emergency Sell All within about 5 s, to see "waiting for wallet" on the first RPLT row.'),
     ];
     installTokenSide(sc, tokens, positions);
 
@@ -415,8 +418,18 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
                 return `<form method="post" action="/${secret}/antirug/${chain}"><b>${chain.toUpperCase()}</b> anti-rug state now: <code>${html(antiRug.get(chain) ?? 'not reported')}</code><br>${buttons}</form>`;
             })
             .join('<hr>');
+        // The position map: the dashboard's position table shows each token by its address (formatAddress: the first 6
+        // and last 4 characters), not by the symbol the checklist names, so the map gives both.
+        const positionMap = positions
+            .map((p, i) => {
+                const addr = p.token.address.toLowerCase();
+                return `<tr><td>${tradeIds[i]}</td><td>${p.chain.toUpperCase()}</td><td><code>${html(`${addr.slice(0, 6)}...${addr.slice(-4)}`)}</code><br><code style="font-size:80%">${html(addr)}</code></td><td>${html(p.token.symbol)}</td><td>${html(p.role)}</td></tr>`;
+            })
+            .join('');
+        const positionTable = `<h3>Seeded positions</h3><table border="1" cellpadding="4" style="border-collapse:collapse;font-size:90%"><tr><th>Trade id</th><th>Chain</th><th>Token address (as the position table shows it, then in full)</th><th>Seeded symbol</th><th>What the row is for</th></tr>${positionMap}</table>`;
         return `<!doctype html><meta charset="utf-8"><title>Seeded dashboard controls</title><body style="font-family:sans-serif;max-width:60em">
 <h2>Seeded dashboard controls</h2><p>Dashboard: <a href="${dash.baseUrl}/" target="_blank">${dash.baseUrl}/</a>. Each button pushes that state to the dashboard now (and every 30 s after, as the bot's heartbeat does).</p>
+${positionTable}<hr>
 ${rows}<hr>
 <form method="post" action="/${secret}/trip/bsc"><button>Trip the BSC circuit breaker again</button> (after a reset on the dashboard; tripped now: <code>${breaker.isCircuitBreakerTripped('bsc')}</code>)</form><hr>
 <form method="post" action="/${secret}/refuse-pause/${refusingPause ? 'off' : 'on'}"><button>${refusingPause ? 'Let pause writes succeed again' : 'Make pause writes fail'}</button> (now: pause writes <b>${refusingPause ? 'fail' : 'succeed'}</b>)</form><hr>
