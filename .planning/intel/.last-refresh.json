@@ -1,11 +1,11 @@
 {
   "hashes": {
-    "file-roles.json": "9125437ebe92ed06f7499b2bc1f5fbc6ad9ec480fb150d510bf0eeafcb919336",
-    "api-map.json": "ff1918ceea8c16fb1fe9752c30c9e89c26ebd47754f93ceae5066b6f7369b8b0",
+    "file-roles.json": "c27845a1aa95b7e203a7899e4ac3c4971619d96dae5ddb496cb7c9aca2ee4ccd",
+    "api-map.json": "23e8f2fb094658627c908711fb0c8d3678903b02aa7d5d8b3a4c71b86b22661f",
     "dependency-graph.json": "02b937ecf503dd306544532db79926305730924d3ee5417d8922508ab0085472",
     "arch-decisions.json": "d8d5e51084c04120f258eb6176fcdfc03e6943fbfea9e3be7adca1a94b512fd1",
     "stack.json": "15c4ef1ba0a531799ca6b63e15bc4e718ec6e0f8a4206a59633a47170bc8c87d"
   },
-  "timestamp": "2026-11-13T08:07:27.207Z",
+  "timestamp": "2026-12-05T18:37:22.127Z",
   "version": 1
 }

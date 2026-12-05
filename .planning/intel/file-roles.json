@@ -1,11 +1,14 @@
 {
   "_meta": {
-    "updated_at": "2026-11-13T08:06:52.533Z",
-    "version": 7
+    "updated_at": "2026-12-05T18:36:34.830Z",
+    "version": 8
   },
   "entries": {
     "src/main.ts": {
       "exports": [
+        "parseMainArgs",
+        "escalateStartupFailure",
+        "observeStart",
         "readStartEnv",
         "runMain"
       ],
@@ -19,17 +22,32 @@
     },
     "src/bot.ts": {
       "exports": [
+        "makeExitWatchdog",
         "waitForLiquidity",
+        "v3LiquidityGate",
         "submitBuyTx",
+        "DeliberateBuyRefused",
         "executeDeliberateBuy",
         "handleNewPairForChain",
         "handleNewV3PoolForChain",
+        "dexWsSubscriberName",
         "startDexListener",
+        "stdioDeliberateBuyIo",
+        "checkDeliberateBuyGuards",
+        "releaseDeliberateHold",
+        "confirmDeliberateBuy",
+        "runDeliberateBuy",
+        "assertNoPassthroughChains",
         "startMultiChainBot",
+        "reconcileBuyIntents",
+        "startBuyIntentWatchers",
         "resumeMultiChainMonitoring",
         "resumeAntiRugMonitoring",
+        "installExitWatchdog",
         "createTwoStageShutdown",
-        "makeExitWatchdog"
+        "registerShutdownDrain",
+        "isShuttingDown",
+        "beginControlledShutdown"
       ],
       "imports": [
         "./guards/directEntry",
@@ -101,7 +119,22 @@
     },
     "src/riskManager.ts": {
       "exports": [
+        "nativeCurrencyOf",
+        "positionCostShares",
+        "dailyRealizedLossWei",
+        "exposureWeiByChain",
+        "exposureWeiByCurrency",
+        "exposureWeiCountedFor",
+        "pnlEvents",
+        "riskCountedInputs",
+        "reserveRiskBudget",
+        "releaseRiskBudget",
         "canSnipe",
+        "DELIBERATE_BUY_GUARDS",
+        "DELIBERATE_GUARD_UNREADABLE",
+        "evaluateDeliberateBuyGuards",
+        "dailyLossThresholdWei",
+        "getRiskLimits",
         "recordSnipe",
         "getPortfolioExposure"
       ],
@@ -113,22 +146,52 @@
     },
     "src/exitEngine.ts": {
       "exports": [
+        "asTradeId",
+        "positionKey",
+        "tierTargetKey",
         "parsePartialSellTargets",
         "buildExitConfig",
+        "exitConfig",
+        "VolatilityTracker",
         "computeUrgencyMultiplier",
         "computeEffectiveTrailingPct",
         "getUnfilledTiers",
         "calculatePartialSellAmount",
+        "stateRef",
         "serializeExitState",
         "deserializeExitState",
         "queryPrice",
+        "probeAmountFor",
+        "probePricePerToken",
+        "buildV2SellTx",
+        "buildV3SellTx",
+        "ExitPreemptedByAntiRug",
+        "exitLegForReason",
+        "ensureApproval",
+        "isOperatorSellReason",
+        "nonceLockOptsForExit",
         "privateAttemptBudget",
+        "exitGiveUpMs",
+        "emergencySlippagePct",
         "fallbackSlippagePct",
-        "computePublicMinOut",
+        "ANTIRUG_PRIVATE_MIN_OUT",
+        "sellQuoteForFloor",
+        "routineSellFloor",
+        "emergencySellFloor",
         "isRoutinePaused",
+        "_positionMemoryForTesting",
         "_resetRoutinePauseForTesting",
+        "registerIntentPosition",
+        "liveExitState",
+        "rebindExitPosition",
+        "stopMonitoringReorgedBuy",
+        "restoreHeldAfterReorg",
         "submitPrivateSell",
         "executeFullSell",
+        "ExitAttemptRecorder",
+        "decideExitAttempt",
+        "watchExitAttempt",
+        "reconcileExitAttempts",
         "enqueueExit",
         "_setSellExecutorForTesting",
         "setExitWorkerWatchdog",
@@ -138,9 +201,7 @@
         "dispatchPartialSell",
         "formatExitReason",
         "startExitMonitor",
-        "resumeExitMonitor",
-        "exitConfig",
-        "VolatilityTracker"
+        "resumeExitMonitor"
       ],
       "imports": [
         "./guards/singleton",
@@ -165,6 +226,8 @@
     },
     "src/telegramListener.ts": {
       "exports": [
+        "TELEGRAM_PROCESSED_CAP",
+        "telegramSourceAllowed",
         "startTelegramListener"
       ],
       "imports": [
@@ -250,6 +313,7 @@
     },
     "src/api/routes/controls.ts": {
       "exports": [
+        "EMERGENCY_PAUSED_BY",
         "controlRoutes"
       ],
       "imports": [
@@ -262,18 +326,70 @@
     },
     "src/utils/db.ts": {
       "exports": [
+        "normalizeLegacyMainnetRows",
+        "makeIsTokenSnipedStmt",
+        "positionsForRisk",
+        "getPnL",
+        "closeZeroBalancePosition",
+        "UNRESOLVED_INTENT_STATES",
+        "parseIntentHashes",
+        "closeDb",
+        "getDbFilePath",
+        "forceWalCheckpoint",
+        "claimOrCheckDbOwner",
+        "parseExitAttemptHashes",
         "db",
+        "runInTransaction",
         "insertTrade",
         "updateTradeStatus",
+        "updateTradeStatusById",
+        "updateTradeBlockById",
+        "getTradeById",
+        "deleteTradeById",
         "isTokenSniped",
+        "selectOpenBuyOfToken",
         "getOpenPositionCount",
-        "getTotalExposure",
-        "getDailyRealizedLoss",
+        "setBuyGasWei",
         "upsertExitState",
+        "rebaselineExitState",
         "getExitState",
         "markExitFailedHeld",
+        "resetExitFailures",
         "deleteExitState",
         "getTradeIdForPendingToken",
+        "insertBuyIntent",
+        "appendIntentHash",
+        "resolveBuyIntent",
+        "selectUnresolvedIntents",
+        "getBuyIntent",
+        "insertTradeAndLinkIntent",
+        "insertTradeAndHoldIntent",
+        "resolveHeldIntentLanded",
+        "insertTradeInTransaction",
+        "getIntentPoolForTrade",
+        "selectClosedBeforeRowIntents",
+        "writeClosedBeforeRowRecords",
+        "insertExitAttempt",
+        "appendExitAttemptHash",
+        "resolveExitAttempt",
+        "markExitAttemptReorgedOut",
+        "getExitAttempt",
+        "selectUnresolvedExitAttempts",
+        "hasUnresolvedExitAttempt",
+        "selectOtherExitAttemptsOnChain",
+        "deleteClosedTradeExitStates",
+        "sellRowIdByHash",
+        "recordLandedExitSell",
+        "recordBreakerTrip",
+        "updateBreakerTripEvents",
+        "recordBreakerReset",
+        "selectTrippedBreakers",
+        "getBreakerRow",
+        "insertDryRunEvent",
+        "selectPendingDryRunEvents",
+        "writeDryRunOutcome",
+        "selectDryRunEvents",
+        "getDryRunPositionFacts",
         "getStaleTradesQuery",
         "getResumeExitMonitorTrades",
         "getResumeAntiRugTrades",
@@ -283,17 +399,13 @@
         "upsertChainState",
         "getChainState",
         "getPauseState",
+        "listChainStops",
+        "insertChainStop",
+        "deleteChainStop",
         "setPauseState",
         "clearPauseState",
         "setAntirugDryRunStarted",
-        "getAntirugDryRunStarted",
-        "getPnL",
-        "getPnLChartData",
-        "closeDb",
-        "getDbFilePath",
-        "forceWalCheckpoint",
-        "normalizeLegacyMainnetRows",
-        "makeIsTokenSnipedStmt"
+        "getAntirugDryRunStarted"
       ],
       "imports": [
         "better-sqlite3",
@@ -311,7 +423,9 @@
         "assertNotProdDbUnderVitest",
         "probeExistingDb",
         "assertDbOpenable",
-        "openGuardedDb"
+        "assertCurrentAndNoPendingUpgrade",
+        "openGuardedDb",
+        "readPreflightDbFacts"
       ],
       "imports": [
         "better-sqlite3",
@@ -324,7 +438,13 @@
     "src/utils/dbSchema.ts": {
       "exports": [
         "CURRENT_SCHEMA_VERSION",
-        "migrateSchema"
+        "migrateSchema",
+        "LEGACY_JSON_STATE_FILE",
+        "pendingLegacyItems",
+        "LegacyJsonUnreadableError",
+        "runLegacyDataUpgrade",
+        "finishLegacyJsonRename",
+        "normalizeLegacyMainnetRowsOn"
       ],
       "imports": [
         "better-sqlite3",
@@ -373,13 +493,31 @@
     },
     "src/utils/mevStrategies/reconciliation.ts": {
       "exports": [
+        "FeeMarketUnavailableError",
+        "GasPriceCeilingError",
+        "gasPriceCeiling",
+        "enforceGasPriceCeiling",
+        "capFeeToCeiling",
+        "publicFeeOverrides",
+        "feeMarketBaseWei",
+        "latestFeeMarket",
+        "L1_FEE_ORACLES",
+        "exitL1FeeWei",
+        "SELL_GAS_BASEFEE_BUFFER",
+        "MEV_RECONCILE_DEFAULTS",
+        "startInclusionRecheck",
+        "classifyWaitError",
+        "attemptRequest",
+        "replacementBid",
+        "attemptBid",
         "buildReconcileConfig",
         "computePublicExitReserveWei",
         "computeAffordablePriorityFee",
+        "reconcileInclusionBoundMs",
         "reconcileInclusion",
-        "submitWithReconciliation",
-        "SELL_GAS_BASEFEE_BUFFER",
-        "MEV_RECONCILE_DEFAULTS"
+        "freshNonce",
+        "strategyHelperAlert",
+        "submitWithReconciliation"
       ],
       "imports": [
         "ethers",
@@ -389,6 +527,9 @@
     },
     "src/utils/mevStrategies/flashbots.ts": {
       "exports": [
+        "waitForHead",
+        "waitPastTargetBlock",
+        "bundleTargetBlocks",
         "FlashbotsMevStrategy"
       ],
       "imports": [
@@ -420,7 +561,12 @@
     "src/utils/exitManager.ts": {
       "exports": [
         "tryAcquireSellLock",
+        "sellLockHolder",
         "releaseSellLock",
+        "requestAntiRugUpgrade",
+        "antiRugUpgradeRequested",
+        "whenAntiRugUpgradeRequested",
+        "markAntiRugAttempt",
         "tryEnqueuePosition",
         "releasePositionQueue",
         "_resetSellLocksForTesting",
@@ -428,6 +574,8 @@
         "registerTakeProfit",
         "registerTimedSell",
         "registerExitMonitor",
+        "rebindExitMonitor",
+        "clearExitMonitor",
         "hasExitMonitorTimer",
         "clearAllTimersForToken",
         "clearAllTimers"
@@ -450,7 +598,16 @@
     },
     "src/utils/nonceAuthority.ts": {
       "exports": [
+        "assertNonceLockBounds",
+        "NonceLockError",
+        "createNonceLockTicket",
+        "markWalletStuck",
+        "clearWalletStuck",
+        "getStuckWallets",
         "withNonceLock",
+        "currentNonceLockScope",
+        "nonceLockHolderOp",
+        "ticketLockWait",
         "_resetNonceChainsForTesting"
       ],
       "imports": [
@@ -461,18 +618,14 @@
     },
     "src/utils/tokenSafety.ts": {
       "exports": [
-        "checkHoneypot",
-        "isBlacklistedToken",
         "isLiquidityLocked",
         "checkTokenMetadata",
         "simulateSwap",
         "isLiquiditySufficient",
         "isKnownBadToken",
         "hasMaxWalletOrTxLimits",
-        "simulateSell",
-        "checkHoneypotForChain",
+        "lockProvidersForChain",
         "isLiquidityLockedForChain",
-        "isBlacklistedTokenForChain",
         "checkTokenMetadataForChain",
         "simulateSwapForChain",
         "isLiquiditySufficientForChain",
@@ -499,9 +652,19 @@
     },
     "src/utils/provider.ts": {
       "exports": [
+        "WS_RECONNECT_BASE_MS",
+        "WS_RECONNECT_MAX_MS",
+        "WS_HEARTBEAT_INTERVAL_MS",
+        "WS_HEALTH_MIN_STALE_MS",
+        "wsReconnectDelayMs",
+        "ChainWsOwner",
+        "getWsOwner",
+        "findWsOwner",
+        "buildHttpProvider",
         "getProvider",
         "getWsProvider",
         "removeWsProvider",
+        "destroyWsOwner",
         "getWallet"
       ],
       "imports": [
@@ -541,15 +704,21 @@
     },
     "src/anti-rug/detector.ts": {
       "exports": [
+        "_getPendingEscapeForTesting",
         "_setEvaluateRugSignalsForTesting",
         "_resetRegistryForTesting",
         "_clearPendingV3BurnForTesting",
         "_getPendingV3BurnForTesting",
         "registerAntiRugPosition",
         "unregisterAntiRugPosition",
+        "rebindAntiRugPosition",
         "getRegisteredPositions",
         "startChainAntiRugListener",
+        "antiRugHealth",
+        "stopAntiRugHttpPollers",
         "getLogsForBackfill",
+        "V3_SIGNAL3_MIN_VALUE_PCT",
+        "v3Signal3ReferenceAmount",
         "evaluateRugSignals"
       ],
       "imports": [
@@ -563,7 +732,8 @@
     },
     "src/anti-rug/exitTrigger.ts": {
       "exports": [
-        "triggerAntiRugExit"
+        "triggerAntiRugExit",
+        "dispatchAntiRugExit"
       ],
       "imports": [
         "../exitEngine",
@@ -576,6 +746,8 @@
       "exports": [
         "incrementCircuitBreaker",
         "isCircuitBreakerTripped",
+        "getCircuitBreakerTrip",
+        "restoreCircuitBreakers",
         "resetCircuitBreaker",
         "getRecentTriggers",
         "_resetForTesting"
@@ -637,6 +809,10 @@
     },
     "src/utils/mevStrategies/types.ts": {
       "exports": [
+        "TakeoverLostRaceError",
+        "ReplacementBelowBumpError",
+        "EscalationUpgradedError",
+        "BuyGasAboveMaxError",
         "applyGasMultiplier"
       ],
       "imports": [
@@ -652,9 +828,12 @@
         "collectReachedFiles",
         "checkVitestConfig",
         "collectRealpathFiles",
+        "scanRealpathTree",
+        "reportTreeScan",
         "selfTestCases",
         "run",
         "REALPATH_ROOT",
+        "REALPATH_CONFIG",
         "ALLOWED_MODULES"
       ],
       "imports": [
@@ -676,8 +855,10 @@
     "scripts/check-commit-taxonomy.ts": {
       "exports": [
         "PROTECTED_DIR",
+        "CITED_ID_RE",
         "judgeHistory",
-        "gateMain"
+        "gateMain",
+        "Fixture"
       ],
       "imports": [
         "child_process",
@@ -768,6 +949,490 @@
         "./capture"
       ],
       "type": "test"
+    },
+    "scripts/check-knownbug-flips.ts": {
+      "exports": [
+        "flipIdsOf",
+        "fixesOf",
+        "classifyReport",
+        "judgeFlips",
+        "resolveSince",
+        "namedSince",
+        "fixesSince",
+        "runExitFailure"
+      ],
+      "imports": [
+        "fs",
+        "os",
+        "path",
+        "child_process",
+        "crypto",
+        "./check-commit-taxonomy"
+      ],
+      "type": "script"
+    },
+    "scripts/check-real-db-migration.ts": {
+      "exports": [
+        "R9_PRE_FACTS",
+        "foldedPreFacts",
+        "R9_ASSERTIONS",
+        "tiersLegacyFacts",
+        "exitStateProbeFacts",
+        "R9_RISK_FACTS_CHANGED_BY",
+        "R9_TABLES_CHANGED_BY",
+        "tableFacts",
+        "workFolderRunEnded",
+        "runR9",
+        "runPreflightRehearsal"
+      ],
+      "imports": [
+        "fs",
+        "os",
+        "path",
+        "child_process",
+        "crypto",
+        "better-sqlite3",
+        "ethers",
+        "../src/utils/dbSchema",
+        "../src/utils/dbUpgrade",
+        "../src/utils/dbPath",
+        "../src/utils/envNumber"
+      ],
+      "type": "script"
+    },
+    "scripts/db-upgrade.ts": {
+      "exports": [],
+      "imports": [
+        "dotenv",
+        "child_process",
+        "crypto",
+        "fs",
+        "path",
+        "better-sqlite3",
+        "ethers",
+        "../src/utils/repoRoot",
+        "../src/utils/dbPath",
+        "../src/utils/dbSchema",
+        "../src/utils/dbUpgrade",
+        "../src/utils/processLock"
+      ],
+      "type": "script"
+    },
+    "scripts/fork-capture.ts": {
+      "exports": [
+        "WETH",
+        "V2_FACTORY",
+        "V3_FACTORY",
+        "V3_NPM",
+        "V3_SWAP_ROUTER02",
+        "V3_QUOTER_V2",
+        "ETH_V3_LOCKERS",
+        "READ_METHODS",
+        "assertReadMethod",
+        "ReadOnlyProvider",
+        "makeReadOnlyProvider",
+        "V3_POOL_EVENTS",
+        "V3_NPM_EVENTS",
+        "V3_FACTORY_EVENTS",
+        "V2_PAIR_EVENTS",
+        "V3_FEE_TIERS",
+        "decodeV3RemovalLogs",
+        "classifyV3Removal",
+        "resolveV2TokenSide",
+        "decodeV2BurnTo",
+        "parseCandidates",
+        "getLogsChunked",
+        "captureV3RugTx",
+        "scanV3Rugs",
+        "captureTaxedV2",
+        "captureTaxedV3",
+        "captureV2Fixture",
+        "assertSafeOutput",
+        "formatCaptureError",
+        "captureMain"
+      ],
+      "imports": [
+        "fs",
+        "ethers",
+        "../test/fork/helpers/forkRpcUrl",
+        "../test/fork/helpers/redactForkUrl",
+        "./fork-results-extract"
+      ],
+      "type": "script"
+    },
+    "scripts/fork-results-extract.ts": {
+      "exports": [
+        "refusalReason",
+        "scanForSecrets",
+        "checkFilesForForkSecret",
+        "extract",
+        "parseArgs",
+        "runExtract"
+      ],
+      "imports": [
+        "fs",
+        "path",
+        "os",
+        "crypto",
+        "../test/fork/helpers/forkRpcUrl",
+        "../test/fork/helpers/redactForkUrl"
+      ],
+      "type": "script"
+    },
+    "scripts/revert-proof.ts": {
+      "exports": [
+        "POPULATION_REL",
+        "SENTINEL_REL",
+        "REVERSED_DIRS",
+        "fixesOf",
+        "pinnedOf",
+        "fixCodeInOf",
+        "classifyRun",
+        "fixCommitsFor",
+        "codeCommitsFor",
+        "orphanFixCodeInProblems",
+        "consecutiveProblem",
+        "claimsAt",
+        "validateProofRecord",
+        "buildProofFacts",
+        "judgeProofRecordFile",
+        "projectsOf",
+        "realRunner",
+        "unlinkNodeModules",
+        "titlePattern",
+        "proveFinding",
+        "provePinned",
+        "smoke",
+        "CLASSIFY_FILE",
+        "classifyCheck"
+      ],
+      "imports": [
+        "fs",
+        "os",
+        "path",
+        "child_process",
+        "crypto",
+        "./check-commit-taxonomy",
+        "../.planning/audit/tools/fixed-bug-scan"
+      ],
+      "type": "script"
+    },
+    "src/anti-rug/dryRunOutcomes.ts": {
+      "exports": [
+        "DRY_RUN_OUTCOME_DELAY_MS",
+        "DRY_RUN_OUTCOME_GIVE_UP_MS",
+        "DRY_RUN_OUTCOME_INTERVAL_MS",
+        "firedSignals",
+        "recordDryRunDetection",
+        "recordDryRunOutcomes"
+      ],
+      "imports": [
+        "../chainRegistry",
+        "./types",
+        "../exitEngine",
+        "../utils/positionRef",
+        "../utils/db",
+        "../utils/logger",
+        "../utils/envNumber",
+        "../utils/withTimeout"
+      ],
+      "type": "module"
+    },
+    "src/anti-rug/health.ts": {
+      "exports": [
+        "setAntiRugHealthSource",
+        "readAntiRugHealth"
+      ],
+      "imports": [],
+      "type": "module"
+    },
+    "src/api/emergencyJob.ts": {
+      "exports": [
+        "jobView",
+        "getRunningEmergencyJob",
+        "getEmergencyJob",
+        "startEmergencyJob",
+        "_resetEmergencyJobsForTesting"
+      ],
+      "imports": [
+        "../chainRegistry",
+        "../exitEngine",
+        "../utils/exitBudget",
+        "../utils/exitManager",
+        "../utils/nonceAuthority",
+        "../utils/logger",
+        "../utils/positionDex",
+        "../utils/positionRef"
+      ],
+      "type": "module"
+    },
+    "src/chainStop.ts": {
+      "exports": [
+        "isChainStopped",
+        "stoppedChainNames",
+        "markChainStopped",
+        "stopAllChainPollers",
+        "markChainStarted",
+        "chainPoller",
+        "_resetChainStopForTesting",
+        "registerChainPoller"
+      ],
+      "imports": [
+        "./guards/epoch",
+        "./guards/singleton",
+        "./utils/db",
+        "./utils/logger"
+      ],
+      "type": "module"
+    },
+    "src/utils/amounts.ts": {
+      "exports": [
+        "SELL_SIDE_ACTIONS",
+        "isSellSide",
+        "buyCostWei",
+        "sellProceedsWei",
+        "soldTokenUnits",
+        "gasWei",
+        "buyGasWei",
+        "positionTokenUnits",
+        "weiToEth",
+        "weiToEthText",
+        "ethNumberToWei"
+      ],
+      "imports": [
+        "ethers"
+      ],
+      "type": "module"
+    },
+    "src/utils/boundedRequest.ts": {
+      "exports": [
+        "rpcTimeoutMs",
+        "withinRpcTimeout",
+        "boundedGetUrl",
+        "boundedFetchRequest"
+      ],
+      "imports": [
+        "ethers",
+        "./envNumber"
+      ],
+      "type": "module"
+    },
+    "src/utils/dbUpgrade.ts": {
+      "exports": [
+        "UpgradeBeginError",
+        "runUpgradeTransaction"
+      ],
+      "imports": [
+        "better-sqlite3",
+        "./dbSchema"
+      ],
+      "type": "module"
+    },
+    "src/utils/envNumber.ts": {
+      "exports": [
+        "CHAIN_PREFIXES",
+        "ENV_NUMBER_SPECS",
+        "CHAIN_ENV_NUMBER_SPECS",
+        "telegramListenerConfigured",
+        "TELEGRAM_ALLOW_MODES",
+        "ENV_RULE_KEYS",
+        "EnvRuleError",
+        "envRuleProblems",
+        "assertEnvRules",
+        "readTelegramAllowMode",
+        "EnvNumberError",
+        "readEnvNumber",
+        "readOptionalEnvNumber",
+        "readChainEnvNumber",
+        "readChainEnvSetting",
+        "gweiTextToWei",
+        "weiToGweiText",
+        "readChainGweiWei",
+        "CROSS_KEY_RULES",
+        "crossKeyProblems",
+        "EnvCrossKeyError",
+        "GLOBAL_CROSS_KEY_RULES",
+        "assertEnvNumbers",
+        "DELETED_ENV_KEYS",
+        "isSecretSettingName",
+        "collectEnvProblems"
+      ],
+      "imports": [],
+      "type": "module"
+    },
+    "src/utils/exitAbort.ts": {
+      "exports": [
+        "ExitAbort",
+        "isExitAbort"
+      ],
+      "imports": [],
+      "type": "module"
+    },
+    "src/utils/exitBudget.ts": {
+      "exports": [
+        "ExitAbort",
+        "isExitAbort",
+        "createExitBudget",
+        "dashboardSellBudgetMs",
+        "exitLadderBudgetMs"
+      ],
+      "imports": [
+        "../chainRegistry",
+        "./envNumber",
+        "./mevStrategies/flashbots",
+        "./mevStrategies/reconciliation",
+        "./nonceAuthority",
+        "./txSettle",
+        "./exitAbort"
+      ],
+      "type": "module"
+    },
+    "src/utils/logRange.ts": {
+      "exports": [
+        "chunkRanges",
+        "getLogsChunked"
+      ],
+      "imports": [
+        "ethers",
+        "./envNumber",
+        "./withTimeout"
+      ],
+      "type": "module"
+    },
+    "src/utils/minOut.ts": {
+      "exports": [
+        "FloorRefused",
+        "floorFromQuote",
+        "pctToBps"
+      ],
+      "imports": [],
+      "type": "module"
+    },
+    "src/utils/nativeCurrency.ts": {
+      "exports": [
+        "NATIVE_CURRENCY_BY_CHAIN",
+        "knownCurrencyOf",
+        "nativeCurrencyOf"
+      ],
+      "imports": [],
+      "type": "module"
+    },
+    "src/utils/positionDex.ts": {
+      "exports": [
+        "storedPositionDex",
+        "_resetPositionDexForTesting",
+        "positionDexUnresolved"
+      ],
+      "imports": [
+        "../chainRegistry",
+        "./db",
+        "./logger",
+        "./notifier"
+      ],
+      "type": "module"
+    },
+    "src/utils/positionRef.ts": {
+      "exports": [
+        "positionKey",
+        "asTradeId",
+        "tradeRef",
+        "intentRef",
+        "samePosition",
+        "positionLogFields",
+        "positionLabel"
+      ],
+      "imports": [],
+      "type": "module"
+    },
+    "src/utils/privateApproval.ts": {
+      "exports": [
+        "directApprovalEstimate",
+        "approvePrivatelyLocked",
+        "approvePrivately"
+      ],
+      "imports": [
+        "ethers",
+        "../chainRegistry",
+        "./abis",
+        "./envNumber",
+        "./nonceAuthority",
+        "./notifier",
+        "./mevStrategies/reconciliation",
+        "./mevStrategies/types",
+        "./txSettle",
+        "./txManager",
+        "./withTimeout"
+      ],
+      "type": "module"
+    },
+    "src/utils/redact.ts": {
+      "exports": [
+        "isSecretEnvName",
+        "redactUrl",
+        "MIN_SECRET_VALUE_LENGTH",
+        "knownSecretValues",
+        "redactKnownSecrets",
+        "redactText"
+      ],
+      "imports": [],
+      "type": "module"
+    },
+    "src/utils/safetyProviders/lockShare.ts": {
+      "exports": [
+        "LP_BURN_ADDRESSES",
+        "computeLockedShare"
+      ],
+      "imports": [],
+      "type": "module"
+    },
+    "src/utils/telegramMarkdown.ts": {
+      "exports": [
+        "escapeTelegramMarkdown"
+      ],
+      "imports": [],
+      "type": "module"
+    },
+    "src/utils/txSettle.ts": {
+      "exports": [
+        "TAKEOVER_ELIGIBLE_OPS",
+        "isTakeoverEligibleOp",
+        "takeoverPayloadOf",
+        "currentTakeover",
+        "settleTakeover",
+        "publicTxWaitMs",
+        "settleUnderLock"
+      ],
+      "imports": [
+        "ethers",
+        "../chainRegistry",
+        "./mevStrategies/types",
+        "./mevStrategies/reconciliation",
+        "./nonceAuthority",
+        "./envNumber",
+        "./boundedRequest",
+        "./withTimeout",
+        "./notifier",
+        "./logger"
+      ],
+      "type": "module"
+    },
+    "src/utils/honeypot/bytecodeScan.ts": {
+      "exports": [
+        "MUTABLE_SELECTORS",
+        "EIP1967_IMPLEMENTATION_SLOT",
+        "EIP1967_ADMIN_SLOT",
+        "EIP1967_BEACON_SLOT",
+        "UUPS_UPGRADE_SELECTORS",
+        "eip1167Implementation",
+        "hasDelegatecall",
+        "push4Operands",
+        "isMutableTokenForChain"
+      ],
+      "imports": [
+        "ethers",
+        "../../chainRegistry"
+      ],
+      "type": "module"
     }
   }
 }
