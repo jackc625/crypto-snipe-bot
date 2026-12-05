@@ -709,6 +709,16 @@ export const REVIEWED_HITS: ReviewedHit[] = [
         ruling: 'ESC-SECRET-04',
         why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
     },
+    // Phase 24 plan 24-29, operator ruling ESC-SECRET-05: the one inert hit of the Phase 24 gap-round scan, an exact location.
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/intel/.last-refresh.json',
+        commit: '0b9a0d80e82e1475b99e9ea0753ab1ab870e150f',
+        line: 4,
+        column: 6,
+        ruling: 'ESC-SECRET-05',
+        why: 'a sha256 file digest, the value beside the file name api-map.json in the intel refresh record',
+    },
 ];
 
 export function sameLocation(a: HitLocation, b: HitLocation): boolean {
@@ -1330,9 +1340,10 @@ function selfTest(repoRoot: string): number {
     // R03: the two Phase 23 locations the fixture repos below are built on; R04: the 32 Phase 24 locations.
     const R03 = REVIEWED_HITS.filter((e) => e.ruling === 'ESC-SECRET-03');
     const R04 = REVIEWED_HITS.filter((e) => e.ruling === 'ESC-SECRET-04');
+    const R05 = REVIEWED_HITS.filter((e) => e.ruling === 'ESC-SECRET-05');
     ok(
-        R03.length === 2 && R04.length === 32 && R03.length + R04.length === REVIEWED_HITS.length,
-        `reviewed: the list holds the two ESC-SECRET-03 and the 32 ESC-SECRET-04 locations and nothing else (${REVIEWED_HITS.length} entries: ${R03.length} and ${R04.length})`,
+        R03.length === 2 && R04.length === 32 && R05.length === 1 && R03.length + R04.length + R05.length === REVIEWED_HITS.length,
+        `reviewed: the list holds the two ESC-SECRET-03, the 32 ESC-SECRET-04 and the one ESC-SECRET-05 locations and nothing else (${REVIEWED_HITS.length} entries: ${R03.length}, ${R04.length} and ${R05.length})`,
     );
     for (const e of REVIEWED_HITS) {
         ok(label(asHit(e)) === REVIEWED_INERT, `reviewed: the listed hit ${where(e)} is reviewed-inert`);
@@ -1369,7 +1380,7 @@ function selfTest(repoRoot: string): number {
     };
     let rr = refusedWith(() => checkReviewedList(R03, reader(rulingRec())), '');
     ok(rr === 'not refused', `reviewed: the list is accepted when its ruling record has the operator's answer and lists each location (${rr})`);
-    rr = refusedWith(() => checkReviewedList(REVIEWED_HITS, readerOf({ 'ESC-SECRET-03': rulingRec(), 'ESC-SECRET-04': rec04() })), '');
+    rr = refusedWith(() => checkReviewedList(REVIEWED_HITS, readerOf({ 'ESC-SECRET-03': rulingRec(), 'ESC-SECRET-04': rec04(), 'ESC-SECRET-05': rulingRec({ id: 'ESC-SECRET-05' }, locs(R05)) })), '');
     ok(rr === 'not refused', `reviewed: the whole list is accepted when each entry's own ruling record lists it (${rr})`);
     rr = refusedWith(() => checkReviewedList(REVIEWED_HITS, readerOf({ 'ESC-SECRET-03': rulingRec() })), 'ruling ESC-SECRET-04 is missing');
     ok(rr === 'refused', `reviewed: an ESC-SECRET-04 entry is refused when that record is missing (${rr})`);
