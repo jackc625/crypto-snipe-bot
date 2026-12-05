@@ -35,10 +35,17 @@
       "type": "command",
       "ref": "node -e (read of .planning/audit/inputs/phase24-population.json and every findings/*.json at 121303cb)",
       "note": "population: 107 ids, 126 additions, the last added by 24-27 (26ae5dd8, AUD-TESTI-038); the findings with a phase-24 triage record outside ids and additions are the eight 24-28 IDs (all found 2026-11-23, outcome fixed, od_ref null) and AUD-ANTIRUG-007 (outcome duplicate, cited by no fixedBug call, so not flagged)"
+    },
+    {
+      "type": "command",
+      "ref": "node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage phase24 --through-wave D (24-29 slice 2, Node 22.16.0, 2026-12-05, working tree of 34705826)",
+      "note": "RESULT PASS stage=phase24 through=D fail=0 pending=0 warn=0 after the placement; check.ts --stage triage RESULT PASS stage=triage fail=0"
     }
   ],
   "sibling_sites_checked": "Every finding with a phase-24 triage record was compared with the population file (ids, additions, removals): only the eight 24-28 IDs and AUD-ANTIRUG-007 are outside it, and the 12 FAIL lines are exactly the fixedBug calls of those eight. Plans 24-25 to 24-27 added a row for each finding they registered (3fae948f, b902dcfc, 90e3f64e, 3898f760, e44e28ca, 26ae5dd8). The orchestrator's post-plan check after 24-28 ran check.ts --stage triage, which does not apply the citation rule, so the gap first showed at this gate run.",
-  "status": "confirmed",
+  "status": "fixed",
+  "fixed_by": "3470582652e3aebffb3f3f2620d0eef5d27f28af",
+  "red_proof": "check.ts --stage phase24 --through-wave D at 121303cb (gate run D, 24-29 slice 1): RESULT FAIL stage=phase24 through=D fail=12, each \"fixedBug(<ID>) cites no Phase 24 population or addition entry\" for the eight IDs; at 34705826 (od_ref, wave D additions row and card findings entry for each): RESULT PASS stage=phase24 through=D fail=0 pending=0 warn=0, and check.ts --stage triage RESULT PASS.",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -61,7 +68,7 @@
   ],
   "escalation_ref": null,
   "od_ref": null,
-  "recommendation": "Add one additions row per ID to inputs/phase24-population.json ({id, ruling, card, wave D, severity}), each citing a Phase 24 ruling and a decided Phase 24 card that lists the ID (set od_ref and the card's findings entry as 24-27 did for AUD-ANTIRUG-038 in 3898f760), then re-run gate D. Orchestrator decision (24-29 slice 1 does not fix it).",
+  "recommendation": "Done (34705826): the eight IDs have od_ref, a wave D additions row and a card findings entry (AUD-API-032 OD-65/D-48, AUD-API-033 OD-58/D-21, AUD-DASH-028 OD-50/D-43, AUD-TESTI-039 to -043 OD-75/D-120), following 3898f760; gate run D re-run in 24-29 slice 2.",
   "reported_by": [
     "claude (24-29 slice 1 executor)"
   ],
