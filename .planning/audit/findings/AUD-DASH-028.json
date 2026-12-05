@@ -23,7 +23,7 @@
     }
   ],
   "sibling_sites_checked": "dashboard/src searched for \"paused\" near anti-rug wording: the breaker banner was fixed by AUD-DASH-024 (1a19c6f1); this tooltip is the only remaining site.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -48,9 +48,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "test/realpath/triage/AUD-DASH-028.test.ts runs PositionTable.tsx's antiRugTooltips.halted for bsc: it says anti-rug monitoring is paused; a trip halts only the anti-rug exits",
-    "test_id": "AUD-DASH-028"
+    "note": "the halted badge tooltip is antiRugSurfaces.ts haltedBadgeTooltip: anti-rug exits are halted until the reset, the banner's words",
+    "test_id": "AUD-DASH-028",
+    "fix_commit": "d3d4a3815a80a73d55d72b2b7aca8f2682df018f"
   }
 }
