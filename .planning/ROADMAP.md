@@ -335,7 +335,7 @@ Plans:
 **Conventions**: D-STOP-THE-LINE (CAP-17 is the closer; a new capital bug found mid-fix becomes a decimal phase, not a fix-in-flight); D-NONCE-AUTHORITY-ALL (the priority lane lives inside the lock, not around it; buys, sells, and approvals all go through `withNonceLock`); D-ROLLBACK (no flag restores old lock semantics or fail-open minOut; dead approve paths are deleted outright); D-EVIDENCE-BAR (closure is RED→GREEN real-path evidence; fork replay proves calldata and accounting, not inclusion; no live claim before Phase 32); D-FORK-REHEARSAL; D-ALERTS; D-ENV-EXAMPLE [USER-BINDING]; D-TEST-BOTH.
 **Operator decisions**: OD-6, OD-11, and OD-14 to OD-18 are batched in this phase's discussion, each decided before its wave. OD-25 is needed only if a risk default changes. A CAP-15 card is needed if approvals stay public. OD-9 and OD-10 may be batched here too, since Phase 25 needs them.
 **Research flag**: Yes (per-finding research; AsyncLocalStorage lock-held enforcement and priority-lane design; write-ahead intent row and boot reconciliation; single per-chain WS-owner design for H1/H2; OD-14 fork replay).
-**Plans**: 29/29 plans executed: 21 in 21 execution waves, then 8 gap-closure plans (24-22..24-29) after 24-VERIFICATION.md returned gaps_found; all grouped by subsystem and run one at a time in number order (risk is isolated per commit: one `behavior:` commit per finding, each proven at its own last fix commit per D-56; shared execution rules in `24-FIX-PROTOCOL.md`, which maps every population entry and ruling to its plan)
+**Plans**: 30/30 plans executed: 21 in 21 execution waves, then 8 gap-closure plans (24-22..24-29) after 24-VERIFICATION.md returned gaps_found, then 24-30 for the two regressions the phase-gate security re-check found; all grouped by subsystem and run one at a time in number order (risk is isolated per commit: one `behavior:` commit per finding, each proven at its own last fix commit per D-56; shared execution rules in `24-FIX-PROTOCOL.md`, which maps every population entry and ruling to its plan)
 
 Plans:
 **Phase Wave 0: rulings, tooling, triage, fork run** (execution waves 1-4)
@@ -378,6 +378,7 @@ Plans:
 - [x] 24-27-PLAN.md — Exits (G2): CR-05..CR-09, WR-10..WR-17, IN-09..IN-11, IN-13, IN-14 (D-250, D-258); post-fix fork replay
 - [x] 24-28-PLAN.md — API and dashboard (G6): WR-36..WR-53 except WR-52, IN-36, IN-38..IN-44, IN-48..IN-51 (each chain's Stop persisted, D-259); dashboard rebuild
 - [x] 24-29-PLAN.md — Close-out: gate run D, final R9 (schema 7 → 18), R10 preflight re-run, documents, SEAL-24b
+- [x] 24-30-PLAN.md — Phase-gate regressions (D-598..D-601): AUD-EXIT-048 (T-24-11711) and AUD-TX-052 (T-24-11214) fixed, the T-24-10515 re-arm case; gate run E, R10 preflight re-run, SEAL-24c
 
 ### Phase 25: Behavior-Neutral Cleanup & Dependencies
 **Goal**: The codebase is normalized, formatted, and de-junked, with dead code and import cycles removed. Contracts tooling lives in its own package on Hardhat 2. Every runtime dependency is at latest, with zero production vulnerabilities and a clean install that does not need `--legacy-peer-deps`. Every step is provably behavior-neutral except one cited fix: the honeypot alert text.
@@ -649,7 +650,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 |-------|----------------|--------|-----------|
 | 22. Safety Rails & Audit | 29/29 | Complete | 2026-11-09 |
 | 23. Test Safety Net (Harness, Triage, Characterization) | 33/33 | In Progress | - |
-| 24. Capital-Safety Fixes | 29/29 | In Progress | - |
+| 24. Capital-Safety Fixes | 30/30 | In Progress | - |
 | 25. Behavior-Neutral Cleanup & Dependencies | 0/TBD | Not started | - |
 | 26. Toolchain & ESM | 0/TBD | Not started | - |
 | 27. Domain Restructure & Runtime Seams | 0/TBD | Not started | - |

@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: "Completed 24-29-PLAN.md (Phase 24 plans 29/29; SEAL-24b; phase gates next, phase not marked complete)"
+stopped_at: "Completed 24-30-PLAN.md (Phase 24 plans 30/30; SEAL-24c; phase gates resume, phase not marked complete)"
 last_updated: "2026-11-21T00:35:23.650Z"
-last_activity: 2026-12-05
-last_activity_desc: 24-29 close-out (gate run D, final R9, R10 preflight, documents, SEAL-24b)
+last_activity: 2026-12-06
+last_activity_desc: 24-30 phase-gate regressions (AUD-EXIT-048, AUD-TX-052, T-24-10515 case; gate run E, R10 preflight, SEAL-24c)
 state_head: 28c210b574d08c4aebc1d3faa00bbbe9274004c8
 progress:
   total_phases: 11
   completed_phases: 1
-  total_plans: 91
-  completed_plans: 83
+  total_plans: 92
+  completed_plans: 84
   percent: 9
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
-Plan: 29 of 29
-Status: All 29 Phase 24 plans complete (gap-closure plans 24-22..24-29 done after verification gaps_found); phase gates next (aggregate results, verification); phase not marked complete
-Last activity: 2026-12-05 — 24-29 close-out: gate run D passed (441 files, 2526/2526 tests, triage and phase24 PASS), final R9 schema 7 → 18 pass on a baseline copy, R10 preflight on the real `.env` pass (data/ untouched), documents updated once, SEAL-24b sealed
+Plan: 30 of 30
+Status: All 30 Phase 24 plans complete (gap-closure plans 24-22..24-29 after verification gaps_found; 24-30 for the two phase-gate regressions); phase gates resume: security re-check of T-24-11711 and T-24-11214, code review, regression gate, verifier; phase not marked complete
+Last activity: 2026-12-06 — 24-30 complete: AUD-EXIT-048 (T-24-11711) and AUD-TX-052 (T-24-11214) fixed, T-24-10515 re-arm case added; gate run E passed (443 files, 2538/2538 tests, triage and phase24 PASS); R10 preflight on the real `.env` pass after the last behaviour commit (data/ untouched); SEAL-24c sealed
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
@@ -201,7 +201,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 ## Session
 
 **Last session:** 2026-11-20T16:37:35.384Z
-**Stopped at:** Completed 24-29-PLAN.md (SEAL-24b; Phase 24 plans 29/29; phase gates next, phase not marked complete)
+**Stopped at:** Completed 24-30-PLAN.md (SEAL-24c; Phase 24 plans 30/30; phase gates resume, phase not marked complete)
 **Resume file:** None
 
 ## Decisions
