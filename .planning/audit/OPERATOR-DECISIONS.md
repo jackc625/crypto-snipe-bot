@@ -997,7 +997,7 @@ _None._
 
 - **Area / capital / status:** TX / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-TX-002, AUD-TX-008, AUD-TX-011, AUD-TX-012, AUD-TX-020, AUD-TX-036, AUD-TX-038, AUD-TX-045, AUD-TX-047, AUD-TX-048, AUD-TX-037, AUD-TX-039, AUD-TX-042, AUD-TX-040, AUD-TX-041, AUD-TX-046, AUD-EXIT-034, AUD-EXIT-041, AUD-API-026, AUD-TX-050, AUD-TX-051
+- **Findings:** AUD-TX-002, AUD-TX-008, AUD-TX-011, AUD-TX-012, AUD-TX-020, AUD-TX-036, AUD-TX-038, AUD-TX-045, AUD-TX-047, AUD-TX-048, AUD-TX-037, AUD-TX-039, AUD-TX-042, AUD-TX-040, AUD-TX-041, AUD-TX-046, AUD-EXIT-034, AUD-EXIT-041, AUD-API-026, AUD-TX-050, AUD-TX-051, AUD-EXIT-048, AUD-TX-052
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
