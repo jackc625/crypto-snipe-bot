@@ -1,9 +1,30 @@
 {
   "status": "pass",
-  "status_note": "one run (2026-12-05, 18:27 UTC) on the operator's real .env after the last behaviour commit of the gap round (SPEC AC-60): every setting valid, the one enabled chain (eth) passed all 6 checks, preflight exit 0, data/ untouched; no failing key, so no re-run",
+  "status_note": "two runs on the operator's real .env, both pass, each after the last behaviour commit of its round (SPEC AC-60): the 24-29 run (2026-12-05, 18:27 UTC; operator_run) and the 24-30 run (2026-12-06, 01:53 UTC; operator_run_24_30, after d030327b, the last 24-30 behaviour commit). In each: every setting valid, the one enabled chain (eth) passed all 6 checks, preflight exit 0, data/ untouched; no failing key, so no re-run",
+  "runs_index": [
+    {
+      "plan": "24-29",
+      "rehearsal": "rehearsal",
+      "operator_run": "operator_run",
+      "data_check_run": "data_check.runs[0]",
+      "pre_run_backup": "data_check.pre_run_backup",
+      "after_last_behaviour_commit": "the gap round's last behaviour commit (24-29 slice 3 record)"
+    },
+    {
+      "plan": "24-30",
+      "rehearsal": "rehearsal_24_30",
+      "operator_run": "operator_run_24_30",
+      "data_check_run": "data_check.runs[1]",
+      "pre_run_backup": "data_check.pre_run_backup_24_30",
+      "after_last_behaviour_commit": "d030327b (behavior(24-30), Fixes: AUD-TX-052), the last 24-30 behaviour commit; no src/, scripts/ or dashboard/ file changed after it before the run"
+    }
+  ],
   "recorded_by": "plan 24-29 slice 3 executor (an agent that wrote no Phase 24 fix), 2026-12-05",
   "prepared_by": "plan 24-29 slice 2 executor (the rehearsal, the line and the Task 2 checkpoint), 2026-12-05",
   "prepared_at_head": "6d2a07a7",
+  "recorded_by_24_30": "plan 24-30 slice 3 executor (an agent that wrote no Phase 24 fix), 2026-12-06",
+  "prepared_by_24_30": "plan 24-30 slice 2 executor (the rehearsal, the unchanged line and the Task 5 checkpoint), 2026-12-06",
+  "prepared_at_head_24_30": "a090291e (rehearsal), run at 4c50873a",
   "shape": "24-R10-PREFLIGHT.json's shape (status, command, baseline, line formats, rehearsal, data_check, operator_run, setting_lines); 24-21's confirm_keys survey and operator_answers are not repeated: no key was added or default-changed after it except the bounds listed under boot_refusing_settings",
   "command": "export PATH=\"/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH\" && cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --source . --dest /c/Users/jackc/crypto-snipe-bot-backups && node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" -- npm run preflight",
   "baseline_manifest": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json",
@@ -45,15 +66,36 @@
       "schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot"
     ]
   },
+  "rehearsal_24_30": {
+    "report": "r9/24-30-preflight-rehearsal.json",
+    "commit": "fe2ed81c",
+    "wrapper": "verify-prod-untouched --manifest <baseline> run vpu-20261206T002227-23152-de1120: verdict untouched, manifest equal, child exit 0",
+    "at_code": "equal to 1e83722d (no src/, scripts/ or dashboard/ change after d030327b)",
+    "result": "pass",
+    "userVersion": 7,
+    "legacy_mainnet_rows": 0,
+    "copyUnchanged": true,
+    "secretValuesSeen": 0,
+    "preflightExit": 1,
+    "preflightExit_cause": "the same expected cause as rehearsal.preflightExit_cause above: the railed child has no network, so the chain checks cannot pass; no settings-stage stop and the db-schema NOTE was present. The report matches r9/24-29-preflight-rehearsal.json field for field, and no r9-work-* folder is left under the backup root",
+    "pending_notes": [
+      "schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot"
+    ]
+  },
   "data_check": {
     "result": "unchanged",
     "runs": [
-      "verdict: untouched | run vpu-20261205T182705-25348-8eaf63 | child exit 0 | manifest: equal | ledger: not required"
+      "verdict: untouched | run vpu-20261205T182705-25348-8eaf63 | child exit 0 | manifest: equal | ledger: not required",
+      "verdict: untouched | run vpu-20261206T015343-6068-6855c1 | child exit 0 | manifest: equal | ledger: not required"
     ],
     "runs_source": "the wrapper's own output in the run log the orchestrator kept: a snapshot of 6 entries under data/ before the run, then each data/ file (bot.db, bot.db-shm, bot.db-wal and the three capture logs) reported '== manifest' after it; no DATA CHANGED or MANIFEST MISMATCH line",
     "pre_run_backup": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-05 (BACKUP OK, 17 entries; MANIFEST.json sha256 2ec16fa84f6b87d0e35856899af6c9b3558889d5f7fcc5a0e2fca8b7056fd54a; archive crypto-snipe-bot-state-2026-12-05.tar.gz sha256 bcb73a51be220610461749f51f4da362da000a30cf148b7fce4a02277e65309c)",
     "agent_cross_check": "read-only, by the slice 3 executor: the MANIFEST.json and archive sha256 recomputed from the files equal the values above (the archive also equals its .sha256 side file); all 17 entries of the 2026-12-05 MANIFEST (each status PRESENT) equal the 2026-11-14 baseline MANIFEST in path, sha256, size and mtime. Only the two MANIFEST.json files were read; data/ was not opened.",
-    "task7": "skipped: data/ unchanged; no recovery decision needed"
+    "runs_24_30_source": "the wrapper's own output in the 24-30 run, as passed on by the orchestrator: a snapshot of 6 entries under data/ before the run, then each data/ file (bot.db, bot.db-shm, bot.db-wal and the three capture logs) reported '== manifest' after it; no DATA CHANGED or MANIFEST MISMATCH line",
+    "pre_run_backup_24_30": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-05-2 (BACKUP OK, 17 entries; MANIFEST.json sha256 1c0d85f9bf0cb8aa96c9f556d573085c1ac5302c8e8c564ae7f4c2df0014c5a0; archive crypto-snipe-bot-state-2026-12-05-2.tar.gz sha256 f811ce379cbe135db31a63a68e0df59c39f3be1f4e1655032edd9cb4600e4897). The folder is 2026-12-05-2 because backup-state.ts never writes into an existing folder and 2026-12-05 held the 24-29 backup",
+    "agent_cross_check_24_30": "read-only, by the 24-30 slice 3 executor: the MANIFEST.json and archive sha256 recomputed from the files equal the values above (the archive also equals its .sha256 side file); all 17 entries of the 2026-12-05-2 MANIFEST (each status PRESENT) equal the 2026-11-14 baseline MANIFEST in path, sha256, size and mtime (0 differences, no entry added or missing). Only the two MANIFEST.json files were read and the archive hashed; data/ was not opened",
+    "task7": "skipped: data/ unchanged; no recovery decision needed",
+    "task7_24_30": "skipped: data/ unchanged; no recovery decision needed"
   },
   "operator_run": {
     "ran_at": "2026-12-05T18:27Z (wrapper run id vpu-20261205T182705-25348-8eaf63)",
@@ -72,6 +114,27 @@
     "summary_line": "Preflight passed: 7 checks across 2 chains",
     "pending_upgrade_line": "NOTE db-schema: schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot",
     "wrapper_verdict": "verdict: untouched | run vpu-20261205T182705-25348-8eaf63 | child exit 0 | manifest: equal | ledger: not required",
+    "failing_keys": []
+  },
+  "operator_run_24_30": {
+    "ran_at": "2026-12-06T01:53Z (wrapper run id vpu-20261206T015343-6068-6855c1)",
+    "ran_by": "the operator, in their own terminal session (the Claude Code `!` prefix, so the output landed in the orchestrator's conversation), running exactly the command above (unchanged since 24-29) on their real .env; no agent opened .env, which only the preflight process read",
+    "after_last_behaviour_commit": "d030327b (SPEC AC-60); HEAD at the run 4c50873a",
+    "source": "the run's full output stayed in the orchestrator's session, which checked it for secrets (none) and passed its facts to the slice 3 executor; only those facts are copied below. Secret-named settings print only set or unset, and the only URL is the public Flashbots relay",
+    "overall_exit": 0,
+    "backup_line": "BACKUP OK; inventory: 17 PRESENT, 0 ABSENT, 0 links; verified folder C:\\Users\\jackc\\crypto-snipe-bot-backups\\2026-12-05-2; archive sha256 f811ce379cbe135db31a63a68e0df59c39f3be1f4e1655032edd9cb4600e4897; MANIFEST sha256 1c0d85f9bf0cb8aa96c9f556d573085c1ac5302c8e8c564ae7f4c2df0014c5a0; 17 entries; inventory check walked 17, git-tracked 10, mandatory 8, missing 0, links 0",
+    "new_backup_folder": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-05-2",
+    "settings_stage": "--- SETTINGS --- every setting is valid (no WARN setting or FAIL setting line)",
+    "chain_registry": "enabledChains [\"eth\"] of 4",
+    "per_chain": {
+      "GLOBAL": "1 passed 0 failed (NOTE db-schema)",
+      "ETH": "6 passed 0 failed: rpc-chainid, rpc-block-age, wallet-balance, mev-health, honeypot-checker-code, antirug-live-gate"
+    },
+    "flashbots": "health check passed",
+    "summary_line": "Preflight passed: 7 checks across 2 chains",
+    "pending_upgrade_line": "NOTE db-schema: schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot",
+    "wrapper_verdict": "verdict: untouched | run vpu-20261206T015343-6068-6855c1 | child exit 0 | manifest: equal | ledger: not required",
+    "setting_lines": "every key in setting_lines below printed the same value and the same (set)/(default) marker as in the 24-29 run, and every boot_refusing_settings key the same value; the BSC, Base and Arbitrum ceilings and tip floor/step are still at their defaults (those chains are not enabled)",
     "failing_keys": []
   },
   "setting_lines": {
