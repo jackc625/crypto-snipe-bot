@@ -1,0 +1,44 @@
+{
+  "sealed_sha": "6ec834d31f21c3c4c44ec04026e6ccfadca7c623",
+  "sealed_at": "2026-12-06T00:50:19-05:00",
+  "phase_start_sha": "5725fe5065d41d0d73c8509bc494b8eee8cf2a42",
+  "scan": {
+    "range": "5725fe5065d41d0d73c8509bc494b8eee8cf2a42..6ec834d31f21c3c4c44ec04026e6ccfadca7c623",
+    "non_public": 0,
+    "known_public": 0,
+    "public_address": 0,
+    "reviewed_inert": 0,
+    "reviewed_ruling": "none applied: the scan found no non-public hit, so no reviewed location was labelled (seal-verify.ts REVIEWED_HITS entries matched 0 of 35; all 35 sit in commits before this range)",
+    "phase_scan_sha256": "760eb15c68884a9c2a4c33abed659f89d5f5e87017840aab91e3da4620c4d426"
+  },
+  "final_check": "pass",
+  "final_check_source": ".planning/audit/tools/check.ts --stage phase24 --through-wave D at sealed_sha: RESULT PASS stage=phase24 through=D fail=0 pending=0 warn=0; --stage triage at sealed_sha: RESULT PASS stage=triage fail=0 pending=0 warn=0",
+  "render_sha256": {
+    "findings": "11952c13f8b96f7e9c839a5bbbed6525c2d6d33b3c914998133e35695da6469c",
+    "decisions": "ff5972eacb0e3dbb5fab32aa23665f29d94958b8d26a07a43483d5db00c02725"
+  },
+  "exempt_paths": [
+    ".planning/audit/SEAL-24c.json",
+    ".planning/audit/inputs/phase-scan-24c.json"
+  ],
+  "exempt_paths_note": "`*` matches any run of characters except `/`, whole path; proven by seal-verify.ts --self-test. Only paths under covers are judged; a change anywhere else is permitted by this seal (D-19). Exempt paths may change but are still scanned for secrets by seal-verify.ts --scan.",
+  "rule": "any later change under covers outside exempt_paths invalidates this seal; run seal-verify.ts --seal .planning/audit/SEAL-24c.json --scan",
+  "covers": ".planning/audit/",
+  "previous_seal": ".planning/audit/SEAL-24b.json",
+  "previous_sealed_sha": "5725fe5065d41d0d73c8509bc494b8eee8cf2a42",
+  "changed_since_previous": [
+    ".planning/audit/AUDIT-FINDINGS.md",
+    ".planning/audit/OPERATOR-DECISIONS.md",
+    ".planning/audit/SEAL-24b.json",
+    ".planning/audit/decisions/OD-54.json",
+    ".planning/audit/findings/AUD-EXIT-048.json",
+    ".planning/audit/findings/AUD-TX-052.json",
+    ".planning/audit/inputs/phase-scan-24b.json",
+    ".planning/audit/inputs/phase24-population.json"
+  ],
+  "scan_record": ".planning/audit/inputs/phase-scan-24c.json",
+  "scan_start_sha": "5725fe5065d41d0d73c8509bc494b8eee8cf2a42",
+  "phase": "24-capital-safety-fixes",
+  "plan": "24-30",
+  "decision": "D-19 (successor seal) at the close of plan 24-30, the two regressions the Phase 24 phase-gate security re-check found (D-598..D-601; T-24-11711, T-24-11214, T-24-10515; CAP-07, CAP-14, CAP-17; R10 re-run AC-60): SEAL-24b.json stays byte-unchanged as the record of 5725fe5; this record points back to it, lists every path under the audit folder changed since it (2 finding entries: AUD-EXIT-048 and AUD-TX-052, registered and fixed in 24-30; 1 decision card: OD-54 (its findings list); 2 inputs: the Phase 24 population (the two wave D additions rows) and phase-scan-24b.json, SEAL-24b's exempt scan record; and 3 top-level files: SEAL-24b.json and the re-rendered AUDIT-FINDINGS.md and OPERATOR-DECISIONS.md), and covers only the audit folder"
+}
