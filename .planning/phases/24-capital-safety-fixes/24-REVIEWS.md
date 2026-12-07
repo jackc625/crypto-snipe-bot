@@ -1,19 +1,18 @@
 ---
 phase: 24
 reviewers: [codex, antigravity]
-reviewed_at: 2026-11-14T00:23:52Z
-plans_reviewed: [24-01-PLAN.md, 24-02-PLAN.md, 24-03-PLAN.md, 24-04-PLAN.md, 24-05-PLAN.md, 24-06-PLAN.md, 24-07-PLAN.md, 24-08-PLAN.md, 24-09-PLAN.md, 24-10-PLAN.md, 24-11-PLAN.md, 24-12-PLAN.md, 24-13-PLAN.md, 24-14-PLAN.md, 24-15-PLAN.md, 24-16-PLAN.md, 24-17-PLAN.md, 24-18-PLAN.md, 24-19-PLAN.md, 24-20-PLAN.md, 24-21-PLAN.md]
-reviewed_head: 173fe26
+reviewed_at: 2026-12-07T20:41:41Z
+plans_reviewed: [24-31-PLAN.md]
+reviewed_head: 1dbfca76
+scope: "plan 24-31 only (the round-2 gap plan); plans 24-01..24-30 are executed and were not sent to the reviewers (operator: only the new gap plans, not the whole phase)"
 models:
   codex: "gpt-6.1-sol (reasoning=xhigh)"
-  antigravity: "gemini-4-argon-high"
+  antigravity: "gemini-4-neon-high"
 model_sources:
   codex: "pinned"
   antigravity: "pinned"
-discarded_reviewers:      # ran and exited 0, but its output is not a review of these plans; excluded from the consensus
-  antigravity:
-    reason: "ungrounded: compressed its context 3 times and wrote the review after the last compression without re-reading; plan summaries and finding IDs do not match the repository"
-    raw_output: ".planning/phases/24-capital-safety-fixes/.review-diagnostics/20261114T002423Z-gsd-review-px4r50/gsd-review-antigravity.md"
+lane_notes:
+  antigravity: "first attempt failed before starting: the configured model gemini-4-argon-high is not in agy's model list; re-run with --model gemini-4-neon-high (operator choice, this run only; review.models.agy in config.json unchanged)"
 ---
 
 # Cross-AI Plan Review — Phase 24
@@ -24,567 +23,235 @@ discarded_reviewers:      # ran and exited 0, but its output is not a review of 
 
 ## Codex Review
 
-Read-only review completed for **all 21 plans**, using the repository source, test harness, checker, and phase contract. No files were changed, and no test suites, fork runs, or live operations were executed.
+## 24-31
 
-## 24-01
+### Summary
 
-**Summary:** The plan correctly puts recorded operator decisions before implementation and accounts for the existing checker restriction. Its main weakness is that the proposed validation establishes that a ruling has a reference, rather than establishing that the recorded text matches that reference.
+**Request changes before execution.** The plan covers all 104 requested items and generally applies D-623..D-633 correctly, including the single-plan structure and reduced testing process. Source review confirms the main diagnoses. However, three proposed mechanisms can leave capital-safety gaps: legacy-lock detection depends on the upgrader’s home directory, consumed-nonce attribution lacks a sufficient elapsed-time bound, and ticker recovery depends on another event arriving. Three additional issues affect startup ordering and verification. This was a static review against repository HEAD `1dbfca76`; no implementation or test-suite execution was performed.
 
-**Strengths**
+### Strengths
 
-- The checker change is necessary: [check.ts:870](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/audit/tools/check.ts:870) currently rejects decided cards outside the Phase 22 allowlist. Updating this before recording Phase 24 decisions avoids an immediate gate failure.
-- The plan preserves existing decision shapes and records newly required alternatives explicitly rather than forcing them into unsuitable old options.
+- **The security blocker gets an appropriate first task.** The takeover exemptions address actual lender-side failure points: the private sell checks its budget for takeover records at `src/exitEngine.ts:3283`, and the fallback invokes `beforeSend` at `src/exitEngine.ts:1300`. Task 1 also covers the fail-closed recorder at `src/exitEngine.ts:3896`, rather than fixing only the budget symptom.
 
-**Concerns**
+- **D-628 is applied correctly.** Emergency Sell All creates a budget at `src/api/emergencyJob.ts:207`; Force Sell passes only `{ report }` at `src/api/routes/controls.ts:149`. The plan correctly tests budgeted lenders through Emergency Sell All and preserves Force Sell’s unbudgeted routine ladder.
 
-- **MEDIUM:** The proposed `ruling_ref` check accepts a file containing the card ID **or any D-ID**. The shared context contains many such IDs, so an incorrect ruling can satisfy this check. Current validation at [check.ts:872](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/audit/tools/check.ts:872) likewise checks only that ruling text exists.
+- **The intent-position work follows the existing identity model.** Intent positions already have a registry and live state (`src/exitEngine.ts:2154`, `src/exitEngine.ts:2159`), while emergency selection currently reads only trades (`src/api/routes/controls.ts:184`). Task 17’s shared accessor and distinct `trade:`/`intent:` keys address the omission while preserving D-633’s prohibition on per-position Force Sell for intent identities.
 
-**Suggestions**
+- **The gate repairs target real weaknesses.** The census currently compares only the wallet argument (`scripts/check-signing-census.ts:936`), and the flip checker treats any detected flip as sufficient for an assertion’s combined failure messages (`scripts/check-knownbug-flips.ts:134`). Task 21 directly addresses both mechanisms. The final gate already runs the full railed suite and register checks (`.planning/phases/24-capital-safety-fixes/gate/wave-gate.sh:63`, `:80`).
 
-- Store the specific D-ID and validate the ruling against that section’s exact text, or record and verify its content hash.
-- Add a negative case using a valid card, valid option, and incorrect ruling copied from another decision.
+### Concerns
 
-**Risk Assessment: MEDIUM.** Ordering is sound; ruling provenance needs stronger validation.
+1. **HIGH — Task 2 does not provide cross-build exclusion across different homes or users.**
 
-## 24-02
+   The proposed `legacyPerUserLockDir()` derives exactly one legacy folder from the **new process’s** `os.homedir()` (`24-31-PLAN.md:231`). The old implementation explicitly followed its own home directory (`3b7f30c1:src/utils/processLock.ts:81`); the current machine-wide implementation avoids that dependency deliberately (`src/utils/processLock.ts:95`).
 
-**Summary:** This is the phase’s most consequential tooling plan. The proposed mechanisms are useful, but three concrete issues can either block execution or allow insufficient evidence to satisfy closure.
+   An old bot holding the wallet lock under home A remains invisible to an upgrade or new boot under home B: the machine-wide lock and B’s legacy lock are both free. Both planned child-process claims use controlled homes without requiring this differential-home case (`24-31-PLAN.md:229`). Therefore, passing them would not establish the claimed cross-build protection before removing the upgrade HOLD.
 
-**Strengths**
+2. **HIGH — Task 6’s scan-count limit does not establish the required lock-hold bound.**
 
-- The proof design respects the existing labelled-failure mechanism. [knownBug.ts:111](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/harness/knownBug.ts:111) deliberately throws when observed behavior changes, making explicit conversion and attribution appropriate.
-- Proving at each finding’s own fix commit avoids imposing unnecessary revertibility constraints on later implementation.
+   Task 6 permits up to `MAX_EMPTY_SCANS` incomplete attribution passes under the lock (`24-31-PLAN.md:356`). Each pass can traverse 257 blocks (`src/utils/txSettle.ts:435`), with a separate `RPC_TIMEOUT_MS` budget for every read (`src/utils/txSettle.ts:262`). A failure near the end of a slow pass can therefore consume far more than the priority waiter’s legitimate budget before the counter advances.
 
-**Concerns**
+   There is also an uncovered branch: when `getBlockNumber()` fails, `scan` becomes `null`, and the current code increments no counter (`src/utils/txSettle.ts:632`, `:655`). Merely counting `scan.kind === 'incomplete'` would preserve an indefinite lock hold during that outage.
 
-- **HIGH:** The proof requires a labelled failure for **every claim**, but existing tests contain multiple claims in one `it`. For example, [AUD-BUY-001.test.ts:238](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-BUY-001.test.ts:238) and `:251` share a test body. After conversion, the first strict assertion failure prevents the second claim from executing. The same pattern exists in BUY-002, EXIT-004, EXIT-013, and EXIT-015. The requirement at [24-02-PLAN.md:336](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/phases/24-capital-safety-fixes/24-02-PLAN.md:336) therefore cannot be met as written.
-- **HIGH:** The closure checker requires only that the proof path exists—[24-02-PLAN.md:176](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/phases/24-capital-safety-fixes/24-02-PLAN.md:176). A failed, stale, or unrelated proof file could satisfy that condition.
-- **MEDIUM:** `--out` writes a new repository file before the script checks that the main checkout’s status is unchanged (`:338` and `:339`). Expected proof output can therefore trigger the script’s own mutation detector.
+3. **HIGH — Task 15’s ticker repair still requires another event before recovery.**
 
-**Suggestions**
+   The proposed fix deletes the failed ticker entry so “the next event retries the install” (`24-31-PLAN.md:593`). But `ensureRugEventTicker()` is called when processing a rug event (`src/anti-rug/detector.ts:465`), and deleting its map entry schedules nothing (`src/anti-rug/detector.ts:590`).
 
-- Isolate claims into independently runnable tests before requiring per-claim RED coverage.
-- Validate proof contents: finding ID, passing result, fix commits, `provedAt`, complete claim coverage, and two RED/two GREEN runs.
-- Perform the checkout-integrity comparison before publishing output, or explicitly account for the designated output file.
+   In the finding’s own scenario, both the grace watcher and ticker installation fail. The pending Burn then depends on the closer receiving blocks (`src/anti-rug/detector.ts:490`), while the grace failure handler only marks `watcherFailed` (`src/anti-rug/detector.ts:3484`). If no further log arrives, the proposed deletion leaves that Burn pending indefinitely. Alerting improves visibility but does not restore its evaluation.
 
-**Risk Assessment: HIGH.** Fix these tooling contracts before implementation starts.
+4. **MEDIUM — Task 10 permits a port-check alternative that preserves the startup race.**
 
-## 24-03
+   Task 10 allows probing and releasing the port before reconciliation, followed by the real bind later (`24-31-PLAN.md:462`). Another process can acquire the port during that interval. The real server currently binds at `src/api/server.ts:214`, after startup has reached `src/bot.ts:4118`.
 
-**Summary:** Triage-before-fix is correctly enforced, and the plan distinguishes unreproduced candidates from evidence-backed closure. The main execution risk is discovering too late that the frozen harness cannot express a required scenario.
+   Adding error handlers contains the resulting failure, but it does not satisfy the plan’s truth that a port conflict is discovered before positions are resumed or listeners start. The alternative that retains the actual listening socket does satisfy that ordering.
 
-**Strengths**
+5. **MEDIUM — Task 16’s two test-seam instructions contradict each other.**
 
-- Deterministic fault injection fits the available harness: [chain.ts:909](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/harness/chain.ts:909) provides `failNext`, and `:921` provides `hold`.
-- The plan correctly allows an unreproduced result without inventing a NOT-A-BUG conclusion.
-- The fourteen listed candidates are currently S2/S3, consistent with the stated ruling requirements.
+   Step 1 makes `buildReconcileConfig` default `specs` to `ENV_NUMBER_SPECS` and explicitly forward it to `readEnvNumber`. Step 2’s mock substitutes `SHORT_CONFIRM_SPECS` only when no table is supplied (`24-31-PLAN.md:618`).
 
-**Concerns**
+   Consequently, indirect callers receive the explicit production table and still reject their 20–60 ms windows. This follows the existing parser contract: its third argument selects the table (`src/utils/envNumber.ts:887`); the two affected reads are at `src/utils/mevStrategies/reconciliation.ts:754`. The proposed seam will not keep the listed tests green as written.
 
-- **MEDIUM:** The plan prohibits harness changes while permitting missing reorg capability to produce an unreproduced result. The harness stores receipts at [chain.ts:1265](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/harness/chain.ts:1265), but the plan does not first establish a complete reorg-driving fixture. This could leave a key teardown claim unresolved until phase close.
-- **MEDIUM:** The multi-claim test structure can reproduce the proof-runner problem identified in 24-02.
+6. **MEDIUM — WR-98 lacks behavioral verification of the mechanism being fixed.**
 
-**Suggestions**
+   Task 20 requires proving that a page render failure preserves navigation, PauseBanner and the socket, and resets after navigation (`24-31-PLAN.md:741`). Task 23 explicitly excludes that scenario from the walkthrough (`24-31-PLAN.md:820`).
 
-- Establish the required receipt, reorg, and restart-driving capabilities before triaging their dependent findings.
-- Make each labelled claim independently runnable from the outset.
-- Require token-contract semantics to be confirmed by the fork fixture where encoded RPC responses alone cannot establish reachability.
+   The referenced expression fixture substitutes a text-only React stand-in and discards component elements (`test/realpath/triage/fixtures/AUD-DASH-016-dashboard-eval.ts:22`). It cannot exercise error-boundary lifecycle, unmounting or route transitions. Source inspection can verify boundary placement, but cannot establish the claimed runtime result for the existing hierarchy (`dashboard/src/App.tsx:48`).
 
-**Risk Assessment: MEDIUM.** Good triage discipline, with harness capability uncertainty.
+### Suggestions
 
-## 24-04
+- Revise Task 2’s migration exclusion to cover legacy holders outside the current home, or retain an explicit operational prerequisite before lifting the HOLD. Make the existing lock test use different old/new homes.
+- Give consumed-nonce attribution an elapsed-time budget covering failed head reads and partial scans; release attribution work from the nonce lock once consumption is established.
+- Retry failed ticker installation from an independent, bounded trigger while pending events exist. Demonstrate recovery without another rug log.
+- Require Task 10 to retain the actual bound socket through startup; remove the probe-and-release alternative.
+- Make Task 16’s optional table forwarding and test mock agree about omitted versus explicitly supplied specifications.
+- Add a deliberate page-render failure to the existing seeded-dashboard walkthrough, verifying controls, socket continuity and navigation recovery. No new renderer dependency is necessary.
 
-**Summary:** The fork plan appropriately makes missing fixtures and contradicted premises blocking. However, its required ledger verification is not supported by the current fork project configuration.
+### Risk Assessment
 
-**Strengths**
-
-- Sequential fork execution matches the actual shared-node constraint documented at [vitest.config.ts:72](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/vitest.config.ts:72).
-- The plan’s refusal to silently skip dependent replays addresses a real weakness in the existing fork tests.
-
-**Concerns**
-
-- **HIGH:** [vitest.config.ts:70](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/vitest.config.ts:70) loads only `test/fork/setup.ts` as fork global setup. The ledger summary is written by [ledgerRun.ts:284](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/rails/ledgerRun.ts:284), which this project does not load. The wrapper requires that summary at [verify-prod-untouched.ts:279](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/scripts/verify-prod-untouched.ts:279). The proposed ledger-required fork command will fail without explicit integration.
-- **MEDIUM:** HORSE still has a null token address at [eth-v2-horse.json:5](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/fork/fixtures/rugs/eth-v2-horse.json:5). Runtime resolution needs to be an explicit validated fixture step.
-- **MEDIUM:** Redacting the spawned node’s stderr does not cover every failure source; compilation is separately executed at [setup.ts:15](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/fork/setup.ts:15).
-
-**Suggestions**
-
-- Add and verify fork ledger lifecycle integration before presenting operator commands.
-- Separate fixture-resolution failures from substantive replay results.
-- Exercise redaction through compile, startup, reset, and test-failure output paths.
-
-**Risk Assessment: HIGH.** The first required fork run currently has a mechanical blocker.
-
-## 24-05
-
-**Summary:** Centralizing ownership, priority, and cancellation inside nonce authority is the right design. The proposed background reorg check needs a defined connection to durable trading state.
-
-**Strengths**
-
-- The existing lock is a promise chain without ownership or queue bounds—[nonceAuthority.ts:63](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/nonceAuthority.ts:63). Rebuilding its internals preserves a useful central enforcement point.
-- The plan correctly distinguishes private-attempt expiry from public-transaction settlement before yielding nonce authority.
-
-**Concerns**
-
-- **HIGH:** The background reorg mechanism at [24-05-PLAN.md:213](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/phases/24-capital-safety-fixes/24-05-PLAN.md:213) can detect changed inclusion after success has already returned, but does not specify how it repairs the trade, intent, or monitor state. Current reconciliation returns success directly at [reconciliation.ts:569](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/reconciliation.ts:569).
-- **MEDIUM:** Queue and ownership correctness must cover cancellation racing with grant, not only timeout while definitely waiting.
-
-**Suggestions**
-
-- Define provisional inclusion and finality separately, with an explicit state-reconciliation callback or durable reconciliation job.
-- Test a reorg after the caller records success and another wallet operation has begun.
-- Test timeout/cancellation at the exact grant boundary and ensure the operation cannot subsequently run.
-
-**Risk Assessment: HIGH.** Nonce safety is well targeted, but finality detection alone does not repair state.
-
-## 24-06
-
-**Summary:** The plan addresses real startup and containment defects. Its machine-wide exclusion claim needs stronger operational evidence, and startup rejection handling should cover the reusable entry point consistently.
-
-**Strengths**
-
-- Moving the lock is justified: [processLock.ts:81](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/processLock.ts:81) currently derives its directory from `os.homedir()`.
-- Retaining lock acquisition before stateful bot loading follows the ordering at [main.ts:69](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/main.ts:69).
-
-**Concerns**
-
-- **MEDIUM:** Changing `HOME`, `USERPROFILE`, and working directory under one account does not prove cross-account ACL behavior. CAP-18 explicitly includes different OS users.
-- **MEDIUM:** [main.ts:70](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/main.ts:70) calls `opts.startBot()` without returning or observing its promise. Fixing only the executable callback leaves the reusable `runMain` contract capable of discarding a rejection.
-- **MEDIUM:** Sweeping probe directories needs protection against deleting another active probe, especially because preflight is a separate process.
-
-**Suggestions**
-
-- Add an explicit cross-account acceptance check or a documented fail-closed directory provisioning test.
-- Make asynchronous startup ownership explicit in `runMain` and test it without global rejection handlers.
-- Give probe cleanup a per-database ownership/liveness rule.
-
-**Risk Assessment: MEDIUM.** The fixes are feasible, but the strongest claims exceed the proposed evidence.
-
-## 24-07
-
-**Summary:** A single WebSocket owner directly addresses the current competing lifecycle paths. The missing details are connection deadlines and serialization across reconnect, registration, and detachment.
-
-**Strengths**
-
-- Provider creation is currently spread across [provider.ts:37](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/provider.ts:37), `bot.ts`, and the detector. Consolidating ownership removes a concrete source of replacement and listener races.
-- Reusing a shared chunked-log helper is appropriate for both reconnect backfill and HTTP polling.
-
-**Concerns**
-
-- **HIGH:** Reattaching subscribers “in registration order” does not define what happens when Stop, unregister, or new-position registration occurs during reconnect. A stale attachment can restore a subscriber that was deliberately detached.
-- **MEDIUM:** The reconnect attempt fails on `error` or `close` before `open`, but lacks an explicit opening deadline—[24-07-PLAN.md:198](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/phases/24-capital-safety-fixes/24-07-PLAN.md:198). A socket that never completes the handshake can stall recovery.
-
-**Suggestions**
-
-- Serialize lifecycle changes and associate attachment work with a connection generation.
-- Add a bounded connection-opening timeout and invalidate all work from replaced generations.
-- Test Stop/register/unregister during reconnect and shutdown during attachment.
-
-**Risk Assessment: HIGH.** The owner is necessary, but its concurrency contract needs to be explicit.
-
-## 24-08
-
-**Summary:** Independent Wave A verification is well placed. The gate needs stronger evidence validation and a durable record of the exact head that passed the full suite.
-
-**Strengths**
-
-- Independent reruns address the self-certification problem.
-- The full-suite ledger requirement uses an existing mechanism: [ledgerRun.ts:284](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/rails/ledgerRun.ts:284) produces run evidence rather than relying only on printed test counts.
-
-**Concerns**
-
-- **HIGH:** Promotion depends on the proof-validation weaknesses in 24-02. Current register handling at [check.ts:770](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/audit/tools/check.ts:770) does not establish the contents and provenance of a successful independent proof.
-- **MEDIUM:** The gate writes detailed outputs to scratch storage while committing summary counts—[24-08-PLAN.md:127](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/phases/24-capital-safety-fixes/24-08-PLAN.md:127). Historical per-fix proofs do not themselves identify the later head that passed the full suite.
-
-**Suggestions**
-
-- Consume validated proof documents, not merely existing paths.
-- Commit a compact gate result containing HEAD, command, report hash, ledger identity, counters, and verdict.
-- Include explicit independent review of containment changes that have no finding-specific `Fixes:` proof.
-
-**Risk Assessment: HIGH until 24-02 is corrected; otherwise MEDIUM.**
-
-## 24-09
-
-**Summary:** This plan covers important enforcement and accounting inconsistencies, but the proposed amount migration contains a concrete interpretation error, and the parser change conflicts with existing real-boot tests.
-
-**Strengths**
-
-- Central parsing addresses actual permissive parsing at [riskManager.ts:28](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/riskManager.ts:28).
-- A unified held-position lifecycle appropriately replaces inconsistent query-specific treatment.
-
-**Concerns**
-
-- **HIGH:** The rule “decimal string → native units; integer string → wei” is unsafe—[24-09-PLAN.md:153](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/phases/24-capital-safety-fixes/24-09-PLAN.md:153). Buy writers store the configured native amount at [bot.ts:1140](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/bot.ts:1140). Thus `"1"` can mean one ETH, while the migration interprets it as one wei.
-- **HIGH:** Sell `amount_in` is raw token quantity at [exitEngine.ts:1086](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts:1086). “Every amount in wei” must distinguish native wei from token base units.
-- **HIGH:** Restricting `DASHBOARD_PORT` to a minimum of one breaks real-boot fixtures using port zero, including [boot.test.ts:71](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/ordering/boot.test.ts:71).
-- **MEDIUM:** `MAX_POSITION_SIZE` currently has an unset/null meaning at `riskManager.ts:32`; a numeric-only parser must preserve it without inventing a new default.
-
-**Suggestions**
-
-- Define migration rules by schema version, action, and column—not lexical appearance.
-- Add fixtures for integer native amounts and tokens with different decimals.
-- Preserve ephemeral test ports through an explicit server dependency, and support optional numeric settings.
-
-**Risk Assessment: HIGH.** Resolve the unit contract before any migration lands.
-
-## 24-10
-
-**Summary:** Write-ahead buy intents are appropriate and the kill-point coverage is strong. Two recovery branches still permit a landed position to escape the promised durable, armed outcome.
-
-**Strengths**
-
-- The plan closes the actual ordering window: submission precedes the buy-row insertion at [bot.ts:1129](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/bot.ts:1129).
-- Recording signed hashes before sending, including later attempts, is materially stronger than recording a returned transaction hash afterward.
-
-**Concerns**
-
-- **HIGH:** Boot reconciliation classifies a consumed nonce with no matching receipt as `landed-not-ours`—[24-10-PLAN.md:182](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/phases/24-capital-safety-fixes/24-10-PLAN.md:182). Receipt propagation can lag nonce visibility. Missing receipts do not establish that the transaction was someone else’s.
-- **HIGH:** “Arm in memory” after a persistent trade-row write failure lacks a defined identity path. Exit state references a trade row at [dbSchema.ts:60](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/dbSchema.ts:60), and current arming uses a trade ID at `bot.ts:1164`. The trigger test removes its fault after the first failure, proving transient recovery only.
-- **MEDIUM:** Reservations, unresolved intents, and pending trade rows need an explicit transfer-of-ownership rule to avoid double-counting the same exposure.
-
-**Suggestions**
-
-- Keep consumed-nonce/missing-receipt outcomes unresolved until transaction identity is established.
-- Add delayed-receipt-after-restart and persistent-SQLite-failure cases.
-- Define an intent-backed monitoring identity or another durable recovery path.
-- Test capacity while reservations transition into intents and trades.
-
-**Risk Assessment: HIGH.** Recovery must remain conservative when chain or database evidence is incomplete.
-
-## 24-11
-
-**Summary:** The intake and floor changes are broadly aligned with the rulings. The locked-share implementation, however, measures locker custody rather than necessarily measuring active locked liquidity.
-
-**Strengths**
-
-- Fixing GoPlus field handling targets the actual numeric-only comparison at [goplus.ts:64](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/safetyProviders/goplus.ts:64).
-- Deleting the dead approval paths is preferable to retaining a disabled signing route.
-
-**Concerns**
-
-- **HIGH:** The proposed gate counts a locker contract’s entire on-chain LP balance once it reports a lock. Existing providers answer whether **any** lock remains active—[unicrypt.ts:29](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/safetyProviders/unicrypt.ts:29), [mudra.ts:27](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/safetyProviders/mudra.ts:27). That does not establish that the entire custody balance remains locked.
-- **MEDIUM:** “Mark processed only after routing succeeds” needs a routing result. [alphaDrop.ts:23](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/alphaDrop.ts:23) returns `Promise<void>`, and `:55` catches routing failures internally. Awaiting it cannot distinguish success from handled failure.
-
-**Suggestions**
-
-- Sum active lock amounts by verifiable lock identity; deduplicate custody and burn balances separately.
-- Test a locker containing both expired and active allocations.
-- Return an explicit routing outcome and maintain an in-flight address claim until it resolves.
-
-**Risk Assessment: HIGH.** Custody-based lock accounting can incorrectly pass the safety gate.
-
-## 24-12
-
-**Summary:** Leg-aware fees and centralized settlement address genuine defects. The plan needs to distinguish legacy fee markets from failed EIP-1559 reads and accurately describe its stuck-wallet behavior.
-
-**Strengths**
-
-- The current affordability estimate is explicitly derived from `maxFeePerGas − maxPriorityFeePerGas` at [passthrough.ts:63](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/passthrough.ts:63); replacing that estimate is justified.
-- Applying replacement rules and ceilings through one settlement helper reduces inconsistent nonce handling.
-
-**Concerns**
-
-- **HIGH:** The new helper refuses a missing `baseFeePerGas`, while the same plan retains and fixes legacy transactions. Current legacy handling uses `gasPrice` at `passthrough.ts:66`. A legitimate legacy block must not be treated as an unavailable EIP-1559 fee read.
-- **MEDIUM:** [24-12-PLAN.md:345](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/phases/24-capital-safety-fixes/24-12-PLAN.md:345) keeps the lock indefinitely once replacement is ceiling-blocked. That follows D-05’s safety choice, but contradicts later completion language saying the operation never holds the lock forever.
-- **MEDIUM:** The new replacement helper’s interface does not explicitly carry the buy-intent `onSigned` hook, although every replacement hash must be durable before broadcast.
-
-**Suggestions**
-
-- Model legacy and EIP-1559 fee inputs explicitly.
-- Describe ceiling-blocked wallets as quarantined/stuck and specify observable recovery behavior.
-- Make replacement-hash persistence part of the settlement interface and tests.
-
-**Risk Assessment: HIGH.** Fee-market compatibility and durable replacement tracking need resolution.
-
-## 24-13
-
-**Summary:** Moving deliberate buys into the long-running bot removes the dangerous second lifecycle. Guard validation must remain authoritative after the operator has spent time at the confirmation prompt.
-
-**Strengths**
-
-- The existing startup callback discards asynchronous startup work at [main.ts:94](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/main.ts:94); the planned integrated lifecycle provides a clear place to own startup and monitoring.
-- Command-line-only instructions prevent a plain restart from repeating the deliberate buy.
-- Holding a claim and reservation during confirmation addresses concurrent intake.
-
-**Concerns**
-
-- **HIGH:** The plan confines guard changes to startup helpers, while `executeDeliberateBuy` rechecks only token ownership/intents inside the nonce lock. Pause, breaker state, cooldown, and daily loss can change while confirmation is pending. Current enforcing conditions are evaluated dynamically in [riskManager.ts:95](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/riskManager.ts:95).
-- **MEDIUM:** Taking a risk reservation before offering overrides needs a defined refusal path; otherwise a guard enforced by reservation itself may prevent the promised per-buy override.
-
-**Suggestions**
-
-- Revalidate all non-overridden guards immediately before signing.
-- Bind overrides to named guards and the exact instruction, then carry that authorization into the final check.
-- Test a pause or breaker trip while the confirmation prompt is open.
-
-**Risk Assessment: HIGH.** Confirmation-time approval is not sufficient for signing-time safety.
-
-## 24-14
-
-**Summary:** Separating read-only preflight from deliberate upgrades is well justified. The proposed import-write cleanup omits other existing migration side effects.
-
-**Strengths**
-
-- [preflight.ts:49](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/preflight.ts:49) imports the database module, which opens the database and applies pragmas/migrations at [db.ts:30](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/db.ts:30). Cutting the entire import path addresses the actual mechanism.
-- Whole-import-graph checking is stronger than removing one direct import.
-
-**Concerns**
-
-- **HIGH:** Removing `migrateSchema` does not make database import write-free. [db.ts:122](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/db.ts:122) also executes JSON migration, followed by legacy-chain normalization. The latter issues an UPDATE at `db.ts:112`; JSON migration can insert rows and rename a file.
-- **MEDIUM:** Collecting all invalid settings requires validation before imports or construction that already parse them. [scripts/preflight.ts:21](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/scripts/preflight.ts:21) imports runtime modules, and `:87` builds the registry before the preflight call.
-
-**Suggestions**
-
-- Move every data-changing normalization/import into the explicit upgrade path.
-- Test current-schema databases containing legacy rows and a legacy JSON file.
-- Add an initial side-effect-free configuration validation stage before runtime module construction.
-- Test several simultaneous invalid settings, not only one.
-
-**Risk Assessment: HIGH.** The no-write promise currently exceeds the listed cleanup.
-
-## 24-15
-
-**Summary:** The Wave B gate correctly combines historical RED→GREEN proofs with a full run on the merged tree. It needs to establish that later test edits have not weakened the assertions those historical proofs certified.
-
-**Strengths**
-
-- Wave B touches both buy records and enforcing risk queries, so a complete suite is warranted.
-- The deliberate-buy interim-rule update is correctly conditional on both relevant fixes and proofs.
-
-**Concerns**
-
-- **MEDIUM:** A proof at a finding’s own commit certifies that version of its assertion. A later weakened assertion can still pass the head suite. [knownBug.ts:106](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/harness/knownBug.ts:106) validates a claim’s supplied values, not their historical preservation.
-- **HIGH:** The promotion gate inherits 24-02’s insufficient proof-content validation; current fixed-record checking at [check.ts:773](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/audit/tools/check.ts:773) is not evidence validation.
-
-**Suggestions**
-
-- Have the independent reviewer inspect every later edit to converted assertions, recording an unchanged hash or an explicit old-to-new mapping.
-- Commit the full gate’s head identity and report/ledger hashes.
-- Make proof-content validation a prerequisite for promotion.
-
-**Risk Assessment: MEDIUM after 24-02 is fixed; otherwise HIGH.**
-
-## 24-16
-
-**Summary:** Routine sell floors and private, capped approvals are appropriate. The fork evidence must prove the production implementation, including the interaction between transfer taxes and bounded floors.
-
-**Strengths**
-
-- The plan separates sell quotes from the price probe and recognizes that approvals must share nonce authority.
-- Existing sell execution and approval handling are concentrated in [exitEngine.ts:538](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts:538), making a shared approval mechanism practical.
-
-**Concerns**
-
-- **HIGH:** A supporting-fee-on-transfer swap does not by itself establish executability under the new floor. A reserve-based `getAmountsOut` quote can exceed actual proceeds after transfer tax. The switch can still revert against the routine floor.
-- **HIGH:** The pre-fix fork replay in 24-04 validates manually constructed transactions. This plan does not explicitly repeat the replay through the completed production sell builder and accounting path.
-- **MEDIUM:** Approve-at-buy must not postpone protection. Current buy handling already awaits an alert before arming at [bot.ts:1149](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/bot.ts:1149); another awaited transaction in that interval would extend the vulnerability.
-
-**Suggestions**
-
-- Replay the actual production V2/V3 sell paths after implementation.
-- Include taxed-token cases using the real routine floor; surface any policy contradiction under D-49.
-- Explicitly arm protection before awaiting approve-at-buy.
-
-**Risk Assessment: HIGH.** Calldata support, price protection, and executable net proceeds must be proven together.
-
-## 24-17
-
-**Summary:** Monitor recovery, decimals handling, and durable tier identities are well targeted. Crash-safe exits need more than moving writes earlier, and the new price definition must not silently change dashboard valuation units.
-
-**Strengths**
-
-- The initial-price failure is real: `startExitMonitor` returns without a monitor when the initial quote fails at [exitEngine.ts:1873](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts:1873).
-- Persisting probe metadata and rejecting invalid baselines directly support repeatable resume behavior.
-
-**Concerns**
-
-- **HIGH:** Writing sell rows immediately after receiving a receipt still leaves a crash window between mining and the first durable write. Current partial sells submit at [exitEngine.ts:1534](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts:1534), then write records later. Reordering alone cannot guarantee crash-safe tier completion.
-- **HIGH:** `queryPrice` currently returns total output for the requested quantity—[exitEngine.ts:335](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts:335). Dashboard valuation treats it as total liquidation value at [positions.ts:144](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/api/helpers/positions.ts:144). Changing it to price per whole token without adapting callers corrupts dashboard value and P&L.
-
-**Suggestions**
-
-- Add durable exit-attempt identity and boot reconciliation, with idempotent sell/tier writes.
-- Kill the process after mining but before receipt handling or record insertion.
-- Separate amount-out quoting from normalized price APIs, and verify all callers’ units.
-
-**Risk Assessment: HIGH.** Durability and price API contracts remain incomplete.
-
-## 24-18
-
-**Summary:** The emergency job and chain controls address important operator needs. The plan must distinguish a timed-out caller from a transaction that is still settling, and must close the stop-versus-queued-buy race.
-
-**Strengths**
-
-- The existing emergency endpoint performs sequential sells inside the HTTP request at [controls.ts:122](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/api/routes/controls.ts:122). Returning a job ID is a justified behavioral improvement.
-- Separating operator emergency reasons from anti-rug reasons correctly preserves the bounded emergency floor.
-
-**Concerns**
-
-- **HIGH:** Budget expiry can mark a position failed-held while an already-submitted sell continues settling. The existing watchdog explicitly demonstrates this distinction: [exitWatchdog.ts:60](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/exitWatchdog.ts:60) races a timer against an operation that continues running. Final job state cannot be determined from timer expiry alone.
-- **HIGH:** Checking stopped state at intake/claim time does not stop a handler that passed the check and is waiting for nonce authority. Stop needs a final pre-sign check.
-- **MEDIUM:** Advancing to another position on the same stuck wallet can consume its entire budget waiting behind the unsettled nonce.
-
-**Suggestions**
-
-- Add an explicit `settling` state and reconcile late outcomes into the job.
-- Cancel unstarted work and recheck stop/budget state after lock acquisition.
-- Test Stop while a buy is queued and budget expiry immediately before and after broadcast.
-
-**Risk Assessment: HIGH.** Timeout, cancellation, and chain settlement need distinct states.
-
-## 24-19
-
-**Summary:** The plan covers the right anti-rug mechanisms, but it introduces two insufficiently specified data dependencies: the baseline sell quote and a safe reconnect checkpoint.
-
-**Strengths**
-
-- Chunking is justified by the existing broad HTTP log requests at [detector.ts:631](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/anti-rug/detector.ts:631).
-- Persisted breaker state and durable dry-run evidence directly improve restart behavior and operator evidence.
-
-**Concerns**
-
-- **HIGH:** V3 signal 3 needs a baseline quote for the same token amount, but the current baseline stores liquidity, tick, and fee—not that quote or reference amount. See [dbSchema.ts:121](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/dbSchema.ts:121) and [lpBaseline.ts:148](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/anti-rug/lpBaseline.ts:148). The plan specifies comparison but not durable capture/recovery of its denominator.
-- **HIGH:** Advancing `last_seen_block` from the live block stream can overtake unfinished backfill or failed subscriber processing. Existing backfill deliberately avoids advancing on log-read failure at [detector.ts:1122](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/anti-rug/detector.ts:1122).
-- **MEDIUM:** Transaction-hash deduplication must not mark a transaction handled before all relevant logs have been evaluated.
-
-**Suggestions**
-
-- Persist the baseline quote, amount, route, and snapshot block with a defined missing-baseline policy.
-- Separate observed head from successfully processed subscriber checkpoints.
-- Test backfill failure while new live blocks arrive.
-- Aggregate transaction evidence before applying terminal deduplication.
-
-**Risk Assessment: HIGH.** Incorrect baselines or checkpoints can silently disable protection.
-
-## 24-20
-
-**Summary:** The independent Wave C gate is appropriate, but its acceptance evidence should include the dashboard behavior introduced by the wave and validated proof documents for every promoted finding.
-
-**Strengths**
-
-- Separate review is particularly valuable after changes to pricing, teardown, approvals, and emergency execution.
-- Repeating the census and requiring deterministic counts is a useful defense against signing-path omissions.
-
-**Concerns**
-
-- **HIGH:** The register/proof validation gap from 24-02 remains a prerequisite. Existing marker-based checking at [check.ts:770](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/audit/tools/check.ts:770) cannot substitute for validating successful proof contents.
-- **MEDIUM:** Backend proofs and dashboard type checking do not establish that the dialog correctly handles job IDs, polling, repeated requests, and late outcomes. [sourceTextGate.test.ts:105](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/unit/sourceTextGate.test.ts:105) explicitly retains dashboard source-text exceptions; those are not browser interaction evidence.
-
-**Suggestions**
-
-- Require validated proof documents before promotion.
-- Record completion of the seeded-dashboard interaction checks, including an expired budget followed by a late settlement.
-- Preserve the gate head, suite report hash, and ledger verdict alongside the rerun index.
-
-**Risk Assessment: MEDIUM after the prerequisite tooling fixes; otherwise HIGH.**
-
-## 24-21
-
-**Summary:** The closer properly separates operator-only work from automated verification and keeps trading off. Its failure-recovery wording and phase-range selection should be tightened.
-
-**Strengths**
-
-- Fresh backup verification before the operator step is appropriate for the existing wrapper’s byte-comparison mechanism at [verify-prod-untouched.ts:759](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/scripts/verify-prod-untouched.ts:759).
-- Explicit confirmation of newly introduced money settings avoids silently treating planner assumptions as operator-approved defaults.
-- The plan preserves unreproduced findings for actual operator rulings.
-
-**Concerns**
-
-- **MEDIUM:** The plan says the backup “restores the pre-state,” but the wrapper reports differences and returns a verdict; it does not restore the backup. Its result construction at [verify-prod-untouched.ts:802](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/scripts/verify-prod-untouched.ts:802) contains no recovery action.
-- **MEDIUM:** Deriving newly added settings from `merge-base main HEAD` at [24-21-PLAN.md:213](C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/phases/24-capital-safety-fixes/24-21-PLAN.md:213) makes the list dependent on branch topology. The phase already has a more reliable frozen starting SHA.
-- **MEDIUM:** The final PASS is only as trustworthy as the proof-document validation specified in 24-02.
-
-**Suggestions**
-
-- Define the response to an unchanged-data failure: stop, preserve evidence, identify the difference, and use an explicit reviewed recovery procedure.
-- Derive phase changes from `frozen_at_sha`.
-- Rehearse final preflight against an unmigrated schema-7 copy with final code before presenting the real-environment command.
-
-**Risk Assessment: MEDIUM.** The operator boundary is sensible once upstream correctness and recovery details are resolved.
-
-## Cross-plan assessment
-
-**Overall risk: HIGH.** The plans have strong traceability and generally sound subsystem ordering, but several central safety claims are not yet supported by complete mechanisms or executable proof procedures.
-
-The highest-priority revisions are:
-
-1. **Repair proof tooling:** independently runnable claims, validated proof contents, and output handling that does not violate checkout-integrity checks.
-2. **Make the fork gate executable:** integrate ledger generation, then replay completed production sell paths.
-3. **Define amount units precisely:** replace lexical migration heuristics with action/column/version rules.
-4. **Complete durable recovery:** delayed receipts, persistent database failures, replacement hashes, and sell-side crash windows.
-5. **Specify asynchronous state ownership:** WebSocket generations/checkpoints, signing-time guards, and emergency jobs that remain observable while transactions settle.
-
-These revisions can stay within the existing subsystem plans. Additional plan splitting or another broad tooling layer is unnecessary.
+**HIGH.** Coverage and operator-decision alignment are strong, but the proposed lock and ticker fixes can pass their stated checks while leaving the underlying safety guarantee incomplete. These are targeted revisions within 24-31; they do not require splitting the plan, reopening settled rulings, or restoring the removed testing ceremonies.
 
 ---
 
 ## Antigravity Review
 
-> **Discarded: not a valid review of these plans. Not counted in the consensus. Do not plan from it.**
+I've dispatched five read-only verification passes across the codebase to check the claims, line citations, formulas, and interactions in `24-31-PLAN.md`. Waiting for their findings before compiling the review.
+Received the buy-path/boot/alerts verification report (1 of 5). Waiting for the remaining four subagent reports.
+Received the API/dashboard/close-out verification report (2 of 5). Waiting for the remaining three subagent reports.
+Received the DB/settings/gate-tools verification report (3 of 5). Waiting for the final two subagent reports.
+Received the lock/settle/anti-rug verification report (4 of 5). Waiting for the final exits/takeover subagent report.
 
-The lane exited 0 and wrote a 105 KB report with a section for each of the 21 ids, so the plan-coverage check passed. That check only looks for headings. The content does not describe the Phase 24 plans:
+## 24-31
 
-- **It wrote from compressed memory.** Its transcript (`~/.gemini/antigravity-cli/brain/0865af4f-d9e7-458c-bac5-242e1c811d0d/`) shows three context compressions (`CHECKPOINT` at steps 33, 61 and 101; 00:08, 00:10 and 00:11 UTC). The whole review is step 102, written after the last compression with no further reads. Plans 24-01 to 24-11 (prompt lines 1398-5796) were last read before the first compression.
-- **Its finding IDs do not exist.** It cites families that appear in no file under `.planning/audit/findings/` and in no plan: AUD-NONCE-\*, AUD-LOCK-\*, AUD-SIGN-\*, AUD-MEV-\*, AUD-TG-\*, AUD-HONEY-\*, AUD-OPS-\*, AUD-CONF-\*, AUD-SOL-\*, AUD-GAS-\*.
-- **Its plan summaries describe other work.** 24-01 appears as a backup-and-baseline plan (actually: recording rulings D-01..D-55 in their cards). 24-07 appears as the SQLite layer (actually: the WebSocket owner). 24-14 appears as a v7→v8 schema consolidation (actually: the operator preflight path). 24-19 appears as the RED→GREEN proof conversion (actually: anti-rug detection, recovery and evidence).
-- **It names the wrong HEAD.** It calls `bd35d87` (a Phase 23 commit) HEAD. The reviewed HEAD was `173fe26`.
+### Summary
 
-The 60-minute limit (`review.timeouts.antigravity = 3600`, set for this run) was not the cause: agy finished in 16 minutes. The cause is that agy compresses at ~220-250K tokens and this prompt is ~262K. The raw report is kept at `.review-diagnostics/20261114T002423Z-gsd-review-px4r50/gsd-review-antigravity.md` for inspection only.
+Plan `24-31` ([24-31-PLAN.md](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/.planning/phases/24-capital-safety-fixes/24-31-PLAN.md)) is comprehensive in accounting — all 83 round-2 review findings (`CR-19..CR-28`, `WR-58..WR-101`, `IN-60..IN-88`), `T-24-11213`, all 20 verifier `NEW` items, and operator rulings `D-623..D-633` are mapped cleanly across 26 tasks with zero register-ID collisions across its 71 pre-assigned IDs. However, direct verification against the repository reveals **nine HIGH-severity plan defects** that will cause immediate failures or introduce new bugs during execution: the Task 1 tracer (`RT-1` / `T-24-11213`) relies on an Emergency Sell All scenario that can never lend its nonce at HEAD; Task 14's `WR-85` fix (`return 'retry'`) introduces dual concurrent WebSocket reconnect loops; Tasks 2, 6, 7, 10, 16, and 17–20 collide directly with existing committed triage tests, unit/AST tests, or gate scripts (`scripts/red-proof-conversions.ts`) that are missing from `<files>` and `<verify>`; and Task 8's `WR-76` fix risks falsely reporting a 0-value cancel as a landed sell. These should be corrected in the plan before dispatching executors.
+
+### Strengths
+
+- **Complete, collision-free gap coverage and ruling fidelity**: Every item in round-2 verification (104 rows: 10 CRs, 44 WRs, 29 INs, `T-24-11213`, 20 `NEW` items) is accounted for in the mechanical coverage table, all 71 pre-assigned register IDs (`AUD-EXIT-049..058`, `AUD-TX-053..067`, `AUD-BUY-059..068`, `AUD-DB-042..046`, `AUD-API-034..040`, `AUD-DASH-029..038`, `AUD-ANTIRUG-039..046`, `AUD-SCRIPTS-020..025`) start cleanly above existing maximums in `.planning/audit/findings/` (0 collisions), and operator rulings `D-623..D-633` (including `D-633`'s disposition of `WR-99` and `V3 NEW-1`) are applied accurately.
+- **Accurate root-cause diagnosis on most critical findings**: The underlying bugs in `CR-19` ([bytecodeScan.ts:250-286](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/honeypot/bytecodeScan.ts#L250-L286)), `CR-20` ([bot.ts:1313,5014,6060,6092](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/bot.ts#L5012-L5019)), `CR-21` ([bot.ts:5397-5441](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/bot.ts#L5397-L5441)), `CR-22` ([exitEngine.ts:2696,3298](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts#L3291-L3304)), `CR-23` ([txSettle.ts:631-661](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/txSettle.ts#L631-L661)), `CR-24` ([flashbots.ts:557-591](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/flashbots.ts#L557-L591)), `CR-25` ([detector.ts:504-521,3445-3451](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/anti-rug/detector.ts#L504-L521)), `CR-26` ([detector.ts:546-571,2145,2308](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/anti-rug/detector.ts#L546-L571)), `CR-27` ([processLock.ts:88-110](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/processLock.ts#L88-L110)), and `CR-28` ([check-signing-census.ts:306-307,936-947](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/scripts/check-signing-census.ts#L936-L947)) all exist verbatim at the cited lines, and baseline grep counts (`rcfg.confirmWindowMs`=1, `pctToBps(Math.min(`=2, `finality?.alert ?? alert`=1, `ctx.httpProvider.off('block'`=5, `allow all`=2, `| open |`=83, census `floor`=24) match HEAD.
+- **Strong architectural catch on `CR-27`'s one-pin constraint**: Task 2 improves on `24-REVIEW.md` by catching that `acquireProcessLock` enforces a single-pin rule (`refuseIfPinned` at [processLock.ts:149-158](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/processLock.ts#L149-L158)) and `test/integration/processLock.test.ts:223-224` asserts `acquireProcessLock(defaultLockDir(), ...)` creates no file under home — designing a separate `acquireLegacyPerUserLock` primitive with its own pin symbol preserves both `STL-5` and existing lock tests.
+- **Verified soundness of `CR-22` window-0 probe and `WR-87` overlap**: [reconciliation.ts:993-1063](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/reconciliation.ts#L993-L1063) uses `do { ... } while (Date.now() < deadline)` (so `windowMs = 0` performs one real probe rather than skipping it), and [detector.ts:1536-1579](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/anti-rug/detector.ts#L1536-L1579) registers each `eth_subscribe` under its own server subscription ID with `sameLog` + `ev.claim()` deduplication (so subscribe-before-drop is safe).
+- **Verified `IN-70` BigInt bump math and `WR-68` harness support**: `(C * 8n) / 9n` satisfies `bumped(firstTip) = floor((9 * firstTip + 7) / 8) <= C` for every `C >= 0` ([reconciliation.ts:613-619](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/reconciliation.ts#L613-L619)), and `FakeNode` ([chain.ts:1897-1980](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/harness/chain.ts#L1897-L1980)) natively supports historical block tags in `eth_getTransactionCount`.
+
+### Concerns
+
+- **[HIGH] Task 1 (`RT-1` / `T-24-11213` tracer) — Emergency Sell All can never lend its nonce, making claims `(a)`–`(d)` unreachable**:
+  - Task 1 states *"Every budgeted-lender route below uses an Emergency Sell All position"* and builds claims `(a)`–`(d)` around an Emergency Sell All position lending its settling nonce to an anti-rug or next emergency taker.
+  - At HEAD, [src/api/emergencyJob.ts:212](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/api/emergencyJob.ts#L212) calls `executeFullSell(..., 'operator-emergency', ..., { report, budget })`. [src/exitEngine.ts:680-684](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts#L680-L684) (`exitLegForReason`) maps `'operator-emergency'` to `'antirug-sell'`, and [src/utils/txSettle.ts:308](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/txSettle.ts#L308) defines `const lendable = leg !== 'antirug-sell' && scope !== null;` (gating `eligibleWaiter()` at `:334` per D-58 / AC-24). An `'operator-emergency'` settle is **never lendable**, so claims `(a)`–`(d)` will never trigger a D-57 takeover.
+  - Furthermore, in V2 and V3 public fallback ([src/exitEngine.ts:1463](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts#L1463), [:1637](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts#L1637)), `settleExitSend` passes `onSigned: rec?.onSettleSigned` — NOT `sellSigned` ([exitEngine.ts:1298-1302,1504-1508](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts#L1298-L1302)). `sellSigned` is only passed to `sendAsTakeover` (`:1423, :1607`, where this sell is a taker, not a lender) and invoked directly on own sign (`:1443, :1622`).
+  - Only a routine lendable reason (`'stop-loss'` / `'operator-sell'`) passed with a `budget` hits `exitEngine.ts:3287`'s `budget?.check()` on a takeover record, while WR-66 (partial take-profit at [exitEngine.ts:3896,4743,4755](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts#L3890-L3900)) and WR-75 (buy intent at [bot.ts:487-499](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/bot.ts#L487-L499)) are live-reachable today.
+
+- **[HIGH] Task 14 (`WR-85` / `AUD-TX-066`) — Plan's `return 'retry'` fix spawns two concurrent `#reconnectLoop()` instances**:
+  - Task 14 directs: *"re-check after the attach loop and skip the reconnected emit (return `'retry'`) when the generation changed, the owner is reconnecting again, or the socket is not OPEN."*
+  - In [src/utils/provider.ts:599-608](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/provider.ts#L599-L608), `#finishAttempt` already set `this.#reconnecting = false` at `:599` before awaiting `#attachEntry` (`:604-606`). When the socket closes during `#attachEntry`, `#onDown` ([provider.ts:517-527](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/provider.ts#L517-L527)) sets `this.#reconnecting = true` and launches a **new** `#reconnectLoop()` (`:526`).
+  - Returning `'retry'` to the original `#reconnectLoop()` (`:545, :530`) keeps the first `while (this.#reconnecting && !this.#destroyed)` loop alive alongside the second loop, racing `#attempts`, `#generation`, and socket destruction.
+
+- **[HIGH] Task 6 (`CR-23` / `AUD-TX-054`) — Direct conflict with `AUD-TX-042.test.ts` (in Task 6's own `<verify>`) plus newest-first early-abort flaw**:
+  - [test/realpath/triage/AUD-TX-042.test.ts:30,67-94](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-TX-042.test.ts#L30-L94) (run in Task 6's `<verify>`) injects `FAILED_BLOCK_READS = 40` consecutive `eth_getBlockByNumber` failures after our repriced copy mines and asserts `fixedBug` expecting `{ kind: 'mined', ownCopy: true, consumedLogged: 0 }`.
+  - Task 6's fix (*"after `MAX_EMPTY_SCANS` [=3] incomplete scans return `{ kind: 'nonce-consumed', hash: null, receipt: null }` ... stop a pass at its first failed read"*) aborts after just **3** failed reads out of 40 and returns `nonce-consumed`, breaking `AUD-TX-042.test.ts` directly (and Prohibition #1 forbids weakening a triage test).
+  - Additionally, stopping a newest-first scan ([txSettle.ts:438-449](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/txSettle.ts#L438-L449)) on the very first failed read means a single lagging/failing tip block (`n = head`) prevents inspecting older readable blocks where the consumer actually mined.
+
+- **[HIGH] Task 7 (`IN-70` / `AUD-TX-062`) — Capping initial tip at `ceiling * 8/9` breaks three existing tests, including two committed triage tests**:
+  - [test/realpath/triage/AUD-TX-049.test.ts:82-102](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-TX-049.test.ts#L82-L102) (in Task 7's own `<verify>`) asserts `fixedBug` with `correct: { ceilingGwei: '25', tipGwei: '25', maxFeeIsTwoBasePlusTip: true }`. Changing [reconciliation.ts:160-171](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/reconciliation.ts#L160-L171) to `ceiling * 8n / 9n` turns `tipGwei` into `'22.222222222'` and fails immediately.
+  - [test/realpath/triage/AUD-BUY-029.test.ts:63](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-BUY-029.test.ts#L63) (`expect(tip).toBe(tipCeiling)`) and [test/unit/mevStrategies/gasPriceCeiling.test.ts:58-59](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/unit/mevStrategies/gasPriceCeiling.test.ts#L58-L59) (`maxPriorityFeePerGas: 5n * G`) are omitted from Task 7's `<verify>` and will also fail in Gate Run F.
+
+- **[HIGH] Task 8 (`WR-76` / `AUD-TX-065`) — Re-entering `settleUnderLock` in `settleOpenNonce` can falsely report a 0-value cancel as a landed sell, plus interface mismatch**:
+  - [src/utils/mevStrategies/bloxroute.ts:485-490](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/bloxroute.ts#L485-L490) treats every `lost-race` hash with `receipt.status === 1` as `relayedLanded(...)` (assuming it is one of the relayed swap hashes). If `settleOpenNonce` re-enters `settleUnderLock` on `antirug-takeover-due` with pass 1's `grant.hashes` (which contains pass 1's 0-value self-transfer cancel hash) in `priorHashes`, a pass-1 cancel mining with status 1 is **falsely reported as a landed sell when nothing sold**.
+  - Also, `BroadcastHandle.upgradeRequested` ([types.ts:83](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/types.ts#L83)) is `() => boolean` only (no `whenRequested()`), whereas `SettleOptions.antiRugUpgraded` ([txSettle.ts:117,700](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/txSettle.ts#L699-L706)) requires and unconditionally calls `whenRequested()`.
+
+- **[HIGH] Task 2 (`CR-27` / `AUD-SCRIPTS-020`) — Silent breakage of `scripts/red-proof-conversions.ts` in Gate Run F and host user-profile lock pollution by existing `db:upgrade` tests**:
+  - [scripts/red-proof-conversions.ts:395,420-421](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/scripts/red-proof-conversions.ts#L395-L426) hardcodes exact string matches on `src/main.ts` (`import { acquireProcessLock, defaultLockDir } from './utils/processLock';` and the two consecutive lines `acquireProcessLock` / `observeStart`). Updating `src/main.ts` to import and call `acquireLegacyPerUserLock` breaks `red-proof-conversions.ts` in Gate Run F (Task 24), yet `red-proof-conversions.ts` is neither in Task 2's `<files>` nor in its `<verify>`.
+  - [test/rails/spawnRailedChild.ts:89,339-350](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/rails/spawnRailedChild.ts#L339-L350) forwards the host's real `HOME`/`USERPROFILE` unless `homeOverride` is passed. Three existing tests spawning `scripts/db-upgrade.ts` via `dbUpgradeChild.ts` — [test/integration/dbUpgrade.test.ts:100-106](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/integration/dbUpgrade.test.ts#L100-L106), [test/realpath/triage/AUD-SCRIPTS-016.test.ts:98-107](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-SCRIPTS-016.test.ts#L98-L107), and [test/realpath/triage/AUD-DB-034.test.ts:69-78](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-DB-034.test.ts#L69-L78) (not even listed in Task 2) — pass no `homeOverride` and only clean up `defaultLockDir()`. They will write lock files into the operator's real `%USERPROFILE%\AppData\Local\crypto-snipe-bot\locks\` and leave them behind.
+
+- **[HIGH] Task 16 (`WR-88` / `D-627`) — Re-deriving `NONCE_LOCK_*` defaults breaks four existing realpath tests omitted from Task 16**:
+  - At default settings ([envNumber.ts:96-143,318-364](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/envNumber.ts#L96-L143), [exitBudget.ts:113-119](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/exitBudget.ts#L113-L119)), 1 anti-rug attempt + `PUBLIC_TX_WAIT_MS` = `156s + 60s = 216s` (vs current `150s` default) and 4 buy attempts = `624s` (vs current `450s` default). Neither hits the `3_600_000` ms `max`, **but** updating `ENV_NUMBER_SPECS` and `test/.env.test:228-229` breaks four existing realpath tests not in Task 16's `<files>` or `<verify>`:
+    1. [test/realpath/nonceLock.test.ts:59-60,140,174](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/nonceLock.test.ts#L59-L60) (hardcodes `450_000` / `150_000` and asserts exact equality with `test/.env.test`),
+    2. [test/realpath/triage/AUD-TX-003.test.ts:78,229](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-TX-003.test.ts#L78) (steps `451_000` ms expecting `NONCE_LOCK_WAIT_TIMEOUT`),
+    3. [test/realpath/triage/AUD-ANTIRUG-004.test.ts:53,177](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-ANTIRUG-004.test.ts#L53) (steps `180_000` ms expecting `nonce.lock.wait-timeout` — below the new `>= 216s` priority bound),
+    4. [test/realpath/txSettle.test.ts:238,255](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/txSettle.test.ts#L238) (explicitly sets `NONCE_LOCK_WAIT_MS: '400000'`).
+  - Also note `test/realpath/triage/AUD-BUY-030.test.ts:76-79` chose `MEV_CONFIRM_WINDOW_MS='5000'` specifically so a late landing arrives inside the 60 s swap deadline; raising it to `12000` must be verified against that scenario's total elapsed time.
+
+- **[HIGH] Task 10 (`WR-65` / `AUD-BUY-067`) — Preflight port-bind check collides with `DASHBOARD_PORT=8080` in `test/.env.test` and existing preflight tests**:
+  - `test/.env.test:89-90` sets `DASHBOARD_PORT=8080` and `DASHBOARD_HOST=127.0.0.1`. Unlike `startMultiChainBot()` tests (which override `DASHBOARD_PORT: '0'`), none of the existing preflight tests override `DASHBOARD_PORT`: [test/realpath/preflightKeys.test.ts:53](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/preflightKeys.test.ts#L53), `AUD-DB-026.test.ts` (`fixtures/preflightDbChild.ts:55`), `AUD-DB-010.test.ts`, and `secretRedaction.test.ts` (`fixtures/preflightRpcFailure.ts:110`).
+  - Making `preflight` / `preflightDryRun` bind `127.0.0.1:8080` will fail those tests deterministically on the operator's host (where Docker Desktop holds `127.0.0.1:8080`, as Task 10 itself notes) and race across parallel Vitest workers.
+
+- **[HIGH] Tasks 17–20 (API & Dashboard) — Missing `<files>`, circular-import risk, and six existing unit/AST-eval test breakages**:
+  - **Task 17 (`AUD-API-037`, `AUD-API-040`)**:
+    - [test/unit/positionsHelper.test.ts:4-20](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/unit/positionsHelper.test.ts#L4-L20) strictly mocks `src/exitEngine` (`{ reconcileExitAttempts, queryPrice, exitConfig }`) — importing the new intent-position accessor in [src/api/helpers/positions.ts](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/api/helpers/positions.ts) throws `TypeError` in Task 17's own `<verify>`.
+    - [test/unit/emergencyJob.test.ts:12-14](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/unit/emergencyJob.test.ts#L12-L14) constructs `JobPosition` without `intentId`, breaking `tsc` if `intentId` is required.
+    - [dashboard/src/pages/ChainControls.tsx:48-52](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/dashboard/src/pages/ChainControls.tsx#L48-L52) (missing from Task 17 `<files>`) unconditionally schedules `setTimeout(() => pollJob(...), 1000)` whenever `currentJobView` returns non-null, so returning a finished job (`keepPolling: false`) for `IN-81` still polls unless gated on `view.keepPolling`.
+    - [src/bot.ts:132](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/bot.ts#L132) imports `./api/server`, so reading `bot.ts`'s `intentArmed` from `src/api/*` introduces a circular import (and `intentPositions` at [exitEngine.ts:2139-2147](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts#L2139-L2147) lacks `chain`/`token`/`dex_name`/`pool_type`/`fee_tier` — the accessor must live in `exitEngine.ts` and join `intentPositions` + `liveExitStates` + `getBuyIntent.get(intentId)` from [db.ts:604-625,1558](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/db.ts#L604-L625)).
+  - **Task 18 (`IN-80`, `WR-92`)**:
+    - [test/unit/emergencyJob.test.ts:22,26,30,34](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/unit/emergencyJob.test.ts#L22-L34) asserts exact `.toEqual` on `startOrReuse(...)` without `reused`/`addedCount` (and is omitted from Task 18's `<files>` and `<verify>`).
+    - [test/realpath/triage/AUD-API-033.test.ts:53-56,90-91](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-API-033.test.ts#L53-L91) (in Task 18's `<verify>`) inserts a `bsc` row in an ETH-only scenario (`unrealizedPnl: null`) and asserts `/^[+-]\d+\.\d{4} BNB · [+-]\d+\.\d{4} ETH$/`, which fails once `WR-92` outputs `"BNB unavailable"`.
+  - **Task 19 (`WR-93`, `WR-94`, `WR-95`)**:
+    - [src/anti-rug/exitTrigger.ts:258-264,379-386](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/anti-rug/exitTrigger.ts#L258-L264) is missing from Task 19's `<files>`, yet it is the **only** place `'would-have-sold'`/`'exit-fired'` (`lastEventTs`, `lastSignals`, `lastSuccess`) are produced (`RegisteredPosition` in [detector.ts:153-173](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/anti-rug/detector.ts#L153-L173) does not store them).
+    - [test/realpath/triage/AUD-DASH-013.test.ts:52,74,82](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-DASH-013.test.ts#L52-L82) hardcodes `stopNote`'s exact 4-argument AST signature `['chainName', 'positions', 'positionsLoaded', 'chainWsHealth']` and asserts `'Anti-rug still protects 1 held position.'` with no `liveExecute` argument.
+    - [test/realpath/triage/AUD-DASH-016.test.ts:53](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-DASH-016.test.ts#L53) evaluates `AntiRugMonitorTile.tsx` via `new Function(...)` with fixed scope `{ chain, wsHealth, view, monitorStatusSentence }`; referencing a new `connected` variable inside that branch throws `ReferenceError`.
+  - **Task 20 (`WR-97`)**:
+    - [test/realpath/triage/AUD-DASH-027.test.ts:54-60,81-84](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-DASH-027.test.ts#L54-L84) evaluates `Overview.tsx`'s `handleForceSell` via `evalNode` with fixed scope `{ forceSellTarget, setForceSellError, setForceSellTarget, fetch, forceSellRef, setForceSellState, forceSellPressed, forceSellAnswered, forceSellFailureText }`; referencing a new `inFlightRef` or `setForceSellToast` variable inside `handleForceSell` throws `ReferenceError`.
+
+- **[MEDIUM] Task 1 (`WR-73` / `AUD-TX-053`) — Flashbots `withdrawSigned` hazard on transport throws**:
+  - Unlike [passthrough.ts:49-53,243-244](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/passthrough.ts#L241-L246) and [bloxroute.ts:364-372](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/bloxroute.ts#L364-L372), [flashbots.ts:519-520](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/flashbots.ts#L519-L520) rethrows non-`TIMEOUT` transport errors (`NETWORK_ERROR`, `SERVER_ERROR`, 502/503, `ECONNRESET`), and `:547, :578, :589` throw *after* `sendBundle` already succeeded on `targetBlock`. Calling `withdrawSigned` anywhere past `simulate` (`:482-499`) and explicit `'error' in bundle` (`:537-539`) risks withdrawing a live bundle hash and re-enabling the lender's replacement ladder against a live anti-rug bundle.
+
+- **[MEDIUM] Task 3 (`CR-22` / `AUD-EXIT-050`) — Mid-fanout throw leaves `lastSignedHash` unreconciled if `lastTargetBlock` is only propagated via `missedEnd`**:
+  - When Flashbots throws mid-fanout ([flashbots.ts:557-591](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/flashbots.ts#L557-L591)), `submitWithReconciliation:1572` never reconciled `lastSignedHash`. Because `afterMiss` now uses window `0` plus waiting until `lastTargetBlock` passes, `lastTargetBlock` must be written onto `BroadcastHandle` alongside `signedTxHash` at `:557-560` (not only on `missedEnd`), otherwise `afterMiss` would probe once immediately and risk a double-sell while the bundle is still live.
+
+- **[MEDIUM] Task 5 (`WR-70` / `AUD-EXIT-055`) — `sendDueTakeover` catch + re-settle has four subtle state traps**:
+  - In [src/exitEngine.ts:715,747-794](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts#L715-L794), re-calling `settleUnderLock(sent, ...)` directly after `rebuildAntiRug` throws: (1) resets `lastBid` to `bidOf(sent)` ([txSettle.ts:320](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/txSettle.ts#L320)) instead of `due.grant.previousBid`, risking underpriced bumps if `sent` was already replaced; (2) passing `due.grant.hashes` as `priorHashes` causes `lost-race` -> `unexpected lost-race outcome` (`:749-750`); (3) if `o.ticket` is unpromoted, `exitSettleLeg` stays `'sell'` and re-triggers `antirug-takeover-due` in an infinite loop unless `leg: 'antirug-sell'` and `antiRugUpgraded: undefined` are forced; and (4) re-settling must be gated on `handle.sendStarted !== true` so a broadcast-and-reverted rebuilt tx is not re-settled as `sent`.
+
+- **[MEDIUM] Task 6 (`WR-82` / `AUD-TX-058`) — Uncaught Flashbots revert and mid-loop lost-race throws still leave `takeoverOpen` unsettled**:
+  - [flashbots.ts:684-695](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/flashbots.ts#L684-L695) has no `try/catch` around `submitWithReconciliation`; a Flashbots takeover tx that mines and reverts ([reconciliation.ts:1654-1659](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/reconciliation.ts#L1654-L1659)) throws with `takeoverOpen` unsettled. Similarly, a throw between `lost-race` and the next `submit(a)` (`walletFreshNonce` / `!aff.affordable` at [reconciliation.ts:1431-1449](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/reconciliation.ts#L1431-L1449)) leaves `takeoverOpen` unsettled in both Flashbots and bloXroute.
+
+- **[MEDIUM] Task 7 (`WR-77` & `WR-78` / `AUD-TX-059`, `AUD-TX-060`) — Async-vs-sync `previousBid` getter and `lenderHashes` double-sell trap**:
+  - `takerMayStillLand` ([txSettle.ts:387-393](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/txSettle.ts#L387-L393)) is `async` (`getBlockNumber()`), whereas `TakeoverPayload.previousBid` ([txSettle.ts:145](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/txSettle.ts#L145), [types.ts:128](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/types.ts#L128)) is synchronous; additionally `takeoverBid()` ([txSettle.ts:548](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/txSettle.ts#L548)) still bids over `lastBid`, and [exitEngine.ts:613,772](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts#L610-L620) / [privateApproval.ts:102](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/privateApproval.ts#L99-L109) copy `previousBid` by value.
+  - For `WR-78`, earlier own attempt hashes **must not** be passed via `reconcileInclusion`'s `lenderHashes` ([reconciliation.ts:1019-1024](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/reconciliation.ts#L1019-L1024)), because `lenderHashes` maps a mined hash to `lost-race` (triggering a re-sign and **double sell**). They require a distinct `ownHashes` parameter that resolves `included`/`reverted`.
+
+- **[MEDIUM] Task 8 (`WR-79` & `WR-80`) — `missAlertByCaller` misses `landed-not-ours` and conflicts with `AUD-EXIT-047`, and `publicFeeOverrides` callers still block on alerts**:
+  - `missAlertByCaller` ([reconciliation.ts:1177](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/mevStrategies/reconciliation.ts#L1177)) only suppresses `missedEnd`, not `landed-not-ours` (`:1663, :1762, :1770`, `"failing loudly"`) or `below-bump` (`:1502`), no-ops when `broadcast` is `undefined`, and overwrites `escalatePrivateSell`'s `missAlertByCaller: true` ([txManager.ts:242](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/txManager.ts#L242)), risking duplicate unthrottled alerts on BSC sells (`AUD-EXIT-047`).
+  - For `WR-79`, all `publicFeeOverrides` callers ([bot.ts:1893](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/bot.ts#L1893), [exitEngine.ts:1381,1434,1563,1615](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts#L1434), [privateApproval.ts:183](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/privateApproval.ts#L183)) also pass blocking `sendCtxAlert` under the wallet lock into `latestFeeMarket`/`enforceGasPriceCeiling`.
+
+- **[MEDIUM] Task 9 (`CR-19` / `AUD-BUY-059`) — Five existing proxy tests assert exact `hits`/`mutableHits` using a custom 60-byte `PROXY_RUNTIME`**:
+  - [test/unit/bytecodeScan.test.ts:154,159](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/unit/bytecodeScan.test.ts#L154-L159), [test/realpath/triage/AUD-BUY-014.test.ts:53,88,106](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-BUY-014.test.ts#L53-L106), and three cases in [test/realpath/triage/AUD-BUY-046.test.ts:42,110-159](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-BUY-046.test.ts#L110-L159) use a hand-crafted 60-byte EIP-1967 proxy (not OpenZeppelin bytecode) and assert exact `hits`/`mutableHits` equality (`['2e5bb6ff']`, `['proxy-upgrade-admin']`, `['beacon-proxy']`, `['proxy-upgradeable-uups']`). Appending `delegatecall-proxy-unscanned` whenever `isKnownEip1967ProxyRuntime` returns false breaks all 5 assertions unless only emitted when no other mutability hit was found (or the 60-byte minimal EIP-1967 sload-delegate pattern is also recognised).
+
+- **[MEDIUM] Task 10 (`CR-20` / `IN-61` / `AUD-DB-042`) — Markdown vs plain-text/broadcast de-escaping design underspecified**:
+  - [src/utils/notifier.ts:97-166](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/notifier.ts#L97-L166) receives a single pre-formatted string (e.g. `*BOT STOPPED* ...`) with error text already escaped via `escapeTelegramMarkdown` and sends/broadcasts the exact same string. To keep bold `*...*` intact on Telegram Markdown while removing escape backslashes from both the HTTP-400 plain-text resend and the dashboard WebSocket broadcast, `notifier.ts` needs either an explicit unescape pass (`replace(/\\([_*`[])/g, '$1')`) on plain-text/broadcast or separate markdown/plain payloads. Also note [src/bot.ts:5511-5513](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/bot.ts#L5511-L5513) uses raw `err.message` (not `errText`) and [src/bot.ts:6060](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/bot.ts#L6060) uses `reason.message` (not matched by Task 10's `grep` acceptance check).
+
+- **[LOW] Sibling hygiene sites and minor close-out discrepancies**:
+  - **Task 11 (`WR-60`)**: `settleSnipeAfterError` ([src/bot.ts:4945-4951](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/bot.ts#L4945-L4951)) lacks a `'buy.skip.risk'` log branch (mislogs `"token is already held"`), and CP1/CP2 pause returns (`:2357, :2396, :2749, :2813`) and `isBuyPreempted` still return `undefined` (`'evaluated'`).
+  - **Task 12 (`IN-62`)**: WS factory `pause('dex')` ([src/utils/provider.ts:372-394,633-680](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/provider.ts#L372-L394)) does not advance `backfilledThrough`, leaving a reconnect-after-Start rescan gap parallel to the HTTP poller fix.
+  - **Task 15 (`IN-72`, `IN-73`)**: Two more production `.off('block', ...)` calls ([src/anti-rug/detector.ts:530,804](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/anti-rug/detector.ts#L530)) are uncontained, and `ensureEscapeTicker` ([detector.ts:786-787](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/anti-rug/detector.ts#L786-L787)) has the same async-rejection map-leak bug as `ensureRugEventTicker`.
+  - **Task 22 & Task 26**: Task 22's `<verify>` checks `| open |` and `^open: 0$` in `24-REVIEW-DISPOSITION.md` but does not verify `grep -c 'disposition: open'` (83 YAML frontmatter lines); Task 26 cites *"29 test mocks"* for `V2 NEW-2` (`getTradeIdForPendingToken`) whereas `24-VERIFICATION.md` records 11.
+
+### Suggestions
+
+1. **Fix Task 1 (`RT-1`) lender test routes before dispatch**: Acknowledge explicitly that `operator-emergency` runs on `'antirug-sell'` (`lendable = false` per D-58 / [txSettle.ts:308](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/utils/txSettle.ts#L308)), so `T-24-11213` RED claims `(a)`–`(d)` must exercise `executeFullSell` with a lendable routine reason (`'stop-loss'` / `'operator-sell'`) plus an explicit `budget` (proving the hook exemption at [exitEngine.ts:3283-3290](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/src/exitEngine.ts#L3283-L3290) and defense-in-depth at `:1300, :1506`), while `(e)` (`WR-66`) and `(f)` (`WR-75`) test the live-reachable partial-sell and buy-intent takeover paths. For `WR-73`, restrict Flashbots `withdrawSigned` strictly to `simulate` failures (`:482-499`) and explicit `'error' in bundle` (`:537-539`), never `sendBundle` transport throws or post-`sendBundle` fanout errors.
+2. **Fix Task 14 (`WR-85`) loop termination**: Change `#finishAttempt`'s post-attach re-check from `return 'retry'` to `if (this.#destroyed || this.#reconnecting || gen !== this.#generation) return 'stop';` (and if `ws && ws.readyState !== WS_READY_STATE_OPEN`, call `this.#onDown(gen, true); return 'stop';`), guaranteeing at most one active `#reconnectLoop()`.
+3. **Resolve the `AUD-TX-042` vs `CR-23` conflict (Task 6) and `AUD-TX-049`/`AUD-BUY-029` vs `IN-70` conflict (Task 7)**:
+   - For `CR-23`: bound incomplete scans by time (e.g., `publicTxWaitMs()` / `boundMs`, or a dedicated incomplete-scan count > `FAILED_BLOCK_READS` when scanning small ranges) **and** scan oldest-first (or cap failed reads per pass rather than stopping at the first failed read) so `AUD-TX-042.test.ts` (40 failed reads) stays green while a permanently failing node still bounds lock hold time and releases cleanly.
+   - For `IN-70`: either obtain an operator ruling to update `AUD-TX-049.test.ts:96`, `AUD-BUY-029.test.ts:63`, and `gasPriceCeiling.test.ts:58-59` (and add them to Task 7 `<files>`/`<verify>`), or keep `publicFeeOverrides` at `tipCeiling` and implement the alternative inside `txSettle.ts` (allowing `maxPriorityFeePerGas` to stay pinned at `tipCeiling` when bumping `maxFeePerGas` isn't blocked — note the plan itself rejected tip-only lifting, so updating the three tests under a logged decision is the clean path).
+4. **Fix Task 8 (`WR-76` & `WR-80`) mechanisms**:
+   - For `WR-76`, either upgrade the cancel's leg in-place inside `settleUnderLock` (e.g. an `effectiveLeg()` callback re-read each poll, avoiding `whenRequested` and re-entry entirely), or if re-entering `settleUnderLock`, check `lost-race` hash membership against the original `atNonce` relayed swap hashes so a mined pass-1 cancel is never reported as `relayedLanded`.
+   - For `WR-80`, buffer the `alert` callback passed to `submitWithReconciliation` inside `bloxroute.ts:389` (preserving the caller's original `broadcast?.missAlertByCaller`) and flush buffered alerts in `settleOpenNonce` only if no relayed tx landed; for `WR-79`, make `enforceGasPriceCeiling`/`latestFeeMarket`/`exitL1FeeWei` invoke `opts.alert(msg)` fire-and-forget.
+5. **Fix Task 2 (`CR-27`) gate and test isolation**: Add [scripts/red-proof-conversions.ts](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/scripts/red-proof-conversions.ts) (updating lines `:395, :420-421` and running its `cli-entry` check in Task 2 `<verify>`) and add `homeOverride` (temp dir) to [test/integration/dbUpgrade.test.ts](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/integration/dbUpgrade.test.ts), [test/realpath/triage/AUD-SCRIPTS-016.test.ts](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-SCRIPTS-016.test.ts), and [test/realpath/triage/AUD-DB-034.test.ts](file:///C:/Users/jackc/WebstormProjects/crypto-snipe-bot/test/realpath/triage/AUD-DB-034.test.ts) so no test writes to the operator's real user profile.
+6. **Prevent late Gate Run F failures in Tasks 10, 16, and 17–20**:
+   - **Task 10 (`WR-65`)**: Either skip the port-bind probe when `DASHBOARD_PORT === 0` and pass `DASHBOARD_PORT: '0'` in `preflightKeys.test.ts`, `preflightDbChild.ts`, and `preflightRpcFailure.ts` (or in `test/.env.test` if no rail test asserts `8080`), so preflight tests never collide with Docker Desktop on port `8080`.
+   - **Task 16 (`WR-88`)**: Add `nonceLock.test.ts`, `AUD-TX-003.test.ts`, `AUD-ANTIRUG-004.test.ts`, and `txSettle.test.ts` to Task 16's `<verify>` (and update their hardcoded `450_000`/`150_000`/`400_000` wait bounds to derive from `readEnvNumber(...)` or the new D-627 defaults).
+   - **Tasks 17–20**: Add `test/unit/positionsHelper.test.ts`, `test/unit/emergencyJob.test.ts`, `dashboard/src/pages/ChainControls.tsx` (Task 17), `test/unit/emergencyJob.test.ts` + `AUD-API-033.test.ts` (Task 18), `src/anti-rug/exitTrigger.ts` + `AUD-DASH-013.test.ts` + `AUD-DASH-016.test.ts` (Task 19), and `AUD-DASH-027.test.ts` (Task 20 — or keep in-flight/toast state inside `forceSellRef`/`ForceSellState`) to the respective `<files>` and `<verify>` blocks.
+   - **Task 7 (`WR-77`, `WR-78`)**: Cache `lastKnownHead` synchronously in `txSettle.ts` so `previousBid` can remain a sync getter (and update `takeoverBid()` at `:548` plus `exitEngine.ts:613,772` / `privateApproval.ts:102`); add a separate `ownHashes` field (never `lenderHashes`) to `reconcileInclusion` for `WR-78`.
+   - **Task 9 (`CR-19`)**: Emit `delegatecall-proxy-unscanned` on an unrecognised EIP-1967 proxy runtime only when no other mutability hit (`proxy-upgrade-admin`, `proxy-upgradeable-uups`, impl/own setter hits) already rejected it (or recognise the minimal 60-byte EIP-1967 sload-delegate stub) so the 5 existing exact-`hits` assertions stay green.
+   - **Task 22**: Add `test "$(grep -c 'disposition: open' .planning/phases/24-capital-safety-fixes/24-REVIEW-DISPOSITION.md)" = "0"` to Task 22's `<verify>`.
+
+### Risk Assessment
+
+**HIGH** — While the plan's gap inventory, register-ID allocation, and ruling traceability are thorough, executing `24-31-PLAN.md` as written would immediately stall on the Task 1 tracer (impossible Emergency Sell All lend scenario), introduce a dual-reconnect-loop concurrency bug in `src/utils/provider.ts` (Task 14), risk a false-landed-sell bug in `src/utils/mevStrategies/bloxroute.ts` (Task 8), pollute the operator's host lock directory (Task 2), and trigger at least a dozen avoidable failures across existing triage tests, unit/AST tests, and `scripts/red-proof-conversions.ts` (many surfacing only at Gate Run F in Task 24). Applying the targeted corrections above before execution brings the risk down to **MEDIUM** (inherent to a 26-task multi-subsystem closure plan).
 
 ---
 
 ## Consensus Summary
 
-**Only one reviewer was grounded this round (Codex), so there is no 2-reviewer consensus.** Codex read the repository source and cites `file:line` evidence throughout. The orchestrator spot-checked five of its HIGH claims against source in this session, and all five hold:
+Both reviewers ran on the same prompt (plan 24-31 only, with the round-2 gap entries and the rulings D-623..D-633), opened the repository, and cited `file:line` evidence throughout; both are weighted as grounded reviews. Both rate the plan **HIGH risk as written** and say the fixes are targeted revisions inside 24-31 (no split, no reopened rulings, no restored test ceremonies).
 
-- `24-09-PLAN.md:153` says "an already-integer string is wei".
-- `24-09-PLAN.md:171` registers `DASHBOARD_PORT` with min 1, while `test/realpath/ordering/boot.test.ts:71` boots with `DASHBOARD_PORT: '0'`.
-- `src/utils/db.ts:122-123` runs `migrateJsonState()` and `normalizeLegacyMainnetRows()` (an `UPDATE` at `:112`) on module load.
-- `src/exitEngine.ts:335` returns the total `amountOut` for the position's amount, and `src/api/helpers/positions.ts:144-147` treats it as the total value in wei.
-- `24-10-PLAN.md:182` and `:327` contain the `landed-not-ours` classification.
-
-Codex's other claims were not independently checked.
+**Orchestrator spot-check (2026-12-07, at HEAD 1dbfca76).** Because an earlier Antigravity run on this phase fabricated a review, its HIGH claims were checked against the code before counting it. Confirmed: Task 1 (`exitLegForReason` maps `operator-emergency` to `antirug-sell`, src/exitEngine.ts:680-684; `const lendable = leg !== 'antirug-sell' && scope !== null`, src/utils/txSettle.ts:308); Task 14 (`#reconnecting = false` before the attach loop, src/utils/provider.ts:599-606, and `#onDown` starts a new loop, :517-527); Task 6 (`FAILED_BLOCK_READS = 40` with a `mined`/`ownCopy` fixedBug, test/realpath/triage/AUD-TX-042.test.ts:30, :85); Task 7 (tip == ceiling pinned in AUD-TX-049.test.ts:96, AUD-BUY-029.test.ts:63, gasPriceCeiling.test.ts:58-59); Task 8 (a status-1 `lost-race` returns `relayedLanded`, src/utils/mevStrategies/bloxroute.ts:485-487); Task 2 (scripts/red-proof-conversions.ts:395, :420-421 pin the `main.ts` lock lines; the three db-upgrade tests pass no `homeOverride`, and test/rails/spawnRailedChild.ts forwards `USERPROFILE`/`HOME` otherwise); Task 16 (`ROUTINE_BOUND_MS = 450_000` / `PRIORITY_BOUND_MS = 150_000` in test/realpath/nonceLock.test.ts:59-60; AUD-TX-003 steps `ROUTINE_WAIT_MS + 1_000`; AUD-ANTIRUG-004 steps `PRIORITY_WAIT_MS + 30_000`; txSettle.test.ts:238 sets `NONCE_LOCK_WAIT_MS: '400000'`); Task 10 (the preflight tests set no `DASHBOARD_PORT`); Task 17 (test/unit/positionsHelper.test.ts mocks `src/exitEngine` with three exports only); Task 20 (AUD-DASH-027 evaluates `handleForceSell` through `evalNode` with a fixed scope); Task 9 (AUD-BUY-046 asserts exact `mutableHits`). Codex's Task 6 branch is confirmed too: when `getBlockNumber()` fails, `scan` is `null` and no counter moves (src/utils/txSettle.ts:632-633). Not checked: `test/.env.test`'s `DASHBOARD_PORT` value (the secret guard refused the read; the dashboard default is 8080 either way), Antigravity's Task 8 `whenRequested()` interface claim, and Codex's Task 15 ticker claim.
 
 ### Agreed Strengths
-
-None computable (one grounded reviewer). Codex's main strengths: the plans have strong traceability and sound subsystem ordering. The proof design respects the labelled-failure harness. Proving each finding at its own fix commit removes revertibility constraints. Write-ahead intents with signed-hash-before-send close the real submit-before-row window (`src/bot.ts:1129`). Moving deliberate buys into the main bot removes the second lifecycle. Codex also says the fixes "can stay within the existing subsystem plans", with no further splitting and no new tooling layer.
+- Coverage is complete and mechanical: the 104-row table maps every round-2 ID, T-24-11213 and the 20 NEW items, and the 71 pre-assigned register IDs collide with nothing (both).
+- Operator rulings are applied faithfully, including D-628 (Force Sell keeps no budget; Emergency Sell All carries one) and D-633's intent-identity listing with distinct `trade:`/`intent:` keys (both).
+- The root causes of the criticals are present at the cited lines, and the gate repairs (census chain half, flip gate) target real weaknesses (both).
 
 ### Agreed Concerns
+1. **Task 6, CR-23 (HIGH, both):** the planned bound on the consumed-nonce scan is not a real bound and breaks an existing triage test. Codex: counting incomplete scans does not bound the lock hold (each pass can read 257 blocks, each read with its own RPC timeout), and a failed `getBlockNumber()` moves no counter at all. Antigravity: stopping after 3 incomplete scans breaks AUD-TX-042 (40 failed reads must still end `mined`, own copy), and stopping a newest-first pass at the first failed read hides older readable blocks. Both point to an elapsed-time bound that keeps AUD-TX-042 green.
+2. **Task 2, CR-27 (HIGH, both, different defects):** Codex: the legacy lock is looked for only under the new process's home, so an old bot under another home or user stays invisible, which is the protection the db:upgrade HOLD waits for. Antigravity: the change breaks scripts/red-proof-conversions.ts (pinned `main.ts` lines, run at gate run F), and three existing db-upgrade tests would write lock files into the operator's real user profile.
+3. **Task 16, D-626/D-627 (Codex MEDIUM, Antigravity HIGH):** the test fallout is under-scoped. Codex: the `specs` default and the mock contradict each other, so the short-window tests still fail. Antigravity: re-deriving the `NONCE_LOCK_*` defaults breaks nonceLock.test.ts, AUD-TX-003, AUD-ANTIRUG-004 and txSettle.test.ts, none of them in the task.
+4. **Task 10, WR-65 (Codex MEDIUM, Antigravity HIGH):** the port check needs pinning down. Codex: the probe-and-release alternative leaves a startup race; keep the real bound socket. Antigravity: a preflight port probe binds the test default port in the preflight tests (8080, held by Docker Desktop on this machine) and races across Vitest workers.
+5. **Tasks 17-20, dashboard (Codex MEDIUM on Task 20, Antigravity HIGH on 17-20):** Codex: WR-98's page error boundary has no behavioural proof and Task 23 excludes it. Antigravity: existing unit and AST-eval tests that the planned edits break are missing from the tasks' files and verify (positionsHelper, emergencyJob, AUD-API-033, AUD-DASH-013, AUD-DASH-016, AUD-DASH-027), plus `ChainControls.tsx` and `exitTrigger.ts`.
 
-None computable. **Single-reviewer priority concerns (Codex, all HIGH)**, grouped by theme:
-
-1. **Proof tooling (24-02; inherited by the gates 24-08, 24-15, 24-20 and 24-21).**
-   - Per-claim RED is impossible where several claims share one `it`: the first strict failure stops the rest (`AUD-BUY-001.test.ts:238`/`:251`; also BUY-002, EXIT-004, EXIT-013, EXIT-015).
-   - Closure checks only that a proof path exists, not its contents (finding, pass result, fix commits, claim coverage, RED/GREEN runs).
-   - `--out` writes into the checkout before the checkout-integrity check runs.
-2. **Fork gate (24-04, 24-16).**
-   - The fork Vitest project loads only `test/fork/setup.ts` (`vitest.config.ts:70`). It never loads the ledger-summary writer (`test/rails/ledgerRun.ts:284`) that `scripts/verify-prod-untouched.ts:279` requires, so the ledger-required fork run fails mechanically.
-   - No post-fix replay goes through the production sell builder and accounting path.
-   - Fee-on-transfer proceeds can fall below the routine floor.
-3. **Amount and price units (24-09, 24-17).**
-   - The "integer string = wei" rule misreads integer native amounts such as `"1"` (`src/bot.ts:1140` stores the configured native amount).
-   - Sell `amount_in` is in token base units, not wei.
-   - Changing `queryPrice` to a per-token price without adapting its callers corrupts dashboard value and P&L.
-4. **Durable recovery (24-05, 24-10, 24-12, 24-17).**
-   - A consumed nonce with a missing receipt is classified `landed-not-ours`, but receipts can lag nonce visibility.
-   - "Arm in memory" after a persistent trades-row failure has no identity path.
-   - Reorg detection does not repair trade, intent or monitor state.
-   - The settle helper does not carry the `onSigned` hook for replacement hashes.
-   - On the sell side, a crash between mining and the first durable write leaves a gap.
-5. **Async state ownership (24-07, 24-13, 24-18, 24-19).**
-   - Reconnect re-attach can race Stop or unregister: there is no connection generation and no deadline for the socket to open.
-   - Deliberate-buy guards are not re-checked at signing time.
-   - Stop is not re-checked after the nonce lock is acquired.
-   - The emergency job's timeout is treated as a final state while a submitted sell is still settling.
-   - The V3 signal-3 baseline quote is not persisted.
-   - `last_seen_block` can move past a failed backfill.
-6. **Other HIGH findings.**
-   - 24-09: `DASHBOARD_PORT` min 1 breaks the real-boot fixtures that use port 0.
-   - 24-11: the locker's whole custody balance is counted as locked, but providers only report whether any lock is active (`unicrypt.ts:29`, `mudra.ts:27`).
-   - 24-12: a missing `baseFeePerGas` is refused, though legacy `gasPrice` chains are kept.
-   - 24-14: importing the DB still writes (JSON migration and legacy-chain normalization), so preflight is not read-only.
-
-### Divergent Views
-
-None. The only other lane (Antigravity) was discarded, so there was nothing grounded to compare.
+### Divergent Views (raised by one reviewer)
+- **Task 1, T-24-11213 (Antigravity HIGH, confirmed):** Emergency Sell All settles on the anti-rug leg and is never lendable in `settleUnderLock`, so the tracer's claims (a)-(d), all built on an Emergency Sell All lender, cannot reach a takeover as written. Only a routine lendable reason with a budget hits the hook at exitEngine.ts:3283-3290. Neither reviewer examined the bloXroute cancel path (`settleOpenNonce`, d030327b, D-600), which is the route 24-SECURITY.md cites for T-24-11213 on BSC. The revision must establish which lender routes are actually reachable at HEAD. If none is, T-24-11213 becomes a defence-in-depth fix rather than a live critical, and the operator should hear that before execution.
+- **Task 14, WR-85 (Antigravity HIGH, confirmed):** `return 'retry'` leaves two reconnect loops running; it should stop the old loop.
+- **Task 7, IN-70 (Antigravity HIGH, confirmed):** capping the first tip at ceiling × 8/9 breaks two committed triage tests and one unit test that pin tip == ceiling. Changing a triage test's expected value needs a logged decision (the plan prohibits weakening a triage test).
+- **Task 8, WR-76 (Antigravity HIGH, partly confirmed):** re-entering `settleUnderLock` with pass 1's hashes could report a mined 0-value cancel as a landed sell (bloxroute.ts:485-487 confirmed); the `whenRequested()` interface mismatch is unchecked.
+- **Task 15, IN-73 (Codex HIGH, unchecked):** deleting the failed ticker entry still waits for another rug log, so a pending Burn can stay unevaluated; it needs an independent bounded retry.
+- **Antigravity MEDIUMs:** Task 1 WR-73 (withdraw Flashbots hashes only on simulate or explicit bundle errors, never on transport throws after `sendBundle`); Task 3 (write `lastTargetBlock` onto the handle at fan-out, not only on `missedEnd`); Task 5 WR-70 (four state traps in the re-settle); Task 6 WR-82 (takeover left unsettled on a Flashbots revert or a mid-loop throw); Task 7 WR-77/WR-78 (sync `previousBid` getter; own hashes must not go through `lenderHashes`, or a mined own hash re-signs a double sell); Task 8 WR-79/WR-80 (alert suppression misses `landed-not-ours`, conflicts with AUD-EXIT-047); Task 9 CR-19 (five exact-`hits` proxy assertions break unless the new hit is emitted only when nothing else refused); Task 10 CR-20 (plain-text and broadcast payloads need unescaping).
+- **Antigravity LOW:** sibling sites in Tasks 11, 12 and 15; Task 22 should also check `disposition: open` in the frontmatter; Task 26's V2 NEW-2 count (`getTradeIdForPendingToken` appears on 38 lines under test/, the plan says 29 files, the verifier recorded 11).
