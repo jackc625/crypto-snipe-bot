@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: "Completed 24-30-PLAN.md (Phase 24 plans 30/30; SEAL-24c; phase gates resume, phase not marked complete)"
-last_updated: "2026-11-21T00:35:23.650Z"
-last_activity: 2026-12-06
-last_activity_desc: 24-30 phase-gate regressions (AUD-EXIT-048, AUD-TX-052, T-24-10515 case; gate run E, R10 preflight, SEAL-24c)
-state_head: 28c210b574d08c4aebc1d3faa00bbbe9274004c8
+stopped_at: "Phase 24 gates: session resumed 2026-12-07, consolidating verifier next (V1..V6 done; security blocked on T-24-11213; plan 24-31 after)"
+last_updated: "2026-12-07T14:31:14.322Z"
+last_activity: 2026-12-07
+last_activity_desc: Phase 24 gates round 2 (code review 83 open, verifier slices V1..V6 committed); resumed for the consolidating verifier
+state_head: 4176e703f965a9b86264b591001117a7025cd6bb
 progress:
   total_phases: 11
   completed_phases: 1
   total_plans: 92
-  completed_plans: 84
+  completed_plans: 92
   percent: 9
 ---
 
@@ -31,8 +31,8 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
 Plan: 30 of 30
-Status: All 30 Phase 24 plans complete (gap-closure plans 24-22..24-29 after verification gaps_found; 24-30 for the two phase-gate regressions); phase gates resume: security re-check of T-24-11711 and T-24-11214, code review, regression gate, verifier; phase not marked complete
-Last activity: 2026-12-06 — 24-30 complete: AUD-EXIT-048 (T-24-11711) and AUD-TX-052 (T-24-11214) fixed, T-24-10515 re-arm case added; gate run E passed (443 files, 2538/2538 tests, triage and phase24 PASS); R10 preflight on the real `.env` pass after the last behaviour commit (data/ untouched); SEAL-24c sealed
+Status: All 30 Phase 24 plans complete; phase gates in progress (2026-12-07): security BLOCKED on T-24-11213, code review round 2 has 83 open findings, verifier slices V1..V6 done; next is the consolidating verifier (24-VERIFICATION.md, gaps_found expected), then plan 24-31 (D-623); phase not marked complete
+Last activity: 2026-12-07 — phase gates: code review round 2 merged (d9e0ea52: CR-19..CR-28, WR-58..WR-101, IN-60..IN-88), verifier slices V1..V6 committed (4176e703: no FAILED truth, every PARTIAL traces to a round-2 ID or T-24-11213, V6 recommends gaps_found)
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
@@ -89,7 +89,16 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
   5. The verifier recorded an override for SC1's "a separate reviewer re-runs that proof independently", resting on D-61/D-120/D-252, with the ROADMAP wording not amended. The operator should confirm or reword it.
   6. Re-verify after the fixes in parallel slices; this verifier read only the plans' must_haves.
 - **Phase 24 gap planning (2026-11-20, `/gsd-plan-phase 24 --gaps`): 8 gap plans 24-22..24-29 written, short form (D-260), checker 0 blockers.** Rulings D-253..D-260 in 24-CONTEXT.md (no UI-SPEC; gaps + carried bugs; SC1 reword; refuse upgradeable proxies; one wallet lock per chain; boot refuses Base and Arbitrum until D-28 is revisited; persist chain Stop; short-form plans with per-bug runs of only its own tests). Scope: 112 register IDs (IN-31 carried to Phase 29 with 19 other carried items). The one checker warning (24-27 CR-07 would refuse the default watchdog) was fixed in b6fe3f54. **Decision-coverage gate override (operator, "Proceed anyway"):** D-60, D-62..D-70, D-92 and D-249 are cited by no plan; all were mid-execution rulings already uncovered before the gap plans; re-surface at verification. Next: `/gsd-execute-phase 24 --gaps-only`.
-- **Live `npm run db:upgrade` is now safe to run (24-29, 2026-12-05).** Every fix it waited for is in: 24-23's WR-31, WR-32, IN-26 and IN-27, and 24-28's IN-39 step (the `chain_stop` table, schema 18). It takes the live database from schema 7 to 18; the final R9 proved that on a copy of the baseline backup (r9/24-29-final-7-to-current.json). Run it only with the bot stopped; it takes a fresh, verified backup first: `npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups`. No agent runs it. Before a live start also: set `DASHBOARD_PORT` to a free port or quit Docker Desktop (it holds 127.0.0.1:8080, the dashboard default; preflight does not check the port is free), and keep `ENABLED_CHAINS` off base and arbitrum (the boot refuses them, D-258; preflight does not catch it, AUD-DB-041, Phase 29).
+- **Phase 24 gates round 2 (2026-12-05..07, `/gsd-execute-phase 24` after 24-30); content of the consumed 2026-12-07 hand-off.**
+  - Nyquist compliant (a928d5b1, e645658d, VALIDATION 3571f6c3). UI 18/24, warnings only (b543392c). Regression gate met by gate run E at a090291e (443 files, 2538/2538, record 20087c0c); nothing the suite reads changed since.
+  - Security BLOCKED, threats_open 1: T-24-11213 (critical, re-opened 2026-12-06, 421dc1c0): a D-57 takeover is refused by a budgeted lender's expired budget (src/exitEngine.ts:3283-3290 via d030327b on BSC; :1298-1301, :1505-1508 public fallback on ETH). Ruling D-623: fixed in plan 24-31 with the review findings; it enters the audit register in 24-31's RED commit. T-24-11711 and T-24-11214 were closed by 24-30 (b1f370b8, d030327b).
+  - Code review round 2 (d9e0ea52; disposition ledger a63fa7aa): 83 open findings over the 87 files changed since 27fa2d87: CR-19..CR-28 (10 critical), WR-58..WR-101 (44), IN-60..IN-88 (29); round 1's 114 fixed + 20 deferred intact. ID map at the end of 24-REVIEW.md.
+  - Verifier (operator: "A: verify now, then plan 24-31"): six slices V1..V6 in `.planning/phases/24-capital-safety-fixes/orchestrator/verify-2026-12-07/` (brief, V1..V6, INDEX.md with counts and every NEW item; 4176e703). No FAILED truth; every PARTIAL cites a round-2 ID or T-24-11213; V6: SC1-5 PARTIAL, SC6 VERIFIED, CAP-05/10/11/13/17 Complete marks no longer true, CAP-18 flagged (CR-27); recommends gaps_found.
+  - Remaining: (1) one gsd-verifier consolidates V1..V6 into 24-VERIFICATION.md (fingerprint via `verification.fingerprint`), then `verification.status`; gaps = the 83 round-2 findings + T-24-11213 + the INDEX.md NEW items + CAP marks no longer true (requirement revert per execute-phase-requirement-revert.md). (2) Plan 24-31 (D-623: one plan sliced by subsystem: R1 buy path, R2 exits, R3 lock/settle/relays, R4 anti-rug, R5 database (CR-27 before any db:upgrade), R6 API/dashboard, R7 gate tools, close-out: gate run F, R10 after the last behaviour commit (AC-60), STATE/ROADMAP once, SEAL-24d). Before planning ask the operator the real-money rulings: WR-61 (snipes while a chain's anti-rug breaker is tripped), CR-22 (the no-double-sell guard's window under the lock vs D-466), WR-89 (MEV_CONFIRM_WINDOW_MS minimum), anything changing what is bought or sold; include the D-609 exit-sell-side AUD-TX-052 test. (3) Execute 24-31 (one slice per agent, pause before each spawn), then the gates again; update_roadmap / phase.complete only on `passed`.
+  - Anti-patterns to avoid: a plan that registers a finding places it in the same commit (od_ref, wave D additions row, card findings entry) and runs `check.ts --stage phase24 --through-wave D`, not only triage; any signed-record hook must ignore records that are not its own op's (takeover- and cancel-tagged) — 24-31 adds a real-path test per route where a budgeted or fail-closed lender is taken over (WR-66, WR-75 are siblings); before any Agent() dispatch, present what it will do and wait for the operator's "go".
+  - Infrastructure: orchestrator helpers in `orchestrator/` (gap-mkcard.sh needs `export ORCH_SP=<scratchpad>`; update its commit trailer, it names an old session). Gate-run per-file digests: re-create the scratch perfile.js from `proofs/wave-D/gate-run-E-a090291e/vitest-per-file.json`'s shape if needed. Next free decision D-624; next free finding IDs AUD-EXIT-049, AUD-TX-053, AUD-API-034 (check `.planning/audit/findings`).
+- **Live `npm run db:upgrade`: HOLD until plan 24-31 (2026-12-07, operator agreed).** Round-2 CR-27: db:upgrade cannot see an older build's per-user lock (no bot was running and the old lock folder was absent on 2026-12-07); WR-101 also lands first. The line below is the 24-29 state it supersedes. Also WR-65: with DASHBOARD_PORT=8080 and Docker Desktop on 8080, a live start resumes, snipes briefly, then crashes on the port conflict.
+- **(Superseded by the HOLD above) Live `npm run db:upgrade` was ruled safe to run at 24-29 (2026-12-05).** Every fix it waited for is in: 24-23's WR-31, WR-32, IN-26 and IN-27, and 24-28's IN-39 step (the `chain_stop` table, schema 18). It takes the live database from schema 7 to 18; the final R9 proved that on a copy of the baseline backup (r9/24-29-final-7-to-current.json). Run it only with the bot stopped; it takes a fresh, verified backup first: `npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups`. No agent runs it. Before a live start also: set `DASHBOARD_PORT` to a free port or quit Docker Desktop (it holds 127.0.0.1:8080, the dashboard default; preflight does not check the port is free), and keep `ENABLED_CHAINS` off base and arbitrum (the boot refuses them, D-258; preflight does not catch it, AUD-DB-041, Phase 29).
 - **Operator checks pending from 24-18 and 24-19 (24-20 SUMMARY checklist; no agent can do them):** (1) before any dashboard visual check, delete the 38 stale git-ignored `.js` build copies in dashboard/src (`git ls-files --others --ignored --exclude-standard dashboard/src` lists them; Vite resolves `.js` first). (2) Dashboard: the Stop/Start note, the Emergency Sell All pause banner and the job panel states. (3) The circuit-breaker banner and reset dialog on a seeded test database. (4) The dry-run review panel (seven columns, counts strip) on a seeded test database at 127.0.0.1.
 
 ## Operating Notes (carry to next session)
@@ -200,9 +209,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 
 ## Session
 
-**Last session:** 2026-11-20T16:37:35.384Z
-**Stopped at:** Completed 24-30-PLAN.md (SEAL-24c; Phase 24 plans 30/30; phase gates resume, phase not marked complete)
-**Resume file:** None
+**Last session:** 2026-12-07T14:31:13.109Z
+**Stopped at:** Session resumed, proceeding to the consolidating verifier (24-VERIFICATION.md from `orchestrator/verify-2026-12-07/` V1..V6)
+**Resume file:** None (the 2026-12-07 hand-off was consumed; its content is in Blockers / Concerns, "Phase 24 gates round 2")
 
 ## Decisions
 
