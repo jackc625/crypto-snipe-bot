@@ -44,19 +44,19 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 - [x] **CAP-02**: A buy whose price quote fails, or whose slippage cannot be computed, is skipped — never submitted with `minOut = 0` (OD-15).
 - [x] **CAP-03**: Private sells (V2/V3, full and partial) use the operator-decided minOut policy (OD-14); no unbounded `amountOutMin = 0` except where the decision explicitly allows it.
 - [x] **CAP-04**: Two detection events for the same token (WS + HTTP, V2 + V3 pools, Telegram + factory) cannot both produce a buy — the dedup reservation is atomic and precedes submission.
-- [x] **CAP-05**: An unhandled promise rejection cannot silently take down exit or anti-rug monitoring: per-handler containment (`void p.catch(escalate)`) plus a global `unhandledRejection` handler that alerts and triggers controlled shutdown (OD-6).
+- [ ] **CAP-05**: An unhandled promise rejection cannot silently take down exit or anti-rug monitoring: per-handler containment (`void p.catch(escalate)`) plus a global `unhandledRejection` handler that alerts and triggers controlled shutdown (OD-6).
 - [x] **CAP-06**: Invalid numeric env values (e.g. `MAX_OPEN_POSITIONS=ten`) fail boot instead of disabling risk limits; the risk manager, config, and dashboard routes share one validated parser.
 - [x] **CAP-07**: An exit monitor that cannot obtain an initial price retries with alerting instead of leaving the position without routine exit monitoring.
 - [x] **CAP-08**: Exit pricing is correct for tokens of any decimals (the price probe uses token units), and an entry price of 0 cannot disable stop-loss or trailing-stop comparisons.
 - [x] **CAP-09**: The Telegram listener acts only on explicitly allowed senders/channels with defined AND/OR semantics; an empty allowlist denies (OD-16).
-- [x] **CAP-10**: Re-entrant acquisition of `withNonceLock` on the same wallet throws instead of deadlocking, and lock waits are bounded with an alert (OD-17).
-- [x] **CAP-11**: An anti-rug emergency sell is never blocked behind an in-flight buy escalation holding the wallet's nonce lock (priority lane or abortable escalation, OD-17).
+- [ ] **CAP-10**: Re-entrant acquisition of `withNonceLock` on the same wallet throws instead of deadlocking, and lock waits are bounded with an alert (OD-17).
+- [ ] **CAP-11**: An anti-rug emergency sell is never blocked behind an in-flight buy escalation holding the wallet's nonce lock (priority lane or abortable escalation, OD-17).
 - [x] **CAP-12**: Stopping a chain from the dashboard does not disarm anti-rug monitoring for held positions (H1, `api/routes/chains.ts`) (OD-11).
-- [x] **CAP-13**: Each chain WebSocket has a single owner; a reconnect re-arms every subscriber (DEX listeners and anti-rug) without orphaning or leaking providers (H2) (OD-11).
+- [ ] **CAP-13**: Each chain WebSocket has a single owner; a reconnect re-arms every subscriber (DEX listeners and anti-rug) without orphaning or leaking providers (H2) (OD-11).
 - [x] **CAP-14**: A crash between buy submission and the trade-row write cannot leave an untracked position: write-ahead pending-buy intent row + boot reconciliation (schema 7→8) and `synchronous=FULL` (OD-18) — or NOT-A-BUG if the audit proves the window is closed.
 - [x] **CAP-15**: Token approvals respect the fee ceiling and are submitted privately, so sell intent does not leak to the public mempool (or an operator decision records why not).
 - [x] **CAP-16**: The dead `tokenSafety.simulateSell` path (which sends a real `approve`) and related dead approve paths (`maybeApproveForChain`) are removed.
-- [x] **CAP-17**: Every other S0/S1 finding confirmed by the audit is fixed with a RED-then-GREEN real-path test or explicitly escalated to the operator — none is deferred automatically.
+- [ ] **CAP-17**: Every other S0/S1 finding confirmed by the audit is fixed with a RED-then-GREEN real-path test or explicitly escalated to the operator — none is deferred automatically.
 - [x] **CAP-18**: A second bot process for the same wallet is refused whichever OS user or `HOME`/`USERPROFILE` value it starts with: the single-instance lock moves to a location that depends on neither (AUD-TX-026, review WR-02), or an operator decision records why the per-user lock stays. The `src/utils/processLock.ts` header comment, which still says no environment variable can relocate the lock, is corrected in the same change.
 
 ### Pre-Move Cleanup (CLEAN)
@@ -219,19 +219,19 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | CAP-02 | Phase 24 | Complete |
 | CAP-03 | Phase 24 | Complete |
 | CAP-04 | Phase 24 | Complete |
-| CAP-05 | Phase 24 | Complete |
+| CAP-05 | Phase 24 | Gaps Found |
 | CAP-06 | Phase 24 | Complete |
 | CAP-07 | Phase 24 | Complete |
 | CAP-08 | Phase 24 | Complete |
 | CAP-09 | Phase 24 | Complete |
-| CAP-10 | Phase 24 | Complete |
-| CAP-11 | Phase 24 | Complete |
+| CAP-10 | Phase 24 | Gaps Found |
+| CAP-11 | Phase 24 | Gaps Found |
 | CAP-12 | Phase 24 | Complete |
-| CAP-13 | Phase 24 | Complete |
+| CAP-13 | Phase 24 | Gaps Found |
 | CAP-14 | Phase 24 | Complete |
 | CAP-15 | Phase 24 | Complete |
 | CAP-16 | Phase 24 | Complete |
-| CAP-17 | Phase 24 | Complete |
+| CAP-17 | Phase 24 | Gaps Found |
 | CAP-18 | Phase 24 | Complete |
 | CLEAN-01 | Phase 25 | Pending |
 | CLEAN-02 | Phase 25 | Pending |
@@ -310,4 +310,4 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 
 ---
 *Requirements defined: 2026-11-06*
-*Last updated: 2026-12-05 by plan 24-29: CAP-01..CAP-18 Complete (every Phase 24 verification gap closed in 24-22..24-28; the CAP proof rule above reworded per D-255). Previously 2026-11-06 after roadmap revision (AUDIT-07 added; traceability 100/100 mapped to Phases 22–32)*
+*Last updated: 2026-12-07 after the Phase 24 round-2 verification (24-VERIFICATION.md, gaps_found): CAP-05, CAP-10, CAP-11, CAP-13 and CAP-17 reverted to Gaps Found (operator choice "the five"; plan 24-31 owns the gaps: CR-20, CR-22..CR-26, CR-21, T-24-11213 and their warnings); CAP-18 stays Complete with a flag: SC6 holds for same-build processes, but CR-27 (db:upgrade cannot see an older build's per-user lock) is fixed in 24-31 before any live db:upgrade; CAP-06 is a watch item on WR-88/WR-89. Previously 2026-12-05 by plan 24-29: CAP-01..CAP-18 Complete (every Phase 24 verification gap closed in 24-22..24-28; the CAP proof rule above reworded per D-255). Previously 2026-11-06 after roadmap revision (AUDIT-07 added; traceability 100/100 mapped to Phases 22–32)*
