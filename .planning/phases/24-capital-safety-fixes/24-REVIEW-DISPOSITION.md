@@ -75,6 +75,46 @@ findings:
     severity: critical
     disposition: fixed
     title: "`validateProofRecord` passes a \"finding\" proof record with no fix commit and no RED run"
+  - id: CR-19
+    severity: critical
+    disposition: open
+    title: "The bytecode gate trusts a \"decoy\" EIP-1967 implementation slot; the token's own DELEGATECALL is never checked once an implementation resolves"
+  - id: CR-20
+    severity: critical
+    disposition: open
+    title: "Escalation and BOT STOPPED alerts still carry the raw, unbounded ethers message (RPC URL with API key, full HTTP body), so they exceed Telegram's limit and are lost, and they leak the RPC key"
+  - id: CR-21
+    severity: critical
+    disposition: open
+    title: "A resumed position whose anti-rug registration is retried while the chain's resume arm is still backfilling is registered but never added to the live rug-log subscription"
+  - id: CR-22
+    severity: critical
+    disposition: open
+    title: "The no-double-sell guard reconciles for a full confirm window under the routine sell's wallet lock, so anti-rug sells of other positions wait behind it (priority lane broken; the window buys no safety)"
+  - id: CR-23
+    severity: critical
+    disposition: open
+    title: "An incomplete consumed-nonce scan is retried forever with the wallet lock held: no bound, no stuck mark, no alert, anti-rug blocked"
+  - id: CR-24
+    severity: critical
+    disposition: open
+    title: "A Flashbots takeover whose builder fanout throws leaves the lender's hashes off the handle, so the no-double-sell guard reads the lender's mining as landed-not-ours and skips the public fallback"
+  - id: CR-25
+    severity: critical
+    disposition: open
+    title: "An evaluation still running when the next block arrives has its rug event closed as handled-safe; a later `unknown` cannot reopen it, so a timed-out rug read is lost (CR-11 regression through timing)"
+  - id: CR-26
+    severity: critical
+    disposition: open
+    title: "Backfill and HTTP-poll chunk boundaries count as blocks toward the event retry bound, so a transient error during a restart backfill closes the rug event \"unevaluated\" within seconds"
+  - id: CR-27
+    severity: critical
+    disposition: open
+    title: "db:upgrade (and the new boot) cannot detect a running bot of the build that wrote the schema-7 database, so the upgrade can commit under it"
+  - id: CR-28
+    severity: critical
+    disposition: open
+    title: "The signing census checks only the wallet half of the `(chain, wallet)` lock key, so a lock under the wrong chain passes as locked and tied"
   - id: WR-01
     severity: warning
     disposition: fixed
@@ -303,6 +343,182 @@ findings:
     severity: warning
     disposition: fixed
     title: "Malformed `Ratifies:` lines are silently ignored, not reported as `ratification-invalid` (D-251 review of 34c1020d)"
+  - id: WR-58
+    severity: warning
+    disposition: open
+    title: "The UUPS/upgrade check scans only the implementation; an EIP-1967 proxy that carries its own upgrade function with the owner outside the admin slot passes"
+  - id: WR-59
+    severity: warning
+    disposition: open
+    title: "A dust V2 pair still hides a token's real pool from a Telegram alpha drop, and the address is then marked processed for good (the V2 sibling of round-1 WR-05)"
+  - id: WR-60
+    severity: warning
+    disposition: open
+    title: "AUD-BUY-056 is incomplete: refusals inside the lock (risk re-check, unresolved intent, Stop or pause at signing) and the entry-affordability refusal still return `'evaluated'`, so the alpha address is marked processed"
+  - id: WR-61
+    severity: warning
+    disposition: open
+    title: "Snipes ignore the anti-rug circuit breaker: a chain whose anti-rug exits are suppressed keeps buying new positions"
+  - id: WR-62
+    severity: warning
+    disposition: open
+    title: "The deliberate public leg checks Stop, pause, breaker and risk before several awaits, not right before it signs (AUD-BUY-044's TOCTOU window)"
+  - id: WR-63
+    severity: warning
+    disposition: open
+    title: "A Stop whose save failed can never be saved: a second Stop answers \"already stopped\", and a crash or restart then resumes buying on that chain"
+  - id: WR-64
+    severity: warning
+    disposition: open
+    title: "The deliberate buy's guard check runs outside its containment; a throw there now shuts the whole fully-started bot down"
+  - id: WR-65
+    severity: warning
+    disposition: open
+    title: "A dashboard port conflict is found only after positions are armed and DEX listeners are live, and it then shuts the bot down through the uncaught-exception backstop (the operator's current `.env` collides)"
+  - id: WR-66
+    severity: warning
+    disposition: open
+    title: "The partial take-profit's fail-closed attempt recorder throws a takeover-tagged record into the anti-rug taker, so the anti-rug sell sends nothing (T-24-11213 sibling)"
+  - id: WR-67
+    severity: warning
+    disposition: open
+    title: "decideExitAttempt identifies only the row's first nonce, so a full-sell row that stepped aside to a new nonce is resolved not-landed from the other op's transaction (T-24-11711 class)"
+  - id: WR-68
+    severity: warning
+    disposition: open
+    title: "An attempt whose created_block fell back to 0 is scanned from genesis, so it never resolves and blocks the position's partial take-profits for good"
+  - id: WR-69
+    severity: warning
+    disposition: open
+    title: "The public fallback's takeover approvals still skip reset-first, and a lost race re-uses a stale allowance (AUD-EXIT-041/WR-16 sibling sites)"
+  - id: WR-70
+    severity: warning
+    disposition: open
+    title: "An upgraded fallback whose anti-rug rebuild has no floor releases the wallet lock with its own sell still pending (widened by 10c6d854)"
+  - id: WR-71
+    severity: warning
+    disposition: open
+    title: "The chain-truth recorder skips 24-27's close rules (the partial dust close and the in-memory pending close)"
+  - id: WR-72
+    severity: warning
+    disposition: open
+    title: "The anti-rug give-up bound covers one anti-rug ladder, but an upgrade dispatch waits for the in-flight exit and then runs its own handoff ladder"
+  - id: WR-73
+    severity: warning
+    disposition: open
+    title: "A taker hash that never reached the network keeps the lender's D-05 ladder off for the rest of the settle (WR-25's harm on the bloXroute and public takers)"
+  - id: WR-74
+    severity: warning
+    disposition: open
+    title: "A lost takeover race that surfaces as a broadcast or simulation refusal fails the anti-rug sell instead of re-signing it on the next nonce (late-lender family, D-411)"
+  - id: WR-75
+    severity: warning
+    disposition: open
+    title: "T-24-11213 sibling: `recordSigned` passes any lender write-ahead failure to the taker, and a take-profit's fail-closed recorder throws on takeover-tagged records"
+  - id: WR-76
+    severity: warning
+    disposition: open
+    title: "The bloXroute nonce cancel ignores the exit's anti-rug upgrade: an upgraded routine sell stuck behind its own cancel at the routine ceiling has no takeover path (AC-40, D-58 (b))"
+  - id: WR-77
+    severity: warning
+    disposition: open
+    title: "The takeover payload's `previousBid` is the lender's bid only, so the next taker of a nonce bids no valid replacement over an earlier taker's still-live transaction"
+  - id: WR-78
+    severity: warning
+    disposition: open
+    title: "bloXroute takeover retries at the lent nonce ignore the attempt's own previous bid, and since AUD-EXIT-035's per-attempt rebuild a retry is a different transaction at the same price, so it is no valid replacement"
+  - id: WR-79
+    severity: warning
+    disposition: open
+    title: "The below-bump alert is awaited inside the wallet lock on the raw finality alert, before the bloXroute cancel and the exit's fallback (D-33, an AUD-TX-043/046 gap)"
+  - id: WR-80
+    severity: warning
+    disposition: open
+    title: "The helper's failure alerts (\"resubmit manually\", \"failing loudly\") are sent before the bloXroute cancel finds that the relayed transaction actually landed (D-426: \"reported as landed, not failed\")"
+  - id: WR-81
+    severity: warning
+    disposition: open
+    title: "The settle's consumed-nonce scan classifies the consumer by transaction shape only: a cancel's own relayed transaction and an undecided taker transaction both fall through to `nonce-consumed`"
+  - id: WR-82
+    severity: warning
+    disposition: open
+    title: "A takeover that lands in the helper's reconcile window never settles its grant 'taken': the grant passes to the next priority waiter for a consumed nonce, which settles it 'lost-race' in the lender's name"
+  - id: WR-83
+    severity: warning
+    disposition: open
+    title: "An open gap short-circuits the coverage check: while a backfill keeps failing nothing re-subscribes or reports the live gap, and a backfill that throws outside its handled paths is never retried"
+  - id: WR-84
+    severity: warning
+    disposition: open
+    title: "`startChainAntiRugListener` sets `healthState = 'connected'` after its awaits, which overwrites a `disconnected` that arrived meanwhile and suppresses the [WS DISCONNECTED >60s] alert (the CR-13 scenario)"
+  - id: WR-85
+    severity: warning
+    disposition: open
+    title: "The WR-23 fix covers a close before `#finishAttempt` but not a close during its re-attach: the stale `reconnected` is emitted after the new `disconnected` and clears anti-rug's disconnect window"
+  - id: WR-86
+    severity: warning
+    disposition: open
+    title: "A deferred arm (owner reconnecting at boot, the CR-13 path) never sets `wsArmed`, so the chain reports `starting` all session and masks `unprotected` and `disconnected`"
+  - id: WR-87
+    severity: warning
+    disposition: open
+    title: "Each new registration drops the live rug-log subscription before the node has acknowledged the replacement; a refused or slow `eth_subscribe` uncovers every position already held"
+  - id: WR-88
+    severity: warning
+    disposition: open
+    title: "The fix for CR-17 set fixed minimums on the nonce-lock wait keys, derived from other keys' defaults, with no cross-key rule; even at the defaults the repo's own arithmetic gives a legitimate hold longer than the bound"
+  - id: WR-89
+    severity: warning
+    disposition: open
+    title: "`MEV_CONFIRM_WINDOW_MS` moved onto the strict parser but keeps min 1 ms, so the seconds-for-milliseconds mistake CR-17 named (`45`) still passes boot and preflight"
+  - id: WR-90
+    severity: warning
+    disposition: open
+    title: "The Emergency Sell All summary counts `skipped` positions as not held: \"0 of 3 sold, 0 still held, 3 skipped\""
+  - id: WR-91
+    severity: warning
+    disposition: open
+    title: "The job clears a position's exit-monitor timers before computing its budget; a throw there leaves the position held with no exit poll"
+  - id: WR-92
+    severity: warning
+    disposition: open
+    title: "The rebuilt \"Total P&L\" card still adds each open position's realized P&L, which for an unsold position is its whole cost as a loss"
+  - id: WR-93
+    severity: warning
+    disposition: open
+    title: "The Stop note and the Stop dialog say anti-rug \"protects\" held positions while anti-rug is in dry-run (the default) or halted by a tripped breaker"
+  - id: WR-94
+    severity: warning
+    disposition: open
+    title: "The chains' anti-rug states are never re-read after a reconnect, so a missed push leaves \"connected\" and \"protects\" on screen indefinitely; the new `/api/health/detail` is read by nothing"
+  - id: WR-95
+    severity: warning
+    disposition: open
+    title: "Every 5 s `positions_update` push wipes each position's anti-rug badge, so \"exit FAILED\", \"halted\" and \"would-have-sold\" vanish and read \"unmonitored\""
+  - id: WR-96
+    severity: warning
+    disposition: open
+    title: "The 24h P&L card reads \"+0.0000\" whenever `/health` answers 503 (any chain's RPC degraded) or a request fails; Total Exposure reads \"0.0000\" the same way"
+  - id: WR-97
+    severity: warning
+    disposition: open
+    title: "The Force Sell dialog cannot be dismissed while its unbounded sale runs, and it covers the whole dashboard, Emergency Sell All and Pause included"
+  - id: WR-98
+    severity: warning
+    disposition: open
+    title: "The only page-level ErrorBoundary wraps all routes above the Layout and the socket provider and is never reset on navigation"
+  - id: WR-99
+    severity: warning
+    disposition: open
+    title: "Impossible-state guard: `LivePosition.tradeId` is typed `number | null` and null-checked, but it is now always the row's `buy_id`"
+  - id: WR-100
+    severity: warning
+    disposition: open
+    title: "In the flip gate, one failed test explains every other failure signal, so a named flip hides file-level hook errors, extra errors on the flipping test, and non-banner exit failures"
+  - id: WR-101
+    severity: warning
+    disposition: open
+    title: "On the real 7 to 18 range, R9 never checks the `trades` columns `status` and `amount_in` row by row, because the new content-hash rule exempts `trades` and the per-version entries judge those columns only in aggregate"
   - id: IN-01
     severity: info
     disposition: deferred
@@ -539,9 +755,125 @@ findings:
     severity: info
     disposition: deferred
     title: "Phantom requirement: `revert-proof --in-place` checks out and cleans the main repository for a fallback that 24-02 showed is not needed"
-open: 0
-total: 134
-recorded: 2026-11-20T17:47:50.605Z
+  - id: IN-60
+    severity: info
+    disposition: open
+    title: "Several alerts still embed raw `errText(err)` instead of `alertErrorText` (D-363 applied unevenly)"
+  - id: IN-61
+    severity: info
+    disposition: open
+    title: "Escaped alert text (`code=CALL\\_EXCEPTION`) is broadcast to the dashboard as is"
+  - id: IN-62
+    severity: info
+    disposition: open
+    title: "After a restart with a saved Stop, the HTTP poller's first Start rescans blocks from while the chain was stopped (D-46 versus D-259)"
+  - id: IN-63
+    severity: info
+    disposition: open
+    title: "A public-leg refusal reports \"no buy was sent\" although the private attempts were broadcast"
+  - id: IN-64
+    severity: info
+    disposition: open
+    title: "exitLadderBudgetMs omits the exit-time approval escalation and the fallback's reset-first settle"
+  - id: IN-65
+    severity: info
+    disposition: open
+    title: "The fallback's approval (and its reset approve(0)) is signed without the budget check right before signing"
+  - id: IN-66
+    severity: info
+    disposition: open
+    title: "Already-defended-elsewhere: the V3 fallback still clamps its slippage after D-461 removed the V2 clamps"
+  - id: IN-67
+    severity: info
+    disposition: open
+    title: "The per-attempt maps are never pruned when an attempt resolves"
+  - id: IN-68
+    severity: info
+    disposition: open
+    title: "Stale comments still name WATCHDOG_BUDGET_MS as the anti-rug exit's bound"
+  - id: IN-69
+    severity: info
+    disposition: open
+    title: "A grant passed to a second taker records that taker's hash under the first taker's op"
+  - id: IN-70
+    severity: info
+    disposition: open
+    title: "`publicFeeOverrides` caps the first tip exactly at the leg's tip ceiling, so every later replacement of that send is below-bump on the tip (IN-25's second half only partly fixed)"
+  - id: IN-71
+    severity: info
+    disposition: open
+    title: "The owed-window retry and the reconnect backfill are mutually exclusive in one direction only"
+  - id: IN-72
+    severity: info
+    disposition: open
+    title: "Bare `httpProvider.off('block', ...)` calls remain in the V3 grace and Collect paths"
+  - id: IN-73
+    severity: info
+    disposition: open
+    title: "The V3 grace watcher's failure fallback depends on the rug-event ticker, whose own failed install is recorded as installed, never retried and never alerted"
+  - id: IN-74
+    severity: info
+    disposition: open
+    title: "`blockListenerAlerted` grows without bound"
+  - id: IN-75
+    severity: info
+    disposition: open
+    title: "The db-upgrade header still says the `'mainnet'` rewrite runs after the schema steps"
+  - id: IN-76
+    severity: info
+    disposition: open
+    title: "The owner claim's outcome is never checked or reported, so an upgrade of a database another wallet owns, or one whose `db_meta` row is missing, prints success"
+  - id: IN-77
+    severity: info
+    disposition: open
+    title: "The preflight probe copy has no IN-30 retry, while the boot's probe now does"
+  - id: IN-78
+    severity: info
+    disposition: open
+    title: "UI-REVIEW item 19 (a failed-held job row looks like a sold row): judged; presentation only, no false statement"
+  - id: IN-79
+    severity: info
+    disposition: open
+    title: "A job reads finished while a given-up row's exit is still running and holding the token's sell lock; a press in that window fails that position"
+  - id: IN-80
+    severity: info
+    disposition: open
+    title: "The dashboard ignores `reused` and `addedCount` from the Emergency Sell All answer"
+  - id: IN-81
+    severity: info
+    disposition: open
+    title: "A job that finished while the page was closed or reloading leaves no trace in the dashboard"
+  - id: IN-82
+    severity: info
+    disposition: open
+    title: "Job polling treats an expired session (401) as a network blink and retries forever"
+  - id: IN-83
+    severity: info
+    disposition: open
+    title: "Force Sell's failure text says \"The position may still be open\" when the server reports it closed (`closed: true`) or already closed (404)"
+  - id: IN-84
+    severity: info
+    disposition: open
+    title: "`/api/health/detail` reports a failed anti-rug health read as `starting` (yellow), while the detector reports the same failure as `unprotected` (red)"
+  - id: IN-85
+    severity: info
+    disposition: open
+    title: "The exposure donut sizes ETH and BNB slices against each other"
+  - id: IN-86
+    severity: info
+    disposition: open
+    title: "R9's single-step \"every other table unchanged\" checks compare against `preTables` before the 'mainnet' rewrite, so a single-step copy holding 'mainnet' rows fails falsely on `trades`"
+  - id: IN-87
+    severity: info
+    disposition: open
+    title: "R9 still does not run all of db:upgrade's sequence: the owner claim and the in-hold check are left out, and entry 8 asserts a `db_meta` state the real upgrade never leaves"
+  - id: IN-88
+    severity: info
+    disposition: open
+    title: "A JSDoc block in the realpath mock checker is now detached from its function"
+open: 83
+total: 217
+recorded: 2026-12-07T14:04:57.802Z
 ---
 
 # Phase 24: Code Review Disposition
@@ -566,6 +898,16 @@ recorded: 2026-11-20T17:47:50.605Z
 | CR-16 | critical | fixed | AUD-TX-038 (fix ab33d93f) |
 | CR-17 | critical | fixed | AUD-DB-028 (fix 4d6ce938) |
 | CR-18 | critical | fixed | AUD-SCRIPTS-011 (fix c9299443) |
+| CR-19 | critical | open | - |
+| CR-20 | critical | open | - |
+| CR-21 | critical | open | - |
+| CR-22 | critical | open | - |
+| CR-23 | critical | open | - |
+| CR-24 | critical | open | - |
+| CR-25 | critical | open | - |
+| CR-26 | critical | open | - |
+| CR-27 | critical | open | - |
+| CR-28 | critical | open | - |
 | WR-01 | warning | fixed | AUD-BUY-046 (fix b1c987d2) |
 | WR-02 | warning | fixed | AUD-BUY-047 (fix 2be0ec81) |
 | WR-03 | warning | fixed | AUD-BUY-048 (fix 00d17657) |
@@ -623,6 +965,50 @@ recorded: 2026-11-20T17:47:50.605Z
 | WR-55 | warning | fixed | AUD-SCRIPTS-013 (fix e8a9111d) |
 | WR-56 | warning | fixed | AUD-SCRIPTS-014 (fix a34cc6e6) |
 | WR-57 | warning | fixed | AUD-SCRIPTS-015 (fix 5d6ce15f) |
+| WR-58 | warning | open | - |
+| WR-59 | warning | open | - |
+| WR-60 | warning | open | - |
+| WR-61 | warning | open | - |
+| WR-62 | warning | open | - |
+| WR-63 | warning | open | - |
+| WR-64 | warning | open | - |
+| WR-65 | warning | open | - |
+| WR-66 | warning | open | - |
+| WR-67 | warning | open | - |
+| WR-68 | warning | open | - |
+| WR-69 | warning | open | - |
+| WR-70 | warning | open | - |
+| WR-71 | warning | open | - |
+| WR-72 | warning | open | - |
+| WR-73 | warning | open | - |
+| WR-74 | warning | open | - |
+| WR-75 | warning | open | - |
+| WR-76 | warning | open | - |
+| WR-77 | warning | open | - |
+| WR-78 | warning | open | - |
+| WR-79 | warning | open | - |
+| WR-80 | warning | open | - |
+| WR-81 | warning | open | - |
+| WR-82 | warning | open | - |
+| WR-83 | warning | open | - |
+| WR-84 | warning | open | - |
+| WR-85 | warning | open | - |
+| WR-86 | warning | open | - |
+| WR-87 | warning | open | - |
+| WR-88 | warning | open | - |
+| WR-89 | warning | open | - |
+| WR-90 | warning | open | - |
+| WR-91 | warning | open | - |
+| WR-92 | warning | open | - |
+| WR-93 | warning | open | - |
+| WR-94 | warning | open | - |
+| WR-95 | warning | open | - |
+| WR-96 | warning | open | - |
+| WR-97 | warning | open | - |
+| WR-98 | warning | open | - |
+| WR-99 | warning | open | - |
+| WR-100 | warning | open | - |
+| WR-101 | warning | open | - |
 | IN-01 | info | deferred | Phase 29: dead legacy code; no production caller (24-25 carried-item table) |
 | IN-02 | info | deferred | Phase 29: unreachable branches since D-44 (24-25 carried-item table) |
 | IN-03 | info | deferred | Phase 29: orphaned doc comments (24-25 carried-item table) |
@@ -682,6 +1068,35 @@ recorded: 2026-11-20T17:47:50.605Z
 | IN-57 | info | fixed | AUD-SCRIPTS-018 (fix a0540aec) |
 | IN-58 | info | fixed | AUD-SCRIPTS-019 (fix 3125bea6) |
 | IN-59 | info | deferred | Phase 29: mode never invoked since D-120 (24-22 carried-item table) |
+| IN-60 | info | open | - |
+| IN-61 | info | open | - |
+| IN-62 | info | open | - |
+| IN-63 | info | open | - |
+| IN-64 | info | open | - |
+| IN-65 | info | open | - |
+| IN-66 | info | open | - |
+| IN-67 | info | open | - |
+| IN-68 | info | open | - |
+| IN-69 | info | open | - |
+| IN-70 | info | open | - |
+| IN-71 | info | open | - |
+| IN-72 | info | open | - |
+| IN-73 | info | open | - |
+| IN-74 | info | open | - |
+| IN-75 | info | open | - |
+| IN-76 | info | open | - |
+| IN-77 | info | open | - |
+| IN-78 | info | open | - |
+| IN-79 | info | open | - |
+| IN-80 | info | open | - |
+| IN-81 | info | open | - |
+| IN-82 | info | open | - |
+| IN-83 | info | open | - |
+| IN-84 | info | open | - |
+| IN-85 | info | open | - |
+| IN-86 | info | open | - |
+| IN-87 | info | open | - |
+| IN-88 | info | open | - |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
