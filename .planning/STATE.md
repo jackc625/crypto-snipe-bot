@@ -6,10 +6,10 @@ current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
 stopped_at: "Phase 24: gap plan 24-31 revised from the cross-AI review (Codex + Antigravity) with rulings D-634..D-636; checker passed; next /gsd-execute-phase 24 --gaps-only"
-last_updated: "2026-12-07T23:12:22.301Z"
+last_updated: "2026-12-07T23:27:35.918Z"
 last_activity: 2026-12-07
-last_activity_desc: 24-31 reviews replan (/gsd-review --phase 24 then /gsd-plan-phase 24 --reviews): dispositions ledger, rulings D-634 (IN-70 tip cap), D-635 (T-24-11213 backstop + re-grade), D-636 (db:upgrade exclusive lock + operator confirm); checker passed
-state_head: ccac27123ebfb940f1ae6bc79089e2b54d2050d1
+last_activity_desc: Phase 24 execution started
+state_head: dac4e90dab4d0d32bd09848147a2219f86555a75
 progress:
   total_phases: 11
   completed_phases: 1
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 
 ## Current Position
 
-Phase: 24 (Capital-Safety Fixes) — READY TO EXECUTE
-Plan: 31 of 31 (24-31 planned, not started)
-Status: 24-01..24-30 complete; gap plan 24-31 written and checked (2026-12-07): one plan (D-623), 26 tasks sliced R1..R7 + close-out, covering the 83 round-2 findings, T-24-11213 and the 20 NEW items of 24-VERIFICATION.md (gaps_found 1/7); next is `/gsd-execute-phase 24 --gaps-only` (one slice per agent, pause before each spawn); security stays BLOCKED on T-24-11213 until 24-31 runs; phase not marked complete
-Last activity: 2026-12-07 — 24-31 revised from the cross-AI review of that plan only (24-REVIEWS.md ccac2712: Codex gpt-6.1-sol xhigh and Antigravity gemini-4-neon-high, both HIGH risk as written); every review finding has a row in the plan's Review Dispositions Ledger; rulings D-634..D-636; checker passed after one revision (the db:upgrade lock now held from before the backup through the commit; the CR-22 post-miss wait bounded). Before that: gap plan 24-31 written and checked (1dbfca76; rulings D-632, D-633)
+Phase: 24 (Capital-Safety Fixes) — EXECUTING
+Plan: 31 of 31 (gap plan 24-31 executing, slice 1)
+Status: Executing gap plan 24-31 (`/gsd-execute-phase 24 --gaps-only`; one slice per agent, operator "go" before each spawn; slice notes and hand-offs in `.planning/phases/24-capital-safety-fixes/orchestrator/`); plans 24-01..24-30 complete; security stays BLOCKED on T-24-11213 until Task 1 lands; live `npm run db:upgrade` stays on HOLD until 24-31; phase not marked complete
+Last activity: 2026-12-07 — 24-31 execution started (slice 1 = Task 1, the RT-1 tracer)
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
