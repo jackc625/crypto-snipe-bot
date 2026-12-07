@@ -5,7 +5,7 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: "Phase 24 gates: session resumed 2026-12-07, consolidating verifier next (V1..V6 done; security blocked on T-24-11213; plan 24-31 after)"
+stopped_at: "Phase 24 gates: verification round 2 gaps_found (2adec319) and rulings D-624..D-631 done; next /gsd-plan-phase 24 --gaps (plan 24-31)"
 last_updated: "2026-12-07T14:31:14.322Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 24 gates round 2 (code review 83 open, verifier slices V1..V6 committed); resumed for the consolidating verifier
@@ -31,8 +31,8 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 
 Phase: 24 (Capital-Safety Fixes) — EXECUTING
 Plan: 30 of 30
-Status: All 30 Phase 24 plans complete; phase gates in progress (2026-12-07): security BLOCKED on T-24-11213, code review round 2 has 83 open findings, verifier slices V1..V6 done; next is the consolidating verifier (24-VERIFICATION.md, gaps_found expected), then plan 24-31 (D-623); phase not marked complete
-Last activity: 2026-12-07 — phase gates: code review round 2 merged (d9e0ea52: CR-19..CR-28, WR-58..WR-101, IN-60..IN-88), verifier slices V1..V6 committed (4176e703: no FAILED truth, every PARTIAL traces to a round-2 ID or T-24-11213, V6 recommends gaps_found)
+Status: All 30 Phase 24 plans complete; phase gates in progress (2026-12-07): security BLOCKED on T-24-11213, code review round 2 has 83 open findings, verification round 2 done (24-VERIFICATION.md gaps_found 1/7, 2adec319; CAP-05/10/11/13/17 reverted, 0d710c98); operator rulings D-624..D-631 recorded in 24-CONTEXT.md; next is `/gsd-plan-phase 24 --gaps` for the one plan 24-31 (D-623); phase not marked complete
+Last activity: 2026-12-07 — verification round 2 consolidated (42 gap entries R1..R7 + close-out; all 83 round-2 IDs, T-24-11213, 20 NEW items) and the pre-planning rulings D-624..D-631 taken; before that: code review round 2 merged (d9e0ea52: CR-19..CR-28, WR-58..WR-101, IN-60..IN-88), verifier slices V1..V6 committed (4176e703: no FAILED truth, every PARTIAL traces to a round-2 ID or T-24-11213, V6 recommends gaps_found)
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
@@ -94,6 +94,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
   - Security BLOCKED, threats_open 1: T-24-11213 (critical, re-opened 2026-12-06, 421dc1c0): a D-57 takeover is refused by a budgeted lender's expired budget (src/exitEngine.ts:3283-3290 via d030327b on BSC; :1298-1301, :1505-1508 public fallback on ETH). Ruling D-623: fixed in plan 24-31 with the review findings; it enters the audit register in 24-31's RED commit. T-24-11711 and T-24-11214 were closed by 24-30 (b1f370b8, d030327b).
   - Code review round 2 (d9e0ea52; disposition ledger a63fa7aa): 83 open findings over the 87 files changed since 27fa2d87: CR-19..CR-28 (10 critical), WR-58..WR-101 (44), IN-60..IN-88 (29); round 1's 114 fixed + 20 deferred intact. ID map at the end of 24-REVIEW.md.
   - Verifier (operator: "A: verify now, then plan 24-31"): six slices V1..V6 in `.planning/phases/24-capital-safety-fixes/orchestrator/verify-2026-12-07/` (brief, V1..V6, INDEX.md with counts and every NEW item; 4176e703). No FAILED truth; every PARTIAL cites a round-2 ID or T-24-11213; V6: SC1-5 PARTIAL, SC6 VERIFIED, CAP-05/10/11/13/17 Complete marks no longer true, CAP-18 flagged (CR-27); recommends gaps_found.
+  - Done 2026-12-07: remaining item (1) below (24-VERIFICATION.md, 2adec319: gaps_found 1/7, 42 gap entries grouped R1..R7 + close-out); CAP-05/10/11/13/17 reverted (0d710c98); the pre-planning rulings are D-624 (WR-61: refuse snipes on a tripped breaker), D-625 (CR-22: check once and release), D-626 (WR-89: confirm-window floor + target-span rule), D-627 (WR-88: lock waits computed from settings), D-628 (force-sell: no budget, closable dialog), D-629 (D-380: one attempt), D-630 (D-385 confirmed), D-631 (SC1 reworded in 24-31's close-out); next free decision D-632.
   - Remaining: (1) one gsd-verifier consolidates V1..V6 into 24-VERIFICATION.md (fingerprint via `verification.fingerprint`), then `verification.status`; gaps = the 83 round-2 findings + T-24-11213 + the INDEX.md NEW items + CAP marks no longer true (requirement revert per execute-phase-requirement-revert.md). (2) Plan 24-31 (D-623: one plan sliced by subsystem: R1 buy path, R2 exits, R3 lock/settle/relays, R4 anti-rug, R5 database (CR-27 before any db:upgrade), R6 API/dashboard, R7 gate tools, close-out: gate run F, R10 after the last behaviour commit (AC-60), STATE/ROADMAP once, SEAL-24d). Before planning ask the operator the real-money rulings: WR-61 (snipes while a chain's anti-rug breaker is tripped), CR-22 (the no-double-sell guard's window under the lock vs D-466), WR-89 (MEV_CONFIRM_WINDOW_MS minimum), anything changing what is bought or sold; include the D-609 exit-sell-side AUD-TX-052 test. (3) Execute 24-31 (one slice per agent, pause before each spawn), then the gates again; update_roadmap / phase.complete only on `passed`.
   - Anti-patterns to avoid: a plan that registers a finding places it in the same commit (od_ref, wave D additions row, card findings entry) and runs `check.ts --stage phase24 --through-wave D`, not only triage; any signed-record hook must ignore records that are not its own op's (takeover- and cancel-tagged) — 24-31 adds a real-path test per route where a budgeted or fail-closed lender is taken over (WR-66, WR-75 are siblings); before any Agent() dispatch, present what it will do and wait for the operator's "go".
   - Infrastructure: orchestrator helpers in `orchestrator/` (gap-mkcard.sh needs `export ORCH_SP=<scratchpad>`; update its commit trailer, it names an old session). Gate-run per-file digests: re-create the scratch perfile.js from `proofs/wave-D/gate-run-E-a090291e/vitest-per-file.json`'s shape if needed. Next free decision D-624; next free finding IDs AUD-EXIT-049, AUD-TX-053, AUD-API-034 (check `.planning/audit/findings`).
@@ -210,7 +211,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 ## Session
 
 **Last session:** 2026-12-07T14:31:13.109Z
-**Stopped at:** Session resumed, proceeding to the consolidating verifier (24-VERIFICATION.md from `orchestrator/verify-2026-12-07/` V1..V6)
+**Stopped at:** Verification round 2 consolidated (gaps_found) and rulings D-624..D-631 recorded; next `/gsd-plan-phase 24 --gaps` writes plan 24-31
 **Resume file:** None (the 2026-12-07 hand-off was consumed; its content is in Blockers / Concerns, "Phase 24 gates round 2")
 
 ## Decisions
