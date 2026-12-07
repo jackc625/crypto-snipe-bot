@@ -1,6 +1,9 @@
 ---
 phase: 24-capital-safety-fixes
 reviewed: 2026-11-20T17:47:09.291Z
+reviewed_round2: 2026-12-07T00:00:00.000Z
+round2_files_reviewed: 87
+round2_base: 27fa2d87
 depth: deep
 files_reviewed: 96
 files_reviewed_list:
@@ -101,11 +104,11 @@ files_reviewed_list:
   - tsconfig.fork24.json
   - vitest.config.ts
 findings:
-  critical: 18
-  warning: 57
-  info: 59
-  total: 134
-  necessity: 5
+  critical: 28
+  warning: 101
+  info: 88
+  total: 217
+  necessity: 7
 status: issues_found
 ---
 
@@ -299,6 +302,212 @@ All 15 files were read; the read log at the end lists the ranges. I ran no scrip
   - `verify-prod-untouched.ts --redact-fork-url`: every child line and every wrapper line goes through the redactor, and the flag refuses to run without `ETH_FORK_RPC_URL`.
 
 I found no secret leak and no write to the live database in these files.
+
+## Round 2 (2026-12-07): how it was run
+
+Round 1 (above, 2026-11-20) reviewed the phase up to 27fa2d87. The gap round (plans 24-22..24-30) then changed 87 production files (src/, scripts/, dashboard/src/, the audit tools and .env.example), and the phase-gate code review ran again over exactly those files, with the operator's go: seven gsd-code-reviewer agents at deep depth, one per subsystem slice (R1..R7 below), each reading its files in full at HEAD 1a1f3f07 (the three largest lightly changed gate tools by changed hunk plus every enclosing function and caller) together with its diff since 27fa2d87, with a read log. Every reviewer had the operator's rulings (24-CONTEXT.md, up to D-623), this file's round 1, 24-REVIEW-DISPOSITION.md (deferred rows not re-reported) and the known open regression T-24-11213 (24-SECURITY.md; not re-reported, siblings hunted).
+
+Round 2 IDs continue round 1's numbering (CR-19..CR-28, WR-58..WR-101, IN-60..IN-88), so every round-1 ID and its recorded disposition stay as they were. Each round-2 finding names its slice and reviewer ID; IDs written inside a finding's text are that slice's own reviewer IDs or round-1 IDs (see "Round 2 ID Map"). These are the reviewers' findings as written; plan 24-31 writes a failing real-path test first for each before any fix, which is their verification (D-120).
+
+Round 2 totals: 10 critical, 44 warning, 29 info (83).
+
+## Round 2 summary by slice
+
+### Round 2 R1: buy path and boot
+
+Round 2 covers the 27 commits from 24-23 to 24-30 that touched this slice. They include:
+- the signing gates of 24-25: Stop, pause, breaker and shutdown, at the claim, in the lock and per attempt;
+- the required write-ahead intent;
+- the new boot order and the contained resume;
+- the acknowledged factory and Mint subscriptions;
+- the plain-text resend of a Telegram alert and the escaping of alert text;
+- the bytecode gate's proxy handling (D-256, D-569) and the bounded lock APIs;
+- the alpha-drop changes;
+- the persisted chain Stop (D-259) and the passthrough boot refusal (D-258);
+- the cancel and takeover tags of 24-30 (`ownIntentHashes`, `decideIntent`).
+
+What holds up under tracing:
+- **Intent hashes:** every reader that treats a hash as "the buy" now uses `ownIntentHashes`: `decideIntent`, `holdWhileBuyCanLand`, `signedAttempts`, the public leg's pinned nonce, `closedRecordsFromChain` and `deliberateOutcomeAfterError`. `appendIntentHash` keeps cancel and takeover entries out of the validity window. `decideIntent` checks own receipts first, then takeovers, then cancels, and treats every recorded hash as "ours" in the nonce scan. A raced cancel or takeover therefore resolves correctly in every order I traced.
+- **Shutdown:** a buy cannot get a new signature once a shutdown begins. It is refused at the claim, in the lock, at every attempt's build and at the deliberate public leg.
+- **D-258:** the passthrough refusal runs before preflight and before any position is resumed.
+- **Lock APIs:** the GoPlus, Mudra and Unicrypt reads are each one attempt, bounded by `withTimeout`.
+
+The defects are at the edges of these fixes:
+
+- **CR-01, bytecode gate:** the proxy fix resolves an implementation from the EIP-1967 slot without checking that the token's own code actually delegates to it. A token that writes a clean "decoy" address into the slot, and delegates its real logic elsewhere, passes as immutable. D-256's fail-closed DELEGATECALL rule only runs when no implementation is found.
+- **CR-02, alert text:** the CR-02 (round 1) fix escapes alert text but never bounds or redacts it. `escalate` and both process backstops still send the raw ethers message. An ethers `SERVER_ERROR` message embeds the RPC request URL, API key included, and the whole HTTP response body. So the BOT STOPPED alert can exceed Telegram's length limit and be lost even after the plain-text resend, and the RPC key is sent to Telegram and to every dashboard client.
+- **CR-03, anti-rug resume retry:** the per-position retry added by the CR-01 (round 1) fix can register a position while the chain's resume arm is still running its backfill. The position is then never added to the live rug-log subscription, and the log reports success.
+- **Warnings:**
+  - two more gaps in the proxy and upgrade detection (WR-01);
+  - the V2 sibling of the round-1 WR-05 dust-pool fix (WR-02);
+  - Telegram outcomes that still mark transient refusals as processed (WR-03);
+  - snipes that ignore the anti-rug circuit breaker (WR-04);
+  - a check-then-await window in the deliberate public leg (WR-05);
+  - a failed Stop save that cannot be retried (WR-06);
+  - a deliberate-buy pre-check that can shut the whole bot down (WR-07);
+  - a dashboard port conflict found only after positions are armed and snipes are live (WR-08).
+
+The necessity rubric (`~/.claude/gsd-core/references/necessity-review.md`) was read and applied. No new code meets it: the `!intent` throw in `submitBuyTx` guards an exported function boundary (D-ROLLBACK), and the escaping on top of the plain-text resend is deliberate defense in depth (D-363). Known items were not re-reported: the T-24-11213 budget-check regression (I looked for sibling cases in this slice and found none) and the round-1 rows deferred to Phase 29 (WR-09, IN-01, IN-02, IN-03, IN-05).
+
+### Round 2 R2: exit engine
+
+This round covers what 24-22..24-30 changed in the exit slice since 27fa2d87 (`git diff 27fa2d87..HEAD`, 7 files, +702/-167), read in the context of each whole file. I traced the callees that decide the outcomes: txManager `escalatePrivateSell`, the reconciliation step-aside and last-attempt logic, the bloXroute nonce cancel, the passthrough takeover path, `settleUnderLock`'s takeover-due exit, and the exit_attempts statements in db.ts.
+
+These parts hold as ruled:
+- the V2 public fallback's net-of-tax floor and its refusal of a 0 floor (D-250, AUD-EXIT-030/031). The V2 build and requote and the V2/V3 rebuilds all refuse, for every reason;
+- the per-reason give-up bound in place of the 60 s constant (CR-07);
+- the sell-lock refusal re-arm (CR-08);
+- the partial dust close (WR-15);
+- the reset of the failed-exit count by a landed sale (WR-11);
+- the WR-13 rejoin;
+- the AUD-EXIT-039 preempted reset-first approval;
+- the alertNoWait conversions;
+- the D-600 cancel tag on the full private sell and both fallbacks.
+
+T-24-11213 is known and not re-reported here.
+
+Findings, most serious first:
+
+1. **CR-01:** the AUD-EXIT-034 fix runs the no-double-sell guard's full reconcile window while the routine sell holds the wallet lock. No step-aside is possible during it. An anti-rug sell of another position therefore waits up to the confirm bound (45 s, up to 105 s with the RPC slack) behind every missed private sell, which breaks the priority-lane guarantee. Under the lock the second window protects against nothing: the private attempt and the fallback share the same nonce, so they cannot both mine. D-466 recorded the wait, but it did not consider the anti-rug lane.
+2. **WR-01 (T-24-11213 sibling):** the partial take-profit's attempt recorder is fail-closed. On passthrough and bloXroute, a takeover-tagged record comes in through the lender hook, and if the write fails the recorder throws into the anti-rug taker. The taker then sends nothing.
+3. **WR-02, WR-03 (D-599 gaps):**
+   - WR-02: the on-chain identification looks only at the attempt row's first nonce. A full sell that stepped aside signs its next attempt at a new nonce, so that row is resolved not-landed from the other op's transaction at the old nonce. This is the T-24-11711 class: a landed sale that is never recorded.
+   - WR-03: an attempt whose created_block fell back to 0 is scanned from genesis. It never resolves, and it blocks that position's partial take-profits for good.
+4. **WR-04..WR-07:**
+   - WR-04: the fallback's takeover approvals still skip reset-first (the WR-16 sibling sites).
+   - WR-05: an upgraded fallback whose anti-rug rebuild has no floor releases the wallet lock with its sell still pending.
+   - WR-06: the chain-truth recorder skips 24-27's close rules.
+   - WR-07: the anti-rug give-up bound does not cover the upgrade wait.
+
+I read the necessity rubric (`~/.claude/gsd-core/references/necessity-review.md`). It gives one necessity finding (IN-03).
+
+### Round 2 R3: wallet lock, settle and relays
+
+Round 2 covers the gap-round changes to the per-chain wallet lock (D-257), the settle helper (WR-25/26/27/28, IN-21/23/24 fixes), the relays (the passthrough sign-then-broadcast change, the bloXroute nonce cancel D-426/D-600, the Flashbots and bloXroute late-lender fixes AUD-TX-036/050/051) and the shared reconciliation helper.
+
+The per-chain lock keying is consistent. Every `withNonceLock`, `currentNonceLockScope` and stuck-mark call passes the same `chain.name`. The run-hold release reorder (AUD-TX-044) is sound. The remaining defects are in how the fixes interact:
+
+- **CR-01:** the WR-27 fix stops counting a scan with a failed block read as empty, but it never gives up. A consumed nonce can then hold the wallet lock indefinitely, with no stuck mark and no alert, and every anti-rug sell on that chain waits behind it.
+- **CR-02:** AUD-TX-051 hands the lender's hashes to the no-double-sell guard only on the `SubmitResult` path. On a Flashbots takeover whose builder fanout throws after `sendBundle`, the handle carries the takeover hash without the lender's hashes. If the lender mines, the guard reads it as landed-not-ours and skips the public fallback. That is the CR-14 harm again.
+- **T-24-11213 family** (known; not re-reported): it has siblings. A take-profit's fail-closed recorder and a buy intent's DB write also run on the taker's path (WR-03). Dead taker hashes switch off the lender's D-05 ladder for public and bloXroute takers, the same harm WR-25 had for Flashbots (WR-01). A lost race that shows up as a broadcast or simulation refusal fails the anti-rug sell instead of re-signing it (WR-02). The bloXroute cancel ignores the exit's anti-rug upgrade (WR-04). A grant is never settled 'taken' when the takeover lands in the helper's window (WR-10).
+- **Alerts:** one alert the round-1 fixes missed is still awaited inside the lock (WR-07). Failure alerts that tell the operator to "resubmit manually" are sent before the bloXroute cancel decides that the relayed transaction actually landed (WR-08).
+
+### Round 2 R4: anti-rug and WebSocket owner
+
+Round 2 of the anti-rug detector and chain WebSocket owner, from 27fa2d87 to HEAD. Fourteen commits changed these files: 24-24 (G1, all fourteen findings), 24-25, 24-26 and 24-27. I read all three files in full at HEAD and the whole diff in its file context. I also traced the callers in `src/bot.ts`: the resume Step 3/4 helpers, the DEX subscriber's `backfill` and `stopAntiRugHttpPollers`. Round-1 findings CR-10..CR-13, WR-18..WR-23, IN-17 and IN-18, and the rulings D-40..D-45, D-453 and D-318..D-353, were taken as intended behaviour. I did not re-report the deferred rows.
+
+The restart resume (deferArm, boot checkpoint, resumeFrom), the confirm-gate re-read retry, the checkpoint holds for gates and escapes, the coverage proof and the HTTP single-poller guard do what their commits say on the paths their tests drive. Two defects get past the CR-11 fix (AUD-ANTIRUG-029). Both lose a rug after an RPC error on the default configuration:
+
+- **CR-01:** the rug-event closer closes an event whose first evaluation is still running. When that evaluation then ends `unknown` (an RPC timeout, 15 s by default, is longer than one ETH block), `markUnknown` does nothing because the event is no longer `open`. The rug is closed as handled-safe, the checkpoint moves past it, and nothing alerts. This is the CR-11 failure again, through timing.
+- **CR-02:** the backfill and the HTTP poller call the closer with each chunk's `to + 1`, so every chunk counts as a new block toward `retryBlocks`. On ETH (10-block chunks, `retryBlocks` 25), a transient error during a restart backfill closes the event `closed-unevaluated` within seconds instead of after 25 blocks.
+
+The warnings are gaps between the fixes. A failing backfill blocks the coverage check and the re-subscribe. A `disconnected` that arrives during the arm's awaits is overwritten by `healthState = 'connected'`, which suppresses the >60 s alert. The WR-23 fix still has an open window during the re-attach. A deferred arm leaves `wsArmed` false, so health reads `starting` forever. Every new registration drops the live subscription before the node has acknowledged the new one.
+
+The necessity reference was read. No finding met its evidence rule, so `necessity: 0`. As instructed, I ran no tests, builds or bot.
+
+### Round 2 R5: database, settings, risk and redaction
+
+I read all ten files in full at HEAD and diffed each one against `27fa2d87`. I then followed the call chains into the code they depend on: `src/utils/processLock.ts` (HEAD, and at the pre-phase base `3b7f30c1`), `src/main.ts`, `src/utils/exitBudget.ts`, `src/utils/mevStrategies/reconciliation.ts` (`buildReconcileConfig`, `reconcileInclusionBoundMs`, `gweiToWei`), `src/utils/nonceAuthority.ts` (the wait-bound keys), the `ownIntentHashes` and `cancel` consumers in `src/bot.ts`, `src/exitEngine.ts` and `bloxroute.ts` (by grep), `src/utils/logger.ts`, and the `migrateSchema` callers in `scripts/db-init.ts` and `scripts/check-real-db-migration.ts`. I ran no tests, builds or scripts, and I opened neither `.env` nor `data/`. I did list the repo root: it holds `.bot-state.json.bak` and no `.bot-state.json`, so the legacy JSON import is not pending on the live database.
+
+**What the round-1 fixes got right.** I traced the schema 7 to 18 path step by step under one transaction:
+- **One transaction.** `migrateSchema` now runs inside `db.transaction`. Inside db:upgrade's `BEGIN EXCLUSIVE` this becomes a SAVEPOINT, and each step's own `db.transaction` nests as a further savepoint.
+- **user_version rolls back.** It lives in the database header, so it rolls back with everything else.
+- **No PRAGMA that refuses to run in a transaction.** No step issues one (for example `foreign_keys`).
+- **Foreign keys.** Step 11's `ADD COLUMN ... REFERENCES` has a NULL default, which SQLite requires while foreign keys are enforced. Step 13's rebuild drops a child table only, and its new orphan check refuses by name before the copy.
+- **Rewrite before the steps.** The `'mainnet'` rewrite now runs before the steps, so step 11's chain-keyed backfill sees one chain name.
+- **Owner claim.** It writes only a NULL owner, in lower case.
+- **WR-31 is fixed.** Every refusal the probe can decide is now made before the read-write open. A refusal after the open throws without `close()`, and `main.ts` exits on the failed `require` within a microtask.
+- **IN-30 is fixed.** The probe retry never opens the live file.
+- **Intent and exit-attempt hash tags.** The `cancel` tag is excluded from the validity window in `appendIntentHash` and from `ownIntentHashes`. Every consumer I found filters it out.
+- **Exposure (WR-33) is fixed.** An open position whose sold share is unknown now counts its whole cost as deployed.
+- **Redaction (IN-28) is fixed.** It now covers the bare and `0x` forms of hex keys and every secret-named key.
+
+**The defects.**
+- **CR-01, the blocker.** It affects the upgrade the operator is about to run. db:upgrade cannot see a running bot of the build that wrote the schema-7 database. That build takes its process lock in a different folder, and in WAL mode `BEGIN EXCLUSIVE` does not conflict with an idle connection. The live copy had no `exit_state` rows, so an idle old bot writes nothing and the "changed since backup" check cannot catch it either. The upgrade then commits underneath a running old bot. The new bot's own boot lock is blind to it in the same way. The cause predates `27fa2d87`, and round 1 did not report it.
+- **WR-01.** The fix for CR-17 raised the minimums of the two nonce-lock wait keys to fixed numbers. Those numbers were derived from the defaults of other keys, and no cross-key rule ties them together. By the repo's own worst-case arithmetic, even the defaults leave a legitimate hold longer than the wait bound.
+- **WR-02.** `MEV_CONFIRM_WINDOW_MS` was moved onto the strict parser but keeps a minimum of 1 ms. Writing the value in seconds by mistake (`45`), the exact error CR-17 named, still passes boot and preflight.
+- **Three Info items:** an outdated header comment, an owner-claim outcome that is never reported, and a preflight probe without the IN-30 retry.
+
+I read the necessity rubric (`~/.claude/gsd-core/references/necessity-review.md`) and applied it. No candidate met its evidence rule: the per-step `user_version` stamps are deliberate defence in depth, which the rubric excludes.
+
+### Round 2 R6: API and dashboard
+
+Round 2 reviews what plan 24-28 (G6) changed since 27fa2d87 in the API and the dashboard, plus 248eab01 (24-26: the nonce lock keyed by chain), which reached `src/api/emergencyJob.ts`.
+
+**What holds up.** I traced each round-1 fix in this slice to the code at HEAD:
+- **Job containment (WR-36).** `runPositionSafe` is used by both loops, and the job-level catch now finalizes `queued`, `blocked` and `waiting-for-wallet` rows.
+- **Press during a running job (WR-37).** A press adds positions opened since the job started (`addedCount`).
+- **Stuck marks (WR-38).** Marks are matched by chain and wallet, and the lock is keyed by chain (248eab01).
+- **Late outcome (WR-39).** The exit's late outcome is always written in.
+- **Pause failure (WR-40).** It reaches the dialog.
+- **Job panel (WR-41).** 404s are bounded, the panel can always be closed, polling stops on unmount, and `GET /jobs/current` re-attaches it after a reload.
+- **Pause banner (WR-44, WR-45).** The 503 is applied, and Resume is tied to its pause.
+- **WebSocket upgrade (WR-46).** An error listener is attached before any rejection write. ws's own `handleUpgrade` adds and removes its listener around ours, so removing ours in the callback is correct.
+- **Position rows (WR-47).** Each row uses its own `buy_id`.
+- **P&L cell (WR-48).** The table cell shows "P&L unavailable".
+- **Anti-rug wording (WR-49, WR-50).** The tile sentence and the breaker headline are fixed.
+- **24h P&L basis (WR-51).** It is now computed from sell-side events.
+- **/health split (IN-36).** The anti-rug state and the stuck wallets moved behind the session.
+- **Chain Stop (IN-39, D-259).** The stop is saved and fails closed. A stop whose listener pause rejects answers ok with a warning and still broadcasts.
+- **Emergency pause time (IN-42).** The pause time is kept.
+- **Live value (IN-40).** The value is quoted on the stored DEX only, as an exact bigint.
+- **REST hydration (IN-50).** It is ordered against pushes.
+- **Socket loop (WR-43).** It stops for good on unmount.
+
+**What does not hold up.** There are ten Warnings. Nine are about what the operator sees, and one is a capital-path gap in the job.
+- **Money figures that are wrong.**
+  - The rebuilt "Total P&L" card still adds each open position's realized P&L. For an unsold position that is the whole cost as a loss: WR-48's defect, moved from the cell to the card.
+  - The Emergency job summary says "0 still held" when every unsold row is `skipped`.
+  - The 24h P&L and Total Exposure cards read "+0.0000" and "0.0000" whenever `/health` answers 503 (any chain's RPC degraded) or a request fails.
+- **Protection claims that can be false.**
+  - The Stop note and the Stop dialog still say anti-rug "protects" held positions while anti-rug is in dry-run (the shipped default) or its breaker is tripped.
+  - The dashboard never re-reads the chain anti-rug states after a reconnect (the new `/api/health/detail` is read by nothing), so a missed push leaves "connected" and "protects" on screen indefinitely.
+  - Every 5 s `positions_update` push wipes the per-position anti-rug badge, so the "exit FAILED" and "halted" badges vanish.
+- **Control-path robustness.**
+  - The Force Sell dialog cannot be dismissed while its unbounded sale runs. It covers the whole dashboard, Emergency Sell All and Pause included.
+  - The one top-level ErrorBoundary sits above the Layout and the socket provider and is never reset on navigation.
+  - In the job, a position's exit-monitor timers are cleared before its budget is computed. A throw there, the very case `runPositionSafe` was added for, leaves the position held with no exit poll.
+
+**UI-REVIEW item 19 (a failed-held row looks like a sold row).** I judged this one as asked. On its own it states nothing false: the row reads "failed (still held)" and the reason is beside it. It is Info (IN-01). The money-misleading part of the job panel is the summary's count, which is WR-01.
+
+**No Critical.** No finding here signs a wrong transaction on its own. WR-02 is the closest: it has CR-08's consequence, but only behind a runtime config throw that boot validation should normally prevent.
+
+**Necessity.** I read `$HOME/.claude/gsd-core/references/necessity-review.md` and applied it. There is one necessity finding (WR-10). The dashboard's own null-`tradeId` branches are network input (a trust boundary), so they are not flagged.
+
+**Known items not re-reported:** IN-35 and IN-37 (deferred, Phase 29), IN-45, IN-46 and IN-47 (deferred), and the UI-REVIEW's open styling and accessibility items (ARIA, `text-red-400`, the sticky header, typography, spacing).
+
+### Round 2 R7: gate tools and seal verifier
+
+This round covers what changed in the nine gate tools since 27fa2d87: plans 24-22, 24-26, 24-28 and 24-29. The question for this slice is whether any tool can now pass a broken state, refuse a valid one, or be bypassed.
+
+**Changes that hold up:**
+
+- **CR-18 (revert-proof).** A `kind: 'finding'` record now needs at least one `Fixes:` commit and a full-SHA `provedAt`. Every proving check then runs. I found no remaining path that skips them.
+- **WR-57 and D-499 (commit check).** Every Ratifies-shaped line on a judged commit or a merge is either exact on a non-merge `behavior:` commit, or it is reported as `ratification-invalid`. Under D-499, a `behavior-without-id` violation is withdrawn only when:
+  - the ratifier is a later commit that descends from the ratified one;
+  - the ratifier cites an ID whose register record is in both commits' trees;
+  - the commit has not already been ratified.
+
+  `behavior-unknown-id`, merge violations and invalid ratifications cannot be cleared. Being able to clear any ID-less commit by citing any old ID is the downside D-499 accepted, so it is not reported.
+- **ESC-SECRET-05 (seal-verify).** The new `REVIEWED_HITS` entry matches the ruling record's `reviewed_hits` exactly: rule id, file, commit, line 4, column 6. `checkReviewedList` still requires that record, committed at `sealed_sha`, for every entry. The scope is not widened.
+- **IN-57 (fork-capture).** A pool hint that the receipt does not burn is now refused per candidate. This fails closed.
+- **IN-58 (R9 sweep).** Only an `ESRCH` pid counts as ended. A live pid, an `EPERM` pid or a name with no pid keeps the folder. This fails safe.
+- **red-proof-conversions.** Both new `find` strings occur exactly once in `src/bot.ts` (lines 443 and 523). The tool enforces that before any run.
+- **Realpath mock checker.** The parse cache and the per-folder resolution cache keep the same file set and the same checks.
+
+**Problems found:**
+
+1. **Signing census (CR-01).** The census was moved to the chain-first `withNonceLock(chain, wallet, op)` signature mechanically. It still ties only the wallet half of the lock key to the site's signer. A lock taken under the wrong chain is still counted `locked`, with its key tied. That is the AUD-TX-037 / CR-15 bug class.
+2. **Flip gate (WR-01).** WR-54 was "shaped so named flips still pass" (D-268). As a result, any one failed test now explains every other failure signal in the run. A named flip hides:
+   - a file-level hook error;
+   - extra errors on the flipping test;
+   - a non-zero exit that Vitest reports without the unhandled-errors banner.
+
+   The report-side half of the fix is in practice unreachable with Vitest 4.1.1.
+3. **R9 migration check (WR-02).** The new content-hash rule exempts `trades` on the operator's real 7 to 18 range, because versions 9, 10 and 11 declare it. Two `trades` columns are then checked only in aggregate, never row by row: `status` and `amount_in`.
+
+---
+
 
 ## Critical Issues
 
@@ -724,6 +933,287 @@ if (kind === 'finding') {
     else { /* the existing claims / testFiles / hashes / assertions / RED block */ }
 ```
 Then add a self-test case: a record with `fixCommits: []`, no `provedAt` and two clean GREEN runs must be INVALID.
+
+### CR-19: The bytecode gate trusts a "decoy" EIP-1967 implementation slot; the token's own DELEGATECALL is never checked once an implementation resolves
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID CR-01
+
+**File:** `src/utils/honeypot/bytecodeScan.ts:250-256`, `:271-286`; `hasDelegatecall` at `:135-148`
+
+**Issue:** The gate reads the EIP-1967 implementation slot (`:250`). When the slot is non-zero, it takes that address as "the implementation", scans that address's code, and checks the admin slot and the UUPS selectors. The token's own DELEGATECALL check only runs on the `implementation === null` branch (`:271-273`). Nothing verifies that the token's own code actually delegates to the slot's address. Any contract can write any value into that storage slot.
+
+Failure scenario (a token built to evade this gate):
+1. The constructor stores a clean, immutable ERC-20 address in `0x3608…2bbc` and leaves the admin slot zero. That contract has no setter selectors, no UUPS entry point and no DELEGATECALL.
+2. The token's own dispatcher has none of the 19 setter selectors. Its `transfer`/`transferFrom` DELEGATECALL a logic address kept in another slot, which the owner can change.
+3. The gate resolves `kind = 'eip1967'`, scans the decoy (clean) and finds the admin slot zero. It never calls `hasDelegatecall(code)` on the token, so it returns `isMutable: false`.
+4. The honeypot round trip passes, because the current logic is benign, and the snipe buys.
+5. The owner points the logic slot at a sell-blocking contract. This is exactly the "owner flips tax mid-position" attack that HONEY-12 and D-256 exist to refuse.
+
+Separately, `hasDelegatecall` only looks for `0xf4`. `CALLCODE` (`0xf2`) also runs foreign code against the caller's storage. It is still a valid opcode on every enabled chain, so a token can use it to get the same mutability and pass the unresolved-proxy check too.
+
+**Fix:** Fail closed on the token's own delegation unless it is provably the resolved proxy:
+
+```ts
+// after resolving `implementation` / `kind`
+const ownDelegates = hasDelegatecall(code); // extend hasDelegatecall to treat 0xf2 (CALLCODE) like 0xf4
+if (kind === 'eip1967' && ownDelegates && !isKnownEip1967ProxyRuntime(code)) {
+    markers.push('delegatecall-proxy-unscanned'); // the slot names an implementation the token's code is not shown to use
+}
+if (implementation === null && ownDelegates) markers.push('delegatecall-proxy-unscanned');
+```
+
+`isKnownEip1967ProxyRuntime` should match the audited proxy runtimes the gate intends to accept: the OpenZeppelin ERC1967Proxy and TransparentUpgradeableProxy runtimes, whose only DELEGATECALL target is `sload(IMPLEMENTATION_SLOT)`. A weaker alternative is to require the token's code to contain `PUSH32 0x3608…2bbc`. Add a real-path RED with a decoy-slot token.
+
+### CR-20: Escalation and BOT STOPPED alerts still carry the raw, unbounded ethers message (RPC URL with API key, full HTTP body), so they exceed Telegram's limit and are lost, and they leak the RPC key
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID CR-02
+
+**File:** `src/bot.ts:5012-5019` (`escalate`), `src/bot.ts:6060-6064` (`onUnhandledRejection`), `src/bot.ts:6092-6096` (`onUncaughtException`), `src/bot.ts:4504-4515` and `:3928-3930` (`alertErrorText`: capped at 300 characters but not redacted), `src/utils/notifier.ts:97-120`, `src/utils/telegramMarkdown.ts:11-13`
+
+**Issue:** The 24-25 fix (D-363) escapes `_ * \` [` and resends an HTTP 400 once as plain text. That only covers one kind of 400: "can't parse entities". The text itself is still the raw error message:
+- `escalate` sends `escapeTelegramMarkdown(err.message)` with no length cap.
+- Both process backstops do the same with `reason.message`.
+- `alertErrorText` caps the text at 300 characters but does not redact it.
+
+When an HTTP JSON-RPC call fails, ethers v6 throws `SERVER_ERROR`. `FetchResponse.assertOk` (`node_modules/ethers/lib.commonjs/utils/fetch.js:828-844`) puts `info: { requestUrl, responseBody, responseStatus }` into the error, and `makeError` (`errors.js:100-125`) appends every `info` field to `err.message`.
+
+Failure scenario: the RPC provider has an outage and returns a 502 with a gateway HTML page of several KB. A boot step, the resume, or any un-awaited path hits it. The result is one of:
+- `escalate`: for example `exit.resume.failed`, `buy.intent.watch-failed`, `deliberate.failed`, `mev.health-check.failed`;
+- `onUnhandledRejection`, which sends the "*BOT STOPPED* … positions are now UNMONITORED" alert.
+
+Each of these alerts:
+1. Exceeds Telegram's 4096-character limit, so Telegram answers `400 Bad Request: message is too long`.
+2. Is resent as plain text by `postTelegram`, which gets the same 400. The alert is lost, and only a warning is logged.
+3. Puts `requestUrl`, the full Alchemy/RPC URL including its API key, into the Telegram message (on the shorter variants that do fit) and into the dashboard `notification` broadcast that every connected session receives (`notifier.ts:131-136`, `:160-166`). Even `alertErrorText`'s 300-character cut keeps the URL, because it comes near the start of `info=`.
+
+The round-1 CR-02 harm, the unattended operator never learning the bot stopped, is therefore still reachable, and on the failure class (RPC outages) where it matters most. D-50 redacted secrets only in the notifier's own failure logs. AR-24-17 defers logger-wide redaction to Phase 29, but alert and broadcast text are not log sites, and no deferral covers them.
+
+**Fix:** Build every alert's error text through one helper that redacts first and then bounds the length, and bound the whole message in the notifier as a backstop:
+
+```ts
+// bot.ts
+import { redactText } from './utils/redact';
+function alertErrorText(err: unknown): string {
+    return escapeTelegramMarkdown(redactText(err instanceof Error ? err.message : String(err)).slice(0, 300));
+}
+// use alertErrorText in escalate(), onUnhandledRejection(), onUncaughtException()
+
+// notifier.ts postTelegram: last line of defence
+const MAX_TELEGRAM_TEXT = 4000;
+const body = text.length > MAX_TELEGRAM_TEXT ? `${text.slice(0, MAX_TELEGRAM_TEXT)}…` : text;
+// and broadcast the same redacted/bounded text to the dashboard
+```
+
+Add a test that drives `escalate` with a real ethers `SERVER_ERROR` carrying a 10 KB body and a keyed URL, and asserts that the text sent is under 4096 characters and contains no key.
+
+### CR-21: A resumed position whose anti-rug registration is retried while the chain's resume arm is still backfilling is registered but never added to the live rug-log subscription
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID CR-03
+
+**File:** `src/bot.ts:5420-5441` (`retryResumedRegistration`), `src/bot.ts:5397-5400` (`armResumedChain`), `src/bot.ts:5576-5585`, `src/bot.ts:5612-5629`; `src/anti-rug/detector.ts:1043-1046`, `:1258-1294`, `:1411-1415`
+
+**Issue:** When a resumed position's registration throws (`:5578-5584`), `retryResumedRegistration` schedules a retry one block later (12 s on ETH). Each retry chooses `deferArm: !resumeArmedChains.has(chain)`. `armResumedChain` adds the chain to `resumeArmedChains` only after `startChainAntiRugListener(ctx, { resume: true })` has finished. That function:
+1. snapshots the address union and subscribes it (`refreshRugLogSubscription`, detector `:1262`, `:1413`);
+2. then awaits `backfillSinceLastSeen` over the whole downtime (`:1293`).
+
+With ETH's 10-block `getLogs` cap, a downtime of a few hours means hundreds of sequential calls, which takes far longer than 12 s. A retry that fires inside that window sees `armed === false` and registers with `deferArm: true`. A deferred registration only notes the boot checkpoint and returns (detector `:1043-1046`); it never refreshes the subscription. The arm's subscription was built before the position existed in the registry.
+
+Failure scenario:
+1. The bot restarts after an overnight stop.
+2. One position's registration hits a transient DB or RPC error and is alerted as *[ANTI-RUG NOT ARMED]*.
+3. 12 s later, while the arm is still backfilling, the retry succeeds and logs `antirug.resume.register-retried` with `armedLate: false`. No "armed late" alert is sent.
+4. The position is in the registry, so no further retry runs, but its pair is not in the live `eth_subscribe` filter.
+5. A later LP pull on it is not seen live. It is caught only if another position opens or closes, or the WebSocket reconnects. The operator was told it is protected.
+
+With anti-rug live this is an undetected rug on a held position. Today, with ETH in dry-run, the D-LIVE-GATE evidence for that position is silently missing.
+
+**Fix:** Make a deferred registration that lands after the chain's arm has subscribed refresh the subscription itself:
+- Mark the chain "armed" (or "subscribed") before the backfill starts, not after `startChainAntiRugListener` returns.
+- Or, in `retryResumedRegistration`, after a deferred registration, await the chain's in-progress arm promise and then call `startChainAntiRugListener(ctx)` (refresh) if the chain was armed meanwhile.
+
+```ts
+// bot.ts
+const resumeArming = new Map<string, Promise<void>>();
+async function armResumedChain(ctx: ChainContext): Promise<void> {
+    const p = startChainAntiRugListener(ctx, { resume: true }).then(() => { resumeArmedChains.add(ctx.chain.name); });
+    resumeArming.set(ctx.chain.name, p);
+    await p;
+}
+// retryResumedRegistration, after `await resumeAntiRugPosition(ctx, trade, { deferArm: !armed })`:
+if (!armed) {
+    await resumeArming.get(ctx.chain.name)?.catch(() => undefined);
+    if (resumeArmedChains.has(ctx.chain.name)) await startChainAntiRugListener(ctx); // add it to the live filter
+}
+```
+
+Add a real-path case: the first registration fails, the backfill is held, the retry runs during the backfill, and the test asserts that the pair is in the live subscription after the arm completes.
+
+### CR-22: The no-double-sell guard reconciles for a full confirm window under the routine sell's wallet lock, so anti-rug sells of other positions wait behind it (priority lane broken; the window buys no safety)
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID CR-01
+
+**File:** `src/exitEngine.ts:3291-3304` (afterMiss), `:2692-2697` (submitPrivateSell calls it before releasing); `src/utils/mevStrategies/reconciliation.ts:1245-1248`, `:1677-1700` (cross-reference)
+**Issue:** d2660f2d (AUD-EXIT-034, CR-09) moved the guard into `submitPrivateSell`'s lock body through `afterMiss`. That callback runs `reconcileInclusion(lastSignedHash, lastNonce, ..., rcfg.confirmWindowMs, ...)` with no `stopWhen`. For a missed attempt (nonce unused, no receipt) it polls until its deadline: the confirm window, which `reconcileInclusionBoundMs` bounds at 45 s + 4 × RPC_TIMEOUT_MS = 105 s by default. The escalation had already run the same full window on that same last attempt before it threw `budget-exhausted` (`reconciliation.ts:1580-1700`). So every missed private sell now holds the wallet lock for a second full window.
+
+During that window the routine holder never calls `stepAside()`. The step-aside only runs inside the escalation's per-attempt boundary (`sellBoundary`), and `settleUnderLock` does not lend (no takeover is possible), so a queued priority op cannot get in. The reconciliation comment at `:1245-1248` ("After its LAST attempt ... its escalation ends at once and releases the lock") is no longer true.
+
+Under the lock the window also protects against nothing. No other op can consume nonce N while the guard holds the lock. If the private attempt is still unmined after the escalation's window, the public fallback signs at the same nonce N (its approval or its swap). A late landing of the private attempt and the fallback then compete for one nonce, and only one of them can mine. On bloXroute the cancel has already settled the nonce inside the strategy. On passthrough the send has already settled under the lock. D-466 (24-27-SUMMARY) records "other wallet ops wait behind a missed private sell's guard (up to the confirm window)". It does not weigh the anti-rug lane (AC-24: an anti-rug sell waits at most one attempt window behind a routine op).
+
+**Failure scenario:** token A's stop-loss exit misses both Flashbots attempts at high gas. The escalation runs its 45 s window on attempt 2 and throws, and `afterMiss` starts a second 45 s window while still holding the lock. Token B's LP is pulled during that window. B's anti-rug exit queues in the priority lane and waits up to 45 s (105 s with slow RPCs), which is 4 to 9 ETH blocks or 15 to 35 BSC blocks, before it can sign. A routine take-profit or snipe buy waits the same way. The same happens behind an anti-rug exit's own guard.
+**Fix:** under the lock, one probe is enough. Reconcile with window 0 (receipt and nonce once, with the lender hashes), because the shared nonce already rules out a double sale:
+
+```ts
+// afterMiss, inside submitPrivateSell's lock hold
+recon = await reconcileInclusion(
+    missed.lastSignedHash, missed.lastNonce, ctx.wallet, ctx.httpProvider,
+    0, rcfg.pollMs,                                  // no second window: no other op can use the nonce while we hold the lock
+    missed.lastLenderHashes?.length ? { lenderHashes: missed.lastLenderHashes } : {},
+);
+```
+
+When the last attempt's Flashbots `lastTargetBlock` is still ahead (MEV_BUY_TARGET_BLOCKS up to 8, 96 s, which can outlast the 45 s window), wait at most until that block passes, not for a full window. Update the reconciliation comment at :1245-1248 and record the change against D-466.
+
+### CR-23: An incomplete consumed-nonce scan is retried forever with the wallet lock held: no bound, no stuck mark, no alert, anti-rug blocked
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID CR-01
+
+**File:** `src/utils/txSettle.ts:435-451` (findConsumer), `src/utils/txSettle.ts:631-661` (the `latest > nonce` branch), `src/utils/txSettle.ts:436` (the 257-block range)
+**Issue:** AUD-TX-042 (WR-27) made `findConsumer` return `'incomplete'` whenever any block read failed, and the caller then only logs `tx.settle.scan-incomplete` and loops (635-637). Only a `'none'` scan increments `emptyScans`, so an incomplete scan never reaches `MAX_EMPTY_SCANS`, never calls `mark()`, never alerts, and never returns. The nonce is already consumed (`latest > nonce`), so the D-04 condition "confirmed used or replaced" is met; the lock is kept only to attribute the consumer. The `eligibleWaiter()` takeover branch sits in the same `else if` chain (662), so it is never reached either. A queued anti-rug sell therefore cannot get the lock until every block read succeeds in one pass.
+
+The scan range makes this likely:
+- With no `startBlock` (its read failed at the send), `from = head - 256` (436).
+- Once a settle has lasted more than 256 blocks (13 min on BSC, 51 min on ETH; a D-05 quarantine routinely does), `head - 256 > startBlock - 3` as well.
+
+Each pass is then 257 sequential `getBlock(n, true)` full-block reads every 4 s, each bounded only by `rpcTimeoutMs()`.
+**Failure scenario:** On BSC a public exit approval settles, and its `startBlock` read times out. The nonce is consumed by a transaction the settle did not sign (for example, the operator's manual cancel). Each check then issues 257 full-transaction block reads. The RPC rate-limits (HTTP 429) or caps the response size of a full BSC block, so at least one read fails per pass, and every pass is `'incomplete'`. The settle never returns, and the wallet lock on BSC is held indefinitely. A rug fires on another position. Its anti-rug sell queues, times out at `NONCE_LOCK_PRIORITY_WAIT_MS` with an alert that names only the holder, re-queues at the next poll, and times out again. GET /api/health shows no stuck wallet. Before the fix the settle gave up after 3 scans; the fix removed the only bound.
+**Fix:** Bound attribution separately from settlement. Once `latest > nonce`, the nonce is decided, so do not hold the lock to attribute it. Options:
+- After N incomplete scans, or T ms (e.g. 3 x `PUBLIC_TX_WAIT_MS`), return a new outcome such as `{ kind: 'nonce-consumed', hash: null, attribution: 'incomplete' }` that callers treat like the current null-hash case. A buy intent or exit attempt row decides it later from chain truth outside the lock (D-599 already does this for exit attempts).
+- Or, while only attribution is pending, mark the wallet stuck and alert at the 10 x bound rate, and break out as soon as an eligible priority waiter is queued.
+
+Also cap the per-pass range at `startBlock - 3` when it is known (never `head - 256` for an old settle). Read blocks newest-first, stop at the first block below `startBlock`, and stop a pass at the first failed read instead of issuing 256 more.
+
+### CR-24: A Flashbots takeover whose builder fanout throws leaves the lender's hashes off the handle, so the no-double-sell guard reads the lender's mining as landed-not-ours and skips the public fallback
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID CR-02
+
+**File:** `src/utils/mevStrategies/flashbots.ts:557-560`, `:576-590`, `:355-389`; `src/utils/txManager.ts:277-283`; `src/exitEngine.ts:3293-3300, 3364-3380`
+**Issue:** AUD-TX-051 passes the lender's hashes to the guard only through `SubmitResult.lenderHashes`. The helper copies them to `broadcast.lenderHashes` (reconciliation.ts:1513-1523) only after `submit` returns. In `signAndSubmit`, once `sendBundle` succeeds, the handle is written with the takeover hash and nonce (557-560). Then the raw multi-builder fanout runs, and any non-TIMEOUT failure throws: `res.error` at 589, or `resp.assertOk()` on a relay 5xx at 169. The throw leaves `submit` before `raceUntilCannotLand` and before `{ ...result, lenderHashes: tk.priorHashes }` (388), and it propagates through the helper. `escalatePrivateSell` returns `landed:false` with `lastSignedHash` set to the takeover hash at the lent nonce and `lastLenderHashes` undefined (the handle never got them). The bundle already went to the relay for its first target block and can still land, and the lender's public transaction can still mine.
+**Failure scenario:** On ETH an anti-rug sell takes over a settling public approval (D-58 (b): the approval would have mined shortly). `sendBundle` succeeds. The fanout call for target block +1 returns a JSON-RPC error (rate limit) and throws. One block later the approval mines at nonce N. The guard's `reconcileInclusion(takeoverHash, N, …, {})` sees the nonce advanced with no receipt for the takeover hash and no lender hashes to check, so it returns `landed-not-ours`. That sets `privateInclusionInconclusive` and defers the public fallback: the anti-rug sell is not made, in the middle of a rug, and the operator gets an "inspect whether the private sell landed" alert. This is the exact CR-14 chain on a path the fix did not cover.
+**Fix:** Write the lender hashes to the handle at the moment the takeover attempt can reach the relay, not only on return. In `signAndSubmit`, wherever `broadcast.signedTxHash` and `submittedNonce` are written (530-533 and 557-560), also write `broadcast.lenderHashes = tk !== null ? tk.priorHashes : undefined`. Alternatively, `submit` can catch the throw from `signAndSubmit` when `tk !== null`, set `broadcast.lenderHashes` and rethrow. Give the bloXroute and passthrough takers the same rule. Add a real-path test: a Flashbots taker, a fanout error after `sendBundle`, and the lender mined in the guard's window. It must read `lost-race` and run the public fallback.
+
+### CR-25: An evaluation still running when the next block arrives has its rug event closed as handled-safe; a later `unknown` cannot reopen it, so a timed-out rug read is lost (CR-11 regression through timing)
+
+**Round 2 (2026-12-07), slice:** R4 (anti-rug and WebSocket owner), reviewer ID CR-01
+
+**File:** `src/anti-rug/detector.ts:504-519` (closeCompleteRugEvents), `src/anti-rug/detector.ts:430-432` (markUnknown), `src/anti-rug/detector.ts:2474-2498` (dispatchEvent), `src/anti-rug/detector.ts:3445-3450` (V3 grace timeout)
+**Issue:** `closeCompleteRugEvents` closes every event with `status === 'open' && blockNumber < block && !waitingV3` as `closed-safe`. The only exception is an event that already has `ev.retry`. An event whose first evaluation is still awaiting its RPC reads has no retry yet: `retry` is created only by `markUnknown`, after the reads fail. `markInFlight` holds the checkpoint, but it does not keep the event open. When the evaluation then fails, `markUnknown` returns at its first line (`if (ev.status !== 'open') return;`), so no retry is created. The in-flight hold is released in `dispatchEvent`'s `finally`. After that, nothing holds the checkpoint below the rug's block, and nothing alerts: the `[ANTI-RUG EVALUATION FAILED]` alert fires only from an existing retry.
+
+The V3 grace timeout is worse. It deletes the pending Burn (3447) before it awaits `evaluateV3MultiSignal` (3450), and that call is not wrapped in `markInFlight`. Once the next block closes the event, the checkpoint can move past the Burn while the evaluation is still running.
+
+**Failure scenario (ETH defaults):** a rug's `Burn` arrives on the socket in block N. `evaluateV2Signals` calls `getReserves()` and `totalSupply()`. The RPC hangs and the bounded transport rejects after `RPC_TIMEOUT_MS` (15 000 ms). Block N+1 arrives about 12 s after N, and the HTTP provider's 4 s block poll delivers it to the rug-event ticker before the timeout. The ticker closes the event `closed-safe` ("complete with no unsafe verdict"). At 15 s the evaluator catches the timeout and calls `markUnknown`, which does nothing. The next heartbeat writes `last_seen_block` past N. No later log comes for a drained pair, and a restart does not re-read the block. On BSC (3 s), Base (2 s) and Arbitrum (0.25 s), even a slow successful read crosses a block, so every slow failure is lost.
+
+The backfill and the HTTP poller hit the same race harder. They await each evaluation in turn, and the ticker's head block is always above the replayed events, so any ticker tick during a failing read closes that event.
+**Fix:** Keep an event open while any evaluation of it is in flight, and let a late `unknown` reopen it:
+```ts
+// RugEventState: evaluating: number
+// dispatchEvent, around the shim call (and the V3 grace-timeout call):
+ev.evaluating += 1; markInFlight(...);
+try { ... } finally { ev.evaluating -= 1; markInFlight(..., false); }
+// closeCompleteRugEvents:
+if (ev.status === 'open' && ev.evaluating === 0 && ev.blockNumber < block && !waitingV3.has(ev.txHash)) { ... }
+// markUnknown: treat 'closed-safe' like 'open' (reopen and create the retry), so a verdict-less end is never lost.
+```
+Wrap the grace-timeout evaluation in the same in-flight mark, using the Burn's block. Add a real-path test: a V2 rug whose reserve read rejects after a block event has been delivered must end in a retry, not in `closed-safe`.
+
+### CR-26: Backfill and HTTP-poll chunk boundaries count as blocks toward the event retry bound, so a transient error during a restart backfill closes the rug event "unevaluated" within seconds
+
+**Round 2 (2026-12-07), slice:** R4 (anti-rug and WebSocket owner), reviewer ID CR-02
+
+**File:** `src/anti-rug/detector.ts:2145` (runBackfill), `src/anti-rug/detector.ts:2308` (HTTP poller), `src/anti-rug/detector.ts:546-571` (retryRugEvent)
+**Issue:** `runBackfill` and the HTTP poller call `closeCompleteRugEvents(ctx, to + 1)` after each chunk, and that calls `retryRugEvent(..., block = to + 1)` for every open event with a retry. `retryRugEvent` treats any `block > r.lastBlock` as a new block and increments `blocksSeen`. Successive chunk ends are strictly increasing, so each chunk adds one to the bound, whether or not a real block has passed. D-324 says the bound counts every new **block**, including blocks while a run is in flight. Chunk boundaries of a historical replay are not new blocks. The rug-event ticker reports real heads (above every chunk), but it fires only on the next real block, which on ETH can be up to about 16 s away (one 12 s block plus the 4 s poll; ethers' first poll after `on('block')` emits nothing).
+**Failure scenario (ETH defaults: `backfillCapBlocks` 10, `retryBlocks` 25, `maxBackfillBlocks` 7200):** the bot restarts after 2 hours (about 600 blocks, 60 chunks). The rug's Burn is in chunk 3, and its read hits a 429 (likely, since the backfill is issuing `eth_getLogs` back to back), so the result is `unknown` and a retry is created. Chunks 4 to 28 each take one fast `eth_getLogs` round trip, about 2 to 6 s in total. Each chunk's close increments `blocksSeen`. After the 25th chunk, `blocksSeen > retryBlocks`, and the event is closed `closed-unevaluated` with `[ANTI-RUG EVALUATION FAILED]`. That happens before one real block has passed, and before the RPC has recovered. The rug is not acted on, although the CR-11 fix promises 25 blocks (about 5 minutes) of retries. The HTTP poller's catch-up after a restart (no `maxBackfillBlocks` limit, 500-block chunks, BSC `retryBlocks` 100) exhausts the same way after 100 chunks.
+**Fix:** Count the bound only from real chain heads. One option is an extra parameter on `closeCompleteRugEvents(ctx, block, { replay: true })` from the backfill and poller chunk closes. The replay mode still closes complete events and may start an owed rerun, but it never increments `blocksSeen` and never sets `r.lastBlock`. Another option is to record the head (`getBlockNumber`) when the retry is created and exhaust only when a ticker head is at least `startHead + retryBlocks`. Add a real-path test: an ETH backfill of more than 25 chunks, whose first chunk's evaluation fails once, still retries the event and acts on it.
+
+### CR-27: db:upgrade (and the new boot) cannot detect a running bot of the build that wrote the schema-7 database, so the upgrade can commit under it
+
+**Round 2 (2026-12-07), slice:** R5 (database, settings, risk and redaction), reviewer ID CR-01
+
+**File:** `scripts/db-upgrade.ts:17-22` (the claim), `:180-188` (the only lock taken), `:202-214` and `src/utils/dbUpgrade.ts:60` (the `BEGIN EXCLUSIVE` "proof"); `src/utils/processLock.ts:88-110` (HEAD lock folder) against `3b7f30c1:src/utils/processLock.ts:81-87` (pre-phase lock folder); `src/main.ts:244` (the new boot uses the same folder)
+
+**Issue:**
+- **What the script promises.** The header says that a running bot (lock held), or any other writer (the exclusive lock refused), stops the script with `DB_UPGRADE_BOT_RUNNING` before any backup or write. Neither half of that holds for the bot most likely to be running against a schema-7 database.
+- **Half 1: the lock folder moved.** The live database is at schema 7, so it was last written by a build with `CURRENT_SCHEMA_VERSION = 7` (`3b7f30c1` or earlier).
+  - That build takes its single-instance lock in the per-user folder `%USERPROFILE%\AppData\Local\crypto-snipe-bot\locks` (`3b7f30c1:processLock.ts:81-87`). Builds before Phase 22 took no lock at all.
+  - D-07 moved the lock to the machine-wide `MACHINE_LOCK_DIRS` folder (`C:\ProgramData\...`).
+  - `acquireProcessLock(defaultLockDir(), wallet)` (`db-upgrade.ts:182`) therefore never sees an old bot's lock. I grepped `src` and `scripts`, and nothing checks the old folder.
+- **Half 2: in WAL mode the exclusive lock does not catch an idle bot.** `BEGIN EXCLUSIVE` behaves like `BEGIN IMMEDIATE`: it takes only the write lock, and other connections' readers continue.
+  - An old bot holding its long-lived connection open with no write transaction in progress does not block it, so the 2 s busy timeout never fires.
+  - Only a bot caught in the middle of a write is refused.
+- **Half 3: the backup comparison does not catch it either.** `changedSinceBackup` (`db-upgrade.ts:130-146`) catches a write only in the seconds between the backup and the second hold.
+  - With no open positions, an old bot writes nothing while idle. The 2026-11-13 real copy had 0 `exit_state` rows (round-1 IN-27), so the old bot would not be polling or upserting anything.
+- **Failure scenario.** The operator leaves an old-build bot running (another terminal, or a scheduled task) and runs `npm run db:upgrade -- --backup-root ...`.
+  1. The lock check passes and both `BEGIN EXCLUSIVE` calls succeed. The backup matches, and the upgrade to 18 commits.
+  2. The old bot keeps running on the schema-18 database. SQLite re-prepares its statements after the schema change, and its column-listed INSERTs still work against the added nullable columns, so nothing crashes.
+  3. Its next buy writes `amount_in` as decimal ETH text into a database where schema 10 made every amount wei. The new build's `amounts.ts` then throws on that row: the risk gate refuses every buy (`risk_data_unreadable`) and P&L is wrong.
+  4. Its failed-exit path still sets the buy row `'failed'`, the meaning schema 9 removed. The new build's resume then skips that still-held position: no exit monitor and no anti-rug.
+  5. When the operator then starts the new build, `main.ts:244` takes the machine-wide lock, which is free. **Two processes now sign for one wallet** (nonce races, double sells), the exact case D-06 and D-07 exist to refuse.
+- **Why it is high priority now.** The operator is about to run this exact upgrade. The protection exists precisely to catch "I forgot the old bot was running".
+
+**Fix:**
+1. **Also take the legacy per-user lock.** In db:upgrade, and in `main.ts` for the cross-build period, acquire the legacy per-user lock for the same wallet and hold it for the whole run. Refuse with `DB_UPGRADE_BOT_RUNNING` / `PROCESS_LOCK_HELD` when it is held:
+```ts
+// processLock.ts
+export function legacyPerUserLockDir(): string {
+    const home = os.homedir();
+    return process.platform === 'win32'
+        ? path.join(home, 'AppData', 'Local', 'crypto-snipe-bot', 'locks')
+        : path.join(home, '.local', 'state', 'crypto-snipe-bot', 'locks');
+}
+// db-upgrade.ts, right after acquireProcessLock(defaultLockDir(), wallet):
+acquireProcessLock(legacyPerUserLockDir(), wallet); // the lock a pre-D-07 build takes; held for the run
+```
+   This works because the old build's mechanism is the same SQLite exclusive lock on the same wallet-keyed file name. Before relying on that, check the file name format at `3b7f30c1`.
+2. **Ask the operator to confirm builds with no lock.** A build from before Phase 22 takes no lock at all, so db:upgrade should also print a one-line confirmation ("no older bot build is running for this wallet") before the backup.
+3. **Correct the header claim.** "Any other writer is refused" holds only for a writer mid-transaction in WAL mode.
+
+### CR-28: The signing census checks only the wallet half of the `(chain, wallet)` lock key, so a lock under the wrong chain passes as locked and tied
+
+**Round 2 (2026-12-07), slice:** R7 (gate tools and seal verifier), reviewer ID CR-01
+
+**File:** `scripts/check-signing-census.ts:302-307` (`LOCK_KEY_ARG = 1`, `LOCK_OP_ARG = 2`), `:935-946` (`compareAtLock`), `:766-768`, `:810`, `:993`; header `:120-145`; fixtures `:2912-2915`, `:3251-3256`
+
+**Issue:** Commit 248eab01 (24-26, AUD-TX-037 / CR-15 / D-257) keyed the nonce lock by chain and wallet: `lockKey(chain, walletAddress)` at `src/utils/nonceAuthority.ts:852-853`. The census was updated only so the op is read from argument 2 and the WR-24 key from argument 1. Argument 0, the chain, is never read:
+- `compareAtLock` drops a pair when `lock.arguments[LOCK_KEY_ARG]` is the signer's `.address`;
+- nothing compares `lock.arguments[0]` with anything.
+
+So the census reports `locked` with the key tied for a site whose lock names the wrong chain. Neither the header's "Lock key" paragraph nor the self-test covers the chain half. Every fixture passes the literal `'eth'`.
+
+The WR-24 check exists so that a lock which serializes nothing for this signer cannot count as locked. This is the same defect for the other half of the key. Today every one of the 14 call sites in `src/` passes `ctx.chain.name` beside `ctx.wallet.address`, so nothing is wrong now. The gate simply cannot detect a regression of exactly the bug 24-26 fixed.
+
+**Failure scenario:** A later edit on a BSC path writes one of these:
+- `withNonceLock('eth', ctx.wallet.address, async () => { await ctx.wallet.sendTransaction(tx) })`;
+- `withNonceLock(otherCtx.chain.name, ctx.wallet.address, ...)`, for example in a cross-chain helper.
+
+What happens:
+- `tsc` accepts it (both arguments are strings).
+- The census marks the site `locked` (lexical, op at index 2), with the key tied. The gate passes.
+- At runtime this op and that chain's settle or anti-rug op for the same wallet hold different locks. They are not serialized, so both can read the same pending nonce: one transaction replaces or rejects the other.
+- The stuck mark is also keyed to the wrong chain. That is the AUD-TX-037 failure that 24-26's `behavior:` commit says can no longer happen.
+
+**Fix:**
+1. Extend the WR-24 tie to the chain argument. At each lock, re-express `arguments[0]` in the same scope as the signer:
+   - when the key resolves to `X.wallet.address` (or `X.<signer>.address`), require the chain to resolve to `X.chain.name`;
+   - when the signer is a parameter, carry the chain up the same reference chains as the key (as `tieWalk` already does for the key) and compare where the callers bind both;
+   - otherwise mark the site `untied` with the reason "the lock's chain is not traceable to the signer's context".
+2. Refuse a string-literal chain unless an allow-list entry names that site.
+3. Add self-test cases, each failing first:
+   - `caseWrongChainLiteral`: `withNonceLock('bsc', ctx.wallet.address, ...)` with `ctx: { chain, wallet }`;
+   - `caseWrongChainCtx`: `withNonceLock(other.chain.name, ctx.wallet.address, ...)`;
+   - a matching `ctx.chain.name` / `ctx.wallet.address` case that must stay tied.
+4. Update the header's "Lock key" paragraph so it says both halves are checked.
+
+---
+
 
 ## Warnings
 
@@ -1493,6 +1983,702 @@ The gate still fails, because the original `protected-change-not-behavior` viola
 - a ratifier on a side branch that does not descend from the ratified commit;
 - a `behavior:` merge carrying `Ratifies:`.
 
+### WR-58: The UUPS/upgrade check scans only the implementation; an EIP-1967 proxy that carries its own upgrade function with the owner outside the admin slot passes
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID WR-01
+
+**File:** `src/utils/honeypot/bytecodeScan.ts:254-256`, `:280-283`
+
+**Issue:** For `kind === 'eip1967'`, the gate looks for an upgrade capability in only two places:
+- the admin slot (`proxy-upgrade-admin`);
+- the implementation's PUSH4 operands, for `upgradeTo` and `upgradeToAndCall` (`proxy-upgradeable-uups`).
+
+The proxy's own operands are computed (`setterHits(code)`) but are never checked against `UUPS_UPGRADE_SELECTORS`. Many custom and "owned" upgradeability proxies keep the implementation in the EIP-1967 slot but the owner in their own storage (for example slot 0, or an `Ownable` slot). Their own dispatcher exposes `upgradeTo(address)`. Such a proxy has a zero admin slot and an implementation with no upgrade selector, so it passes as immutable, although its owner can swap the implementation after the buy. That is the case D-256 and D-569 refuse.
+
+**Fix:** Check the upgrade selectors against both codes, and treat any other upgrade entry point in the proxy's own dispatcher the same way:
+
+```ts
+if (kind === 'eip1967') {
+    const ownOps = push4Operands(code);
+    const implOps = push4Operands(implCode);
+    if (UUPS_UPGRADE_SELECTORS.some((s) => ownOps.has(s) || implOps.has(s))) markers.push('proxy-upgradeable-uups');
+}
+```
+
+The known-runtime check proposed in CR-01 covers this too.
+
+### WR-59: A dust V2 pair still hides a token's real pool from a Telegram alpha drop, and the address is then marked processed for good (the V2 sibling of round-1 WR-05)
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID WR-02
+
+**File:** `src/alphaDrop.ts:46-58`; outcome at `src/bot.ts:2179`, `src/bot.ts:2344-2347`; `src/telegramListener.ts:254`
+
+**Issue:** The AUD-BUY-052 fix made the V3 loop `continue` past a pool below the minimum. The V2 branch still returns on the first DEX that has any pair:
+
+```ts
+const outcome = await handleNewPairForChain(...); return outcome === 'evaluated' ? 'routed' : 'skipped-transient';
+```
+
+On ETH the DEX order is `uniswap-v2`, `sushiswap-v2`, `uniswap-v3` (chainRegistry `:222-234`).
+
+Failure scenario:
+1. Anyone creates a Uniswap V2 WETH pair for the token with dust liquidity.
+2. The alpha drop routes to it. The V2 handler's `isLiquiditySufficientForChain` refuses (under 1 ETH of reserve), and the handler returns `'evaluated'`.
+3. `handleAlphaDropForChain` answers `'routed'`, and the Telegram listener marks `eth:<token>` processed.
+4. The token's real pool on Uniswap V3 or SushiSwap is never checked, and no later message for that address is routed.
+
+This is the same griefing route WR-05 named ("anyone can use this to keep the bot off a token's alpha drop"), moved to V2.
+
+**Fix:** Judge each V2 pair's depth before routing, as the V3 loop does with `v3LiquidityGate`: a cheap reserve read, recorded and skipped when below the minimum. Return `'routed'` only for the first candidate that passes, and `'no-pair'` only after every V2 and V3 candidate failed. Alternatively, have the handler report a liquidity refusal as a distinct outcome that the router treats as "try the next candidate".
+
+### WR-60: AUD-BUY-056 is incomplete: refusals inside the lock (risk re-check, unresolved intent, Stop or pause at signing) and the entry-affordability refusal still return `'evaluated'`, so the alpha address is marked processed
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID WR-03
+
+**File:** `src/bot.ts:453`, `:458`, `:463-464` (in-lock refusals), `src/bot.ts:4940-4953` (`settleSnipeAfterError` returns on a `BuySkipError`), `src/bot.ts:2179` and `:2568` (`?? 'evaluated'`), `src/bot.ts:2409-2411` and `:2825-2827` (affordability); `src/alphaDrop.ts:57`, `:82`; `src/telegramListener.ts:254`
+
+**Issue:** D-382 defines `'skipped-transient'` as "a held D-13 claim or any risk-gate refusal". Only the two pre-await refusals return it: the claim (`:2176`) and `reserveRiskBudget` (`:2219`). The same kinds of refusal made later return `undefined`, which the wrapper turns into `'evaluated'`:
+- `buy.skip.risk`: the in-lock `canSnipe` re-check, a risk-gate refusal by definition;
+- `buy.skip.intent-unresolved`: another buy of the token is in flight, which is the claim's own case carried into the database;
+- `buy.skip.chain-stopped-at-sign`. telegramListener's own comment (`:191-193`) says a drop on a stopped chain must stay routable after Start.
+- `buy.skip.paused-at-sign` and `buy.skip.shutting-down`;
+- an `enforceEntryExitAffordability` refusal, which depends on the wallet balance and the base fee, the bot's own passing state.
+
+Failure scenario: two alpha drops arrive close together. The second waits for the wallet lock while the first buys, and the in-lock re-check refuses it on the open-position cap or the cooldown. Its address is marked processed on that chain, and it is never routed again, even after the cap frees up.
+
+**Fix:** Carry the outcome out of the in-lock refusals. `settleSnipeAfterError` can return `'skipped-transient'` for a `BuySkipError` whose `op` is `buy.skip.risk`, `buy.skip.intent-unresolved`, `buy.skip.chain-stopped-at-sign`, `buy.skip.paused-at-sign` or `buy.skip.shutting-down` with nothing signed. Return `'skipped-transient'` from the affordability refusal as well, then propagate it through `snipeNewPair`/`snipeNewV3Pool`. Update the AUD-BUY-056 claim to cover the in-lock case.
+
+### WR-61: Snipes ignore the anti-rug circuit breaker: a chain whose anti-rug exits are suppressed keeps buying new positions
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID WR-04
+
+**File:** `src/bot.ts:821-826` (`refuseIfStoppedOrPaused`), `src/bot.ts:2214` and `:2602` (`reserveRiskBudget`), `src/bot.ts:463` (in-lock `canSnipe`); `src/riskManager.ts:354` onward (no breaker check); compare `src/bot.ts:725-727` and `:782` (the deliberate buy checks it); `src/anti-rug/exitTrigger.ts:286-296`
+
+**Issue:** When a chain's anti-rug circuit breaker trips, every anti-rug exit on that chain is suppressed (`exitTrigger.ts:286`: `antirug.cb-tripped.exit-suppressed`) until the operator resets it. D-26 lists "the circuit breaker and the pause" among "the bot's buy guards", and the deliberate buy refuses on a tripped breaker at confirmation, at signing and per attempt. The snipe path never reads `isCircuitBreakerTripped`:
+- not at the claim;
+- not in `canSnipe` or `reserveRiskBudget`;
+- not in `refuseIfStoppedOrPaused`, whether in the lock or per attempt (the 24-25 per-attempt gate added Stop, pause and shutdown only).
+
+Failure scenario: the breaker trips after 3 rug detections in an hour, during a wave of rugs on the chain or a false-positive storm. The bot keeps sniping new launches on that chain. Every position bought from then on has no anti-rug exit until someone resets the breaker by hand.
+
+**Fix:** Refuse snipes on a tripped breaker wherever pause is refused. Add the check to `refuseIfStoppedOrPaused` (op `buy.skip.breaker-at-sign`), which covers the lock and every attempt, and to the pre-await gate (as `'skipped-transient'`, WR-03):
+
+```ts
+if (isCircuitBreakerTripped(ctx.chain.name)) throw new BuySkipError('buy.skip.breaker-at-sign', `the anti-rug circuit breaker of ${ctx.chain.name} is tripped ${when}`);
+```
+
+If snipes are meant to keep running on a tripped breaker, that is a capital-safety ruling for the operator; record it as a decision.
+
+### WR-62: The deliberate public leg checks Stop, pause, breaker and risk before several awaits, not right before it signs (AUD-BUY-044's TOCTOU window)
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID WR-05
+
+**File:** `src/bot.ts:1889` (check), `:1893` (`await publicFeeOverrides`), `:1897` and `:1900` (`await populateTransaction`), `:1902` (sign), `:1905` (broadcast)
+
+**Issue:** D-357 put the snipe's refusal "after the builder's await, the last point the bot controls before the strategy signs". The deliberate public leg runs `refuseDeliberateAtSign` first and then awaits:
+- `publicFeeOverrides`: fee data and block reads, each bounded only by `RPC_TIMEOUT_MS` (15 s);
+- the contract's `populateTransaction`;
+- `wallet.populateTransaction`, which reads the nonce when none is pinned, and the chain id.
+
+Failure scenario: a slow RPC answer to the fee read. The operator presses Pause or Stop, or the breaker trips, inside that window. The public buy of the full deliberate amount is still signed and broadcast. This is the round-1 CR-03 harm with a smaller, but still real, window.
+
+**Fix:** Move the check (or a second, synchronous copy of it) to directly before `ctx.wallet.signTransaction(...)`, after the last await. That covers the shutdown, Stop, pause, breaker and authorization; keeping the async risk guards before is acceptable if they cannot be made synchronous:
+
+```ts
+const pop = await ctx.wallet.populateTransaction(unsigned);
+delete pop.from;
+refuseDeliberateAtSign(ctx, targetToken, amountInWei, authorization, run.intentId); // last point before signing
+const signedRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(pop));
+```
+
+### WR-63: A Stop whose save failed can never be saved: a second Stop answers "already stopped", and a crash or restart then resumes buying on that chain
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID WR-06
+
+**File:** `src/chainStop.ts:108-126` (line `:115`); `src/api/routes/chains.ts:145-151`
+
+**Issue:** `markChainStopped` returns `{ changed: false, saved: true }` whenever the chain is already in the in-memory set. That includes the case where the earlier `insertChainStop` failed and returned `saved: false`. The route turns `changed: false` into `400 "Chain already stopped"`.
+
+Failure scenario:
+1. The operator presses Stop during a DB write fault and sees the warning "the stop could not be saved … a restart would start it again".
+2. The operator presses Stop again to retry. The write is never attempted, and the answer is "already stopped".
+3. The only way to persist the stop is Start followed by Stop, which re-enables buying in between.
+4. If the process crashes or restarts meanwhile, the chain boots running. D-259 says the Stop "survives a crash or restart until Start".
+
+**Fix:** Track unsaved stops and retry the write on a repeated Stop, reporting the real result:
+
+```ts
+const unsaved = new Set<string>();
+// in markChainStopped:
+if (stopped.has(chain)) {
+    if (!unsaved.has(chain)) return { changed: false, saved: true };
+    try { insertChainStop.run(chain, Date.now()); unsaved.delete(chain); return { changed: false, saved: true }; }
+    catch (err) { return { changed: false, saved: false, error: String(err) }; }
+}
+// on a failed insert: unsaved.add(chain); on markChainStarted: unsaved.delete(chain)
+```
+
+The route should then answer `ok` with the save result (not 400) when `changed` is false but `saved` changed.
+
+### WR-64: The deliberate buy's guard check runs outside its containment; a throw there now shuts the whole fully-started bot down
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID WR-07
+
+**File:** `src/bot.ts:3650` (`checkDeliberateBuyGuards` before the `try` at `:3651`), `src/bot.ts:4152-4155`, `src/bot.ts:3906-3910` (`failBootAfterResumeBegan`)
+
+**Issue:** `runDeliberateBuy` promises that it "never throws into the start", but it calls `checkDeliberateBuyGuards` before its `try`. That function does synchronous database reads:
+- `selectOpenBuyOfToken` and `selectUnresolvedIntents` (`deliberateHeldReason`);
+- `isChainStopped`, which throws while the saved stops cannot be read (D-259). On a WebSocket chain with no event yet, this may be the first read of the process.
+- `reserveRiskBudget`, `evaluateDeliberateBuyGuards` and `getPauseState`.
+
+Since 24-25, `runDeliberateBuy` is awaited inside `bootFromResume`, so a throw reaches `failBootAfterResumeBegan`. That function sends "*BOT STOPPED* … positions are now UNMONITORED" and starts the controlled shutdown. A one-off database read error in an operator's deliberate-buy pre-check therefore stops the exit monitors and anti-rug of every held position.
+
+**Fix:** Move the call inside the `try` and keep the `finally` release safe for a null verdict:
+
+```ts
+let verdict: DeliberateBuyGuardVerdict | null = null;
+try {
+    verdict = checkDeliberateBuyGuards(ctx, instruction);
+    ...
+} catch (err) { ... escalate(...) } finally { releaseDeliberateHold(verdict); io.close?.(); }
+```
+
+### WR-65: A dashboard port conflict is found only after positions are armed and DEX listeners are live, and it then shuts the bot down through the uncaught-exception backstop (the operator's current `.env` collides)
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID WR-08
+
+**File:** `src/bot.ts:4020-4026` (DEX listeners start), `src/bot.ts:4118-4121` (`startApiServer`), `src/bot.ts:6084-6101`; `src/api/server.ts:214` (`server.listen` with no `'error'` listener on the server or the WebSocket server)
+
+**Issue:** 24-25 moved the DEX listeners before the API server (AUD-BUY-050). `startApiServer` calls `server.listen(port, host, cb)` and returns at once. An `EADDRINUSE` arrives later as an `'error'` event. Neither the HTTP server nor the `ws` server re-emitting it has a listener, so it becomes an uncaught exception. `onUncaughtException` then sends BOT STOPPED and runs the controlled shutdown.
+
+The 24-30 SUMMARY records that Docker Desktop holds 127.0.0.1:8080 and the `.env` has `DASHBOARD_PORT=8080`. With that setup, every start goes through these steps:
+1. reconciles the intents;
+2. resumes and arms every position;
+3. starts sniping;
+4. then exits 1.
+
+Each restart repeats the same sequence. Positions are monitored only during the few seconds of each boot, and a snipe signed in that window is drained for at most 0.75 × `SIGINT_GRACE_MS`. Preflight does not check the port.
+
+**Fix:**
+- Bind the dashboard port before the reconciliation, or treat a listen failure as a boot refusal raised before any position is resumed: `await` a promise that resolves on `'listening'` and rejects on `'error'`.
+- Add a persistent `server.on('error', …)` and `wss.on('error', …)` that escalate instead of crashing.
+- Have preflight check that the port is free.
+
+### WR-66: The partial take-profit's fail-closed attempt recorder throws a takeover-tagged record into the anti-rug taker, so the anti-rug sell sends nothing (T-24-11213 sibling)
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID WR-01
+
+**File:** `src/exitEngine.ts:3896` (`if (this.opts.failClosed && a.cancel !== true) throw err;`), `:4743` (`failClosed: true`), `:4755` (`onSigned: pRec.onSigned`); bridges: `src/utils/mevStrategies/bloxroute.ts:60-64` (cancelOnSigned forwards takeover records unguarded), `src/utils/mevStrategies/passthrough.ts:~285` (settle onSigned bridge), `src/utils/txSettle.ts:569-574` ("a throw reaches the taker, which then sends nothing")
+**Issue:** a partial sell is a lender on passthrough chains (its public send settles under the lock) and through the bloXroute nonce cancel (d030327b). In both cases a D-57 taker's hash reaches the partial's `pRec.onSigned` tagged `takeover`. `record()` exempts only `cancel` records from fail-closed, so a takeover record whose exit_attempts write fails is rethrown. Through `recordSigned` that throw stops the taker before its send. D-122 says the opposite: a protective sell goes out even when its record cannot be written. Here a take-profit's fail-closed rule cancels another position's anti-rug sell. Only `cancel` is exempt, not `takeover`.
+**Failure scenario:** on BSC, during a SQLite write fault (disk full, or a locked database: the fault class 24-10 designs intent positions for), a partial sell of token A is settling or cancelling. Token B's anti-rug exit is lent the nonce. A's recorder throws on B's takeover record, and B's anti-rug sell is not sent. B ends with exit-error.
+**Fix:** a takeover-tagged record is not the partial's sale. Never fail closed on it: `if (this.opts.failClosed && a.cancel !== true && !a.takeover) throw err;`. Apply the same rule in the T-24-11213 fix: every lender hook treats `takeover` records as data only and runs no budget, `beforeSend`, `markSigned` or `markSellSigned`. Also check the buy-intent hook in src/bot.ts (another slice) for the same throw.
+
+### WR-67: decideExitAttempt identifies only the row's first nonce, so a full-sell row that stepped aside to a new nonce is resolved not-landed from the other op's transaction (T-24-11711 class)
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID WR-02
+
+**File:** `src/exitEngine.ts:4107-4140` (all decisions keyed on `row.nonce`), `:3856-3890` (later hashes appended at their own nonce; the row nonce never changes), `src/utils/db.ts:1293-1302`; step-aside: `src/utils/mevStrategies/reconciliation.ts:1309-1320`, `:1599-1612`
+**Issue:** after a step-aside, the routine escalation re-reads the nonce and signs its next attempt at `latest`. When the priority op consumed N, that is N+1. The recorder appends that hash to the same row, whose `nonce` stays N. `decideExitAttempt` then:
+- reads own receipts (attempt 2's is not visible yet);
+- sees `latest > row.nonce`;
+- scans for nonce **N**;
+- finds the priority op's transaction (not a known hash);
+- resolves `not-landed` ('nonce-used-by-other').
+
+It never looks at the own hash at N+1, which may have landed. D-599 forbids exactly this ("nothing is decided from a missing receipt alone"). The `window-passed` branch and the `selectOtherExitAttemptsOnChain` check (`other.nonce === row.nonce`) have the same single-nonce blind spot.
+**Failure scenario:** a routine exit's attempt 1 at N steps aside for token B's anti-rug sell, which consumes N. Attempt 2 lands at N+1, but the node's receipt lags. The guard reads landed-not-ours, so the outcome is private-inconclusive. The balance is at dust, so `teardownGenuineClose` runs, and that writes no sell row. The watch then resolves the attempt `not-landed` from B's transaction at N. The sale is never recorded. The buy row reads sold with no proceeds, and getPnL and the daily realized loss overstate the loss.
+**Fix:** decide per own nonce. Group own hashes by nonce, and give the highest own nonce the deciding role. Resolve `not-landed` only when every nonce that carries an own hash is consumed by an identified transaction that is none of the row's hashes. If any own nonce is unused, or its transaction is ours with no receipt, leave the row open. Run the scan once per such nonce (cursor key `id:nonce`).
+
+### WR-68: An attempt whose created_block fell back to 0 is scanned from genesis, so it never resolves and blocks the position's partial take-profits for good
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID WR-03
+
+**File:** `src/exitEngine.ts:3786-3793` (`attemptCreatedBlock` returns 0 on a failed read, "never blocks a sell"), `:4137`; `src/utils/walletNonceScan.ts:29-30` (`start = cursor ?? max(0, fromBlock)`, 64 blocks per call); partial gate `src/exitEngine.ts:4644`
+**Issue:** D-599 made the nonce-identity scan the only way to resolve an attempt whose nonce is used and whose receipt is not visible. The scan starts at `row.created_block` and reads 64 blocks per block-time tick. When `getBlockNumber` failed while the attempt was being recorded (one RPC timeout), created_block is 0. The scan then starts at genesis: about 21M blocks on ETH, at 64 blocks per 12 s, so it effectively never finishes. The cursor is in memory, so a restart starts again at 0. The attempt stays open for good, `hasUnresolvedExitAttempt` blocks every partial take-profit of the position, and after 2 × depth blocks a false "check the wallet by hand" alert goes out. The `0` fallback was harmless before D-599. Now it is a permanent block.
+**Fix:** never scan from 0. Either record created_block as nullable and, when it is unknown, start at `head - MAX_SCAN_BLOCKS` (the bound txSettle's consumed-nonce scan already uses), or locate the block by binary search on `eth_getTransactionCount(wallet, blockTag)`. That finds the block where the wallet's nonce passed N in O(log head) calls, independent of created_block, and also speeds up the post-restart catch-up for old attempts.
+
+### WR-69: The public fallback's takeover approvals still skip reset-first, and a lost race re-uses a stale allowance (AUD-EXIT-041/WR-16 sibling sites)
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID WR-04
+
+**File:** `src/exitEngine.ts:1361-1366` (V2), `:1552-1557` (V3); stale allowance `:1356`/`:1375`, `:1549`/`:1559`; `src/utils/privateApproval.ts:136-139`
+**Issue:**
+- **No reset-first on the lent nonce:** 89ffec25 added reset-first only inside `approvePrivatelyLocked`. Both fallback approval wraps send `approve(router, heldBalance)` straight onto a lent nonce (`sendAsTakeover(..., buildApprove, ...)`), and the reset-first logic below them runs only on the non-takeover path. For a USDT-pattern token with a short non-zero allowance, the takeover approval reverts on chain. That burns the lent nonce, the stuck transaction is cancelled for nothing, and the anti-rug fallback swap then has no allowance.
+- **Stale allowance after a lost race:** when `latest > grant.nonce`, both `sendAsTakeover` (returns null) and `approvePrivatelyLocked` (falls through) keep deciding on an allowance read **before** the lender mined (`currentAllowance` read outside the lock at :1356/:1549, `opts.currentAllowance` in privateApproval). A lender that changed this token's allowance (approve-at-buy after a deliberate buy of the held token) makes the reset decision wrong.
+
+**Failure scenario:** a token that needs a reset, with a 1-unit leftover allowance (the AUD-EXIT-039 RED setup), and the balance grew (reflection). An anti-rug exit's private sell misses. Its fallback approval acquisition is lent a settling routine nonce, `approve(router, held)` reverts on the lent nonce, and the fallback swap fails estimation. The anti-rug exit ends exit-error.
+**Fix:** route both fallback approvals through one helper that does what `approvePrivatelyLocked`'s takeover branch does. Run `needsResetCheck` plus `directApprovalEstimate` first. On a revert or a failed estimate, the lent nonce carries `approve(router, 0)` and `approve(router, held)` follows on the next nonce. After any lost race, re-read the allowance inside the lock before deciding.
+
+### WR-70: An upgraded fallback whose anti-rug rebuild has no floor releases the wallet lock with its own sell still pending (widened by 10c6d854)
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID WR-05
+
+**File:** `src/exitEngine.ts:1455-1463` (V2 `rebuildAntiRug` throws `no usable floor`), `:1629-1637` (V3), `:747-748`, `:782-794` (`sendDueTakeover` catches only `TakeoverLostRaceError`); `src/utils/txSettle.ts:283`, `:663-674`
+**Issue:** when a routine exit's fallback sell is settling and an anti-rug exit of the token upgrades it, `settleUnderLock` returns `antirug-takeover-due` with the nonce **still pending**, and clears the wallet's stuck mark (txSettle.ts:667-671). The caller is meant to take the nonce over in the same acquisition. If `rebuild()` throws, the error leaves `settleExitSend` → the swap body → `withNonceLock`, which releases the lock while our routine sell can still land. That breaks the settle contract ("the lock is never released while it can land"). Before 24-27 the V2 rebuild threw only when `getAmountsOut` reverted. Since 10c6d854 it also throws when the quote is 0 or the floor rounds to 0. That is the drained-pool case, and an upgrade always means a rug is under way, so the two are correlated.
+**Failure scenario:** a stop-loss fallback sell at nonce N is settling. A rug fires, and the anti-rug exit upgrades it. The pool is drained, so the requote is 0 and the rebuild throws. The lock is released with N pending and the stuck mark cleared. The anti-rug handoff (or any op) then signs at `latest` = N and races our own stuck sell, and the exit is counted as exit-error.
+**Fix:** a rebuild with no usable floor must not end the settle. Catch it in `sendDueTakeover` and go back to settling the existing transaction under the lock: call `settleUnderLock` again on `sent` without the upgrade signal, so no further takeover-due. The routine floor stays, which is valid and never 0. Only then return or throw.
+
+### WR-71: The chain-truth recorder skips 24-27's close rules (the partial dust close and the in-memory pending close)
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID WR-06
+
+**File:** `src/exitEngine.ts:3981-4003` (partial branch), `:4005-4054` (full branch)
+**Issue:**
+- **Partial branch:** `recordAttemptFromChain` writes the partial_sell row and the tiers, but never re-reads the balance. A partial that sold the whole remainder (the clamp at :4652) and is recorded from chain truth (an inconclusive run, a restart) leaves the position `pending` and monitored. That is WR-15's harm, which 98d12abc fixed only on the live path (:4830-4851).
+- **Full branch, closed but not yet at depth:** the buy row is set `sold` and a finality re-check starts, but none of `beginPendingClose` runs (AUD-EXIT-043, b2ae8ab2). The poll interval, the anti-rug registration, the liveExitStates entry, the routine pause and the decimals cache all stay live for a sold position until the depth. A poll trigger in that window runs `executeFullSell`. Its zero-balance branch calls `teardownGenuineClose`, which deletes exit_state before the depth, defeating AUD-EXIT-020.
+
+**Fix:**
+- Partial branch: after `recordLandedExitSell`, re-read the balance. At or below dust, call `beginPendingClose` and delete exit_state in the re-check's `final` handler, as the live path does.
+- Full branch, not yet final: call `beginPendingClose(ctx, tokenAddress, ref)` before `startInclusionRecheck`.
+
+### WR-72: The anti-rug give-up bound covers one anti-rug ladder, but an upgrade dispatch waits for the in-flight exit and then runs its own handoff ladder
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID WR-07
+
+**File:** `src/anti-rug/exitTrigger.ts:83-87`, `:336-344`; `src/exitEngine.ts:928-939`, `:2780-2786`, `:2867-2896`; `src/utils/exitManager.ts:102-107`
+**Issue:** `exitGiveUpMs(ctx, 'anti-rug')` is `exitLadderBudgetMs(ctx, 1)`. When the anti-rug exit finds a routine exit holding the sell lock (D-03), its dispatch waits through:
+1. the rest of the in-flight run: its guard (CR-01) and its fallback approval and swap settles;
+2. then, when no anti-rug-settings attempt was made, a full anti-rug `fullSellLocked` for the handoff, which is itself up to one whole ladder.
+
+The upgrade can arrive during the in-flight exit's guard or fallback. `adoptUpgrade` and `adoptFallbackUpgrade` never call `markAntiRugAttempt`, so the handoff always sells then. So the wait can exceed the bound. On abort the release reads `upgrade-cancelled`, or the handoff's acquisitions are refused NONCE_LOCK_ABORTED after it signed. The dispatch records `exit-fired-failure` toward the circuit breaker (`incrementCircuitBreaker`), and three such failures in the window disable every anti-rug exit on the chain.
+**Fix:** size the upgrade path separately. When `requestAntiRugUpgrade` returns a promise, give the dispatch the in-flight run's remaining bound plus one anti-rug ladder: the in-flight exit's own `exitGiveUpMs` for its reason, plus `exitGiveUpMs(ctx, 'anti-rug')`. Alternatively, start the anti-rug watchdog clock when the handoff begins. Also mark `markAntiRugAttempt` when a promoted fallback is actually sent with anti-rug settings.
+
+### WR-73: A taker hash that never reached the network keeps the lender's D-05 ladder off for the rest of the settle (WR-25's harm on the bloXroute and public takers)
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID WR-01
+
+**File:** `src/utils/txSettle.ts:387-393` (takerMayStillLand), `:569-574` (recordSigned), `:691`; `src/utils/mevStrategies/bloxroute.ts:293-314`; `src/utils/mevStrategies/passthrough.ts:231-244`
+**Issue:** AUD-TX-040 lets a Flashbots taker hash expire at its `lastTargetBlock`. Every other taker hash is recorded without one, and `takerMayStillLand()` returns true for the rest of the settle as soon as one such entry exists (389). Two taker paths record a hash that is never sent:
+- **bloXroute:** `tk.recordSigned` runs at 297, before the pre-relay simulation `provider.call` (306-314). A takeover sell that reverts in simulation (common during a rug: the token blocks sells or the pool is drained) throws after its hash is already in the lender's `takeoverHashes`. A `bloXroute error:` relay rejection (364-367) does the same.
+- **passthrough:** a broadcast the node refuses outright (`INSUFFICIENT_FUNDS` for an anti-rug bid at the anti-rug ceiling on a thin wallet, `REPLACEMENT_UNDERPRICED`) throws at 244 after `recordSigned` at 234.
+
+The grant comes back unsettled (`unused`), and from then on `tryReplace` never runs. That is the only place that marks the wallet stuck and sends `[WALLET STUCK]`.
+**Failure scenario:** On BSC a public fallback sell of token A is settling. An anti-rug sell of token B takes the nonce over through bloXroute. Its simulation reverts because B is now unsellable, and the grant returns `unused` with a dead hash recorded. Gas then rises above A's bid. A's sell is never replaced and never marked stuck, and no alert is sent. The BSC wallet lock is held until A's transaction mines by itself, every routine op times out, and health shows no stuck wallet.
+**Fix:** Make the taker report a hash that never reached the network. For example, give `TakeoverPayload` a `withdrawSigned(hash)` that the strategies call on every throw before their send (bloXroute simulate and relay rejection, passthrough non-ambiguous broadcast error, Flashbots simulate). It removes the entry from `takeoverHashes`. In bloXroute, also move `recordSigned` after the simulation, as passthrough does. Optionally drop every entry with no receipt and no pool presence (`getTransaction(hash) === null` for public takers) when the grant returns `unused`.
+
+### WR-74: A lost takeover race that surfaces as a broadcast or simulation refusal fails the anti-rug sell instead of re-signing it on the next nonce (late-lender family, D-411)
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID WR-02
+
+**File:** `src/utils/mevStrategies/passthrough.ts:241-244` (with `broadcastMayHaveLanded` at 49-53); `src/utils/mevStrategies/flashbots.ts:482-499`; `src/utils/mevStrategies/bloxroute.ts:349-367`
+**Issue:** Each taker checks for a lost race only before signing (`a.nonce > tk.nonce`) and after a successful send (settle `lost-race`, `raceUntilCannotLand`, `decideTakeover`). If the lender mines between the helper's `freshNonce` and the send, the send itself is refused:
+- passthrough: the node answers "nonce too low" (`NONCE_EXPIRED`), which `broadcastMayHaveLanded` classes as a refusal, and the code rethrows (244);
+- Flashbots: `eth_callBundle` rejects the nonce, and the simulation error is rethrown (493-498);
+- bloXroute: the relay rejects it with `bloXroute error:`.
+
+The throw propagates out of `sendAsTakeover` or `escalatePrivateSell` with nothing sold. D-57/D-58 say the taker "must still sell, on the next nonce" (types.ts:111-112). D-58 (b) makes the lender mining moments later the common case.
+**Failure scenario:** On BSC the anti-rug public fallback takes over a settling exit approval through `sendAsTakeover` (passthrough on the public route). The helper reads nonce N. Simulation and signing take about 400 ms, during which the approval mines. `broadcastTransaction` answers "nonce too low" and the code throws. The public fallback, the exit's last resort, fails for this poll, and the position stays held until the next poll.
+**Fix:** In each taker's send-error path, when `tk !== null`, re-check chain truth before rethrowing: `freshNonce(provider, wallet) > tk.nonce` plus a receipt for one of `tk.priorHashes` means `tk.settle({status:'lost-race'})`. Then either honour `stopOnLostRace` or re-sign on the fresh nonce with `previousBid: undefined`, exactly as the post-send lost-race branches already do. Add one real-path test per route with the lender mined between the nonce read and the send.
+
+### WR-75: T-24-11213 sibling: `recordSigned` passes any lender write-ahead failure to the taker, and a take-profit's fail-closed recorder throws on takeover-tagged records
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID WR-03
+
+**File:** `src/utils/txSettle.ts:569-573`; `src/utils/mevStrategies/bloxroute.ts:63-67`; `src/utils/mevStrategies/passthrough.ts:283`; `src/exitEngine.ts:3856-3896` (ExitAttemptRecorder.record), `:4743` (`failClosed: true`), `:4755`; `src/bot.ts:487-499`
+**Issue:** `payloadFor().recordSigned` calls the lender's `opts.onSigned` with no catch, so "a throw reaches the taker, which then sends nothing". Besides the known budget check (T-24-11213), two lender callbacks on the taker's path throw for reasons unrelated to the taker:
+- `ExitAttemptRecorder.record` rethrows any DB error when `opts.failClosed && a.cancel !== true` (3896). The partial take-profit recorder is `failClosed: true` (4743), and `record` exempts only cancels, not `a.takeover`. A take-profit's policy ("a write that fails sends nothing; a take-profit is not a protective sell") is applied to someone else's protective sell. Reachable on BSC: a partial sell through bloXroute whose relayed attempt is cancelled (D-426) is a lendable `'sell'`-leg settle, and `cancelOnSigned` forwards the takeover tag to `pRec.onSigned` without a catch (64-66).
+- Buy intents: `appendIntentHash.run` (bot.ts:488) under `SQLITE_BUSY` or a full disk.
+**Failure scenario:** A take-profit on BSC misses its private window, and its nonce cancel is settling. A rug fires on another token, and its anti-rug sell takes the cancel's nonce over. The partial attempt row's append fails (database busy). `record` rethrows because of `failClosed`, so the anti-rug sell sends nothing and its grant passes on unsettled.
+**Fix:** In `ExitAttemptRecorder.record`, never rethrow for `a.takeover` (log and alert as for a protective sell). A takeover tag records another op's transaction, so the lender's fail-closed policy must not apply. 24-31 can fix this together with T-24-11213 by making every lender hook treat a takeover-tagged record as best-effort: catch in `cancelOnSigned` and in `payloadFor().recordSigned`, log `tx.takeover.record-failed` and alert, then let the taker send. The taker's own exit attempt row already records its hash before the send, so the hash is not lost.
+
+### WR-76: The bloXroute nonce cancel ignores the exit's anti-rug upgrade: an upgraded routine sell stuck behind its own cancel at the routine ceiling has no takeover path (AC-40, D-58 (b))
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID WR-04
+
+**File:** `src/utils/mevStrategies/bloxroute.ts:437, 444-458, 512-513`; `src/utils/txSettle.ts:308, 335, 662-675`
+**Issue:** `settleOpenNonce` settles the cancel on `broadcast.leg` as it was when the send began (`'sell'` for a routine private exit). It passes no `antiRugUpgraded`, although the handle carries `upgradeRequested` (types.ts:83). The `antirug-takeover-due` case is coded as a programming error (512-513). An anti-rug exit of the same token upgrades the run by `ticket.promote()`, not as a separate queued waiter. As a result:
+- `eligibleWaiter()` finds nothing;
+- `upgraded()` is false;
+- the cancel keeps the routine `sell` total ceiling (`gasPriceCeiling(chain, 'sell')`).
+
+If that ceiling blocks the cancel, the settle sits in D-05 (stuck mark, alert) with no route to the anti-rug ceiling or a takeover. `settleExitSend` passes the upgrade signal for exactly this case (exitEngine.ts:724-726); the cancel path does not.
+**Failure scenario:** A routine private sell on BSC escalates until its bid is clamped at `BSC_MAX_GAS_PRICE_GWEI`, then ends ceiling-hit, and the cancel is needed. Its replacement needs 12.5% above the ceiling, so it is blocked, the wallet is marked stuck and the relayed sell is dropped by the relay. The token then rugs, and its anti-rug exit upgrades this run. The exit cannot sign anything until the cancel's nonce settles, which never happens while gas stays at the ceiling.
+**Fix:** When `broadcast.sellEscalation` is set, pass `antiRugUpgraded` to the cancel's settle, built from `broadcast.upgradeRequested` and a wait. On `antirug-takeover-due`, re-price the cancel itself (or the sell) on the `'antirug-sell'` leg over the last bid instead of throwing. At the least, re-read the leg each check (`upgradeRequested?.() ? 'antirug-sell' : leg`) so the anti-rug ceiling applies once the run is upgraded.
+
+### WR-77: The takeover payload's `previousBid` is the lender's bid only, so the next taker of a nonce bids no valid replacement over an earlier taker's still-live transaction
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID WR-05
+
+**File:** `src/utils/txSettle.ts:552-578` (payloadFor: `previousBid: lastBid`), `:681-686`; `src/utils/nonceAuthority.ts:770-774` (an unsettled grant passes on with the same payload)
+**Issue:** IN-24's fix made `hashes` a live getter, but `previousBid` is still a snapshot of the lender's own `lastBid`. A bloXroute taker left unsettled after its confirm window (AUD-TX-050), or a public taker, has a transaction at that nonce bid at least 12.5% over `lastBid`, and it can still land. The next taker (the grant passed straight on, or lent again after `unused`) prices `replacementBid(previousBid = lender's lastBid, …)`, which is about the same bid as the first taker's. That is no valid replacement of the live taker transaction: a node or validator pool refuses it as underpriced, or keeps the first one.
+**Failure scenario:** On BSC an Emergency Sell All sell takes a settling buy's nonce over through bloXroute, misses its window and returns the grant unsettled. An anti-rug sell of another token is the next eligible waiter. It bids `bumped(buy's gasPrice)`, the same price as the relayed ESA sell. Its bloXroute relay call is refused, or it lands nowhere. Its public `sendAsTakeover` gets "replacement underpriced" if the first taker's transaction reached the public pool. The anti-rug sell fails at that nonce.
+**Fix:** Pass the taker's bid to `recordSigned` (`info.bid`), keep it with the takeover hash, and make `previousBid` a getter: the field-by-field `higherBid` of `lastBid` and the bid of every taker hash that may still land (the same rule as `takerMayStillLand`).
+
+### WR-78: bloXroute takeover retries at the lent nonce ignore the attempt's own previous bid, and since AUD-EXIT-035's per-attempt rebuild a retry is a different transaction at the same price, so it is no valid replacement
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID WR-06
+
+**File:** `src/utils/mevStrategies/bloxroute.ts:195-201, 220-252, 267-274, 277`; `src/utils/txManager.ts:131`
+**Issue:** While a takeover grant is open, every attempt at the lent nonce is priced by `takeoverGasPrice(tk, …)`, which is `replacementBid(tk.previousBid, …)` over the lender's bid. `a.previousBid`, the taker's own first relayed takeover bid, is ignored. The AUD-TX-018 rule (every same-nonce retry bids at least 12.5% over the previous one) does not hold here.
+
+Before 24-27 a sell kept its first build, so an equal-price retry produced the identical signed transaction (same hash), which was harmless. Since AUD-EXIT-035, `handle.rebuild = txBuilder` for every send (txManager.ts:131), and `attemptRequest` gives attempt ≥1 a new deadline. The retry is therefore a different hash at an equal or barely higher price, which validators refuse as a replacement. The helper then reconciles only this hash (reconciliation.ts:1509-1510). If the first takeover transaction mines, the result is `landed-not-ours` with a "failing loudly" alert, and the guard defers the fallback (the attempt row recovers the sale later from its first hash).
+**Failure scenario:** An Emergency Sell All on BSC (budget of 2 attempts) takes over a settling approval. Attempt 0 bids `bumped(lender)` and misses its window. Attempt 1 bids `max(market + step, bumped(lender))`, which equals attempt 0's price when the lender's bump dominates, and signs a new deadline. The relay accepts the call, but the transaction can never replace attempt 0. If attempt 0 then mines, the escalation ends `landed-not-ours`.
+**Fix:** In `signAndRelay`, when `tk !== null && a.previousBid`, price the takeover as `replacementBid(higherBid(tk.previousBid, a.previousBid), market, tk.ceilings, 'legacy', { takeover: true })`. Also give the helper's reconcile every hash signed at the nonce (not only the last), as the cancel's `priorHashes` already does.
+
+### WR-79: The below-bump alert is awaited inside the wallet lock on the raw finality alert, before the bloXroute cancel and the exit's fallback (D-33, an AUD-TX-043/046 gap)
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID WR-07
+
+**File:** `src/utils/mevStrategies/reconciliation.ts:1497-1505`; also `:120-126` (enforceGasPriceCeiling), `:204-210` (latestFeeMarket), `:307-313` (exitL1FeeWei) with `alert: broadcast?.finality?.alert` from every strategy (bloxroute.ts:134-141, flashbots.ts:226-233, passthrough.ts:82-89)
+**Issue:** AUD-TX-046 hands the helper `strategyHelperAlert`, which sends and never awaits, because "nothing that follows (a bloXroute cancel, the lock release) waits on the operator channel". The below-bump path still prefers the raw channel: `const sendAlert = broadcast?.finality?.alert ?? alert; await sendAlert(msg)`. `finality.alert` is `sendCtxAlert` (txManager.ts:135), which awaits `postTelegram`. That call has only an axios socket timeout and, on an HTTP 400, a second post (notifier.ts:97-120). The strategies' fee-read, ceiling and L1-fee refusals also await the same raw alert before they throw.
+**Failure scenario:** On BSC a buy's retry is refused below-bump while Telegram is slow. The helper waits on the alert before it throws, and only then does `settleOpenNonce` sign the cancel D-426 requires. The relayed buy's nonce stays open, and an anti-rug op of the wallet stays queued for the duration of the Telegram call (twice if Telegram answers 400). The same applies to the exit's public fallback after a refused private sell.
+**Fix:** Use the helper's `alert` (already wired to `finality.alert`, non-blocking) in the below-bump path: `await alert(msg)`, and drop the `?? alert` preference. Wrap the strategies' `opts.alert` the same way (pass `strategyHelperAlert(broadcast, log)` instead of `broadcast?.finality?.alert`), or make the three refusal helpers fire and forget.
+
+### WR-80: The helper's failure alerts ("resubmit manually", "failing loudly") are sent before the bloXroute cancel finds that the relayed transaction actually landed (D-426: "reported as landed, not failed")
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID WR-08
+
+**File:** `src/utils/mevStrategies/reconciliation.ts:1175-1179, 1660-1665, 1668-1699` with `src/utils/mevStrategies/bloxroute.ts:393-397, 471-487`
+**Issue:** `missedEnd` (ceiling-hit, budget-exhausted) and the landed-not-ours branch alert, then throw. Only after the throw does `settleOpenNonce` decide the open nonce. A relayed transaction that mines first, or an earlier relayed attempt at the same nonce (`lost-race` with status 1), is then returned as landed. For a buy, `missAlertByCaller` is unset, so the operator first receives "MEV bundle not included after N attempt(s) … Raise MEV_BUY_MAX_PRIORITY_FEE_GWEI … or resubmit manually", or "nonce … consumed by a different tx … failing loudly". The buy then lands and opens a position. Nothing retracts the first alert.
+**Failure scenario:** A BSC snipe's last relayed attempt mines while the cancel is being priced. The operator reads "not included … resubmit manually" and runs `scripts/deliberate-buy.ts` for the same token. The real position already exists, and the guard of the hand-started buy is the only thing between this and a double buy.
+**Fix:** In bloXroute, set `missAlertByCaller` on the handle for the helper call, or defer the helper's end-of-escalation alerts. Send the failure alert from `settleOpenNonce` only when the cancel settles `mined` or `nonce-consumed`, and send a "landed after all" note on `relayedLanded`. Alternatively, have `settleOpenNonce` run inside the helper before `missedEnd` alerts.
+
+### WR-81: The settle's consumed-nonce scan classifies the consumer by transaction shape only: a cancel's own relayed transaction and an undecided taker transaction both fall through to `nonce-consumed`
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID WR-09
+
+**File:** `src/utils/txSettle.ts:638-654`, `:444-447`; `src/utils/mevStrategies/bloxroute.ts:439, 508-511`
+**Issue:** When the scan finds the consumer, the branches test `taken`, then `prior`, then `found.ours`, where `ours` compares to/data/value with `sent`. Nothing tests whether `found.hash` is one of `hashes`. Two misattributions follow:
+- **bloXroute cancel:** `sent` is the last relayed transaction's hash with the cancel's shape (to = wallet, data `0x`, value 0; bloxroute.ts:439). If that relayed buy or sell mines, the top-of-loop receipt read of `sent.hash` fails for one check, and the scan finds it, then `found.ours` is false and the outcome is `nonce-consumed` naming our own relayed transaction. The cancel logs "consumed by …, neither a relayed transaction nor the cancel" and the send ends with the helper's error. Only downstream chain-truth checks (holdWhileBuyCanLand, the exit guard) recover the landing.
+- **Taker:** when `taken` matches but `takenOver` returns `undefined` (its `getTransaction` read failed), the code does not `continue`. It falls through to `found.ours` (false for an anti-rug sell) and returns `nonce-consumed` instead of `preempted-by-antirug`. The exit then takes the generic failure path (exit failure accounting) instead of `ExitPreemptedByAntiRug`. A buy reaches `landed-not-ours`, the outcome D-600 forbids.
+**Fix:** Check membership first: `if (r && hashes.some(h => eq(h, found.hash)))` returns `mined`/`reverted` under that hash. When `taken && r` and `takenOver` returns undefined, `continue` (decide at the next check). `found` already carries the block's transaction, so `takenOver` can use the block transaction's to/data/value instead of a second `getTransaction` read.
+
+### WR-82: A takeover that lands in the helper's reconcile window never settles its grant 'taken': the grant passes to the next priority waiter for a consumed nonce, which settles it 'lost-race' in the lender's name
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID WR-10
+
+**File:** `src/utils/mevStrategies/bloxroute.ts:232-251`; `src/utils/mevStrategies/flashbots.ts:366-388`; `src/utils/mevStrategies/reconciliation.ts:1646-1652`; `src/utils/nonceAuthority.ts:757-779`; `src/utils/txSettle.ts:681-686`
+**Issue:** The bloXroute and Flashbots takers settle `taken` only inside their own race windows (`decideTakeover`, `raceUntilCannotLand`). When the window ends `open`/`ended`, the attempt returns with `lenderHashes`. If the takeover transaction mines during the helper's following reconcile window, the helper returns it as `included` (1646-1652) and the grant is never settled. `finishTakerTurn` then treats it as unsettled (763) and grants it to the next eligible priority waiter (770-774). That waiter is told it holds a takeover of nonce N, which the first taker consumed. It finds `latest > N` and settles `lost-race`. The lender resumes through the settled path behind that waiter's run hold and logs `Nonce N came back from <first taker>: lost-race`, which says the lender's own transaction mined first when the taker's did. The lender's chain-truth loop does reach `preempted-by-antirug` afterwards, because the first taker's hash was recorded. Still, the grant result, the lender's log and the lock routing all attribute the taker's outcome wrongly, and correctness depends on every later taker handling a stale grant.
+**Fix:** Settle the grant from the helper's outcome as well. The strategy can wrap `submitWithReconciliation`: when it returns a hash and `takeoverOpen !== null` with `tk.nonce` equal to the returned attempt's nonce, call `tk.settle({status:'taken', hash})`. Do the same in `settleOpenNonce`'s takeover skip when a takeover hash has a receipt. Alternatively, have `finishTakerTurn` check nothing and let the strategies always settle before their op returns.
+
+### WR-83: An open gap short-circuits the coverage check: while a backfill keeps failing nothing re-subscribes or reports the live gap, and a backfill that throws outside its handled paths is never retried
+
+**Round 2 (2026-12-07), slice:** R4 (anti-rug and WebSocket owner), reviewer ID WR-01
+
+**File:** `src/anti-rug/detector.ts:1922-1938` (advanceCheckpointFromLive), `src/anti-rug/detector.ts:2033-2049`, `src/anti-rug/detector.ts:2156-2177`
+**Issue:** `advanceCheckpointFromLive` returns on `cp.gap` before it reaches `rugLogsCovered` and `onRugLogsUncovered`. There are two consequences:
+1. **No re-subscribe while HTTP is failing.** Suppose a reconnect's attach got no acknowledgement (subscribe refused or timed out, so `rugSub` is null) and the reconnect backfill then fails (an HTTP 429 or outage, so `backfillFailed` sets `gap = failed = true`). Every heartbeat then retries only the backfill. The rug-log subscription is never retried, although the WebSocket may be healthy, and no `[ANTI-RUG UNPROTECTED]` alert is sent. The only alert is the one-time `[ANTI-RUG BACKFILL FAILED]`, which says that missed blocks are owed. It does not say that live coverage is missing. During an HTTP outage, held positions therefore have no live coverage and no HTTP catch-up, even though a working socket could cover them. The same applies to the uncovered-heartbeat catch-up: a failure there opens the gap, and the re-subscribe loop stops.
+2. **A throw is never retried.** `backfillSinceLastSeen`'s loop has only a `finally`. If `runBackfill` throws outside its two handled `try` blocks (for example `writeCheckpoint`/`persistedCheckpoint` on a SQLite error, `closeCompleteRugEvents`, or `getRegisteredPositions`), the rejection goes to the caller's `.catch` log, `cp.gap` stays true and `cp.failed` stays false. `advanceCheckpointFromLive` then returns on every heartbeat without retrying (`if (cp.failed)` is false). The checkpoint freezes until the next reconnect or registration. The initial `gap: true` state (WR-21 fix) behaves the same way if the first backfill throws.
+**Fix:** Run the coverage check (alert once and queue the re-subscribe) before the gap branch, and keep only the checkpoint write behind the gap. In `backfillSinceLastSeen`, catch any `runBackfill` throw and route it through `backfillFailed(ctx, cp, null, null, err)`, so it is alerted and retried on the heartbeat.
+
+### WR-84: `startChainAntiRugListener` sets `healthState = 'connected'` after its awaits, which overwrites a `disconnected` that arrived meanwhile and suppresses the [WS DISCONNECTED >60s] alert (the CR-13 scenario)
+
+**Round 2 (2026-12-07), slice:** R4 (anti-rug and WebSocket owner), reviewer ID WR-02
+
+**File:** `src/anti-rug/detector.ts:1249-1264`, `src/anti-rug/detector.ts:1277-1280`, `src/anti-rug/detector.ts:1695-1697`
+**Issue:** The arm checks `owner.reconnecting` once, inside `serialize`, and then awaits `refreshRugLogSubscription`. If the owner is not reconnecting yet, the first socket is still CONNECTING, so `eth_subscribe` waits for the open, bounded at 15 s. During that wait the 24-24 first-open deadline (`#armFirstOpenDeadline`, a timer outside the queue) can fire. It emits `disconnected`, and anti-rug sets `healthState = 'reconnecting'` and arms the 60 s timer. When the subscribe then returns null (the provider was destroyed by `#startAttempt`), the arm continues: `subscribed` is true, so it sets `state.healthState = 'connected'` unconditionally (1277). Sixty seconds later the timer's guard `if (state.healthState === 'connected') return;` (1697) skips the `[WS DISCONNECTED >60s]` alert and the `disconnected` broadcast for the whole outage. Only the 3-failure alert remains. The arm also runs its backfill during the reconnect. Its gap stays open (good), but the work is wasted.
+**Fix:** After the awaits, only set `healthState = 'connected'` if the owner is still up and not reconnecting (`owner && (owner.reconnecting || !owner.isUp())`). Otherwise leave the lifecycle state alone and skip the backfill (the reconnect runs it). Better still, make the 60 s timer test `state.inDisconnectWindow` instead of `healthState`.
+
+### WR-85: The WR-23 fix covers a close before `#finishAttempt` but not a close during its re-attach: the stale `reconnected` is emitted after the new `disconnected` and clears anti-rug's disconnect window
+
+**Round 2 (2026-12-07), slice:** R4 (anti-rug and WebSocket owner), reviewer ID WR-03
+
+**File:** `src/utils/provider.ts:581-609` (#finishAttempt), `src/utils/provider.ts:502-514`, `src/utils/provider.ts:517-527`, `src/anti-rug/detector.ts:1750-1775`
+**Issue:** `#finishAttempt` sets `#reconnecting = false` (599) and then awaits each subscriber's `attach`. The anti-rug attach awaits an `eth_subscribe` acknowledgement for up to 15 s. If the new socket closes during that await, the close handler sees `#reconnecting === false`. So the e91defea generation bump does not apply, and `#onDown` starts a new loop and emits `disconnected`. `#finishAttempt` then resumes: the remaining attaches pass the generation check (the generation is bumped only by the next `#startAttempt`), and it emits `reconnected` after the new `disconnected`. Anti-rug handles that stale `reconnected` by setting `inDisconnectWindow = false`, clearing the 60 s timer and setting `healthState = 'connected'` while the owner is reconnecting. The `[WS DISCONNECTED >60s]` alert of the new outage never fires. A later arm also synthesizes a second `disconnected`, because `inDisconnectWindow` is false.
+**Fix:** In `#finishAttempt`, re-check after the attach loop and skip the `reconnected` emit (return `'retry'`) when `gen !== this.#generation || this.#reconnecting || ws.readyState !== OPEN`. Alternatively, bump the generation in the close handler whenever an attempt socket closes after opening while its `#finishAttempt` is still running (track a `#finishing` gen), so the stale attaches detach as `ws.attach.stale`.
+
+### WR-86: A deferred arm (owner reconnecting at boot, the CR-13 path) never sets `wsArmed`, so the chain reports `starting` all session and masks `unprotected` and `disconnected`
+
+**Round 2 (2026-12-07), slice:** R4 (anti-rug and WebSocket owner), reviewer ID WR-04
+
+**File:** `src/anti-rug/detector.ts:1251-1265`, `src/anti-rug/detector.ts:1277-1278`, `src/anti-rug/detector.ts:1350-1352`, `src/anti-rug/detector.ts:1765`
+**Issue:** `wsArmed = true` is set in one place only: after a non-deferred `serialize` in `startChainAntiRugListener`. When the resume arm finds the owner reconnecting (now the normal outcome of a stalled first socket, after the 24-24 Task 4 deadline), it returns early. The later `reconnected` handler sets `healthState = 'connected'` but not `wsArmed`. `antiRugHealth` then returns `'starting'` at line 1352 before any coverage check, and line 1351 also maps a later real `disconnected` to `'starting'`. A session whose open positions all came from the resume, with no new buy to re-arm the chain, therefore shows `starting` on the dashboard and in `/health`, even when the subscription is refused (`unprotected`) or the socket has been down for over 60 s. That is the D-44 "truthful state" defect. The Telegram alerts still fire, so the money path is not affected.
+**Fix:** Set `state.wsArmed = true` in the deferred branch (the lifecycle is armed: the subscriber is registered, and the owner subscribes on reconnect), or in the `reconnected` handler.
+
+### WR-87: Each new registration drops the live rug-log subscription before the node has acknowledged the replacement; a refused or slow `eth_subscribe` uncovers every position already held
+
+**Round 2 (2026-12-07), slice:** R4 (anti-rug and WebSocket owner), reviewer ID WR-05
+
+**File:** `src/anti-rug/detector.ts:1455-1479`, `src/anti-rug/detector.ts:1582-1595`
+**Issue:** When the address set changes (every new buy, and every resume retry in `retryResumedRegistration`), `refreshRugLogSubscription` first calls `dropRugSubscription`. That stops the handle at once and sends `eth_unsubscribe`. Only then does it await the new `eth_subscribe` acknowledgement, for up to 15 s. Logs for the already-held positions that arrive during the wait are discarded. If the node refuses or never answers (`subscribeRugLogs` returns null), the chain is left with no subscription at all: the old one is gone and the new one does not exist. Recovery then waits for the next heartbeat (up to 30 s), which alerts `[ANTI-RUG UNPROTECTED]` and re-subscribes. In the meantime the positions are covered only by the heartbeat's HTTP catch-up, about 30 s late. A heartbeat that lands during a normal acknowledgement wait also sends a spurious `[ANTI-RUG UNPROTECTED]`, because `rugSub` is null.
+**Fix:** Subscribe the new filter first, and drop the old subscription only after the acknowledgement. Overlapping deliveries are already safe: `sameLog` dedupes the evidence, and `claim()` keeps the action to one per event. If the new subscribe fails, keep the old one, which still covers every position except the new one, and let the heartbeat retry.
+
+### WR-88: The fix for CR-17 set fixed minimums on the nonce-lock wait keys, derived from other keys' defaults, with no cross-key rule; even at the defaults the repo's own arithmetic gives a legitimate hold longer than the bound
+
+**Round 2 (2026-12-07), slice:** R5 (database, settings, risk and redaction), reviewer ID WR-01
+
+**File:** `src/utils/envNumber.ts:105-131` (`NONCE_LOCK_WAIT_MS` min 400000, `NONCE_LOCK_PRIORITY_WAIT_MS` min 120000) and `:1050-1081` (`GLOBAL_CROSS_KEY_RULES`, which has no lock-wait rule); the sizing source is `24-FIX-PROTOCOL.md:182-183`; the bound arithmetic is in `src/utils/exitBudget.ts:113-143` and `src/utils/mevStrategies/reconciliation.ts:939-941`
+
+**Issue:**
+- **What CR-17 asked for.** Lower bounds raised to the invariant each key's comment states, plus cross-key rules, so that boot and preflight refuse a wait shorter than the hold it waits behind.
+- **What 24-23 did.** It raised the minimums to fixed numbers and added a cross-key rule only for `WATCHDOG_BUDGET_MS`. The two numbers come from the protocol's sizing, which assumes the defaults of other keys:
+  - 384 s = 4 buy attempts × (3 target blocks × 12 s + 45 s confirm + 15 s RPC);
+  - about 120 s for "one private attempt + public fallback".
+- **Every input is configurable.** `MEV_CONFIRM_WINDOW_MS` (up to 2^31 ms), `MEV_BUY_TARGET_BLOCKS` (up to 8), `RPC_TIMEOUT_MS` (up to 120 s) and `PUBLIC_TX_WAIT_MS` (up to 600 s) are all accepted. None of them is checked against the two wait bounds.
+- **Even the defaults do not hold.** The protocol counted one RPC bound per confirm window. The repo's own worst-case bound for a confirm is `reconcileInclusionBoundMs(window) = window + 4 × RPC_TIMEOUT_MS`, which is 45 + 60 = 105 s at the defaults.
+  - **Anti-rug lane.** One private attempt on ETH is 3 × 12 + 15 + 105 = 156 s by the same arithmetic as `exitBudget.ts:113-143`. That already exceeds the 120 s minimum and the 150 s default, before any public fallback.
+  - **Routine lane.** 4 buy attempts give 4 × 156 = 624 s, which exceeds the 450 s default and far exceeds the 400 s minimum.
+- **Consequence.** Under D-06 a waiter that reaches its bound is dropped and never runs later. So a routine exit queued behind a buy escalation is dropped, and so is an anti-rug sell queued behind another anti-rug sell. The D-40 per-block retry re-queues an anti-rug sell, which limits the harm, but the comments at `:108-110` and `:120-122` now claim the opposite ("never dropped ... before the one ahead of it can finish").
+- **Example with legal settings.** An operator who widens `MEV_CONFIRM_WINDOW_MS` to 90000 makes the gap worse, and nothing refuses it.
+
+**Fix:**
+- Add `GLOBAL_CROSS_KEY_RULES` entries that compute the worst legitimate hold from the effective values, using the same helpers the exit budget uses (`reconcileInclusionBoundMs`, block time, target blocks, RPC bound, public settle), and refuse when the wait bound is below it:
+  - `NONCE_LOCK_PRIORITY_WAIT_MS >= one anti-rug private attempt + public settle`, worst case;
+  - `NONCE_LOCK_WAIT_MS >= maxBuyAttempts × attempt bound`.
+- Then re-derive the defaults with the 4 × RPC term. At least one default (150 s) fails its own invariant today.
+- Correct the comments so they state the formula rather than a fixed number.
+
+### WR-89: `MEV_CONFIRM_WINDOW_MS` moved onto the strict parser but keeps min 1 ms, so the seconds-for-milliseconds mistake CR-17 named (`45`) still passes boot and preflight
+
+**Round 2 (2026-12-07), slice:** R5 (database, settings, risk and redaction), reviewer ID WR-02
+
+**File:** `src/utils/envNumber.ts:311-335` (`MEV_CONFIRM_WINDOW_MS` and `MEV_CONFIRM_POLL_MS`: `min: 1`); the only rule over the window is `:1056-1066`; it is read at `src/utils/mevStrategies/reconciliation.ts:754-755`
+
+**Issue:**
+- **The pattern CR-17 described.** `WATCHDOG_BUDGET_MS=60`, written in seconds, was accepted as 60 ms. 24-23 fixed that key with a 50 s minimum.
+- **The same pattern on another key.** The confirm window was registered in the same commit with `min: 1`, justified as "unit tests run real 20 ms windows". So `MEV_CONFIRM_WINDOW_MS=45`, an operator thinking in seconds, is accepted as a 45 ms window.
+- **No other check catches it.** `collectEnvProblems` passes it, and the only rule touching it (`WATCHDOG_BUDGET_MS >= window + RPC`) is satisfied trivially by a tiny window.
+- **Effect on every private send.** A bundle targeted at blocks +1 to +3 (about 36 s on ETH) is declared not-landed after about 45 ms plus the RPC reads, so:
+  - **Routine exits.** They burn their `MEV_SELL_FALLBACK_ATTEMPTS` in seconds and go to the public mempool, losing MEV protection and exposing each exit to a sandwich up to its slippage floor (15 % for anti-rug).
+  - **The deliberate buy.** It goes public the same way.
+  - **Snipe retries.** They re-sign at once with escalating tips up to the tip ceiling, overpaying on every snipe.
+- **Why there is no double spend.** The nonce prevents a double execution, so the cost is MEV exposure and overpaid fees.
+- **Test convenience is not a reason.** Tests can pass their own `env` to `buildReconcileConfig`. The production spec does not need to accept a value that only makes sense in a test.
+
+**Fix:**
+- Give the window a production floor, for example `min: 12000` (one ETH block; a window shorter than the bundle's own target span is meaningless).
+- Add a cross-key rule: `MEV_CONFIRM_WINDOW_MS >= MEV_BUY_TARGET_BLOCKS × the shortest enabled chain's block time`, and `MEV_CONFIRM_POLL_MS <= MEV_CONFIRM_WINDOW_MS`.
+- Let the unit tests pass their own `env` and spec table, as `assertEnvNumbers(env, specs)` already allows.
+
+### WR-90: The Emergency Sell All summary counts `skipped` positions as not held: "0 of 3 sold, 0 still held, 3 skipped"
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID WR-01
+
+**File:** `dashboard/src/lib/emergencyJob.ts:152-161`; `dashboard/src/components/EmergencyJobPanel.tsx:59-63`; origin `src/api/emergencyJob.ts:188-191`
+**Issue:**
+- **What `skipped` means.** The job marks a position `skipped` ("chain not available") when its chain has no ChainContext in this process: a chain disabled in config while it still holds positions. Selection reads every pending trade on every chain (`controls.ts:93-95`), so this happens whenever the operator has disabled a chain with open positions.
+- **What the summary does.** `summarize` counts only `failed-held` as `failed`. The panel then prints `{failed} still held` and shows "Check the positions still held and the bot logs." only when `failed > 0`.
+- **What the operator sees.** With three BSC positions and BSC disabled: "Finished: 0 of 3 sold, 0 still held, 3 skipped." No hint follows. All three positions are still in the wallet, and nothing will sell them: neither the bot (the chain is not running) nor the job. An operator who reads "0 still held" after an emergency sell-all believes they are flat.
+**Fix:** Count every unsold row as held, and say why a skipped row was not attempted:
+```ts
+const held = job.positions.filter((p) => p.state === 'failed-held' || p.state === 'skipped').length;
+return { sold, soldLate, failed: held, skipped, total };
+// panel: `${s.failed} still held${s.skipped > 0 ? ` (${s.skipped} not attempted: chain not running in the bot)` : ''}`
+```
+Also relabel the row "skipped (still held: chain not running)".
+
+### WR-91: The job clears a position's exit-monitor timers before computing its budget; a throw there leaves the position held with no exit poll
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID WR-02
+
+**File:** `src/api/emergencyJob.ts:205-207` (with `:244-256`)
+**Issue:**
+- **The order.** `runPosition` calls `clearAllTimersForToken(t.chain, t.token)` at line 206, then `createExitBudget(dashboardSellBudgetMs(ctx, 1))` at line 207.
+- **The throw `runPositionSafe` exists for.** `runPositionSafe` (AUD-API-019) was added for exactly a throw from "the budget's config reads fail closed on a malformed key or a missing tip schedule" (its own comment, lines 245-248). `dashboardSellBudgetMs` reads `readEnvNumber('RPC_TIMEOUT_MS')` and `buildReconcileConfig(...)`, which throws on a missing tip schedule (`reconciliation.ts:751`).
+- **What happens.** When it throws, the timers are already gone and `executeFullSell` never runs. The CR-08 re-arm (`exitEngine.ts:2791-2795`, `rearmPollOrAlert`) lives inside `executeFullSell`, so nothing re-arms. The row reads "failed (still held): position error: ...". The position now has no stop-loss, trailing or urgency exit until the bot restarts, and no alert says so.
+- **Every position on the chain.** The throw is per chain and deterministic, so every position on that chain loses its poll in one press.
+- This is CR-08's consequence, reached through the path the 24-28 fix itself anticipates.
+**Fix:** Compute everything that can throw before touching the monitor. Optionally re-arm in the catch when the timers were cleared:
+```ts
+const budget = createExitBudget(dashboardSellBudgetMs(ctx, 1)); // may throw: nothing touched yet
+clearAllTimersForToken(t.chain, t.token);
+```
+
+### WR-92: The rebuilt "Total P&L" card still adds each open position's realized P&L, which for an unsold position is its whole cost as a loss
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID WR-03
+
+**File:** `dashboard/src/lib/currencyFigures.ts:41-52` (`totalPnLCardText`); `dashboard/src/pages/Overview.tsx:77, 169`; source field `src/api/helpers/positions.ts:186` (`pnl: trade.realized_pnl`)
+**Issue:**
+- **What the card adds.** `totalPnLCardText` sums `p.pnl` over the open positions. `p.pnl` is `getPnL().realized_pnl`, documented as "proceeds - cost - buy gas - sell gas (negative when no sells)" (`db.ts:298`).
+- **Why that is WR-48's defect.** WR-48 (AUD-DASH-015) removed this exact figure from the table cell because it "is the whole cost as a loss" and can push a panic Force Sell. 24-28 (AUD-API-033) then rewrote the Total P&L card per currency and kept summing it.
+- **What the operator sees.** Three open positions bought for 0.1 ETH each, no sells, now worth 0.15 ETH each: the card shows "-0.30xx ETH". The positions are actually up about +0.15 ETH. On an unlabelled headline card, a large negative number is the classic trigger for an unnecessary Emergency Sell All.
+**Fix:** Sum `unrealizedPnl` (live value plus realized), per currency. Say "unavailable" for a currency when any position in it has no live value. Never fall back to `pnl`:
+```ts
+for (const p of positions) {
+  const cur = p.currency || p.chain;
+  if (p.unrealizedPnl === null) { unavailable.add(cur); continue; }
+  byCurrency[cur] = (byCurrency[cur] ?? 0) + p.unrealizedPnl;
+}
+// render "<cur> unavailable" for currencies in `unavailable`
+```
+Alternatively, rename the card "Realized P&L (open positions)". That label is still misleading, so the first fix is preferred.
+
+### WR-93: The Stop note and the Stop dialog say anti-rug "protects" held positions while anti-rug is in dry-run (the default) or halted by a tripped breaker
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID WR-04
+
+**File:** `dashboard/src/lib/stopNote.ts:25-27`; `dashboard/src/pages/ChainControls.tsx:199, 261`
+**Issue:**
+- **What the note checks.** WR-42's fix makes the note say "Anti-rug still protects N held positions" whenever `chainWsHealth[chain].state === 'connected'`. That state means a rug-log subscription exists (D-44). It does not mean anti-rug will sell.
+- **Dry-run.** `<PREFIX>_ANTIRUG_LIVE_EXECUTE` defaults to `false` on every chain (`.env.example:148, 162, 176, 190`), and D-45 defers the flip to Phase 32. A confirmed rug then only logs "would have sold".
+- **A tripped breaker.** It halts every anti-rug exit (`antiRugSurfaces.ts` `breakerBody`: "a confirmed rug signal will not sell a position"). `stopNote` never looks at `circuitBreakerTrips`.
+- **The dialog.** The Stop dialog body (ChainControls.tsx:261) asserts unconditionally: "Anti-rug and the exit engine keep protecting the positions it holds."
+- **The decision it misleads.** An operator deciding whether to Stop a chain, or whether to stay in its positions after stopping it, is told the rug protection holds. With the shipped config, it does not.
+**Fix:**
+- Publish each chain's anti-rug mode in `GET /api/chains` (`antiRug: { liveExecute: boolean }` from `ctx.chain.antiRug`). Pass it and `circuitBreakerTrips` to `stopNote`.
+- Say "protects" only for `connected && liveExecute && !tripped`. Otherwise:
+  - dry-run: "anti-rug is in dry-run on this chain (it detects, it does not sell)";
+  - tripped: "anti-rug exits are halted by the circuit breaker".
+- Make the dialog body conditional the same way: "the exit engine keeps its stop-loss and trailing exits; anti-rug <state>".
+
+### WR-94: The chains' anti-rug states are never re-read after a reconnect, so a missed push leaves "connected" and "protects" on screen indefinitely; the new `/api/health/detail` is read by nothing
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID WR-05
+
+**File:** `dashboard/src/hooks/useWebSocket.ts:79-121` (`refreshFromRest`), `:216-225`; `src/api/routes/health.ts:125-153`; consumers `dashboard/src/lib/stopNote.ts:25-26`, `dashboard/src/lib/antiRugSurfaces.ts:35-43`, `AntiRugMonitorTile.tsx:33, 90`
+**Issue:**
+- **Pushes only.** `chainWsHealth` is filled only by `chain_ws_health_change` pushes. The detector emits them on state changes only (`detector.ts:1375, 1682, 1712`), with no periodic re-send.
+- **Not in the reconnect refresh.** `refreshFromRest` rehydrates the positions, chains, pause and breaker trips at every connect (the IN-50 work), but not the anti-rug states. 24-28 Task 2 moved those states to the authenticated `GET /api/health/detail` and no dashboard code reads it (grep: no hit under dashboard/src).
+- **The failure.**
+  1. The dashboard socket drops (a laptop sleep, a proxy idle timeout, a bot-side broadcast hiccup).
+  2. During the gap the chain's anti-rug goes `connected` -> `reconnecting` -> `disconnected` (the >60 s alert case).
+  3. The socket reconnects. The page still holds `connected`.
+  4. The tile keeps saying "Anti-rug monitoring is active on ETH", the Stop note keeps saying "Anti-rug still protects 3 held positions", and the indicator stays green until the next state change, which may never come.
+- D-44 exists to stop exactly this claim.
+**Fix:** In `refreshFromRest`, also `GET /api/health/detail`. Apply each chain's `antiRug` through the hydration clock (key `antiRug:<chain>`, as `mergeTrips` does), and stamp `pushReceived` in the `chain_ws_health_change` handler. While `connected === false`, render the tile and the note as "status unknown (dashboard disconnected)" rather than the last pushed state.
+
+### WR-95: Every 5 s `positions_update` push wipes each position's anti-rug badge, so "exit FAILED", "halted" and "would-have-sold" vanish and read "unmonitored"
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID WR-06
+
+**File:** `dashboard/src/hooks/useWebSocket.ts:130-136, 178-190`; `src/api/server.ts:186-201`; `src/api/helpers/positions.ts:17-62`; `dashboard/src/components/PositionTable.tsx:154-157, 196-202`
+**Issue:**
+- **Where the badge state lives.** `antiRugState`, `antiRugLastSignals` and `antiRugLastSuccess` exist only on the client. They are merged into a row by an `antirug_state_update` push (useWebSocket.ts:178-190).
+- **What wipes it.** The server's `LivePosition` has no anti-rug fields, so neither `GET /api/positions` nor the 5-second `positions_update` broadcast carries them. The `positions_update` handler replaces the whole list: `setPositions(data.positions || [])`.
+- **What the operator sees.** At most 5 s after an anti-rug push, every row falls back to `'unmonitored'`. The tooltip then reads "No LP baseline recorded for this position. Anti-rug monitoring is not active."
+- **Badges that disappear.**
+  - "Anti-rug exit FAILED ... the position is still open" (`antiRugTooltipFor`, `success === false`): the operator's signal to act by hand.
+  - The `halted` badge whose tooltip 24-28 just rewrote (d3d4a381, AUD-DASH-028).
+  - The `AntiRugExitDetailModal` evidence (`detailPosition.antiRugLastSignals`).
+- **A false statement either way.** A monitored position is always shown as "not active", and a position whose anti-rug exit failed loses its warning.
+- This predates 24-28 and round 1 did not report it. 24-28 edited both the badge and this handler, which is why it is in scope.
+**Fix:**
+- Server side (preferred): add the per-position anti-rug state (its last state, ts, signals, success) to `LivePosition` from the detector's registry, so REST and the push carry it.
+- Client side, at minimum: in the `positions_update` handler and the REST apply, carry the anti-rug fields over from the previous row with the same `tradeId`:
+```ts
+setPositions((prev) => { const byId = new Map(prev.map((p) => [p.tradeId, p]));
+  return (data.positions || []).map((p) => { const o = byId.get(p.tradeId);
+    return o ? { ...p, antiRugState: o.antiRugState, antiRugLastEventTs: o.antiRugLastEventTs, antiRugLastSignals: o.antiRugLastSignals, antiRugLastSuccess: o.antiRugLastSuccess } : p; }); });
+```
+
+### WR-96: The 24h P&L card reads "+0.0000" whenever `/health` answers 503 (any chain's RPC degraded) or a request fails; Total Exposure reads "0.0000" the same way
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID WR-07
+
+**File:** `dashboard/src/pages/Overview.tsx:23-25, 79-80`; `dashboard/src/lib/currencyFigures.ts:20-32`; `src/api/routes/health.ts:92-93, 100`; `dashboard/src/hooks/useApi.ts` (any non-OK answer becomes `error`, `data` stays null)
+**Issue:**
+- **Where the figure comes from.** WR-51's fix moved the 24h P&L to `GET /health`'s `dailyPnLByCurrency`.
+- **When /health fails.** `/health` answers **503** whenever any chain's `getBlockNumber` fails. `useApi` treats any non-OK answer as an error and leaves `data` null.
+- **Missing reads as zero.** `dailyPnLCardText(undefined)` returns `"+0.0000"`. `exposureCardText` likewise returns `"0.0000"` for a missing figure (a failed `/api/risk/exposure`). The module conflates "no figure" with "zero" (its comment says `"+0.0000" with none`).
+- **What the operator sees.** On a day when an RPC wobbles and the bot sells at a loss, the operator sees "24h P&L +0.0000", exactly when the figure matters.
+- **The cards never refresh.** The three `useApi` reads run once on mount (no `refetch`), so even a healthy page shows the 24h P&L and exposure as of page load.
+**Fix:**
+- Keep "missing" distinct: `if (!byCurrency) return 'unavailable';` in both card functions.
+- Read the daily figure from an authenticated route that does not fail on chain degradation (e.g. add `dailyPnLByCurrency` to `GET /api/risk/limits`, or have `useApi` keep the body of a 503 from `/health`).
+- Refetch the three reads on each `positions_update` or on an interval.
+
+### WR-97: The Force Sell dialog cannot be dismissed while its unbounded sale runs, and it covers the whole dashboard, Emergency Sell All and Pause included
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID WR-08
+
+**File:** `dashboard/src/components/ConfirmDialog.tsx:42-62, 66-71, 104-111`; `dashboard/src/pages/Overview.tsx:275-292`; `src/api/routes/controls.ts:137-150`
+**Issue:**
+- **The dialog is locked while busy.** 24-28 (AUD-DASH-027) passes `busy` while the request runs. `handleDismiss` then returns early, the dismiss button is disabled, and the backdrop click is ignored.
+- **It covers everything.** The dialog is `fixed inset-0 z-50` over the entire viewport, including the Layout's navigation.
+- **The request can run for minutes.** Force-sell deliberately has no job budget (controls.ts:137-139: the routine ladder, the private attempts, the public fallback, the `PUBLIC_TX_WAIT_MS` settle and the lock-wait bounds). The browser `fetch` has no timeout of its own, and a stalled TCP connection or proxy holds it far longer.
+- **What the operator cannot do meanwhile.** They cannot reach Chain Controls (Emergency Sell All), the Pause banner's Resume, the breaker reset, or another position. The only way out is a page reload, which an operator under stress may not think of.
+- **Stale status.** The sale may already have landed, with the position gone from the table behind the modal, while the dialog still reads "Selling…".
+**Fix:**
+- Allow dismissal while busy, with a label such as "Close (the sale continues on the bot)". Keep the in-flight guard keyed by trade id (a `Set<number>` ref), so the same position cannot be sent twice. The answer is then shown as a toast or banner instead of in the closed dialog.
+- Optionally abort the `fetch` after a generous timeout, and show "no answer yet: check the positions table".
+
+### WR-98: The only page-level ErrorBoundary wraps all routes above the Layout and the socket provider and is never reset on navigation
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID WR-09
+
+**File:** `dashboard/src/App.tsx:48-92`; `dashboard/src/components/ErrorBoundary.tsx:3-5, 30-46`
+**Issue:**
+- **Where the boundary sits.** ErrorBoundary.tsx:3-4 says "App.tsx puts one around every route", and the UI re-audit credits "ErrorBoundary at the app root, around each page". There is in fact one boundary around `<Routes>`, outside `AuthGuard`, `WebSocketProvider` and `Layout`.
+- **What a render error takes down.** A render error in any page replaces the whole app with "This page failed to render.": the navigation, the PauseBanner and the Layout go with it. The socket provider unmounts, so the shared socket closes.
+- **No in-app way out.**
+  - The boundary's state is not keyed by location, so the error card persists across route changes, and there are no links left to change route.
+  - "Try again" re-renders the same tree and throws again on a persistent cause.
+  - Example: a shape the page does not expect, such as `limits.dailyLoss.byChain` dereferenced unguarded at Overview.tsx:122, which the UI re-audit lists as open.
+- **Recovery by hand only.** The operator must hand-type `/chains` in the URL bar to reach Emergency Sell All. A reload of `/` crashes again.
+- Only the anti-rug panels have their own boundaries (D-544).
+**Fix:** Put the page boundary inside the Layout and key it by path, so navigation resets it and the nav, PauseBanner and socket survive:
+```tsx
+function Page({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  return <ErrorBoundary key={pathname} label="This page">{children}</ErrorBoundary>;
+}
+// <AuthGuard><Layout><Page><Overview /></Page></Layout></AuthGuard>
+```
+Keep the root boundary as a last resort only. Correct the comment in ErrorBoundary.tsx.
+
+### WR-99: Impossible-state guard: `LivePosition.tradeId` is typed `number | null` and null-checked, but it is now always the row's `buy_id`
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID WR-10
+
+**File:** `src/api/helpers/positions.ts:18, 94, 100`
+**Category:** necessity
+**Issue:**
+- **The type cannot be null.** Since AUD-API-024 the value is `trade.buy_id`. `PnLRow.buy_id` is `number` (`src/utils/db.ts:285`), assigned from the trades primary key `b.id` (`db.ts:348`), so it cannot be null.
+- **The guard defends nothing.** The `number | null` type, the explicit `: number | null` annotation and the `if (tradeId !== null)` guard defend a state that the getPnL row type rules out. D-546 kept the type `number | null` to mirror the old lookup, which no longer exists.
+- The dashboard's own null branches (`positionRowKey` "untracked", "No trade id: use Emergency Sell") read network input. That is a trust boundary, so they are not part of this finding.
+**Fix:** Type `tradeId: number` on the server and drop the guard. Optionally keep the dashboard's defensive branch for malformed input.
+
+### WR-100: In the flip gate, one failed test explains every other failure signal, so a named flip hides file-level hook errors, extra errors on the flipping test, and non-banner exit failures
+
+**Round 2 (2026-12-07), slice:** R7 (gate tools and seal verifier), reviewer ID WR-01
+
+**File:** `scripts/check-knownbug-flips.ts:125-156` (`classifyReport`), `:250-258` (`runExitFailure`)
+
+**Issue:** The WR-54 fix (7cd5ee37, D-268) treats Vitest's failure signals as explained as soon as any failed item exists. Three paths now hide a real failure behind a named flip:
+
+1. **File-level errors are dropped when the file also has a failed test.** Line 140 records `f.message` only when `!results.some(a => a.status === 'failed')`. Vitest 4.1.1's JSON reporter sets `message: file.result?.errors?.[0]?.message`, where a top-level `afterAll` or `beforeAll` error lands (`node_modules/vitest/dist/chunks/index.DXMFO5MJ.js`, around line 3790). The message is discarded whenever that file also holds the flipping test. Triage files often carry cleanup assertions in their hooks, and the flip test lives in the same file, so they are discarded exactly then.
+2. **A flipping test's other errors are dropped.** Lines 134-137 join every `failureMessages` entry. If any of them carries a fix signal, the test is classified only as a flip. Vitest appends `afterEach` hook errors and `expect.soft` failures to the same test's `errors`. A real assertion failure in that test (for example a "no unexpected submission" check in `afterEach`) then disappears into the flip.
+3. **A non-zero exit is accepted whenever a flip is present.** Line 256 accepts it unless the dot output carries the exact "Vitest caught N unhandled errors" banner. Other process-level failures are not that banner. One example is a `globalSetup` teardown error, which Vitest logs as "error during close" (`cli-api.BUXBO6jS.js:13880-13897`). These pass silently next to a named flip.
+
+The report-side half of WR-54 is also, in practice, unreachable. In Vitest 4.1.1, `success = files > 0 && numFailedTestSuites === 0 && numFailedTests === 0` (`index.DXMFO5MJ.js:3754`). Unhandled errors do not affect it, and a failed suite always propagates `fail` to its file. A real report with `success: false` therefore always contains a failed test or a failed file, so the new branch at lines 150-155 never fires. The self-test fixture `{ success: false, numFailedTestSuites: 0 }` with all tests passing is a report Vitest does not produce. The upshot:
+- `--report` mode is still completely blind to unhandled errors, which is what WR-54 was about;
+- only `--head` gained protection, and only for the banner.
+
+The tool has been dormant since D-120, but it is still the documented AC-06 gate in 24-FIX-PROTOCOL.md (line 148).
+
+**Failure scenario:** A fix commit makes AUD-TX-001's knownBug flip, and its `Fixes: AUD-TX-001` trailer names it. The same commit breaks the triage file's top-level `afterAll` rails check, for example a leaked timer or an unexpected relay call.
+
+What the gate sees:
+- the file's status is `failed`;
+- its `assertionResults` hold the flip;
+- its `message` holds the `afterAll` error.
+
+`classifyReport` records the flip and skips the message. `runExitFailure` sees exit 1 with a flip present and no banner, so it returns `null`. The result is `FLIPS OK named=AUD-TX-001 flipped=AUD-TX-001`, exit 0.
+
+**Fix:**
+- In `classifyReport`, record a plain failure for every file whose `message` is non-empty, whether or not it has failed tests.
+- Classify a failed test as a flip only when every entry of `failureMessages` carries a fix signal for a cited ID. Any other entry is an additional plain failure.
+- In `--head` mode, also fail on Vitest's other process-level lines, at least "error during close". Better, re-run only the flipping files with `--testNamePattern` excluding the flip tests and require exit 0, so the exit status is explained by construction.
+- Replace the dead `success` branch with a count check: `report.numFailedTests` must equal the number of failed assertions found. Or state in the header that `--report` cannot see unhandled errors and must not be used as a gate.
+- Add self-test cases for paths 1-3 above, each failing first.
+
+### WR-101: On the real 7 to 18 range, R9 never checks the `trades` columns `status` and `amount_in` row by row, because the new content-hash rule exempts `trades` and the per-version entries judge those columns only in aggregate
+
+**Round 2 (2026-12-07), slice:** R7 (gate tools and seal verifier), reviewer ID WR-02
+
+**File:** `scripts/check-real-db-migration.ts:862-874` (`R9_TABLES_CHANGED_BY`: 9, 10 and 11 declare `trades`), `:1097-1103` (the WR-55 rule skips declared tables), `:486` (entry 11 excludes `status` and `amount_in` from its byte-for-byte compare when the copy was below 10), `:377-401` (entry 9: counts only), `:409-425` (entry 10: integer format, plus sums over pending buys and losing sell pairs only)
+
+**Issue:** WR-55's fix (e8a9111d) holds every undeclared table to its content hash. On the operator's real range (baseline `user_version` 7, so 8..18), `trades` is declared by 9, 10 and 11, so it gets no hash check. Its columns are then covered only by the per-version entries:
+- entry 11 compares every pre-existing column byte for byte, except `status` and `amount_in` when `captured.version < 10` (line 486);
+- entry 9 checks `status` only through counts: open positions, failed buys and held rows with no dex_name;
+- entry 10 checks `amount_in` only through integer format and through these aggregates:
+  - `wei_exposure_*` sums over rows that are `status = 'pending'` (plus landed failed buys);
+  - `wei_realized_loss_by_chain`, which sums only buy and sell pairs whose P&L is negative.
+
+So a buy row that is `sold` and profitable, or `failed` and never landed, contributes to no aggregate. Its converted `amount_in` is never compared with `parseEther(old amount_in)`. A status swap between two rows with the same amount also keeps every count and sum. R9 on the real copy is the one real-data proof per schema step (D-120 kept it), and it is the only place these rows are checked before `db:upgrade` rewrites them for good.
+
+**Failure scenario:** A units-step defect writes `amount_in` for a profitable sold buy as gwei, not wei. The P&L stays positive, so the row is not in the loss join, and it is not pending, so it is not in exposure. Entry 10 sees an integer string and unchanged sums. Entry 11 skips `amount_in`, and the hash rule skips `trades`. R9 prints `R9 PASS`. Afterwards, the trade history and any later P&L or position-total backfill over that row read a cost basis 10^9 times too small.
+
+**Fix:** Use the rows already captured in `PRE_ROWS` (folded, pre-migration) and add per-row expectations whenever 9 or 10 is in the range:
+- **Entry 10:** for every captured row with `action = 'buy'` (and `'fail'`, per the format check), require `post.amount_in === (pre.amount_in === null ? null : parseEther(pre.amount_in).toString())` when `captured.version < 10`, else byte-identical. Report the ids.
+- **Entry 9:** for every captured row, the expected post `status` is `'pending'` when it is a buy, `'failed'`, and has an `exit_state` row (`captured.exitOriginal.has(id)`); otherwise it is unchanged. Compare row by row.
+
+Then entry 11's exclusion at line 486 is covered rather than left open.
+
+---
+
+
 ## Info
 
 ### IN-01: Dead legacy imports and functions; the legacy lock check (edited this phase) hard-codes Sepolia
@@ -2067,6 +3253,298 @@ The address is then never routed again on that chain, so the signal is lost for 
 
 ---
 
+### IN-60: Several alerts still embed raw `errText(err)` instead of `alertErrorText` (D-363 applied unevenly)
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID IN-01
+
+**File:** `src/bot.ts:1428`/`:1434`/`:1443`/`:1454` (deliberate outcome), `:4621`, `:4626-4631` (`armUnderIntent`), `:4768` (closed records), `:4965`/`:4979`/`:4991`/`:4996` (snipe outcome), `:5321` (re-baseline not armed), `:5511-5513` (allowlist check failed)
+
+**Issue:** These alerts interpolate unescaped error text, typically ethers `code=CALL_EXCEPTION`. They depend entirely on the notifier's plain-text resend, which costs a failed request each time and drops the bold headings. They also share CR-02's missing redaction.
+
+**Fix:** Use the one bounded, redacted, escaped helper from CR-02 at every alert site.
+
+### IN-61: Escaped alert text (`code=CALL\_EXCEPTION`) is broadcast to the dashboard as is
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID IN-02
+
+**File:** `src/utils/notifier.ts:131-136`, `:160-166`; `src/bot.ts:5014-5016`
+
+**Issue:** `escapeTelegramMarkdown` runs at the call site, so the dashboard `notification` broadcast shows the backslashes. The Telegram plain-text resend shows them too.
+
+**Fix:** Escape inside `postTelegram`, for the Markdown attempt only, and pass the unescaped (redacted) text to the broadcast and the plain resend.
+
+### IN-62: After a restart with a saved Stop, the HTTP poller's first Start rescans blocks from while the chain was stopped (D-46 versus D-259)
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID IN-03
+
+**File:** `src/bot.ts:3336-3348` (`begin`: `rescanFloor` is set only when `startedBefore`), `src/bot.ts:3195`
+
+**Issue:** For a chain stopped before the restart, the boot's `begin()` returns early, so `startedBefore` stays false. The first Start then runs with `rescanFloor = 0`, and its first tick rescans `FACTORY_RESCAN_BLOCKS` (ETH 3, Arbitrum 144) blocks behind the Start head. A launch mined in those last blocks of the stop is bought after Start, which D-46 forbids. This affects HTTP-polled chains only, and the window is about 36 s.
+
+**Fix:** In `begin()`, set `rescanFloor = head + 1` whenever the start was not the boot's first un-stopped start, or whenever `isChainStopped` was true at the boot.
+
+### IN-63: A public-leg refusal reports "no buy was sent" although the private attempts were broadcast
+
+**Round 2 (2026-12-07), slice:** R1 (buy path and boot), reviewer ID IN-04
+
+**File:** `src/bot.ts:743`, `:1889`, `:3671-3673`
+
+**Issue:** `refuseDeliberateAtSign` always ends with "no buy was sent". At the public leg the private attempts have already been sent; they were judged not landed. The operator reads "nothing was sent" while the intent watcher may still record a late private landing (`deliberateOutcomeAfterError` leaves it open and watched).
+
+**Fix:** Pass an outcome to `refuseDeliberateAtSign` from the public leg, for example "no public buy was sent; the private attempts already sent are decided from chain truth", as `refuseDeliberateAttempt` does.
+
+---
+
+### IN-64: exitLadderBudgetMs omits the exit-time approval escalation and the fallback's reset-first settle
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID IN-01
+
+**File:** `src/utils/exitBudget.ts:136-143`; `src/exitEngine.ts:3168-3184`, `src/utils/privateApproval.ts:94-96`, `src/exitEngine.ts:1375-1386`
+**Issue:** the bound lists the private attempts, the miss confirmation, one public settle, a takeover, the bloXroute cancels and four RPC bounds. It does not include:
+- the exit-time approval (`ensureApproval` → a private escalation of MEV_SELL_FALLBACK_ATTEMPTS attempts on the routine leg, each target blocks + RPC + confirm bound);
+- the fallback's `approve(router, 0)` settle (a second PUBLIC_TX_WAIT_MS).
+
+These are realistic for reflection tokens, whose balance outgrows the allowance. Today they fit only inside the takeover term's slack.
+**Fix:** add `approvalAttempts(leg) × attempt + publicTxWaitMs()` to the bound, or document why the slack covers them.
+
+### IN-65: The fallback's approval (and its reset approve(0)) is signed without the budget check right before signing
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID IN-02
+
+**File:** `src/exitEngine.ts:1381-1390`, `:1563-1572`; contract in `src/utils/exitBudget.ts:8-11`
+**Issue:** the exitBudget header says each signature is checked right before it is signed. 24-28 added that check to the private sell (onSigned) and the fallback sell (beforeSend). The fallback's approval wraps check only at body start (atBody). Their reads after that (allowance estimate, fee overrides, populate) can outlast the budget, and the approval is still signed. That costs gas and a counted failure, and the swap is refused afterwards anyway.
+**Fix:** call `budget?.check()` right before each `token.approve(...)` in both fallback approval wraps (thread an `approvalBeforeSign` callback in as ensureApproval does).
+
+### IN-66: Already-defended-elsewhere: the V3 fallback still clamps its slippage after D-461 removed the V2 clamps
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID IN-03
+
+**File:** `src/exitEngine.ts:1514`, `:1633`
+**Category:** necessity
+**Issue:** `pctToBps(Math.min(Math.max(0, pct), 99))` guards values that cannot reach it. `fallbackSlippagePct` returns either `CONFIG.slippagePercent || 5` or MEV_SELL_ANTIRUG_SLIPPAGE_PCT, which the strict parser and the boot check keep within [0.01, 99] (AUD-EXIT-045, envNumber). The V2 fallback passes the value unclamped and relies on `floorFromQuote` to refuse out-of-range values (D-461). An out-of-range value would therefore be refused on V2 but silently clamped on V3. This rests on judgment, because the env value crosses a trust boundary before the parser validates it.
+**Fix:** drop the clamps and pass `pctToBps(pct)` as V2 does, so `floorFromQuote` is the one refusal point.
+
+### IN-67: The per-attempt maps are never pruned when an attempt resolves
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID IN-04
+
+**File:** `src/exitEngine.ts:3933-3937`, `:4161-4180`
+**Issue:** `exitAttemptScanCursor`, `exitAttemptUnresolvedSince` and `exitAttemptAlerted` are keyed by attempt id and never deleted. `watchExitAttempt` removes only `watchedExitAttempts`. They grow for the life of the process. A stale `exitAttemptUnresolvedSince` survives into any later re-decision of the same id, for example after a reorged-out mark.
+**Fix:** delete the attempt's entries in all three maps where `watchedExitAttempts.delete(id)` runs, and in `done()`.
+
+### IN-68: Stale comments still name WATCHDOG_BUDGET_MS as the anti-rug exit's bound
+
+**Round 2 (2026-12-07), slice:** R2 (exit engine), reviewer ID IN-05
+
+**File:** `src/anti-rug/exitTrigger.ts:322-325`, `src/exitEngine.ts:4248-4250`
+**Issue:** both comments say the direct anti-rug path races WATCHDOG_BUDGET_MS. Since 4af8da9f it races `exitGiveUpMs(ctx, 'anti-rug')`, and WATCHDOG_BUDGET_MS is only its floor.
+**Fix:** reword both to name `exitGiveUpMs` (the ladder bound, with WATCHDOG_BUDGET_MS as its floor).
+
+---
+
+### IN-69: A grant passed to a second taker records that taker's hash under the first taker's op
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID IN-01
+
+**File:** `src/utils/txSettle.ts:552, 569-573, 681`; `src/utils/nonceAuthority.ts:770-774`
+**Issue:** `payloadFor(takerOp, …)` fixes `by: takerOp` in `recordSigned` at lend time. When `finishTakerTurn` passes the same grant to the next eligible waiter, that waiter's transaction is written to the lender's write-ahead record (takeover tag `by`), to `takeoverHashes`, and to the `[TX TAKEN OVER BY ANTI-RUG]` alert under the first taker's op (for example `antirug.sell` instead of `operator.emergency-sell`).
+**Fix:** Have `recordSigned` take the signing op (or read it from the taker's lock scope), or give the grant the current holder's op.
+
+### IN-70: `publicFeeOverrides` caps the first tip exactly at the leg's tip ceiling, so every later replacement of that send is below-bump on the tip (IN-25's second half only partly fixed)
+
+**Round 2 (2026-12-07), slice:** R3 (wallet lock, settle and relays), reviewer ID IN-02
+
+**File:** `src/utils/mevStrategies/reconciliation.ts:160-171`; `src/utils/txSettle.ts:729, 744`, `:650-656` (replacementBid)
+**Issue:** When the node's suggested tip is at or above `MEV_*_MAX_PRIORITY_FEE_GWEI`, the public send now carries tip = the ceiling. The settle's `tryReplace` needs `bumped(prevTip)` = 1.125 x the ceiling, but caps the tip at the ceiling (non-takeover mode). Every replacement is therefore `below-bump` on `maxPriorityFeePerGas`, even when `maxFeePerGas` has room. That is the D-05 ladder IN-25 asked to keep usable. The stuck mark and alert make it visible, but the alert's "replaces it as soon as a valid bump fits" never comes true.
+**Fix:** Leave room for at least one replacement: cap the first public tip at `ceiling * 8 / 9` (the inverse of the bump), or let the routine replacement lift the tip up to the ceiling only as far as the bump needs.
+
+---
+
+### IN-71: The owed-window retry and the reconnect backfill are mutually exclusive in one direction only
+
+**Round 2 (2026-12-07), slice:** R4 (anti-rug and WebSocket owner), reviewer ID IN-01
+
+**File:** `src/utils/provider.ts:704-737` (#retryOwed), `src/utils/provider.ts:641-684` (#backfill)
+**Issue:** `#retryOwed` skips when `#reconnectBackfilling` is set, but `#backfill` does not check `#retryingOwed`. Suppose a heartbeat retry is reading `[owedFrom, head]` for the DEX subscriber and the socket then drops and reconnects. `#backfill` then calls the same subscriber's `backfill(owedFrom, head2)` concurrently, so launch events in the overlap are dispatched twice. D-343 states "never during a reconnect backfill", and D-342 relies on the buy claim and `isTokenSniped` to stop a second buy, so this should not lead to capital loss. Still, two concurrent evaluations of one launch double the RPC and safety-check load at reconnect time.
+**Fix:** In `#backfill`, wait for an in-flight `#retryOwed` to finish (or skip subscribers it is still reading), or serialize both through one per-subscriber promise.
+
+### IN-72: Bare `httpProvider.off('block', ...)` calls remain in the V3 grace and Collect paths
+
+**Round 2 (2026-12-07), slice:** R4 (anti-rug and WebSocket owner), reviewer ID IN-02
+
+**File:** `src/anti-rug/detector.ts:3427`, `src/anti-rug/detector.ts:3441`, `src/anti-rug/detector.ts:3446`, `src/anti-rug/detector.ts:3519`
+**Issue:** AUD-ANTIRUG-037 contained the `on('block')` installs and added `offBlockQuietly` for the confirm gate. The V3 grace watcher and the Collect pairing still call `ctx.httpProvider.off(...)` without containment. ethers v6's `off` returns a promise, so a rejection would be an unhandledRejection, which triggers the D-01 shutdown path.
+**Fix:** Use `offBlockQuietly(ctx, handler)` at all four sites.
+
+### IN-73: The V3 grace watcher's failure fallback depends on the rug-event ticker, whose own failed install is recorded as installed, never retried and never alerted
+
+**Round 2 (2026-12-07), slice:** R4 (anti-rug and WebSocket owner), reviewer ID IN-03
+
+**File:** `src/anti-rug/detector.ts:488-496`, `src/anti-rug/detector.ts:590-606`
+**Issue:** `watcherFailed` hands the grace timeout to `closeCompleteRugEvents`, which runs only from the rug-event ticker (plus backfill and poll chunk closes). `ensureRugEventTicker` stores the ticker in `rugEventTickers` before its asynchronous `on('block')` can reject. So after a rejection, the ticker is never installed again, and `logTickerFailed` only logs. A provider that refuses `on('block')` for the grace watcher most likely refuses the ticker too. On a WebSocket chain the pending Burn would then never time out and its event would never close. The checkpoint stays below it until restart, and the only alert is the grace watcher's.
+**Fix:** In the ticker's `.catch`, delete the `rugEventTickers` entry so the next event retries the install, and alert once (as `logEscapeTickerFailed` does).
+
+### IN-74: `blockListenerAlerted` grows without bound
+
+**Round 2 (2026-12-07), slice:** R4 (anti-rug and WebSocket owner), reviewer ID IN-04
+
+**File:** `src/anti-rug/detector.ts:3147-3155`
+**Issue:** The set is keyed per rug event (`confirm:<rugEventId>`) or per V3 position (`v3-grace:<key>`), and only `_resetRegistryForTesting` clears it. If install failures keep happening over a long session, it grows by one string per event.
+**Fix:** Key by chain and kind (`confirm`, `v3-grace`), or clear a key when its event is forgotten.
+
+---
+
+### IN-75: The db-upgrade header still says the `'mainnet'` rewrite runs after the schema steps
+
+**Round 2 (2026-12-07), slice:** R5 (database, settings, risk and redaction), reviewer ID IN-01
+
+**File:** `scripts/db-upgrade.ts:30-35`
+**Issue:**
+- **What the header says.** Step 7 reads: "migrateSchema and runLegacyDataUpgrade (the schema steps, then the legacy JSON import and the 'mainnet' -> 'eth' rewrite ...)".
+- **What the code does.** Since 24-23 (AUD-DB-040), `runUpgradeTransaction` rewrites the stored rows before the steps (`src/utils/dbUpgrade.ts:67-73`), so that step 11's backfill links buys to sells on one chain name.
+- **Why it matters.** Someone reading the script header would believe the old order, the one that left `'mainnet'` buys unlinked.
+
+**Fix:** Say "the stored rows' 'mainnet' -> 'eth' rewrite, then the schema steps, then the legacy JSON import (whose rows are rewritten in the same step)".
+
+### IN-76: The owner claim's outcome is never checked or reported, so an upgrade of a database another wallet owns, or one whose `db_meta` row is missing, prints success
+
+**Round 2 (2026-12-07), slice:** R5 (database, settings, risk and redaction), reviewer ID IN-02
+
+**File:** `src/utils/dbUpgrade.ts:81-85`; `scripts/db-upgrade.ts:248-254`, `:279-283`
+**Issue:**
+- **The write is silent.** `UPDATE db_meta SET owner_wallet = ? WHERE id = 1 AND owner_wallet IS NULL` writes nothing in two cases:
+  - the database already belongs to another wallet;
+  - the `db_meta` row is missing.
+- **The script says nothing either way.** It reports "upgraded ... → 18" in both cases.
+- **The bot then refuses to start.** It stops with `DB_REFUSED_OTHER_WALLET` or `DB_REFUSED_NO_OWNER_RECORD`, so the operator learns only at the bot's start. This fails closed, so it carries no capital risk.
+- **It also bears on CR-01.** The process lock the script took is keyed by the configured wallet. It says nothing about a bot of the owning wallet.
+
+**Fix:** After the UPDATE, read `owner_wallet` back inside the transaction:
+- if it is a different wallet, refuse (roll back) with `DB_REFUSED_OTHER_WALLET` naming both wallets;
+- if the row is missing, refuse;
+- otherwise print "owner: <wallet> (claimed | already)" in the summary line.
+
+### IN-77: The preflight probe copy has no IN-30 retry, while the boot's probe now does
+
+**Round 2 (2026-12-07), slice:** R5 (database, settings, risk and redaction), reviewer ID IN-03
+
+**File:** `src/utils/dbPath.ts:450-512` (`readPreflightDbFacts`) against `:242-257` (`readSchemaFactsNoTouch`)
+**Issue:**
+- 24-23 Task 3 made the boot probe copy once more into a fresh folder when a copy fails or is torn (EBUSY during a checkpoint).
+- The operator's `npm run preflight` reads through `readPreflightDbFacts`, which copies once and fails the `db-schema` check on the first error.
+- This fails closed, but it makes the operator's R10 preflight flakier than the boot it is meant to predict.
+
+**Fix:** Route `readPreflightDbFacts` through the same copy-then-retry-once helper (`readSchemaFactsFromProbeCopy` generalised to return the copy path to a reader callback).
+
+---
+
+### IN-78: UI-REVIEW item 19 (a failed-held job row looks like a sold row): judged; presentation only, no false statement
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID IN-01
+
+**File:** `dashboard/src/components/EmergencyJobPanel.tsx:47-55`
+**Issue:**
+- **What the rows show.** A `failed-held` row and a `sold` row have identical styling. Only the label text differs ("failed (still held)" vs "sold"), with the reason in muted text.
+- **Why Info.** I asked, as instructed, whether this can mislead a money decision. The label is explicit and the summary line counts the held rows, so on its own it states nothing false. The money-misleading part of this panel is the summary's count (WR-01).
+- **The residual risk.** In a long table, a held row is easy to miss on a scan, and nothing is announced (IN-45, deferred).
+**Fix:** Give state cells a color: `text-loss` for `failed-held` and `skipped`, `text-warning` for `blocked`, `waiting-for-wallet` and `settling`, `text-profit` for `sold`. Sort held rows first once the job finishes.
+
+### IN-79: A job reads finished while a given-up row's exit is still running and holding the token's sell lock; a press in that window fails that position
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID IN-02
+
+**File:** `src/api/emergencyJob.ts:236-241, 41, 105-107`
+**Issue:**
+- **The given-up row.** It reads `failed-held: budget-expired`, which is not in `ACTIVE`, while its `executeFullSell` may still be queued on the wallet lock or unwinding. After 24-28 that exit never sends, but it holds the token's sell lock until it ends.
+- **The job reads finished.** `isRunning` then ignores the row, so the job can read finished.
+- **A press in that window.** It starts a new job, which re-selects the position (still `pending`). That position fails at once with the sell-lock refusal, so the second sell-all does nothing for it, and the operator has to press a third time.
+**Fix:** Keep a given-up row "active" for `isRunning` until its exit's promise settles (e.g. a `exitDone` flag checked by `isRunning`). Or have a new job await the previous job's outstanding exits before selecting.
+
+### IN-80: The dashboard ignores `reused` and `addedCount` from the Emergency Sell All answer
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID IN-03
+
+**File:** `dashboard/src/lib/emergencyJob.ts:130-138`; `dashboard/src/pages/ChainControls.tsx:171-187`
+**Issue:** WR-37's fix returns `addedCount` so the operator learns that a second press extended the running job. `startOrReuse` drops both fields. A reused press while the panel is shown only flashes the same panel, and the operator is not told "the job already running answered this press; N positions were added".
+**Fix:** Carry `reused` and `addedCount` in `StartDecision`, and show one line under the panel heading.
+
+### IN-81: A job that finished while the page was closed or reloading leaves no trace in the dashboard
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID IN-04
+
+**File:** `src/api/emergencyJob.ts:145-147`; `dashboard/src/lib/emergencyJob.ts:108-113`
+**Issue:** `GET /jobs/current` returns only a running job, and `currentJobView` drops a finished one. If the operator reloads, or opens a second tab, after the job finished, they never see the summary with its held rows. The outcome then exists only in the bot log.
+**Fix:** Have `/jobs/current` also return the newest finished job (for example within the last hour), and render it as finished, with Close.
+
+### IN-82: Job polling treats an expired session (401) as a network blink and retries forever
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID IN-05
+
+**File:** `dashboard/src/lib/emergencyJob.ts:184-190`
+**Issue:** A long job can outlive the session TTL. Every poll then answers 401 and the panel shows "Could not read the job (HTTP 401); retrying" without end. Unlike `useApi`, there is no redirect to the login page.
+**Fix:** On 401, stop polling and say "Session expired: sign in again; the job keeps running on the bot", or redirect to `/login` as `useApi` does.
+
+### IN-83: Force Sell's failure text says "The position may still be open" when the server reports it closed (`closed: true`) or already closed (404)
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID IN-06
+
+**File:** `dashboard/src/pages/Overview.tsx:97-100`; `src/api/routes/controls.ts:110-112, 158`; `dashboard/src/lib/forceSellDialog.ts:31-35`
+**Issue:** The 409 answer carries `closed: report.sold === true`, and a 404 means "already closed". The dialog ignores both and appends "The position may still be open." This is the safe direction, but it is untrue and invites a pointless retry.
+**Fix:** Pass `closed` and the status into `forceSellFailureText`. Say "The position was closed by another exit" for `closed: true` or 404.
+
+### IN-84: `/api/health/detail` reports a failed anti-rug health read as `starting` (yellow), while the detector reports the same failure as `unprotected` (red)
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID IN-07
+
+**File:** `src/api/routes/health.ts:138-142`; compare `src/anti-rug/detector.ts:1368-1374`
+**Issue:** The same failure reads as "reconnecting / starting" in the detail route and as "NOT protecting positions" in the push. That is the softer claim in the route an operator or a script would poll.
+**Fix:** Use `'unprotected'` in the catch, as `broadcastAntiRugHealth` does.
+
+### IN-85: The exposure donut sizes ETH and BNB slices against each other
+
+**Round 2 (2026-12-07), slice:** R6 (API and dashboard), reviewer ID IN-08
+
+**File:** `dashboard/src/components/ExposureDonut.tsx:62-77`
+**Issue:** The donut gets each chain's native amount as raw data, so Chart.js sizes each slice by its share of the ETH plus BNB sum. The center text keeps the currencies apart (D-21), but the slices show 1 BNB as equal to 1 ETH, which overstates BSC's share several times.
+**Fix:** Draw one ring per currency. Or label the chart "amounts in each chain's own currency (slices not comparable across currencies)" and drop the proportional reading.
+
+---
+
+### IN-86: R9's single-step "every other table unchanged" checks compare against `preTables` before the 'mainnet' rewrite, so a single-step copy holding 'mainnet' rows fails falsely on `trades`
+
+**Round 2 (2026-12-07), slice:** R7 (gate tools and seal verifier), reviewer ID IN-01
+
+**File:** `scripts/check-real-db-migration.ts:1055` (`preTables` read before `foldedPreFacts`), `:322-331`; single-step branches at `:355-363` (8), `:519-530` (12), `:573-581` (13), `:622-630` (14), `:652-659` (15), `:678-685` (16), `:706-713` (17), `:732-739` (18)
+
+**Issue:** `runUpgradeTransaction` rewrites 'mainnet' to 'eth' before the schema steps on every run (`src/utils/dbUpgrade.ts`, the 24-23 AUD-DB-040 move). The pre-facts and the captured rows are folded to match, but `preTables`, which the per-version entries receive, is the unfolded hash. Each entry's "only step" branch requires every table except its own to keep its `preTables` hash. On a copy one version behind that still holds 'mainnet' rows, that branch reports `table trades changed across the version N step`, and R9 refuses a valid upgrade.
+
+The real 7 to 18 run never takes these branches, and an already-upgraded database holds no 'mainnet' rows, so the impact today is low.
+
+**Fix:** Compute the hashes the entries compare against inside `foldedPreFacts`' rolled-back transaction, with the fold applied (and keep the unfolded `preTables` for the report). Or let those branches skip `trades` when `mainnetRows > 0`, matching how the generic rule declares it.
+
+### IN-87: R9 still does not run all of db:upgrade's sequence: the owner claim and the in-hold check are left out, and entry 8 asserts a `db_meta` state the real upgrade never leaves
+
+**Round 2 (2026-12-07), slice:** R7 (gate tools and seal verifier), reviewer ID IN-02
+
+**File:** `scripts/check-real-db-migration.ts:1060` (`runUpgradeTransaction(db, work, { migrate, current })`), `:348-354` (entry 8 requires `[{ id: 1, owner_wallet: null }]`), `:1462-1473` (self-test); compare `scripts/db-upgrade.ts:248-254` (`ownerWallet: wallet`, `inHold`)
+
+**Issue:** The WR-56 fix says R9 runs "db:upgrade's own sequence". The real script, however, passes `ownerWallet`, so `UPDATE db_meta SET owner_wallet = ? WHERE id = 1 AND owner_wallet IS NULL` runs inside the transaction. R9 passes no `ownerWallet`, and entry 8 even requires the row to stay unclaimed. The claim step is therefore never exercised on the real copy, and the `db_meta` state R9 proves differs from what the operator's upgrade leaves. The risk is small: one guarded `UPDATE`.
+
+**Fix:** Pass a fixed fixture wallet as `ownerWallet` in R9 and have entry 8 expect exactly that wallet, lower-cased. Or state the exception in the header's step 4 instead of "db:upgrade's own sequence".
+
+### IN-88: A JSDoc block in the realpath mock checker is now detached from its function
+
+**Round 2 (2026-12-07), slice:** R7 (gate tools and seal verifier), reviewer ID IN-03
+
+**File:** `scripts/check-realpath-mocks.ts:280`
+
+**Issue:** The 24-28 change put the `ParsedSources` type and `parseSource` between `/** Check the given files against the AC-02 list. */` and `checkRealpathMocks`. The line now sits directly above a second JSDoc block that documents `ParsedSources`, so editors and generated docs attach the wrong text.
+
+**Fix:** Move the comment down to sit directly above `export function checkRealpathMocks`.
+
+---
+
+
 ## ID Map
 
 | ID | Slice and reviewer ID |
@@ -2435,3 +3913,460 @@ _Depth: deep_
 _Reviewed: 2026-11-20_
 _Reviewer: Claude (gsd-code-reviewer), slice R7_
 _Depth: deep_
+
+## Round 2 ID Map
+
+| ID | Slice | Reviewer ID | Title |
+|----|-------|-------------|-------|
+| CR-19 | R1 | CR-01 | The bytecode gate trusts a "decoy" EIP-1967 implementation slot; the token's own DELEGATECALL is never checked once an implementation resolves |
+| CR-20 | R1 | CR-02 | Escalation and BOT STOPPED alerts still carry the raw, unbounded ethers message (RPC URL with API key, full HTTP body), so they exceed Telegram's limit and are lost, and they leak the RPC key |
+| CR-21 | R1 | CR-03 | A resumed position whose anti-rug registration is retried while the chain's resume arm is still backfilling is registered but never added to the live rug-log subscription |
+| WR-58 | R1 | WR-01 | The UUPS/upgrade check scans only the implementation; an EIP-1967 proxy that carries its own upgrade function with the owner outside the admin slot passes |
+| WR-59 | R1 | WR-02 | A dust V2 pair still hides a token's real pool from a Telegram alpha drop, and the address is then marked processed for good (the V2 sibling of round-1 WR-05) |
+| WR-60 | R1 | WR-03 | AUD-BUY-056 is incomplete: refusals inside the lock (risk re-check, unresolved intent, Stop or pause at signing) and the entry-affordability refusal still return `'evaluated'`, so the alpha address is marked processed |
+| WR-61 | R1 | WR-04 | Snipes ignore the anti-rug circuit breaker: a chain whose anti-rug exits are suppressed keeps buying new positions |
+| WR-62 | R1 | WR-05 | The deliberate public leg checks Stop, pause, breaker and risk before several awaits, not right before it signs (AUD-BUY-044's TOCTOU window) |
+| WR-63 | R1 | WR-06 | A Stop whose save failed can never be saved: a second Stop answers "already stopped", and a crash or restart then resumes buying on that chain |
+| WR-64 | R1 | WR-07 | The deliberate buy's guard check runs outside its containment; a throw there now shuts the whole fully-started bot down |
+| WR-65 | R1 | WR-08 | A dashboard port conflict is found only after positions are armed and DEX listeners are live, and it then shuts the bot down through the uncaught-exception backstop (the operator's current `.env` collides) |
+| IN-60 | R1 | IN-01 | Several alerts still embed raw `errText(err)` instead of `alertErrorText` (D-363 applied unevenly) |
+| IN-61 | R1 | IN-02 | Escaped alert text (`code=CALL\_EXCEPTION`) is broadcast to the dashboard as is |
+| IN-62 | R1 | IN-03 | After a restart with a saved Stop, the HTTP poller's first Start rescans blocks from while the chain was stopped (D-46 versus D-259) |
+| IN-63 | R1 | IN-04 | A public-leg refusal reports "no buy was sent" although the private attempts were broadcast |
+| CR-22 | R2 | CR-01 | The no-double-sell guard reconciles for a full confirm window under the routine sell's wallet lock, so anti-rug sells of other positions wait behind it (priority lane broken; the window buys no safety) |
+| WR-66 | R2 | WR-01 | The partial take-profit's fail-closed attempt recorder throws a takeover-tagged record into the anti-rug taker, so the anti-rug sell sends nothing (T-24-11213 sibling) |
+| WR-67 | R2 | WR-02 | decideExitAttempt identifies only the row's first nonce, so a full-sell row that stepped aside to a new nonce is resolved not-landed from the other op's transaction (T-24-11711 class) |
+| WR-68 | R2 | WR-03 | An attempt whose created_block fell back to 0 is scanned from genesis, so it never resolves and blocks the position's partial take-profits for good |
+| WR-69 | R2 | WR-04 | The public fallback's takeover approvals still skip reset-first, and a lost race re-uses a stale allowance (AUD-EXIT-041/WR-16 sibling sites) |
+| WR-70 | R2 | WR-05 | An upgraded fallback whose anti-rug rebuild has no floor releases the wallet lock with its own sell still pending (widened by 10c6d854) |
+| WR-71 | R2 | WR-06 | The chain-truth recorder skips 24-27's close rules (the partial dust close and the in-memory pending close) |
+| WR-72 | R2 | WR-07 | The anti-rug give-up bound covers one anti-rug ladder, but an upgrade dispatch waits for the in-flight exit and then runs its own handoff ladder |
+| IN-64 | R2 | IN-01 | exitLadderBudgetMs omits the exit-time approval escalation and the fallback's reset-first settle |
+| IN-65 | R2 | IN-02 | The fallback's approval (and its reset approve(0)) is signed without the budget check right before signing |
+| IN-66 | R2 | IN-03 | Already-defended-elsewhere: the V3 fallback still clamps its slippage after D-461 removed the V2 clamps |
+| IN-67 | R2 | IN-04 | The per-attempt maps are never pruned when an attempt resolves |
+| IN-68 | R2 | IN-05 | Stale comments still name WATCHDOG_BUDGET_MS as the anti-rug exit's bound |
+| CR-23 | R3 | CR-01 | An incomplete consumed-nonce scan is retried forever with the wallet lock held: no bound, no stuck mark, no alert, anti-rug blocked |
+| CR-24 | R3 | CR-02 | A Flashbots takeover whose builder fanout throws leaves the lender's hashes off the handle, so the no-double-sell guard reads the lender's mining as landed-not-ours and skips the public fallback |
+| WR-73 | R3 | WR-01 | A taker hash that never reached the network keeps the lender's D-05 ladder off for the rest of the settle (WR-25's harm on the bloXroute and public takers) |
+| WR-74 | R3 | WR-02 | A lost takeover race that surfaces as a broadcast or simulation refusal fails the anti-rug sell instead of re-signing it on the next nonce (late-lender family, D-411) |
+| WR-75 | R3 | WR-03 | T-24-11213 sibling: `recordSigned` passes any lender write-ahead failure to the taker, and a take-profit's fail-closed recorder throws on takeover-tagged records |
+| WR-76 | R3 | WR-04 | The bloXroute nonce cancel ignores the exit's anti-rug upgrade: an upgraded routine sell stuck behind its own cancel at the routine ceiling has no takeover path (AC-40, D-58 (b)) |
+| WR-77 | R3 | WR-05 | The takeover payload's `previousBid` is the lender's bid only, so the next taker of a nonce bids no valid replacement over an earlier taker's still-live transaction |
+| WR-78 | R3 | WR-06 | bloXroute takeover retries at the lent nonce ignore the attempt's own previous bid, and since AUD-EXIT-035's per-attempt rebuild a retry is a different transaction at the same price, so it is no valid replacement |
+| WR-79 | R3 | WR-07 | The below-bump alert is awaited inside the wallet lock on the raw finality alert, before the bloXroute cancel and the exit's fallback (D-33, an AUD-TX-043/046 gap) |
+| WR-80 | R3 | WR-08 | The helper's failure alerts ("resubmit manually", "failing loudly") are sent before the bloXroute cancel finds that the relayed transaction actually landed (D-426: "reported as landed, not failed") |
+| WR-81 | R3 | WR-09 | The settle's consumed-nonce scan classifies the consumer by transaction shape only: a cancel's own relayed transaction and an undecided taker transaction both fall through to `nonce-consumed` |
+| WR-82 | R3 | WR-10 | A takeover that lands in the helper's reconcile window never settles its grant 'taken': the grant passes to the next priority waiter for a consumed nonce, which settles it 'lost-race' in the lender's name |
+| IN-69 | R3 | IN-01 | A grant passed to a second taker records that taker's hash under the first taker's op |
+| IN-70 | R3 | IN-02 | `publicFeeOverrides` caps the first tip exactly at the leg's tip ceiling, so every later replacement of that send is below-bump on the tip (IN-25's second half only partly fixed) |
+| CR-25 | R4 | CR-01 | An evaluation still running when the next block arrives has its rug event closed as handled-safe; a later `unknown` cannot reopen it, so a timed-out rug read is lost (CR-11 regression through timing) |
+| CR-26 | R4 | CR-02 | Backfill and HTTP-poll chunk boundaries count as blocks toward the event retry bound, so a transient error during a restart backfill closes the rug event "unevaluated" within seconds |
+| WR-83 | R4 | WR-01 | An open gap short-circuits the coverage check: while a backfill keeps failing nothing re-subscribes or reports the live gap, and a backfill that throws outside its handled paths is never retried |
+| WR-84 | R4 | WR-02 | `startChainAntiRugListener` sets `healthState = 'connected'` after its awaits, which overwrites a `disconnected` that arrived meanwhile and suppresses the [WS DISCONNECTED >60s] alert (the CR-13 scenario) |
+| WR-85 | R4 | WR-03 | The WR-23 fix covers a close before `#finishAttempt` but not a close during its re-attach: the stale `reconnected` is emitted after the new `disconnected` and clears anti-rug's disconnect window |
+| WR-86 | R4 | WR-04 | A deferred arm (owner reconnecting at boot, the CR-13 path) never sets `wsArmed`, so the chain reports `starting` all session and masks `unprotected` and `disconnected` |
+| WR-87 | R4 | WR-05 | Each new registration drops the live rug-log subscription before the node has acknowledged the replacement; a refused or slow `eth_subscribe` uncovers every position already held |
+| IN-71 | R4 | IN-01 | The owed-window retry and the reconnect backfill are mutually exclusive in one direction only |
+| IN-72 | R4 | IN-02 | Bare `httpProvider.off('block', ...)` calls remain in the V3 grace and Collect paths |
+| IN-73 | R4 | IN-03 | The V3 grace watcher's failure fallback depends on the rug-event ticker, whose own failed install is recorded as installed, never retried and never alerted |
+| IN-74 | R4 | IN-04 | `blockListenerAlerted` grows without bound |
+| CR-27 | R5 | CR-01 | db:upgrade (and the new boot) cannot detect a running bot of the build that wrote the schema-7 database, so the upgrade can commit under it |
+| WR-88 | R5 | WR-01 | The fix for CR-17 set fixed minimums on the nonce-lock wait keys, derived from other keys' defaults, with no cross-key rule; even at the defaults the repo's own arithmetic gives a legitimate hold longer than the bound |
+| WR-89 | R5 | WR-02 | `MEV_CONFIRM_WINDOW_MS` moved onto the strict parser but keeps min 1 ms, so the seconds-for-milliseconds mistake CR-17 named (`45`) still passes boot and preflight |
+| IN-75 | R5 | IN-01 | The db-upgrade header still says the `'mainnet'` rewrite runs after the schema steps |
+| IN-76 | R5 | IN-02 | The owner claim's outcome is never checked or reported, so an upgrade of a database another wallet owns, or one whose `db_meta` row is missing, prints success |
+| IN-77 | R5 | IN-03 | The preflight probe copy has no IN-30 retry, while the boot's probe now does |
+| WR-90 | R6 | WR-01 | The Emergency Sell All summary counts `skipped` positions as not held: "0 of 3 sold, 0 still held, 3 skipped" |
+| WR-91 | R6 | WR-02 | The job clears a position's exit-monitor timers before computing its budget; a throw there leaves the position held with no exit poll |
+| WR-92 | R6 | WR-03 | The rebuilt "Total P&L" card still adds each open position's realized P&L, which for an unsold position is its whole cost as a loss |
+| WR-93 | R6 | WR-04 | The Stop note and the Stop dialog say anti-rug "protects" held positions while anti-rug is in dry-run (the default) or halted by a tripped breaker |
+| WR-94 | R6 | WR-05 | The chains' anti-rug states are never re-read after a reconnect, so a missed push leaves "connected" and "protects" on screen indefinitely; the new `/api/health/detail` is read by nothing |
+| WR-95 | R6 | WR-06 | Every 5 s `positions_update` push wipes each position's anti-rug badge, so "exit FAILED", "halted" and "would-have-sold" vanish and read "unmonitored" |
+| WR-96 | R6 | WR-07 | The 24h P&L card reads "+0.0000" whenever `/health` answers 503 (any chain's RPC degraded) or a request fails; Total Exposure reads "0.0000" the same way |
+| WR-97 | R6 | WR-08 | The Force Sell dialog cannot be dismissed while its unbounded sale runs, and it covers the whole dashboard, Emergency Sell All and Pause included |
+| WR-98 | R6 | WR-09 | The only page-level ErrorBoundary wraps all routes above the Layout and the socket provider and is never reset on navigation |
+| WR-99 | R6 | WR-10 | Impossible-state guard: `LivePosition.tradeId` is typed `number \| null` and null-checked, but it is now always the row's `buy_id` |
+| IN-78 | R6 | IN-01 | UI-REVIEW item 19 (a failed-held job row looks like a sold row): judged; presentation only, no false statement |
+| IN-79 | R6 | IN-02 | A job reads finished while a given-up row's exit is still running and holding the token's sell lock; a press in that window fails that position |
+| IN-80 | R6 | IN-03 | The dashboard ignores `reused` and `addedCount` from the Emergency Sell All answer |
+| IN-81 | R6 | IN-04 | A job that finished while the page was closed or reloading leaves no trace in the dashboard |
+| IN-82 | R6 | IN-05 | Job polling treats an expired session (401) as a network blink and retries forever |
+| IN-83 | R6 | IN-06 | Force Sell's failure text says "The position may still be open" when the server reports it closed (`closed: true`) or already closed (404) |
+| IN-84 | R6 | IN-07 | `/api/health/detail` reports a failed anti-rug health read as `starting` (yellow), while the detector reports the same failure as `unprotected` (red) |
+| IN-85 | R6 | IN-08 | The exposure donut sizes ETH and BNB slices against each other |
+| CR-28 | R7 | CR-01 | The signing census checks only the wallet half of the `(chain, wallet)` lock key, so a lock under the wrong chain passes as locked and tied |
+| WR-100 | R7 | WR-01 | In the flip gate, one failed test explains every other failure signal, so a named flip hides file-level hook errors, extra errors on the flipping test, and non-banner exit failures |
+| WR-101 | R7 | WR-02 | On the real 7 to 18 range, R9 never checks the `trades` columns `status` and `amount_in` row by row, because the new content-hash rule exempts `trades` and the per-version entries judge those columns only in aggregate |
+| IN-86 | R7 | IN-01 | R9's single-step "every other table unchanged" checks compare against `preTables` before the 'mainnet' rewrite, so a single-step copy holding 'mainnet' rows fails falsely on `trades` |
+| IN-87 | R7 | IN-02 | R9 still does not run all of db:upgrade's sequence: the owner claim and the in-hold check are left out, and entry 8 asserts a `db_meta` state the real upgrade never leaves |
+| IN-88 | R7 | IN-03 | A JSDoc block in the realpath mock checker is now detached from its function |
+
+## Round 2 Read Logs
+
+### Round 2 R1: buy path and boot
+
+| File | Read |
+|------|------|
+| `C:/Users/jackc/AppData/Local/Temp/claude/s/648985752346/scratchpad/cr-R1.txt` | in full |
+| `src/bot.ts` (6149 lines) | in full, end to end, plus `git diff 27fa2d87..HEAD` (hunk list and removed lines) |
+| `src/chainStop.ts` | in full |
+| `src/alphaDrop.ts` | in full |
+| `src/config.ts` | in full |
+| `src/main.ts` | in full |
+| `src/telegramListener.ts` | in full |
+| `src/utils/boundedRequest.ts` | in full |
+| `src/utils/honeypot/bytecodeScan.ts` | in full |
+| `src/utils/notifier.ts` | in full |
+| `src/utils/safetyProviders/goplus.ts` | in full |
+| `src/utils/safetyProviders/mudra.ts` | in full |
+| `src/utils/safetyProviders/unicrypt.ts` | in full |
+| `src/utils/telegramMarkdown.ts` | in full |
+| `src/utils/tokenSafety.ts` | in full |
+| `.planning/phases/24-capital-safety-fixes/24-CONTEXT.md` | lines 199-362 (rulings mid-phase grepped by decision head; "Rulings at the phase gates" D-598..D-623 in full); D-01, D-02, D-12, D-26, D-39, D-46, D-57, D-256..D-259, D-569 read |
+| `.planning/phases/24-capital-safety-fixes/24-REVIEW.md` | R1 summary (125-145), R1 CR-01..CR-04 (290-420), R1 WR-01..WR-09 and IN-01..IN-08 (728-850, 1496-1590); breaker grep |
+| `.planning/phases/24-capital-safety-fixes/24-REVIEW-DISPOSITION.md` | deferred rows and the table at 560-600 |
+| `.planning/phases/24-capital-safety-fixes/24-SECURITY.md` | "Open at the Block Threshold" (408-447) |
+| `.planning/phases/24-capital-safety-fixes/24-25-SUMMARY.md` | in full |
+| `.planning/phases/24-capital-safety-fixes/24-30-SUMMARY.md` | in full |
+| `.planning/phases/24-capital-safety-fixes/24-28-SUMMARY.md` | grep (chain stop, D-259) |
+| `~/.claude/gsd-core/references/necessity-review.md` | in full |
+| `src/utils/txManager.ts` | `createMevStrategy`, `escalatePrivateBuy` (25-60, 355-411), rebuild wiring (grep) |
+| `src/utils/mevStrategies/reconciliation.ts` | `attemptRequest` (570-600) |
+| `src/utils/walletNonceScan.ts` | in full |
+| `src/utils/db.ts` | `parseIntentHashes`, `ownIntentHashes`, `appendIntentHash` (679-715), `chain_stop` statements (1051-1053) |
+| `src/utils/withTimeout.ts` | lines 1-60 |
+| `src/utils/redact.ts` | exported function list |
+| `src/utils/provider.ts` | owner `current` lifecycle (295-320, 400-440, 540-575) |
+| `src/chainRegistry.ts` | `mevStrategy` and enable checks (885-950), `createChainContext` (1020-1045), DEX names |
+| `src/utils/envNumber.ts` | `FACTORY_RESCAN_BLOCKS` (490-505) |
+| `src/riskManager.ts` | `canSnipe`/`canSnipeChecked` (341-420), breaker grep |
+| `src/anti-rug/detector.ts` | `registerAntiRugPosition` deferArm (1030-1075), `startChainAntiRugListener` (1189-1310), `refreshRugLogSubscription` (1411-1440), `noteBootCheckpoint` (1881-1884) |
+| `src/anti-rug/exitTrigger.ts` | header (14-40) and breaker gate (280-300) |
+| `src/api/routes/chains.ts` | Stop and Start handlers (135-215) |
+| `src/api/server.ts` | bind and close (195-235); `'error'` listener grep |
+| `node_modules/telegram/client/updates.js` | `_dispatchUpdate` (109-160) |
+| `node_modules/ethers/lib.commonjs/utils/fetch.js` | `assertOk` (820-850) |
+| `node_modules/ethers/lib.commonjs/utils/errors.js` | `makeError` (100-140, grep) |
+
+_Reviewed: 2026-12-07T14:00:09Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: deep_
+
+### Round 2 R2: exit engine
+
+| File | Read |
+|------|------|
+| C:/Users/jackc/AppData/Local/Temp/claude/s/648985752346/scratchpad/cr-R2.txt | in full |
+| src/anti-rug/exitTrigger.ts | in full (398 lines) |
+| src/exitEngine.ts | in full, end to end (5,382 lines: 1-450, 450-1000, 1000-1299, 1299-1698, 1698-2117, 2117-2536, 2536-2955, 2955-3284, 3284-3703, 3703-4032, 4032-4291, 4291-4570, 4570-4909, 4909-5382) |
+| src/utils/exitBudget.ts | in full (143 lines) |
+| src/utils/exitManager.ts | in full (465 lines) |
+| src/utils/exitWatchdog.ts | in full (118 lines) |
+| src/utils/privateApproval.ts | in full (223 lines) |
+| src/utils/walletNonceScan.ts | in full (40 lines) |
+| `git diff 27fa2d87..HEAD` for the 7 files | in full for the 5 small files; the hunk list for src/exitEngine.ts (every hunk then read in its whole-file context) |
+| .planning/phases/24-capital-safety-fixes/24-CONTEXT.md | partial: "Rulings at the phase gates" D-598..D-623 in full (:252-258), canonical refs and deferred list |
+| .planning/phases/24-capital-safety-fixes/24-REVIEW.md | partial: R2 summary (:145-160), CR-05..CR-09, WR-10..WR-17, IN-09..IN-14 in full |
+| .planning/phases/24-capital-safety-fixes/24-REVIEW-DISPOSITION.md | partial: deferred rows and the R2 rows (CR-05..09, WR-10..17, IN-09..14) |
+| .planning/phases/24-capital-safety-fixes/24-SECURITY.md | partial: "Open at the Block Threshold" (:408-420) in full |
+| .planning/phases/24-capital-safety-fixes/24-30-SUMMARY.md | in full |
+| .planning/phases/24-capital-safety-fixes/24-27-SUMMARY.md | partial: decisions D-446..D-488 (:120-160) and grep for the guard |
+| ~/.claude/gsd-core/references/necessity-review.md | in full |
+| src/utils/txManager.ts | partial: escalatePrivateSell (:216-285) |
+| src/utils/mevStrategies/reconciliation.ts | partial: :939-941, :1245-1320, :1570-1700 |
+| src/utils/mevStrategies/bloxroute.ts | partial: :40-80, :280-305, :420-560 |
+| src/utils/mevStrategies/passthrough.ts | partial: :190-300 |
+| src/utils/txSettle.ts | partial: :278-300, :545-600, :655-680 |
+| src/utils/mevStrategies/flashbots.ts | partial: bundleTargetBlocks (:124-126) |
+| src/utils/envNumber.ts | partial: RPC_TIMEOUT_MS, NONCE_LOCK_*_WAIT_MS, PUBLIC_TX_WAIT_MS, MEV_CONFIRM_WINDOW_MS, MEV_SELL_FALLBACK_ATTEMPTS, MEV_BUY_TARGET_BLOCKS |
+| src/utils/db.ts | partial: updateTradeStatus (:130), resetExitFailures (:493-498), appendExitAttemptHash, hasUnresolvedExitAttempt, selectClosedTradeExitStates / deleteClosedTradeExitStates (:1293-1353) |
+| src/bot.ts | grep only (:5668, the worker watchdog install) |
+
+_Reviewed: 2026-12-07T14:00:05Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: deep_
+
+### Round 2 R3: wallet lock, settle and relays
+
+| File | Read | Notes |
+|------|------|-------|
+| C:/Users/jackc/AppData/Local/Temp/claude/s/648985752346/scratchpad/cr-R3.txt | full | file list |
+| src/utils/nonceAuthority.ts | full (990 lines) + full diff since 27fa2d87 | |
+| src/utils/txSettle.ts | full (769 lines) | diff via whole-file read |
+| src/utils/mevStrategies/bloxroute.ts | full (516 lines) + diff (first 150 lines) | |
+| src/utils/mevStrategies/passthrough.ts | full (355 lines) + diff | |
+| src/utils/mevStrategies/reconciliation.ts | full (1792 lines, three chunks) | |
+| src/utils/mevStrategies/flashbots.ts | full (697 lines) | |
+| src/utils/mevStrategies/types.ts | full (328 lines) + diff | |
+| src/utils/txManager.ts | full (411 lines) + diff | |
+| src/exitEngine.ts | partial: 595-744 (takeoverInput, sendAsTakeover, settleExitSend), 3236-3385 (private sell, guard), 3750-3900 (ExitAttemptRecorder), grep for failClosed / lastLenderHashes / withNonceLock | cross-file trace |
+| src/bot.ts | partial: 430-560 (submitBuyTx, intent onSigned), 1527-1560 (deliberate intentHook), grep for onSigned / withNonceLock | cross-file trace |
+| src/utils/notifier.ts | partial: 80-160 | alert await/timeout behaviour |
+| src/anti-rug, src/api/emergencyJob.ts, src/utils/privateApproval.ts | grep only (lock call sites and chain args) | per-chain key consistency |
+| .planning/phases/24-capital-safety-fixes/24-CONTEXT.md | partial: D-04, D-05, D-57, D-58, D-257, D-426 lines; 236-362 (D-256..D-623, including the phase-gate rulings D-598..D-623) | D-429 not found by its number |
+| .planning/phases/24-capital-safety-fixes/24-REVIEW.md | partial: 1-80 (frontmatter), CR-14..CR-16, WR-24..WR-28, IN-21..IN-25 | round-1 slice findings, not re-reported |
+| .planning/phases/24-capital-safety-fixes/24-REVIEW-DISPOSITION.md | grep for deferred / Phase 29 rows in this slice | only IN-31 is deferred; not in these files |
+| .planning/phases/24-capital-safety-fixes/24-SECURITY.md | partial: summary and "Open at the Block Threshold" heading | T-24-11213 treated as known |
+| ~/.claude/gsd-core/references/necessity-review.md | full | no necessity findings |
+
+The 24-26 and 24-30 SUMMARY files were not opened. The commit log `git log 27fa2d87..HEAD` over these eight files, and the per-file diffs, were used instead.
+
+_Reviewed: 2026-12-07T13:57:25Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: deep_
+
+### Round 2 R4: anti-rug and WebSocket owner
+
+| File | Read | Notes |
+| --- | --- | --- |
+| C:/Users/jackc/AppData/Local/Temp/claude/s/648985752346/scratchpad/cr-R4.txt | in full | the file list |
+| src/anti-rug/detector.ts | in full (1-3643, at HEAD) | plus `git diff 27fa2d87..HEAD` (hunk list, runBackfill hunks in full) |
+| src/anti-rug/types.ts | in full (1-240) | |
+| src/utils/provider.ts | in full (1-1015, at HEAD) | plus `git diff 27fa2d87..HEAD` in full |
+| .planning/phases/24-capital-safety-fixes/24-REVIEW.md | partial | R3 slice summary, CR-10..CR-13, WR-18..WR-23, IN-02, IN-17, IN-18, the heading index |
+| .planning/phases/24-capital-safety-fixes/24-REVIEW-DISPOSITION.md | partial | grep of deferred rows and of CR-10..13, WR-18..23, IN-17/18 |
+| .planning/phases/24-capital-safety-fixes/24-CONTEXT.md | partial | D-40..D-45, D-453, D-598..D-601, D-623 |
+| .planning/phases/24-capital-safety-fixes/24-24-SUMMARY.md | lines 30-153 | findings table, decisions D-318..D-353, deviations |
+| src/bot.ts | partial | 3110-3160 (DEX subscriber backfill), 5340-5480 (resume Step 3/4 helpers, retries), grep for callers |
+| src/chainRegistry.ts | grep only | retryBlocks, backfill cap/max, confirmBlocks, blockTimeMs defaults |
+| src/config.ts, src/utils/envNumber.ts | grep only | RPC_TIMEOUT_MS default 15000 |
+| src/utils/notifier.ts | lines 97-167 | sendCtxAlert/postTelegram error handling |
+| ~/.claude/gsd-core/references/necessity-review.md | in full | |
+
+_Reviewed: 2026-12-07_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: deep_
+
+### Round 2 R5: database, settings, risk and redaction
+
+| File | Lines read | How |
+|---|---|---|
+| `C:/Users/jackc/AppData/Local/Temp/claude/s/648985752346/scratchpad/cr-R5.txt` | 1-10 (all) | Read |
+| `.env.example` | 1-353 (all) and diff vs 27fa2d87 | Read (2 ranges), git diff |
+| `scripts/db-upgrade.ts` | 1-293 (all) and diff vs 27fa2d87 | cat -n, git diff |
+| `src/preflight.ts` | 1-899, 900-1060, 1060-1119 (all) and diff vs 27fa2d87 | Read (3 ranges), sed, git diff |
+| `src/riskManager.ts` | 1-617 (all) and diff vs 27fa2d87 | Read, git diff |
+| `src/utils/db.ts` | 1-1615 (all) and diff vs 27fa2d87 | Read (3 ranges), git diff |
+| `src/utils/dbPath.ts` | 1-512 (all) and diff vs 27fa2d87 | Read, git diff |
+| `src/utils/dbSchema.ts` | 1-838 (all) and diff vs 27fa2d87 | Read, git diff |
+| `src/utils/dbUpgrade.ts` | 1-100 (all; new since base) | cat -n |
+| `src/utils/envNumber.ts` | 1-1283 (all) and diff vs 27fa2d87 | Read (3 ranges), git diff |
+| `src/utils/redact.ts` | 1-240 (all) and diff vs 27fa2d87 | Read, git diff |
+
+Read outside the slice for call chains, not in full:
+- `src/utils/processLock.ts`: grep for the lock folder, `defaultLockDir` at HEAD (:88-120), and `3b7f30c1:src/utils/processLock.ts` (1-40, 81-96).
+- `src/main.ts`: 1-260 via grep and sed (110-260 read).
+- `src/utils/logger.ts`: 1-10.
+- `src/utils/exitBudget.ts`: 80-143.
+- `src/utils/mevStrategies/reconciliation.ts`: 331-354, 745-780, 925-941, 1788-1792.
+- `src/utils/nonceAuthority.ts`: 70-120.
+- Grep for `takeover`, `cancel` and `ownIntentHashes` across `src/`.
+- Grep for the MEV keys and `assertEnvNumbers` across `src/`.
+- `scripts/db-init.ts` and `scripts/check-real-db-migration.ts`: grep for `migrateSchema`, `BEGIN` and transactions.
+
+Planning documents:
+- `24-REVIEW.md`: R5 summary (196-235, 2330-2360) and findings CR-17, WR-30..WR-35, IN-26..IN-34.
+- `24-REVIEW-DISPOSITION.md`: the deferred rows.
+- `24-CONTEXT.md`: D-07 and D-24 lines, and a grep for the lock folder.
+- `24-FIX-PROTOCOL.md`: 182-183.
+- `24-23-SUMMARY.md`: grep for deviations and carried items.
+- `~/.claude/gsd-core/references/necessity-review.md`: all.
+
+`.env` and `data/` were not opened. The repo root was listed only to confirm that no `.bot-state.json` is present (`.bot-state.json.bak` is).
+
+_Reviewed: 2026-12-07T13:55:11Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: deep_
+
+### Round 2 R6: API and dashboard
+
+All files in my list, read in full at HEAD, each with `git diff 27fa2d87..HEAD`:
+- src/api/emergencyJob.ts: full
+- src/api/helpers/positions.ts: full
+- src/api/routes/chains.ts: full
+- src/api/routes/controls.ts: full
+- src/api/routes/health.ts: full
+- src/api/routes/risk.ts: full
+- src/api/server.ts: full
+- src/api/ws/handler.ts: full
+- dashboard/src/App.tsx: full
+- dashboard/src/components/anti-rug/AntiRugMonitorTile.tsx: full
+- dashboard/src/components/anti-rug/CircuitBreakerBanner.tsx: full
+- dashboard/src/components/anti-rug/FrontrunDistributionPanel.tsx: full
+- dashboard/src/components/ConfirmDialog.tsx: full
+- dashboard/src/components/EmergencyJobPanel.tsx: full
+- dashboard/src/components/ErrorBoundary.tsx: full
+- dashboard/src/components/ExposureDonut.tsx: full
+- dashboard/src/components/PauseBanner.tsx: full
+- dashboard/src/components/PnLChart.tsx: full
+- dashboard/src/components/PositionTable.tsx: full
+- dashboard/src/hooks/useWebSocket.ts: full
+- dashboard/src/hooks/WebSocketContext.tsx: full
+- dashboard/src/lib/antiRugSurfaces.ts: full
+- dashboard/src/lib/copyText.ts: full
+- dashboard/src/lib/currencyFigures.ts: full
+- dashboard/src/lib/dryRunRows.ts: full
+- dashboard/src/lib/emergencyJob.ts: full
+- dashboard/src/lib/forceSellDialog.ts: full
+- dashboard/src/lib/pauseState.ts: full
+- dashboard/src/lib/positionRows.ts: full
+- dashboard/src/lib/restHydration.ts: full
+- dashboard/src/lib/socketLoop.ts: full
+- dashboard/src/lib/stopNote.ts: full
+- dashboard/src/pages/ChainControls.tsx: full
+- dashboard/src/pages/Overview.tsx: full
+- dashboard/src/pages/RiskExposure.tsx: full
+- dashboard/src/types/api.ts: full
+
+Cross-file context (call chains):
+- src/chainStop.ts: full
+- dashboard/src/hooks/useApi.ts: full
+- src/api/routes/positions.ts: full
+- src/utils/nativeCurrency.ts: full
+- dashboard/src/utils/formatters.ts: lines 1-80 (all the formatters used here)
+- src/bot.ts: 3275-3360 (poller tick and begin on a saved stop)
+- src/utils/exitBudget.ts: grep of the ticket, bodyEntered and sellSigned fields, and `dashboardSellBudgetMs` / `exitLadderBudgetMs` (lines 113-143)
+- src/utils/nonceAuthority.ts: `nonceLockHolderOp`, `ticketLockWait` (959-974)
+- src/exitEngine.ts: grep of the CR-08 re-arm (2791-2795, 2899-2922)
+- src/anti-rug/detector.ts: 1365-1385, 1675-1720 (`chain_ws_health_change` emitters); grep of the `antirug_state_update` emitters (exitTrigger.ts:258, 379)
+- src/utils/mevStrategies/reconciliation.ts: grep (buildReconcileConfig throw at 751)
+- src/riskManager.ts: `getPortfolioExposure` (600-617), the `nativeCurrencyOf` re-export
+- src/utils/db.ts: grep of `realized_pnl` and `buy_id` (285, 298, 348)
+- .env.example: grep of `ANTIRUG_LIVE_EXECUTE` (148, 162, 176, 190)
+
+Planning context:
+- 24-REVIEW.md: R6 slice summary (220-261), WR-35..WR-54 (1100-1440), IN-35..IN-54 (1830-2024)
+- 24-REVIEW-DISPOSITION.md: deferred rows and the R6 rows
+- 24-UI-REVIEW.md: full
+- 24-CONTEXT.md: D-21, D-23, D-39, D-43..D-48, D-58, D-259, D-598..D-601, D-623
+- 24-28-SUMMARY.md: grep (D-541..D-552, API shape changes)
+- $HOME/.claude/gsd-core/references/necessity-review.md: full
+
+_Reviewed: 2026-12-07_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: deep_
+
+### Round 2 R7: gate tools and seal verifier
+
+- `scripts/check-commit-taxonomy.ts`: read **in full** (lines 1-1437), including every self-test case. Also read the full diff `27fa2d87..HEAD` (5d6ce15f WR-57, fd701346 Fixture export, 8e985e05 and 17527775 D-499).
+- `scripts/check-knownbug-flips.ts`: read **in full** (1-503), plus the full diff (7cd5ee37 WR-54, 9839fa39 IN-55). I checked these called modules:
+  - `scripts/verify-prod-untouched.ts`: grep of its exit-status passthrough, lines 58 and 849-913;
+  - the Vitest 4.1.1 JSON reporter source: `node_modules/vitest/dist/chunks/index.DXMFO5MJ.js`, lines 3700-3800 (how `success` and file `message` are computed);
+  - the Vitest close path: `cli-api.BUXBO6jS.js`, lines 13874-13905 (global teardown errors);
+  - callers: `test/realpath/triage/AUD-SCRIPTS-012.test.ts` and `AUD-SCRIPTS-017.test.ts` (grep), and `24-FIX-PROTOCOL.md` lines 65 and 148.
+- `scripts/check-real-db-migration.ts`: read **in full** (1-1489 directly, plus every self-test hunk from 1489 to the end through the full diff). Changes covered: a34cc6e6 WR-56, e8a9111d WR-55, 3125bea6 IN-58, 1c4e48e6, 335230fa schema 18. Called modules checked:
+  - `src/utils/dbUpgrade.ts` (whole file);
+  - `src/utils/dbSchema.ts`: `normalizeLegacyMainnetRowsOn` at 836-838 and `runLegacyDataUpgrade` at 778-818;
+  - `scripts/db-upgrade.ts`: caller, lines 245-260 and 280-284;
+  - `scripts/backup-state.ts`: grep for `.bot-state.json.bak`.
+- `scripts/check-realpath-mocks.ts`: read **in full** (1-778), plus the full diff (1915555a). Called function checked: `resolveSpecifier` in `scripts/check-vi-mock-paths.ts`, lines 125-149.
+- `scripts/check-signing-census.ts`: **changed hunks plus their enclosing functions** (the full diff of 248eab01). Read `isLockCall` (602-611), `hop` (613-620), the arg-position resolution (around 760-770), the lock-status result (800-815), `compareAtLock` and `tieWalk` (934-966), and every changed fixture. Callers of the lock in src: grep of all 14 `withNonceLock(` call sites, `src/bot.ts` 1568-1580, and `src/utils/nonceAuthority.ts` 852-864.
+- `scripts/red-proof-conversions.ts`: **changed hunk plus its enclosing row** (abf3dc0f). Verified that each new `find` occurs exactly once in `src/bot.ts` (lines 443 and 523) and that the tool enforces exactly-once (grep, lines 32, 182, 1068 and 1475).
+- `scripts/revert-proof.ts`: **changed hunks plus the whole enclosing function** `validateProofRecord` (440-550, c9299443 CR-18). Also the `realRunner` rename hunk (962f3195) and the new self-test hunk.
+- `scripts/fork-capture.ts`: **changed hunk plus its enclosing function** `captureV3RugTx` (368-395, a0540aec IN-57). Read every caller: lines 480, 631, 663 and 678, plus the `all` command at 647-688.
+- `.planning/audit/tools/seal-verify.ts`: **changed hunks** (632aed89 ESC-SECRET-05: the `REVIEWED_HITS` entry and the self-test count) plus the functions that use them: `sameLocation` and `checkReviewedList` (724-751), `applyReviewed` and `rulingAt` (754-768), the seal-record reviewed-hit check (1200-1229), the post-seal scan check (1273-1292) and `phaseScan` (2009-2033).
+- Context read:
+  - the cr-R7.txt file list;
+  - `24-CONTEXT.md`: D-251, D-499, D-598..D-601 and D-623 (grep; D-225 and D-593..D-597 are not present as headed decisions);
+  - `.planning/audit/escalations/ESC-SECRET-04.json` and `ESC-SECRET-05.json` (full);
+  - `24-REVIEW.md` round 1: CR-18, WR-54..WR-57, IN-52..IN-59 and the slice note at line 123;
+  - `24-REVIEW-DISPOSITION.md`: rows CR-18, WR-54..57 and IN-52..59 (IN-52, IN-53, IN-56 and IN-59 are deferred to Phase 29 and not re-reported);
+  - SUMMARYs 24-22 and 24-28 (grep for the gate-tool decisions D-268..D-285, D-499 and D-516..D-517);
+  - `$HOME/.claude/gsd-core/references/necessity-review.md`. No necessity findings: the dead `success` branch in WR-01 reads a file given on the command line, which is a trust boundary, so it is reported as a correctness gap.
+
+---
+
+_Reviewed: 2026-12-07_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: deep_
+
+## Round 2 Files Reviewed
+
+- .env.example
+- .planning/audit/tools/seal-verify.ts
+- dashboard/src/App.tsx
+- dashboard/src/components/anti-rug/AntiRugMonitorTile.tsx
+- dashboard/src/components/anti-rug/CircuitBreakerBanner.tsx
+- dashboard/src/components/anti-rug/FrontrunDistributionPanel.tsx
+- dashboard/src/components/ConfirmDialog.tsx
+- dashboard/src/components/EmergencyJobPanel.tsx
+- dashboard/src/components/ErrorBoundary.tsx
+- dashboard/src/components/ExposureDonut.tsx
+- dashboard/src/components/PauseBanner.tsx
+- dashboard/src/components/PnLChart.tsx
+- dashboard/src/components/PositionTable.tsx
+- dashboard/src/hooks/useWebSocket.ts
+- dashboard/src/hooks/WebSocketContext.tsx
+- dashboard/src/lib/antiRugSurfaces.ts
+- dashboard/src/lib/copyText.ts
+- dashboard/src/lib/currencyFigures.ts
+- dashboard/src/lib/dryRunRows.ts
+- dashboard/src/lib/emergencyJob.ts
+- dashboard/src/lib/forceSellDialog.ts
+- dashboard/src/lib/pauseState.ts
+- dashboard/src/lib/positionRows.ts
+- dashboard/src/lib/restHydration.ts
+- dashboard/src/lib/socketLoop.ts
+- dashboard/src/lib/stopNote.ts
+- dashboard/src/pages/ChainControls.tsx
+- dashboard/src/pages/Overview.tsx
+- dashboard/src/pages/RiskExposure.tsx
+- dashboard/src/types/api.ts
+- scripts/check-commit-taxonomy.ts
+- scripts/check-knownbug-flips.ts
+- scripts/check-real-db-migration.ts
+- scripts/check-realpath-mocks.ts
+- scripts/check-signing-census.ts
+- scripts/db-upgrade.ts
+- scripts/fork-capture.ts
+- scripts/red-proof-conversions.ts
+- scripts/revert-proof.ts
+- src/alphaDrop.ts
+- src/anti-rug/detector.ts
+- src/anti-rug/exitTrigger.ts
+- src/anti-rug/types.ts
+- src/api/emergencyJob.ts
+- src/api/helpers/positions.ts
+- src/api/routes/chains.ts
+- src/api/routes/controls.ts
+- src/api/routes/health.ts
+- src/api/routes/risk.ts
+- src/api/server.ts
+- src/api/ws/handler.ts
+- src/bot.ts
+- src/chainStop.ts
+- src/config.ts
+- src/exitEngine.ts
+- src/main.ts
+- src/preflight.ts
+- src/riskManager.ts
+- src/telegramListener.ts
+- src/utils/boundedRequest.ts
+- src/utils/db.ts
+- src/utils/dbPath.ts
+- src/utils/dbSchema.ts
+- src/utils/dbUpgrade.ts
+- src/utils/envNumber.ts
+- src/utils/exitBudget.ts
+- src/utils/exitManager.ts
+- src/utils/exitWatchdog.ts
+- src/utils/honeypot/bytecodeScan.ts
+- src/utils/mevStrategies/bloxroute.ts
+- src/utils/mevStrategies/flashbots.ts
+- src/utils/mevStrategies/passthrough.ts
+- src/utils/mevStrategies/reconciliation.ts
+- src/utils/mevStrategies/types.ts
+- src/utils/nonceAuthority.ts
+- src/utils/notifier.ts
+- src/utils/privateApproval.ts
+- src/utils/provider.ts
+- src/utils/redact.ts
+- src/utils/safetyProviders/goplus.ts
+- src/utils/safetyProviders/mudra.ts
+- src/utils/safetyProviders/unicrypt.ts
+- src/utils/telegramMarkdown.ts
+- src/utils/tokenSafety.ts
+- src/utils/txManager.ts
+- src/utils/txSettle.ts
+- src/utils/walletNonceScan.ts
