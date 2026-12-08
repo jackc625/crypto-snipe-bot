@@ -38,7 +38,7 @@
     }
   ],
   "sibling_sites_checked": "bloXroute (bloxroute.ts signAndRelay) and passthrough (passthrough.ts) takers never write the handle's signedTxHash themselves during a takeover attempt: the shared helper writes it from the SubmitResult together with lenderHashes (reconciliation.ts:1528-1533), and bloXroute's settleOpenNonce skips a takeover nonce; no other site leaves the takeover hash on the handle without its lender hashes.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -64,9 +64,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a Flashbots takeover whose fan-out throws leaves the handle without the lender hashes; the guard reads the lender mining as landed-not-ours and skips the anti-rug public fallback",
-    "test_id": "AUD-TX-056"
+    "note": "a Flashbots takeover attempt writes its lender hashes to the handle with its hash and nonce before the fan-out; the guard reads the lender mining as a lost race and the public fallback sells on the next nonce",
+    "test_id": "AUD-TX-056",
+    "fix_commit": "5288c95f784fcf17736299e89f6a4cd3ffa4bece"
   }
 }
