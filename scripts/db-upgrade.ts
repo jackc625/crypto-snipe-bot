@@ -55,13 +55,15 @@
 //      backfill sees one chain name, AUD-DB-040), then the schema steps (migrateSchema), then the
 //      legacy JSON import (runLegacyDataUpgrade; the rows it imports are rewritten from 'mainnet' to
 //      'eth' in the same step), then the database owner claim for the configured wallet (D-08: written
-//      only while db_meta.owner_wallet is NULL), on this script's own connection, then COMMIT, all through
+//      only while db_meta.owner_wallet is NULL) and its read-back (AUD-DB-043: a database another wallet
+//      owns refuses DB_REFUSED_OTHER_WALLET naming both wallets, one with no db_meta row refuses
+//      DB_REFUSED_NO_OWNER_RECORD, both rolled back), on this script's own connection, then COMMIT, all through
 //      runUpgradeTransaction (src/utils/dbUpgrade.ts), the same function R9 runs on its copy; a legacy JSON file is
 //      renamed to .bak only after that commit. Any failure rolls the whole upgrade back
 //      (DB_UPGRADE_FAILED) and names the backup folder. The connection is closed only after the
 //      commit (closing the last connection of a WAL database checkpoints it, a write), so a refusal
 //      leaves the main file and its -wal exactly as they were.
-//   8. Prints: upgraded <from> → <to>; legacy: <items or none>; backup: <folder>
+//   8. Prints: upgraded <from> → <to>; legacy: <items or none>; backup: <folder>; owner: <wallet> (claimed | already)
 //      If the post-commit rename of an imported .bot-state.json fails, a second line
 //      "WARNING: .bot-state.json was imported but could not be renamed (<reason>); rename it by hand"
 //      follows and the exit is still 0: the upgrade has committed (IN-54).
@@ -82,7 +84,7 @@ import { computeAddress } from 'ethers';
 import { findRepoRoot } from '../src/utils/repoRoot';
 import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/utils/dbPath';
 import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/utils/dbSchema';
-import { runUpgradeTransaction, UpgradeBeginError } from '../src/utils/dbUpgrade';
+import { runUpgradeTransaction, UpgradeBeginError, UpgradeOwnerError } from '../src/utils/dbUpgrade';
 import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, openDatabaseExclusively, ProcessLockError, refuseIfLegacyPerUserLockHeld } from '../src/utils/processLock';
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
@@ -300,8 +302,9 @@ function main(): void {
     // db_meta.owner_wallet is set to it, AUD-DB-034), the user_version check and COMMIT. Every
     // failure after BEGIN is rolled back before the refusal below.
     let legacy: LegacyUpgradeResult;
+    let owner: { wallet: string; claimed: boolean } | undefined;
     try {
-        ({ legacy } = runUpgradeTransaction(db, source, {
+        ({ legacy, owner } = runUpgradeTransaction(db, source, {
             ownerWallet: wallet,
             inHold: () => {
                 const changed = changedSinceBackup(folder, dbPath);
@@ -314,6 +317,9 @@ function main(): void {
                 refuse('DB_UPGRADE_BOT_RUNNING', `another connection is writing to ${dbPath} (the exclusive lock was refused after the backup); stop whatever is using it first. The database was not touched.`);
             }
             throw err.cause;
+        }
+        if (err instanceof UpgradeOwnerError) {
+            refuse(err.code, `${err.message}\nThe upgrade was rolled back; the backup taken first is ${folder}.`);
         }
         if (err instanceof ChangedSinceBackupError) {
             refuse('DB_UPGRADE_CHANGED_SINCE_BACKUP', `${err.changed.join('; ')}: something wrote to the database after the backup; nothing was upgraded. Stop whatever is using it and run the upgrade again.`);
@@ -336,7 +342,9 @@ function main(): void {
         ...(legacy.jsonImported > 0 ? [`imported ${legacy.jsonImported} row(s) from .bot-state.json (${renameFailure === null ? 'renamed to .bot-state.json.bak' : 'NOT renamed, see the warning'})`] : []),
         ...(legacy.mainnetNormalized > 0 ? [`rewrote ${legacy.mainnetNormalized} trades row(s) from chain 'mainnet' to 'eth'`] : []),
     ];
-    say(`upgraded ${from} → ${CURRENT_SCHEMA_VERSION}; legacy: ${items.length > 0 ? items.join('; ') : 'none'}; backup: ${folder}`);
+    // Plan 24-31 (AUD-DB-043): the owner the upgrade left, claimed now or already this wallet's.
+    const ownerText = owner === undefined ? 'not read' : `${owner.wallet} (${owner.claimed ? 'claimed' : 'already'})`;
+    say(`upgraded ${from} → ${CURRENT_SCHEMA_VERSION}; legacy: ${items.length > 0 ? items.join('; ') : 'none'}; backup: ${folder}; owner: ${ownerText}`);
     if (renameFailure !== null) say(`WARNING: .bot-state.json was imported but could not be renamed (${renameFailure}); rename it by hand`);
 }
 

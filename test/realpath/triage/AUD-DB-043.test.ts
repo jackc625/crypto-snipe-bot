@@ -18,6 +18,10 @@
 //             upgrade rolled back (user_version still 7, the owner unchanged).
 //   Observed: exit 0, the "upgraded 7 -> 18" line, the database upgraded and still owned by the other
 //             wallet.
+// Fixed by plan 24-31 Task 2: runUpgradeTransaction reads the owner back inside the transaction and
+// throws UpgradeOwnerError (DB_REFUSED_OTHER_WALLET naming both wallets, or DB_REFUSED_NO_OWNER_RECORD),
+// which rolls the upgrade back and which db:upgrade refuses with; the summary line names the owner
+// (claimed | already). The claim below is a fixedBug.
 // The child runs with its own rail ledger, checked: rails started, loopback only, nothing denied.
 //
 // Nothing here touches the network, data/ or a real backup; every file is under the OS temp folder
@@ -32,7 +36,7 @@ import { migrateSchema } from '../../../src/utils/dbSchema';
 import { defaultLockDir } from '../../../src/utils/processLock';
 import { makeTempRepo } from '../../integration/fixtures/tempRepo';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder, TS_NODE_BIN } from './fixtures/childCase';
 
 // The script (one ts-node child) plus backup-state.ts twice (build and verify, each a ts-node child
@@ -100,10 +104,10 @@ describe('AUD-DB-043: db:upgrade and a database another wallet owns', () => {
         } finally {
             check.close();
         }
-        knownBug(ctx, 'AUD-DB-043', {
+        // closes-finding: AUD-DB-043
+        fixedBug(ctx, 'AUD-DB-043', {
             claim: 'other-wallet-database-reported-upgraded',
             correct: { exit: 1, refusedNamingBothWallets: true, upgradedLine: false, userVersion: 7, owner: OTHER_WALLET },
-            observed: { exit: 0, refusedNamingBothWallets: false, upgradedLine: true, userVersion: 18, owner: OTHER_WALLET },
             actual: {
                 exit: r.status,
                 refusedNamingBothWallets: refusal !== undefined && refusal.includes('DB_REFUSED_OTHER_WALLET') && refusal.includes(OTHER_WALLET) && refusal.includes(sentinelWalletAddress().toLowerCase()),
@@ -111,8 +115,6 @@ describe('AUD-DB-043: db:upgrade and a database another wallet owns', () => {
                 userVersion,
                 owner,
             },
-            expectedPlain: 'db:upgrade refuses a database another wallet owns, naming both wallets, and rolls the upgrade back.',
-            actualPlain: 'db:upgrade upgrades it and prints "upgraded"; the bot then refuses to start on it (DB_REFUSED_OTHER_WALLET).',
         });
     });
 });
