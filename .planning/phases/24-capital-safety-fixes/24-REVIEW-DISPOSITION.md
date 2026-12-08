@@ -89,7 +89,7 @@ findings:
     title: "A resumed position whose anti-rug registration is retried while the chain's resume arm is still backfilling is registered but never added to the live rug-log subscription"
   - id: CR-22
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "The no-double-sell guard reconciles for a full confirm window under the routine sell's wallet lock, so anti-rug sells of other positions wait behind it (priority lane broken; the window buys no safety)"
   - id: CR-23
     severity: critical
@@ -381,11 +381,11 @@ findings:
     title: "The partial take-profit's fail-closed attempt recorder throws a takeover-tagged record into the anti-rug taker, so the anti-rug sell sends nothing (T-24-11213 sibling)"
   - id: WR-67
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "decideExitAttempt identifies only the row's first nonce, so a full-sell row that stepped aside to a new nonce is resolved not-landed from the other op's transaction (T-24-11711 class)"
   - id: WR-68
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "An attempt whose created_block fell back to 0 is scanned from genesis, so it never resolves and blocks the position's partial take-profits for good"
   - id: WR-69
     severity: warning
@@ -397,7 +397,7 @@ findings:
     title: "An upgraded fallback whose anti-rug rebuild has no floor releases the wallet lock with its own sell still pending (widened by 10c6d854)"
   - id: WR-71
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The chain-truth recorder skips 24-27's close rules (the partial dust close and the in-memory pending close)"
   - id: WR-72
     severity: warning
@@ -785,7 +785,7 @@ findings:
     title: "Already-defended-elsewhere: the V3 fallback still clamps its slippage after D-461 removed the V2 clamps"
   - id: IN-67
     severity: info
-    disposition: open
+    disposition: fixed
     title: "The per-attempt maps are never pruned when an attempt resolves"
   - id: IN-68
     severity: info
@@ -871,7 +871,7 @@ findings:
     severity: info
     disposition: open
     title: "A JSDoc block in the realpath mock checker is now detached from its function"
-open: 74
+open: 69
 total: 217
 recorded: 2026-12-07T14:04:57.802Z
 ---
@@ -901,7 +901,7 @@ recorded: 2026-12-07T14:04:57.802Z
 | CR-19 | critical | open | - |
 | CR-20 | critical | open | - |
 | CR-21 | critical | open | - |
-| CR-22 | critical | open | - |
+| CR-22 | critical | fixed | AUD-EXIT-050 (fix 1d8fa40d) |
 | CR-23 | critical | open | - |
 | CR-24 | critical | open | - |
 | CR-25 | critical | open | - |
@@ -974,11 +974,11 @@ recorded: 2026-12-07T14:04:57.802Z
 | WR-64 | warning | open | - |
 | WR-65 | warning | open | - |
 | WR-66 | warning | fixed | AUD-EXIT-049 (fix 0911b807) |
-| WR-67 | warning | open | - |
-| WR-68 | warning | open | - |
+| WR-67 | warning | fixed | AUD-EXIT-051 (fix 84fd641d) |
+| WR-68 | warning | fixed | AUD-EXIT-052 (fix 84fd641d) |
 | WR-69 | warning | open | - |
 | WR-70 | warning | open | - |
-| WR-71 | warning | open | - |
+| WR-71 | warning | fixed | AUD-EXIT-053 (fix 84fd641d) |
 | WR-72 | warning | open | - |
 | WR-73 | warning | fixed | AUD-TX-053 (fix 0911b807) |
 | WR-74 | warning | open | - |
@@ -1075,7 +1075,7 @@ recorded: 2026-12-07T14:04:57.802Z
 | IN-64 | info | open | - |
 | IN-65 | info | open | - |
 | IN-66 | info | open | - |
-| IN-67 | info | open | - |
+| IN-67 | info | fixed | plain commit 5648934d (no register entry: the per-attempt maps are pruned when an attempt resolves; no runtime decision changes) |
 | IN-68 | info | open | - |
 | IN-69 | info | open | - |
 | IN-70 | info | open | - |
