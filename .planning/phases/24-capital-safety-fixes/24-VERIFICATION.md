@@ -1,7 +1,7 @@
 ---
 phase: 24-capital-safety-fixes
 verified: 2026-12-08T17:46:39Z
-status: human_needed
+status: passed
 score: "7/7 roadmap truths verified (SC1..SC6 and the goal); plan 24-31's own truths 20/21 verified, 1 present-and-wired but behavior-unverified (IN-67)"
 covered_files:
   - .env.example

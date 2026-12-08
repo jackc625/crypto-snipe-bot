@@ -107,7 +107,7 @@ Config granularity `fine` applies to plan sizing, not phase count.
 
 - [x] **Phase 22: Safety Rails & Audit** - Back up Ignition state and the live DB first, wall tests off from production, then a read-only audit with findings register and decision cards (completed 2026-11-09)
 - [x] **Phase 23: Test Safety Net (Harness, Triage, Characterization)** - Real-path harness, all 28 candidates proven RED or NOT-A-BUG, golden-master trace and commit-taxonomy check (completed 2026-11-12)
-- [ ] **Phase 24: Capital-Safety Fixes** - Every confirmed S0/S1 fixed on the current layout with RED→GREEN real-path proof: nonce/containment, buy path, exit/anti-rug
+- [x] **Phase 24: Capital-Safety Fixes** - Every confirmed S0/S1 fixed on the current layout with RED→GREEN real-path proof: nonce/containment, buy path, exit/anti-rug (completed 2026-12-08)
 - [ ] **Phase 25: Behavior-Neutral Cleanup & Dependencies** - Line endings and Prettier, dead code and cycles out, contracts package on Hardhat 2, all runtime deps at latest with 0 prod vulns
 - [ ] **Phase 26: Toolchain & ESM** - Vitest 5, ESLint 10 config, nodenext tsconfigs, SHA-pinned Node 24/26 CI, ESM under Node type stripping, TS 7 gate
 - [ ] **Phase 27: Domain Restructure & Runtime Seams** - Domain layout with `bot.ts` dissolved last, 400-line gate, dependency-cruiser rules, side-effect-free imports, single config module
@@ -335,7 +335,7 @@ Plans:
 **Conventions**: D-STOP-THE-LINE (CAP-17 is the closer; a new capital bug found mid-fix becomes a decimal phase, not a fix-in-flight); D-NONCE-AUTHORITY-ALL (the priority lane lives inside the lock, not around it; buys, sells, and approvals all go through `withNonceLock`); D-ROLLBACK (no flag restores old lock semantics or fail-open minOut; dead approve paths are deleted outright); D-EVIDENCE-BAR (closure is RED→GREEN real-path evidence; fork replay proves calldata and accounting, not inclusion; no live claim before Phase 32); D-FORK-REHEARSAL; D-ALERTS; D-ENV-EXAMPLE [USER-BINDING]; D-TEST-BOTH.
 **Operator decisions**: OD-6, OD-11, and OD-14 to OD-18 are batched in this phase's discussion, each decided before its wave. OD-25 is needed only if a risk default changes. A CAP-15 card is needed if approvals stay public. OD-9 and OD-10 may be batched here too, since Phase 25 needs them.
 **Research flag**: Yes (per-finding research; AsyncLocalStorage lock-held enforcement and priority-lane design; write-ahead intent row and boot reconciliation; single per-chain WS-owner design for H1/H2; OD-14 fork replay).
-**Plans**: 31/31 plans executed: 21 in 21 execution waves, then 8 gap-closure plans (24-22..24-29) after 24-VERIFICATION.md returned gaps_found, then 24-30 for the two regressions the phase-gate security re-check found, then 24-31 for the round-2 code review (its open criticals only, operator ruling D-669); all grouped by subsystem and run one at a time in number order (risk is isolated per commit: one `behavior:` commit per finding, each proven at its own last fix commit per D-56; shared execution rules in `24-FIX-PROTOCOL.md`, which maps every population entry and ruling to its plan)
+**Plans**: 31/31 plans complete: 21 in 21 execution waves, then 8 gap-closure plans (24-22..24-29) after 24-VERIFICATION.md returned gaps_found, then 24-30 for the two regressions the phase-gate security re-check found, then 24-31 for the round-2 code review (its open criticals only, operator ruling D-669); all grouped by subsystem and run one at a time in number order (risk is isolated per commit: one `behavior:` commit per finding, each proven at its own last fix commit per D-56; shared execution rules in `24-FIX-PROTOCOL.md`, which maps every population entry and ruling to its plan)
 
 Plans:
 **Phase Wave 0: rulings, tooling, triage, fork run** (execution waves 1-4)
@@ -651,7 +651,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 |-------|----------------|--------|-----------|
 | 22. Safety Rails & Audit | 29/29 | Complete | 2026-11-09 |
 | 23. Test Safety Net (Harness, Triage, Characterization) | 33/33 | In Progress | - |
-| 24. Capital-Safety Fixes | 30/30 | In Progress | - |
+| 24. Capital-Safety Fixes | 31/31 | Complete    | 2026-12-08 |
 | 25. Behavior-Neutral Cleanup & Dependencies | 0/TBD | Not started | - |
 | 26. Toolchain & ESM | 0/TBD | Not started | - |
 | 27. Domain Restructure & Runtime Seams | 0/TBD | Not started | - |
