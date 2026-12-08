@@ -1417,6 +1417,27 @@
       "card": "OD-74",
       "wave": "D",
       "severity": "S4"
+    },
+    {
+      "id": "AUD-SCRIPTS-023",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-SCRIPTS-024",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-SCRIPTS-025",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S4"
     }
   ],
   "removals": []

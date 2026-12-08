@@ -1,0 +1,69 @@
+{
+  "id": "AUD-SCRIPTS-023",
+  "title": "On the real 7 -> current range R9 never checks the trades columns status and amount_in row by row: trades gets no content hash (versions 9, 10 and 11 declare it) and the entries judge those columns only through counts and sums",
+  "kind": "finding",
+  "area": "scripts",
+  "slice": "SCRIPTS",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "scripts/check-real-db-migration.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "scripts/check-real-db-migration.ts:862-874@fdaed8ab1e4c7a673c689e625f97ef7125fbc2a8",
+      "note": "R9_TABLES_CHANGED_BY: versions 9, 10 and 11 declare trades, so on the real range the WR-55 content-hash rule skips it (24-REVIEW.md WR-101)"
+    },
+    {
+      "type": "code",
+      "ref": "scripts/check-real-db-migration.ts:377-439@fdaed8ab1e4c7a673c689e625f97ef7125fbc2a8",
+      "note": "entry 9 checks status only through counts; entry 10 checks amount_in only through integer format and sums over pending buys and losing sell pairs"
+    },
+    {
+      "type": "code",
+      "ref": "scripts/check-real-db-migration.ts:486@fdaed8ab1e4c7a673c689e625f97ef7125fbc2a8",
+      "note": "entry 11 leaves status and amount_in out of its byte-for-byte compare when the copy was below version 10"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-SCRIPTS-023.test.ts (24-31 slice 2, Node 22.16.0, at fdaed8ab)",
+      "note": "the real runR9 on a version-8 fixture copy: a step that writes a sold profitable buy's amount_in in gwei, and one that swaps the statuses of two same-amount buys, both pass R9 (knownBug trades-status-and-amount-unchecked-per-row)"
+    }
+  ],
+  "sibling_sites_checked": "The other trades columns: entry 11 compares every other pre-existing column byte for byte and recomputes the version 11 columns from PRE_ROWS; sell-side amounts are hashed by entry 10 (sell_side_amounts_sha256). Only status and amount_in, across versions 9 and 10, were left to aggregates.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-31 slice 2 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623. Effect: a units-step or status-step defect on a row no aggregate covers (a sold profitable buy, a status swap of equal amounts) passes R9 and reaches the live database through db:upgrade, leaving a cost basis 10^9 too small or a position status wrong in the trade history. Condition: a defect in a schema 9 or 10 step on the operator's real range; R9 is the one real-data proof of those steps.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-SCRIPTS-013",
+    "AUD-SCRIPTS-014"
+  ],
+  "tags": [
+    "phase-24",
+    "code-review-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-75",
+  "recommendation": "Fix in plan 24-31 Task 2 under D-120 (D-623): from the captured PRE_ROWS, entry 10 requires post.amount_in === parseEther(pre.amount_in) for every buy and fail row when the copy was below 10 (byte-identical otherwise), entry 9 requires each row's expected post status; both report the ids",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, slice R7, reviewer ID WR-02; 24-REVIEW.md WR-101)",
+    "claude (24-31 executor, slice 2)"
+  ],
+  "found_date": "2026-12-07",
+  "audited_sha": "fdaed8ab1e4c7a673c689e625f97ef7125fbc2a8",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "a status swap of two same-amount buys and a sold profitable buy's amount_in written in gwei pass R9 on the real range shape",
+    "test_id": "AUD-SCRIPTS-023"
+  }
+}

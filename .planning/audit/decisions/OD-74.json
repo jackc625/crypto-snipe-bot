@@ -36,7 +36,9 @@
     "AUD-DB-030",
     "AUD-DB-040",
     "AUD-SCRIPTS-020",
-    "AUD-DB-043"
+    "AUD-DB-043",
+    "AUD-SCRIPTS-024",
+    "AUD-SCRIPTS-025"
   ],
   "decided": {
     "date": "2026-11-13",

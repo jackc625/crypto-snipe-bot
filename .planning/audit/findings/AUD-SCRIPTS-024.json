@@ -1,0 +1,64 @@
+{
+  "id": "AUD-SCRIPTS-024",
+  "title": "R9's single-step checks compare against table hashes read before the 'mainnet' fold, so a one-version-behind copy holding 'mainnet' rows fails falsely on trades",
+  "kind": "finding",
+  "area": "scripts",
+  "slice": "SCRIPTS",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "scripts/check-real-db-migration.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "scripts/check-real-db-migration.ts:1055-1056@fdaed8ab1e4c7a673c689e625f97ef7125fbc2a8",
+      "note": "preTables (tableFacts) is read before foldedPreFacts applies the 'mainnet' rewrite db:upgrade makes on purpose, and the per-version entries receive it (24-REVIEW.md IN-86)"
+    },
+    {
+      "type": "code",
+      "ref": "scripts/check-real-db-migration.ts:722-740@fdaed8ab1e4c7a673c689e625f97ef7125fbc2a8",
+      "note": "an entry's only-step branch (here 18; also 8, 12-17) requires every other table to keep its preTables hash, so the rewritten trades table fails it"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-SCRIPTS-024.test.ts (24-31 slice 2, Node 22.16.0, at fdaed8ab)",
+      "note": "the real runR9 on a copy at CURRENT - 1 holding a 'mainnet' buy and sell: R9 fails with \"table trades changed across the version 18 step\" (knownBug single-step-mainnet-copy-refused)"
+    }
+  ],
+  "sibling_sites_checked": "Every entry that compares against preTables: 8 (last step), 12 (copy at 11), 13 (copy at 12), 14-18 (only step); the generic WR-55 rule compares against preTables too but declares trades changed when the legacy rewrite ran.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 24-31 slice 2 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623. Effect: R9 refuses a valid single-step upgrade of a copy that still holds 'mainnet' rows; it fails closed and changes nothing the bot does. Condition: a copy one version behind with legacy 'mainnet' rows; the real 7 -> 18 run never takes these branches.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-SCRIPTS-014",
+    "AUD-DB-040"
+  ],
+  "tags": [
+    "phase-24",
+    "code-review-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-74",
+  "recommendation": "Fix in plan 24-31 Task 2 under D-120 (D-54, D-623): compute the hashes the entries compare against inside foldedPreFacts' rolled-back transaction with the fold applied, and keep the unfolded hashes for the report",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, slice R7, reviewer ID IN-01; 24-REVIEW.md IN-86)",
+    "claude (24-31 executor, slice 2)"
+  ],
+  "found_date": "2026-12-07",
+  "audited_sha": "fdaed8ab1e4c7a673c689e625f97ef7125fbc2a8",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "R9 refuses a valid single-step upgrade of a copy holding 'mainnet' rows (table trades changed across the version 18 step)",
+    "test_id": "AUD-SCRIPTS-024"
+  }
+}

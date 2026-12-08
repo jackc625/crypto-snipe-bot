@@ -1,0 +1,70 @@
+{
+  "id": "AUD-SCRIPTS-025",
+  "title": "R9 does not run db:upgrade's owner claim (it passes no ownerWallet), and entry 8 asserts an unclaimed db_meta row the real upgrade never leaves",
+  "kind": "finding",
+  "area": "scripts",
+  "slice": "SCRIPTS",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "scripts/check-real-db-migration.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "scripts/check-real-db-migration.ts:1060@fdaed8ab1e4c7a673c689e625f97ef7125fbc2a8",
+      "note": "runUpgradeTransaction(db, work, { migrate, current }): no ownerWallet, so the claim never runs on the real copy (24-REVIEW.md IN-87)"
+    },
+    {
+      "type": "code",
+      "ref": "scripts/check-real-db-migration.ts:348-354@fdaed8ab1e4c7a673c689e625f97ef7125fbc2a8",
+      "note": "entry 8 requires db_meta to hold [{ id: 1, owner_wallet: null }]"
+    },
+    {
+      "type": "code",
+      "ref": "scripts/db-upgrade.ts:307-313@fdaed8ab1e4c7a673c689e625f97ef7125fbc2a8",
+      "note": "db:upgrade passes ownerWallet: its wallet (and its inHold manifest check)"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-SCRIPTS-025.test.ts (24-31 slice 2, Node 22.16.0, at fdaed8ab)",
+      "note": "the real runR9 on a version-7 fixture copy: after its upgrade db_meta holds one unclaimed row and R9 passes (knownBug r9-db-meta-differs-from-db-upgrade)"
+    }
+  ],
+  "sibling_sites_checked": "The other db:upgrade steps R9 runs: BEGIN EXCLUSIVE, the 'mainnet' rewrite, the schema steps, the legacy import and the user_version check all run through the shared runUpgradeTransaction (AUD-SCRIPTS-014). inHold, the backup manifest re-check, is the one step R9 does not run: it has no backup of the copy to compare with.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 24-31 slice 2 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623. Effect: the db_meta state R9 proves differs from what the operator's upgrade leaves, so the claim step (one guarded UPDATE, now with its read-back, AUD-DB-043) is never exercised on real data. Condition: every R9 run.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-SCRIPTS-014",
+    "AUD-DB-034",
+    "AUD-DB-043"
+  ],
+  "tags": [
+    "phase-24",
+    "code-review-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-74",
+  "recommendation": "Fix in plan 24-31 Task 2 under D-120 (D-54, D-623): R9 passes a fixed fixture wallet as ownerWallet, entry 8 expects exactly that wallet lower-cased, and the header's step 4 states that inHold is the one db:upgrade step R9 does not run, and why",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, slice R7, reviewer ID IN-02; 24-REVIEW.md IN-87)",
+    "claude (24-31 executor, slice 2)"
+  ],
+  "found_date": "2026-12-07",
+  "audited_sha": "fdaed8ab1e4c7a673c689e625f97ef7125fbc2a8",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "R9's upgrade leaves db_meta unclaimed: it never runs db:upgrade's owner claim",
+    "test_id": "AUD-SCRIPTS-025"
+  }
+}
