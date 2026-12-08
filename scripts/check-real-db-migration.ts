@@ -20,13 +20,24 @@
 //      and chain pause rows, trades rows with no dex_name (D-37) and how many of those are still
 //      held, open positions (D-30)).
 //   4. db:upgrade's own sequence on the copy (src/utils/dbUpgrade.ts runUpgradeTransaction, WR-56:
-//      BEGIN EXCLUSIVE, migrateSchema, runLegacyDataUpgrade with the work folder as its working
-//      folder, the user_version check, COMMIT); assert user_version === N, the same rows per table,
-//      the 'mainnet' rows rewritten (the pre-facts are read with them folded into 'eth',
-//      foldedPreFacts), the risk facts and the kill-switch state unchanged (unless a version in the
-//      range is listed in R9_RISK_FACTS_CHANGED_BY, whose R9_ASSERTIONS entry then states the
-//      expected values), every table no version in the range lists in R9_TABLES_CHANGED_BY
-//      unchanged row for row (content hash, WR-55), and every R9_ASSERTIONS[v] for v in (pre, N].
+//      BEGIN EXCLUSIVE, the stored rows' 'mainnet' -> 'eth' rewrite, migrateSchema,
+//      runLegacyDataUpgrade with the work folder as its working folder, the owner claim and its
+//      read-back, the user_version check, COMMIT). The owner claim runs as db:upgrade runs it
+//      (AUD-SCRIPTS-025): R9 passes the fixed fixture wallet R9_OWNER_WALLET as ownerWallet, or the
+//      copy's own owner when it already has one (a copy another wallet owns would otherwise be refused
+//      DB_REFUSED_OTHER_WALLET, as db:upgrade refuses it for any wallet but its owner). The one step of
+//      db:upgrade R9 does not run is inHold, its re-check that the database still equals the backup
+//      just taken: R9 takes no backup of the copy (the copy IS the verified backup's bytes, step 1-2),
+//      so there is nothing newer to compare it with. Assert user_version === N, the same rows per
+//      table, the 'mainnet' rows rewritten (the pre-facts and the table hashes the checks compare
+//      against are read with them folded into 'eth' and the owner claimed, foldedPreFacts, inside a
+//      transaction that is rolled back, AUD-SCRIPTS-024; the report keeps the unfolded hashes), the risk
+//      facts and the kill-switch state unchanged (unless a version in the range is listed in
+//      R9_RISK_FACTS_CHANGED_BY, whose R9_ASSERTIONS entry then states the expected values), every table
+//      no version in the range lists in R9_TABLES_CHANGED_BY unchanged row for row against those
+//      folded hashes (content hash, WR-55), and every R9_ASSERTIONS[v] for v in (pre, N]. On the real
+//      7 -> current range trades gets no content hash (versions 9, 10 and 11 declare it), so entries 9
+//      and 10 judge its status and amount_in row by row from the captured rows (AUD-SCRIPTS-023).
 //   5. The same sequence again: the schema description and every table hash are unchanged (AC-57).
 //   6. Close every handle; build the probe of the copy directly (fs.statSync bigint for size and
 //      identity, one read-only open in the work folder for user_version and the sqlite_master count;
@@ -82,6 +93,12 @@ class UsageError extends Error {}
 const REPO_ROOT = path.resolve(__dirname, '..');
 const BASELINE_REL = '.planning/phases/24-capital-safety-fixes/24-BASELINE.json';
 const WORK_PREFIX = 'r9-work-';
+/**
+ * AUD-SCRIPTS-025 (24-REVIEW.md IN-87): the fixed fixture wallet R9 claims an unclaimed copy for, so the
+ * upgrade runs db:upgrade's owner claim as the operator's run does (db:upgrade claims for the
+ * configured wallet). Never a real wallet; the report never prints it.
+ */
+export const R9_OWNER_WALLET = '0x9999999999999999999999999999999999999999';
 const sha256 = (s: string | Buffer) => createHash('sha256').update(s).digest('hex');
 
 /** The risk and state facts of a database, as the CURRENT bot computes them (src/utils/db.ts SQL, mirrored here; db.ts is never imported). */
@@ -312,22 +329,40 @@ export function R9_PRE_FACTS(db: Database.Database): R9Facts {
 
 /**
  * WR-56 (AUD-SCRIPTS-014): the pre-facts as db:upgrade's sequence is meant to leave them. runR9 runs
- * runLegacyDataUpgrade after the schema steps, which rewrites every trades row stamped chain
- * 'mainnet' to 'eth' on purpose, so the facts are read (R9_PRE_FACTS, which also captures the rows
- * for the per-version assertions) with that rewrite applied (normalizeLegacyMainnetRowsOn, the
- * upgrade's own statement) inside a transaction that is then rolled back: the copy is unchanged, and
- * every by-chain value, partial-sell match and loss join is the one the rewritten rows give, not a
- * sum of two keys. `mainnetRows` is the count before the fold.
+ * runUpgradeTransaction, which rewrites every trades row stamped chain 'mainnet' to 'eth' on purpose,
+ * so the facts are read (R9_PRE_FACTS, which also captures the rows for the per-version assertions)
+ * with that rewrite applied (normalizeLegacyMainnetRowsOn, the upgrade's own statement) inside a
+ * transaction that is then rolled back: the copy is unchanged, and every by-chain value, partial-sell
+ * match and loss join is the one the rewritten rows give, not a sum of two keys. `mainnetRows` is the
+ * count before the fold.
+ * AUD-SCRIPTS-024 (24-REVIEW.md IN-86) and AUD-SCRIPTS-025 (IN-87): `tables`, the content hashes the
+ * per-version entries and the WR-55 rule compare against, are read inside the same rolled-back
+ * transaction with the fold applied and, when `ownerWallet` is given and db_meta exists, the upgrade's
+ * owner claim too (its own statement): the changes db:upgrade makes to existing tables on purpose
+ * outside the schema steps. The caller keeps the unfolded hashes for the report.
  */
-export function foldedPreFacts(db: Database.Database): { facts: R9Facts; mainnetRows: number } {
+export function foldedPreFacts(db: Database.Database, ownerWallet?: string): { facts: R9Facts; mainnetRows: number; tables: TableFactsMap } {
     const mainnetRows = hasTable(db, 'trades') ? Number((db.prepare(`SELECT COUNT(*) AS v FROM trades WHERE chain = 'mainnet'`).get() as { v: number }).v) : 0;
     db.exec('BEGIN');
     try {
         if (mainnetRows > 0) normalizeLegacyMainnetRowsOn(db);
-        return { facts: R9_PRE_FACTS(db), mainnetRows };
+        if (ownerWallet !== undefined && hasTable(db, 'db_meta')) db.prepare('UPDATE db_meta SET owner_wallet = ? WHERE id = 1 AND owner_wallet IS NULL').run(ownerWallet.toLowerCase());
+        return { facts: R9_PRE_FACTS(db), mainnetRows, tables: tableFacts(db) };
     } finally {
         db.exec('ROLLBACK');
     }
+}
+
+/**
+ * AUD-SCRIPTS-025: the wallet R9's upgrade claims the copy for: the copy's own owner when db_meta
+ * already names one (db:upgrade run by the owning wallet finds it "already"), else R9_OWNER_WALLET.
+ */
+function r9OwnerWallet(db: Database.Database): { wallet: string; fixture: boolean } {
+    if (hasTable(db, 'db_meta')) {
+        const row = db.prepare('SELECT owner_wallet FROM db_meta WHERE id = 1').get() as { owner_wallet: string | null } | undefined;
+        if (row && typeof row.owner_wallet === 'string') return { wallet: row.owner_wallet.toLowerCase(), fixture: false };
+    }
+    return { wallet: R9_OWNER_WALLET, fixture: true };
 }
 
 /** Rows and a content hash per table, as tableFacts reports them. */
@@ -340,8 +375,9 @@ export type TableFactsMap = Record<string, { rows: number; sha256: string }>;
  */
 export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts, preTables: TableFactsMap) => string[]> = {
     // Schema 8 (Phase 24 plan 24-06, D-08, OD-59, AUD-DB-015): the db_meta owner record. The step is
-    // additive: db_meta has exactly the columns id and owner_wallet and one unclaimed row (a migration
-    // never claims; the first bot start does), and, when version 8 is the last step this run applied,
+    // additive: db_meta has exactly the columns id and owner_wallet and one row, claimed by the upgrade's
+    // owner claim for R9_OWNER_WALLET (the step creates the row unclaimed; db:upgrade's claim, which R9
+    // runs as db:upgrade does, AUD-SCRIPTS-025, claims it for the configured wallet), and, when version 8 is the last step this run applied,
     // every table that existed before is unchanged row for row (content hash) and no other table
     // appeared. A run through later versions leaves that last check to those versions' own entries,
     // which state what they change; the generic row-count check still covers every table.
@@ -351,7 +387,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         const cols = (db.prepare("SELECT name FROM pragma_table_info('db_meta') ORDER BY cid").all() as { name: string }[]).map((r) => r.name);
         if (JSON.stringify(cols) !== JSON.stringify(['id', 'owner_wallet'])) failures.push(`db_meta has the columns ${JSON.stringify(cols)}, not ["id","owner_wallet"]`);
         const rows = db.prepare('SELECT id, owner_wallet FROM db_meta ORDER BY rowid').all();
-        if (JSON.stringify(rows) !== JSON.stringify([{ id: 1, owner_wallet: null }])) failures.push(`db_meta holds ${JSON.stringify(rows)}, not one unclaimed owner row`);
+        if (JSON.stringify(rows) !== JSON.stringify([{ id: 1, owner_wallet: R9_OWNER_WALLET }])) failures.push(`db_meta holds ${JSON.stringify(rows)}, not one owner row claimed for the R9 fixture wallet (the claim db:upgrade makes)`);
         if (Number(db.pragma('user_version', { simple: true })) === 8) {
             const post = tableFacts(db);
             for (const [t, a] of Object.entries(preTables)) {
@@ -387,6 +423,23 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         if (post.failed_buys !== pre.failed_buys - pre.landed_failed_buys) failures.push(`failed buys ${post.failed_buys}, expected ${pre.failed_buys} - ${pre.landed_failed_buys}`);
         for (const k of ['trades_rows', 'missing_dex_name', 'exit_state_rows'] as const) if (post[k] !== pre[k]) failures.push(`${k} ${post[k]} after the version 9 step, ${pre[k]} before`);
         if (post.landed_failed_buys !== 0) failures.push('landed failed buys remain after the version 9 step');
+        // AUD-SCRIPTS-023 (24-REVIEW.md WR-101): row by row, from the rows captured before the migration
+        // (nothing after version 9 changes a status): a 'failed' buy with an exit_state row is 'pending',
+        // every other row keeps its status. Counts alone pass a swap of two rows' statuses.
+        const captured = PRE_ROWS.get(pre);
+        if (!captured) {
+            failures.push('the pre-migration rows were not captured');
+        } else {
+            const statusById = new Map((db.prepare('SELECT id, status FROM trades').all() as { id: number; status: unknown }[]).map((r) => [Number(r.id), r.status]));
+            const wrong: string[] = [];
+            for (const r of captured.trades) {
+                const id = Number(r.id);
+                const want = r.action === 'buy' && r.status === 'failed' && captured.exitOriginal.has(id) ? 'pending' : r.status;
+                const got = statusById.get(id);
+                if (got !== want) wrong.push(`${id} (${JSON.stringify(got)}, expected ${JSON.stringify(want)})`);
+            }
+            if (wrong.length) failures.push(`trades row(s) ${wrong.join(', ')} have a status other than the version 9 rule gives`);
+        }
         if (Number(db.pragma('user_version', { simple: true })) === 9) {
             const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
             if (!near(post.exposure_total, pre.exposure_total + pre.landed_failed_exposure_total)) failures.push(`exposure ${post.exposure_total}, expected ${pre.exposure_total} + ${pre.landed_failed_exposure_total}`);
@@ -421,6 +474,34 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
             if (BigInt(post.wei_exposure_by_chain[c] ?? '0') !== want) failures.push(`wei exposure on ${c} ${post.wei_exposure_by_chain[c] ?? '0'}, expected ${want}`);
         }
         if (JSON.stringify(post.wei_realized_loss_by_chain) !== JSON.stringify(pre.wei_realized_loss_by_chain)) failures.push(`wei realized loss ${JSON.stringify(post.wei_realized_loss_by_chain)}, expected ${JSON.stringify(pre.wei_realized_loss_by_chain)} (the pre-migration values converted by hand)`);
+        // AUD-SCRIPTS-023 (24-REVIEW.md WR-101): row by row, from the rows captured before the migration:
+        // every buy and fail row's amount_in is parseEther of its old native text when the copy was below
+        // version 10 (NULL stays NULL), byte-identical otherwise. The sums above cover only pending buys
+        // and losing sell pairs, so a sold profitable buy's amount is judged only here.
+        const captured = PRE_ROWS.get(pre);
+        if (!captured) {
+            failures.push('the pre-migration rows were not captured');
+        } else {
+            const amountById = new Map((db.prepare('SELECT id, amount_in FROM trades').all() as { id: number; amount_in: unknown }[]).map((r) => [Number(r.id), r.amount_in]));
+            const wrong: string[] = [];
+            for (const r of captured.trades) {
+                if (r.action !== 'buy' && r.action !== 'fail') continue;
+                const id = Number(r.id);
+                let want: unknown;
+                if (r.amount_in === null || r.amount_in === undefined) want = null;
+                else if (captured.version >= 10) want = r.amount_in;
+                else {
+                    try {
+                        want = ethers.parseEther(String(r.amount_in)).toString();
+                    } catch {
+                        continue; // an amount the rule cannot read is reported above (unreadable_amount_rows)
+                    }
+                }
+                const got = amountById.get(id);
+                if (got !== want) wrong.push(`${id} (${JSON.stringify(got)}, expected ${JSON.stringify(want)})`);
+            }
+            if (wrong.length) failures.push(`buy row(s) ${wrong.join(', ')} have an amount_in other than parseEther of the pre-version-10 amount`);
+        }
         return failures;
     },
     // Schema 11 (Phase 24 plan 24-09 Task 9, D-21, OD-58, AUD-DB-013): buy gas, position totals and buy
@@ -925,6 +1006,8 @@ export interface R9Report {
     legacy_mainnet_rows: number | null;
     /** WR-56 (AUD-SCRIPTS-014): what runLegacyDataUpgrade did inside the upgrade transaction on the copy. */
     legacy_upgrade?: { mainnet_normalized: number; json_imported: number } | null;
+    /** AUD-SCRIPTS-025: the upgrade's owner claim: whether it claimed for the fixture wallet (not the copy's own owner) and whether it wrote the claim (no wallet address is reported). */
+    owner_claim?: { fixture_wallet: boolean; claimed: boolean } | null;
     /** Schema 11 (D-21, AUD-DB-013): the buy links and position totals before and after (counts, and the ids left NULL). */
     links: { pre: LinkFacts | null; post: LinkFacts | null } | null;
     /** Schema 13 (D-29, D-30): exit_state rows after the migration, and how many have no probe data or no sell tax. */
@@ -1052,14 +1135,21 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
         const db = open(copy);
         const pre = Number(db.pragma('user_version', { simple: true }));
         report.pre_user_version = pre;
+        // The unfolded hashes (the report and the row counts) and, AUD-SCRIPTS-024, the hashes with the
+        // 'mainnet' fold and the owner claim applied, which every content check compares against.
         const preTables = tableFacts(db);
-        const { facts: preFacts, mainnetRows } = foldedPreFacts(db);
-        // 4. Upgrade: db:upgrade's own sequence (runUpgradeTransaction: BEGIN EXCLUSIVE, the schema steps,
-        // runLegacyDataUpgrade with the work folder as its working folder, the user_version check, COMMIT).
+        const owner = r9OwnerWallet(db);
+        const { facts: preFacts, mainnetRows, tables: expectedTables } = foldedPreFacts(db, owner.wallet);
+        // 4. Upgrade: db:upgrade's own sequence (runUpgradeTransaction: BEGIN EXCLUSIVE, the 'mainnet'
+        // rewrite, the schema steps, runLegacyDataUpgrade with the work folder as its working folder, the
+        // owner claim and its read-back, AUD-SCRIPTS-025, the user_version check, COMMIT). inHold, the
+        // backup re-check, is the one db:upgrade step not run: R9 has no newer backup of the copy.
         const migrate = hooks.migrate ?? migrateSchema;
-        const upgrade = () => runUpgradeTransaction(db, work, { migrate, current });
-        const legacy = upgrade().legacy;
+        const upgrade = () => runUpgradeTransaction(db, work, { migrate, current, ownerWallet: owner.wallet });
+        const first = upgrade();
+        const legacy = first.legacy;
         report.legacy_upgrade = { mainnet_normalized: legacy.mainnetNormalized, json_imported: legacy.jsonImported };
+        report.owner_claim = { fixture_wallet: owner.fixture, claimed: first.owner?.claimed ?? false };
         if (legacy.mainnetNormalized !== mainnetRows) failures.push(`the legacy upgrade rewrote ${legacy.mainnetNormalized} 'mainnet' trades row(s), but the copy held ${mainnetRows}`);
         if (legacy.jsonImported !== 0) failures.push(`the legacy upgrade imported ${legacy.jsonImported} row(s) from a .bot-state.json in the work folder, which holds none`);
         const post = Number(db.pragma('user_version', { simple: true }));
@@ -1090,14 +1180,15 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
             const fn = R9_ASSERTIONS[x];
             if (!fn) continue;
             report.versions_asserted.push(x);
-            for (const f of fn(db, preFacts, preTables)) failures.push(`R9_ASSERTIONS[${x}]: ${f}`);
+            for (const f of fn(db, preFacts, expectedTables)) failures.push(`R9_ASSERTIONS[${x}]: ${f}`);
         }
-        // WR-55: every table that existed before keeps its contents unless a version in the range (or the
-        // legacy rewrite of 'mainnet' rows, or an import, which change trades) declares it changes.
+        // WR-55: every table that existed before keeps its contents (as the 'mainnet' fold and the owner
+        // claim leave them, AUD-SCRIPTS-024) unless a version in the range (or a legacy JSON import, which
+        // changes trades) declares it changes.
         const declared = new Set<string>(range.flatMap((x) => R9_TABLES_CHANGED_BY[x] ?? []));
-        if (legacy.mainnetNormalized > 0 || legacy.jsonImported > 0) declared.add('trades');
+        if (legacy.jsonImported > 0) declared.add('trades');
         const span = range.length ? `${range[0]}..${range[range.length - 1]}` : 'the (empty) range';
-        for (const [t, a] of Object.entries(preTables)) {
+        for (const [t, a] of Object.entries(expectedTables)) {
             const b = postTables[t];
             if (b && !declared.has(t) && b.sha256 !== a.sha256) failures.push(`table ${t} changed across the upgrade, and no version in ${span} declares that it changes (R9_TABLES_CHANGED_BY)`);
         }

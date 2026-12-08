@@ -21,6 +21,9 @@
 //   Correct:  each defect run fails, naming the row(s) (entry 10 for amount_in, entry 9 for status).
 //   Observed: both defect runs print R9 PASS.
 //
+// Fixed by plan 24-31 Task 2: entries 9 and 10 check status and amount_in row by row from the captured
+// rows (PRE_ROWS) and name the ids. The claim below is a fixedBug.
+//
 // Nothing here touches the network, data/ or the real baseline backup; every file is under the OS
 // temp folder and removed after the test.
 
@@ -30,7 +33,7 @@ import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { runR9, type R9Report } from '../../../scripts/check-real-db-migration';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { tempFolder } from './fixtures/childCase';
 
 interface Rows {
@@ -87,10 +90,10 @@ describe('AUD-SCRIPTS-023: R9 and the trades rows of the real 7 -> current range
 
         const amount = r9('amount', (r) => `UPDATE trades SET amount_in = '500000000' WHERE id = ${r.soldProfitableBuy}`);
         const status = r9('status', (r) => `UPDATE trades SET status = 'pending' WHERE id = ${r.soldBuy}; UPDATE trades SET status = 'sold' WHERE id = ${r.pendingBuy}`);
-        knownBug(ctx, 'AUD-SCRIPTS-023', {
+        // closes-finding: AUD-SCRIPTS-023
+        fixedBug(ctx, 'AUD-SCRIPTS-023', {
             claim: 'trades-status-and-amount-unchecked-per-row',
             correct: { amountRun: 'fail', amountNamesRow: true, statusRun: 'fail', statusNamesRows: true },
-            observed: { amountRun: 'pass', amountNamesRow: false, statusRun: 'pass', statusNamesRows: false },
             actual: {
                 amountRun: amount.report.result,
                 amountNamesRow: amount.report.failures.some((x) => x.startsWith('R9_ASSERTIONS[10]:') && x.includes('amount_in') && new RegExp(`\\b${amount.rows.soldProfitableBuy}\\b`).test(x)),
@@ -99,8 +102,6 @@ describe('AUD-SCRIPTS-023: R9 and the trades rows of the real 7 -> current range
                     (x) => x.startsWith('R9_ASSERTIONS[9]:') && x.includes('status') && new RegExp(`\\b${status.rows.soldBuy}\\b`).test(x) && new RegExp(`\\b${status.rows.pendingBuy}\\b`).test(x),
                 ),
             },
-            expectedPlain: 'R9 compares every buy row\'s amount_in with parseEther of its old value and every row\'s status with its expected value, and fails naming the rows.',
-            actualPlain: 'R9 judges status and amount_in only through counts and sums, so a gwei amount on a sold profitable buy and a status swap of two same-amount buys pass.',
         });
     });
 });

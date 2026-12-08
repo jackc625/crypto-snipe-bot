@@ -17,6 +17,9 @@
 //             R9 passes.
 //   Observed: db_meta holds one unclaimed row, and R9 passes.
 //
+// Fixed by plan 24-31 Task 2: R9 passes R9_OWNER_WALLET (or the copy's own owner) as ownerWallet, and
+// entry 8 expects exactly that fixture wallet. The claim below is a fixedBug.
+//
 // Nothing here touches the network, data/ or the real baseline backup; every file is under the OS
 // temp folder and removed after the test.
 
@@ -24,10 +27,10 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { runR9 } from '../../../scripts/check-real-db-migration';
+import { R9_OWNER_WALLET, runR9 } from '../../../scripts/check-real-db-migration';
 import { assertDbOpenable } from '../../../src/utils/dbPath';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { tempFolder } from './fixtures/childCase';
 
 describe('AUD-SCRIPTS-025: R9 and the owner claim db:upgrade makes', () => {
@@ -62,13 +65,13 @@ describe('AUD-SCRIPTS-025: R9 and the owner claim db:upgrade makes', () => {
         );
         expect(dbMeta, 'the hook read db_meta from the migrated copy').not.toBeNull();
         const rows = dbMeta as unknown as Array<{ id: number; owner_wallet: string | null }>;
-        knownBug(ctx, 'AUD-SCRIPTS-025', {
+        // closes-finding: AUD-SCRIPTS-025
+        fixedBug(ctx, 'AUD-SCRIPTS-025', {
             claim: 'r9-db-meta-differs-from-db-upgrade',
             correct: { rows: 1, ownerClaimed: true, result: 'pass' },
-            observed: { rows: 1, ownerClaimed: false, result: 'pass' },
             actual: { rows: rows.length, ownerClaimed: rows.length === 1 && typeof rows[0].owner_wallet === 'string' && /^0x[0-9a-f]{40}$/.test(rows[0].owner_wallet), result: report.result },
-            expectedPlain: "R9 runs db:upgrade's owner claim with a fixture wallet, so the db_meta it proves is the one the real upgrade leaves (one row, claimed).",
-            actualPlain: 'R9 passes no wallet: the claim never runs on the copy, and entry 8 requires the row to stay unclaimed.',
         });
+        // Correct-behavior detail: the claim is for the R9 fixture wallet, as entry 8 expects.
+        expect(rows).toEqual([{ id: 1, owner_wallet: R9_OWNER_WALLET }]);
     });
 });

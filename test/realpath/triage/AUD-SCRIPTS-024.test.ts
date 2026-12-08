@@ -15,6 +15,10 @@
 //   Correct:  R9 passes (the only change to trades is the rewrite db:upgrade makes on purpose).
 //   Observed: R9 fails with "table trades changed across the version <current> step".
 //
+// Fixed by plan 24-31 Task 2: foldedPreFacts reads the table hashes the checks compare against inside
+// its rolled-back transaction with the fold (and the owner claim) applied; the report keeps the unfolded
+// ones. The claim below is a fixedBug.
+//
 // Nothing here touches the network, data/ or the real baseline backup; every file is under the OS
 // temp folder and removed after the test.
 
@@ -24,7 +28,7 @@ import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { runR9 } from '../../../scripts/check-real-db-migration';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { tempFolder } from './fixtures/childCase';
 
 describe("AUD-SCRIPTS-024: R9 on a one-version-behind copy holding 'mainnet' rows", () => {
@@ -42,17 +46,15 @@ describe("AUD-SCRIPTS-024: R9 on a one-version-behind copy holding 'mainnet' row
             db.close();
         }
         const report = runR9(folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: () => ({ ok: true, detail: 'fixture: verified' }) }, () => undefined);
-        knownBug(ctx, 'AUD-SCRIPTS-024', {
+        // closes-finding: AUD-SCRIPTS-024
+        fixedBug(ctx, 'AUD-SCRIPTS-024', {
             claim: 'single-step-mainnet-copy-refused',
             correct: { result: 'pass', tradesChangedFailure: false, mainnetRewritten: 2 },
-            observed: { result: 'fail', tradesChangedFailure: true, mainnetRewritten: 2 },
             actual: {
                 result: report.result,
                 tradesChangedFailure: report.failures.some((x) => x.includes(`table trades changed across the version ${CURRENT_SCHEMA_VERSION} step`)),
                 mainnetRewritten: report.legacy_upgrade?.mainnet_normalized ?? null,
             },
-            expectedPlain: "R9 compares the single-step tables against their hashes with the 'mainnet' rewrite db:upgrade makes on purpose folded in, and passes.",
-            actualPlain: "R9 compares against the hashes read before the fold, so the rewritten trades table fails the single-step check and a valid upgrade is refused.",
         });
     });
 });
