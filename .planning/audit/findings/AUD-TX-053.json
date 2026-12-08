@@ -39,7 +39,7 @@
     }
   ],
   "sibling_sites_checked": "The Flashbots taker records with its last target block (AUD-TX-040), so a dead bundle hash stops closing the ladder past that block; its simulation refusals and explicit 'error' answer are certain non-sends too; a non-timeout sendBundle throw, the missing-hash guard and a fan-out throw are not (the bundle may be live). The passthrough taker's simulation runs before its record.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -64,9 +64,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a taker hash recorded before its bloXroute simulation reverted keeps the lender's D-05 ladder closed: no replacement, no stuck mark, no alert when gas rises",
-    "test_id": "AUD-TX-053"
+    "note": "a takeover hash that never reached the network is withdrawn from its lender (bloXroute records after its simulation, withdraws on a relay refusal; passthrough on a node refusal; Flashbots on simulation refusals and an explicit error): the lender's ladder replaces or marks stuck",
+    "test_id": "AUD-TX-053",
+    "fix_commit": "0911b80740bd8de328043f42b305aaac1f909519"
   }
 }

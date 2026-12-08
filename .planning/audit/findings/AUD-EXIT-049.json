@@ -44,7 +44,7 @@
     }
   ],
   "sibling_sites_checked": "Every lender hook a lent settle reaches: the exit attempt recorder (failClosed only on the partial take-profit; protective exits log and send), both buy intent hooks (the snipe's handle.onSigned, the deliberate buy's intentHook), the private sell's onSigned (budget only on Emergency Sell All, never lent), the public fallback's sellSigned (runs as a lender only through onSettleSigned, no beforeSend). Every taker (Flashbots, bloXroute, passthrough) reports through the same payload recordSigned.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -71,9 +71,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a lender's write-ahead record that cannot take a takeover-tagged hash throws into the taker: the anti-rug sell sends nothing (WR-66 partial take-profit, WR-75 snipe and deliberate buy intents); T-24-11213 not reachable at HEAD",
-    "test_id": "AUD-EXIT-049"
+    "note": "a lender that cannot record a takeover-tagged hash logs and alerts it and never throws to the taker: the anti-rug sell is sent on the lent nonce (partial take-profit, snipe and deliberate buy intents); T-24-11213 backstop at the private sell and fallback hooks, not reachable at HEAD",
+    "test_id": "AUD-EXIT-049",
+    "fix_commit": "0911b80740bd8de328043f42b305aaac1f909519"
   }
 }
