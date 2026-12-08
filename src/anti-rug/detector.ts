@@ -375,6 +375,12 @@ interface RugEventState {
      * for at most retryBlocks blocks. null when no evaluation is owed.
      */
     retry: RugEventRetry | null;
+    /**
+     * Plan 24-31 Task 13 (AUD-ANTIRUG-039, CR-25, D-40): evaluations of the event running now (a log's
+     * evaluation in dispatchEvent, the V3 grace-timeout evaluation). The event is not closed while one
+     * runs, so an evaluation that ends without a verdict after the next block still owes its retry.
+     */
+    evaluating: number;
 }
 
 interface RugEventRetry {
@@ -412,11 +418,14 @@ export interface RugEventHandle {
 /** Per chain: position -> (event id -> event). Keyed by the record, so a rebind keeps its events. */
 const rugEvents = new Map<string, Map<RegisteredPosition, Map<string, RugEventState>>>();
 
+/** The event state behind each handle given to an evaluation (the V3 grace timeout finds its event here). */
+const rugEventStates = new WeakMap<RugEventHandle, RugEventState>();
+
 /** Per chain: the block listener that closes complete events, installed while any event is kept. */
 const rugEventTickers = new Map<string, { provider: ChainContext['httpProvider']; handler: (block: number) => void }>();
 
 function rugEventHandle(ev: RugEventState): RugEventHandle {
-    return {
+    const handle: RugEventHandle = {
         id: ev.id,
         logs: ev.logs,
         claim: () => {
@@ -428,7 +437,10 @@ function rugEventHandle(ev: RugEventState): RugEventHandle {
             if (ev.status === 'unsafe') ev.status = 'open';
         },
         markUnknown: (rerun: () => Promise<unknown>) => {
-            // A verdict another log of the event reached meanwhile (claimed, or closed) needs no retry.
+            // A verdict another log of the event reached meanwhile (claimed, or closed unevaluated) needs
+            // no retry. Plan 24-31 Task 13 (AUD-ANTIRUG-039, CR-25): an event closed as handled-safe while
+            // this evaluation ran is reopened, so an evaluation without a verdict is never lost.
+            if (ev.status === 'closed-safe') ev.status = 'open';
             if (ev.status !== 'open') return;
             if (ev.retry) {
                 ev.retry.rerun = rerun;
@@ -441,6 +453,8 @@ function rugEventHandle(ev: RugEventState): RugEventHandle {
             ev.awaitingBurn = transfer;
         },
     };
+    rugEventStates.set(handle, ev);
+    return handle;
 }
 
 /** The log's event for the position, created on its first log. */
@@ -459,7 +473,7 @@ function rugEventFor(ctx: ChainContext, position: RegisteredPosition, logEvent: 
     const id = rugEventIdOf(positionKey(position.ref), logEvent);
     let ev = perPosition.get(id);
     if (!ev) {
-        ev = { id, txHash: (logEvent.transactionHash ?? '').toLowerCase(), blockNumber: logEvent.blockNumber, logs: [], status: 'open', awaitingBurn: null, retry: null };
+        ev = { id, txHash: (logEvent.transactionHash ?? '').toLowerCase(), blockNumber: logEvent.blockNumber, logs: [], status: 'open', awaitingBurn: null, retry: null, evaluating: 0 };
         perPosition.set(id, ev);
     }
     ensureRugEventTicker(ctx);
@@ -501,7 +515,8 @@ function closeCompleteRugEvents(ctx: ChainContext, block: number): void {
     for (const p of pendingV3Burn.values()) waitingV3.add((p.burnEvent.transactionHash ?? '').toLowerCase());
     for (const [position, perPosition] of perChain) {
         for (const [id, ev] of perPosition) {
-            if (ev.status === 'open' && ev.blockNumber < block && !waitingV3.has(ev.txHash)) {
+            // Plan 24-31 Task 13 (AUD-ANTIRUG-039, CR-25): an event with an evaluation still running stays open.
+            if (ev.status === 'open' && ev.evaluating === 0 && ev.blockNumber < block && !waitingV3.has(ev.txHash)) {
                 // Plan 24-19 Task 3 (AUD-ANTIRUG-021): an LP Transfer that waited for a Burn which never
                 // came is judged by its own `to`, as every Transfer was before (fail-closed). Plan 24-24
                 // Task 2: that evaluation is owed like any other, so the event stays open until it ends.
@@ -2471,6 +2486,8 @@ async function dispatchEvent(
         if (!ev.logs.some((l) => sameLog(l, logEvent))) ev.logs.push(logEvent);
         const handle = rugEventHandle(ev);
         // Plan 24-19 Task 4 (D-41): the processed checkpoint stays below a block still being evaluated.
+        // Plan 24-31 Task 13 (AUD-ANTIRUG-039, CR-25): and the event stays open while it is evaluated.
+        ev.evaluating += 1;
         markInFlight(chainName, logEvent.blockNumber, true);
         try {
             // Plan 19-04b lands the actual evaluator; the let-shim above
@@ -2495,6 +2512,7 @@ async function dispatchEvent(
                 'Anti-rug evaluator threw — continuing with next position',
             );
         } finally {
+            ev.evaluating -= 1;
             markInFlight(chainName, logEvent.blockNumber, false);
         }
     }
@@ -3447,7 +3465,17 @@ async function handleV3BurnArrival(
         pendingV3Burn.delete(burnKey);
         // Plan 24-19 Task 1 (AUD-ANTIRUG-003 sub-claim 3): nothing for a position that closed meanwhile.
         if (!isRegistered(position)) return;
-        await evaluateV3MultiSignal(ctx, position, burnEvent, 'grace-timeout', event);
+        // Plan 24-31 Task 13 (AUD-ANTIRUG-039, CR-25): the pending Burn no longer holds the event open or
+        // the checkpoint below it, so the evaluation does both until it ends (as dispatchEvent does).
+        const state = event ? rugEventStates.get(event) : undefined;
+        if (state) state.evaluating += 1;
+        markInFlight(ctx.chain.name, burnBlockNumber, true);
+        try {
+            await evaluateV3MultiSignal(ctx, position, burnEvent, 'grace-timeout', event);
+        } finally {
+            if (state) state.evaluating -= 1;
+            markInFlight(ctx.chain.name, burnBlockNumber, false);
+        }
     };
 
     // LAST-WINS: latest burn replaces any prior pending entry. Store the

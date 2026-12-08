@@ -22,14 +22,16 @@
 // the network would (driveFor).
 //   Correct:  the event is not closed while its evaluation runs; the timed-out read leaves it owed, it
 //             is evaluated again on a later block and the anti-rug escape is dispatched.
-//   Observed: the event is closed handled-safe at block N+1, the timed-out evaluation's unknown is
-//             dropped, and no anti-rug dispatch happens within the window.
+//   Observed before the 24-31 fix: the event is closed handled-safe at block N+1, the timed-out
+//             evaluation's unknown is dropped, and no anti-rug dispatch happens within the window.
+// Since the fix an event is not closed while an evaluation of it runs, and a late unknown reopens an
+// event closed as handled-safe; the claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
 import { afterExitPoll, driveFor, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
@@ -71,13 +73,11 @@ describe('AUD-ANTIRUG-039: an evaluation still running when the next block arriv
         const eventId = `@${pull.hash.toLowerCase().slice(0, 18)}`;
         const closedSafe = opEntries('antirug.event.closed-safe', fromLog).some((o) => o.tradeId === pos.tradeId && String(o.rugEventId).endsWith(eventId));
 
-        knownBug(ctx, 'AUD-ANTIRUG-039', {
+        // closes-finding: AUD-ANTIRUG-039
+        fixedBug(ctx, 'AUD-ANTIRUG-039', {
             claim: 'event-closed-safe-while-evaluating',
             correct: { closedSafe: false, antiRugDispatched: true },
-            observed: { closedSafe: true, antiRugDispatched: false },
             actual: { closedSafe, antiRugDispatched: dispatched() },
-            expectedPlain: 'the rug event stays open while its evaluation runs; the timed-out read is retried on a later block and the anti-rug escape is dispatched',
-            actualPlain: 'block N+1 closes the rug event as handled-safe while its read is still out; the timed-out evaluation is dropped and nothing is dispatched',
         });
     });
 });
