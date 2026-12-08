@@ -33,7 +33,7 @@
     }
   ],
   "sibling_sites_checked": "The beacon and EIP-1167 branches resolve the implementation from the token itself (the beacon slot the token reads, the PUSH20 in the clone runtime, which is matched byte for byte), so a decoy there is the same as the token running it; only the EIP-1967 branch takes a storage word the token code may never use. isMutableTokenForChain is the only bytecode gate (V2 and V3 safety banks).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -60,9 +60,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a token whose own code DELEGATECALLs an owner-changeable logic slot, with a clean decoy in the EIP-1967 slot, passes the bytecode gate and is bought",
-    "test_id": "AUD-BUY-059"
+    "note": "an EIP-1967 token whose own code has a reachable DELEGATECALL or CALLCODE not proven to target its implementation slot is refused (delegatecall-proxy-unscanned); CALLCODE counts as a delegation",
+    "test_id": "AUD-BUY-059",
+    "fix_commit": "d607dade94cfe0fe123a2979967500c820765657"
   }
 }
