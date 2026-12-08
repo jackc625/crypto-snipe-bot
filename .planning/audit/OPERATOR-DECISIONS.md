@@ -207,7 +207,7 @@ _None._
 
 - **Area / capital / status:** BUY / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-BUY-005, AUD-BUY-002, AUD-BUY-008, AUD-TX-009, AUD-ANTIRUG-037, AUD-BUY-043, AUD-DB-027, AUD-BUY-054, AUD-EXIT-046, AUD-API-023, AUD-BUY-058
+- **Findings:** AUD-BUY-005, AUD-BUY-002, AUD-BUY-008, AUD-TX-009, AUD-ANTIRUG-037, AUD-BUY-043, AUD-DB-027, AUD-BUY-054, AUD-EXIT-046, AUD-API-023, AUD-BUY-058, AUD-BUY-061, AUD-DB-042
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -517,7 +517,7 @@ _None._
 
 - **Area / capital / status:** BUY / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-BUY-013, AUD-BUY-014, AUD-BUY-015, AUD-BUY-016, AUD-BUY-027, AUD-BUY-028, AUD-BUY-032, AUD-BUY-046, AUD-BUY-051, AUD-BUY-055
+- **Findings:** AUD-BUY-013, AUD-BUY-014, AUD-BUY-015, AUD-BUY-016, AUD-BUY-027, AUD-BUY-028, AUD-BUY-032, AUD-BUY-046, AUD-BUY-051, AUD-BUY-055, AUD-BUY-059
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -759,7 +759,7 @@ _None._
 
 - **Area / capital / status:** EXIT / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-EXIT-010, AUD-EXIT-017, AUD-EXIT-020, AUD-EXIT-023, AUD-EXIT-025, AUD-EXIT-040, AUD-EXIT-043
+- **Findings:** AUD-EXIT-010, AUD-EXIT-017, AUD-EXIT-020, AUD-EXIT-023, AUD-EXIT-025, AUD-EXIT-040, AUD-EXIT-043, AUD-EXIT-053
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -855,7 +855,7 @@ _None._
 
 - **Area / capital / status:** ANTIRUG / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-ANTIRUG-003, AUD-ANTIRUG-004, AUD-ANTIRUG-021, AUD-ANTIRUG-029, AUD-ANTIRUG-033, AUD-ANTIRUG-036, AUD-ANTIRUG-038
+- **Findings:** AUD-ANTIRUG-003, AUD-ANTIRUG-004, AUD-ANTIRUG-021, AUD-ANTIRUG-029, AUD-ANTIRUG-033, AUD-ANTIRUG-036, AUD-ANTIRUG-038, AUD-ANTIRUG-039, AUD-ANTIRUG-040
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -997,7 +997,7 @@ _None._
 
 - **Area / capital / status:** TX / capital / decided
 - **Needed by:** Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)
-- **Findings:** AUD-TX-002, AUD-TX-008, AUD-TX-011, AUD-TX-012, AUD-TX-020, AUD-TX-036, AUD-TX-038, AUD-TX-045, AUD-TX-047, AUD-TX-048, AUD-TX-037, AUD-TX-039, AUD-TX-042, AUD-TX-040, AUD-TX-041, AUD-TX-046, AUD-EXIT-034, AUD-EXIT-041, AUD-API-026, AUD-TX-050, AUD-TX-051, AUD-EXIT-048, AUD-TX-052
+- **Findings:** AUD-TX-002, AUD-TX-008, AUD-TX-011, AUD-TX-012, AUD-TX-020, AUD-TX-036, AUD-TX-038, AUD-TX-045, AUD-TX-047, AUD-TX-048, AUD-TX-037, AUD-TX-039, AUD-TX-042, AUD-TX-040, AUD-TX-041, AUD-TX-046, AUD-EXIT-034, AUD-EXIT-041, AUD-API-026, AUD-TX-050, AUD-TX-051, AUD-EXIT-048, AUD-TX-052, AUD-EXIT-049, AUD-TX-053, AUD-EXIT-050, AUD-EXIT-051, AUD-EXIT-052, AUD-TX-054, AUD-TX-056
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1242,7 +1242,7 @@ _None._
 
 - **Area / capital / status:** DB / capital / decided
 - **Needed by:** Phase 24
-- **Findings:** AUD-DB-026, AUD-DB-006, AUD-SCRIPTS-014, AUD-SCRIPTS-016, AUD-DB-030, AUD-DB-040
+- **Findings:** AUD-DB-026, AUD-DB-006, AUD-SCRIPTS-014, AUD-SCRIPTS-016, AUD-DB-030, AUD-DB-040, AUD-SCRIPTS-020, AUD-DB-043, AUD-SCRIPTS-024, AUD-SCRIPTS-025
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
@@ -1262,7 +1262,7 @@ _None._
 
 - **Area / capital / status:** SCRIPTS / non-capital / decided
 - **Needed by:** Phase 24
-- **Findings:** AUD-SCRIPTS-011, AUD-SCRIPTS-012, AUD-SCRIPTS-013, AUD-SCRIPTS-015, AUD-SCRIPTS-017, AUD-SCRIPTS-019, AUD-TESTI-039, AUD-TESTI-040, AUD-TESTI-041, AUD-TESTI-042, AUD-TESTI-043
+- **Findings:** AUD-SCRIPTS-011, AUD-SCRIPTS-012, AUD-SCRIPTS-013, AUD-SCRIPTS-015, AUD-SCRIPTS-017, AUD-SCRIPTS-019, AUD-TESTI-039, AUD-TESTI-040, AUD-TESTI-041, AUD-TESTI-042, AUD-TESTI-043, AUD-SCRIPTS-023, AUD-SCRIPTS-021
 
 | Option | Name | Behavior impact | Risk |
 |---|---|---|---|
