@@ -31,7 +31,10 @@
 //      lock (exclusive locking mode keeps it when a transaction ends), so no other process can open and
 //      read the database in between: a bot started during the backup fails its first read (SQLITE_BUSY)
 //      and never runs. BEGIN EXCLUSIVE is then taken, and the version and the pending legacy items are
-//      read inside that hold.
+//      read inside that hold. BEGIN EXCLUSIVE alone would not do: in WAL mode it refuses only a writer
+//      caught mid-transaction, never an idle connection, which is why the connection is opened in
+//      exclusive locking mode first (D-636): that open refuses an idle connection and keeps every other
+//      process out until the close after the commit.
 //   5. Nothing pending (current schema, no legacy data): "nothing to upgrade", exit 0, no backup.
 //   6. A fresh backup: scripts/backup-state.ts --source <repo> --dest <backup root>, then --verify
 //      <the new dated folder>. A failed backup or verify stops the script with the database
@@ -47,9 +50,11 @@
 //      database file is opened or closed in this process while the connection holds its lock (on Linux
 //      and macOS SQLite's locks are per-process fcntl locks, which any close() of any descriptor of the
 //      file drops).
-//   7. Inside that exclusive hold: migrateSchema and runLegacyDataUpgrade (src/utils/dbSchema.ts:
-//      the schema steps, then the legacy JSON import and the 'mainnet' -> 'eth' rewrite that used to
-//      run at every import) and the database owner claim for the configured wallet (D-08: written
+//   7. Inside that exclusive hold, in this order (src/utils/dbSchema.ts): the stored rows' 'mainnet' ->
+//      'eth' rewrite (normalizeLegacyMainnetRowsOn, before the steps so that step 11's chain-keyed
+//      backfill sees one chain name, AUD-DB-040), then the schema steps (migrateSchema), then the
+//      legacy JSON import (runLegacyDataUpgrade; the rows it imports are rewritten from 'mainnet' to
+//      'eth' in the same step), then the database owner claim for the configured wallet (D-08: written
 //      only while db_meta.owner_wallet is NULL), on this script's own connection, then COMMIT, all through
 //      runUpgradeTransaction (src/utils/dbUpgrade.ts), the same function R9 runs on its copy; a legacy JSON file is
 //      renamed to .bak only after that commit. Any failure rolls the whole upgrade back
