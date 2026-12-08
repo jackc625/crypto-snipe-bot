@@ -1,0 +1,76 @@
+{
+  "id": "AUD-EXIT-050",
+  "title": "A missed private sell's no-double-sell guard reconciles its last attempt over a second full confirm window inside the wallet-lock hold, so an anti-rug sell of another position waits behind it (45 s, up to 105 s with its RPC bounds)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S2",
+  "capital_impact": "LOSS",
+  "classes": [
+    "C07",
+    "C13"
+  ],
+  "files": [
+    "src/exitEngine.ts",
+    "src/utils/txManager.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/exitBudget.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:2692-2697@56cba271453786f6e3eba4c082b8be0830661061",
+      "note": "submitPrivateSell awaits afterMiss before its withNonceLock body returns, so the guard runs inside the wallet-lock hold (24-REVIEW.md CR-22)"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:3280-3292@56cba271453786f6e3eba4c082b8be0830661061",
+      "note": "fullSellLocked's afterMiss runs reconcileInclusion on the last private attempt over rcfg.confirmWindowMs (45 s; reconcileInclusionBoundMs adds four RPC bounds, 105 s), after the escalation's shared helper already ran that window on the same attempt; no step-aside in it"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/mevStrategies/reconciliation.ts:1245-1248@56cba271453786f6e3eba4c082b8be0830661061",
+      "note": "the comment 'After its LAST attempt ... its escalation ends at once and releases the lock' no longer holds since d2660f2d (AUD-EXIT-034)"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-EXIT-050.test.ts (24-31 slice 3, Node 22.16.0, the realpath harness)",
+      "note": "ETH, real wallet lock: token A's routine stop-loss misses both Flashbots attempts; B's anti-rug exit dispatched right after A's exit.private.not-landed is signed 48.3 s (virtual) after A's last attempt was decided, past one attempt window (36 s) (knownBug second-window-delays-antirug)"
+    }
+  ],
+  "sibling_sites_checked": "The buy mirror escalatePrivateBuy has no afterMiss guard under its lock; the partial take-profit runs no guard; the anti-rug exit's own guard is the same afterMiss (same fix). bloXroute and passthrough settle the nonce inside the strategy, so their guard reads are already decided at window 0.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital LOSS, graded by the 24-31 slice 3 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623. Effect: an anti-rug sell of another position (a rug exit) waits 45 s, up to 105 s with slow RPCs, behind a missed routine sell's guard, while its liquidity is being pulled. Condition: any missed private sell (both Flashbots attempts not included) with another position's anti-rug exit queued during its guard.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-034",
+    "AUD-TX-051",
+    "AUD-EXIT-014"
+  ],
+  "tags": [
+    "phase-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-54",
+  "recommendation": "Fix in plan 24-31 Task 3 under D-120 (D-625, D-04): afterMiss waits only until the last attempt's Flashbots lastTargetBlock has passed (waitPastTargetBlock, bounded by lastTargetPlannedAt + (MEV_BUY_TARGET_BLOCKS + 1) x block time + RPC_TIMEOUT_MS), then reconciles once with window 0 and releases the lock",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md CR-22)",
+    "claude (24-31 executor, slice 3)"
+  ],
+  "found_date": "2026-12-07",
+  "audited_sha": "56cba271453786f6e3eba4c082b8be0830661061",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "a missed private sell's guard reconciles a second full confirm window under the wallet lock; another position's anti-rug sell waits behind it",
+    "test_id": "AUD-EXIT-050"
+  }
+}
