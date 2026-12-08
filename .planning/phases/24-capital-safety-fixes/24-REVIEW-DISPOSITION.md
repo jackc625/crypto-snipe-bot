@@ -109,7 +109,7 @@ findings:
     title: "Backfill and HTTP-poll chunk boundaries count as blocks toward the event retry bound, so a transient error during a restart backfill closes the rug event \"unevaluated\" within seconds"
   - id: CR-27
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "db:upgrade (and the new boot) cannot detect a running bot of the build that wrote the schema-7 database, so the upgrade can commit under it"
   - id: CR-28
     severity: critical
@@ -517,7 +517,7 @@ findings:
     title: "In the flip gate, one failed test explains every other failure signal, so a named flip hides file-level hook errors, extra errors on the flipping test, and non-banner exit failures"
   - id: WR-101
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "On the real 7 to 18 range, R9 never checks the `trades` columns `status` and `amount_in` row by row, because the new content-hash rule exempts `trades` and the per-version entries judge those columns only in aggregate"
   - id: IN-01
     severity: info
@@ -817,11 +817,11 @@ findings:
     title: "`blockListenerAlerted` grows without bound"
   - id: IN-75
     severity: info
-    disposition: open
+    disposition: fixed
     title: "The db-upgrade header still says the `'mainnet'` rewrite runs after the schema steps"
   - id: IN-76
     severity: info
-    disposition: open
+    disposition: fixed
     title: "The owner claim's outcome is never checked or reported, so an upgrade of a database another wallet owns, or one whose `db_meta` row is missing, prints success"
   - id: IN-77
     severity: info
@@ -861,17 +861,17 @@ findings:
     title: "The exposure donut sizes ETH and BNB slices against each other"
   - id: IN-86
     severity: info
-    disposition: open
+    disposition: fixed
     title: "R9's single-step \"every other table unchanged\" checks compare against `preTables` before the 'mainnet' rewrite, so a single-step copy holding 'mainnet' rows fails falsely on `trades`"
   - id: IN-87
     severity: info
-    disposition: open
+    disposition: fixed
     title: "R9 still does not run all of db:upgrade's sequence: the owner claim and the in-hold check are left out, and entry 8 asserts a `db_meta` state the real upgrade never leaves"
   - id: IN-88
     severity: info
     disposition: open
     title: "A JSDoc block in the realpath mock checker is now detached from its function"
-open: 80
+open: 74
 total: 217
 recorded: 2026-12-07T14:04:57.802Z
 ---
@@ -906,7 +906,7 @@ recorded: 2026-12-07T14:04:57.802Z
 | CR-24 | critical | open | - |
 | CR-25 | critical | open | - |
 | CR-26 | critical | open | - |
-| CR-27 | critical | open | - |
+| CR-27 | critical | fixed | AUD-SCRIPTS-020 (fix 4c401619) |
 | CR-28 | critical | open | - |
 | WR-01 | warning | fixed | AUD-BUY-046 (fix b1c987d2) |
 | WR-02 | warning | fixed | AUD-BUY-047 (fix 2be0ec81) |
@@ -1008,7 +1008,7 @@ recorded: 2026-12-07T14:04:57.802Z
 | WR-98 | warning | open | - |
 | WR-99 | warning | open | - |
 | WR-100 | warning | open | - |
-| WR-101 | warning | open | - |
+| WR-101 | warning | fixed | AUD-SCRIPTS-023 (fix a1e7d9de) |
 | IN-01 | info | deferred | Phase 29: dead legacy code; no production caller (24-25 carried-item table) |
 | IN-02 | info | deferred | Phase 29: unreachable branches since D-44 (24-25 carried-item table) |
 | IN-03 | info | deferred | Phase 29: orphaned doc comments (24-25 carried-item table) |
@@ -1083,8 +1083,8 @@ recorded: 2026-12-07T14:04:57.802Z
 | IN-72 | info | open | - |
 | IN-73 | info | open | - |
 | IN-74 | info | open | - |
-| IN-75 | info | open | - |
-| IN-76 | info | open | - |
+| IN-75 | info | fixed | plain commit 02169aaf (no register entry: a comment-only rewrite of the db-upgrade.ts header, steps 4 and 7) |
+| IN-76 | info | fixed | AUD-DB-043 (fix be109e10) |
 | IN-77 | info | open | - |
 | IN-78 | info | open | - |
 | IN-79 | info | open | - |
@@ -1094,8 +1094,8 @@ recorded: 2026-12-07T14:04:57.802Z
 | IN-83 | info | open | - |
 | IN-84 | info | open | - |
 | IN-85 | info | open | - |
-| IN-86 | info | open | - |
-| IN-87 | info | open | - |
+| IN-86 | info | fixed | AUD-SCRIPTS-024 (fix a1e7d9de) |
+| IN-87 | info | fixed | AUD-SCRIPTS-025 (fix a1e7d9de) |
 | IN-88 | info | open | - |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
