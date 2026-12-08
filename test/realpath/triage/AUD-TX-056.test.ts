@@ -17,11 +17,14 @@
 // guard reads the race as lost, does not skip the public fallback, and T's public fallback sell lands on the next
 // nonce.
 //
+// Converted to fixedBug with the fix: signAndSubmit writes broadcast.lenderHashes (the grant's prior hashes on a
+// takeover attempt, else none) wherever it writes signedTxHash and submittedNonce, before the fan-out can throw.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { Transaction } from 'ethers';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { stepFor } from '../harness/world';
 import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
@@ -66,12 +69,10 @@ describe('AUD-TX-056: a Flashbots takeover whose fan-out throws leaves the guard
         expect(opEntries('exit.private.not-landed').some((e) => String(e.err).includes('Flashbots eth_sendBundle error'))).toBe(true);
         const fallbackSold = sellsSince(sc, d.from).filter((s) => s.route === 'public' && s.tx.nonce === w.stuckNonce + 1 && node.statusOf(s.hash) === 'mined');
 
-        knownBug(ctx, 'AUD-TX-056', {
+        // closes-finding: AUD-TX-056
+        fixedBug(ctx, 'AUD-TX-056', {
             claim: 'fanout-throw-lender-read-landed-not-ours',
-            expectedPlain: 'The guard reads the lender mining as a lost race and T\'s public fallback sell lands on the next nonce',
-            actualPlain: 'The guard reconciles the takeover hash with no lender hashes, reads the lender as an inconclusive private inclusion and skips the public fallback',
             correct: { guardLostRace: true, fallbackSold: true, fallbackSkipped: 0 },
-            observed: { guardLostRace: false, fallbackSold: false, fallbackSkipped: 1 },
             actual: {
                 guardLostRace: opEntries('exit.fallback.lost-race').length > 0,
                 fallbackSold: fallbackSold.length === 1,

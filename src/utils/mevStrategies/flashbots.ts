@@ -537,6 +537,8 @@ export class FlashbotsMevStrategy implements MevStrategy {
         if (broadcast) {
           broadcast.signedTxHash = signedTxHash;
           broadcast.submittedNonce = a.nonce;
+          // Plan 24-31 (AUD-TX-056, CR-24; D-57): a takeover's lender hashes go with its hash and nonce.
+          broadcast.lenderHashes = tk !== null ? tk.priorHashes : undefined;
           // Plan 24-31 (AUD-EXIT-050, D-625): the attempt's last target block and when its targets were planned.
           broadcast.lastTargetBlock = lastTargetBlock;
           broadcast.lastTargetPlannedAt = lastTargetPlannedAt;
@@ -572,6 +574,12 @@ export class FlashbotsMevStrategy implements MevStrategy {
       if (broadcast) {
         broadcast.signedTxHash = realHash;
         broadcast.submittedNonce = submittedNonce;
+        // Plan 24-31 (AUD-TX-056, 24-REVIEW.md CR-24; D-57, D-411): a takeover attempt's lender hashes are written
+        // with its hash and nonce, before the fan-out can throw: the no-double-sell guard then reconciles the
+        // takeover hash with them, so a lender that mines there is a lost race (the public fallback sells on the
+        // next nonce), never landed-not-ours. A non-takeover attempt clears them. The helper writes the same
+        // value again from the SubmitResult on the normal path (lenderHashes when the grant stays unsettled).
+        broadcast.lenderHashes = tk !== null ? tk.priorHashes : undefined;
         // Plan 24-31 (AUD-EXIT-050, D-625): written before the fan-out too, so a fan-out that throws mid-way
         // still leaves them (a planned block the fan-out never reached only lengthens the guard's bounded wait).
         broadcast.lastTargetBlock = lastTargetBlock;
