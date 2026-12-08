@@ -377,7 +377,7 @@ findings:
     title: "A dashboard port conflict is found only after positions are armed and DEX listeners are live, and it then shuts the bot down through the uncaught-exception backstop (the operator's current `.env` collides)"
   - id: WR-66
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The partial take-profit's fail-closed attempt recorder throws a takeover-tagged record into the anti-rug taker, so the anti-rug sell sends nothing (T-24-11213 sibling)"
   - id: WR-67
     severity: warning
@@ -405,7 +405,7 @@ findings:
     title: "The anti-rug give-up bound covers one anti-rug ladder, but an upgrade dispatch waits for the in-flight exit and then runs its own handoff ladder"
   - id: WR-73
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "A taker hash that never reached the network keeps the lender's D-05 ladder off for the rest of the settle (WR-25's harm on the bloXroute and public takers)"
   - id: WR-74
     severity: warning
@@ -413,7 +413,7 @@ findings:
     title: "A lost takeover race that surfaces as a broadcast or simulation refusal fails the anti-rug sell instead of re-signing it on the next nonce (late-lender family, D-411)"
   - id: WR-75
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "T-24-11213 sibling: `recordSigned` passes any lender write-ahead failure to the taker, and a take-profit's fail-closed recorder throws on takeover-tagged records"
   - id: WR-76
     severity: warning
@@ -871,7 +871,7 @@ findings:
     severity: info
     disposition: open
     title: "A JSDoc block in the realpath mock checker is now detached from its function"
-open: 83
+open: 80
 total: 217
 recorded: 2026-12-07T14:04:57.802Z
 ---
@@ -973,16 +973,16 @@ recorded: 2026-12-07T14:04:57.802Z
 | WR-63 | warning | open | - |
 | WR-64 | warning | open | - |
 | WR-65 | warning | open | - |
-| WR-66 | warning | open | - |
+| WR-66 | warning | fixed | AUD-EXIT-049 (fix 0911b807) |
 | WR-67 | warning | open | - |
 | WR-68 | warning | open | - |
 | WR-69 | warning | open | - |
 | WR-70 | warning | open | - |
 | WR-71 | warning | open | - |
 | WR-72 | warning | open | - |
-| WR-73 | warning | open | - |
+| WR-73 | warning | fixed | AUD-TX-053 (fix 0911b807) |
 | WR-74 | warning | open | - |
-| WR-75 | warning | open | - |
+| WR-75 | warning | fixed | AUD-EXIT-049 (fix 0911b807) |
 | WR-76 | warning | open | - |
 | WR-77 | warning | open | - |
 | WR-78 | warning | open | - |
