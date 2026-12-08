@@ -1,0 +1,79 @@
+{
+  "id": "AUD-EXIT-049",
+  "title": "A lender's write-ahead record that cannot take a D-57 taker's hash throws into the taker's recordSigned, so the anti-rug sell of another token sends nothing (the partial take-profit's fail-closed exit attempt, a buy intent's appendIntentHash)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S2",
+  "capital_impact": "LOSS",
+  "classes": [
+    "C07",
+    "C13"
+  ],
+  "files": [
+    "src/exitEngine.ts",
+    "src/utils/txSettle.ts",
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/bot.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:3890-3900@5f58bca1c7dc82c5b3a22a7563f380dc4c70b5b1",
+      "note": "ExitAttemptRecorder.record's catch rethrows every non-cancel record of a failClosed recorder (the partial take-profit, :4743), a takeover-tagged one included (24-REVIEW.md WR-66)"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:487-499@5f58bca1c7dc82c5b3a22a7563f380dc4c70b5b1",
+      "note": "the snipe buy intent's onSigned (appendIntentHash, no catch) and the deliberate buy's intentHook (:1530-1544, passed to the public leg's settle at :1914-1921) throw a failed append of a takeover-tagged record (24-REVIEW.md WR-75)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:569-573@5f58bca1c7dc82c5b3a22a7563f380dc4c70b5b1",
+      "note": "payloadFor().recordSigned calls the lender's opts.onSigned with no catch: the throw reaches the taker, which then sends nothing; bloxroute.ts:64-66 cancelOnSigned forwards a takeover record unguarded"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-EXIT-049.test.ts (24-31 slice 1, Node 22.16.0, the realpath harness with harness/dbWriteLock.ts at 5f58bca1)",
+      "note": "the database's write lock held by a second SQLite connection at the taker's last read before it signs: (e) WR-66 BSC, U's anti-rug sell lent T's partial take-profit bloXroute cancel nonce; (f) WR-75 BSC, T's anti-rug sell lent a snipe's bloXroute cancel nonce; (g) WR-75 ETH, T's anti-rug sell lent a deliberate buy's public-leg nonce: in each the taker sends nothing on the lent nonce and the anti-rug exit ends unsold (knownBug partial-recorder-refuses-taker, snipe-intent-refuses-taker, deliberate-intent-refuses-taker)"
+    },
+    {
+      "type": "command",
+      "ref": ".planning/phases/24-capital-safety-fixes/24-SECURITY.md:414 (threat T-24-11213, Open at the Block Threshold)",
+      "note": "T-24-11213 as recorded (a budgeted lender whose budget expired refuses a D-57 taker through budget.check() / beforeSend) is NOT REACHABLE at HEAD 5f58bca1: Step 0 (the test file's header) finds Emergency Sell All the only budgeted lender (src/api/emergencyJob.ts:207), whose every settle is on the never-lent 'antirug-sell' leg (src/utils/txSettle.ts:308). Its live cases are WR-66 and WR-75, this finding. D-635: the exemption is written anyway as a backstop at the hooks no route reaches (privateSellSignedHook, fallbackSellSignedHook in src/exitEngine.ts), proven by the direct hook test test/realpath/exitTakeoverBackstop.test.ts"
+    }
+  ],
+  "sibling_sites_checked": "Every lender hook a lent settle reaches: the exit attempt recorder (failClosed only on the partial take-profit; protective exits log and send), both buy intent hooks (the snipe's handle.onSigned, the deliberate buy's intentHook), the private sell's onSigned (budget only on Emergency Sell All, never lent), the public fallback's sellSigned (runs as a lender only through onSettleSigned, no beforeSend). Every taker (Flashbots, bloXroute, passthrough) reports through the same payload recordSigned.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital LOSS, graded by the 24-31 slice 1 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623. Effect: an anti-rug sell of another token (a rug exit) sends nothing and the exit ends unsold, so the position can be lost to the rug. Condition: a D-57 takeover of a partial take-profit's or a buy's settling nonce (a bloXroute cancel, a passthrough settle or the deliberate buy's public leg) while the database refuses the lender's write (SQLITE_BUSY after the 5 s busy timeout, a full disk, an I/O error).",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-052",
+    "AUD-EXIT-017",
+    "AUD-TX-053"
+  ],
+  "tags": [
+    "phase-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-54",
+  "recommendation": "Fixed in plan 24-31 Task 1 under D-120 (D-57, D-623, D-635): the recorder never rethrows a takeover-tagged record; payloadFor().recordSigned, cancelOnSigned and the buy intent hooks catch a lender failure on a takeover record, log tx.takeover.record-failed and alert, and the taker sends; T-24-11213's backstop at the private sell's and the fallback's hooks",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md WR-66, WR-75)",
+    "claude (24-31 executor, slice 1)"
+  ],
+  "found_date": "2026-12-07",
+  "audited_sha": "5f58bca1c7dc82c5b3a22a7563f380dc4c70b5b1",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "a lender's write-ahead record that cannot take a takeover-tagged hash throws into the taker: the anti-rug sell sends nothing (WR-66 partial take-profit, WR-75 snipe and deliberate buy intents); T-24-11213 not reachable at HEAD",
+    "test_id": "AUD-EXIT-049"
+  }
+}

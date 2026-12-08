@@ -1389,6 +1389,20 @@
       "card": "OD-54",
       "wave": "D",
       "severity": "S3"
+    },
+    {
+      "id": "AUD-EXIT-049",
+      "ruling": "D-57",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-TX-053",
+      "ruling": "D-05",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S3"
     }
   ],
   "removals": []

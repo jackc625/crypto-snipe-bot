@@ -51,7 +51,9 @@
     "AUD-TX-050",
     "AUD-TX-051",
     "AUD-EXIT-048",
-    "AUD-TX-052"
+    "AUD-TX-052",
+    "AUD-EXIT-049",
+    "AUD-TX-053"
   ],
   "decided": {
     "date": "2026-11-13",
