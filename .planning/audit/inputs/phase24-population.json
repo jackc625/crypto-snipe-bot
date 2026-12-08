@@ -1487,6 +1487,13 @@
       "card": "OD-30",
       "wave": "D",
       "severity": "S2"
+    },
+    {
+      "id": "AUD-BUY-061",
+      "ruling": "D-01",
+      "card": "OD-6",
+      "wave": "D",
+      "severity": "S1"
     }
   ],
   "removals": []
