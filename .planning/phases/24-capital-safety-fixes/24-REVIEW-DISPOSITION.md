@@ -871,8 +871,32 @@ findings:
     severity: info
     disposition: deferred
     title: "A JSDoc block in the realpath mock checker is now detached from its function"
+  - id: WR-102
+    severity: warning
+    disposition: deferred
+    title: "After the CR-23 time bound, a passthrough (Base/Arbitrum) anti-rug takeover whose lender mined passes no lender hashes, so both reconciles read the lender as landed-not-ours and the public fallback waits a poll"
+  - id: IN-89
+    severity: info
+    disposition: deferred
+    title: "Two alert sites outside IN-60's list still embed raw RPC error text (exitEngine.ts rearmPollOrAlert, bot.ts sanitizeReason); the alertErrorText doc comment overstates its coverage"
+  - id: IN-90
+    severity: info
+    disposition: deferred
+    title: "The EIP-1967 proxy proof treats SSTORE as plain, so a token whose own code rewrites its implementation slot still passes (extends WR-58)"
+  - id: IN-91
+    severity: info
+    disposition: deferred
+    title: "boundAlertText cuts at 4000 UTF-16 code units and can split a surrogate pair, so Telegram may refuse both sends of that alert"
+  - id: IN-92
+    severity: info
+    disposition: deferred
+    title: "With the CR-26 replay rule, a chain whose rug-event ticker failed to install never reaches retryBlocks, so an owed evaluation reruns forever and never alerts"
+  - id: IN-93
+    severity: info
+    disposition: deferred
+    title: "legacyPerUserLockDirs calls os.userInfo(), which throws for a user with no passwd entry, so the boot and db:upgrade refuse permanently"
 open: 0
-total: 217
+total: 223
 recorded: 2026-12-07T14:04:57.802Z
 ---
 
@@ -1097,6 +1121,12 @@ recorded: 2026-12-07T14:04:57.802Z
 | IN-86 | info | fixed | AUD-SCRIPTS-024 (fix a1e7d9de) |
 | IN-87 | info | fixed | AUD-SCRIPTS-025 (fix a1e7d9de) |
 | IN-88 | info | deferred | Phase 29: operator ruling D-669 (24-31 fixes only the open round-2 criticals) |
+| WR-102 | warning | deferred | Phase 29: operator ruling D-670 (phase gates after 24-31 fix only new criticals) |
+| IN-89 | info | deferred | Phase 29: operator ruling D-670 (phase gates after 24-31 fix only new criticals) |
+| IN-90 | info | deferred | Phase 29: operator ruling D-670 (phase gates after 24-31 fix only new criticals) |
+| IN-91 | info | deferred | Phase 29: operator ruling D-670 (phase gates after 24-31 fix only new criticals) |
+| IN-92 | info | deferred | Phase 29: operator ruling D-670 (phase gates after 24-31 fix only new criticals) |
+| IN-93 | info | deferred | Phase 29: operator ruling D-670 (phase gates after 24-31 fix only new criticals) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.

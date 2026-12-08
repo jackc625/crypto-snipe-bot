@@ -4,6 +4,10 @@ reviewed: 2026-11-20T17:47:09.291Z
 reviewed_round2: 2026-12-07T00:00:00.000Z
 round2_files_reviewed: 87
 round2_base: 27fa2d87
+reviewed_round3: 2026-12-08T00:00:00.000Z
+round3_files_reviewed: 22
+round3_base: d9e0ea52
+round3_depth: diff
 depth: deep
 files_reviewed: 96
 files_reviewed_list:
@@ -105,9 +109,9 @@ files_reviewed_list:
   - vitest.config.ts
 findings:
   critical: 28
-  warning: 101
-  info: 88
-  total: 217
+  warning: 102
+  info: 93
+  total: 223
   necessity: 7
 status: issues_found
 ---
@@ -4370,3 +4374,82 @@ _Depth: deep_
 - src/utils/txManager.ts
 - src/utils/txSettle.ts
 - src/utils/walletNonceScan.ts
+
+## Round 3 (2026-12-08): plan 24-31's fixes
+
+One gsd-code-reviewer read `git diff d9e0ea52..HEAD -- src scripts` (22 files, 1,611 insertions and 323 deletions), each changed function and its direct callers, and the round-2 entry of every ID 24-31 fixed. It read no test files and ran nothing. Operator ruling D-670 applies: only a new critical is fixed in Phase 24; every new warning and info item is deferred to Phase 29. Round 3 IDs continue the numbering (WR-102, IN-89..IN-93; the reviewer's own IDs were WR-01 and IN-01..IN-05).
+
+Round 3 totals: 0 critical, 1 warning, 5 info (6). Every round-2 fix 24-31 made holds (table below).
+
+Narrow pass over plan 24-31's production changes (22 files, 1,611 insertions and 323 deletions). Every fixed ID's round-2 entry was read, and each changed function was traced through its direct callers wherever the change alters behavior they rely on.
+
+**Result: no new critical bug.** Every fix achieves what its round-2 entry required. One warning: the CR-23 change opens a narrow new path, on passthrough chains only, where a lender that mined is read as landed-not-ours. Five info items. None re-reports a 24-REVIEW.md or disposition ID. Where an item extends a known deferred ID, it says which one.
+
+### Round 3: Critical Issues
+
+None.
+
+### Round 3: Warnings
+
+- **WR-102** `src/utils/txSettle.ts:694-701,733` with `src/utils/mevStrategies/passthrough.ts:334-335`. This is a side effect of the CR-23 fix (AUD-TX-054). After PUBLIC_TX_WAIT_MS (default 60 s) of attribution failures, the settle now returns `nonce-consumed` with hash null. Before 24-31 it kept looping until it found the lender's receipt and returned `lost-race`. A passthrough taker (Base/Arbitrum, D-57) passes that result on as `{ signedTxHash: tx.hash, nativeConfirmed: false }` with no `lenderHashes`. Flashbots does attach them (`flashbots.ts:388`), and so does bloXroute (`bloxroute.ts:271`).
+  - What happens next: the helper's reconcile, and then the guard's window-0 reconcile (`exitEngine.ts` afterMiss, `lastLenderHashes` undefined), both read the lender's mined transaction as `landed-not-ours`. That sets `privateInclusionInconclusive`, and the anti-rug public fallback is deferred to the next poll, with the [EXIT GUARD] alert.
+  - When it can happen: one nonce read must see the nonce consumed, and then every receipt read must fail for 60 s.
+  - The harm is the same class as CR-24. It is graded warning because of that precondition and because the exit is deferred, not lost.
+  - Fix: on the passthrough taker path, return `lenderHashes: tk.priorHashes` whenever `tk !== null` and the settle did not report `lost-race`, as the other two strategies do.
+
+### Round 3: Info
+
+- **IN-89** `src/bot.ts:4560-4569`. The doc comment on `alertErrorText` says "Every alert that embeds an error message's text goes through here". That is not true. Besides IN-60's listed sites (known, deferred), two sites outside IN-60's list still embed raw RPC error text:
+  - `src/exitEngine.ts:2921` (`rearmPollOrAlert`, the raw `err.message`);
+  - `src/bot.ts:1860` (`sanitizeReason`: 120 characters, not redacted, so it can carry the start of an ethers `requestUrl`).
+
+  Add both to IN-60's Phase 29 carry.
+- **IN-90** `src/utils/honeypot/bytecodeScan.ts:166-178` (`PLAIN_EFFECTS` 0x55) and `:244`. `delegatesOnlyToImplementationSlot` treats SSTORE as an ordinary operation. So an EIP-1967 token whose own code writes the implementation slot under any selector, with its owner kept outside the admin slot, still passes as immutable. This extends WR-58 (deferred) beyond the two UUPS selectors its planned fix checks. A reachable SSTORE whose key is the constant implementation slot, or an unknown key, should fail the proof.
+- **IN-91** `src/utils/notifier.ts:102-104` (`boundAlertText`). The cut counts UTF-16 code units. If an alert over 4000 characters has an astral character (such as an emoji) exactly at the cut, the cut splits it and leaves a lone surrogate. Telegram can then refuse both the Markdown send and the plain-text resend.
+- **IN-92** `src/anti-rug/detector.ts:505-541,572-582`. This is a side effect of the CR-26 fix. Backfill and HTTP-poll chunk ends no longer count toward `retryBlocks`, so only the rug-event ticker's real heads do. On a chain whose ticker could not be installed (`logTickerFailed`), an owed evaluation now never reaches `retryBlocks`:
+  - the event stays open;
+  - its rerun repeats at every poll chunk with no end;
+  - [ANTI-RUG EVALUATION FAILED] never fires.
+
+  Before 24-31 the chunk ends counted, so the bound was reached. Consider counting chunk ends whenever no ticker is installed.
+- **IN-93** `src/utils/processLock.ts:325-351` (`legacyPerUserLockDirs`). The function calls `os.userInfo()`, which throws on a host user with no passwd entry (Linux containers). The boot and db:upgrade then refuse permanently with PROCESS_LOCK_MECHANISM, and there is no override (NAC-05). This only affects availability.
+
+### Round 3: Fixes confirmed
+
+| ID | Holds? | Note |
+|---|---|---|
+| CR-19 | holds | Decoy slot: the gate now requires the token's own delegation to go to `sload(IMPL)`. CALLCODE now counts as a delegation. The upgrade-in-own-code class stays with WR-58 (see IN-90). |
+| CR-20 | holds | `escalate`, both BOT STOPPED backstops, `alertAntiRugNotArmed` and the arm-failed alert now redact, then bound, then escape. The notifier bounds every alert at 4000 characters, for Telegram and the dashboard. The remaining raw sites are IN-60 (known) plus IN-89. |
+| CR-21 | holds | `resumeArming` tracks both the first arm and the arm retry. A deferred retry waits for the arm, refreshes the subscription, alerts "armed late", and retries the refresh every block. |
+| CR-22 | holds | No second confirm window. The wait for the last target block is bounded from `lastTargetPlannedAt`, then one window-0 reconcile. The handle fields are written before the fan-out and cleared on decided-not-landed. A late landing cannot double-sell: either the fallback uses the same nonce or the balance re-read stops it. |
+| CR-23 | holds | Attribution is bounded by time from `consumedSeenAt`, through failed nonce reads, and is reset on a reorg. The lock is released with a null hash. Every caller decides a null hash from chain truth: the exit by its balance, the deliberate buy and snipes by the intent, bloXroute by `keepHandle`. Side effect: WR-102. |
+| CR-24 | holds | The Flashbots handle gets `lenderHashes` on both the timeout path and the post-sendBundle path, before the fan-out. bloXroute and passthrough have no throw point between send and return (passthrough's settle decides its lender itself; see WR-102). |
+| CR-25 | holds | `evaluating` keeps the event open in `dispatchEvent` and in the V3 grace timeout, which also gets `markInFlight` (a refcount). `markUnknown` reopens a `closed-safe` event. |
+| CR-26 | holds | Backfill and poller chunk closes pass `replay`, which neither counts nor moves `lastBlock`. Real ticker heads count. Side effect: IN-92. |
+| CR-27 | holds | The boot and db:upgrade both check the 3b7f30c1 per-user lock read-only. The legacy build holds an EXCLUSIVE lock after its write (BEGIN EXCLUSIVE + INSERT), so the read gets BUSY. The exclusive-mode probe works because the database is in WAL mode in every build (3b7f30c1 db.ts:33), and an idle WAL connection holds a SHARED lock. db:upgrade keeps that one connection from its first read to after the commit, and computes the hashes in a child process. `bootDbPath` matches `resolveDbPath`. |
+| CR-28 | holds | Both halves of the lock key are tied to the signer: `X.chain.name` for an `X.<signer>`, carried through calls and compared where a caller binds both. A literal chain is refused. The check is strictly stronger than before, so it cannot loosen any verdict. |
+| WR-66 | holds | `ExitAttemptRecorder.record` never throws for a takeover-tagged record. `privateSellSignedHook` records takeover and cancel records without the budget check or `markSigned` (bound arrow properties, so no `this` loss). |
+| WR-67 | holds | Decided per own nonce: every own hash has a window (`record` always sets `lastTargetBlock` or `deadlineTs`), and any undecided nonce keeps the row open. |
+| WR-68 | holds | A `created_block` of 0 is located by binary search on the nonce-at-block. When the node refuses a historical read, the scan covers the last 256 blocks. A consumer further back keeps the row open with the by-hand alert, so nothing is decided from a missing receipt. |
+| WR-71 | holds | A partial sale that leaves the wallet at or below dust closes the position: an intent-identity position by teardown; a trade position by teardown at depth, or by `beginPendingClose` plus the finality re-check before it. A failed balance read keeps the position open. |
+| WR-73 | holds | `withdrawSigned` is called only where nothing can have been sent: a Flashbots simulate failure or explicit sendBundle error; a bloXroute explicit relay error (its recordSigned now comes after simulation); a passthrough refusal outside `broadcastMayHaveLanded`. It is never called after a timeout or a fan-out throw. |
+| WR-75 | holds | The settle's `recordSigned` catches the lender's failure, logs it, alerts once, and lets the taker send. The buy-intent hooks and bloXroute's `cancelOnSigned` do the same. The intent and attempt decisions still reach the correct outcome without that hash. |
+| WR-101 | holds | Entries 9 and 10 judge `status` and `amount_in` row by row from the captured rows. |
+| IN-67 | holds | `forgetExitAttemptState` runs on `done()` and when the watch ends. |
+| IN-75 | holds | The db-upgrade header gives the real order. |
+| IN-76 | holds | The owner claim is read back inside the transaction. Another wallet's database refuses with DB_REFUSED_OTHER_WALLET, and a missing owner row with DB_REFUSED_NO_OWNER_RECORD; both roll back. The summary line names the owner. |
+| IN-86 | holds | Content hashes are compared against folded tables, read inside a rolled-back transaction. |
+| IN-87 | holds | R9 runs the owner claim with the fixture or the copy's own owner. inHold is the one step left out, and the header documents it. |
+
+### Round 3: Read log
+
+- The diff: `git diff d9e0ea52..HEAD -- src scripts` (3,285 lines), all of it. 24-31-SUMMARY "Findings fixed". 24-REVIEW.md entries for CR-19 to CR-28, plus IN-60/IN-61 and WR-58 to rule out re-reports. The disposition rows for CR-20.
+- `src/utils/txSettle.ts`: the setup of `settleUnderLock` (300-449), `findConsumer`, `payloadFor` (`recordSigned`/`withdrawSigned`), `takeoverRecordFailed`, and the main loop (630-790).
+- `src/exitEngine.ts`: `settleExitSend` (712-754), `sendDueTakeover` (765-798), `submitPrivateSell` (2655-2701), `rearmPollOrAlert`, `fullSellLocked` guard section (3247-3410), `privateSellSignedHook`/`fallbackSellSignedHook`, `ExitAttemptRecorder` `onSigned`/`onSettleSigned`/`record` (3870-3960), `exitAttemptScanStart`, `forgetExitAttemptState`, `recordAttemptFromChain`, `closeRecordedSale`, `decideExitAttempt` (4188-4330), `watchExitAttempt`, `teardownGenuineClose`/`beginPendingClose`.
+- `src/utils/mevStrategies/flashbots.ts`: `waitForHead`/`waitPastTargetBlock`, `bundleTargetBlocks`, `signAndSubmit` (434-615). `bloxroute.ts`: the submit body (296-402), `settleOpenNonce` (404-540), `cancelOnSigned`. `passthrough.ts`: `broadcastMayHaveLanded`, `submit`/`signAndSettle` (130-345). `reconciliation.ts`: the landed-not-ours handling (1660-1790) and where `lenderHashes` is propagated. `txManager.ts` `escalatePrivateSell` return paths.
+- `src/anti-rug/detector.ts`: `rugEventHandle`, `rugEventFor`, `closeCompleteRugEvents`, `retryRugEvent` (425-640), `markInFlight`, the evaluation wrap in `dispatchEvent`, the grace timeout in `handleV3BurnArrival`.
+- `src/bot.ts`: `takeoverAppendFailed`, both onSigned intent hooks, the deliberate public leg (1930-2006), `executeDeliberateBuy`/`settleDeliberateIntent`/`deliberateOutcomeAfterError`, `alertErrorText`/`errText` and every errText alert site, `escalate`, `armResumedChain`/`retryResumedRegistration`/`alertAndRetryResumedChainArm`, the process backstops.
+- `src/utils/processLock.ts`: the new functions, and the 3b7f30c1 `openExclusiveOnce`/`defaultLockDir` (via git show). `src/main.ts`: `runMain`, `bootDbPath`/`bootRepoRoot`. `src/utils/dbPath.ts` `resolveDbPath`. 3b7f30c1 db.ts journal mode.
+- `scripts/db-upgrade.ts` main flow, `shaOrNullInChild`/`changedSinceBackup`. `src/utils/dbUpgrade.ts` `runUpgradeTransaction`. The R9 changes in `scripts/check-real-db-migration.ts`. `scripts/check-signing-census.ts` `compareAtLock`/`lockMatches`/`wantChain`/`tieWalk`/`mapRefThroughCall`.
+- `src/utils/honeypot/bytecodeScan.ts`: the selector tables, `hasDelegatecall`, `delegatesOnlyToImplementationSlot`, the proxy branch of `isMutableTokenForChain`. `src/utils/notifier.ts` `boundAlertText`/`postTelegram`/broadcasts. `src/utils/walletNonceScan.ts`. `src/utils/redact.ts` `redactText`. `src/utils/envNumber.ts` PUBLIC_TX_WAIT_MS.
+- No tests were run, no test files were read, and no repository file was edited.
