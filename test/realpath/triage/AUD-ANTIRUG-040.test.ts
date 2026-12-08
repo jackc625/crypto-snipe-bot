@@ -21,14 +21,18 @@
 // mined until the resume has returned, so every block the bot sees until then is a replayed chunk end.
 //   Correct:  the failed evaluation is still owed when the backfill ends (no block has passed), and it
 //             is retried on the next real block and acted on.
-//   Observed: the event is closed unevaluated during the backfill (antirug.event.evaluation-failed,
-//             with the alert) and the anti-rug escape is never dispatched.
+//   Observed before the 24-31 fix: the event is closed unevaluated during the backfill
+//             (antirug.event.evaluation-failed, with the alert) and the anti-rug escape is never
+//             dispatched.
+// Since the fix the backfill and HTTP-poll chunk ends are replays: they close complete events and may
+// run an owed evaluation again, but only the real heads the ticker sees count toward retryBlocks. The
+// claim below is a fixedBug.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepUntil } from '../harness/world';
 import { driveFor, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
@@ -81,13 +85,11 @@ describe('AUD-ANTIRUG-040: backfill chunk ends count as blocks toward the rug ev
             .slice(fromAlert)
             .some((a) => String(a.message).includes('[ANTI-RUG EVALUATION FAILED]') && String(a.message).includes(`trade ${pos.tradeId}`));
 
-        knownBug(ctx, 'AUD-ANTIRUG-040', {
+        // closes-finding: AUD-ANTIRUG-040
+        fixedBug(ctx, 'AUD-ANTIRUG-040', {
             claim: 'backfill-chunks-exhaust-retry',
             correct: { closedDuringBackfill: false, evaluationFailedAlert: false, antiRugDispatched: true },
-            observed: { closedDuringBackfill: true, evaluationFailedAlert: true, antiRugDispatched: false },
             actual: { closedDuringBackfill, evaluationFailedAlert: failedAlert, antiRugDispatched: dispatched() },
-            expectedPlain: 'the failed evaluation is still owed when the backfill ends (no real block passed); it is retried on the next block and the anti-rug escape is dispatched',
-            actualPlain: 'the backfill chunk ends use up the 25-block retry window: the event is closed unevaluated with [ANTI-RUG EVALUATION FAILED] and nothing is dispatched',
         });
     });
 });

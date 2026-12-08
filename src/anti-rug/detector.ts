@@ -496,8 +496,14 @@ function sameLog(a: Log, b: Log): boolean {
  * would outgrow maxBackfillBlocks). Before, an unknown was closed as handled-safe at the next block,
  * so one RPC error while a rug's logs were evaluated lost the rug. An unrecognised-topic unknown owes
  * no evaluation and still closes safe.
+ *
+ * Plan 24-31 Task 13 (AUD-ANTIRUG-040, CR-26, D-40): `replay` is a chunk end of a historical read (the
+ * backfill and the HTTP poller), not a new block: it closes complete events and may start an owed
+ * evaluation again, but it never counts toward retryBlocks. Only the real heads the ticker sees count,
+ * so a long restart backfill no longer uses up the retry window before one real block has passed.
  */
-function closeCompleteRugEvents(ctx: ChainContext, block: number): void {
+function closeCompleteRugEvents(ctx: ChainContext, block: number, opts: { replay?: boolean } = {}): void {
+    const replay = opts.replay === true;
     const chainName = ctx.chain.name;
     // Plan 24-24 Task 2 (AUD-ANTIRUG-037): a V3 grace watcher whose block listener could not be
     // installed times out on the blocks this closer sees.
@@ -528,7 +534,7 @@ function closeCompleteRugEvents(ctx: ChainContext, block: number): void {
                     ev.retry = { rerun, due: true, blocksSeen: 0, lastBlock: null, inFlight: false };
                 }
                 if (ev.retry) {
-                    retryRugEvent(ctx, position, id, ev, block);
+                    retryRugEvent(ctx, position, id, ev, block, replay);
                 } else {
                     ev.status = 'closed-safe';
                     logEventClosedSafe(chainName, position, id, ev);
@@ -558,18 +564,22 @@ function logEventClosedSafe(chainName: string, position: RegisteredPosition, id:
  * unsafe verdict claimed it already); otherwise the owed evaluation runs again, one run at a time,
  * until retryBlocks blocks have passed, and then the event is closed unevaluated and alerted once.
  */
-function retryRugEvent(ctx: ChainContext, position: RegisteredPosition, id: string, ev: RugEventState, block: number): void {
+function retryRugEvent(ctx: ChainContext, position: RegisteredPosition, id: string, ev: RugEventState, block: number, replay = false): void {
     const chainName = ctx.chain.name;
     const r = ev.retry!;
-    if (r.lastBlock !== null && block <= r.lastBlock) return;
-    r.lastBlock = block;
+    // Plan 24-31 Task 13 (AUD-ANTIRUG-040): a replayed chunk end is not a block; it neither counts nor
+    // moves lastBlock (closeCompleteRugEvents).
+    if (!replay) {
+        if (r.lastBlock !== null && block <= r.lastBlock) return;
+        r.lastBlock = block;
+    }
     if (!r.due && !r.inFlight) {
         ev.retry = null;
         ev.status = 'closed-safe';
         logEventClosedSafe(chainName, position, id, ev);
         return;
     }
-    r.blocksSeen += 1;
+    if (!replay) r.blocksSeen += 1;
     const retryBlocks = ctx.chain.antiRug.retryBlocks;
     if (r.blocksSeen > retryBlocks) {
         ev.retry = null;
@@ -2157,7 +2167,8 @@ async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void
         for (const logEvent of logs) await dispatchEvent(ctx, logEvent, 'backfill');
         eventCount += logs.length;
         // The chunk returned whole blocks: their events are complete, and the chunk is processed.
-        closeCompleteRugEvents(ctx, to + 1);
+        // Plan 24-31 Task 13 (AUD-ANTIRUG-040): a replayed chunk end, never counted toward retryBlocks.
+        closeCompleteRugEvents(ctx, to + 1, { replay: true });
         writeCheckpoint(chainName, Math.max(stored ?? lastSeen, fullyEvaluatedThrough(chainName, to)));
     }
 
@@ -2320,7 +2331,8 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
                 }
                 if (state.httpPollTimer !== timer) return;
                 // Plan 24-19 Task 1 (D-40): the chunk returned whole blocks, so their events are complete.
-                closeCompleteRugEvents(ctx, to + 1);
+                // Plan 24-31 Task 13 (AUD-ANTIRUG-040): a chunk end, never counted toward retryBlocks.
+                closeCompleteRugEvents(ctx, to + 1, { replay: true });
                 lastBlock = to;
                 state.lastSeenBlock = to;
                 // Task 5: the processed checkpoint (held below a V3 Burn still waiting for its Collect),
