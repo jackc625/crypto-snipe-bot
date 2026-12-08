@@ -5442,12 +5442,26 @@ async function resumeAntiRugPosition(ctx: ChainContext, trade: ResumeAntiRugTrad
  * checkpoint this process found at its start with every resumed position's address.
  */
 async function armResumedChain(ctx: ChainContext): Promise<void> {
-    await startChainAntiRugListener(ctx, { resume: true });
-    resumeArmedChains.add(ctx.chain.name);
+    const chain = ctx.chain.name;
+    // Plan 24-31 Task 9 (AUD-BUY-061, CR-21): the arm in progress is kept, so a retried registration that
+    // lands while it runs (after it took its address snapshot, during the downtime backfill) can wait for
+    // it and then refresh the live subscription.
+    const arming = startChainAntiRugListener(ctx, { resume: true }).then(() => {
+        resumeArmedChains.add(chain);
+    });
+    resumeArming.set(chain, arming);
+    try {
+        await arming;
+    } finally {
+        if (resumeArming.get(chain) === arming) resumeArming.delete(chain);
+    }
 }
 
 /** Chains whose restart-resume arm (armResumedChain) completed in this boot. */
 const resumeArmedChains = new Set<string>();
+
+/** Plan 24-31 Task 9 (AUD-BUY-061): each chain's restart-resume arm while it runs (it subscribes, then backfills the downtime). */
+const resumeArming = new Map<string, Promise<void>>();
 
 /** Run `fn` once after the chain's block time (the retry interval of the resume's contained steps). */
 function retryEveryBlock(ctx: ChainContext, fn: () => void): void {
@@ -5459,26 +5473,56 @@ function retryEveryBlock(ctx: ChainContext, fn: () => void): void {
  * Plan 24-25 Task 3 (AUD-BUY-043, CR-01, D-01): one position's anti-rug registration failed at the
  * resume. It was alerted (alertAntiRugNotArmed); its registration is retried each block while the
  * position is still one the resume arms (getResumeAntiRugTrades) and no shutdown began. A retry before
- * the chain's resume arm completed registers deferred (the arm then subscribes it, with the downtime
- * backfill); a retry after it registers and refreshes the subscription itself, and one alert says the
- * position is armed late (a liquidity pull while it was unarmed, the downtime included, was not read).
+ * the chain's resume arm began registers deferred (the arm then subscribes it, with the downtime
+ * backfill); a retry after it completed registers and refreshes the subscription itself, and one alert
+ * says the position is armed late (a liquidity pull while it was unarmed, the downtime included, was
+ * not read).
+ * Plan 24-31 Task 9 (AUD-BUY-061, CR-21): a deferred retry that lands while the arm is running (the arm
+ * took its address snapshot before it, then backfills the downtime without it) waits for that arm; if
+ * the chain is armed then, it refreshes the live subscription (startChainAntiRugListener) and is armed
+ * late, with the same alert. A refresh that fails is retried each block until it succeeds. If the arm
+ * failed instead, the chain's arm retry (alertAndRetryResumedChainArm) subscribes every registered
+ * position, this one included.
  * Never throws.
  */
 function retryResumedRegistration(ctx: ChainContext, tradeId: number): void {
+    const chain = ctx.chain.name;
+    // Set once this position is registered and the chain's arm subscribed without it.
+    let refreshOwed = false;
+    const armedLate = (trade: ResumeAntiRugTrade): void => {
+        ctx.log.warn({ op: 'antirug.resume.register-retried', tradeId, token: trade.token, armedLate: true }, 'Anti-rug registration of a resumed position succeeded on a retry');
+        void Promise.resolve()
+            .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ARMED LATE]* ${chain} — token ${trade.token.toLowerCase()} (trade ${tradeId}) is now protected by anti-rug, after its registration failed at this start. A liquidity pull while it was unprotected (the downtime before this start included) was not read: check the position.`))
+            .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+    };
     const attempt = async (): Promise<void> => {
         if (isShuttingDown()) return;
         try {
-            const trade = (getResumeAntiRugTrades.all() as ResumeAntiRugTrade[]).find((t) => t.id === tradeId && t.chain === ctx.chain.name);
+            const trade = (getResumeAntiRugTrades.all() as ResumeAntiRugTrade[]).find((t) => t.id === tradeId && t.chain === chain);
             if (!trade) return;
-            if (getRegisteredPositions(ctx.chain.name).some((p) => positionKey(p.ref) === positionKey(tradeRef(tradeId)))) return;
-            const armed = resumeArmedChains.has(ctx.chain.name);
-            await resumeAntiRugPosition(ctx, trade, { deferArm: !armed });
-            ctx.log.warn({ op: 'antirug.resume.register-retried', tradeId, token: trade.token, armedLate: armed }, 'Anti-rug registration of a resumed position succeeded on a retry');
-            if (armed) {
-                void Promise.resolve()
-                    .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ARMED LATE]* ${ctx.chain.name} — token ${trade.token.toLowerCase()} (trade ${tradeId}) is now protected by anti-rug, after its registration failed at this start. A liquidity pull while it was unprotected (the downtime before this start included) was not read: check the position.`))
-                    .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+            if (!refreshOwed) {
+                if (getRegisteredPositions(chain).some((p) => positionKey(p.ref) === positionKey(tradeRef(tradeId)))) return;
+                const armed = resumeArmedChains.has(chain);
+                await resumeAntiRugPosition(ctx, trade, { deferArm: !armed });
+                if (armed) {
+                    armedLate(trade);
+                    return;
+                }
+                // Registered deferred. An arm that began before this registration took its address snapshot
+                // without it: wait for that arm (its failure is alerted and retried by the arm's own path).
+                const arming = resumeArming.get(chain);
+                if (arming) await arming.catch(() => undefined);
+                if (!resumeArmedChains.has(chain)) {
+                    ctx.log.warn({ op: 'antirug.resume.register-retried', tradeId, token: trade.token, armedLate: false }, 'Anti-rug registration of a resumed position succeeded on a retry');
+                    return;
+                }
+                refreshOwed = true;
             }
+            if (isShuttingDown()) return;
+            // The chain was armed without this position: put it in the live rug-log subscription.
+            await startChainAntiRugListener(ctx);
+            refreshOwed = false;
+            armedLate(trade);
         } catch (err) {
             ctx.log.error({ err, op: 'antirug.resume.register-retry-failed', tradeId }, 'Anti-rug registration of a resumed position failed again; retried at the next block');
             retryEveryBlock(ctx, () => void attempt());
@@ -5523,6 +5567,7 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
     // breaker module also reads them on its first gate read, so no dispatch can run ahead of them.)
     await restoreCircuitBreakers(contexts);
     resumeArmedChains.clear();
+    resumeArming.clear();
 
     // Step 1 — per-chain allowlist verification per D-LIST-VERIFY. Serial
     // (one chain at a time) keeps the startup log readable + the fail-loud

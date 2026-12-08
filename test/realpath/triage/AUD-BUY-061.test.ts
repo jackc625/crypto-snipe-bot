@@ -22,11 +22,16 @@
 //   - retry-during-resume-backfill-not-subscribed: Correct: the pull is evaluated for the position (an
 //     anti-rug confirm gate is scheduled for it). Observed: nothing evaluates it.
 //
+// Fixed by plan 24-31 Task 9 (D-01): armResumedChain keeps the chain's arm in progress (resumeArming); a
+// retried registration that lands deferred while it runs waits for it and, the chain being armed, refreshes
+// the live subscription (startChainAntiRugListener) and is reported armed late with the [ANTI-RUG ARMED
+// LATE] alert. The claim is a fixedBug call (correct unchanged).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { recordedAlerts, recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
@@ -108,13 +113,14 @@ describe('AUD-BUY-061: a resumed position registered on a retry during the resum
         await stepFor(5_000);
         const confirmGates = opEntries('antirug.confirm-gate.scheduled', fromPull).filter((o) => o.tradeId === tradeId).length;
 
-        knownBug(ctx, 'AUD-BUY-061', {
+        // closes-finding: AUD-BUY-061
+        fixedBug(ctx, 'AUD-BUY-061', {
             claim: 'retry-during-resume-backfill-not-subscribed',
             correct: { pullEvaluated: true },
-            observed: { pullEvaluated: false },
             actual: { pullEvaluated: confirmGates >= 1 },
-            expectedPlain: 'A position registered on a retry while the restart arm was still backfilling is in the live rug-log subscription, so a liquidity pull on it is evaluated.',
-            actualPlain: 'The retry registers it without refreshing the subscription, so a liquidity pull on it is never read.',
         });
+        // The retry was reported armed late (the downtime backfill ran without it), with its one alert.
+        expect(opEntries('antirug.resume.register-retried', fromLog).map((o) => o.armedLate)).toEqual([true]);
+        expect(recordedAlerts().map((a) => String(a.message)).filter((m) => m.includes('[ANTI-RUG ARMED LATE]') && m.includes(`trade ${tradeId}`))).toHaveLength(1);
     });
 });
