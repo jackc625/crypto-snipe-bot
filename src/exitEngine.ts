@@ -14,7 +14,7 @@ import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './u
 import { ExitAbort, exitLadderBudgetMs, isExitAbort, type ExitBudget } from './utils/exitBudget';
 import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue, requestAntiRugUpgrade, markAntiRugAttempt, sellLockHolder, antiRugUpgradeRequested, whenAntiRugUpgradeRequested, type SellLockHandoff, type SellLockRelease } from './utils/exitManager';
 import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
-import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle';
+import { MAX_SCAN_BLOCKS, currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle';
 import type { NonceTakeoverGrant } from './utils/nonceAuthority';
 import { insertTrade, runInTransaction, updateTradeStatus, upsertExitState, rebaselineExitState, getExitState, deleteExitState, markExitFailedHeld, resetExitFailures, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById, insertExitAttempt, appendExitAttemptHash, resolveExitAttempt, markExitAttemptReorgedOut, getExitAttempt, selectUnresolvedExitAttempts, hasUnresolvedExitAttempt, selectOtherExitAttemptsOnChain, recordLandedExitSell, parseExitAttemptHashes, deleteClosedTradeExitStates } from './utils/db';
 import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './utils/db';
@@ -3987,8 +3987,43 @@ type ExitAttemptDecision = { kind: 'resolved'; state: Exclude<ExitAttemptState, 
 /** Attempts whose re-check loop is running, and the head when each was first seen with its nonce used and no receipt. */
 const watchedExitAttempts = new Set<number>();
 const exitAttemptUnresolvedSince = new Map<number, number>();
-/** Per attempt: the next block its nonce-identity scan reads (scanForWalletNonce resumes there). */
-const exitAttemptScanCursor = new Map<number, number>();
+/**
+ * Per attempt and nonce (key `id:nonce`, plan 24-31 AUD-EXIT-051): the next block its nonce-identity scan reads
+ * (scanForWalletNonce resumes there).
+ */
+const exitAttemptScanCursor = new Map<string, number>();
+
+/**
+ * Plan 24-31 (AUD-EXIT-052, 24-REVIEW.md WR-68, D-599): where an attempt's nonce-identity scan for `nonce` starts.
+ * Its created_block when it has one. A created_block of 0 (the head read failed at recording) is never scanned from
+ * genesis: the block where the wallet's nonce passed `nonce` is located by binary search on the wallet's nonce at a
+ * block (O(log head) reads), kept for the process as the scan's cursor. When the node refuses a historical read (no
+ * archive state), the scan starts MAX_SCAN_BLOCKS back from the head and the search is not tried again for that
+ * attempt; a consumer further back leaves the attempt open with the [EXIT UNRESOLVED] by-hand alert (nothing is
+ * decided from a missing receipt).
+ */
+async function exitAttemptScanStart(ctx: ChainContext, row: UnresolvedExitAttempt, key: string, nonce: number, head: number): Promise<number> {
+    if (row.created_block > 0) return row.created_block;
+    const kept = exitAttemptScanCursor.get(key);
+    if (kept !== undefined) return kept;
+    let start: number;
+    try {
+        let lo = 0;
+        let hi = head;
+        while (lo < hi) {
+            const mid = Math.floor((lo + hi) / 2);
+            if ((await ctx.httpProvider.getTransactionCount(ctx.wallet.address, mid)) > nonce) hi = mid;
+            else lo = mid + 1;
+        }
+        start = lo;
+        ctx.log.info({ token: row.token, attemptId: row.id, nonce, block: start, op: 'exit.attempt.scan-located' }, 'Exit attempt with no recorded start block: the block where its nonce was used, located by the wallet nonce at a block');
+    } catch (err) {
+        start = Math.max(0, head - MAX_SCAN_BLOCKS);
+        ctx.log.warn({ err, token: row.token, attemptId: row.id, nonce, from: start, op: 'exit.attempt.scan-bounded' }, `Exit attempt with no recorded start block, and the node refused a historical nonce read: its scan reads the last ${MAX_SCAN_BLOCKS} blocks only`);
+    }
+    exitAttemptScanCursor.set(key, start);
+    return start;
+}
 const exitAttemptAlerted = new Map<number, Set<string>>();
 
 function exitAttemptAlertOnce(ctx: ChainContext, id: number, key: string, message: string): void {
@@ -4055,7 +4090,24 @@ async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAtte
         landedSaleEndsFailures(ctx, tokenAddress, ref);
         ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, hash, block: receipt.blockNumber, targets, sellRowId: rec.rowId, inserted: rec.inserted, op: 'exit.attempt.recovered-partial' }, 'A landed partial sell recorded from chain truth: its row and its tiers completed, once');
         if (rec.inserted) alertNoWait(ctx, `*[EXIT RECOVERED]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${hash} landed while the bot was not tracking it; recorded from the chain (tiers ${targets.join(', ')} completed), it is not sold again.`);
-        return { kind: 'resolved', state: 'landed' };
+        // Plan 24-31 Task 4 (AUD-EXIT-053, 24-REVIEW.md WR-71; OD-42, D-36): balance-is-truth after a partial sale
+        // recorded from chain truth, as the live path (AUD-EXIT-040): a sale that left the wallet at or below dust
+        // closed the position. A trade position's close waits for the sale to be final at the confirmation depth
+        // (exit_state kept until then); an intent-identity position closes at once. A failed read keeps it open
+        // (fail safe: it stays monitored and its next poll decides from the balance).
+        let heldAfter = -1n;
+        try {
+            heldAfter = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        } catch (err) {
+            ctx.log.warn({ err, token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, op: 'exit.attempt.recovered-partial.balance-failed' }, 'Could not re-read the balance after the partial sale recorded from chain truth: the position stays open (fail safe)');
+        }
+        if (heldAfter < 0n || heldAfter > (await dustThresholdFor(ctx, tokenAddress, ref))) return { kind: 'resolved', state: 'landed' };
+        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, hash, held: heldAfter.toString(), op: 'exit.attempt.recovered-partial.closed-position' }, 'The partial sale recorded from chain truth left the wallet at or below dust: the position is closed');
+        if (ref.kind !== 'trade') {
+            teardownGenuineClose(ctx, tokenAddress, ref);
+            return { kind: 'resolved', state: 'landed' };
+        }
+        return await closeRecordedSale(ctx, row, ref, tokenAddress, hash, receipt, rec.rowId);
     }
     const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
     const dust = await dustThresholdFor(ctx, tokenAddress, ref);
@@ -4070,6 +4122,18 @@ async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAtte
     if (rec.inserted) alertNoWait(ctx, `*[EXIT RECOVERED]* \`${tokenAddress}\` (${positionLabel(ref)}): the sell ${hash} landed while the bot was not tracking it; recorded from the chain${closed ? ' and the position closed (sold)' : '; the wallet still holds part of the position, which stays monitored'}.`);
     if (!closed) landedSaleEndsFailures(ctx, tokenAddress, ref);
     if (!closed || ref.kind !== 'trade') return { kind: 'resolved', state: 'landed' };
+    return await closeRecordedSale(ctx, row, ref, tokenAddress, hash, receipt, rec.rowId);
+}
+
+/**
+ * The close of a trade position whose landed sale, recorded from chain truth (recordAttemptFromChain), left the
+ * wallet at or below dust. Final at the confirmation depth: the genuine-close teardown. Not yet final (AUD-EXIT-020,
+ * D-36): plan 24-31 Task 4 (AUD-EXIT-053, WR-71) closes it in memory first (beginPendingClose: the buy row sold, its
+ * poll, anti-rug and monitor state ended, so no poll in that window runs an exit of the empty wallet), and the
+ * sale's finality re-check deletes exit_state at the depth (a reorg restores the position from it), as the live
+ * path does.
+ */
+async function closeRecordedSale(ctx: ChainContext, row: UnresolvedExitAttempt, ref: Extract<PositionRef, { kind: 'trade' }>, tokenAddress: string, hash: string, receipt: ethers.TransactionReceipt, sellRowId: number): Promise<ExitAttemptDecision> {
     const depth = ctx.chain.confirmDepth ?? 3;
     const head = await ctx.httpProvider.getBlockNumber();
     if (head - receipt.blockNumber + 1 >= depth) {
@@ -4078,7 +4142,7 @@ async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAtte
     }
     // AUD-EXIT-020 (D-36): the exit_state row stays until the sale is final at the confirmation depth.
     const saved = getExitState.get(ref.tradeId) as ExitStateRow | undefined;
-    const sellRowId = rec.rowId;
+    beginPendingClose(ctx, tokenAddress, ref);
     startInclusionRecheck({
         hash,
         submittedNonce: (await ctx.httpProvider.getTransaction(hash))?.nonce ?? row.nonce ?? 0,
@@ -4162,50 +4226,85 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
         if (row.nonce === null) return { kind: 'open', why: 'no nonce recorded' };
         const latest = await ctx.httpProvider.getTransactionCount(ctx.wallet.address, 'latest');
         const head = await ctx.httpProvider.getBlockNumber();
-        if (latest > row.nonce) {
-            // Another of our own exit transactions at this nonce mined: this attempt cannot land.
-            const ownHashes = new Set(own.map((h) => h.hash.toLowerCase()));
-            for (const other of selectOtherExitAttemptsOnChain(row.id, row.chain, Math.max(0, row.created_block - 10_000))) {
-                // Another attempt at this nonce already recorded as landed (its sale consumed the nonce).
-                if (other.state === 'landed' && other.nonce === row.nonce) return done('not-landed', { reason: 'nonce-used-by-attempt', attemptId: other.id, nonce: row.nonce });
-                let theirs: ExitAttemptHash[];
-                try {
-                    theirs = parseExitAttemptHashes(other);
-                } catch {
+        // Plan 24-31 Task 4 (AUD-EXIT-051, 24-REVIEW.md WR-67; operator ruling D-599): decided per own nonce. A later
+        // attempt (after a step-aside, the re-read nonce N+1) is appended to the row whose nonce stays the first one,
+        // so every nonce that carries an own hash is checked. The attempt resolves not-landed only when every such
+        // nonce can no longer carry a sale of it: used by an identified transaction that is none of the row's hashes
+        // (another exit attempt's, or any other found on chain), or unused with every own hash's window passed. An
+        // unused own nonce whose window is open, or one used by our own transaction with no receipt visible yet, or one
+        // whose user is not identified yet, keeps the row open. One scan per such nonce (cursor key `id:nonce`).
+        const ownNonces = [...new Set(own.map((h) => h.nonce))].sort((x, y) => x - y);
+        if (ownNonces.length === 0) ownNonces.push(row.nonce);
+        const known = new Set(hashes.map((h) => h.hash.toLowerCase()));
+        const ownHashes = new Set(own.map((h) => h.hash.toLowerCase()));
+        let others: ReturnType<typeof selectOtherExitAttemptsOnChain> | null = null;
+        let latestBlock: Awaited<ReturnType<typeof ctx.httpProvider.getBlock>> | undefined;
+        const decided: Array<Record<string, unknown>> = [];
+        for (const nonce of ownNonces) {
+            if (latest > nonce) {
+                // Another of our own exit transactions at this nonce mined: this attempt cannot land there.
+                let byAttempt: Record<string, unknown> | null = null;
+                others ??= selectOtherExitAttemptsOnChain(row.id, row.chain, Math.max(0, row.created_block - 10_000));
+                for (const other of others) {
+                    // Another attempt at this nonce already recorded as landed (its sale consumed the nonce).
+                    if (other.state === 'landed' && other.nonce === nonce) {
+                        byAttempt = { reason: 'nonce-used-by-attempt', attemptId: other.id, nonce };
+                        break;
+                    }
+                    let theirs: ExitAttemptHash[];
+                    try {
+                        theirs = parseExitAttemptHashes(other);
+                    } catch {
+                        continue;
+                    }
+                    for (const h of theirs) {
+                        if (h.nonce !== nonce || ownHashes.has(h.hash.toLowerCase())) continue;
+                        const receipt = await ctx.httpProvider.getTransactionReceipt(h.hash);
+                        if (receipt) {
+                            byAttempt = { reason: 'nonce-used-by-attempt', attemptId: other.id, hash: h.hash, nonce };
+                            break;
+                        }
+                    }
+                    if (byAttempt !== null) break;
+                }
+                if (byAttempt !== null) {
+                    decided.push(byAttempt);
                     continue;
                 }
-                for (const h of theirs) {
-                    if (h.nonce !== row.nonce || ownHashes.has(h.hash.toLowerCase())) continue;
-                    const receipt = await ctx.httpProvider.getTransactionReceipt(h.hash);
-                    if (receipt) return done('not-landed', { reason: 'nonce-used-by-attempt', attemptId: other.id, hash: h.hash, nonce: row.nonce });
+                // Plan 24-30 Task 1 (AUD-EXIT-048, T-24-11711; operator ruling D-599, refining AUD-EXIT-034's CR-09
+                // fix): the transaction that used the nonce is identified on chain, as the buy side does (decideIntent):
+                // the blocks from the attempt's start block are scanned (bounded per re-check) for the wallet's
+                // transaction at this nonce. One of this attempt's own, takeover or contested hashes means it is ours,
+                // and its receipt is not visible yet (all were read above): the attempt stays open until the receipt
+                // decides it. Any other transaction means this attempt can no longer land at this nonce. A search that
+                // has not finished stays open; a failed block read is inconclusive (open). Nothing is decided from a
+                // missing receipt alone.
+                const key = `${row.id}:${nonce}`;
+                const from = await exitAttemptScanStart(ctx, row, key, nonce, head);
+                const scan = await scanForWalletNonce(ctx.httpProvider, exitAttemptScanCursor, key, ctx.wallet.address, nonce, from, head);
+                if (scan.found && !known.has(scan.hash.toLowerCase())) {
+                    decided.push({ reason: 'nonce-used-by-other', hash: scan.hash, nonce, head });
+                    continue;
                 }
+                const depth = ctx.chain.confirmDepth ?? 3;
+                const since = exitAttemptUnresolvedSince.get(row.id) ?? head;
+                exitAttemptUnresolvedSince.set(row.id, since);
+                if (head - since >= 2 * depth) {
+                    exitAttemptAlertOnce(ctx, row.id, 'by-hand', `*[EXIT UNRESOLVED]* \`${row.token}\` (${positionLabel(ref)}): the exit attempt ${row.id}'s nonce ${nonce} is used but no receipt of its hashes is visible; the bot keeps checking each block and does not sell this attempt's tokens again meanwhile. Check the wallet by hand.`);
+                }
+                return { kind: 'open', why: scan.found ? 'nonce used by our hash, no receipt visible yet' : 'nonce used, transaction not identified yet' };
             }
-            // Plan 24-30 Task 1 (AUD-EXIT-048, T-24-11711; operator ruling D-599, refining AUD-EXIT-034's CR-09 fix):
-            // the transaction that used the nonce is identified on chain, as the buy side does (decideIntent): the
-            // blocks from the attempt's created_block are scanned (bounded per re-check) for the wallet's transaction
-            // at this nonce. One of this attempt's own, takeover or contested hashes means it is ours, and its
-            // receipt is not visible yet (all were read above): the attempt stays open until the receipt decides it.
-            // Any other transaction means this attempt can no longer land (some other transaction of the wallet, a
-            // buy or an approval, took the nonce). A search that has not finished stays open; a failed block read is
-            // inconclusive (open). Nothing is decided from a missing receipt alone.
-            const known = new Set(hashes.map((h) => h.hash.toLowerCase()));
-            const scan = await scanForWalletNonce(ctx.httpProvider, exitAttemptScanCursor, row.id, ctx.wallet.address, row.nonce, row.created_block, head);
-            if (scan.found && !known.has(scan.hash.toLowerCase())) {
-                return done('not-landed', { reason: 'nonce-used-by-other', hash: scan.hash, nonce: row.nonce, head });
-            }
-            const depth = ctx.chain.confirmDepth ?? 3;
-            const since = exitAttemptUnresolvedSince.get(row.id) ?? head;
-            exitAttemptUnresolvedSince.set(row.id, since);
-            if (head - since >= 2 * depth) {
-                exitAttemptAlertOnce(ctx, row.id, 'by-hand', `*[EXIT UNRESOLVED]* \`${row.token}\` (${positionLabel(ref)}): the exit attempt ${row.id}'s nonce ${row.nonce} is used but no receipt of its hashes is visible; the bot keeps checking each block and does not sell this attempt's tokens again meanwhile. Check the wallet by hand.`);
-            }
-            return { kind: 'open', why: scan.found ? 'nonce used by our hash, no receipt visible yet' : 'nonce used, transaction not identified yet' };
+            // This own nonce is unused: the attempt's hashes there can no longer land once every one's window passed.
+            if (latestBlock === undefined) latestBlock = await ctx.httpProvider.getBlock('latest');
+            const tip = latestBlock;
+            const windowed = own.filter((h) => h.nonce === nonce && (h.lastTargetBlock !== undefined || h.deadlineTs !== undefined));
+            const passed = windowed.length > 0 && windowed.every((h) => (h.lastTargetBlock === undefined || head > h.lastTargetBlock) && (h.deadlineTs === undefined || (tip !== null && tip.timestamp > h.deadlineTs)));
+            if (!passed) return { kind: 'open', why: 'window open' };
+            decided.push({ reason: 'window-passed', head });
         }
-        const latestBlock = await ctx.httpProvider.getBlock('latest');
-        const windowed = own.filter((h) => h.lastTargetBlock !== undefined || h.deadlineTs !== undefined);
-        const passed = windowed.length > 0 && windowed.every((h) => (h.lastTargetBlock === undefined || head > h.lastTargetBlock) && (h.deadlineTs === undefined || (latestBlock !== null && latestBlock.timestamp > h.deadlineTs)));
-        if (passed) return done('not-landed', { reason: 'window-passed', head });
-        return { kind: 'open', why: 'window open' };
+        // Every own nonce is decided: the last one's outcome, with each nonce's when the attempt spans several.
+        const last = decided[decided.length - 1];
+        return done('not-landed', decided.length === 1 ? last : { ...last, perNonce: decided });
     } catch (err) {
         ctx.log.warn({ err, attemptId: row.id, token: row.token, op: 'exit.attempt.inconclusive' }, 'Exit attempt re-check inconclusive (a chain read or a write failed): left open, re-checked at the next block');
         return { kind: 'open', why: 'inconclusive' };

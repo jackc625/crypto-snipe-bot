@@ -219,8 +219,12 @@ export function publicTxWaitMs(): number {
   return readEnvNumber('PUBLIC_TX_WAIT_MS');
 }
 
-/** The longest block range the consumed-nonce scan reads back from the head. */
-const MAX_SCAN_BLOCKS = 256;
+/**
+ * The longest block range the consumed-nonce scan reads back from the head. Plan 24-31 (AUD-EXIT-052, WR-68):
+ * exported as the one bound for the exit attempt's nonce scan too, when its start block is unknown and the node
+ * refuses historical state (src/exitEngine.ts exitAttemptScanStart).
+ */
+export const MAX_SCAN_BLOCKS = 256;
 /** Scans in a row that may find no transaction at the consumed nonce before the settle stops looking. */
 const MAX_EMPTY_SCANS = 3;
 

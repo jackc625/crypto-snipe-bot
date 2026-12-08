@@ -18,13 +18,17 @@
 // the row stays open while A's own transaction at N+1 has no visible receipt, and once the receipt is visible the
 // landed sale is recorded (a sell row with its hash).
 //
+// Converted to fixedBug with the fix (D-599): decideExitAttempt decides per own nonce. It resolves not-landed only when
+// every nonce that carries an own hash is used by an identified transaction that is none of the row's hashes, or is
+// unused with every own hash's window passed; our own transaction at a nonce with no receipt keeps the row open.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
 import { encodeResult, type Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
@@ -124,13 +128,11 @@ describe('AUD-EXIT-051: an exit attempt decided from its first nonce only closes
         await driveChain(sc, { mode: 'land', landIf, until: () => Date.now() >= end, what: 'one minute with the receipt visible' });
         const saleRecorded = (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action IN ('sell', 'partial_sell') AND lower(tx_hash) = ?").get(aLanded!.hash.toLowerCase()) as { n: number }).n === 1;
 
-        knownBug(ctx, 'AUD-EXIT-051', {
+        // closes-finding: AUD-EXIT-051
+        fixedBug(ctx, 'AUD-EXIT-051', {
             claim: 'later-nonce-sale-closed-not-landed',
             correct: { closedNotLandedWhileLagging: false, saleRecorded: true },
-            observed: { closedNotLandedWhileLagging: true, saleRecorded: false },
             actual: { closedNotLandedWhileLagging, saleRecorded },
-            expectedPlain: "An exit attempt whose second attempt landed at the next nonce stays open while its receipt lags, and the sale is recorded once the receipt is visible.",
-            actualPlain: "The attempt is decided from its first nonce only: the anti-rug sell found there closes it not-landed, and the sale that landed at the next nonce is never recorded.",
         });
     });
 });

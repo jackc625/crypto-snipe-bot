@@ -24,13 +24,17 @@
 //     head - 256 (MAX_SCAN_BLOCKS), the attempt stays open (never not-landed from a missing receipt) and the
 //     [EXIT UNRESOLVED] by-hand alert is sent once.
 //
+// Converted to fixedBug with the fix (D-599): with created_block 0 the scan's start is located by binary search on the
+// wallet's nonce at a block (exitAttemptScanStart); when the node refuses that historical read, the scan starts
+// MAX_SCAN_BLOCKS (txSettle's exported 256) back from the head and the search is not tried again for that attempt.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256, Transaction } from 'ethers';
 import { encodeResult, labelAddress, type Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
 import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyAndMine, buyRow, listen, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
@@ -116,13 +120,11 @@ describe('AUD-EXIT-052: an exit attempt recorded with created_block 0 scans from
         const row = w.row();
         const outcome = row.outcome_json ? (JSON.parse(row.outcome_json) as { reason?: string; hash?: string }) : {};
 
-        knownBug(ctx, 'AUD-EXIT-052', {
+        // closes-finding: AUD-EXIT-052
+        fixedBug(ctx, 'AUD-EXIT-052', {
             claim: 'scan-from-genesis-never-resolves',
             correct: { resolvedFromOperatorTx: true },
-            observed: { resolvedFromOperatorTx: false },
             actual: { resolvedFromOperatorTx: row.state === 'not-landed' && outcome.reason === 'nonce-used-by-other' && outcome.hash?.toLowerCase() === w.operatorTx.hash.toLowerCase() },
-            expectedPlain: 'An exit attempt whose nonce another transaction used is resolved not-landed from that transaction, found on chain, even when its head read at recording failed.',
-            actualPlain: 'The attempt row has created_block 0, so its nonce scan starts at genesis, 64 blocks per re-check, and never reaches that transaction: the attempt stays open.',
         });
     });
 
@@ -154,13 +156,11 @@ describe('AUD-EXIT-052: an exit attempt recorded with created_block 0 scans from
         expect(scanned.length).toBeGreaterThan(0);
         const unresolvedAlerts = recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('[EXIT UNRESOLVED]')).length;
 
-        knownBug(ctx, 'AUD-EXIT-052', {
+        // closes-finding: AUD-EXIT-052
+        fixedBug(ctx, 'AUD-EXIT-052', {
             claim: 'historical-refused-scan-from-genesis',
             correct: { scanBelowBound: false, rowOpen: true, unresolvedAlerts: 1 },
-            observed: { scanBelowBound: true, rowOpen: true, unresolvedAlerts: 1 },
             actual: { scanBelowBound: scanned.some((n) => n < head - 256), rowOpen: w.row().resolved_at === null, unresolvedAlerts },
-            expectedPlain: 'With no historical state, the scan starts at most 256 blocks back; the attempt stays open and the operator gets the [EXIT UNRESOLVED] alert once.',
-            actualPlain: 'The scan starts at genesis, 64 blocks per re-check, and never reaches the head; the attempt stays open.',
         });
     });
 });

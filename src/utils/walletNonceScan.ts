@@ -11,15 +11,16 @@ export const SCAN_BLOCKS_PER_CHECK = 64;
 
 /**
  * Find the wallet's transaction at `nonce` in the blocks from `fromBlock` to `head` (full transactions),
- * SCAN_BLOCKS_PER_CHECK blocks per call; `cursor` keeps, per record id, the next block to read, so the scan
- * resumes where it stopped at the next call. `{ found: false }` means the scan has not finished (the bound was
+ * SCAN_BLOCKS_PER_CHECK blocks per call; `cursor` keeps, per key (a record id; plan 24-31 AUD-EXIT-051: the exit
+ * attempt's `id:nonce`, one scan per nonce), the next block to read, so the scan resumes where it stopped at the
+ * next call; a caller may set the key's start block itself (AUD-EXIT-052). `{ found: false }` means the scan has not finished (the bound was
  * reached, or it read up to the head without a match): the caller leaves the record open. A block that cannot
  * be read throws (the caller's re-check is inconclusive and left open).
  */
-export async function scanForWalletNonce(
+export async function scanForWalletNonce<K>(
     provider: Pick<Provider, 'getBlock'>,
-    cursor: Map<number, number>,
-    id: number,
+    cursor: Map<K, number>,
+    id: K,
     wallet: string,
     nonce: number,
     fromBlock: number,

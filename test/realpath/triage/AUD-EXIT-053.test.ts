@@ -16,12 +16,16 @@
 // resumeMultiChainMonitoring, then two exit polls. Correct: the boot pass closes the position (its buy row sold), as
 // the live path closes it, and the partial sale stays its only sale row (no poll sells the empty wallet again).
 //
+// Converted to fixedBug with the fix (D-36): the chain-truth recorder re-reads the balance after a partial sale and, at
+// or below dust, closes the position as the live path does (beginPendingClose, exit_state deleted when the sale is
+// final at the confirmation depth); its full branch calls beginPendingClose before the finality re-check.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { encodeResult, type HoldHandle } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world';
 import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
@@ -77,13 +81,11 @@ describe('AUD-EXIT-053: a landed sale recorded from chain truth skips the close 
         await stepFor(10_000, 100);
         const saleRows = (sc.graph.db.prepare("SELECT action, tx_hash FROM trades WHERE action != 'buy' ORDER BY id").all() as Array<{ action: string; tx_hash: string | null }>).map((r) => `${r.action}:${r.tx_hash === null ? 'no-hash' : r.tx_hash === sells[0].hash ? 'the-partial' : 'other'}`);
 
-        knownBug(ctx, 'AUD-EXIT-053', {
+        // closes-finding: AUD-EXIT-053
+        fixedBug(ctx, 'AUD-EXIT-053', {
             claim: 'recovered-whole-partial-leaves-position-open',
             correct: { buyStatus: 'sold', saleRows: ['partial_sell:the-partial'] },
-            observed: { buyStatus: 'pending', saleRows: ['partial_sell:the-partial', 'sell:no-hash'] },
             actual: { buyStatus, saleRows },
-            expectedPlain: 'A partial sale recorded from chain truth that left the wallet at or below dust closes the position, as the live path does; no other sale row is written.',
-            actualPlain: 'The partial sale is recorded but the balance is never re-read: the position stays pending and monitored, and the next poll closes it through the empty-wallet branch with a second sale row that has no hash.',
         });
     });
 });
