@@ -212,9 +212,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 
 ## Session
 
-**Last session:** 2026-12-07T14:31:13.109Z
-**Stopped at:** Verification round 2 consolidated (gaps_found) and rulings D-624..D-631 recorded; next `/gsd-plan-phase 24 --gaps` writes plan 24-31
-**Resume file:** None (the 2026-12-07 hand-off was consumed; its content is in Blockers / Concerns, "Phase 24 gates round 2")
+**Last session:** 2026-12-08T19:30:00.000Z
+**Stopped at:** Plan 24-31 complete (D-669); phase gates started under D-670: security re-check SECURED (threats_open 0, 0f74bd57), UI record stands, regression gate met by gate run F; paused at ~66% orchestrator context before the Nyquist step, the code review of 24-31's changes and the verifier
+**Resume file:** .planning/phases/24-capital-safety-fixes/.continue-here.md
 
 ## Decisions
 
