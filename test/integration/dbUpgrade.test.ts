@@ -11,6 +11,8 @@
 // the configured wallet (the rails' sentinel wallet in every railed child), so every case runs
 // inside withSentinelWalletMutex (24-13: one child at a time holds the sentinel wallet's lock) and
 // removes the sentinel wallet's lock file afterwards (the lock is released when the child exits).
+// The write-transaction case holds its transaction in a process of its own (fixtures/dbWriteHolder.ts):
+// on Linux a lock held on this process's connection would be dropped by this process's own hash reads.
 //
 // Written RED first (the script did not exist), committed with the script.
 
@@ -36,6 +38,7 @@ const TS_NODE = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js'
 const UPGRADE_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbUpgradeChild.ts');
 const BOOT_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbGuardChild.ts');
 const LOCK_HOLDER = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'lockHolder.ts');
+const WRITE_HOLDER = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbWriteHolder.ts');
 
 const tempDirs: string[] = [];
 const holders: Array<{ pid: number; exited: Promise<unknown>; alive: () => boolean }> = [];
@@ -175,21 +178,31 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
     it('refuses with DB_UPGRADE_BOT_RUNNING while another connection holds a write transaction: database untouched, no backup', { timeout: CASE_TIMEOUT_MS }, async () => {
         await withLock(async () => {
             const c = newCase((db) => applyV4Schema(db));
-            const db = new Database(c.dbFile);
-            try {
-                db.exec('BEGIN IMMEDIATE');
-                const before = mainPlusWal(c.dbFile);
-                const u = upgrade(c, ['--backup-root', c.backupRoot]);
-                expect(u.r.status, u.out).toBe(1);
-                expect(u.out).toContain('DB_UPGRADE_BOT_RUNNING');
-                // D-636: a writer holding a write transaction when db:upgrade starts is refused at the exclusive open; it no longer reaches takeExclusive.
-                expect(u.out).toContain('Another process has the database');
-                expect(mainPlusWal(c.dbFile)).toBe(before);
-                expect(fs.readdirSync(c.backupRoot), 'no backup was taken').toEqual([]);
-            } finally {
-                db.exec('ROLLBACK');
-                db.close();
+            // The writer is a process of its own (fixtures/dbWriteHolder.ts; its header says why): this
+            // process holds no SQLite connection, so the hash reads below cannot drop the writer's locks.
+            const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', WRITE_HOLDER, c.dbFile], { timeoutMs: CHILD_TIMEOUT_MS });
+            let lines = '';
+            let code: number | null | undefined;
+            const exited = new Promise((resolve) => child.once('close', (x) => resolve((code = x))));
+            holders.push({ pid: child.pid as number, exited, alive: () => code === undefined });
+            child.stdout?.on('data', (d: Buffer) => (lines += d.toString('utf8')));
+            child.stderr?.on('data', (d: Buffer) => (lines += d.toString('utf8')));
+            const deadline = Date.now() + 60_000;
+            while (!lines.includes('READY')) {
+                if (code !== undefined || Date.now() > deadline) throw new Error(`the write holder did not start its transaction: ${lines}`);
+                await new Promise((r) => setTimeout(r, 20));
             }
+            const before = mainPlusWal(c.dbFile);
+            const u = upgrade(c, ['--backup-root', c.backupRoot]);
+            expect(u.r.status, u.out).toBe(1);
+            expect(u.out).toContain('DB_UPGRADE_BOT_RUNNING');
+            // D-636: a writer holding a write transaction when db:upgrade starts is refused at the exclusive open; it no longer reaches takeExclusive.
+            expect(u.out).toContain('Another process has the database');
+            expect(mainPlusWal(c.dbFile)).toBe(before);
+            expect(fs.readdirSync(c.backupRoot), 'no backup was taken').toEqual([]);
+            // The OS releases the holder's locks when it dies; its transaction wrote nothing.
+            killProcessTree(child.pid as number);
+            await exited;
             expect(probeExistingDb(c.dbFile).userVersion).toBe(4);
         });
     });
