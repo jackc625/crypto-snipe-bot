@@ -31,7 +31,7 @@
     }
   ],
   "sibling_sites_checked": "Every settleUnderLock caller (bot.ts buy settle, exitEngine.ts settleExitSend, privateApproval.ts, bloxroute.ts and passthrough.ts) reaches this branch; each already handles nonce-consumed with a null hash (the existing MAX_EMPTY_SCANS outcome).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -56,9 +56,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a consumed nonce whose consumer a failing block or head read hides is attributed forever with the wallet lock held; a queued anti-rug sell times out",
-    "test_id": "AUD-TX-054"
+    "note": "a consumed nonce's attribution ends PUBLIC_TX_WAIT_MS after the first check that saw it consumed: nonce-consumed with no hash, lock released; findConsumer checks the deadline before each block read",
+    "test_id": "AUD-TX-054",
+    "fix_commit": "eab440b784c3f845d16f467561152f4f9f30537a"
   }
 }
