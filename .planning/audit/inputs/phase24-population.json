@@ -1403,6 +1403,13 @@
       "card": "OD-54",
       "wave": "D",
       "severity": "S3"
+    },
+    {
+      "id": "AUD-SCRIPTS-020",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S2"
     }
   ],
   "removals": []
