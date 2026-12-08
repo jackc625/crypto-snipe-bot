@@ -4026,6 +4026,18 @@ async function exitAttemptScanStart(ctx: ChainContext, row: UnresolvedExitAttemp
 }
 const exitAttemptAlerted = new Map<number, Set<string>>();
 
+/**
+ * Plan 24-31 Task 4 (24-REVIEW.md IN-67, card OD-54): an attempt's per-attempt entries (its unresolved-since head,
+ * its alert keys, its per-nonce scan cursors) end with the attempt, so they neither grow for the life of the process
+ * nor carry a stale value into a later re-decision of the same id.
+ */
+function forgetExitAttemptState(id: number): void {
+    exitAttemptUnresolvedSince.delete(id);
+    exitAttemptAlerted.delete(id);
+    const prefix = `${id}:`;
+    for (const key of [...exitAttemptScanCursor.keys()]) if (key.startsWith(prefix)) exitAttemptScanCursor.delete(key);
+}
+
 function exitAttemptAlertOnce(ctx: ChainContext, id: number, key: string, message: string): void {
     let keys = exitAttemptAlerted.get(id);
     if (!keys) exitAttemptAlerted.set(id, (keys = new Set()));
@@ -4193,6 +4205,7 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
     const cancels = hashes.filter((h) => h.cancel && !h.takeover);
     const done = (state: Exclude<ExitAttemptState, 'signed'>, outcome: Record<string, unknown>): ExitAttemptDecision => {
         if (resolveExitAttempt(row.id, state, outcome)) ctx.log.info({ token: row.token, ...positionLogFields(ref), attemptId: row.id, kind: row.kind, state, outcome, op: 'exit.attempt.resolved' }, `Exit attempt resolved ${state} from chain truth`);
+        forgetExitAttemptState(row.id);
         return { kind: 'resolved', state };
     };
     try {
@@ -4319,9 +4332,15 @@ export function watchExitAttempt(ctx: ChainContext, id: number): void {
         const t = setTimeout(() => {
             void (async () => {
                 const row = selectUnresolvedExitAttempts().find((r) => r.id === id);
-                if (!row) return void watchedExitAttempts.delete(id);
+                if (!row) {
+                    watchedExitAttempts.delete(id);
+                    return void forgetExitAttemptState(id);
+                }
                 const d = await decideExitAttempt(ctx, row);
-                if (d.kind === 'resolved') return void watchedExitAttempts.delete(id);
+                if (d.kind === 'resolved') {
+                    watchedExitAttempts.delete(id);
+                    return void forgetExitAttemptState(id);
+                }
                 tick();
             })().catch((err: unknown) => {
                 ctx.log.error({ err, attemptId: id, op: 'exit.attempt.watch-failed' }, 'Exit attempt re-check failed: retried at the next block');
