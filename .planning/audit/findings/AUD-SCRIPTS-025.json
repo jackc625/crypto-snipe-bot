@@ -35,7 +35,7 @@
     }
   ],
   "sibling_sites_checked": "The other db:upgrade steps R9 runs: BEGIN EXCLUSIVE, the 'mainnet' rewrite, the schema steps, the legacy import and the user_version check all run through the shared runUpgradeTransaction (AUD-SCRIPTS-014). inHold, the backup manifest re-check, is the one step R9 does not run: it has no backup of the copy to compare with.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -62,9 +62,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "R9's upgrade leaves db_meta unclaimed: it never runs db:upgrade's owner claim",
-    "test_id": "AUD-SCRIPTS-025"
+    "note": "R9 runs db:upgrade's owner claim with a fixture wallet (or the copy's own owner); entry 8 expects the fixture wallet",
+    "test_id": "AUD-SCRIPTS-025",
+    "fix_commit": "a1e7d9dedfdc94d4cc99f36da990d8d101175bf0"
   }
 }

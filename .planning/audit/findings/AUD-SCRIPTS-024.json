@@ -30,7 +30,7 @@
     }
   ],
   "sibling_sites_checked": "Every entry that compares against preTables: 8 (last step), 12 (copy at 11), 13 (copy at 12), 14-18 (only step); the generic WR-55 rule compares against preTables too but declares trades changed when the legacy rewrite ran.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -56,9 +56,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "R9 refuses a valid single-step upgrade of a copy holding 'mainnet' rows (table trades changed across the version 18 step)",
-    "test_id": "AUD-SCRIPTS-024"
+    "note": "R9 compares the single-step and WR-55 table checks against hashes read with the 'mainnet' fold and the owner claim applied",
+    "test_id": "AUD-SCRIPTS-024",
+    "fix_commit": "a1e7d9dedfdc94d4cc99f36da990d8d101175bf0"
   }
 }
