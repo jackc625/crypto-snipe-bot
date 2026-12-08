@@ -1,9 +1,9 @@
 ---
 phase: "24"
 slug: "capital-safety-fixes"
-status: draft
+status: verified
 # threats_open = count of OPEN threats at or above workflow.security_block_on severity (the blocking gate)
-threats_open: 1
+threats_open: 0
 asvs_level: 1
 created: "2026-11-20"
 ---
@@ -251,7 +251,7 @@ Only 24-09-SUMMARY.md has a `## Threat Flags` section, and it says "None".
 | T-24-11210 | 24-12 | Denial of service | legacy-fee chains refused as if their EIP-1559 read failed | medium | mitigate | latestFeeMarket keyed on ctx.chain.gas.type; bsc legacy case submits from gasPrice (review L288@0b6e6a0) | CLOSED | L1 grep: `latestFeeMarket`, `gasPrice` found |
 | T-24-11211 | 24-12 | Repudiation | a ceiling-blocked wallet stuck without the operator seeing it | high | mitigate | stuck mark reported by /api/health, rate-limited repeating alert, lock-timeout alerts naming the stuck nonce, automatic recovery and alert when the nonce settles (review L289@0b6e6a0) | CLOSED | stuck marks at GET /api/health/detail behind the session (health.ts:125-150, server.ts:161; was unauthenticated /health, AUD-API-026); txSettle.ts:758-767 (alert at most once per 10 x bound), :350-357 (recovery alert); nonceAuthority.ts:443-447, :595-598; txSettle.test.ts (9) [R2 re-check 2026-12-05] (replaced-equivalent) |
 | T-24-11212 | 24-12 | Tampering | a replacement hash broadcast before it is recorded, so a crash loses track of a landed buy | high | mitigate | settleUnderLock calls onSigned before every replacement send; a throwing onSigned aborts the send (review L290@0b6e6a0) | CLOSED | L1 grep: `settleUnderLock`, `onSigned` found |
-| T-24-11213 | 24-12 | Denial of service | an anti-rug sell held behind a public transaction stuck at the routine ceiling (D-05 keeps the lock) | critical | mitigate | D-57 takeover: the settle lends the stuck nonce to the first queued eligible op, which signs on it at ≥ 12.5% within the anti-rug ceiling; boot rule anti-rug ceiling ≥ 1.125 × routine so the takeover always fits; claims antirug-waits-behind-ceiling-stuck-buy (EIP-1559 and legacy), antirug-waits-behind-ceiling-stuck-deliberate-buy, antirug-waits-behind-own-stuck-approval, antirug-waits-behind-stuck-routine-fallback | OPEN | Weakened (2026-12-06 re-check, slice X, confirmed by the orchestrator's code read): a takeover-tagged record reaches a budgeted lender's hook, which runs the budget check for every record but a cancel: exitEngine.ts:3283-3290 (full private sell, via bloxroute.ts:64-66, d030327b) and :1298-1301/:1505-1508 (V2/V3 public fallback `beforeSend`, 24-28 AUD-API-022/032); an expired dashboard or Emergency Sell All budget throws into the taker's recordSigned (txSettle.ts:572), so the anti-rug (or next emergency) sell sends nothing and ends budget-expired. The claims above use buy and routine lenders only [X re-check 2026-12-06] |
+| T-24-11213 | 24-12 | Denial of service | an anti-rug sell held behind a public transaction stuck at the routine ceiling (D-05 keeps the lock) | critical | mitigate | D-57 takeover: the settle lends the stuck nonce to the first queued eligible op, which signs on it at ≥ 12.5% within the anti-rug ceiling; boot rule anti-rug ceiling ≥ 1.125 × routine so the takeover always fits; claims antirug-waits-behind-ceiling-stuck-buy (EIP-1559 and legacy), antirug-waits-behind-ceiling-stuck-deliberate-buy, antirug-waits-behind-own-stuck-approval, antirug-waits-behind-stuck-routine-fallback | CLOSED | Closed 2026-12-08 by the 24-31 security re-check (D-635): not reachable at HEAD (the one `createExitBudget(` caller, Emergency Sell All, src/api/emergencyJob.ts:207, settles on the never-lent antirug-sell leg, src/utils/txSettle.ts:321 and :352); its live cases WR-66 and WR-75 fixed by AUD-EXIT-049 (0911b807); backstop `privateSellSignedHook` and `fallbackSellSignedHook` (src/exitEngine.ts:3806-3832) proven by test/realpath/exitTakeoverBackstop.test.ts (2/2 at cd339079). Before: Weakened (2026-12-06 re-check, slice X, confirmed by the orchestrator's code read): a takeover-tagged record reaches a budgeted lender's hook, which runs the budget check for every record but a cancel: exitEngine.ts:3283-3290 (full private sell, via bloxroute.ts:64-66, d030327b) and :1298-1301/:1505-1508 (V2/V3 public fallback `beforeSend`, 24-28 AUD-API-022/032); an expired dashboard or Emergency Sell All budget throws into the taker's recordSigned (txSettle.ts:572), so the anti-rug (or next emergency) sell sends nothing and ends budget-expired. The claims above use buy and routine lenders only [X re-check 2026-12-06] |
 | T-24-11214 | 24-12 | Tampering | a cancelled buy reported as landed, a trades row built from the anti-rug sell's receipt, or its intent left open or resolved landed-not-ours after a crash | high | mitigate | the takeover hash appended to the cancelled op's record (tagged) before broadcast; outcome decided from chain truth when the lock returns; one intent-outcome rule live and at boot; KP-takeover | CLOSED | Re-opened 2026-12-05 (3ac51573's cancel passed no onSigned), fixed by 24-30: d030327b (AUD-TX-052, D-600): bloxroute.ts:456 passes cancelOnSigned :57-74 (takeover tagged, its throw reaches the taker; cancel tagged); recorded bot.ts:487-499/:1533-1545; ownIntentHashes db.ts:689-691 at every buy reader; decideIntent takeover :4333, cancel :4343, live :4984, boot :4414; AUD-TX-052 3 claims (cancel: no trades row) [X re-check 2026-12-06] |
 | T-24-11215 | 24-12 | Tampering | a lent settle, or an ineligible waiter, signing on the stuck nonce while it is unsettled | high | mitigate | lendToPriority eligible only for ops in TAKEOVER_ELIGIBLE_OPS (anti-rug here; Emergency Sell All from 24-18, D-58); isActive() asserted before every replacement sign; an 'antirug-sell'-leg settle never lent; txSettle cases with mutation REDs | CLOSED | L1 grep: `lendToPriority`, `isActive`, `txSettle` found |
 | T-24-11216 | 24-12 | Repudiation | a cancelled routine exit counted as a failed exit (routine pause after repeats, breaker slot) or dropped silently | medium | mitigate | preempted-by-antirug writes no exit_failed_held, no exit_failure_count increment, no breaker slot; one alert naming both transactions; claim antirug-waits-behind-stuck-routine-fallback | CLOSED | L1 grep: `preempted-by-antirug`, `antirug-waits-behind-stuck-routine-fallback` found |
@@ -397,6 +397,23 @@ Only 24-09-SUMMARY.md has a `## Threat Flags` section, and it says "None".
 | T-24-13001 | 24-30 | Tampering | exit attempt decided from a missing receipt (tier sold twice) | high | mitigate | Task 1 (D-599) | CLOSED | Same fix as T-24-11711, b1f370b8: no not-landed from a missing receipt alone in the nonce-used branch, exitEngine.ts:4110-4147 (foreign tx found :4137-4140); AUD-EXIT-048 1/1, AUD-EXIT-034 :: buy-on-freed-nonce-skips-fallback 1/1, exitAttemptKillPoints 6/6 at gate run E a090291e [X re-check 2026-12-06] |
 | T-24-13002 | 24-30 | Repudiation | buy intent mislabelled after a bloXroute cancel | high | mitigate | Task 2 (D-600) | CLOSED | Same fix as T-24-11214, d030327b: cancel/takeover tagged bloxroute.ts:57-74, :456; never a buy hash db.ts:689-691; preempted bot.ts:4333-4339, cancelled :4343-4349; AUD-TX-052 3/3, AUD-TX-039 2/2, buyIntentKillPoints 12/12 at gate run E. The exit-sell side has no test of its own (see Notes) [X re-check 2026-12-06] |
 | T-24-13003 | 24-30 | Information disclosure | R10 on the real .env | high | mitigate | Task 5; record holds no secret; seal scan | CLOSED | 91e7b932 records operator_run_24_30 after d030327b: exit 0, settings valid, failing_keys [], verdict untouched; value-free scan of 24-R10-PREFLIGHT-GAPS.json and r9/24-30-preflight-rehearsal.json: no secret value (64-hex are labelled sha256); SEAL-24c scan 5725fe50..6ec834d3: 26 commits, 0 hits [X re-check 2026-12-06] |
+| T-24-13101 | 24-31 | Tampering | buy gate trusts a decoy EIP-1967 slot or misses a self-upgradeable proxy (CR-19, WR-58) | high | mitigate | CR-19 refused (decoy slot, CALLCODE counted); WR-58 transferred to Phase 29 (D-669) | CLOSED | bytecodeScan.ts:145, :516-524 (d607dade); AUD-BUY-059 green; WR-58 deferred (24-REVIEW-DISPOSITION.md) |
+| T-24-13102 | 24-31 | Information disclosure | RPC key in alert text and the dashboard broadcast (CR-20, IN-60, IN-61) | high | mitigate | CR-20: alert error text redacted and capped, the notifier caps every alert; IN-60, IN-61 transferred to Phase 29 (D-669) | CLOSED | bot.ts:4571-4572 and its alert sites; notifier.ts:95-103 (a3bb16f6); AUD-DB-042 2/2 |
+| T-24-13103 | 24-31 | Denial of service | anti-rug sell blocked behind the guard window or an incomplete scan (CR-22, CR-23) | high | mitigate | one window-0 reconcile after a bounded target-block wait (D-625); consumed-nonce attribution bounded by PUBLIC_TX_WAIT_MS | CLOSED | exitEngine.ts:3296-3310 (1d8fa40d); txSettle.ts:349, :459, :685-703 (eab440b7); AUD-EXIT-050, AUD-TX-054 2/2 each |
+| T-24-13104 | 24-31 | Denial of service | anti-rug fallback skipped on a late lender, a lost race or a cancel at the routine ceiling (CR-24, WR-74, WR-82, WR-76) | high | mitigate | CR-24: lender hashes written before the Flashbots fan-out; WR-74, WR-76, WR-82 transferred to Phase 29 (D-669) | CLOSED | flashbots.ts:541, :582 (5288c95f); AUD-TX-056 green |
+| T-24-13105 | 24-31 | Tampering | a rug missed through timing, chunk counting or subscription gaps (CR-21, CR-25, CR-26, WR-83..WR-87) | high | mitigate | CR-21, CR-25, CR-26 fixed; WR-83..WR-87 transferred to Phase 29 (D-669) | CLOSED | bot.ts:5464-5536 (97ed73a4); detector.ts:422, :456, :525, :2502 (4e87a768); detector.ts:582, :2171, :2335 (a11daff4); the three tests green |
+| T-24-13106 | 24-31 | Tampering | a second signer at the live upgrade (CR-27) | high | mitigate | while db:upgrade holds the database the boot refuses DB_OPEN_ELSEWHERE; the live upgrade stays operator-run | CLOSED | main.ts:272; STATE.md db:upgrade HOLD line (D-636) |
+| T-24-13107 | 24-31 | Repudiation | gate tools pass a broken state (CR-28, WR-100, WR-101, IN-86, IN-87) | high | mitigate | CR-28 census ties both halves of the lock key; WR-101, IN-86, IN-87 R9 per row; WR-100 transferred to Phase 29 (D-669) | CLOSED | check-signing-census.ts:983-998 (7730c155), self-test 102/102; check-real-db-migration.ts (a1e7d9de) |
+| T-24-13108 | 24-31 | Elevation of privilege | snipes while the breaker halts anti-rug exits (WR-61) | medium | transfer | Phase 29 with D-624 (D-669) | CLOSED | WR-61 deferred in 24-REVIEW-DISPOSITION.md; ROADMAP Phase 29 carried line |
+| T-24-13109 | 24-31 | Repudiation | false money figures or protection claims on the dashboard (WR-90..WR-96, IN-84, IN-85) | medium | transfer | Phase 29 (D-669); Tasks 18, 19, 23 not run | CLOSED | 24-REVIEW-DISPOSITION.md deferred rows |
+| T-24-13110 | 24-31 | Denial of service | mis-unit or too-short timing values accepted (WR-88, WR-89) | medium | transfer | Phase 29 with D-626, D-627 (D-669) | CLOSED | 24-REVIEW-DISPOSITION.md; ROADMAP Phase 29 carried line |
+| T-24-13111 | 24-31 | Denial of service | a dashboard port conflict found after positions are armed (WR-65) | medium | transfer | Phase 29 (D-669); the operator is told to set a free DASHBOARD_PORT before a live start | CLOSED | STATE.md db:upgrade HOLD line |
+| T-24-13112 | 24-31 | Information disclosure | R10 on the real .env | high | mitigate | operator-run; record holds no secret; seal scan | CLOSED | 24-R10-PREFLIGHT-GAPS.json operator_run_24_31 (2ea3b6d4): exit 0, data/ untouched, no URL, address or key; SEAL-24d scan 0 hits |
+| T-24-13113 | 24-31 | Tampering | the seeded dashboard run touching data/ | low | transfer | Task 23 not run (D-669) | CLOSED | no seeded dashboard run in 24-31 |
+| T-24-13114 | 24-31 | Elevation of privilege | a lender hook failure on a takeover-tagged record refuses a D-57 taker (T-24-11213 live cases WR-66, WR-75) | critical | mitigate | a lender that cannot record a takeover hash logs, alerts and lets the taker send | CLOSED | txSettle.ts:611-615; bloxroute.ts:68-89; exitEngine.ts:3950; bot.ts:525-531, :1582-1588 (0911b807); AUD-EXIT-049 3/3 |
+| T-24-13115 | 24-31 | Elevation of privilege | an older-build bot under another user or home stays invisible to db:upgrade and the boot (CR-27) | high | mitigate | D-636: exclusive-mode open held from before the backup to the commit; legacy per-user lock read in two home folders; operator confirms no bot of any version runs | CLOSED | processLock.ts:325, :373, :424-461, :471; main.ts:270-272; db-upgrade.ts:224, :240-248 (4c401619); AUD-SCRIPTS-020 6/6 |
+| T-24-13116 | 24-31 | Tampering | test children writing lock files into the operator's real profile | low | mitigate | every db-upgrade child gets a temp homeOverride; the legacy-lock check only reads | CLOSED | the five spawners (dbUpgrade.test.ts:109, AUD-DB-034, AUD-DB-043, AUD-SCRIPTS-016, AUD-SCRIPTS-020); processLock.ts:312-315, :355, :376 |
+| T-24-13117 | 24-31 | Denial of service | the boot and db:upgrade refuse while another process (a database viewer) has data/bot.db open | low | accept | D-636 accepted side effect; the refusal names the database and the cause | CLOSED | AR-24-29; processLock.ts:445-450; db-upgrade.ts:243-244 |
 | T-24-SC | 24-30 | Tampering | package installs | high | mitigate | none; any install is a STOP | CLOSED | `git log 98856b18..HEAD -- package.json package-lock.json dashboard/package.json dashboard/package-lock.json` empty: nothing installed, removed or upgraded in 24-30 [X re-check 2026-12-06] |
 
 *Status: open · closed · open — below {block_on} threshold (non-blocking)*
@@ -407,7 +424,7 @@ Only 24-09-SUMMARY.md has a `## Threat Flags` section, and it says "None".
 
 ## Open at the Block Threshold (blocking)
 
-T-24-11711 and T-24-11214, opened by the 2026-12-05 re-check, are CLOSED by plan 24-30 (b1f370b8, d030327b; re-checked 2026-12-06, slice X). The 2026-12-06 re-check opened one more:
+T-24-11711 and T-24-11214, opened by the 2026-12-05 re-check, are CLOSED by plan 24-30 (b1f370b8, d030327b; re-checked 2026-12-06, slice X). The 2026-12-06 re-check opened one more: **That one, T-24-11213, is CLOSED by the 2026-12-08 re-check after plan 24-31 (not reachable at HEAD per D-635, its live cases fixed by AUD-EXIT-049, 0911b807, with the backstop); the row below is kept as the record of what was open. Nothing is open at the block threshold.**
 
 | Threat | Severity | What is open | Introduced by | Fix direction |
 |--------|----------|--------------|---------------|---------------|
@@ -456,6 +473,7 @@ None since 2026-12-05 (plan 24-29). Both rows below were open at the 2026-11-20 
 | AR-24-26 | T-24-SC (24-19) | npm/pip/cargo installs: no package is installed in this plan | Plan threat model (24-19-PLAN.md, disposition accept) | 2026-11-20 |
 | AR-24-27 | T-24-SC (24-20) | npm/pip/cargo installs: no package is installed in this plan | Plan threat model (24-20-PLAN.md, disposition accept) | 2026-11-20 |
 | AR-24-28 | T-24-SC (24-21) | npm/pip/cargo installs: no package is installed in this plan | Plan threat model (24-21-PLAN.md, disposition accept) | 2026-11-20 |
+| AR-24-29 | T-24-13117 (24-31) | The boot and `npm run db:upgrade` refuse while any other process, a database viewer included, has data/bot.db open, and nothing else can open it while db:upgrade runs (D-636): the price of seeing an older-build bot or any writer. The refusal names the database and the cause, and the operator closes the other program. | operator (D-636) | 2026-12-07 |
 
 *Accepted risks do not resurface in future audit runs.*
 
@@ -492,8 +510,8 @@ None since 2026-12-05 (plan 24-29). Both rows below were open at the 2026-11-20 
 
 - [x] All threats have a disposition (mitigate / accept / transfer)
 - [x] Accepted risks documented in Accepted Risks Log
-- [ ] `threats_open: 0` confirmed (1 open: T-24-11213, critical, since the 2026-12-06 re-check; T-24-11711 and T-24-11214 closed by 24-30)
-- [ ] `status: verified` set in frontmatter (draft until T-24-11213 closes)
+- [x] `threats_open: 0` confirmed (2026-12-08 re-check after 24-31: T-24-11213 closed; 24-31 rows T-24-13101..T-24-13117 closed or transferred under D-669)
+- [x] `status: verified` set in frontmatter (2026-12-08)
 
 **Approval:** verified 2026-11-20. threats_open is 0. Two medium rows stay open below the block threshold, each with an operator ruling: the T-24-11805 fix and the T-24-12002 review are both ordered.
 
@@ -514,3 +532,11 @@ None since 2026-12-05 (plan 24-29). Both rows below were open at the 2026-11-20 
 | Threats found | 298 |
 | Closed | 297 |
 | Open | 1 |
+
+## Security Audit 2026-12-08
+
+| Metric | Count |
+|---|---|
+| Threats found | 19 |
+| Closed | 19 |
+| Open | 0 |
