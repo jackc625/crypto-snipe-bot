@@ -11,11 +11,16 @@
 // dbUpgradeChild.ts through spawnRailedChild: VITEST unset, the sentinel env, DB_PATH the temp
 // data/bot.db, a throwaway repo-like folder as its working folder, fixtures/tempRepo.ts), on a current
 // database with an empty trades table and a legacy .bot-state.json, so the upgrade imports it and the
-// rename waits for the commit. The rename is made to fail by a read-only .bot-state.json.bak: on
-// Windows (where the bot runs) a rename may not replace a read-only file (EPERM). The review's other
-// way, a .bot-state.json.bak directory, cannot reach the rename: backup-state.ts requires
+// rename waits for the commit. The rename is made to fail the way this platform refuses one: on
+// Windows (where the bot runs) a rename may not replace a read-only file (EPERM), so
+// .bot-state.json.bak is made read-only; on Linux and macOS a rename needs write permission on the
+// folder and ignores the target's mode (CI run 48146835710: the read-only target did not stop it), so
+// the repo folder itself is made read-only for the run. The upgrade writes only under data/, the
+// backup root, its temp home and the lock folder, so nothing else it does is refused. The review's
+// other way, a .bot-state.json.bak directory, cannot reach the rename: backup-state.ts requires
 // .bot-state.json.bak to be a file, so the backup refuses first (DB_UPGRADE_BACKUP_FAILED). A probe
-// rename in the same temp folder proves the rename really fails here before the script runs.
+// rename in a temp folder, blocked the same way, proves the rename really fails here before the
+// script runs.
 // The script takes the machine-wide process lock of the sentinel wallet, so the case runs inside
 // withSentinelWalletMutex and removes the sentinel lock file afterwards (as dbUpgrade.test.ts does).
 //   Correct:  exit 0, the "upgraded 17 -> 17" line printed, and a WARNING that the file was imported
@@ -47,22 +52,35 @@ const CHILD_TIMEOUT_MS = 200_000;
 const TEST_TIMEOUT_MS = 240_000;
 const UPGRADE_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbUpgradeChild.ts');
 
-/** True when renaming a file onto a read-only file fails in `dir` (the condition this case needs). */
-function renameOntoReadOnlyFails(dir: string): boolean {
+const IS_WIN = process.platform === 'win32';
+
+/** Make a rename onto `bak` in `dir` fail, this platform's way (see the header); returns the undo. */
+function blockRename(dir: string, bak: string): () => void {
+    if (IS_WIN) {
+        fs.chmodSync(bak, 0o444);
+        return () => fs.chmodSync(bak, 0o644);
+    }
+    fs.chmodSync(dir, 0o555);
+    return () => fs.chmodSync(dir, 0o755);
+}
+
+/** True when blockRename really makes a rename fail on this machine (the condition this case needs), shown on a probe folder. */
+function renameBlockedHere(root: string): boolean {
+    const dir = path.join(root, 'rename-probe');
+    fs.mkdirSync(dir);
     const from = path.join(dir, 'probe.json');
     const to = path.join(dir, 'probe.json.bak');
     fs.writeFileSync(from, '{}');
     fs.writeFileSync(to, 'x');
-    fs.chmodSync(to, 0o444);
+    const unblock = blockRename(dir, to);
     try {
         fs.renameSync(from, to);
         return false;
     } catch {
         return true;
     } finally {
-        fs.chmodSync(to, 0o644);
-        fs.rmSync(from, { force: true });
-        fs.rmSync(to, { force: true });
+        unblock();
+        fs.rmSync(dir, { recursive: true, force: true });
     }
 }
 
@@ -87,8 +105,8 @@ describe('AUD-SCRIPTS-016: db:upgrade and a legacy JSON rename that fails after 
         const json = path.join(repo, '.bot-state.json');
         fs.writeFileSync(json, JSON.stringify({ sniped: { '0xAbC': { txHash: '0x01', timestamp: 1700000000000, status: 'sold' } } }));
         const bak = path.join(repo, '.bot-state.json.bak');
-        expect(renameOntoReadOnlyFails(root), 'a rename onto a read-only file fails on this machine (the case needs it)').toBe(true);
-        fs.chmodSync(bak, 0o444);
+        expect(renameBlockedHere(root), 'a rename can be made to fail on this machine (the case needs it)').toBe(true);
+        const unblock = blockRename(repo, bak);
 
         let run: CliResult | undefined;
         const ledgerRunId = newCaseId('scripts016');
@@ -108,7 +126,7 @@ describe('AUD-SCRIPTS-016: db:upgrade and a legacy JSON rename that fails after 
                 }
             });
         } finally {
-            fs.chmodSync(bak, 0o644);
+            unblock();
         }
         const r = run!;
         onTestFailed(() => {
