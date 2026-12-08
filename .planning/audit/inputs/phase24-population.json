@@ -1494,6 +1494,13 @@
       "card": "OD-6",
       "wave": "D",
       "severity": "S1"
+    },
+    {
+      "id": "AUD-DB-042",
+      "ruling": "D-01",
+      "card": "OD-6",
+      "wave": "D",
+      "severity": "S1"
     }
   ],
   "removals": []
