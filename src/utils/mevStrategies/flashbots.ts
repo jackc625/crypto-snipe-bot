@@ -434,6 +434,9 @@ export class FlashbotsMevStrategy implements MevStrategy {
       }
 
       const targetBlock = (await provider.getBlockNumber()) + 1;
+      // Plan 24-31 (AUD-EXIT-050, D-625): the bot's clock right after the head read that plans the targets; the
+      // exit guard's wait for the last target block is bounded from it.
+      const lastTargetPlannedAt = Date.now();
       // AUD-TX-012: the last block this attempt's bundle targets (the same signed bytes go to
       // targetBlock .. targetBlock + MEV_BUY_TARGET_BLOCKS - 1); it cannot land after it.
       const lastTargetBlock = targetBlock + bundleTargetBlocks() - 1;
@@ -534,6 +537,9 @@ export class FlashbotsMevStrategy implements MevStrategy {
         if (broadcast) {
           broadcast.signedTxHash = signedTxHash;
           broadcast.submittedNonce = a.nonce;
+          // Plan 24-31 (AUD-EXIT-050, D-625): the attempt's last target block and when its targets were planned.
+          broadcast.lastTargetBlock = lastTargetBlock;
+          broadcast.lastTargetPlannedAt = lastTargetPlannedAt;
         }
         return { signedTxHash, submittedNonce: a.nonce, nativeConfirmed: false, lastTargetBlock, waitUntilCannotLand };
       }
@@ -566,6 +572,10 @@ export class FlashbotsMevStrategy implements MevStrategy {
       if (broadcast) {
         broadcast.signedTxHash = realHash;
         broadcast.submittedNonce = submittedNonce;
+        // Plan 24-31 (AUD-EXIT-050, D-625): written before the fan-out too, so a fan-out that throws mid-way
+        // still leaves them (a planned block the fan-out never reached only lengthens the guard's bounded wait).
+        broadcast.lastTargetBlock = lastTargetBlock;
+        broadcast.lastTargetPlannedAt = lastTargetPlannedAt;
       }
 
       // D-PRIVATE-INCLUSION-HARDEN mech 1 + 2: MULTI-BUILDER fanout via a RAW

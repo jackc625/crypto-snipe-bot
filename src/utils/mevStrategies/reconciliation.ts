@@ -1243,9 +1243,16 @@ export async function submitWithReconciliation(
   // re-read nonce. Taking that advanced nonce as a lost race (the plain nonce-advanced branch) would
   // end the sell with a false "landed-not-ours" alarm and skip its public fallback every time.
   // After its LAST attempt (no further attempt follows) a routine sell does not step aside: its
-  // escalation ends at once and releases the lock, and the decided attempt is cleared from the
-  // caller's handle, so the no-double-sell guard does not read the nonce the priority op is about to
-  // consume as a sale of ours (that would skip the public fallback).
+  // escalation ends at once, and the decided attempt is cleared from the caller's handle, so the
+  // no-double-sell guard does not read the nonce the priority op is about to consume as a sale of ours
+  // (that would skip the public fallback). Since plan 24-27 (AUD-EXIT-034) that guard runs inside the
+  // private sell's lock hold (src/exitEngine.ts submitPrivateSell's afterMiss), so the lock is released
+  // once the guard decided. Plan 24-31 (AUD-EXIT-050, 24-REVIEW.md CR-22, D-625; replaces D-466): the
+  // guard does not run a second confirm window. It waits only until the head is past the last
+  // attempt's Flashbots lastTargetBlock (a bounded wait), reconciles that attempt once with window 0
+  // and releases the lock, so a queued priority op waits at most that residual wait. Basis: under the
+  // lock the public fallback signs at the same nonce, so a late private landing and the fallback
+  // cannot both mine.
   // The AUD-EXIT-014 attempt-boundary rules apply to the private sell escalation (escalatePrivateSell
   // sets sellEscalation), not to every send on a sell leg (plan 24-12: the leg is the fee leg).
   const sellScope = broadcast?.sellEscalation === true ? currentNonceLockScope(cfg.chain, wallet.address) : null;
@@ -1289,6 +1296,9 @@ export async function submitWithReconciliation(
         broadcast.signedTxHash = undefined;
         broadcast.submittedNonce = undefined;
         broadcast.lenderHashes = undefined;
+        // Plan 24-31 (AUD-EXIT-050, D-625): the decided attempt's target block goes with it.
+        broadcast.lastTargetBlock = undefined;
+        broadcast.lastTargetPlannedAt = undefined;
       }
       return 'decided-not-landed';
     }

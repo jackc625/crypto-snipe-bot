@@ -83,17 +83,26 @@ describe('AUD-EXIT-034: a buy on the nonce freed during the no-double-sell guard
             },
         });
         // The guard decided under the private sell's lock hold: not inconclusive, the exit sold, and the private
-        // attempt resolved not-landed (the nonce was used by another transaction of the wallet).
+        // attempt resolved not-landed from the transaction found on chain at its nonce (plan 24-30, D-599).
         expect(opLogged('exit.fallback.failsafe.inconclusive', fromLog)).toBe(false);
         expect(result).toBe(true);
         expect(privateAttempt?.state).toBe('not-landed');
-        const outcome = JSON.parse((sc.graph.db.prepare("SELECT outcome_json FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1").get(pos.tradeId) as { outcome_json: string }).outcome_json) as { reason: string; hash?: string };
-        expect(outcome.reason).toBe('nonce-used-by-other');
-        // B's buy, queued while the guard held the lock, signed at the freed nonce; the fallback signed at the next.
+        const attemptRow = sc.graph.db.prepare("SELECT nonce, outcome_json FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1").get(pos.tradeId) as { nonce: number; outcome_json: string };
+        const outcome = JSON.parse(attemptRow.outcome_json) as { reason: string; hash?: string };
         const bMined = node.submitted.find((x) => bBuys().includes(x.hash) && node.isMined(x.hash))!;
-        // Plan 24-30 (D-599): decided from the transaction found on chain at the nonce, B's buy.
-        expect(outcome.hash?.toLowerCase()).toBe(bMined.hash.toLowerCase());
         const fallback = sellsSince(sc, fromSubmit).find((x) => x.route === 'public' && node.succeeded(x.hash))!;
-        expect(fallback.tx.nonce).toBe(bMined.tx.nonce + 1);
+        // Plan 24-31 (AUD-EXIT-050, D-625): the guard no longer holds the lock for a second confirm window, so which
+        // op signs first at the nonce the private attempt left free depends on whether B's buy queued before the guard
+        // released: B's buy (then the attempt is decided from B's buy, nonce-used-by-other, and the fallback signs at
+        // the next nonce), or the fallback itself (nonce-used-by-attempt, B's buy at a later nonce). Both are correct.
+        if (bMined.tx.nonce === attemptRow.nonce) {
+            expect(outcome.reason).toBe('nonce-used-by-other');
+            expect(outcome.hash?.toLowerCase()).toBe(bMined.hash.toLowerCase());
+            expect(fallback.tx.nonce).toBe(bMined.tx.nonce + 1);
+        } else {
+            expect(fallback.tx.nonce).toBe(attemptRow.nonce);
+            expect(outcome.reason).toBe('nonce-used-by-attempt');
+            expect(bMined.tx.nonce).toBeGreaterThan(fallback.tx.nonce);
+        }
     });
 });

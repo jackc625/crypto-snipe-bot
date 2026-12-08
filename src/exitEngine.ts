@@ -23,6 +23,7 @@ import { TakeoverLostRaceError } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
 import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides, type ReconcileOutcome } from './utils/mevStrategies/reconciliation';
+import { bundleTargetBlocks, waitPastTargetBlock } from './utils/mevStrategies/flashbots';
 import { decodeReceipt } from './utils/receiptDecoder';
 import { scanForWalletNonce } from './utils/walletNonceScan';
 import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateApproval';
@@ -3281,10 +3282,32 @@ async function fullSellLocked(
             let recon: ReconcileOutcome | null = null;
             if (missed.lastSignedHash && missed.lastNonce != null) {
                 const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain);
+                // Plan 24-31 (AUD-EXIT-050, 24-REVIEW.md CR-22, D-625; replaces D-466): no second confirm window
+                // under the lock. The escalation already ran the window on this attempt. When the last attempt is
+                // a Flashbots bundle, wait only until the head is past its last target block (after it the bundle
+                // cannot land), then reconcile once with window 0 and release. The wait's bound is elapsed time from
+                // existing settings: the head is past lastTargetBlock (that head + MEV_BUY_TARGET_BLOCKS) about
+                // MEV_BUY_TARGET_BLOCKS + 1 block times after the read that planned it, and RPC_TIMEOUT_MS covers
+                // that read and propagation. waitForHead fixes its end when it starts, logs a failed read and polls
+                // on within the bound, and never sleeps past the end, so a failed or non-advancing head read cannot
+                // extend it (the wait ends at the bound plus at most the one head read in flight). A release at the
+                // bound while the last bundle could still land in a late block is safe: under the lock the public
+                // fallback signs at the same nonce, so a late private landing and the fallback cannot both mine.
+                if (missed.lastTargetBlock !== undefined) {
+                    const plannedAt = missed.lastTargetPlannedAt ?? Date.now();
+                    const boundMs = Math.max(0, plannedAt + (bundleTargetBlocks() + 1) * ctx.chain.blockTimeMs + readEnvNumber('RPC_TIMEOUT_MS') - Date.now());
+                    const end = await waitPastTargetBlock(ctx.httpProvider, missed.lastTargetBlock, boundMs, rcfg.pollMs);
+                    ctx.log.info(
+                        { token: tokenAddress, reason, end, lastTargetBlock: missed.lastTargetBlock, boundMs, signedTxHash: missed.lastSignedHash, submittedNonce: missed.lastNonce, op: 'exit.guard.target-wait' },
+                        end === 'passed'
+                            ? "No-double-sell guard: the last private attempt's last target block has passed; reconciling it once"
+                            : "No-double-sell guard: the bound for the last private attempt's last target block passed; reconciling it once (the public fallback signs at the same nonce)",
+                    );
+                }
                 // AUD-TX-051 (CR-14, D-57): a last attempt that is a takeover left unsettled is reconciled
                 // against its lender's receipts too (one nonce, one transaction).
                 recon = await reconcileInclusion(
-                    missed.lastSignedHash, missed.lastNonce, ctx.wallet, ctx.httpProvider, rcfg.confirmWindowMs, rcfg.pollMs,
+                    missed.lastSignedHash, missed.lastNonce, ctx.wallet, ctx.httpProvider, 0, rcfg.pollMs,
                     missed.lastLenderHashes !== undefined && missed.lastLenderHashes.length > 0 ? { lenderHashes: missed.lastLenderHashes } : {},
                 );
             }

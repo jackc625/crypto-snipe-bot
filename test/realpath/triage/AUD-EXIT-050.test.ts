@@ -20,13 +20,24 @@
 // anti-rug sell is signed within one attempt window (MEV_BUY_TARGET_BLOCKS x the chain's block time) after A's last
 // attempt was decided, not after a second confirm window.
 //
+// Converted to fixedBug with the fix (D-625): inside the lock hold, afterMiss waits only until the head is past the
+// last attempt's Flashbots lastTargetBlock (waitPastTargetBlock, bounded by lastTargetPlannedAt +
+// (MEV_BUY_TARGET_BLOCKS + 1) x block time + RPC_TIMEOUT_MS, existing settings only), reconciles that attempt once
+// with window 0 and releases the lock.
+//
+// Plain case stalled-head-wait-ends-at-bound (added with the fix; it pins the wait the fix adds): A's last attempt
+// misses, the head reaches its first target block and then no block is mined (the head stays below its last target
+// block), and the head reads during A's guard wait fail on alternate polls (failNext on eth_blockNumber). B's
+// anti-rug exit is queued before A's wait starts. A's guard logs exit.guard.target-wait with end 'bound', reconciles
+// A's last attempt once more, and B is signed within the bound.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256, getAddress } from 'ethers';
 import { encodeResult, type Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
@@ -53,8 +64,8 @@ interface World {
 }
 
 /** B (the scenario token) and A (the second token) both held and armed, their router allowances in place. */
-async function heldAAndB(): Promise<World> {
-    const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) })) as Scenario<'v2'>;
+async function heldAAndB(overrides: Record<string, string> = {}): Promise<World> {
+    const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...liveOverrides(10), ...overrides } })) as Scenario<'v2'>;
     const { node } = sc;
     liveGates(sc, 10);
     const wallet = sc.wallet.address.toLowerCase();
@@ -114,17 +125,95 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
         const bFirst = w.bSells()[0];
         const bSignedAt = bFirst ? firstAt(sc, (e) => e.kind === 'submit' && e.hash === bFirst.hash) : null;
 
-        knownBug(ctx, 'AUD-EXIT-050', {
+        // closes-finding: AUD-EXIT-050
+        fixedBug(ctx, 'AUD-EXIT-050', {
             claim: 'second-window-delays-antirug',
             correct: { bSignedWithinOneAttemptWindow: true },
-            observed: { bSignedWithinOneAttemptWindow: false },
             actual: { bSignedWithinOneAttemptWindow: bSignedAt !== null && bSignedAt - decidedAt <= attemptWindowMs },
-            expectedPlain: "A missed private sell checks its last attempt once and releases the wallet: another position's anti-rug sell is signed within one attempt window.",
-            actualPlain: "A missed private sell reconciles its last attempt again for a whole confirm window under the wallet lock: another position's anti-rug sell waits behind it.",
         });
+        // A's guard waited for its last attempt's last target block (already passed) and reconciled it once.
+        expect(opEntries('exit.guard.target-wait', fromLog).map((e) => e.end)).toEqual(['passed']);
         expect(getAddress(sc.token)).not.toBe(getAddress(a.token));
 
         // Let both exits end before teardown.
+        await driveChain(sc, { mode: 'land', landIf: (s) => !isAPrivate(s), until: () => aResult !== undefined && bResult !== undefined, what: 'both exits ending', maxVirtualMs: 600_000 });
+    });
+
+    // Case (b), stalled head (plan check, reviews loop 1, warning 2): a plain case that pins the wait the fix adds
+    // (D-625): the guard's wait for A's last target block ends at its elapsed-time bound when the head stays below
+    // that block and the head reads fail on alternate polls; a failed or non-advancing head read cannot extend it.
+    it('stalled-head-wait-ends-at-bound: with the head stalled below A\'s last target block and failing head reads, A\'s guard wait ends at its bound, A\'s last attempt is reconciled once more, and B is signed within the bound', { timeout: 300_000 }, async () => {
+        // MEV_CONFIRM_WINDOW_MS at 12000 (one ETH block time, D-626's floor): A's last attempt then ends before the
+        // guard's bound, so the guard really waits, polling the stalled head, until that bound.
+        const w = await heldAAndB({ MEV_CONFIRM_WINDOW_MS: '12000' });
+        const { sc, a } = w;
+        const { node } = sc;
+        const { bundleTargetBlocks } = await import('../../../src/utils/mevStrategies/flashbots');
+        const { reconcileInclusionBoundMs } = await import('../../../src/utils/mevStrategies/reconciliation');
+        const { readEnvNumber } = await import('../../../src/utils/envNumber');
+        const fromLog = recordedLogs().length;
+        const isAPrivate = (s: Submitted): boolean => s.route === 'bundle' && w.aSells().includes(s);
+        let aResult: boolean | 'threw' | undefined;
+        sc.graph.exitEngine.executeFullSell(sc.ctx, a.dex, a.token, null, 'stop-loss', { kind: 'trade', tradeId: w.aTradeId }, 'triage AUD-EXIT-050 stalled head').then(
+            (v) => (aResult = v),
+            () => (aResult = 'threw'),
+        );
+        const aBundles = (): Submitted[] => w.aSells().filter((s) => s.route === 'bundle');
+        await driveChain(sc, { mode: 'land', landIf: (s) => !isAPrivate(s), until: () => aBundles().length === 2, what: "A's last private attempt sent", maxVirtualMs: 300_000 });
+        const aLast = aBundles()[1];
+        const lastSentAt = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === aLast.hash)!.at;
+        // B's anti-rug exit, queued for the wallet before A's guard wait starts.
+        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+        let bResult: boolean | 'threw' | undefined;
+        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId: w.bTradeId }, RUG).then(
+            (v) => (bResult = v),
+            () => (bResult = 'threw'),
+        );
+        // The head reaches A's last attempt's first target block, then the node mines nothing more: the head stays
+        // below the attempt's last target block.
+        while (node.head < aLast.targetBlocks[0]) node.mine({ include: [] });
+        const lastTarget = aLast.targetBlocks[aLast.targetBlocks.length - 1];
+        expect(node.head).toBeLessThan(lastTarget);
+        // Every second head read during A's guard wait fails (armed from A's escalation giving up), up to two polls
+        // before the bound the wait can reach at the latest; the read at the bound answers. (A read that failed at the
+        // bound would be answered again to B's sign-time head read at the same fake instant from ethers' 250 ms
+        // request cache, and fail B's attempt: not the wait this case pins.)
+        const rpc = readEnvNumber('RPC_TIMEOUT_MS');
+        const pollMs = readEnvNumber('MEV_CONFIRM_POLL_MS');
+        const failUntil = lastSentAt + (bundleTargetBlocks() + 1) * sc.ctx.chain.blockTimeMs + rpc - 2 * pollMs;
+        let flip = false;
+        const inWait = (): boolean => opLogged('exit.private.not-landed', fromLog) && !opLogged('exit.guard.target-wait', fromLog) && Date.now() < failUntil;
+        const headFault = node.failNext('eth_blockNumber', { times: 1_000, after: () => inWait() && (flip = !flip) });
+        await stepUntilTrue(() => opLogged('exit.guard.target-wait', fromLog) && (w.bSells().length > 0 || bResult !== undefined), { what: "A's guard wait ending and B's anti-rug sell signed", stepMs: 50, maxSteps: 10_000 });
+        expect(node.head).toBeLessThan(lastTarget);
+        expect(headFault.fired).toBeGreaterThanOrEqual(2);
+
+        // A's guard wait ended at its bound.
+        const waits = opEntries('exit.guard.target-wait', fromLog);
+        expect(waits).toHaveLength(1);
+        expect(waits[0].end).toBe('bound');
+        expect(waits[0].lastTargetBlock).toBe(lastTarget);
+        // It really waited (its bound was still ahead when it started) and its failed head reads were logged.
+        expect(waits[0].boundMs as number).toBeGreaterThan(2 * pollMs);
+        expect(opEntries('flashbots.wait.head-error', fromLog).length).toBeGreaterThanOrEqual(1);
+        // Then A's last attempt was reconciled once more (the window-0 reconcile): its receipt read, then, with no
+        // receipt, the wallet's 'latest' nonce read. The receipt read itself does not reach the node
+        // here: it is the same request as the escalation's last read at the same fake instant, which ethers answers
+        // from its 250 ms request cache; the nonce read that follows it does reach the node.
+        const waitSeq = recordedLogs().slice(fromLog).find((l) => l.obj?.op === 'exit.guard.target-wait')!.seq;
+        const wallet = sc.wallet.address.toLowerCase();
+        const reconcileNonceRead = node.callLog.find((c) => c.seq > waitSeq && c.method === 'eth_getTransactionCount' && String((c.params as unknown[])[0]).toLowerCase() === wallet && (c.params as unknown[])[1] === 'latest');
+        expect(reconcileNonceRead).toBeDefined();
+        // B is signed within the bound: A's last attempt sent (at or after its targets were planned), the wait's
+        // bound ((MEV_BUY_TARGET_BLOCKS + 1) x block time + RPC_TIMEOUT_MS) with the one head read in flight at it
+        // (RPC_TIMEOUT_MS), the window-0 reconcile and the balance read.
+        const bound = lastSentAt + (bundleTargetBlocks() + 1) * sc.ctx.chain.blockTimeMs + 2 * rpc + reconcileInclusionBoundMs(0) + rpc;
+        const bFirst = w.bSells()[0];
+        expect(bFirst).toBeDefined();
+        const bSignedAt = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === bFirst.hash)!.at;
+        expect(bSignedAt).toBeLessThanOrEqual(bound);
+
+        // Let both exits end before teardown (the chain moves again).
         await driveChain(sc, { mode: 'land', landIf: (s) => !isAPrivate(s), until: () => aResult !== undefined && bResult !== undefined, what: 'both exits ending', maxVirtualMs: 600_000 });
     });
 });

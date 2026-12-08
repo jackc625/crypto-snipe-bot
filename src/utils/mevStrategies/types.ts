@@ -22,6 +22,15 @@ export interface BroadcastHandle {
    */
   lenderHashes?: readonly string[];
   /**
+   * Plan 24-31 (AUD-EXIT-050, 24-REVIEW.md CR-22, D-625): written by the Flashbots strategy together with
+   * signedTxHash and submittedNonce: the last block the attempt's bundle is sent for (it cannot land after it)
+   * and the bot's clock (epoch ms) right after the head read that planned the attempt's targets. Unset on every
+   * other relay. The exit's no-double-sell guard waits, under its lock hold, only until the head is past that
+   * block (bounded from lastTargetPlannedAt), then reconciles once.
+   */
+  lastTargetBlock?: number;
+  lastTargetPlannedAt?: number;
+  /**
    * AUD-BUY-018 (OD-32, D-16): rebuilds the transaction for each later attempt of the escalation, so
    * every attempt signs calldata with its own fresh swap deadline (now + the window at that build).
    * src/utils/txManager.ts sendTxWithRetry sets it to the caller's builder on every send (a buy since

@@ -172,6 +172,14 @@ export interface PrivateSellResult {
      */
     lastLenderHashes?: readonly string[];
     /**
+     * Plan 24-31 (AUD-EXIT-050, 24-REVIEW.md CR-22, D-625): the last attempt's Flashbots last target block and the
+     * bot's clock (epoch ms) right after the head read that planned it (BroadcastHandle.lastTargetBlock and
+     * lastTargetPlannedAt); unset on the other relays. The guard waits only until the head is past that block,
+     * bounded from lastTargetPlannedAt, then reconciles once with window 0.
+     */
+    lastTargetBlock?: number;
+    lastTargetPlannedAt?: number;
+    /**
      * AUD-EXIT-014: true when the escalation ended at an attempt boundary because an anti-rug exit of
      * the same token upgraded it (that attempt could no longer land); the caller continues the exit
      * with anti-rug settings under the same lock hold.
@@ -272,13 +280,15 @@ export async function escalatePrivateSell(
             'Private escalation did not land within the budget — proceeding to the no-double-sell guard + public fallback',
         );
         if (e instanceof EscalationUpgradedError) {
-            return { landed: false, upgraded: true, lastSignedHash: broadcast.signedTxHash, lastNonce: broadcast.submittedNonce, lastLenderHashes: broadcast.lenderHashes };
+            return { landed: false, upgraded: true, lastSignedHash: broadcast.signedTxHash, lastNonce: broadcast.submittedNonce, lastLenderHashes: broadcast.lenderHashes, lastTargetBlock: broadcast.lastTargetBlock, lastTargetPlannedAt: broadcast.lastTargetPlannedAt };
         }
         return {
             landed: false,
             lastSignedHash: broadcast.signedTxHash,
             lastNonce: broadcast.submittedNonce,
             lastLenderHashes: broadcast.lenderHashes,
+            lastTargetBlock: broadcast.lastTargetBlock,
+            lastTargetPlannedAt: broadcast.lastTargetPlannedAt,
             ...(broadcast.missed ? { missed: broadcast.missed } : {}),
         };
     }

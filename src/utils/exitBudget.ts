@@ -102,9 +102,16 @@ export function createExitBudget(ms: number): ExitBudget {
  *   - each private attempt: the bundle's target blocks x the chain's block time + RPC_TIMEOUT_MS (its slots and
  *     its send), then the attempt's own not-landed decision, a reconcileInclusion over the sell leg's confirm
  *     window (submitWithReconciliation);
- *   - the miss confirmation: the no-double-sell guard reconciles the last private attempt again over the same
- *     confirm window before the public fallback (exitEngine executeFullSell, guard 2a), then re-reads the held
- *     balance (one RPC call);
+ *   - the miss confirmation: the no-double-sell guard (exitEngine executeFullSell, guard 2a, inside the private
+ *     sell's lock hold). Plan 24-31 (AUD-EXIT-050, CR-22, D-625): it no longer runs a second confirm window. It
+ *     waits only for the residual time to the last attempt's last target block, which ends by
+ *     lastTargetPlannedAt + (MEV_BUY_TARGET_BLOCKS + 1) x block time + RPC_TIMEOUT_MS plus one head read. That
+ *     wait lies inside the last attempt's own term: its target blocks x block time and RPC_TIMEOUT_MS for the slots
+ *     and the send, then a confirm bound of the window plus four RPC bounds, which covers the extra block time and
+ *     head read because the window is at least one block time (the default 45000 ms, D-626's 12000 ms floor, and
+ *     no chain's block time above 12000 ms). Then one window-0 reconcile (reconcileInclusionBoundMs(0)) and the
+ *     balance re-read (one RPC call), inside this term, which keeps its earlier value (a full confirm bound and
+ *     one RPC bound) unchanged;
  *   - one public settle (PUBLIC_TX_WAIT_MS): a fallback approval that must settle before the fallback sell.
  * The confirm window is read exactly as the guard reads it (buildReconcileConfig, the sell leg, MEV_CONFIRM_WINDOW_MS)
  * and a reconcile's longest run is reconcileInclusionBoundMs. Emergency Sell All passes 1 (its anti-rug speed: one

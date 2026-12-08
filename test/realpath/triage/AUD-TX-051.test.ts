@@ -41,7 +41,7 @@ import { fixedBug } from '../harness/fixedBug';
 import { stepFor } from '../harness/world';
 import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { BLOCK_MS, ETH_BLOCK_MS, dispatchEthAntiRug, dispatchExit, driveEth, driveWallet, heldT, heldTAndDeliberatePublic, heldU, routineFallbackOfU, senderOf } from './fixtures/AUD-TX-036-takeover';
+import { ETH_BLOCK_MS, dispatchEthAntiRug, dispatchExit, driveEth, driveWallet, heldT, heldTAndDeliberatePublic, heldU, routineFallbackOfU, senderOf } from './fixtures/AUD-TX-036-takeover';
 
 /** The fixed fake time each case drives after the lender mines (see the header). */
 const AFTER_LENDER_MS = 150_000;
@@ -67,16 +67,19 @@ describe('AUD-TX-051: later reconcile windows read a late lender as landed-not-o
         if (!taker) throw new Error('setup: T\'s anti-rug sell was not relayed through bloXroute on the lent nonce');
         r.held.add(taker.hash);
         // The taker's confirm window and the helper's reconcile window end with neither transaction in a block:
-        // the private attempt ends (T's exit.private.not-landed) and the guard's window starts.
-        await driveWallet(sc, { forMs: 180_000, held: r.held, until: () => opEntries('exit.private.not-landed').length > notLandedBefore });
+        // the private attempt ends (T's exit.private.not-landed) and the guard starts. Plan 24-31 (AUD-EXIT-050,
+        // D-625): the guard has no window of its own any more, only one reconcile (window 0) under the lock, so the
+        // lender mines at that reconcile: the guard's wallet nonce read is parked, the lender mines, and the read goes on.
+        const guardNonceRead = node.hold('eth_getTransactionCount', { to: sc.wallet.address, after: () => opEntries('exit.private.not-landed').length > notLandedBefore });
+        await driveWallet(sc, { forMs: 180_000, held: r.held, until: () => guardNonceRead.parkedNow > 0 });
         expect(opEntries('tx.takeover.not-landed').length).toBe(1);
         expect(opEntries('exit.private.not-landed').length).toBe(notLandedBefore + 1);
         expect(opEntries('mev.reconcile.landed-not-ours').length).toBe(0);
-        // The next block, inside the guard's window: the lender's public transaction mines.
-        await stepFor(BLOCK_MS.bsc, 50);
+        // At the guard's reconcile: the lender's public transaction mines.
         node.mine({ include: [r.fallback.hash] });
         expect(node.statusOf(r.fallback.hash)).toBe('mined');
         r.held.delete(r.fallback.hash);
+        guardNonceRead.release();
         await driveWallet(sc, { forMs: AFTER_LENDER_MS, held: r.held });
         const resold = tSells().filter((s) => s.tx.nonce === r.stuckNonce + 1 && node.statusOf(s.hash) === 'mined');
 
