@@ -991,6 +991,8 @@ export class FakeNode {
      * Fail the next matching call(s) of `method` with a JSON-RPC error. `selector` (4-byte hex or
      * a human signature such as `getReserves()`) and `to` narrow an eth_call or eth_estimateGas;
      * `to` also narrows eth_getBalance, eth_getCode, eth_getStorageAt and eth_getTransactionCount by their address.
+     * `blockTag: 'numbered'` (plan 24-31) narrows any of those methods to reads at a block number (historical state,
+     * as a non-archive node refuses it), sparing reads at 'latest', 'pending' and the other named tags.
      * `after` arms the fault only while it returns true, so a fault cannot hit an earlier call.
      * Works for relay methods (eth_sendBundle, eth_callBundle, flashbots_getBundleStatsV2) too.
      * A fault that never fires fails the test in afterEach (assertAllFaultsFired).
@@ -1793,7 +1795,7 @@ export class FakeNode {
         let outcome: Outcome;
         let httpReply: RelayHttpReply | undefined;
         try {
-            const op: Operation = { method, params, to: targetOf(method, params), selector: entry.selector };
+            const op: Operation = { method, params, to: targetOf(method, params), selector: entry.selector, blockTag: entry.blockTag };
             // A fault answers at once; a hold parks the call until released (or torn down).
             const fault = this.faults.find((f): f is Fault => f instanceof Fault && f.claims(op));
             const hold = fault ? undefined : this.faults.find((f): f is Hold => f instanceof Hold && f.claims(op));
@@ -2300,6 +2302,13 @@ export interface OperationMatch {
     to?: string;
     /** Armed only while this returns true (for example once the scenario reached a stage). */
     after?: () => boolean;
+    /**
+     * Plan 24-31 Task 4 (additive): 'numbered' narrows to calls that read state at a block number (a hex quantity,
+     * or an EIP-1898 block object), never at a named tag ('latest', 'pending', 'safe', 'finalized', 'earliest') or
+     * with no tag: historical state, which a non-archive node refuses ("missing trie node", "header not found").
+     * eth_call, eth_estimateGas, eth_getBalance, eth_getCode, eth_getStorageAt and eth_getTransactionCount only.
+     */
+    blockTag?: 'numbered';
 }
 
 export interface FaultOptions extends OperationMatch {
@@ -2340,12 +2349,15 @@ interface Operation {
     params: unknown;
     to: string | undefined;
     selector: string | undefined;
+    /** The call's block tag as received (CallLogEntry.blockTag). */
+    blockTag: unknown;
 }
 
 interface NormalisedMatch {
     selector?: string;
     to?: string;
     after?: () => boolean;
+    blockTag?: 'numbered';
     text: string;
 }
 
@@ -2366,11 +2378,16 @@ function normaliseMatch(method: string, m: OperationMatch): NormalisedMatch {
         if (!ADDRESS_METHODS.has(method)) throw new Error(`fault/hold on ${method}: to applies only to ${[...ADDRESS_METHODS].join(', ')}`);
         to = getAddress(m.to).toLowerCase();
     }
+    if (m.blockTag !== undefined) {
+        if (!ADDRESS_METHODS.has(method)) throw new Error(`fault/hold on ${method}: blockTag applies only to ${[...ADDRESS_METHODS].join(', ')}`);
+        if (m.blockTag !== 'numbered') throw new Error(`fault/hold on ${method}: blockTag must be 'numbered', got ${String(m.blockTag)}`);
+    }
     const parts = [`"${method}"`];
     if (m.selector !== undefined) parts.push(`selector ${m.selector}${m.selector.includes('(') ? ` (${selector})` : ''}`);
     if (to) parts.push(`to ${to}`);
+    if (m.blockTag) parts.push(`at a ${m.blockTag} block`);
     if (m.after) parts.push('after <predicate>');
-    return { selector, to, after: m.after, text: parts.join(', ') };
+    return { selector, to, after: m.after, blockTag: m.blockTag, text: parts.join(', ') };
 }
 
 /** The address an operation targets, lower-case, for the `to` match. */
@@ -2384,10 +2401,17 @@ function targetOf(method: string, params: unknown): string | undefined {
     return undefined;
 }
 
+/** True for a block number (hex quantity) or an EIP-1898 block object; false for a named tag or no tag. */
+function isNumberedBlockTag(tag: unknown): boolean {
+    if (typeof tag === 'string') return /^0x[0-9a-f]+$/i.test(tag);
+    return typeof tag === 'object' && tag !== null && ('blockNumber' in tag || 'blockHash' in tag);
+}
+
 function matches(m: NormalisedMatch, method: string, op: Operation): boolean {
     if (op.method !== method) return false;
     if (m.selector !== undefined && op.selector !== m.selector) return false;
     if (m.to !== undefined && op.to !== m.to) return false;
+    if (m.blockTag === 'numbered' && !isNumberedBlockTag(op.blockTag)) return false;
     if (m.after && !m.after()) return false;
     return true;
 }
