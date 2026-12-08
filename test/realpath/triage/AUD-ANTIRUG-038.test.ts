@@ -12,8 +12,9 @@
 // Claim, on the real path (long-failed-attempt-not-retried): a real ETH V2 snipe, bought and armed, anti-rug
 // live (ETH_ANTIRUG_LIVE_EXECUTE=true, one confirm block, a breaker that cannot trip; fixtures/
 // AUD-ANTIRUG-003-live.ts), its router allowance in place, the default retry window (ETH_ANTIRUG_RETRY_BLOCKS
-// 25). The private attempt is slow: MEV_CONFIRM_WINDOW_MS is 200 s (45 s in test/.env.test), so the attempt's
-// own not-landed reconcile and the no-double-sell guard's second one each wait that long, and its exit's
+// 25). The private attempt is slow: MEV_CONFIRM_WINDOW_MS is 320 s (45 s in test/.env.test), so the attempt's
+// own not-landed reconcile waits that long (since plan 24-31, D-625, the no-double-sell guard reconciles once
+// and no longer waits a second window, so one window alone must outlast the 25-block retry window), and its exit's
 // ladder bound grows with it (the watchdog does not give up). Right after an exit-monitor poll the deployer
 // pulls 95 percent of the liquidity (all three signals trip), the confirm block is mined and the detector's
 // escape is dispatched. Three phases, a block every 12 s throughout (eth's block time, so the window counts
@@ -47,7 +48,7 @@ import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
 const TRIGGERS = 100;
 const BLOCK_MS = 12_000;
 /** MEV_CONFIRM_WINDOW_MS for this case (45 s in test/.env.test): a slow private attempt. */
-const CONFIRM_WINDOW_MS = 200_000;
+const CONFIRM_WINDOW_MS = 320_000;
 const ATTEMPT_MAX_MS = 20 * 60_000;
 const AFTER_FAILURE_MS = 5 * 60_000;
 

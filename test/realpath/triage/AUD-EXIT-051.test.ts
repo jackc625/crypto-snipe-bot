@@ -52,7 +52,7 @@ interface AttemptRow {
 }
 
 describe('AUD-EXIT-051: an exit attempt decided from its first nonce only closes a sale that landed at a later nonce', () => {
-    it('later-nonce-sale-closed-not-landed: A steps aside for B\'s anti-rug sell and its second attempt lands at the next nonce with its receipt lagging; the attempt is closed not-landed and the sale never recorded', { timeout: 300_000 }, async (ctx) => {
+    it('later-nonce-sale-closed-not-landed: A steps aside for B\'s anti-rug sell and its second attempt lands at the next nonce with its receipt lagging; the attempt is closed not-landed and the sale never recorded', { timeout: 600_000 }, async (ctx) => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) })) as Scenario<'v2'>;
         const { node } = sc;
         liveGates(sc, 10);

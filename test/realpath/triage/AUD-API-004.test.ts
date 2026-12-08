@@ -94,8 +94,6 @@ const ETH_BUDGET_MS = 3 * 12_000 + 15_000 + CONFIRM_BOUND_MS + (CONFIRM_BOUND_MS
  * budget expiring while the swap waits raise the wait bound above the budget so the budget is what ends the wait.
  */
 const SWAP_WAIT_OUTLASTS_BUDGET = { NONCE_LOCK_PRIORITY_WAIT_MS: String(ETH_BUDGET_MS + 60_000) };
-/** The eth budget before it counted any confirm window (3 x 12 s + RPC_TIMEOUT_MS + PUBLIC_TX_WAIT_MS). */
-const OLD_ETH_BUDGET_MS = 3 * 12_000 + 15_000 + 60_000;
 /** The base template's block time; base budget: the same terms with 3 x 2 s. */
 const BASE_BLOCK_MS = 2_000;
 const BASE_BUDGET_MS = 3 * BASE_BLOCK_MS + 15_000 + CONFIRM_BOUND_MS + (CONFIRM_BOUND_MS + 15_000) + 60_000;
@@ -810,7 +808,9 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
     it('budget covers the miss confirmation: a missed private sell waits out the no-double-sell guard, reaches its public fallback inside the budget and sells', { timeout: 300_000 }, async () => {
         // Before the budget counted the guard (3 x 12 s + RPC_TIMEOUT_MS + PUBLIC_TX_WAIT_MS = 111 s on eth), this
         // job ended failed-held budget-expired with no public sell: the private attempt alone ran about 64 s (its
-        // first target block, then its own confirm window) and the guard's confirm window ran past 111 s.
+        // first target block, then its own confirm window) and the guard's confirm window ran past 111 s. Since
+        // plan 24-31 (D-625) the guard reconciles once and releases, so this case now shows the fallback selling
+        // promptly after the miss, inside the budget.
         const sc = await ethScenario();
         const pos = await heldPosition(sc);
         const d = await openEmergencyDash(sc);
@@ -840,10 +840,10 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
         expect(sc.node.statusOf(priv[0].hash)).not.toBe('mined');
         expect(pub).toHaveLength(1);
         expect(sc.node.statusOf(pub[0].hash)).toBe('mined');
-        // The guard waited its whole confirm window (MEV_CONFIRM_WINDOW_MS 45 s) before the fallback was sent, and
-        // the fallback went out after the old 111 s budget would have ended.
-        expect(at.get('public')! - at.get('not-landed')!).toBeGreaterThanOrEqual(45_000);
-        expect(at.get('public')! - at.get('started')!).toBeGreaterThan(OLD_ETH_BUDGET_MS);
+        // Plan 24-31 (AUD-EXIT-050, D-625): the guard no longer waits a second confirm window; it reconciles once
+        // (after the last bundle's target block) and releases, so the fallback goes out well inside one
+        // MEV_CONFIRM_WINDOW_MS (45 s) of the private attempt's end, and inside the job budget.
+        expect(at.get('public')! - at.get('not-landed')!).toBeLessThan(45_000);
         expect(at.get('public')! - at.get('started')!).toBeLessThan(ETH_BUDGET_MS);
         expect(positionOf(job.job, pos.tradeId)).toEqual(expect.objectContaining({ state: 'sold', late: false, txHash: pub[0].hash, budgetStartedAt: 'sell-acquisition' }));
         expect(job.job?.status).toBe('finished');
