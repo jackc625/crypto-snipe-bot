@@ -1515,6 +1515,13 @@
       "card": "OD-47",
       "wave": "D",
       "severity": "S1"
+    },
+    {
+      "id": "AUD-SCRIPTS-021",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S2"
     }
   ],
   "removals": []

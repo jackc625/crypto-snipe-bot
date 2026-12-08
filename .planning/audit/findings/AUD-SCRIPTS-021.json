@@ -1,0 +1,66 @@
+{
+  "id": "AUD-SCRIPTS-021",
+  "title": "The signing census checks only the wallet half of the (chain, wallet) nonce lock key, so a lock that names the wrong chain counts as locked and tied and the gate passes",
+  "kind": "finding",
+  "area": "scripts",
+  "slice": "SCRIPTS",
+  "severity": "S2",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "scripts/check-signing-census.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "scripts/check-signing-census.ts:306-307@b9c0ca20a9f808843994f280ebc13c581ba26d0d",
+      "note": "LOCK_KEY_ARG = 1, LOCK_OP_ARG = 2: argument 0 of withNonceLock (the chain) is never read (24-REVIEW.md CR-28)"
+    },
+    {
+      "type": "code",
+      "ref": "scripts/check-signing-census.ts:935-946@b9c0ca20a9f808843994f280ebc13c581ba26d0d",
+      "note": "compareAtLock drops a pair when the lock's argument 1 is the signer's .address; nothing compares argument 0 with anything"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/nonceAuthority.ts:852-853@b9c0ca20a9f808843994f280ebc13c581ba26d0d",
+      "note": "withNonceLock keys its lock by lockKey(chain, walletAddress) (:454); since 248eab01 (AUD-TX-037, D-257) the lock is keyed by chain and wallet, so a lock under another chain does not serialize this chain's ops of the same wallet"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-SCRIPTS-021.test.ts (24-31 slice 6, Node 22.16.0)",
+      "note": "the real census and gate (gateOnRoot) over the census' own base fixture plus withNonceLock('eth', bscCtx.wallet.address, ...) and withNonceLock(ethCtx.chain.name, bscCtx.wallet.address, ...): both sites read locked and the gate reports 0 problems (knownBug wrong-chain-lock-counts-as-locked)"
+    }
+  ],
+  "sibling_sites_checked": "Every withNonceLock call in src/ passes ctx.chain.name beside ctx.wallet.address (14 calls; none in scripts/), so nothing is wrong at runtime today; the census self-test fixtures all pass the literal 'eth'. The lock key's other reader, tieWalk, carries only the wallet key.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital none, graded by the 24-31 slice 6 executor under the operator standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; the same class as AUD-SCRIPTS-011 and AUD-SCRIPTS-012 (gate tools, S2). Effect: the census gate cannot detect a regression of exactly the bug 24-26 fixed (a signing op under another chain's lock, so two ops of one wallet read the same pending nonce). Not S1: a gate tool with no runtime path; every src/ site is correct today.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-037"
+  ],
+  "tags": [
+    "phase-24",
+    "code-review-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-75",
+  "recommendation": "Fix in plan 24-31 Task 21 under D-120: extend the WR-24 tie to the chain argument (the chain must resolve to X.chain.name where the signer is X.<signer>, carried up the reference chains like the key when the signer is a parameter; otherwise untied), refuse a string-literal chain, add self-test cases caseWrongChainLiteral and caseWrongChainCtx (failing) and a matching ctx.chain.name / ctx.wallet.address case (tied), and say in the header that both halves are checked",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, slice R7, reviewer ID CR-01; 24-REVIEW.md CR-28)",
+    "claude (24-31 executor, slice 6)"
+  ],
+  "found_date": "2026-12-08",
+  "audited_sha": "b9c0ca20a9f808843994f280ebc13c581ba26d0d",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "a lock naming the wrong chain (a literal, or another context's chain) reads locked with its key tied and the census gate passes",
+    "test_id": "AUD-SCRIPTS-021"
+  }
+}
