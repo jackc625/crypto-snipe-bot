@@ -2257,7 +2257,7 @@ function baseGateExceptions(): Record<string, unknown> {
 }
 
 /** The base fixture: `locked` locked sites plus the 3 listed unlocked sites and 1 excluded view call (20 locked gives 23). */
-function baseGateFiles(locked: number): Record<string, string> {
+export function baseGateFiles(locked: number): Record<string, string> {
     return {
         'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'commonjs', moduleResolution: 'node', strict: true, esModuleInterop: true, skipLibCheck: true, types: [] }, include: ['src/**/*'] }, null, 2),
         [LOCK_MODULE_REL]: FIXTURE_LOCK,
@@ -2275,7 +2275,7 @@ function baseGateFiles(locked: number): Record<string, string> {
 }
 
 /** Write a fixture project (files: relative path -> text, or null to leave a path out) with node_modules/ethers as a junction to the repo's. */
-function writeFixture(files: Record<string, string | null>): string {
+export function writeFixture(files: Record<string, string | null>): string {
     if (!fs.existsSync(path.join(REPO_NODE_MODULES, 'ethers', 'package.json'))) throw new UsageError(`self-test: ethers types not found under ${REPO_NODE_MODULES}`);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'signing-census-gate-'));
     fs.mkdirSync(path.join(dir, 'node_modules'));
@@ -2304,7 +2304,7 @@ function expectCodes(name: string, problems: Problem[], expected: ProblemCode[],
     return { name, ok, detail: ok ? `${want.length ? `fails with ${want.join(', ')}` : 'passes'}${extra ? `; ${extra}` : ''}` : `expected [${want.join(', ')}], got [${got.join(', ')}]: ${lines || 'no problems'}` };
 }
 
-function gateOnRoot(root: string): { problems: Problem[]; summary: GateSummary | null; run: GateRun | null } {
+export function gateOnRoot(root: string): { problems: Problem[]; summary: GateSummary | null; run: GateRun | null } {
     const loaded = loadExceptions(root);
     if (!loaded.ex) return { problems: loaded.problems, summary: null, run: null };
     const run = runCensus(root);
