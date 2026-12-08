@@ -39,7 +39,7 @@
     }
   ],
   "sibling_sites_checked": "Every alert built from an error message in src/bot.ts: escalate, both process backstops and alertAntiRugNotArmed build it from the raw message; failBootAfterResumeBegan, the pool-record alert and the chain-arm alert use alertErrorText (bounded, unredacted); the errText alert sites and the allowlist-check alert (raw err.message) are 24-REVIEW.md IN-60, deferred to Phase 29 by D-669; the de-escaped broadcast is IN-61, deferred likewise.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -66,9 +66,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "an RPC 502 error makes the escalation and BOT STOPPED alerts exceed Telegram's limit and carry the RPC key",
-    "test_id": "AUD-DB-042"
+    "note": "escalate, both process backstops and alertAntiRugNotArmed send the error text redacted then bounded to 300 characters; the notifier bounds every alert to 4000 characters for Telegram and the dashboard broadcast",
+    "test_id": "AUD-DB-042",
+    "fix_commit": "a3bb16f6b7e83f7136e90fce624ae63a8d9bafe9"
   }
 }
