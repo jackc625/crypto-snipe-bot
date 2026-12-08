@@ -5,11 +5,11 @@ milestone_name: Full Audit & Modernization
 current_phase: 24
 current_phase_name: Capital-Safety Fixes
 status: executing
-stopped_at: "Phase 24: plan 24-31 complete under operator ruling D-669 (only the open round-2 criticals fixed; 61 round-2 IDs carried to Phase 29); gate run F pass, R10 pass, SEAL-24d; next the phase gates (security re-check, code review, verifier)"
-last_updated: "2026-12-07T23:27:35.918Z"
+stopped_at: "Phase 24 gates done: Nyquist compliant (431a1b3f), code review round 3 0 critical (f6f29d29), regression gate met by gate run F, verifier round 3 human_needed 7/7 with 0 gaps; one operator ruling left (IN-67 manual-only) via /gsd-verify-work 24"
+last_updated: "2026-12-08T17:08:59.260Z"
 last_activity: 2026-12-08
 last_activity_desc: 24-31 complete (8 open round-2 criticals fixed per D-669; T-24-11213 not reachable at HEAD, live cases fixed with a backstop; R10 pass; SEAL-24d)
-state_head: dac4e90dab4d0d32bd09848147a2219f86555a75
+state_head: fe72c5871bb90f5745ad874b652eef2b06384a8c
 progress:
   total_phases: 11
   completed_phases: 1
@@ -212,8 +212,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 
 ## Session
 
-**Last session:** 2026-12-08T19:30:00.000Z
-**Stopped at:** Plan 24-31 complete (D-669); phase gates started under D-670: security re-check SECURED (threats_open 0, 0f74bd57), UI record stands, regression gate met by gate run F; paused at ~66% orchestrator context before the Nyquist step, the code review of 24-31's changes and the verifier
+**Last session:** 2026-12-08T17:08:57.795Z
+**Stopped at:** Phase 24 gates done; verifier round 3 human_needed (7/7, 0 gaps); next /gsd-verify-work 24 for the one IN-67 ruling, which closes the phase
 **Resume file:** .planning/phases/24-capital-safety-fixes/.continue-here.md
 
 ## Decisions

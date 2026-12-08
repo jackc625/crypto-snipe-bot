@@ -1,8 +1,8 @@
 ---
 phase: 24-capital-safety-fixes
-verified: 2026-12-07T16:30:00Z
-status: gaps_found
-score: 1/7 must-haves verified
+verified: 2026-12-08T17:46:39Z
+status: human_needed
+score: "7/7 roadmap truths verified (SC1..SC6 and the goal); plan 24-31's own truths 20/21 verified, 1 present-and-wired but behavior-unverified (IN-67)"
 covered_files:
   - .env.example
   - .planning/phases/24-capital-safety-fixes/24-01-PLAN.md
@@ -65,6 +65,8 @@ covered_files:
   - .planning/phases/24-capital-safety-fixes/24-29-SUMMARY.md
   - .planning/phases/24-capital-safety-fixes/24-30-PLAN.md
   - .planning/phases/24-capital-safety-fixes/24-30-SUMMARY.md
+  - .planning/phases/24-capital-safety-fixes/24-31-PLAN.md
+  - .planning/phases/24-capital-safety-fixes/24-31-SUMMARY.md
   - dashboard/src/App.tsx
   - dashboard/src/components/ChainStatusCard.tsx
   - dashboard/src/components/ConfirmDialog.tsx
@@ -183,648 +185,197 @@ covered_files:
   - src/utils/withTimeout.ts
   - tsconfig.fork24.json
   - vitest.config.ts
-covered_digest: "v4:sha256:40a4dc25887270e06a2309b56b9889f0fd5682d0663ff106fb4d7fa1f923ba6b"
+covered_digest: "v4:sha256:b8ddd4858bd09000b47b034a79df71a08532fe394c5174925aa91601382df5b0"
 behavior_unverified: 1
 overrides_applied: 0
 re_verification:
   previous_status: gaps_found
-  previous_score: 3/7
+  previous_score: 1/7
   gaps_closed:
-    - "Round 1 criticals CR-01..CR-18 and the round-1 warning groups G1..G7 (WR-01..WR-57): 114 findings fixed, 20 deferred to Phase 29, 0 open (24-REVIEW-DISPOSITION.md). The five slices found each of plans 24-22..24-30 present and wired with 0 FAILED truths. Round 2 shows some of these fixes are weakened (see regressions)."
-    - "T-24-11805 (V2 fallback sells with amountOutMin 0, D-250): closed by 10c6d854 (AUD-EXIT-030, CR-05); computePublicMinOut is gone, the fallback refuses with v2-fallback-no-floor (V6)."
-    - "T-24-12002 (gate-tool review, D-251): closed; WR-57 fixed by 5d6ce15f (V6, review R7)."
-    - "T-24-11711 and T-24-11214 (opened by the 2026-12-05 security re-check): closed by 24-30 (b1f370b8, d030327b), re-checked 2026-12-06 (24-SECURITY.md line 410)."
-    - "T-24-11016 hard-kill variant (old behavior_unverified item): closed 2026-12-05 by 9bc87fac (24-25 Task 7)."
-    - "WR-53 stale dashboard build and the four old human items: dashboard/dist is dated 2026-12-05, no .js shadows under dashboard/src; operator approved all 12 checks on 2026-12-05 (24-28 Task 10) (V6)."
-    - "Old SC1 override (independent reviewer re-run): obsolete, ROADMAP SC1 was reworded by D-255 (ROADMAP.md line 309)."
-  gaps_remaining:
-    - "R1 buy path: 15 round-2 IDs plus V4 NEW-1 (D-380 ruling)"
-    - "R2 exits: 13 round-2 IDs plus V5 NEW-1 (D-609 test)"
-    - "T-24-11213 (critical, security gate blocked), siblings WR-66, WR-73, WR-75"
-    - "R3 wallet lock, settle, relays: 14 round-2 IDs"
-    - "R4 anti-rug and WebSocket owner: 11 round-2 IDs"
-    - "R5 database, settings: 6 round-2 IDs (CR-27 must land before any live db:upgrade)"
-    - "R6 API and dashboard: 18 round-2 IDs plus V3 NEW-1 and V3 NEW-2"
-    - "R7 gate tools: 6 round-2 IDs"
-    - "Close-out: census floor, SC1 wording, fork replay, register and R10 and security re-check, docs, CAP marks, info records"
+    - "All 10 round-2 criticals: CR-19 (d607dade), CR-20 (a3bb16f6), CR-21 (97ed73a4), CR-22 (1d8fa40d, 6e809131), CR-23 (eab440b7), CR-24 (5288c95f), CR-25 (4e87a768), CR-26 (a11daff4), CR-27 (4c401619), CR-28 (7730c155). Each holds in the round-3 review (24-REVIEW.md 'Round 3: Fixes confirmed'), and I read the cited code at HEAD."
+    - "T-24-11213 (RT-1): not reachable at HEAD (D-635); live cases WR-66 and WR-75 fixed (0911b807, AUD-EXIT-049) with the takeover backstop; 24-SECURITY.md status verified, threats_open 0 (0f74bd57)."
+    - "Fixed before D-669: WR-66, WR-67, WR-68, WR-71, WR-73, WR-75, WR-101, IN-67, IN-75, IN-76, IN-86, IN-87 (commits in the disposition table)."
+    - "R1-g (D-629, D-630 recorded), R2-f (V5 NEW-1 exit-side cases, 99f04a16), C-2 (SC1 reworded by D-631, ROADMAP.md line 309), C-3 (no sell calldata, floor or quote change since 483cc30b), C-4 (register records, disposition 0 open, SECURED, R10 operator run after 7730c155, SEAL-24d)."
+  gaps_remaining: []
   regressions:
-    - "T-24-11213: introduced by 24-28 (AUD-API-022/032) and d030327b (24-30); re-opened 2026-12-06 after being absent from the first security pass"
-    - "CR-22: d2660f2d (24-27 AUD-EXIT-034, the CR-09 fix) moved the no-double-sell guard under the wallet lock and broke the anti-rug priority lane"
-    - "CR-23: AUD-TX-042 (the WR-27 fix) loops forever on an incomplete scan with the lock held"
-    - "CR-25 and CR-26: AUD-ANTIRUG-029 (the CR-11 fix) still loses a rug through timing and through backfill chunk counting"
-    - "CR-24: AUD-TX-051 (the CR-14 fix) repeats the CR-14 harm when a Flashbots fan-out throws"
-    - "CR-21: the per-position retry added by AUD-BUY-043 (the CR-01 fix) leaves a resumed position out of the live subscription"
-    - "CR-20: the CR-02 fix (D-363) escapes and resends alert text but never bounds or redacts it"
-    - "CR-19: the D-256 proxy fix (AUD-BUY-046) trusts a decoy implementation slot"
-    - "WR-70 (widened by 10c6d854), WR-85 (WR-23 fix incomplete), WR-88 and WR-89 (CR-17 fix incomplete), WR-92 (WR-48 defect moved to the card), WR-100 (WR-54 fix), WR-101 (WR-55 fix)"
-gaps:
-  # ---------------- R1 buy path (15 round-2 IDs + V4 NEW-1) ----------------
-  - id: R1-a
-    group: R1 buy path
-    truth: "SC3 (CAP-17, AUD-BUY-014/AUD-BUY-046, D-256): the bytecode gate refuses an upgradeable or delegating token"
-    status: failed
-    ids: [CR-19, WR-58]
-    reason: "CR-19 (critical): a token that writes a decoy clean address into the EIP-1967 slot and delegates its real logic elsewhere passes as immutable; the token's own DELEGATECALL check runs only when no implementation resolves. WR-58: the UUPS check scans only the implementation, so a proxy carrying its own upgrade function passes. V6 re-read CR-19 at HEAD: present."
-    artifacts:
-      - path: "src/utils/honeypot/bytecodeScan.ts"
-        issue: "250-256, 271-286 (decoy slot trusted); 135-148 hasDelegatecall; 254-256, 280-283 (WR-58)"
-    missing:
-      - "fail closed on the token's own delegation unless it provably is the resolved proxy (review CR-19 fix); scan the proxy's own upgrade selectors (WR-58)"
-      - "failing real-path test first: decoy slot plus real DELEGATECALL, and a proxy with its own upgrade function"
-  - id: R1-b
-    group: R1 buy path
-    truth: "SC2 (CAP-05, D-01, D-63): the alert that says the bot stopped actually arrives and does not leak the RPC key"
-    status: failed
-    ids: [CR-20, IN-60, IN-61]
-    reason: "CR-20 (critical): escalate and both process backstops send the raw unbounded ethers message (RPC URL with API key, whole HTTP body), so a BOT STOPPED alert on an RPC outage exceeds Telegram's limit and is lost, and the key goes to Telegram and the dashboard broadcast. IN-60: several alerts still embed raw errText. IN-61: escaped text is broadcast to the dashboard as is. V6 re-read CR-20 at HEAD: present."
-    artifacts:
-      - path: "src/bot.ts"
-        issue: "5012-5019 escalate; 6060-6064 onUnhandledRejection; 6092-6096 onUncaughtException; 4504-4515 and 3928-3930 alertErrorText (capped 300, not redacted); IN-60 sites 1428-1454, 4621-4631, 4768, 4965-4996, 5321, 5511-5513"
-      - path: "src/utils/notifier.ts"
-        issue: "97-120 (no overall length bound), 131-136, 160-166 (IN-61)"
-    missing:
-      - "one helper that redacts then bounds every alert error text; a whole-message bound in the notifier as backstop (review CR-20 fix)"
-      - "failing real-path test first: an RPC SERVER_ERROR message with a key in the URL produces a bounded, redacted alert"
-  - id: R1-c
-    group: R1 buy path
-    truth: "SC4 last bullet (CAP-13, CAP-17, AUD-BUY-043): anti-rug stays armed for every held position after a restart"
-    status: failed
-    ids: [CR-21]
-    reason: "CR-21 (critical): a resumed position whose registration is retried while the chain's resume arm is still backfilling is registered but never added to the live rug-log subscription, and the log reports success. V6 marks the SC4 bullet FAILED as written."
-    artifacts:
-      - path: "src/bot.ts"
-        issue: "5420-5441 retryResumedRegistration; 5397-5400 armResumedChain; 5576-5585; 5612-5629"
-      - path: "src/anti-rug/detector.ts"
-        issue: "1043-1046, 1258-1294, 1411-1415"
-    missing:
-      - "a deferred registration that lands after the arm subscribed must refresh the subscription itself (review CR-21 fix)"
-      - "failing real-path test first: a position whose first registration throws, retried during the arm backfill, then a rug log for it is acted on"
-  - id: R1-d
-    group: R1 buy path
-    truth: "SC3 (CAP-01, CAP-17, D-26, D-13, AUD-BUY-044): a buy that should be refused is refused at signing, and a refused deliberate buy cannot stop the bot"
-    status: partial
-    ids: [WR-61, WR-62, WR-64, IN-63]
-    reason: "WR-61: snipes ignore the anti-rug circuit breaker, so a chain whose exits are suppressed keeps buying (operator ruling needed, see Rulings). WR-62: the deliberate public leg checks Stop, pause, breaker and risk before several awaits, not right before it signs. WR-64: the deliberate buy's guard pre-check runs outside its containment; a throw shuts the whole bot down. IN-63: a public-leg refusal says no buy was sent although private attempts were broadcast."
-    artifacts:
-      - path: "src/bot.ts"
-        issue: "821-826 refuseIfStoppedOrPaused, 2214 and 2602 reserveRiskBudget, 463 canSnipe (WR-61); 1889-1905 (WR-62); 3650, 4152-4155, 3906-3910 (WR-64); 743, 1889, 3671-3673 (IN-63)"
-      - path: "src/riskManager.ts"
-        issue: "354 onward: no breaker check (compare bot.ts:725-727, :782 for the deliberate buy)"
-    missing:
-      - "WR-61 after the operator ruling; WR-62 re-check immediately before sign; WR-64 move the guard check inside the try; IN-63 wording"
-      - "failing real-path tests first for WR-61 (per the ruling), WR-62 (Stop flipped during the awaits), WR-64 (guard throws)"
-  - id: R1-e
-    group: R1 buy path
-    truth: "SC3 (CAP-09 area, AUD-BUY-021, AUD-BUY-056): a transient or dust refusal of a Telegram alpha drop does not mark the address processed for good"
-    status: partial
-    ids: [WR-59, WR-60]
-    reason: "WR-59: a dust V2 pair hides the token's real pool and the address is marked processed. WR-60: in-lock refusals (risk re-check, unresolved intent, Stop or pause at signing) and the entry-affordability refusal still return evaluated."
-    artifacts:
-      - path: "src/alphaDrop.ts"
-        issue: "46-58, 57, 82"
-      - path: "src/bot.ts"
-        issue: "453, 458, 463-464, 2179, 2344-2347, 2409-2411, 2568, 2825-2827, 4940-4953"
-      - path: "src/telegramListener.ts"
-        issue: "254"
-    missing:
-      - "V2 dust-pair sibling of the round-1 WR-05 fix; skipped-transient for every in-lock refusal and the affordability refusal"
-  - id: R1-f
-    group: R1 buy path
-    truth: "SC4 Stop bullet and CAP-05 (D-259, D-01): a failed Stop save can be retried, a port conflict is found before positions are armed, a saved Stop does not rescan stopped blocks"
-    status: partial
-    ids: [WR-63, WR-65, IN-62]
-    reason: "WR-63: a second Stop answers already stopped, so a crash or restart resumes buying on that chain. WR-65: the dashboard port conflict is found only after positions are armed and snipes are live, then shuts the bot down through the uncaught-exception backstop (the operator's current .env collides with Docker Desktop on 8080). IN-62: first Start after a restart with a saved Stop rescans the stopped blocks."
-    artifacts:
-      - path: "src/chainStop.ts"
-        issue: "108-126 (line 115)"
-      - path: "src/api/routes/chains.ts"
-        issue: "145-151"
-      - path: "src/bot.ts"
-        issue: "4020-4026, 4118-4121, 6084-6101 (WR-65); 3336-3348, 3195 (IN-62)"
-      - path: "src/api/server.ts"
-        issue: "214 server.listen with no error listener"
-    missing:
-      - "WR-63 retry the save; WR-65 bind the API port before arming and report the conflict; IN-62 rescan floor"
-  - id: R1-g
-    group: R1 buy path
-    truth: "NEW (V4 NEW-1, low): D-380, one bounded attempt per GoPlus, Mudra and Unicrypt lock read, refuses more launches on a flaky API and has no operator ruling"
-    status: partial
-    ids: [V4-NEW-1]
-    reason: "24-25 SUMMARY asks the operator to confirm D-380 at 24-29; 24-CONTEXT.md holds D-569 (D-376 only) and no D-380 ruling; D-385 is recorded only in the old 24-VERIFICATION.md (kept below in Carried records)."
-    artifacts:
-      - path: "src/utils/safetyProviders/goplus.ts"
-        issue: "one bounded attempt (D-380)"
-    missing:
-      - "an operator ruling on D-380 (see Rulings needed before 24-31); record D-385 in 24-CONTEXT.md"
-  # ---------------- R2 exits (13 round-2 IDs + V5 NEW-1) ----------------
-  - id: R2-a
-    group: R2 exits
-    truth: "SC2 (CAP-11, CAP-10, OD-17, AC-24): an anti-rug sell waits at most one attempt window behind another op"
-    status: failed
-    ids: [CR-22]
-    reason: "CR-22 (critical): after d2660f2d (AUD-EXIT-034) the no-double-sell guard reconciles the last attempt for the full confirm window (45 s, up to 105 s with RPC slack) while the routine sell still holds the wallet lock, so an anti-rug sell of another position waits behind every missed private sell. Re-read at HEAD: exitEngine.ts:2692-2696 awaits afterMiss under the lock. Operator ruling needed (D-466)."
-    artifacts:
-      - path: "src/exitEngine.ts"
-        issue: "2692-2697 submitPrivateSell calls afterMiss under the lock; 3291-3304 afterMiss"
-      - path: "src/utils/mevStrategies/reconciliation.ts"
-        issue: "1245-1248, 1677-1700 (confirm bound)"
-    missing:
-      - "per the ruling: probe once (window 0) under the lock or release first with a step-aside (review CR-22 fix)"
-      - "failing real-path test first: a missed routine sell does not hold an anti-rug sell of another position longer than one attempt window"
-  - id: R2-b
-    group: R2 exits
-    truth: "SC4 (D-36, D-599, T-24-11711 class, AUD-EXIT-017/-048): a landed sale is recorded from chain truth and an unresolved attempt cannot block partial take-profits"
-    status: partial
-    ids: [WR-67, WR-68, WR-71]
-    reason: "WR-67: decideExitAttempt identifies only the row's first nonce, so a full sell that stepped aside to a new nonce is resolved not-landed from another op's transaction. WR-68: created_block 0 is scanned from genesis, never resolves, and blocks that position's partial take-profits for good. WR-71: the chain-truth recorder skips 24-27's partial dust close and in-memory pending close."
-    artifacts:
-      - path: "src/exitEngine.ts"
-        issue: "4107-4140, 3856-3890 (WR-67); 3786-3793, 4137, 4644 (WR-68); 3981-4054 (WR-71)"
-      - path: "src/utils/walletNonceScan.ts"
-        issue: "29-30"
-    missing:
-      - "identify every hash and nonce of the row; bound the scan start; apply the close rules in recordAttemptFromChain"
-  - id: R2-c
-    group: R2 exits
-    truth: "SC4 (CAP-15, CAP-03, D-57, D-92): the public fallback's approvals and floors are correct and its give-up bound covers the whole anti-rug exit"
-    status: partial
-    ids: [WR-69, WR-70, WR-72, IN-64, IN-65]
-    reason: "WR-69: the fallback's takeover approvals skip reset-first and a lost race reuses a stale allowance. WR-70: an upgraded fallback whose anti-rug rebuild has no floor releases the wallet lock with its sell pending (widened by 10c6d854). WR-72: the anti-rug give-up bound covers one ladder but an upgrade dispatch waits for the in-flight exit then runs its own ladder. IN-64: exitLadderBudgetMs omits the exit-time approval escalation and reset-first settle. IN-65: the fallback's approval is signed without the budget check right before signing."
-    artifacts:
-      - path: "src/exitEngine.ts"
-        issue: "1361-1366, 1552-1557, 1356, 1375, 1549, 1559 (WR-69); 1455-1463, 1629-1637, 747-748, 782-794 (WR-70); 928-939, 2780-2786, 2867-2896 (WR-72); 3168-3184 (IN-64); 1381-1390, 1563-1572 (IN-65)"
-      - path: "src/anti-rug/exitTrigger.ts"
-        issue: "83-87, 336-344"
-      - path: "src/utils/privateApproval.ts"
-        issue: "136-139"
-      - path: "src/utils/exitBudget.ts"
-        issue: "136-143"
-    missing:
-      - "reset-first at the fallback approval sites; rebuild refusal must not release the lock with the sell pending; size the give-up bound for the upgrade wait; budget check before the approval is signed"
-  - id: R2-d
-    group: R2 exits
-    truth: "CAP-11 (T-24-11213 sibling): a partial take-profit's fail-closed attempt recorder cannot stop an anti-rug taker"
-    status: partial
-    ids: [WR-66]
-    reason: "WR-66: a takeover-tagged record reaching the take-profit's fail-closed recorder throws into the anti-rug taker, which then sends nothing."
-    artifacts:
-      - path: "src/exitEngine.ts"
-        issue: "3896 (failClosed && a.cancel !== true), 4743, 4755"
-      - path: "src/utils/mevStrategies/bloxroute.ts"
-        issue: "60-64"
-    missing:
-      - "takeover-tagged records must not be fail-closed against the taker; fix together with T-24-11213 (RT-1)"
-  - id: R2-e
-    group: R2 exits
-    truth: "hygiene (necessity and stale comments): exit engine info items"
-    status: partial
-    ids: [IN-66, IN-67, IN-68]
-    reason: "IN-66: V3 fallback still clamps slippage after D-461 removed the V2 clamps. IN-67: per-attempt maps never pruned. IN-68: stale comments name WATCHDOG_BUDGET_MS as the anti-rug bound."
-    artifacts:
-      - path: "src/exitEngine.ts"
-        issue: "1514, 1633 (IN-66); 3933-3937, 4161-4180 (IN-67); 4248-4250 (IN-68)"
-      - path: "src/anti-rug/exitTrigger.ts"
-        issue: "322-325"
-    missing:
-      - "remove the clamp, prune the maps, correct the comments"
-  - id: R2-f
-    group: R2 exits
-    truth: "NEW (V5 NEW-1, low to medium on BSC bloXroute): the exit-attempt side of the D-600 cancel tagging has behavioural evidence"
-    status: partial
-    ids: [V5-NEW-1]
-    reason: "present and wired (exitEngine.ts:3281-3283 recorder tags a cancel, :3866-3871 hash tag, :4097-4101 cancels branch resolves not-landed reason cancelled, :4086-4094 takeover branch) but no test exercises it (D-609 records fixed in code with no dedicated test); AUD-TX-052 covers the buy intent only. D-623 already schedules this test for 24-31."
-    artifacts:
-      - path: "src/exitEngine.ts"
-        issue: "3281-3283, 3866-3871, 4086-4101 untested"
-    missing:
-      - "a real-path case: a bloXroute-cancelled exit attempt resolves not-landed (cancelled), is never read as a landed sale"
-  # ---------------- T-24-11213 (critical, R2/R3 takeover family) ----------------
-  - id: RT-1
-    group: R2/R3 takeover (security gate)
-    truth: "SC2 and CAP-11 (D-57/D-58, T-24-11213): an anti-rug takeover of a budgeted lender's nonce still sells after the lender's budget expired"
-    status: failed
-    ids: [T-24-11213]
-    reason: "T-24-11213 (critical, 24-SECURITY.md line 414, D-623): the lender's signed-hook runs budget.check() or beforeSend for every record except a cancel, takeover-tagged ones included, so an expired dashboard Force Sell or Emergency Sell All budget makes the taker (an anti-rug sell or the next emergency position) send nothing. Re-read at HEAD: exitEngine.ts:3283 exempts only a.cancel === true, :3287 budget?.check() runs for the rest; :1300 beforeSend likewise. Not in the audit register until 24-31's RED commit. Siblings fixed in the same change: WR-66 (R2-d), WR-73 and WR-75 (R3-c)."
-    artifacts:
-      - path: "src/exitEngine.ts"
-        issue: "3283-3290 (full private sell hook), 1298-1302 (V2 fallback sellSigned), 1505-1508 (V3 fallback)"
-    missing:
-      - "takeover-tagged records skip the lender's budget check, beforeSend, markSigned and markSellSigned, as cancels already do (24-SECURITY.md fix direction)"
-      - "register the finding in the audit register in the RED commit; failing real-path tests first on both routes (budgeted sell past its budget with an anti-rug exit queued, and an emergency position queued); re-check T-24-11213 to threats_open 0"
-  # ---------------- R3 wallet lock, settle, relays (14 round-2 IDs) ----------------
-  - id: R3-a
-    group: R3 lock settle relays
-    truth: "SC2 and CAP-10 (D-04, D-06): the wallet lock is never held without bound, a mark or an alert"
-    status: failed
-    ids: [CR-23, WR-81]
-    reason: "CR-23 (critical): an incomplete consumed-nonce scan retries forever with the lock held (no emptyScans increment, no mark, no alert, no return), so queued anti-rug sells time out and re-queue each block. V6 re-read txSettle.ts:435-451 at HEAD: incomplete is returned and the caller only logs. WR-81: the consumer is classified by transaction shape only; a cancel's own relayed transaction or an undecided taker transaction falls through to nonce-consumed."
-    artifacts:
-      - path: "src/utils/txSettle.ts"
-        issue: "435-451 findConsumer, 631-661 latest > nonce branch, 636, 638-654, 444-447"
-      - path: "src/utils/mevStrategies/bloxroute.ts"
-        issue: "439, 508-511 (WR-81)"
-    missing:
-      - "bound attribution separately from settlement: once latest > nonce the nonce is decided, release the lock, attribute afterwards (review CR-23 fix); classify the consumer by hash"
-      - "failing real-path test first: a block read that keeps failing cannot hold the lock past a bound; a stuck mark and alert appear"
-  - id: R3-b
-    group: R3 lock settle relays
-    truth: "SC2 and CAP-11 (D-57/D-58, D-411): a late lender or takeover race never makes the anti-rug sell skip the public fallback"
-    status: failed
-    ids: [CR-24, WR-74, WR-82]
-    reason: "CR-24 (critical): on a Flashbots takeover whose builder fan-out throws after sendBundle, the handle carries the takeover hash but not the lender's hashes, so the guard reads the lender's mining as landed-not-ours and skips the fallback (the CR-14 harm). WR-74: a lost race that surfaces as a broadcast or simulation refusal fails the sell instead of re-signing on the next nonce. WR-82: a takeover landing inside the helper's reconcile window never settles its grant taken; it is settled lost-race in the lender's name."
-    artifacts:
-      - path: "src/utils/mevStrategies/flashbots.ts"
-        issue: "557-560, 576-590, 355-389, 482-499, 366-388"
-      - path: "src/utils/txManager.ts"
-        issue: "277-283"
-      - path: "src/utils/mevStrategies/passthrough.ts"
-        issue: "241-244"
-      - path: "src/utils/mevStrategies/reconciliation.ts"
-        issue: "1513-1523, 1646-1652"
-      - path: "src/utils/nonceAuthority.ts"
-        issue: "757-779"
-    missing:
-      - "write lender hashes to the handle when the takeover can reach the relay (review CR-24 fix, all three takers); re-sign on a refusal that proves a lost race; settle the grant taken"
-      - "failing real-path test first: Flashbots taker, fan-out error after sendBundle, lender mined in the guard window must read lost-race and run the public fallback"
-  - id: R3-c
-    group: R3 lock settle relays
-    truth: "CAP-11 (D-05, D-57): the takeover payload and the lender's replacement ladder stay correct across takers"
-    status: partial
-    ids: [WR-73, WR-75, WR-77, WR-78, IN-69, IN-70]
-    reason: "WR-73: a taker hash that never reached the network keeps the lender's D-05 ladder off. WR-75 (T-24-11213 sibling): recordSigned passes any lender write-ahead failure to the taker. WR-77: previousBid is the lender's bid only, so the next taker's replacement is invalid. WR-78: bloXroute takeover retries ignore the attempt's own previous bid. IN-69: a grant passed to a second taker records that hash under the first taker's op. IN-70: the first tip is capped exactly at the ceiling so every replacement is below-bump on the tip."
-    artifacts:
-      - path: "src/utils/txSettle.ts"
-        issue: "387-393, 569-574, 691 (WR-73); 569-573 (WR-75); 552-578, 681-686 (WR-77); 552, 681 (IN-69); 650-656, 729, 744 (IN-70)"
-      - path: "src/utils/mevStrategies/bloxroute.ts"
-        issue: "293-314, 63-67, 195-201, 220-252, 267-277"
-      - path: "src/utils/mevStrategies/reconciliation.ts"
-        issue: "160-171"
-      - path: "src/utils/nonceAuthority.ts"
-        issue: "770-774"
-    missing:
-      - "fixes as written in 24-REVIEW.md for each ID; WR-75 together with RT-1"
-  - id: R3-d
-    group: R3 lock settle relays
-    truth: "CAP-10 and D-33 (AC-22/23/24, D-426): alerts never delay a money action, failure alerts are truthful"
-    status: partial
-    ids: [WR-79, WR-80]
-    reason: "WR-79: the below-bump alert is awaited inside the wallet lock before the bloXroute cancel and the fallback. WR-80: failure alerts say resubmit manually before the bloXroute cancel finds the relayed transaction actually landed."
-    artifacts:
-      - path: "src/utils/mevStrategies/reconciliation.ts"
-        issue: "1497-1505 (and 120-126, 204-210, 307-313); 1175-1179, 1660-1699"
-      - path: "src/utils/mevStrategies/bloxroute.ts"
-        issue: "393-397, 471-487"
-    missing:
-      - "alertNoWait for the below-bump alert; send failure alerts after the cancel decides"
-  - id: R3-e
-    group: R3 lock settle relays
-    truth: "CAP-11 (AC-40, D-58 b): an upgraded routine sell stuck behind its own bloXroute cancel has a takeover path"
-    status: partial
-    ids: [WR-76]
-    reason: "WR-76: the bloXroute nonce cancel ignores the exit's anti-rug upgrade, so an upgraded routine sell at the routine ceiling has no takeover path."
-    artifacts:
-      - path: "src/utils/mevStrategies/bloxroute.ts"
-        issue: "437, 444-458, 512-513"
-      - path: "src/utils/txSettle.ts"
-        issue: "308, 335, 662-675"
-    missing:
-      - "fix as written in 24-REVIEW.md WR-76"
-  # ---------------- R4 anti-rug and WebSocket owner (11 round-2 IDs) ----------------
-  - id: R4-a
-    group: R4 anti-rug
-    truth: "SC4 (D-40, CAP-13, CAP-17, AUD-ANTIRUG-029): a rug whose evaluation fails is retried within a bound, never closed as safe"
-    status: failed
-    ids: [CR-25, CR-26]
-    reason: "CR-25 (critical): an evaluation still running when the next block arrives has its event closed handled-safe, so a later unknown cannot reopen it (CR-11 through timing, default ETH config, RPC timeout 15 s is longer than a block). CR-26 (critical): backfill and HTTP-poll chunk ends each count as a block toward the retry bound, so one transient error during a restart backfill closes the event unevaluated within seconds. V6 re-read CR-25 at HEAD: present."
-    artifacts:
-      - path: "src/anti-rug/detector.ts"
-        issue: "504-519 closeCompleteRugEvents, 430-432 markUnknown, 2474-2498 dispatchEvent, 3445-3450 (CR-25); 2145 runBackfill, 2308 HTTP poller, 546-571 retryRugEvent (CR-26)"
-    missing:
-      - "keep an event open while any evaluation is in flight and let a late unknown reopen it; count the retry bound from real chain heads only (review fixes)"
-      - "failing real-path tests first: a slow evaluation that ends unknown; an ETH backfill of more than 25 chunks whose first chunk fails once still retries and acts"
-  - id: R4-b
-    group: R4 anti-rug
-    truth: "CAP-13 (OD-11, D-44, AC-42, AC-43): reconnect re-arms every subscriber and health never claims coverage that is not there"
-    status: partial
-    ids: [WR-83, WR-84, WR-85, WR-86, WR-87]
-    reason: "WR-83: an open gap short-circuits the coverage check, so a failing backfill blocks re-subscribe and a backfill that throws is never retried. WR-84: healthState connected overwrites a disconnected that arrived during the arm and suppresses the more-than-60 s alert. WR-85: the WR-23 fix does not cover a close during the re-attach; a stale reconnected clears the disconnect window. WR-86: a deferred arm never sets wsArmed so the chain reads starting all session. WR-87: each new registration drops the live rug-log subscription before the node acknowledges the replacement."
-    artifacts:
-      - path: "src/anti-rug/detector.ts"
-        issue: "1922-1938, 2033-2049, 2156-2177 (WR-83); 1249-1264, 1277-1280, 1695-1697 (WR-84); 1750-1775 (WR-85); 1251-1265, 1350-1352, 1765 (WR-86); 1455-1479, 1582-1595 (WR-87)"
-      - path: "src/utils/provider.ts"
-        issue: "581-609, 502-514, 517-527 (WR-85)"
-    missing:
-      - "fixes as written in 24-REVIEW.md WR-83..WR-87; replace the subscription only after the new one is acknowledged"
-  - id: R4-c
-    group: R4 anti-rug
-    truth: "hygiene: anti-rug and owner info items"
-    status: partial
-    ids: [IN-71, IN-72, IN-73, IN-74]
-    reason: "IN-71 owed-window retry and reconnect backfill exclusive in one direction only; IN-72 bare httpProvider.off calls remain; IN-73 V3 grace fallback depends on a ticker whose failed install is recorded as installed; IN-74 blockListenerAlerted grows without bound."
-    artifacts:
-      - path: "src/utils/provider.ts"
-        issue: "704-737, 641-684 (IN-71)"
-      - path: "src/anti-rug/detector.ts"
-        issue: "3427-3519 (IN-72); 488-496, 590-606 (IN-73); 3147-3155 (IN-74)"
-    missing:
-      - "fixes as written in 24-REVIEW.md"
-  # ---------------- R5 database and settings (6 round-2 IDs) ----------------
-  - id: R5-a
-    group: R5 database
-    truth: "SC6 and CAP-18 (AUD-TX-026, D-54): a second process on the same wallet is refused, including at the live schema upgrade"
-    status: failed
-    ids: [CR-27, IN-75, IN-76]
-    reason: "CR-27 (critical, must land before any live db:upgrade): db:upgrade and the new boot take their process lock in the HEAD constant folder, while the schema-7 build locked in a different folder; in WAL mode BEGIN EXCLUSIVE does not conflict with an idle connection and the live copy had no exit_state rows to trip the changed-since-backup check, so the upgrade can commit under a running old bot. IN-75: db-upgrade header says the mainnet rewrite runs after the steps. IN-76: the owner-claim outcome is never reported."
-    artifacts:
-      - path: "scripts/db-upgrade.ts"
-        issue: "17-22, 180-188, 202-214, 30-35 (IN-75), 248-254, 279-283 (IN-76)"
-      - path: "src/utils/dbUpgrade.ts"
-        issue: "60, 81-85"
-      - path: "src/utils/processLock.ts"
-        issue: "88-110 (HEAD folder) against 3b7f30c1:src/utils/processLock.ts:81-87"
-      - path: "src/main.ts"
-        issue: "244 (new boot uses the same folder)"
-    missing:
-      - "detect a running old-build bot (both lock folders) at db:upgrade and at the new boot (review CR-27 fix)"
-      - "failing real-path test first: an old-folder lock holder blocks db:upgrade"
-  - id: R5-b
-    group: R5 settings
-    truth: "SC3 parser bullet and SC2 bounded waits (CAP-06, CAP-10, D-22): a mis-unit timing value fails boot and the default lock-wait bounds cover a legitimate hold"
-    status: partial
-    ids: [WR-88, WR-89]
-    reason: "WR-88: the CR-17 fix set fixed minimums on NONCE_LOCK_WAIT_MS (400000) and NONCE_LOCK_PRIORITY_WAIT_MS (120000) with no cross-key rule; even at defaults the anti-rug lane legitimate hold is about 156 s against a 150 s bound, so a waiter can be dropped. WR-89: MEV_CONFIRM_WINDOW_MS and MEV_CONFIRM_POLL_MS keep min 1 so 45 (seconds typed as ms) passes boot and preflight and every private send goes public. Operator ruling needed for the minimum."
-    artifacts:
-      - path: "src/utils/envNumber.ts"
-        issue: "105-131, 1050-1081 (WR-88, no lock-wait rule in GLOBAL_CROSS_KEY_RULES); 311-335, 1056-1066 (WR-89)"
-      - path: "src/utils/mevStrategies/reconciliation.ts"
-        issue: "754-755 (reads the window)"
-    missing:
-      - "a cross-key rule tying the lock waits to the exit ladder; a MEV_CONFIRM_WINDOW_MS minimum per the ruling"
-      - "failing real-path tests first: MEV_CONFIRM_WINDOW_MS=45 refused at boot and in preflight; defaults satisfy the cross-key rule"
-  - id: R5-c
-    group: R5 database
-    truth: "hygiene: preflight probe copy retries like the boot probe (IN-30)"
-    status: partial
-    ids: [IN-77]
-    reason: "IN-77: the preflight probe copy has no IN-30 retry."
-    artifacts:
-      - path: "src/utils/dbPath.ts"
-        issue: "450-512 readPreflightDbFacts against 242-257"
-    missing:
-      - "add the retry"
-  # ---------------- R6 API and dashboard (18 round-2 IDs + V3 NEW-1, NEW-2) ----------------
-  - id: R6-a
-    group: R6 API dashboard
-    truth: "CAP-07 and 24-18 D-48 (AUD-API-004, AUD-API-019): Emergency Sell All counts and finishes truthfully and never leaves a position without an exit poll"
-    status: partial
-    ids: [WR-90, WR-91, IN-78, IN-79, IN-80, IN-81, IN-82]
-    reason: "WR-90: summary counts skipped positions as not held (0 still held). WR-91 (capital path): the job clears a position's exit-monitor timers before computing its budget, so a throw leaves the position held with no exit poll. IN-78 presentation only. IN-79: a job reads finished while a given-up row's exit still holds the sell lock. IN-80 reused and addedCount ignored. IN-81 a job finished while the page was closed leaves no trace. IN-82 a 401 is retried forever."
-    artifacts:
-      - path: "src/api/emergencyJob.ts"
-        issue: "205-207, 244-256 (WR-91); 188-191 (WR-90); 236-241, 41, 105-107 (IN-79); 145-147 (IN-81)"
-      - path: "dashboard/src/lib/emergencyJob.ts"
-        issue: "152-161 (WR-90); 130-138 (IN-80); 108-113 (IN-81); 184-190 (IN-82)"
-      - path: "dashboard/src/components/EmergencyJobPanel.tsx"
-        issue: "59-63, 47-55"
-    missing:
-      - "compute the budget before clearing timers or re-arm on a throw; count skipped as held; fixes as written for the info items"
-  - id: R6-b
-    group: R6 API dashboard
-    truth: "24-28 AUD-DASH-015 (WR-48) and 24-09 AUD-DB-013: dashboard money figures are right"
-    status: partial
-    ids: [WR-92, WR-96, IN-85]
-    reason: "WR-92: the Total P&L card adds each open position's realized P&L (whole cost as a loss). WR-96: 24h P&L and Total Exposure read +0.0000 and 0.0000 when /health answers 503 or fails. IN-85: the exposure donut sizes ETH and BNB slices against each other."
-    artifacts:
-      - path: "dashboard/src/lib/currencyFigures.ts"
-        issue: "41-52, 20-32"
-      - path: "dashboard/src/pages/Overview.tsx"
-        issue: "77, 169, 23-25, 79-80"
-      - path: "src/api/helpers/positions.ts"
-        issue: "186"
-      - path: "dashboard/src/components/ExposureDonut.tsx"
-        issue: "62-77"
-    missing:
-      - "fixes as written in 24-REVIEW.md; show unavailable not zero"
-  - id: R6-c
-    group: R6 API dashboard
-    truth: "CAP-12 display and 24-28 AUD-DASH-013 (WR-42): the dashboard tells the truth about anti-rug protection"
-    status: partial
-    ids: [WR-93, WR-94, WR-95, IN-84]
-    reason: "WR-93: Stop note and dialog say anti-rug protects held positions while anti-rug is in dry-run (default) or halted by a tripped breaker. WR-94: chain anti-rug states are never re-read after a reconnect and /api/health/detail is read by nothing. WR-95: every 5 s positions_update wipes the per-position anti-rug badge. IN-84: a failed anti-rug health read shows starting (yellow) while the detector says unprotected (red)."
-    artifacts:
-      - path: "dashboard/src/lib/stopNote.ts"
-        issue: "25-27"
-      - path: "dashboard/src/hooks/useWebSocket.ts"
-        issue: "79-121, 130-136, 178-190, 216-225"
-      - path: "src/api/routes/health.ts"
-        issue: "125-153, 138-142"
-      - path: "dashboard/src/components/PositionTable.tsx"
-        issue: "154-157, 196-202"
-    missing:
-      - "derive the note from dry-run and breaker state; re-read states after reconnect; keep badges across pushes"
-  - id: R6-d
-    group: R6 API dashboard
-    truth: "24-18 D-48 force-sell and dashboard robustness (24-28 AUD-DASH-022)"
-    status: partial
-    ids: [WR-97, WR-98, WR-99, IN-83]
-    reason: "WR-97: the Force Sell dialog cannot be dismissed while its unbounded sale runs and covers Emergency Sell All and Pause. WR-98: the one ErrorBoundary sits above the Layout and socket provider and is never reset on navigation. WR-99: impossible-state null guard on tradeId. IN-83: failure text says may still be open when the server reports closed."
-    artifacts:
-      - path: "dashboard/src/components/ConfirmDialog.tsx"
-        issue: "42-62, 66-71, 104-111"
-      - path: "dashboard/src/App.tsx"
-        issue: "48-92"
-      - path: "src/api/helpers/positions.ts"
-        issue: "18, 94, 100"
-    missing:
-      - "fixes as written in 24-REVIEW.md; WR-97 depends on the V3 NEW-2 ruling (R6-f)"
-  - id: R6-e
-    group: R6 API dashboard
-    truth: "NEW (V3 NEW-1, S3): Emergency Sell All and force-sell reach every monitored position, including one monitored under its buy-intent identity"
-    status: partial
-    ids: [V3-NEW-1]
-    reason: "A landed buy whose trades row could not be written (24-10 AUD-BUY-002, persistent write fault) stays monitored and armed in memory with no trades row; Emergency Sell All and force-sell select trades rows only, so that position is silently omitted and the job reports none for it. Re-read at HEAD: controls.ts:90-95 selects from trades only. Exit monitor and anti-rug still protect it; harm is the operator's manual exit. No review ID covers it."
-    artifacts:
-      - path: "src/api/routes/controls.ts"
-        issue: "90-95 getPendingTrade and getAllPendingTrades select trades rows only"
-      - path: "src/api/emergencyJob.ts"
-        issue: "44-51, 212 JobTradeRow and tradeRef(t.id) need a trades id"
-    missing:
-      - "include in-memory intent positions in the selection, or alert that N positions are not covered"
-  - id: R6-f
-    group: R6 API dashboard
-    truth: "NEW (V3 NEW-2, S4): 24-18 truth force-sell is bounded the same way as the job"
-    status: partial
-    ids: [V3-NEW-2]
-    reason: "POST /force-sell/:tradeId runs executeFullSell with no budget (controls.ts:137-150, re-read at HEAD). The code comment cites D-48; the slice found D-148 only in the 24-18 SUMMARY and hand-off, not in 24-CONTEXT.md and not as an operator ruling. WR-97 reports the UI consequence."
-    artifacts:
-      - path: "src/api/routes/controls.ts"
-        issue: "137-150 no budget"
-    missing:
-      - "an operator ruling on the force-sell budget (see Rulings needed before 24-31), recorded in 24-CONTEXT.md"
-  # ---------------- R7 gate tools (6 round-2 IDs) ----------------
-  - id: R7-a
-    group: R7 gate tools
-    truth: "SC1 and CAP-17 (AUD-TX-037, AC-63/64, AC-70): the signing census catches a lock taken under the wrong chain"
-    status: failed
-    ids: [CR-28]
-    reason: "CR-28 (critical): the census reads only the wallet half of the (chain, wallet) lock key (argument 1) and never argument 0, so a wrong-chain lock counts as locked and tied. Nothing is wrong at HEAD (every src/ site passes ctx.chain.name); the gate cannot catch a regression of AUD-TX-037."
-    artifacts:
-      - path: "scripts/check-signing-census.ts"
-        issue: "302-307, 935-946, 766-768, 810, 993, 120-145 header; fixtures 2912-2915, 3251-3256"
-    missing:
-      - "compare the chain argument of withNonceLock with the site's chain (review CR-28 fix); self-test fixture with a wrong-chain lock must fail"
-  - id: R7-b
-    group: R7 gate tools
-    truth: "SC1 (AC-06, AUD-SCRIPTS-012): the flip gate cannot hide a failure behind one named flip"
-    status: partial
-    ids: [WR-100]
-    reason: "WR-100: any one failed test explains every other failure signal, so a named flip hides file-level hook errors, extra errors on the flipping test and non-banner exit failures. Dormant since D-120."
-    artifacts:
-      - path: "scripts/check-knownbug-flips.ts"
-        issue: "125-156 classifyReport, 250-258 runExitFailure"
-    missing:
-      - "fix as written in 24-REVIEW.md WR-100"
-  - id: R7-c
-    group: R7 gate tools
-    truth: "SC1 and CAP-17 (AC-56): R9 checks the real 7 to 18 range row by row and runs the real db:upgrade sequence"
-    status: partial
-    ids: [WR-101, IN-86, IN-87]
-    reason: "WR-101 (must land before the live db:upgrade): R9 never compares trades.status and trades.amount_in row by row on the real range because the content-hash rule exempts trades. IN-86: single-step every-other-table checks compare against preTables before the mainnet rewrite. IN-87: R9 omits the owner claim and the in-hold check and entry 8 asserts a db_meta state the real upgrade never leaves."
-    artifacts:
-      - path: "scripts/check-real-db-migration.ts"
-        issue: "862-874, 1097-1103, 486, 377-401, 409-425 (WR-101); 1055, 322-331 (IN-86); 1060, 348-354, 1462-1473 (IN-87)"
-    missing:
-      - "row-by-row check of status and amount_in; run the full upgrade sequence in R9"
-  - id: R7-d
-    group: R7 gate tools
-    truth: "hygiene: realpath mock checker JSDoc"
-    status: partial
-    ids: [IN-88]
-    reason: "IN-88: a JSDoc block in the realpath mock checker is detached from its function."
-    artifacts:
-      - path: "scripts/check-realpath-mocks.ts"
-        issue: "280"
-    missing:
-      - "reattach the block"
-  # ---------------- close-out group ----------------
-  - id: C-1
-    group: Close-out
-    truth: "SC1 (CAP-17, AC-63/64, D-86): the signing-census floor equals the measured locked-site count"
-    status: partial
-    ids: [V1-NEW-1, V2-NEW-3, V3-NEW-3]
-    reason: "scripts/signing-census-exceptions.json line 3 still reads floor 24 (re-read at HEAD) while gate run E measured 27 sites (locked 15, unlocked 12; gate C measured 28). Three or four locked sites could vanish with the census still passing, weakening SC1 to N = 24. Last ratchet 2f83f9cd (24-15). 24-21 declined it on slice note D-231. Separate from CR-28."
-    artifacts:
-      - path: "scripts/signing-census-exceptions.json"
-        issue: "line 3 floor 24"
-    missing:
-      - "raise the floor to the measured locked count in 24-31's final gate, in a commit that removes no site"
-  - id: C-2
-    group: Close-out
-    truth: "SC1 wording (V6 NEW-2, low): ROADMAP SC1 all under withNonceLock and cite finding and OD IDs match the rules applied"
-    status: partial
-    ids: [V6-NEW-2]
-    reason: "ROADMAP.md line 309 still says the census is all under withNonceLock; 12 unlocked sites in scripts/addLiquidity.ts, scripts/deploySepoliaTest.ts and scripts/recover-sell-ladys.ts are escalated (AUD-SCRIPTS-002, ESC-SCRIPTS-01, OD-68, Phase 29 HYG-03) and none are in src/. D-255 reworded only the proof clause. Behavior commits: 252 since babd7e40, 251 cite an ID, 147 cite a finding ID and no OD ID; the taxonomy tool enforces at least one ID."
-    artifacts:
-      - path: ".planning/ROADMAP.md"
-        issue: "line 309 SC1 census and ID clauses"
-    missing:
-      - "an operator ruling: reword SC1 with a carve-out for scripts/ per ESC-SCRIPTS-01 and the one-ID rule, or record an override. No override is added here."
-  - id: C-3
-    group: Close-out
-    truth: "SC4 (D-EVIDENCE-BAR, OD-14, SPEC R8): the fork replay describes the sell path that ships"
-    status: partial
-    ids: [V6-NEW-3, V5-NEW-3]
-    reason: "24-FORK-GAPFIX.json (2026-11-21) predates later sell-path edits. V5 found 82c7e43e, abfb6fa2, b1f370b8 and d030327b change no calldata, floors or quotes; V6 also names 10dfa2af and 8478a91b (24-28) which V5 did not list, and nobody diffed those two. 24-31 will edit the same code."
-    artifacts:
-      - path: ".planning/phases/24-capital-safety-fixes/24-FORK-GAPFIX.json"
-        issue: "predates the 24-28 and 24-30 edits"
-    missing:
-      - "a fresh operator fork replay after 24-31 if it touches sell calldata, floors or quotes"
-  - id: C-4
-    group: Close-out
-    truth: "SC5 and the phase goal (D-623, AC-60): the register and the gates show the round-2 findings closed"
-    status: failed
-    ids: [register, R10, security]
-    reason: "T-24-11213 and CR-19..CR-28 are not in .planning/audit/findings/; 24-SECURITY.md is status draft with threats_open 1; the current R10 pass (24-R10-PREFLIGHT-GAPS.json operator_run_24_30, 2026-12-06) predates 24-31. The register tools pass on their letter (check.ts --stage phase24 and triage PASS fail=0, gate run E)."
-    artifacts:
-      - path: ".planning/audit/findings/"
-        issue: "no record for T-24-11213 or CR-19..CR-28"
-      - path: ".planning/phases/24-capital-safety-fixes/24-SECURITY.md"
-        issue: "threats_open 1, status draft"
-    missing:
-      - "24-31's RED commit registers T-24-11213 and each confirmed round-2 critical (and capital-relevant warning) with a failing real-path test first"
-      - "full gate run after the last behavior commit (suite, census, recordings, taxonomy), R10 preflight on the real .env (AC-60), one new seal, 24-SECURITY.md to threats_open 0"
-  - id: C-5
-    group: Close-out
-    truth: "NEW (V2 NEW-1, low docs): docs match the fail-closed Telegram allowlist (24-11, CAP-09)"
-    status: partial
-    ids: [V2-NEW-1]
-    reason: "docs/CONFIGURATION.md lines 99-100 still say empty TELEGRAM_ALLOWED_SENDERS and TELEGRAM_ALLOWED_CHANNELS mean allow all (re-read at HEAD) and the file never mentions TELEGRAM_ALLOW_MODE; since 24-11 an empty list denies everyone and boot refuses without the mode."
-    artifacts:
-      - path: "docs/CONFIGURATION.md"
-        issue: "99-100"
-    missing:
-      - "correct both rows and document TELEGRAM_ALLOW_MODE"
-  - id: C-6
-    group: Close-out
-    truth: "NEW info records (no failure scenario today)"
-    status: partial
-    ids: [V1-NEW-2, V1-NEW-3, V2-NEW-2, V3-NEW-4, V4-NEW-2, V4-NEW-3, V5-NEW-2, V6-NEW-1, V6-NEW-4]
-    reason: "V1-NEW-2: D-34 V3 half never exercised on a real taxed V3 token (24-04 disclosed). V1-NEW-3: proof standard relaxed under D-61/D-120. V2-NEW-2: src/utils/db.ts:896 and :1552 still export the unused getTradeIdForPendingToken (re-read at HEAD; eleven test mocks list it). V3-NEW-4: test/.env.test unread by the verifier secret guard. V4-NEW-2: loose SPEC mappings for AUD-BUY-056. V4-NEW-3: 24-22 SUMMARY says AUD-DB-039 which does not exist (IN-31 was deferred). V5-NEW-2: AUD-API-021 has no failing-first proof (test after fix 248eab01, empty closing commit 84dbf255, D-507). V6-NEW-1: minOut 0 guarantee lives at the four call sites bot.ts:1515, :1820, :2378, :2768. V6-NEW-4: 24-SECURITY.md draft."
-    artifacts:
-      - path: "src/utils/db.ts"
-        issue: "896, 1552 unused getTradeIdForPendingToken"
-    missing:
-      - "remove the dead statement or leave as a Phase 29 item; operator may accept the rest"
-  - id: C-7
-    group: Close-out
-    truth: "REQUIREMENTS.md CAP marks (CAP-05, CAP-10, CAP-11, CAP-13, CAP-17 no longer hold; CAP-18 flagged on CR-27; CAP-06 watch on WR-88 and WR-89)"
-    status: failed
-    ids: [CAP-05, CAP-10, CAP-11, CAP-13, CAP-17, CAP-18, CAP-06]
-    reason: "V6: CAP-05 (CR-20, WR-64, WR-65), CAP-10 (CR-23, WR-88), CAP-11 (T-24-11213, CR-22, CR-24, WR-66, WR-75, WR-76), CAP-13 (CR-21, WR-83, WR-85, WR-87), CAP-17 (T-24-11213, CR-19, CR-25, CR-26, CR-28) are no longer true; CAP-18 holds for same-build processes but CR-27 puts two signers at risk at the live upgrade; CAP-06 residual only. REQUIREMENTS.md lines 47, 52, 53, 55, 59, 60 and 222-235 still say Complete. This report does not edit REQUIREMENTS.md; the orchestrator reverts the marks."
-    artifacts:
-      - path: ".planning/REQUIREMENTS.md"
-        issue: "checkboxes lines 47, 52, 53, 55, 59 and traceability lines 222, 227, 228, 230, 234 say Complete"
-    missing:
-      - "revert CAP-05, CAP-10, CAP-11, CAP-13, CAP-17 to Pending now; flag CAP-18; re-mark after 24-31 verifies"
+    - "None confirmed. Two side effects of 24-31 fixes are named by the round-3 review and carried under D-670, not gaps: WR-102 (CR-23 fix: on a passthrough chain, Base or Arbitrum, an attribution failure of 60 s returns nonce-consumed with no lender hashes, so the anti-rug public fallback can be deferred one poll; graded warning, harm class of CR-24, not on the operator's enabled chain, R10 shows enabledChains eth) and IN-92 (CR-26 fix: on a chain whose rug-event ticker failed to install, an owed evaluation re-runs at every poll chunk and never reaches the evaluation-failed alert)."
+gaps: []
 deferred:
-  - truth: "SC1 census wording: every signing site under withNonceLock (AUD-SCRIPTS-002: 12 unlocked sites in scripts/addLiquidity.ts, scripts/deploySepoliaTest.ts, scripts/recover-sell-ladys.ts; 0 in src/)"
+  - truth: "R1 buy path, round-2 warnings and infos not fixed: WR-58 (UUPS check scans the implementation only), WR-59/WR-60 (dust V2 pair and in-lock refusals mark an alpha drop processed), WR-61 (snipes ignore the anti-rug breaker; ruling D-624), WR-62 (deliberate public leg checks Stop before several awaits), WR-63 (second Stop answers already stopped), WR-64 (deliberate-buy guard pre-check outside its containment), WR-65 (dashboard port conflict found after positions are armed), IN-60/IN-61 (raw error text in other alerts, dashboard broadcast), IN-62, IN-63"
     addressed_in: "Phase 29"
-    evidence: "ESC-SCRIPTS-01 and OD-68; ROADMAP Phase 29 requirements include HYG-03 (ROADMAP.md line 499). Census at HEAD per gate run E: 27 sites, locked 15, unlocked 12 (all scripts/). The SC1 wording itself still needs an operator ruling (C-2)."
-  - truth: "Round 1 findings deferred to Phase 29 (20): WR-09, WR-29, IN-01, IN-02, IN-03, IN-05, IN-16, IN-31, IN-32, IN-33, IN-34, IN-35, IN-37, IN-45, IN-46, IN-47, IN-52, IN-53, IN-56, IN-59"
+    evidence: "operator ruling D-669; 24-REVIEW-DISPOSITION.md rows 'deferred | Phase 29 (D-669)'; ROADMAP.md Phase 29 'Carried from Phase 24' (line 520). Round-3 additions: IN-89 (more raw-text alert sites) extends IN-60; IN-90 (an EIP-1967 token that writes the implementation slot from its own code still passes the gate) extends WR-58 (D-670)."
+  - truth: "R2 exits, not fixed: WR-69, WR-70, WR-72, IN-64, IN-65 (public fallback approvals, floor and give-up bound), IN-66 (V3 slippage clamp), IN-68 (stale comments)"
     addressed_in: "Phase 29"
-    evidence: "24-REVIEW-DISPOSITION.md: 20 rows disposition deferred (lines 919, 939, 1012-1070), none critical; reasons are impossible-state guards, dead code, wording, accessibility, mock hygiene, and IN-31 (gas of reverted public transactions, D-260 allows no new table or step)"
-  - truth: "Only eth is enabled; base or arbitrum refuses boot (AUD-DB-041)"
+    evidence: "operator ruling D-669; disposition rows deferred | Phase 29 (D-669); ROADMAP.md line 520"
+  - truth: "R3 lock, settle, relays, not fixed: WR-74, WR-82 (lost-race refusal and grant settle), WR-76 (upgraded sell behind its own bloXroute cancel), WR-77, WR-78, IN-69, IN-70 (replacement bid chain; ruling D-634), WR-79, WR-80 (alerts inside the lock, failure alert wording), WR-81 (consumer classified by shape)"
     addressed_in: "Phase 29"
-    evidence: "V6 Human verification table: carried setup note, AUD-DB-041 owned by Phase 29; confirm BSC/Base/Arbitrum gas ceilings before enabling those chains"
+    evidence: "operator ruling D-669; disposition rows deferred | Phase 29 (D-669). Round-3 addition WR-102 (D-670), same area, passthrough chains only."
+  - truth: "R4 anti-rug and WebSocket owner, not fixed: WR-83, WR-84, WR-85, WR-86, WR-87 (reconnect re-arm, health claims, subscription swap), IN-71, IN-72, IN-73, IN-74"
+    addressed_in: "Phase 29"
+    evidence: "operator ruling D-669; disposition rows deferred | Phase 29 (D-669). Round-3 addition IN-92 (D-670)."
+  - truth: "R5 settings, not fixed: WR-88 (lock-wait bounds against a legitimate hold; ruling D-627), WR-89 (MEV_CONFIRM_WINDOW_MS=45 passes boot; ruling D-626), IN-77 (preflight probe copy retry)"
+    addressed_in: "Phase 29"
+    evidence: "operator ruling D-669; disposition rows deferred | Phase 29 (D-669). Round-3 addition IN-93 (os.userInfo throws on a host with no passwd entry, availability only, D-670)."
+  - truth: "R6 API and dashboard, not fixed: WR-90, WR-91, IN-78..IN-82 (Emergency Sell All summary and exit-poll re-arm), WR-92, WR-96, IN-85 (money figures), WR-93, WR-94, WR-95, IN-84 (anti-rug display truth), WR-97, WR-98, WR-99, IN-83 (dialog, error boundary), V3 NEW-1 (intent-identity position missed by Emergency Sell All; D-633), V3 NEW-2 (force-sell budget; D-628)"
+    addressed_in: "Phase 29"
+    evidence: "operator ruling D-669; disposition rows deferred | Phase 29 (D-669); ROADMAP.md line 520 lists V3 NEW-1..4. 24-31 changed no dashboard file; dashboard/dist is dated 2026-12-05 and dashboard/ has no commit after d3d4a381 (2026-12-05)."
+  - truth: "R7 gate tools, not fixed: WR-100 (flip gate hides failures behind a named flip; dormant since D-120), IN-88 (detached JSDoc)"
+    addressed_in: "Phase 29"
+    evidence: "operator ruling D-669; disposition rows deferred | Phase 29 (D-669)"
+  - truth: "Close-out items 24-31 skipped because D-669 cut them: C-1 census floor raise (scripts/signing-census-exceptions.json:3 still floor 24; gate run F measured 27 sites, locked 15, unlocked 12), C-5 docs/CONFIGURATION.md (fail-closed Telegram allowlist, TELEGRAM_ALLOW_MODE), C-6 info records (V1 NEW-1..3, V2 NEW-1..3 incl. the unused getTradeIdForPendingToken export, V3 NEW-3..4, V4 NEW-2..3, V5 NEW-2, V6 NEW-1, V6 NEW-4)"
+    addressed_in: "Phase 29"
+    evidence: "D-669 (24-CONTEXT.md line 279): 'Not run: ... C-1 (census floor raise; the census passes at floor 24) and C-5 (docs)'; ROADMAP.md line 520 carries the V-items. Plan tasks D-669 cut and did not run: 5, 7, 8, 11, 12, 14-20, 23 (Tasks 6, 9, 10, 13, 21 ran only for their criticals)."
+  - truth: "Rulings that only the carried items carry out: D-624 (WR-61), D-626 (WR-89), D-627 (WR-88), D-628 dialog half (WR-97, V3 NEW-2), D-633 (V3 NEW-1), D-634 (IN-70)"
+    addressed_in: "Phase 29"
+    evidence: "24-31-SUMMARY.md 'Findings fixed' bullet 4; ROADMAP.md line 520"
+  - truth: "Round-3 code review items: WR-102, IN-89, IN-90, IN-91, IN-92, IN-93"
+    addressed_in: "Phase 29"
+    evidence: "operator ruling D-670 (24-CONTEXT.md line 280); disposition rows 1124-1129 'deferred | Phase 29 (D-670)'; ROADMAP.md line 520"
+  - truth: "20 round-1 findings (WR-09, WR-29, IN-01, IN-02, IN-03, IN-05, IN-16, IN-31..IN-35, IN-37, IN-45, IN-46, IN-47, IN-52, IN-53, IN-56, IN-59) and AUD-DB-041 (preflight passes a Base or Arbitrum config that boot refuses)"
+    addressed_in: "Phase 29"
+    evidence: "unchanged from round 2; 24-REVIEW-DISPOSITION.md rows deferred; ROADMAP.md line 520"
 behavior_unverified_items:
-  - truth: "V5 NEW-1 (24-30 D-600): a bloXroute-cancelled exit attempt resolves not-landed (reason cancelled) and is never read as a landed sale"
-    test: "Run a real-path case: a full private sell on bloXroute whose nonce is cancelled by settleOpenNonce; read the exit_attempts row"
-    expected: "the row resolves not-landed with reason cancelled; no phantom partial or sell row; a takeover consuming the nonce resolves preempted"
-    why_human: "exitEngine.ts:3281-3283, :3866-3871, :4086-4101 are present and wired but no test exercises them (D-609); a state transition that grep cannot prove. 24-31 adds the case (D-623)."
-behavior_unverified_closed:
-  - truth: "T-24-11016 (24-10): a hard kill between a buy's closed intent and its trades row leaves exactly one tracked position after restart"
-    closed_by: "9bc87fac (24-25 Task 7): the KP-closed-before-row kill point runs as a railed child killed with SIGKILL, then the real boot on the same database file"
-    closed_note: "D-385: at this kill point the position has already been sold before the kill, so after the restart the right outcome is one sold buy row with its linked sell row, nothing left open or armed, the loss counted in daily loss, and no second buy of the same token (the 24-10 design). The test checks exactly that."
+  - truth: "24-31 R2-e / IN-67 (card OD-54): a resolved or ended exit attempt's per-attempt entries (unresolved-since head, alert keys, per-nonce scan cursors) are deleted, so they neither grow for the life of the process nor leak a stale value into a later re-decision of the same id"
+    test: "Resolve or end a watched exit attempt, then read exitAttemptUnresolvedSince, exitAttemptAlerted and exitAttemptScanCursor in src/exitEngine.ts for that attempt id (module-private maps)"
+    expected: "no entry remains for the id after done() or after the watch ends"
+    why_human: "forgetExitAttemptState (exitEngine.ts:4034-4039) is called at 4208, 4337 and 4342 and the round-3 reviewer confirmed it by code read, but no test exercises it: 24-VALIDATION.md line 114 records it manual-only because the maps are module-private and no real path re-decides a resolved attempt. A cleanup invariant that grep cannot prove."
 human_verification:
-  - test: "Live npm run db:upgrade (schema 7 to 18, backup first, operator-run), only after CR-27 and WR-101 are fixed"
-    expected: "backup verified, migration commits, R9 range passes, no old-build bot running"
-    why_human: "operator-run on the live database; the live copy is still schema 7 and CR-27 means the tool cannot see a running old-build bot"
-  - test: "R10 operator preflight on the real .env after 24-31's last behaviour commit (SPEC AC-60)"
-    expected: "npm run preflight passes with no trade and no write"
-    why_human: "the current pass (24-R10-PREFLIGHT-GAPS.json operator_run_24_30, 2026-12-06) predates 24-31; only the operator holds the real .env"
-  - test: "DASHBOARD_PORT collision before a live start (WR-65): Docker Desktop holds 8080"
-    expected: "the dashboard binds a free port, or the conflict is reported before positions are armed"
-    why_human: "depends on the operator's machine and .env"
-  - test: "A fresh operator fork replay if 24-31 touches sell calldata, floors or quotes (D-EVIDENCE-BAR)"
-    expected: "24-FORK-GAPFIX-style record: runs byte-identical on the LADYS, PEPE, HORSE, AGI, DECIST, KEK and taxed-token fixtures"
-    why_human: "needs the operator's mainnet fork RPC; 24-FORK-GAPFIX.json predates later sell-path edits"
-  - test: "Dashboard visual re-check if 24-31 touches the dashboard (WR-90..WR-99, IN-78..IN-85)"
-    expected: "dist rebuilt, no .js shadows under dashboard/src, the 12 checks of 24-28 Task 10 re-run on a seeded temp database"
-    why_human: "visual and real-time behaviour"
+  - test: "IN-67 ruling: accept the per-attempt map pruning as manual-only, or ask for a test"
+    expected: "Exact question for the operator: 'IN-67 (plan 24-31, commit 5648934d) deletes an exit attempt's three in-memory map entries when the attempt resolves or its watch ends. It is a memory-growth hygiene fix with no capital effect. The code is in place and wired, the round-3 reviewer confirmed it by reading it, and the Nyquist step recorded it manual-only because the maps cannot be read from a real path. Do you accept it as manual-only (recommended; the phase then closes as passed), or do you want a test added first?'"
+    why_human: "The verifier rule leaves a present-and-wired cleanup invariant with no behavioral test as human_needed, never as VERIFIED on presence. Facts: forgetExitAttemptState at exitEngine.ts:4034-4039; callers 4208, 4337, 4342; src/ never deletes exit_attempts rows so ids are not reused (24-VALIDATION.md line 114); no capital path reads these maps."
+operator_steps_before_live:
+  - "Live npm run db:upgrade (operator only, no agent). Round 2 made CR-27 and WR-101 conditions of it; both are fixed. First confirm no bot of any version runs for this wallet and close any database viewer (D-636: the boot and db:upgrade refuse while any process has data/bot.db open). Command: npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups. The live copy is still schema 7 (R10 note: 7 -> 18); R9 on a copy passed (r9/24-31-7-to-current.json). Not a Phase 24 success criterion; STATE.md HOLD owns it."
+  - "DASHBOARD_PORT collision (WR-65, deferred): the operator's .env collides with Docker Desktop on 127.0.0.1:8080; set a free port or quit Docker Desktop before a live start. Operator-machine setting, not a code verification."
 ---
 
-# Phase 24: Capital-Safety Fixes Verification Report (round 2, consolidation of six slice verifiers)
+# Phase 24: Capital-Safety Fixes Verification Report
+
+## Round 3 (2026-12-08)
+
+**Phase Goal:** Every confirmed capital-safety finding is fixed on the current layout, with RED to GREEN real-path proof. After this phase: monitoring cannot be silently stopped and an anti-rug emergency sell never waits behind a buy; no buy can be lost, double-fired, submitted unprotected, triggered by an unauthorized source or sized against disabled limits; every held position is monitored with correct pricing and its sells are bounded and private; anti-rug survives a dashboard stop and WebSocket reconnects; no confirmed S0/S1 finding remains open before any move begins.
+**Verified:** 2026-12-08T17:46:39Z
+**Status:** human_needed (one low-stakes item, IN-67; no gap)
+**Re-verification:** Yes, after plan 24-31 (round 3, narrow scope). Replaces the round-2 report (gaps_found, 1/7), kept below as history.
+**Code state:** HEAD f6f29d29. No src/, scripts/ or dashboard/ file changed since 2ea3b6d4 (`git diff --stat 2ea3b6d4..HEAD -- src scripts dashboard` is empty); later commits touch only tests and planning documents. Gate run F at 2ea3b6d4 therefore covers the code as it stands.
+
+### Verdict
+
+The phase goal is achieved under the operator's rulings D-669 and D-670. Every one of the ten round-2 criticals (CR-19..CR-28) is fixed, and for each I read the fix at HEAD (file:line in the table below); the round-3 reviewer independently confirmed each as holding and found no new critical. T-24-11213 is closed (not reachable at HEAD, D-635; its live cases WR-66 and WR-75 fixed; backstop proven by a direct hook test). Each of the 19 register findings 24-31 filed has status fixed in `.planning/audit/findings/`, with a failing real-path test that passed in gate run F. The register tools pass, the security gate is SECURED with threats_open 0, the R10 operator preflight ran after the last behavior commit (7730c155) and passed, and SEAL-24d exists, chained to SEAL-24c. All 42 round-2 gap entries are accounted for: 0 are open. 21 are closed (14 in full, 7 with a carried remainder) and 21 are carried to Phase 29 under D-669 or D-670.
+
+I found no new S0 or S1 in code. I did look at the three round-3 items nearest to capital: WR-102 needs a passthrough chain (Base or Arbitrum; R10 records enabledChains ["eth"] and boot refuses those chains) and a 60 s receipt-read outage, and defers the fallback by one poll rather than losing the sell; IN-90 extends WR-58 (a token whose own code writes the implementation slot still passes the bytecode gate; the reviewer graded it info and it is deferred under D-670); IN-92 needs a failed ticker install on top of a failed evaluation and leaves the event open rather than closing it safe. None is a confirmed new S0/S1, so none is a gap under D-670. They are residual risks the operator accepted by ruling and are listed under `deferred` so they are not forgotten.
+
+The one open point is IN-67: a cleanup invariant (per-attempt map pruning) that is present and wired but has no behavioral test, so by the verifier rule it routes to human verification instead of counting as verified. It carries no capital effect. Everything else a person must do is operator-run before going live, not a verification of this phase (see `operator_steps_before_live`).
+
+Evidence limits, stated plainly: I ran no tests and no gate tools, per the brief. Test status comes from the recorded gate run F (`proofs/wave-D/gate-run-F-2ea3b6d4/vitest-per-file.json`, 466 files). The committed `GATE-RESULT.json` verdict is `fail` because the full suite had 3 failing tests (2582 of 2585); all three were stale tests (AUD-API-004 and AUD-ANTIRUG-038 asserted the confirm window D-625 removed, AUD-EXIT-051 hit its real-time limit under full load), fixed test-only in 1d89ecfb and re-run green, 3 files and 22 of 22 tests (RERUN.md), a re-run recorded by the orchestrator that I did not repeat. The other 463 files passed at 2ea3b6d4 and no src/ change followed. SEAL-24d's "valid" result is likewise taken from the 24-31 SUMMARY and the seal file (`sealed_sha` 3024efa0, chained to 6ec834d3), not re-run by me.
+
+### Truth table (the seven roadmap truths)
+
+| # | Truth | Status | Evidence |
+|---|-------|--------|----------|
+| 1 | SC1: every CAP item closes with proof; behavior commits cite IDs; the census reports at least N sites, every src/ site under withNonceLock, the 12 scripts/ sites escalated | VERIFIED | The operator reworded the census clause by D-631 and ROADMAP.md line 309 now carries it, so round 2's wording question is answered, not open. Census at gate run F: 27 sites, locked 15, unlocked 12, unknown 0, 0 problems; `scripts/signing-census-exceptions.json` lists 8 unlocked rows, all in scripts/addLiquidity.ts, deploySepoliaTest.ts and recover-sell-ladys.ts, none in src/. CR-28 is fixed: `wantChain` (check-signing-census.ts:912) and `compareAtLock` (:989) tie the chain half of the lock key to the signer. `check.ts --stage triage` and `--stage phase24 --through-wave D` both RESULT PASS fail=0 pending=0 (gate run F logs); commit taxonomy PASS. Carried: C-1 (floor 24 against 27 measured, D-669), V5 NEW-2 (AUD-API-021 no failing-first, D-507 recorded deviation). |
+| 2 | SC2: monitoring cannot be silently stopped on the real lock (contained rejections plus global handler; re-entrant throw; bounded and alerted lock waits; anti-rug nonce authority ahead of a buy escalation) | VERIFIED | Round-2 mechanisms stand. The failure paths round 2 found broken are fixed: CR-23 (txSettle.ts:685-697 bounds attribution by elapsed time from the first consumed read and releases the lock with a null hash; AUD-TX-054 2/2), CR-22 (exitEngine.ts:3286-3311 waits only until the last target block has passed, bounded by elapsed time, then one window-0 reconcile; AUD-EXIT-050 2/2, AUD-EXIT-034 1/1 with the buy-first case restored in 6e809131), CR-24 (flashbots.ts:388, 541, 582 put the lender hashes on the handle before the fan-out; AUD-TX-056), CR-20 (bot.ts:5070-5075 escalate, 3978, 6168 and 6201 BOT STOPPED all go through alertErrorText, bot.ts:4572 redacts then bounds then escapes; notifier.ts:102-114 bounds every alert at 4000 characters; AUD-DB-042 2/2), T-24-11213 (exitEngine.ts:3806-3818 and 3827-3832 backstop hooks; txSettle.ts:575-615 recordSigned catches a lender failure and lets the taker send; AUD-EXIT-049 3/3, exitTakeoverBackstop 2/2). Carried residual: WR-88 (default lock-wait bounds against a legitimate hold, D-627), WR-70, WR-72, WR-74, WR-76, WR-79..WR-82. |
+| 3 | SC3: the buy path is safe for V2 and V3 | VERIFIED | The six bullets round 2 verified are untouched (no src change outside 24-31's list). The headline hole, CR-19, is fixed: bytecodeScan.ts:244 `delegatesOnlyToImplementationSlot` requires the token's own delegation to target sload(IMPL), :295 refuses CALLCODE, :516-526 adds the marker when an EIP-1967 slot is set and the token's own code delegates elsewhere (AUD-BUY-059 1/1). CR-21's buy-side half and CR-20 are in rows 2 and 4. Carried residual, all operator-ruled warnings: WR-58 and IN-90 (a proxy or token with its own upgrade path or slot write), WR-59/WR-60, WR-61 (snipes while the breaker is tripped), WR-62, WR-64, WR-89 (MEV_CONFIRM_WINDOW_MS=45 passes boot, ruling D-626). |
+| 4 | SC4: the exit and anti-rug path is safe (minOut with fork replay; monitors retry; decimals-correct; approvals fee-capped and private; Stop and reconnects leave anti-rug armed, one owner per chain) | VERIFIED | Round-2 floors and approvals stand. The three FAILED parts are fixed: CR-21 (bot.ts:5500-5545 `retryResumedRegistration` waits for the arm, refreshes the subscription with `startChainAntiRugListener`, alerts armed late, retries every block; AUD-BUY-061 1/1), CR-25 (detector.ts:431-441 `markUnknown` reopens a closed-safe event; :525 `closeCompleteRugEvents` keeps an event open while `ev.evaluating` is above 0; :2502-2528 counts it; AUD-ANTIRUG-039 1/1), CR-26 (detector.ts:505-537 and :567-582 `replay` chunk ends neither count nor move lastBlock; :2171 and :2335 pass `replay: true`; AUD-ANTIRUG-040 1/1). Fork replay (C-3): `git diff 483cc30b..HEAD` over src/exitEngine.ts changes only the hook argument of two `sendAsTakeover` calls (`rec?.onSigned` to `sellSigned`); minOut.ts, positionDex.ts and amounts.ts are unchanged, so no calldata, floor or quote changed and no new fork replay is owed. Timing did change (D-625: the fallback signs 45-105 s sooner after a missed private sell), which is the intended CR-22 fix. Carried residual: WR-83, WR-85, WR-87 (reconnect re-arm and subscription swap), IN-92. |
+| 5 | SC5: zero confirmed S0/S1 outside fixed/verified or an explicit operator escalation; none deferred automatically | VERIFIED | All 19 register records of 24-31 read at HEAD, each status fixed (S1: AUD-TX-054, AUD-TX-056, AUD-BUY-061, AUD-DB-042, AUD-ANTIRUG-039, AUD-ANTIRUG-040; the other 13 are S2 to S4); the escalation records ESC-TX-06, ESC-BUY-07, ESC-DB-03, ESC-ANTIRUG-07 and ESC-ANTIRUG-08 exist in .planning/audit/escalations/. 24-SECURITY.md: status verified, threats_open 0, T-24-11213 CLOSED (line 254). 24-REVIEW-DISPOSITION.md: 0 rows open, 61 round-2 IDs `deferred` under D-669 (each with the ruling as its reason), WR-102 and IN-89..IN-93 under D-670. The deferrals are operator-ordered (D-669, D-670), not automatic, and none is a confirmed S0/S1. |
+| 6 | SC6: a second bot process on the same wallet is refused whichever OS user or HOME it starts with (CAP-18) | VERIFIED | Round-2 constants-only lock stands. CR-27's blind spot at the live upgrade is closed: db-upgrade.ts:240 `refuseIfLegacyPerUserLockHeld(legacyPerUserLockDirs(), wallet)`, the single exclusive-mode connection from before the backup to after the commit (header lines 21-60), main.ts:272 runs `refuseIfDatabaseOpenElsewhere(opts.dbPath)`; AUD-SCRIPTS-020 6/6, AUD-DB-043 passes. Carried: IN-93 (availability only). |
+| 7 | Goal: every confirmed capital-safety finding fixed with RED to GREEN real-path proof; no confirmed S0/S1 open before any move | VERIFIED | Rows 1-6; every 24-31 fix has a failing-first real-path test in test/realpath/triage/ and passed in gate run F (the per-file results listed in the 24-31 truth table). No confirmed S0/S1 is open. Carried warnings and infos are the operator's explicit scope (D-669, D-670). |
+
+**Score:** 7/7 roadmap truths verified. Plan 24-31's own truths: 20 of 21 verified, 1 present-and-wired but behavior-unverified (IN-67).
+
+### Plan 24-31 truths (fixed IDs only; truths of tasks D-669 cut are carried)
+
+| # | 24-31 truth | Status | Evidence |
+|---|-------------|--------|----------|
+| 1 | RT-1: a lender write-ahead failure on a takeover-tagged record never stops the anti-rug taker; a hash that never reached the network is withdrawn (WR-66, WR-75, WR-73, T-24-11213) | VERIFIED | 0911b807; txSettle.ts:575-624; exitEngine.ts:3806-3832; AUD-EXIT-049 3/3, AUD-TX-053 1/1, exitTakeoverBackstop 2/2 |
+| 2 | R1-a (CR-19) decoy slot refused | VERIFIED | d607dade; bytecodeScan.ts:244, 295, 516-526; AUD-BUY-059 1/1. The WR-58 half (proxy's own upgrade function) is carried |
+| 3 | R1-b (CR-20) alert text redacted then bounded | VERIFIED | a3bb16f6; bot.ts:4572, 5070, 3978, 6168, 6201; notifier.ts:102; AUD-DB-042 2/2. IN-60, IN-61 carried |
+| 4 | R1-c (CR-21) resumed position in the live subscription | VERIFIED | 97ed73a4; bot.ts:5500-5545; AUD-BUY-061 1/1 |
+| 5 | R1-g: D-629 and D-630 recorded, code unchanged | VERIFIED | 24-CONTEXT.md lines 267-268; 24-31-SUMMARY.md "Findings fixed" |
+| 6 | R2-a (CR-22) guard does not hold the lock for a second confirm window | VERIFIED | 1d8fa40d, 6e809131; exitEngine.ts:3286-3311; AUD-EXIT-050 2/2, AUD-EXIT-034 1/1 |
+| 7 | R2-b (WR-67, WR-68, WR-71) exit attempt decided per own nonce, never scanned from genesis, dust close recorded | VERIFIED | 84fd641d; exitEngine.ts:4005-4023 (binary search on nonce-at-block, 256-block bound), 4192 `decideExitAttempt`, 2073 `beginPendingClose`; AUD-EXIT-051 (passed alone at 2ea3b6d4; its one full-suite failure was the 300 s real-time limit under load, limit raised to 600 s in 1d89ecfb, re-run green), AUD-EXIT-052 2/2, AUD-EXIT-053 1/1 |
+| 8 | R2-e (IN-67) per-attempt maps pruned when the attempt resolves | PRESENT_BEHAVIOR_UNVERIFIED | 5648934d; exitEngine.ts:4034-4039, callers 4208, 4337, 4342; no test (see human_verification) |
+| 9 | R2-f (V5 NEW-1) a bloXroute-cancelled exit attempt resolves not-landed (cancelled); a takeover resolves preempted | VERIFIED | 99f04a16: AUD-TX-052.test.ts cases `exit-sell-cancel-resolves-cancelled` (line 251) and `exit-sell-takeover-resolves-preempted` (line 289); 5/5 green in gate run F. Closes round 2's `behavior_unverified_items` entry |
+| 10 | R3-a (CR-23) attribution bounded, lock released | VERIFIED | eab440b7; txSettle.ts:685-697; AUD-TX-054 2/2. WR-81 carried; side effect WR-102 carried |
+| 11 | R3-b (CR-24) Flashbots handle carries lender hashes | VERIFIED | 5288c95f; flashbots.ts:388, 541, 582; AUD-TX-056 1/1. WR-74, WR-82 carried |
+| 12 | R4-a (CR-25, CR-26) evaluation in flight keeps the event open; chunk ends do not count | VERIFIED | 4e87a768, a11daff4; detector.ts:431-441, 505-537, 567-582, 2171, 2335, 2502-2528; AUD-ANTIRUG-039 1/1, -040 1/1. Side effect IN-92 carried |
+| 13 | R5-a (CR-27, IN-75, IN-76) live upgrade refuses a running old-build bot; header order; owner claim read back | VERIFIED | 4c401619, 02169aaf, be109e10; db-upgrade.ts:21-60, 240; processLock.ts legacyPerUserLockDirs; AUD-SCRIPTS-020 6/6, AUD-DB-043 |
+| 14 | R7-a (CR-28) census ties both halves of the lock key | VERIFIED | 7730c155; check-signing-census.ts:912, 989; AUD-SCRIPTS-021 1/1; census 0 problems |
+| 15 | R7-c (WR-101, IN-86, IN-87) R9 checks trades row by row | VERIFIED | a1e7d9de; check-real-db-migration.ts:40 header and capture of status and amount_in rows; AUD-SCRIPTS-023, -024, -025 each 1/1; r9/24-31-7-to-current.json pass 7 to 18 |
+| 16 | C-2: SC1 reworded | VERIFIED | D-631 (24-CONTEXT.md line 269); ROADMAP.md line 309 |
+| 17 | C-3: no sell calldata, floor or quote change | VERIFIED | my own diff check, row 4 above |
+| 18 | C-4: register, 0 open dispositions, security re-check | VERIFIED | register JSON for all 19 IDs read (each fixed); 24-SECURITY.md status verified, threats_open 0; disposition 0 open |
+| 19 | One full railed suite after the last behavior commit | VERIFIED (recorded, not re-run by me) | gate run F, 2582 of 2585, three stale tests fixed test-only and re-run 22/22 green; all other gate steps exit 0 (tsc x3, recordings, mock gates, census, manifest, taxonomy, both register checks, verify-prod-untouched) |
+| 20 | R10 preflight on the real .env after the last behavior commit (AC-60) | VERIFIED | 24-R10-PREFLIGHT-GAPS.json `operator_run_24_31`: after 7730c155, overall_exit 0, GLOBAL 1/0, ETH 6/0, every setting valid, wrapper verdict untouched |
+| 21 | SEAL-24d chains to SEAL-24c | VERIFIED (recorded) | .planning/audit/SEAL-24d.json sealed_sha 3024efa0, phase_start_sha 6ec834d3, phase scan 0 non-public hits; SUMMARY states seal-verify prints SEAL VALID |
+
+### Disposition of the 42 round-2 gap entries
+
+Legend: **closed** = every ID of the entry is fixed or the entry's ruling is recorded; **closed + carried** = the part that made the entry a failure (critical or fixed ID) is fixed and the named remainder is carried; **carried** = the whole entry is `deferred | Phase 29` under D-669 (disposition row cited). Open: none.
+
+| # | Entry | IDs | Disposition | Evidence |
+|---|-------|-----|-------------|----------|
+| 1 | R1-a | CR-19, WR-58 | closed + carried | CR-19 d607dade, bytecodeScan.ts:244, 295, 516-526, round-3 "holds"; WR-58 carried D-669 (IN-90 extends it, D-670) |
+| 2 | R1-b | CR-20, IN-60, IN-61 | closed + carried | CR-20 a3bb16f6, bot.ts:4572, 5070, notifier.ts:102, round-3 "holds"; IN-60, IN-61 carried D-669 (IN-89 extends IN-60) |
+| 3 | R1-c | CR-21 | closed | 97ed73a4, bot.ts:5500-5545, round-3 "holds" |
+| 4 | R1-d | WR-61, WR-62, WR-64, IN-63 | carried | D-669 (rulings D-624); disposition rows deferred |
+| 5 | R1-e | WR-59, WR-60 | carried | D-669 |
+| 6 | R1-f | WR-63, WR-65, IN-62 | carried | D-669; WR-65 is also an operator pre-live step (port) |
+| 7 | R1-g | V4 NEW-1 | closed | D-629 and D-630 recorded (24-CONTEXT.md 267-268), SUMMARY, code unchanged |
+| 8 | R2-a | CR-22 | closed | 1d8fa40d + 6e809131, exitEngine.ts:3286-3311, round-3 "holds" |
+| 9 | R2-b | WR-67, WR-68, WR-71 | closed | 84fd641d, exitEngine.ts:4005-4023, 4192, 2073, round-3 "holds" |
+| 10 | R2-c | WR-69, WR-70, WR-72, IN-64, IN-65 | carried | D-669 |
+| 11 | R2-d | WR-66 | closed | 0911b807, exitEngine.ts:3806-3818, round-3 "holds" |
+| 12 | R2-e | IN-66, IN-67, IN-68 | closed + carried | IN-67 5648934d, exitEngine.ts:4034 (behavior-unverified, see human_verification); IN-66, IN-68 carried D-669 |
+| 13 | R2-f | V5 NEW-1 | closed | 99f04a16, AUD-TX-052.test.ts:251, 289, 5/5 in gate run F |
+| 14 | RT-1 | T-24-11213 | closed | D-635 not reachable (only createExitBudget( caller is emergencyJob.ts:207, settles on the never-lent antirug-sell leg, txSettle.ts:321); WR-66, WR-75 fixed 0911b807; 24-SECURITY.md line 254 CLOSED, threats_open 0 |
+| 15 | R3-a | CR-23, WR-81 | closed + carried | CR-23 eab440b7, txSettle.ts:685-697, round-3 "holds" (side effect WR-102 carried D-670); WR-81 carried D-669 |
+| 16 | R3-b | CR-24, WR-74, WR-82 | closed + carried | CR-24 5288c95f, flashbots.ts:388, 541, 582, round-3 "holds"; WR-74, WR-82 carried D-669 |
+| 17 | R3-c | WR-73, WR-75, WR-77, WR-78, IN-69, IN-70 | closed + carried | WR-73, WR-75 0911b807, txSettle.ts:575-624, round-3 "holds"; WR-77, WR-78, IN-69, IN-70 carried D-669 (D-634) |
+| 18 | R3-d | WR-79, WR-80 | carried | D-669 |
+| 19 | R3-e | WR-76 | carried | D-669 |
+| 20 | R4-a | CR-25, CR-26 | closed | 4e87a768, a11daff4, detector.ts:431-441, 505-582, round-3 "holds" (side effect IN-92 carried D-670) |
+| 21 | R4-b | WR-83..WR-87 | carried | D-669 |
+| 22 | R4-c | IN-71..IN-74 | carried | D-669 |
+| 23 | R5-a | CR-27, IN-75, IN-76 | closed | 4c401619, 02169aaf, be109e10, db-upgrade.ts:21-60, 240, round-3 "holds" |
+| 24 | R5-b | WR-88, WR-89 | carried | D-669 (rulings D-626, D-627 carried with them) |
+| 25 | R5-c | IN-77 | carried | D-669 |
+| 26 | R6-a | WR-90, WR-91, IN-78..IN-82 | carried | D-669 (WR-91 is the one capital-path item: a throw computing a budget leaves a position without an exit poll; operator-ruled warning) |
+| 27 | R6-b | WR-92, WR-96, IN-85 | carried | D-669 |
+| 28 | R6-c | WR-93, WR-94, WR-95, IN-84 | carried | D-669 |
+| 29 | R6-d | WR-97, WR-98, WR-99, IN-83 | carried | D-669 (D-628 dialog half, D-633) |
+| 30 | R6-e | V3 NEW-1 | carried | D-669 (D-633) |
+| 31 | R6-f | V3 NEW-2 | carried | D-669 (D-628 dialog half) |
+| 32 | R7-a | CR-28 | closed | 7730c155, check-signing-census.ts:912, 989, round-3 "holds" |
+| 33 | R7-b | WR-100 | carried | D-669 (dormant since D-120) |
+| 34 | R7-c | WR-101, IN-86, IN-87 | closed | a1e7d9de, check-real-db-migration.ts:40, round-3 "holds"; r9/24-31-7-to-current.json |
+| 35 | R7-d | IN-88 | carried | D-669 |
+| 36 | C-1 | V1 NEW-1, V2 NEW-3, V3 NEW-3 | carried | D-669 "Not run: C-1 (census floor raise; the census passes at floor 24)"; floor still 24, measured 27 |
+| 37 | C-2 | V6 NEW-2 | closed | D-631; ROADMAP.md line 309 carries the reworded SC1 |
+| 38 | C-3 | V6 NEW-3, V5 NEW-3 | closed | my diff check since 483cc30b: no calldata, floor or quote change |
+| 39 | C-4 | register, R10, security | closed | register JSON fixed; disposition 0 open; 24-SECURITY.md SECURED; R10 operator_run_24_31; SEAL-24d |
+| 40 | C-5 | V2 NEW-1 | carried | D-669 "Not run: C-5 (docs)" |
+| 41 | C-6 | V1 NEW-2/3, V2 NEW-2, V3 NEW-4, V4 NEW-2/3, V5 NEW-2, V6 NEW-1, V6 NEW-4 | carried | D-669; ROADMAP.md line 520 |
+| 42 | C-7 | CAP-05, -06, -10, -11, -13, -17, -18 | closed + carried | The criticals that falsified the marks are fixed. The marks stay Gaps Found until the orchestrator edits REQUIREMENTS.md (this report does not). Residual carried warnings behind each mark: CAP-05 WR-64, WR-65; CAP-06 WR-88, WR-89; CAP-10 WR-88; CAP-11 WR-76; CAP-13 WR-83, WR-85, WR-87; CAP-17 WR-58 |
+
+**Counts:** closed 14 in full; closed + carried 7; carried 21; open 0. Taken as "the failure that made the entry a gap is fixed", closed is 21 and carried is 21.
+
+### Operator steps before going live (not verification items)
+
+1. Live `npm run db:upgrade` (operator only): confirm no bot of any version is running and no database viewer has data/bot.db open, then run it with the backup root; the live copy is still schema 7.
+2. Set a free DASHBOARD_PORT or quit Docker Desktop (127.0.0.1:8080) before a live start; the busy-port refusal (WR-65) is deferred.
+3. The round-2 items "fork replay if 24-31 touches sell calldata" and "dashboard visual re-check" are void: it did not (row 4 above) and 24-31 changed no dashboard file.
+
+### Human verification required
+
+1. **IN-67 ruling.** Question: IN-67 (commit 5648934d) deletes an exit attempt's three in-memory map entries when it resolves or its watch ends. It is a memory-growth hygiene fix, no capital effect. The code is present and wired (exitEngine.ts:4034-4039, called at 4208, 4337, 4342), the round-3 reviewer confirmed it by reading it, and the Nyquist step recorded it manual-only because the module-private maps cannot be read from a real path. Accept it as manual-only (recommended; the phase then closes as passed), or ask for a test first?
+
+---
+
+# Round 2 (2026-12-07), kept as history
+
+The report below is the round-2 consolidation, unchanged. Its frontmatter (the 42 gap entries with artifact and missing lists, `behavior_unverified_items` and the five round-2 human items) is in git history: `git show 2adec319:.planning/phases/24-capital-safety-fixes/24-VERIFICATION.md`. Round 3's dispositions of those 42 entries are in the table above; where this older body says a finding is open, the round-3 table supersedes it.
+
+## Round 2 body: Phase 24: Capital-Safety Fixes Verification Report (round 2, consolidation of six slice verifiers)
 
 **Phase Goal:** Every confirmed capital-safety finding is fixed on the current layout, with RED to GREEN real-path proof. After this phase: monitoring cannot be silently stopped and an anti-rug emergency sell never waits behind a buy; no buy can be lost, double-fired, submitted unprotected, triggered by an unauthorized source or sized against disabled limits; every held position is monitored with correct pricing and its sells are bounded and private; anti-rug survives a dashboard stop and WebSocket reconnects; no confirmed S0/S1 finding remains open before any move begins.
 **Verified:** 2026-12-07T16:30:00Z
