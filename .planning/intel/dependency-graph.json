@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "updated_at": "2026-11-13T08:04:20.480Z",
-    "version": 5
+    "updated_at": "2026-12-08T22:50:50.127Z",
+    "version": 6
   },
   "entries": {
     "ethers": {
@@ -37,7 +37,8 @@
         "src/utils/tokenSafety.ts",
         "src/utils/safetyProviders/",
         "scripts/pause.ts",
-        "scripts/resume.ts"
+        "scripts/resume.ts",
+        "scripts/red-proof-conversions.ts"
       ]
     },
     "better-sqlite3": {
@@ -51,7 +52,10 @@
         "src/utils/processLock.ts",
         "scripts/db-init.ts",
         "scripts/forensic-db.ts",
-        "scripts/nac01-exact-value-check.ts"
+        "scripts/nac01-exact-value-check.ts",
+        "src/utils/dbUpgrade.ts",
+        "scripts/check-real-db-migration.ts",
+        "test/realpath/harness/"
       ]
     },
     "express": {
@@ -94,7 +98,9 @@
       "invocation": "require",
       "used_by": [
         "src/api/server.ts",
-        "src/api/ws/"
+        "src/api/ws/",
+        "src/utils/provider.ts",
+        "test/realpath/harness/loopback.ts"
       ]
     },
     "uuid": {
@@ -132,7 +138,10 @@
         "src/config.ts",
         "src/utils/notifier.ts",
         "hardhat.config.ts",
-        "scripts/"
+        "scripts/",
+        "scripts/db-upgrade.ts",
+        "scripts/preflight.ts",
+        "test/rails/spawnRailedChild.ts"
       ]
     },
     "@openzeppelin/contracts": {
@@ -198,7 +207,10 @@
         "build",
         "check:vi-mock",
         "check:realpath-mocks",
-        "check:census"
+        "check:census",
+        "check:recordings-compared",
+        "baselines:capture",
+        "scripts/red-proof-conversions.ts"
       ]
     },
     "ts-node": {
@@ -218,7 +230,8 @@
         "check:census",
         "check:commits",
         "check:recordings-compared",
-        "recordings:update"
+        "recordings:update",
+        "db:upgrade"
       ]
     },
     "eslint": {

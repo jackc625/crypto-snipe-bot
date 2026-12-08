@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "updated_at": "2026-11-13T08:04:20.787Z",
-    "version": 5
+    "updated_at": "2026-12-08T22:50:50.293Z",
+    "version": 6
   },
   "entries": {
     "overview": {
@@ -9,8 +9,8 @@
       "description": "src/main.ts takes the wallet lock, then src/bot.ts startMultiChainBot runs preflight, builds per-chain contexts (src/chainRegistry.ts), listens for new DEX V2 pairs, V3 pools and Telegram alpha calls, runs safety checks, buys, and manages exits and anti-rug monitoring. Express and WebSocket (src/api/server.ts) serve the React dashboard (dashboard/)."
     },
     "entry-point": {
-      "flow": "npm start -> ts-node src/main.ts -> readStartEnv -> runMain (refuse if VITEST set; derive wallet address from PRIVATE_KEY; acquireProcessLock) -> lazy require('./bot') -> startMultiChainBot()",
-      "description": "src/main.ts is the only start path. It has no static import of config, DB, notifier, logger or bot, so nothing stateful loads before the lock; refusals go to stderr with exit 1. startMultiChainBot is called without await or catch. src/bot.ts is a library module to main.ts and cannot be started directly: its first statement imports src/guards/directEntry.ts, which exits 1 before any stateful import when bot is the process entry file, and a require.main === module block at the end of src/bot.ts also refuses. Importing src/bot.ts from elsewhere is allowed (scripts/deliberate-buy.ts does)."
+      "flow": "npm start -> ts-node src/main.ts -> readStartEnv -> parseMainArgs (optional --deliberate-buy --chain --token --amount) -> runMain (refuse if VITEST set; derive wallet address; acquireProcessLock(defaultLockDir()); refuseIfLegacyPerUserLockHeld; refuseIfDatabaseOpenElsewhere(bootDbPath(env))) -> lazy require(./bot) -> startMultiChainBot({deliberateBuy?})",
+      "description": "src/main.ts is the only start path. It has no static import of config, DB, notifier, logger or bot, so nothing stateful loads before the lock. src/bot.ts cannot be started directly (src/guards/directEntry.ts plus a require.main guard). scripts/deliberate-buy.ts is a thin launcher that spawns src/main.ts with --deliberate-buy; the bot boots, resumes and arms open positions, then runs executeDeliberateBuy under its nonce lock and keeps monitoring the new position."
     },
     "data-flow": {
       "flow": "DEX factory events / Telegram (src/telegramListener.ts -> src/alphaDrop.ts) -> handleNewPairForChain (src/bot.ts) -> tokenSafety + honeypot simulation -> riskManager.canSnipe -> txManager/MEV strategy buy -> db.insertTrade -> exitEngine + anti-rug detector -> sell",
@@ -18,15 +18,15 @@
     },
     "component:ProcessLock": {
       "path": "src/utils/processLock.ts",
-      "responsibility": "One bot process per wallet: SQLite exclusive file lock in a per-user folder (defaultLockDir), released by the OS on process death, pinned on globalThis so GC cannot close it. Fails closed with PROCESS_LOCK_HELD or PROCESS_LOCK_MECHANISM; no env var or flag skips it. Only src/main.ts acquires it; preflight, pause, resume, deliberate-buy and recover-sell scripts do not."
+      "responsibility": "One bot process per wallet: SQLite exclusive file lock (locking_mode=EXCLUSIVE, timeout 0, retried for BUSY collisions) in one machine-wide fixed folder per platform (defaultLockDir, constants only, no env/home/user input), released by the OS on process death, pinned on globalThis so GC cannot close it. Fails closed with PROCESS_LOCK_HELD or PROCESS_LOCK_MECHANISM. Also refuses when a legacy per-user lock is held (legacyPerUserLockDirs, refuseIfLegacyPerUserLockHeld) or another process has the database open (refuseIfDatabaseOpenElsewhere); openDatabaseExclusively gives scripts/db-upgrade.ts its single exclusive connection. Only src/main.ts acquires the wallet lock."
     },
     "component:SingletonGuard": {
       "path": "src/guards/singleton.ts, src/guards/epoch.ts",
       "responsibility": "Throws SINGLETON_DUPLICATE when a stateful module loads twice in one process (path-casing or link alias, query re-import). Registered by src/utils/nonceAuthority.ts, src/utils/exitManager.ts, src/exitEngine.ts, src/anti-rug/detector.ts. A full module-graph reset (new EPOCH) is allowed."
     },
     "component:Database": {
-      "path": "src/utils/db.ts, src/utils/dbPath.ts, src/utils/dbSchema.ts, src/utils/repoRoot.ts, scripts/db-init.ts",
-      "responsibility": "db.ts holds the handle and queries. dbPath.ts resolves the path against the repo root (findRepoRoot) and openGuardedDb refuses a missing, empty, uninitialised, replaced or newer-schema file. dbSchema.ts owns migrateSchema and CURRENT_SCHEMA_VERSION. The database is created only by npm run db:init, never at boot."
+      "path": "src/utils/db.ts, src/utils/dbPath.ts, src/utils/dbSchema.ts, src/utils/dbUpgrade.ts, src/utils/repoRoot.ts, scripts/db-init.ts, scripts/db-upgrade.ts",
+      "responsibility": "db.ts holds the handle and queries. dbPath.ts resolves the path against the repo root (findRepoRoot) and openGuardedDb refuses a missing, empty, uninitialised, replaced or newer-schema file. dbSchema.ts owns migrateSchema and CURRENT_SCHEMA_VERSION. The database is created only by npm run db:init, never at boot. Upgrades run only through npm run db:upgrade (scripts/db-upgrade.ts): lock and exclusive-open checks first, a verified backup, then runUpgradeTransaction (src/utils/dbUpgrade.ts) applies pending schema steps and the legacy data upgrade in one exclusive transaction."
     },
     "component:ChainRegistry": {
       "path": "src/chainRegistry.ts",
@@ -41,12 +41,12 @@
       "responsibility": "Exposure, position count and daily loss gating (canSnipe)"
     },
     "component:MevSubmission": {
-      "path": "src/utils/txManager.ts, src/utils/mevStrategies/, src/utils/nonceAuthority.ts",
-      "responsibility": "Private submission (Flashbots, bloXroute, passthrough) with inclusion reconciliation; per-wallet nonce serialization via withNonceLock"
+      "path": "src/utils/txManager.ts, src/utils/mevStrategies/ (types, flashbots, bloxroute, passthrough, reconciliation), src/utils/nonceAuthority.ts, src/utils/txSettle.ts, src/utils/walletNonceScan.ts, src/utils/privateApproval.ts",
+      "responsibility": "Private submission (Flashbots, bloXroute, passthrough) with inclusion reconciliation; per-wallet nonce serialization via withNonceLock with takeover grants for anti-rug/operator ops (txSettle isTakeoverEligibleOp, settleUnderLock); nonce-consumption scans bounded by MAX_SCAN_BLOCKS / scanForWalletNonce; private, capped token approvals via approvePrivatelyLocked under the caller nonce lock."
     },
     "component:ExitEngine": {
-      "path": "src/exitEngine.ts, src/utils/exitManager.ts, src/utils/exitWatchdog.ts",
-      "responsibility": "Stop-loss, take-profit tiers, trailing and timed sells; per-token sell locks; serialized exit state"
+      "path": "src/exitEngine.ts, src/utils/exitManager.ts, src/utils/exitWatchdog.ts, src/utils/exitBudget.ts, src/utils/exitAbort.ts",
+      "responsibility": "Stop-loss, take-profit tiers, trailing and timed sells; per-token sell locks; serialized exit state; each exit ladder bounded by an ExitBudget (createExitBudget, exitLadderBudgetMs, dashboardSellBudgetMs) that aborts with ExitAbort; private-then-fallback sell attempts recorded through privateSellSignedHook / fallbackSellSignedHook."
     },
     "component:AntiRug": {
       "path": "src/anti-rug/",

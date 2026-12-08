@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "updated_at": "2026-11-13T08:04:19.476Z",
-    "version": 5
+    "updated_at": "2026-12-08T22:50:49.572Z",
+    "version": 6
   },
   "languages": [
     "TypeScript",
@@ -36,10 +36,11 @@
   "content_formats": [
     "Solidity contracts (contracts/FakeToken.sol, contracts/honeypot/HoneypotChecker.sol)",
     "SQLite database (src/utils/db.ts, schema in src/utils/dbSchema.ts)",
-    "SQLite lock file per wallet (src/utils/processLock.ts)",
+    "SQLite lock file per wallet in one machine-wide folder (src/utils/processLock.ts defaultLockDir)",
     "dotenv environment config (src/config.ts, src/main.ts)",
     "Real-path recordings (test/realpath/recordings/, scripts/update-recordings.ts)",
     "Signing census exceptions JSON (scripts/signing-census-exceptions.json)",
-    "Markdown planning docs and audit register (.planning/, .planning/audit/)"
+    "Markdown planning docs and audit register (.planning/, .planning/audit/)",
+    "Verified state backups with SHA-256 manifest and .tar.gz (scripts/backup-state.ts, used by scripts/db-upgrade.ts)"
   ]
 }

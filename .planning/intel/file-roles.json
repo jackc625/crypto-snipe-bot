@@ -1,12 +1,13 @@
 {
   "_meta": {
-    "updated_at": "2026-12-05T18:36:34.830Z",
-    "version": 8
+    "updated_at": "2026-12-08T22:50:49.763Z",
+    "version": 9
   },
   "entries": {
     "src/main.ts": {
       "exports": [
         "parseMainArgs",
+        "bootDbPath",
         "escalateStartupFailure",
         "observeStart",
         "readStartEnv",
@@ -16,7 +17,10 @@
         "dotenv",
         "ethers",
         "./utils/processLock",
-        "./bot (lazy require after lock)"
+        "./bot (lazy require after lock)",
+        "node:fs",
+        "node:path",
+        "node:util"
       ],
       "type": "entry-point"
     },
@@ -57,7 +61,44 @@
         "./exitEngine",
         "./anti-rug/detector",
         "./api/server",
-        "./telegramListener"
+        "./telegramListener",
+        "ethers",
+        "./utils/gasManager",
+        "./utils/tokenSafety",
+        "./utils/honeypot",
+        "./utils/honeypot/bytecodeScan",
+        "./utils/honeypot/sanitize",
+        "./utils/telegramMarkdown",
+        "./utils/redact",
+        "./utils/notifier",
+        "./utils/db",
+        "./utils/mevStrategies/types",
+        "./api/ws/broadcaster",
+        "./utils/logger",
+        "./utils/provider",
+        "./utils/logRange",
+        "./utils/boundedRequest",
+        "./utils/walletNonceScan",
+        "./utils/abis",
+        "./utils/txManager",
+        "./utils/mevStrategies/reconciliation",
+        "./utils/nonceAuthority",
+        "./chainStop",
+        "./utils/txSettle",
+        "./utils/exitManager",
+        "./utils/positionDex",
+        "./utils/privateApproval",
+        "./utils/positionRef",
+        "./utils/receiptDecoder",
+        "./utils/exitWatchdog",
+        "./anti-rug/lpBaseline",
+        "./anti-rug/allowlist",
+        "./riskManager",
+        "./anti-rug/circuitBreaker",
+        "./anti-rug/dryRunOutcomes",
+        "readline",
+        "./utils/envNumber",
+        "./utils/minOut"
       ],
       "type": "module"
     },
@@ -95,7 +136,8 @@
       ],
       "imports": [
         "dotenv",
-        "./utils/logger"
+        "./utils/logger",
+        "./utils/envNumber"
       ],
       "type": "config"
     },
@@ -113,7 +155,12 @@
       "imports": [
         "./utils/provider",
         "./utils/logger",
-        "ethers"
+        "ethers",
+        "pino",
+        "./utils/envNumber",
+        "./utils/nativeCurrency",
+        "./utils/honeypot/types",
+        "./anti-rug/types"
       ],
       "type": "module"
     },
@@ -140,7 +187,11 @@
       ],
       "imports": [
         "./utils/db",
-        "./utils/logger"
+        "./utils/logger",
+        "ethers",
+        "./utils/amounts",
+        "./utils/nativeCurrency",
+        "./utils/envNumber"
       ],
       "type": "module"
     },
@@ -188,6 +239,8 @@
         "restoreHeldAfterReorg",
         "submitPrivateSell",
         "executeFullSell",
+        "privateSellSignedHook",
+        "fallbackSellSignedHook",
         "ExitAttemptRecorder",
         "decideExitAttempt",
         "watchExitAttempt",
@@ -209,7 +262,27 @@
         "./utils/nonceAuthority",
         "./utils/exitManager",
         "./utils/db",
-        "./anti-rug/detector"
+        "./anti-rug/detector",
+        "ethers",
+        "./config",
+        "./utils/envNumber",
+        "./utils/withTimeout",
+        "./utils/minOut",
+        "./utils/logger",
+        "./chainRegistry",
+        "./utils/abis",
+        "./utils/exitBudget",
+        "./utils/txSettle",
+        "./utils/mevStrategies/types",
+        "./utils/notifier",
+        "./utils/mevStrategies/reconciliation",
+        "./utils/mevStrategies/flashbots",
+        "./utils/receiptDecoder",
+        "./utils/walletNonceScan",
+        "./utils/privateApproval",
+        "./guards/epoch",
+        "./utils/positionRef",
+        "./utils/positionDex"
       ],
       "type": "module"
     },
@@ -220,7 +293,10 @@
       "imports": [
         "./chainRegistry",
         "./utils/notifier",
-        "./bot (dynamic import)"
+        "./bot (dynamic import)",
+        "ethers",
+        "./utils/abis",
+        "./utils/logger"
       ],
       "type": "module"
     },
@@ -232,7 +308,13 @@
       ],
       "imports": [
         "./alphaDrop",
-        "telegram"
+        "telegram",
+        "telegram/sessions",
+        "telegram/events",
+        "./chainRegistry",
+        "./chainStop",
+        "./utils/logger",
+        "./utils/envNumber"
       ],
       "type": "module"
     },
@@ -254,7 +336,16 @@
       "imports": [
         "./chainRegistry",
         "./utils/db",
-        "./utils/txManager"
+        "./utils/txManager",
+        "ethers",
+        "./utils/logger",
+        "./utils/notifier",
+        "./utils/dbPath",
+        "./utils/dbSchema",
+        "./utils/mevStrategies/types",
+        "./utils/mevStrategies/reconciliation",
+        "./utils/envNumber",
+        "./utils/redact"
       ],
       "type": "module"
     },
@@ -269,23 +360,41 @@
         "cookie-parser",
         "ws",
         "./middleware/auth",
-        "./ws/handler"
+        "./ws/handler",
+        "http",
+        "path",
+        "fs",
+        "../chainRegistry",
+        "./routes/health",
+        "./routes/auth",
+        "./routes/positions",
+        "./routes/trades",
+        "./routes/risk",
+        "./routes/chains",
+        "./routes/controls",
+        "./routes/antiRug",
+        "./middleware/errorHandler",
+        "./ws/broadcaster",
+        "./helpers/positions",
+        "../utils/logger",
+        "../utils/envNumber"
       ],
       "type": "module"
     },
     "src/api/middleware/auth.ts": {
       "exports": [
-        "loginHandler",
-        "validateSession",
-        "authMiddleware",
         "SESSION_TTL_MS",
         "sessions",
-        "_sessionCleanupTimer"
+        "_sessionCleanupTimer",
+        "loginHandler",
+        "validateSession",
+        "authMiddleware"
       ],
       "imports": [
         "crypto",
         "uuid",
-        "express"
+        "express",
+        "../../utils/logger"
       ],
       "type": "module"
     },
@@ -295,7 +404,11 @@
       ],
       "imports": [
         "./broadcaster",
-        "../middleware/auth"
+        "../middleware/auth",
+        "http",
+        "stream",
+        "ws",
+        "../../utils/logger"
       ],
       "type": "module"
     },
@@ -320,7 +433,14 @@
         "../../exitEngine",
         "../../utils/db",
         "../../utils/exitManager",
-        "express"
+        "express",
+        "../../chainRegistry",
+        "../emergencyJob",
+        "../../utils/positionDex",
+        "../../utils/positionRef",
+        "../../utils/logger",
+        "../../utils/honeypot/sanitize",
+        "../ws/broadcaster"
       ],
       "type": "module"
     },
@@ -333,6 +453,7 @@
         "closeZeroBalancePosition",
         "UNRESOLVED_INTENT_STATES",
         "parseIntentHashes",
+        "ownIntentHashes",
         "closeDb",
         "getDbFilePath",
         "forceWalCheckpoint",
@@ -412,7 +533,10 @@
         "./dbPath",
         "./dbSchema",
         "./repoRoot",
-        "./logger"
+        "./logger",
+        "path",
+        "fs",
+        "./amounts"
       ],
       "type": "module"
     },
@@ -431,7 +555,8 @@
         "better-sqlite3",
         "fs",
         "os",
-        "path"
+        "path",
+        "./dbSchema"
       ],
       "type": "module"
     },
@@ -448,7 +573,10 @@
       ],
       "imports": [
         "better-sqlite3",
-        "./logger"
+        "./logger",
+        "fs",
+        "path",
+        "ethers"
       ],
       "type": "module"
     },
@@ -457,7 +585,11 @@
         "ProcessLockError",
         "defaultLockDir",
         "acquireProcessLock",
-        "tryAcquireThenRelease"
+        "tryAcquireThenRelease",
+        "legacyPerUserLockDirs",
+        "refuseIfLegacyPerUserLockHeld",
+        "openDatabaseExclusively",
+        "refuseIfDatabaseOpenElsewhere"
       ],
       "imports": [
         "better-sqlite3",
@@ -487,7 +619,13 @@
       "imports": [
         "./mevStrategies/flashbots",
         "./mevStrategies/bloxroute",
-        "./mevStrategies/passthrough"
+        "./mevStrategies/passthrough",
+        "ethers",
+        "./mevStrategies/types",
+        "./notifier",
+        "./nonceAuthority",
+        "./exitAbort",
+        "../chainRegistry"
       ],
       "type": "module"
     },
@@ -521,7 +659,12 @@
       ],
       "imports": [
         "ethers",
-        "./types"
+        "./types",
+        "../logger",
+        "../nonceAuthority",
+        "../boundedRequest",
+        "../withTimeout",
+        "../envNumber"
       ],
       "type": "module"
     },
@@ -534,7 +677,12 @@
       ],
       "imports": [
         "@flashbots/ethers-provider-bundle",
-        "./reconciliation"
+        "./reconciliation",
+        "ethers",
+        "./types",
+        "../logger",
+        "../boundedRequest",
+        "../envNumber"
       ],
       "type": "module"
     },
@@ -544,7 +692,14 @@
       ],
       "imports": [
         "axios",
-        "./reconciliation"
+        "./reconciliation",
+        "ethers",
+        "./types",
+        "../txSettle",
+        "../nonceAuthority",
+        "../logger",
+        "../boundedRequest",
+        "../withTimeout"
       ],
       "type": "module"
     },
@@ -554,7 +709,11 @@
       ],
       "imports": [
         "ethers",
-        "./reconciliation"
+        "./reconciliation",
+        "./types",
+        "../logger",
+        "../txSettle",
+        "../nonceAuthority"
       ],
       "type": "module"
     },
@@ -582,7 +741,9 @@
       ],
       "imports": [
         "../guards/singleton",
-        "./logger"
+        "./logger",
+        "../guards/epoch",
+        "./nonceAuthority"
       ],
       "type": "module"
     },
@@ -592,7 +753,8 @@
       ],
       "imports": [
         "../exitEngine",
-        "./notifier"
+        "./notifier",
+        "./positionRef"
       ],
       "type": "module"
     },
@@ -612,7 +774,11 @@
       ],
       "imports": [
         "../guards/epoch",
-        "../guards/singleton"
+        "../guards/singleton",
+        "node:async_hooks",
+        "./envNumber",
+        "./logger",
+        "./notifier"
       ],
       "type": "module"
     },
@@ -634,9 +800,20 @@
       ],
       "imports": [
         "./safetyProviders/goplus",
-        "./safetyProviders/honeypotIs",
         "./safetyProviders/mudra",
-        "./safetyProviders/unicrypt"
+        "./safetyProviders/unicrypt",
+        "axios",
+        "../config",
+        "ethers",
+        "./retry",
+        "./provider",
+        "./logger",
+        "./abis",
+        "../chainRegistry",
+        "./safetyProviders/lockShare",
+        "./envNumber",
+        "./boundedRequest",
+        "./withTimeout"
       ],
       "type": "module"
     },
@@ -646,7 +823,9 @@
       ],
       "imports": [
         "./checkerContract",
-        "./simulator"
+        "./simulator",
+        "../../chainRegistry",
+        "./types"
       ],
       "type": "module"
     },
@@ -669,12 +848,19 @@
       ],
       "imports": [
         "../config",
-        "ethers"
+        "ethers",
+        "node:module",
+        "ws",
+        "./boundedRequest",
+        "./envNumber",
+        "./logger"
       ],
       "type": "module"
     },
     "src/utils/notifier.ts": {
       "exports": [
+        "MAX_ALERT_TEXT",
+        "boundAlertText",
         "sendTelegramAlert",
         "sendChainAlert",
         "sendCtxAlert"
@@ -682,7 +868,11 @@
       "imports": [
         "axios",
         "dotenv",
-        "../api/ws/broadcaster"
+        "../api/ws/broadcaster",
+        "./logger",
+        "../chainRegistry",
+        "./redact",
+        "./envNumber"
       ],
       "type": "module"
     },
@@ -726,7 +916,21 @@
         "./exitTrigger",
         "./lpBaseline",
         "./allowlist",
-        "./events"
+        "./events",
+        "ethers",
+        "../chainRegistry",
+        "../utils/positionRef",
+        "./types",
+        "../utils/abis",
+        "../utils/logger",
+        "../utils/notifier",
+        "../api/ws/broadcaster",
+        "../utils/provider",
+        "./health",
+        "../utils/db",
+        "../utils/logRange",
+        "../utils/boundedRequest",
+        "../guards/epoch"
       ],
       "type": "module"
     },
@@ -738,7 +942,15 @@
       "imports": [
         "../exitEngine",
         "./circuitBreaker",
-        "../utils/exitManager"
+        "../utils/exitManager",
+        "../chainRegistry",
+        "./types",
+        "../utils/positionRef",
+        "../utils/notifier",
+        "../api/ws/broadcaster",
+        "../utils/logger",
+        "../utils/withTimeout",
+        "./dryRunOutcomes"
       ],
       "type": "module"
     },
@@ -754,7 +966,11 @@
       ],
       "imports": [
         "../utils/notifier",
-        "../api/ws/broadcaster"
+        "../api/ws/broadcaster",
+        "../chainRegistry",
+        "./types",
+        "../utils/logger",
+        "../utils/db"
       ],
       "type": "module"
     },
@@ -763,7 +979,13 @@
       "imports": [
         "../src/preflight",
         "../src/chainRegistry",
-        "../src/utils/provider"
+        "../src/utils/provider",
+        "dotenv",
+        "../src/utils/envNumber",
+        "../src/utils/dbPath",
+        "../src/utils/repoRoot",
+        "../src/utils/logger",
+        "../src/utils/redact"
       ],
       "type": "script"
     },
@@ -773,14 +995,19 @@
         "better-sqlite3",
         "../src/utils/dbPath",
         "../src/utils/dbSchema",
-        "../src/utils/repoRoot"
+        "../src/utils/repoRoot",
+        "dotenv",
+        "fs",
+        "path",
+        "readline"
       ],
       "type": "script"
     },
     "scripts/deliberate-buy.ts": {
       "exports": [],
       "imports": [
-        "../src/bot"
+        "child_process",
+        "path"
       ],
       "type": "script"
     },
@@ -796,7 +1023,10 @@
         "collectSourceFiles"
       ],
       "imports": [
-        "typescript"
+        "typescript",
+        "fs",
+        "path",
+        "module"
       ],
       "type": "script"
     },
@@ -839,16 +1069,25 @@
       "imports": [
         "typescript",
         "fs",
-        "path"
+        "path",
+        "os",
+        "./check-vi-mock-paths"
       ],
       "type": "script"
     },
     "scripts/check-signing-census.ts": {
-      "exports": [],
+      "exports": [
+        "baseGateFiles",
+        "writeFixture",
+        "gateOnRoot"
+      ],
       "imports": [
         "typescript",
         "child_process",
-        "scripts/signing-census-exceptions.json"
+        "scripts/signing-census-exceptions.json (read at runtime)",
+        "fs",
+        "path",
+        "os"
       ],
       "type": "script"
     },
@@ -862,7 +1101,9 @@
       ],
       "imports": [
         "child_process",
-        "fs"
+        "fs",
+        "path",
+        "os"
       ],
       "type": "script"
     },
@@ -883,7 +1124,12 @@
       "imports": [
         "child_process",
         "crypto",
-        "fs"
+        "fs",
+        "path",
+        "os",
+        "typescript",
+        "module",
+        "./check-commit-taxonomy"
       ],
       "type": "script"
     },
@@ -893,7 +1139,11 @@
       ],
       "imports": [
         "child_process",
-        "../test/realpath/recordingsScan"
+        "../test/realpath/recordingsScan",
+        "crypto",
+        "fs",
+        "os",
+        "path"
       ],
       "type": "script"
     },
@@ -907,7 +1157,10 @@
         "main"
       ],
       "imports": [
-        "../.planning/audit/tools/lib"
+        "../.planning/audit/tools/lib",
+        "fs",
+        "os",
+        "path"
       ],
       "type": "script"
     },
@@ -922,7 +1175,11 @@
       ],
       "imports": [
         "child_process",
-        "crypto"
+        "crypto",
+        "fs",
+        "os",
+        "path",
+        "./red-proof-conversions"
       ],
       "type": "script"
     },
@@ -946,7 +1203,8 @@
         "node:module",
         "node:events",
         "node:http",
-        "./capture"
+        "./capture",
+        "ethers"
       ],
       "type": "test"
     },
@@ -973,6 +1231,7 @@
     },
     "scripts/check-real-db-migration.ts": {
       "exports": [
+        "R9_OWNER_WALLET",
         "R9_PRE_FACTS",
         "foldedPreFacts",
         "R9_ASSERTIONS",
@@ -996,7 +1255,8 @@
         "../src/utils/dbSchema",
         "../src/utils/dbUpgrade",
         "../src/utils/dbPath",
-        "../src/utils/envNumber"
+        "../src/utils/envNumber",
+        "../test/rails/spawnRailedChild"
       ],
       "type": "script"
     },
@@ -1008,7 +1268,6 @@
         "crypto",
         "fs",
         "path",
-        "better-sqlite3",
         "ethers",
         "../src/utils/repoRoot",
         "../src/utils/dbPath",
@@ -1220,6 +1479,7 @@
     "src/utils/dbUpgrade.ts": {
       "exports": [
         "UpgradeBeginError",
+        "UpgradeOwnerError",
         "runUpgradeTransaction"
       ],
       "imports": [
@@ -1400,6 +1660,7 @@
         "currentTakeover",
         "settleTakeover",
         "publicTxWaitMs",
+        "MAX_SCAN_BLOCKS",
         "settleUnderLock"
       ],
       "imports": [
@@ -1425,6 +1686,7 @@
         "UUPS_UPGRADE_SELECTORS",
         "eip1167Implementation",
         "hasDelegatecall",
+        "delegatesOnlyToImplementationSlot",
         "push4Operands",
         "isMutableTokenForChain"
       ],
@@ -1433,6 +1695,415 @@
         "../../chainRegistry"
       ],
       "type": "module"
+    },
+    "src/utils/walletNonceScan.ts": {
+      "exports": [
+        "SCAN_BLOCKS_PER_CHECK",
+        "scanForWalletNonce"
+      ],
+      "imports": [
+        "ethers"
+      ],
+      "type": "module"
+    },
+    "scripts/red-proof-conversions.ts": {
+      "exports": [
+        "REPO_ROOT",
+        "FORBIDDEN_IN_MESSAGE",
+        "WIRING_MUTANTS",
+        "MUTANTS",
+        "CONVERTED_TESTS",
+        "CONVERTED_COUNTS",
+        "GUARD_MUTANTS",
+        "runMutant",
+        "evaluateGroup",
+        "runGroup",
+        "literalTitlePaths",
+        "checkManifest",
+        "checkSummaries"
+      ],
+      "imports": [
+        "child_process",
+        "crypto",
+        "fs",
+        "os",
+        "path",
+        "typescript"
+      ],
+      "type": "script"
+    },
+    "src/api/routes/health.ts": {
+      "exports": [
+        "healthRoutes",
+        "healthDetailRoutes"
+      ],
+      "imports": [
+        "fs",
+        "path",
+        "express",
+        "../../chainRegistry",
+        "../../utils/db",
+        "../../riskManager",
+        "../../utils/amounts",
+        "../../anti-rug/health",
+        "../middleware/errorHandler",
+        "../../utils/nonceAuthority"
+      ],
+      "type": "module"
+    },
+    "src/api/routes/auth.ts": {
+      "exports": [
+        "authRoutes"
+      ],
+      "imports": [
+        "express",
+        "../middleware/auth"
+      ],
+      "type": "module"
+    },
+    "src/api/routes/positions.ts": {
+      "exports": [
+        "positionRoutes"
+      ],
+      "imports": [
+        "express",
+        "../../chainRegistry",
+        "../helpers/positions"
+      ],
+      "type": "module"
+    },
+    "src/api/routes/trades.ts": {
+      "exports": [
+        "tradeRoutes"
+      ],
+      "imports": [
+        "express",
+        "../../utils/db",
+        "../middleware/errorHandler"
+      ],
+      "type": "module"
+    },
+    "src/api/routes/risk.ts": {
+      "exports": [
+        "riskRoutes"
+      ],
+      "imports": [
+        "express",
+        "../../chainRegistry",
+        "../../riskManager",
+        "../../utils/db",
+        "../../utils/amounts",
+        "../../utils/nativeCurrency"
+      ],
+      "type": "module"
+    },
+    "src/api/routes/chains.ts": {
+      "exports": [
+        "maskUrl",
+        "chainRoutes"
+      ],
+      "imports": [
+        "express",
+        "../../chainRegistry",
+        "../../exitEngine",
+        "../../riskManager",
+        "../ws/broadcaster",
+        "../../utils/logger",
+        "../../chainStop"
+      ],
+      "type": "module"
+    },
+    "src/api/routes/antiRug.ts": {
+      "exports": [
+        "antiRugRoutes"
+      ],
+      "imports": [
+        "express",
+        "../../chainRegistry",
+        "../../anti-rug/circuitBreaker",
+        "../../utils/logger",
+        "../../utils/db"
+      ],
+      "type": "module"
+    },
+    "src/api/middleware/errorHandler.ts": {
+      "exports": [
+        "asyncHandler",
+        "errorMiddleware"
+      ],
+      "imports": [
+        "express",
+        "../../utils/logger"
+      ],
+      "type": "module"
+    },
+    "src/api/helpers/positions.ts": {
+      "exports": [
+        "buildPositionsWithLivePrices"
+      ],
+      "imports": [
+        "../../chainRegistry",
+        "../../utils/db",
+        "../../exitEngine",
+        "../../utils/amounts",
+        "../../utils/positionDex",
+        "../../utils/nativeCurrency"
+      ],
+      "type": "module"
+    },
+    "src/utils/abis.ts": {
+      "exports": [
+        "FACTORY_ABI",
+        "ROUTER_ABI",
+        "ERC20_ABI",
+        "PAIR_ABI",
+        "TOKEN_LIMITS_ABI",
+        "V3_FACTORY_ABI",
+        "V3_POOL_ABI",
+        "V3_SWAP_ROUTER_ABI",
+        "V3_QUOTER_V2_ABI",
+        "WETH_ABI"
+      ],
+      "imports": [],
+      "type": "module"
+    },
+    "src/utils/gasManager.ts": {
+      "exports": [
+        "getGasOptionsForChain",
+        "getGasOptions"
+      ],
+      "imports": [
+        "ethers",
+        "../config",
+        "../chainRegistry"
+      ],
+      "type": "module"
+    },
+    "src/utils/receiptDecoder.ts": {
+      "exports": [
+        "decodeReceipt"
+      ],
+      "imports": [
+        "ethers",
+        "./abis",
+        "./logger"
+      ],
+      "type": "module"
+    },
+    "src/utils/pairDiscovery.ts": {
+      "exports": [
+        "getPairAddressFromToken"
+      ],
+      "imports": [
+        "ethers",
+        "../config",
+        "./provider",
+        "./abis",
+        "./logger"
+      ],
+      "type": "module"
+    },
+    "src/utils/retry.ts": {
+      "exports": [
+        "retry"
+      ],
+      "imports": [
+        "./logger"
+      ],
+      "type": "module"
+    },
+    "src/utils/honeypot/sanitize.ts": {
+      "exports": [
+        "sanitizeReason"
+      ],
+      "imports": [],
+      "type": "module"
+    },
+    "src/utils/honeypot/simulator.ts": {
+      "exports": [
+        "simulateViaSimulator"
+      ],
+      "imports": [
+        "../../chainRegistry",
+        "./types"
+      ],
+      "type": "module"
+    },
+    "src/utils/honeypot/checkerContract.ts": {
+      "exports": [
+        "simulateViaContractV2",
+        "simulateViaContractV3"
+      ],
+      "imports": [
+        "ethers",
+        "../../chainRegistry",
+        "./types",
+        "./abi",
+        "./sanitize"
+      ],
+      "type": "module"
+    },
+    "src/utils/safetyProviders/goplus.ts": {
+      "exports": [
+        "goplusFlagSet",
+        "goplusLocks",
+        "goplusTokenSecurity"
+      ],
+      "imports": [
+        "axios",
+        "../logger",
+        "../boundedRequest",
+        "../withTimeout",
+        "../../chainRegistry",
+        "./lockShare"
+      ],
+      "type": "module"
+    },
+    "src/anti-rug/lpBaseline.ts": {
+      "exports": [
+        "snapshotLpBaseline",
+        "readLpBaseline",
+        "persistLpBaseline",
+        "loadLpBaseline",
+        "clearLpBaseline"
+      ],
+      "imports": [
+        "ethers",
+        "../chainRegistry",
+        "../utils/abis",
+        "../utils/db",
+        "./types",
+        "../utils/logger"
+      ],
+      "type": "module"
+    },
+    "src/anti-rug/allowlist.ts": {
+      "exports": [
+        "isAddressAllowlisted",
+        "verifyAllowlistAtStartup",
+        "findAllowlistEntriesWithoutCode"
+      ],
+      "imports": [
+        "./types",
+        "./events",
+        "../utils/logger",
+        "../chainRegistry"
+      ],
+      "type": "module"
+    },
+    "src/anti-rug/events.ts": {
+      "exports": [
+        "PAIR_BURN_EVENT",
+        "PAIR_TRANSFER_EVENT",
+        "POOL_BURN_EVENT",
+        "POOL_COLLECT_EVENT",
+        "PAIR_BURN_TOPIC",
+        "PAIR_TRANSFER_TOPIC",
+        "POOL_BURN_TOPIC",
+        "POOL_COLLECT_TOPIC",
+        "DEAD_ADDRESS",
+        "rugEventIdOf"
+      ],
+      "imports": [
+        "ethers"
+      ],
+      "type": "module"
+    },
+    "src/anti-rug/types.ts": {
+      "exports": [],
+      "imports": [],
+      "type": "type-def"
+    },
+    "scripts/pause.ts": {
+      "exports": [],
+      "imports": [
+        "dotenv",
+        "axios",
+        "../src/utils/logger"
+      ],
+      "type": "script"
+    },
+    "scripts/resume.ts": {
+      "exports": [],
+      "imports": [
+        "dotenv",
+        "axios",
+        "../src/utils/logger"
+      ],
+      "type": "script"
+    },
+    "scripts/backup-state.ts": {
+      "exports": [],
+      "imports": [
+        "fs",
+        "path",
+        "crypto",
+        "os",
+        "child_process"
+      ],
+      "type": "script"
+    },
+    "scripts/capture-baselines.ts": {
+      "exports": [
+        "EXPORT_MARKER",
+        "assertExportClean",
+        "assertCollectableDir",
+        "collectInExport",
+        "countTestCalls"
+      ],
+      "imports": [
+        "child_process",
+        "crypto",
+        "fs",
+        "os",
+        "path",
+        "typescript",
+        "../test/rails/spawnRailedChild"
+      ],
+      "type": "script"
+    },
+    "test/rails/spawnRailedChild.ts": {
+      "exports": [
+        "REPO_ROOT",
+        "readSentinels",
+        "checkSpawnLimits",
+        "spawnRailedChild",
+        "spawnRailedChildAsync",
+        "killProcessTree"
+      ],
+      "imports": [
+        "child_process",
+        "fs",
+        "os",
+        "path",
+        "dotenv"
+      ],
+      "type": "test"
+    },
+    "vitest.config.ts": {
+      "exports": [
+        "default"
+      ],
+      "imports": [
+        "path",
+        "vitest/config"
+      ],
+      "type": "config"
+    },
+    "hardhat.config.ts": {
+      "exports": [
+        "default"
+      ],
+      "imports": [
+        "hardhat/config",
+        "hardhat/builtin-tasks/task-names",
+        "@nomicfoundation/hardhat-toolbox",
+        "@nomicfoundation/hardhat-ignition-ethers",
+        "path",
+        "fs",
+        "dotenv"
+      ],
+      "type": "config"
     }
   }
 }
