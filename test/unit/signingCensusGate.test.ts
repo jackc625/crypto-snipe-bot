@@ -52,7 +52,7 @@ const GATE_CASES = [
     'AC-34-deleting-the-exceptions-file-fails',
     'AC-34-shallow-clone-refused',
 ];
-const ANALYSIS_CASES = 59;
+const ANALYSIS_CASES = 62;
 
 // Limits (measured on Node 22.16.0, 2026-11-12): the self-test builds 11 census programs over the
 // ethers types plus 6 throwaway git repos. Alone: 23 s through Vitest (30 s run directly). Under

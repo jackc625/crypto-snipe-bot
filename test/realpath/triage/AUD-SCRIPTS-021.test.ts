@@ -15,7 +15,10 @@
 // and excluded sites) plus one source file with the reviewer's two wrong-chain locks.
 //   Correct:  neither wrong-chain site reads locked (both unknown: the lock's chain is not the
 //             signer's), and the gate fails with unknown-lock.
-//   Observed: both sites read locked with the key tied, and the gate reports 0 problems.
+//   Observed before the 24-31 fix: both sites read locked with the key tied, and the gate reports
+//             0 problems.
+// Since the fix the census ties both halves of the lock key to the signer (the chain to the chain of
+// the signer's own context) and refuses a string-literal chain; the claim below is a fixedBug.
 //
 // Nothing here runs git, a test runner or the network; the fixture lives under the OS temp folder and
 // is removed after the run.
@@ -23,7 +26,7 @@
 import * as fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { baseGateFiles, gateOnRoot, writeFixture } from '../../../scripts/check-signing-census';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 const WRONG_CHAIN_SRC = `import { Wallet } from 'ethers';
 import { withNonceLock } from './utils/nonceAuthority';
@@ -73,13 +76,11 @@ describe('AUD-SCRIPTS-021: the signing census checks only the wallet half of the
         expect(sites.map((s) => s.line).sort((a, b) => a - b)).toEqual([lineOf('wrongChainLiteral'), lineOf('wrongChainCtx')]);
         const statusOf = (fn: string): string | null => sites.find((s) => s.line === lineOf(fn))?.lock_status ?? null;
 
-        knownBug(ctx, 'AUD-SCRIPTS-021', {
+        // closes-finding: AUD-SCRIPTS-021
+        fixedBug(ctx, 'AUD-SCRIPTS-021', {
             claim: 'wrong-chain-lock-counts-as-locked',
             correct: { wrongChainLiteral: 'unknown', wrongChainCtx: 'unknown', gateProblems: ['unknown-lock'] },
-            observed: { wrongChainLiteral: 'locked', wrongChainCtx: 'locked', gateProblems: [] },
             actual: { wrongChainLiteral: statusOf('wrongChainLiteral'), wrongChainCtx: statusOf('wrongChainCtx'), gateProblems: [...new Set(res.problems.map((p) => p.code))].sort() },
-            expectedPlain: 'a lock that names another chain than the signer\'s is not counted as locked, and the census gate fails',
-            actualPlain: 'the census reads only the wallet half of the lock key: both wrong-chain locks count as locked and the gate passes',
         });
     });
 });

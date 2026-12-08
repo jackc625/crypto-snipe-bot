@@ -132,14 +132,22 @@
 //             awaited/returned inside the lock, no reference at all, or a chain
 //             deeper than the limit. unknown is never counted as locked or
 //             excluded.
-//   Lock key (Phase 23 review WR-24): withNonceLock is the function declared in
-//   src/utils/nonceAuthority.ts and nowhere else, and a locked site must show
-//   that the lock's key (argument 1, the wallet address after the chain) is its own signer's address: the signer
-//   (receiver, contract runner, Signer-typed argument of a wrapper, or a
-//   bundle's signer) is carried up the same reference chains, re-expressed in
-//   each caller's scope through parameters and const initializers, until it
-//   equals the key as <signer>.address (or await <signer>.getAddress()).
-//   Otherwise the site reads unknown. A send of transactions signed at another
+//   Lock key (Phase 23 review WR-24; both halves since plan 24-31, AUD-SCRIPTS-021, CR-28):
+//   withNonceLock is the function declared in src/utils/nonceAuthority.ts and
+//   nowhere else, and its lock is keyed by chain and wallet (D-257), so a locked
+//   site must show that both halves are its own signer's: argument 1 (the wallet
+//   address) is the signer's address, and argument 0 (the chain) is the chain of
+//   the signer's own context. The signer (receiver, contract runner,
+//   Signer-typed argument of a wrapper, or a bundle's signer) is carried up the
+//   same reference chains, re-expressed in each caller's scope through
+//   parameters and const initializers, together with the lock's key and chain,
+//   until the key equals <signer>.address (or await <signer>.getAddress()) and,
+//   for a signer X.<name> (ctx.wallet), the chain equals X.chain.name
+//   (ctx.chain.name). A signer and a chain that are a function's parameters are
+//   compared where its callers bind both. A string-literal chain ('eth') is
+//   refused, and a chain with no traceable form (a call result) or one that
+//   never meets the signer's context reads "the lock's chain is not traceable
+//   to the signer's context". Otherwise the site reads unknown. A send of transactions signed at another
 //   counted site (rawSendBundle, sendRawBundle) is not key-checked.
 //   A callback passed to an in-program function G is followed only when G's
 //   parameter is invoked directly in G's own body and each invocation is
@@ -249,10 +257,14 @@ interface Ref {
 /** The signers of a site for the lock-key check: refs to tie to the lock key, or a send of transactions signed at another counted site. */
 type SignerSpec = { refs: (Ref | null)[] } | { presigned: string };
 
-/** One signer still to be tied: b the signer, k the lock key once a lock was reached, both in the current scope. */
+/**
+ * One signer still to be tied: b the signer, k the lock key and c the lock's chain once a lock was
+ * reached, all in the current scope (plan 24-31, AUD-SCRIPTS-021: the chain half of the key too).
+ */
 interface Pair {
     b: Ref;
     k: Ref | null;
+    c: Ref | null;
 }
 
 type TieRes = { s: 'tied' } | { s: 'cycle' } | { s: 'untied'; why: string };
@@ -301,8 +313,10 @@ const MAX_DEPTH = 40;
 const LOCK_MODULE_REL = 'src/utils/nonceAuthority.ts';
 /**
  * The lock's argument positions: withNonceLock(chain, walletAddress, op, opts) (AUD-TX-037, CR-15, D-257: one
- * lock per chain and wallet). The key the WR-24 check ties to the site's signer is the wallet address.
+ * lock per chain and wallet). The WR-24 check ties both halves to the site's signer: the wallet address to the
+ * signer's address, and the chain to the chain of the signer's own context (plan 24-31, AUD-SCRIPTS-021, CR-28).
  */
+const LOCK_CHAIN_ARG = 0;
 const LOCK_KEY_ARG = 1;
 const LOCK_OP_ARG = 2;
 
@@ -876,7 +890,34 @@ class Census {
     }
 
     private pairText(ps: Pair[]): string {
-        return ps.map((p) => (p.k ? `signer ${this.refText(p.b)} vs lock key ${this.refText(p.k)}` : `signer ${this.refText(p.b)}`)).join('; ');
+        return ps
+            .map((p) => {
+                if (!p.k) return `signer ${this.refText(p.b)}`;
+                if (p.c && this.sameRef(p.k, this.wantKey(p.b))) return `signer ${this.refText(p.b)}: the lock's chain ${this.refText(p.c)} is not traceable to the signer's context`;
+                return `signer ${this.refText(p.b)} vs lock key ${this.refText(p.k)}${p.c ? ` on chain ${this.refText(p.c)}` : ''}`;
+            })
+            .join('; ');
+    }
+
+    /** The lock key signer b needs: b.address. */
+    private wantKey(b: Ref): Ref {
+        return { ...b, path: [...b.path, 'address'] };
+    }
+
+    /**
+     * Plan 24-31 (AUD-SCRIPTS-021, CR-28): the chain the lock must name for signer b = X.<name>, which is
+     * X.chain.name (ctx.wallet -> ctx.chain.name). Null for a signer with no context in this scope (a bare
+     * value or parameter): its chain can only be compared where a caller binds it.
+     */
+    private wantChain(b: Ref): Ref | null {
+        return b.path.length ? { ...b, path: [...b.path.slice(0, -1), 'chain', 'name'] } : null;
+    }
+
+    /** Both halves of a lock's key are signer b's own: the key is b.address and the chain is its context's chain.name. */
+    private lockMatches(b: Ref, k: Ref | null, c: Ref | null): boolean {
+        if (!k || !c || !this.sameRef(k, this.wantKey(b))) return false;
+        const want = this.wantChain(b);
+        return !!want && this.sameRef(c, want);
     }
 
     /** Where a symbol is declared relative to function f: one of f's parameters, inside f, or outside it. */
@@ -909,7 +950,7 @@ class Census {
     /** Leave function value f that runs as a callback where it is passed: its own parameters and locals cannot be followed out. */
     private leaveCallback(pairs: Pair[], f: ts.FunctionLikeDeclaration): Pair[] | string {
         for (const p of pairs)
-            for (const r of [p.b, p.k]) {
+            for (const r of [p.b, p.k, p.c]) {
                 if (!r) continue;
                 if (r.isThis ? !ts.isArrowFunction(f) : this.declaredIn(r.root, f) !== null) return `${this.refText(r)} belongs to the callback ${this.fnName(f)} and cannot be followed out of it`;
             }
@@ -927,21 +968,39 @@ class Census {
                 if (typeof mk === 'string') return mk;
                 k = mk;
             }
-            out.push({ b, k });
+            let c: Ref | null = null;
+            if (p.c) {
+                const mc = this.mapRefThroughCall(p.c, f, call);
+                if (typeof mc === 'string') return mc;
+                c = mc;
+            }
+            out.push({ b, k, c });
         }
         return out;
     }
 
-    /** At a withNonceLock call: drop every pair whose signer's address is this lock's key (or the key of an inner lock). */
+    /**
+     * At a withNonceLock call: drop every pair whose signer owns both halves of this lock's key (or of an
+     * inner lock's): the key is the signer's address and the chain is its context's chain.name. A pair not
+     * matched yet takes this lock's key and chain (unless an inner lock gave it one) and is carried further
+     * out. Plan 24-31 (AUD-SCRIPTS-021, CR-28): before, only the key (argument 1) was compared, so a lock
+     * naming another chain counted as tied. A string-literal chain is refused outright.
+     */
     private compareAtLock(pairs: Pair[], lock: ts.CallExpression): Pair[] | string {
-        const a0 = lock.arguments[LOCK_KEY_ARG];
-        const key = a0 ? this.refOf(a0) : null;
-        if (!key && pairs.some((p) => !p.k)) return `the lock key at ${this.loc(lock)} (${this.short(a0?.getText() ?? '', 40)}) has no traceable form`;
+        const a1 = lock.arguments[LOCK_KEY_ARG];
+        const key = a1 ? this.refOf(a1) : null;
+        const usesThisLock = pairs.some((p) => !p.k);
+        if (!key && usesThisLock) return `the lock key at ${this.loc(lock)} (${this.short(a1?.getText() ?? '', 40)}) has no traceable form`;
+        const a0 = lock.arguments[LOCK_CHAIN_ARG];
+        const x0 = a0 ? this.strip(a0) : undefined;
+        const literal = !!x0 && ts.isStringLiteralLike(x0);
+        const chain = x0 && !literal ? this.refOf(x0) : null;
+        if (usesThisLock && literal) return `the lock at ${this.loc(lock)} names its chain as the string literal ${this.short(a0!.getText(), 40)}; a lock's chain must be the signer's own context's chain.name, so a literal is refused`;
+        if (usesThisLock && !chain) return `the lock's chain at ${this.loc(lock)} (${this.short(a0?.getText() ?? '', 40)}) is not traceable to the signer's context`;
         const out: Pair[] = [];
         for (const p of pairs) {
-            const want: Ref = { ...p.b, path: [...p.b.path, 'address'] };
-            if ((key && this.sameRef(key, want)) || (p.k && this.sameRef(p.k, want))) continue;
-            out.push({ b: p.b, k: p.k ?? key });
+            if (this.lockMatches(p.b, key, chain) || this.lockMatches(p.b, p.k, p.c)) continue;
+            out.push(p.k ? p : { b: p.b, k: key, c: chain });
         }
         return out;
     }
@@ -960,8 +1019,8 @@ class Census {
      * signer and a key that are both a function's parameters are compared where its callers bind them.
      */
     private tieWalk(n: ts.Node, carried: Pair[], visiting: Set<ts.Node>, depth: number): TieRes {
-        // A key carried out of its lock is compared again once both sides are re-expressed here.
-        const pairs = carried.filter((p) => !(p.k && this.sameRef(p.k, { ...p.b, path: [...p.b.path, 'address'] })));
+        // A key and chain carried out of their lock are compared again once all sides are re-expressed here.
+        const pairs = carried.filter((p) => !this.lockMatches(p.b, p.k, p.c));
         if (!pairs.length) return { s: 'tied' };
         if (depth > MAX_DEPTH) return { s: 'untied', why: `reference chain deeper than ${MAX_DEPTH}` };
         const f = this.enclosingFn(n);
@@ -1006,8 +1065,8 @@ class Census {
         if (!signers.refs.length) return { why: 'no signer expression is known for this site' };
         const bad = signers.refs.findIndex((r) => r === null);
         if (bad >= 0) return { why: 'the signer expression has no traceable form' };
-        const r = this.tieWalk(site, (signers.refs as Ref[]).map((b) => ({ b, k: null })), new Set(), 0);
-        if (r.s === 'tied') return { note: `tied (${(signers.refs as Ref[]).map((x) => `${this.refText(x)}.address`).join(', ')})` };
+        const r = this.tieWalk(site, (signers.refs as Ref[]).map((b) => ({ b, k: null, c: null })), new Set(), 0);
+        if (r.s === 'tied') return { note: `tied (${(signers.refs as Ref[]).map((x) => `${this.refText(x)}.address`).join(', ')}; chain and wallet)` };
         if (r.s === 'cycle') return { why: 'only recursive references reach the site' };
         return { why: r.why };
     }
@@ -2200,14 +2259,14 @@ function lockedSitesSource(n: number): string {
     const fns: string[] = [];
     for (let i = 1; i <= n; i++)
         fns.push(`export async function locked${String(i).padStart(2, '0')}(): Promise<void> {
-    await withNonceLock('eth', wallet.address, async () => {
+    await withNonceLock(botCtx.chain.name, wallet.address, async () => {
         await wallet.sendTransaction(tx);
     });
 }`);
     return `import { Wallet } from 'ethers';
 import { withNonceLock } from './utils/nonceAuthority';
 
-declare const wallet: Wallet;
+declare const botCtx: { chain: { name: string }; wallet: Wallet }; const wallet = botCtx.wallet;
 ${GATE_TX}
 
 ${fns.join('\n\n')}
@@ -2609,12 +2668,12 @@ void main();
 const GATE_WRONG_KEY_SRC = `import { Wallet } from 'ethers';
 import { withNonceLock } from './utils/nonceAuthority';
 
-declare const wallet: Wallet;
+declare const botCtx: { chain: { name: string }; wallet: Wallet }; const wallet = botCtx.wallet;
 declare const otherWallet: Wallet;
 ${GATE_TX}
 
 export async function wrongKey(): Promise<void> {
-    await withNonceLock('eth', otherWallet.address, async () => {
+    await withNonceLock(botCtx.chain.name, otherWallet.address, async () => {
         await wallet.sendTransaction(tx);
     });
 }
@@ -2623,12 +2682,12 @@ export async function wrongKey(): Promise<void> {
 const GATE_LEGACY_FIXED = `import { Wallet } from 'ethers';
 import { withNonceLock } from './utils/nonceAuthority';
 
-declare const wallet: Wallet;
+declare const botCtx: { chain: { name: string }; wallet: Wallet }; const wallet = botCtx.wallet;
 ${GATE_TX}
 
 // The listed site after its fix: now inside withNonceLock.
 export async function simulateSell(): Promise<void> {
-    await withNonceLock('eth', wallet.address, async () => {
+    await withNonceLock(botCtx.chain.name, wallet.address, async () => {
         await wallet.sendTransaction(tx);
     });
 }
@@ -2918,14 +2977,14 @@ const FIXTURE_CASES = `import { Wallet, ContractFactory, Contract, JsonRpcProvid
 import type { ContractRunner, TransactionRequest, ContractTransactionResponse } from 'ethers';
 import { withNonceLock } from './utils/nonceAuthority';
 
-declare const wallet: Wallet;
+declare const botCtx: { chain: { name: string }; wallet: Wallet }; const wallet = botCtx.wallet;
 declare const provider: JsonRpcProvider;
 declare function runLater(f: () => Promise<void>): void;
 const tx = { to: '0x0000000000000000000000000000000000000001', value: 1n };
 const ABI = ['function transfer(address to, uint256 amount) returns (bool)', 'function balanceOf(address) view returns (uint256)'];
 
 export async function caseLockedDirect(): Promise<void> {
-    await withNonceLock('eth', wallet.address, async () => {
+    await withNonceLock(botCtx.chain.name, wallet.address, async () => {
         await wallet.sendTransaction(tx); // CASE:locked-direct
     });
 }
@@ -2940,7 +2999,7 @@ export async function caseDeploy(): Promise<void> {
 
 export async function caseContractSend(): Promise<void> {
     const c = new Contract('0x0000000000000000000000000000000000000002', ABI, wallet);
-    await withNonceLock('eth', wallet.address, async () => {
+    await withNonceLock(botCtx.chain.name, wallet.address, async () => {
         await c.transfer.send('0x0000000000000000000000000000000000000003', 1n); // CASE:contract-send
     });
 }
@@ -2965,7 +3024,7 @@ async function middle(): Promise<void> {
     await inner();
 }
 export async function caseTransitive(): Promise<void> {
-    await withNonceLock('eth', wallet.address, () => middle());
+    await withNonceLock(botCtx.chain.name, wallet.address, () => middle());
 }
 
 export function caseCallback(): void {
@@ -2986,7 +3045,7 @@ export async function caseProviderRunner(): Promise<void> {
 }
 
 export async function caseNotAwaited(): Promise<void> {
-    await withNonceLock('eth', wallet.address, async () => {
+    await withNonceLock(botCtx.chain.name, wallet.address, async () => {
         void wallet.sendTransaction(tx); // CASE:not-awaited
     });
 }
@@ -2995,7 +3054,7 @@ async function withRetry(f: () => Promise<void>): Promise<void> {
     for (let i = 0; i < 2; i++) await f();
 }
 export async function caseHigherOrder(): Promise<void> {
-    await withNonceLock('eth', wallet.address, () =>
+    await withNonceLock(botCtx.chain.name, wallet.address, () =>
         withRetry(async () => {
             await wallet.sendTransaction(tx); // CASE:higher-order
         }),
@@ -3011,7 +3070,7 @@ class Impl implements Strategy {
     }
 }
 export async function caseInterface(s: Strategy): Promise<void> {
-    await withNonceLock('eth', wallet.address, () => s.send());
+    await withNonceLock(botCtx.chain.name, wallet.address, () => s.send());
 }
 export const implInstance: Strategy = new Impl();
 
@@ -3020,7 +3079,7 @@ async function approveVia(token: Contract): Promise<void> {
 }
 export async function caseParamRunner(): Promise<void> {
     const t = new Contract('0x0000000000000000000000000000000000000002', ABI, wallet);
-    await withNonceLock('eth', wallet.address, () => approveVia(t));
+    await withNonceLock(botCtx.chain.name, wallet.address, () => approveVia(t));
 }
 
 async function recursive(n: number): Promise<void> {
@@ -3028,14 +3087,14 @@ async function recursive(n: number): Promise<void> {
     await wallet.sendTransaction(tx); // CASE:recursion
 }
 export async function caseRecursion(): Promise<void> {
-    await withNonceLock('eth', wallet.address, () => recursive(2));
+    await withNonceLock(botCtx.chain.name, wallet.address, () => recursive(2));
 }
 
 async function mixed(): Promise<void> {
     await wallet.sendTransaction(tx); // CASE:mixed
 }
 export async function caseMixedLocked(): Promise<void> {
-    await withNonceLock('eth', wallet.address, () => mixed());
+    await withNonceLock(botCtx.chain.name, wallet.address, () => mixed());
 }
 export async function caseMixedUnlocked(): Promise<void> {
     await mixed();
@@ -3045,7 +3104,7 @@ function fireAndForget(f: () => Promise<void>): void {
     void f();
 }
 export async function caseFireAndForget(): Promise<void> {
-    await withNonceLock('eth', wallet.address, async () => {
+    await withNonceLock(botCtx.chain.name, wallet.address, async () => {
         fireAndForget(async () => {
             await wallet.sendTransaction(tx); // CASE:fire-and-forget
         });
@@ -3057,7 +3116,7 @@ function enqueue(f: () => Promise<void>): void {
     queue.push(f);
 }
 export async function caseStored(): Promise<void> {
-    await withNonceLock('eth', wallet.address, async () => {
+    await withNonceLock(botCtx.chain.name, wallet.address, async () => {
         enqueue(async () => {
             await wallet.sendTransaction(tx); // CASE:stored
         });
@@ -3083,7 +3142,7 @@ export async function caseComputed(fn: string): Promise<void> {
     const ro = new Contract('0x0000000000000000000000000000000000000002', ABI, provider);
     await ro[fn](); // CASE:computed-provider
     const rw = new Contract('0x0000000000000000000000000000000000000002', ABI, wallet);
-    await withNonceLock('eth', wallet.address, async () => {
+    await withNonceLock(botCtx.chain.name, wallet.address, async () => {
         await rw[fn](); // CASE:computed-signer
     });
 }
@@ -3093,7 +3152,7 @@ async function rawSendBundle(signed: string[]): Promise<void> {
     await wallet.signMessage(signed.join('')); // CASE:bundle-auth
 }
 export async function caseBundle(): Promise<void> {
-    await withNonceLock('eth', wallet.address, async () => {
+    await withNonceLock(botCtx.chain.name, wallet.address, async () => {
         const signed = await fb.signBundle([{ signer: wallet, transaction: tx }]); // CASE:bundle-sign
         await fb.sendBundle(signed, 1); // CASE:bundle-send
         await rawSendBundle(signed); // CASE:bundle-raw
@@ -3106,7 +3165,7 @@ async function invokesLater(f: () => Promise<void>): Promise<void> {
     });
 }
 export async function caseNestedInvoke(): Promise<void> {
-    await withNonceLock('eth', wallet.address, () =>
+    await withNonceLock(botCtx.chain.name, wallet.address, () =>
         invokesLater(async () => {
             await wallet.sendTransaction(tx); // CASE:nested-invoke
         }),
@@ -3130,7 +3189,7 @@ async function memoA(): Promise<void> {
     await wallet.sendTransaction(tx); // CASE:memo-a
 }
 export async function memoLocked(): Promise<void> {
-    await withNonceLock('eth', wallet.address, () => memoA());
+    await withNonceLock(botCtx.chain.name, wallet.address, () => memoA());
 }
 export async function memoUnlocked(): Promise<void> {
     await memoB();
@@ -3150,9 +3209,9 @@ interface TxSender {
 export async function caseDelegatedLocal(s: TxSender): Promise<void> {
     await s.sendTransaction(tx); // CASE:delegated-local
 }
-export async function caseDelegatedLocked(s: Pick<Wallet, 'sendTransaction' | 'address'>): Promise<void> {
-    await withNonceLock('eth', s.address, async () => {
-        await s.sendTransaction(tx); // CASE:delegated-locked
+export async function caseDelegatedLocked(c: { chain: { name: string }; s: Pick<Wallet, 'sendTransaction' | 'address'> }): Promise<void> {
+    await withNonceLock(c.chain.name, c.s.address, async () => {
+        await c.s.sendTransaction(tx); // CASE:delegated-locked
     });
 }
 
@@ -3190,7 +3249,7 @@ async function retry9(f: (to: string, amount: bigint) => Promise<unknown>): Prom
 }
 export async function caseMethodCallback(): Promise<void> {
     const c = new Contract(C9, ABI, wallet);
-    await withNonceLock('eth', wallet.address, () => retry9(c.transfer)); // CASE:method-callback
+    await withNonceLock(botCtx.chain.name, wallet.address, () => retry9(c.transfer)); // CASE:method-callback
 }
 export async function caseMethodCallbackProvider(): Promise<void> {
     const ro = new Contract(C9, ABI, provider);
@@ -3245,13 +3304,13 @@ async function viaAny(c: any): Promise<void> {
     await c.anotherArtifactMethod(); // CASE:any-artifact-param
 }
 export async function caseAnyArtifactParam(): Promise<void> {
-    await withNonceLock('eth', wallet.address, () => viaAny(new Contract(C9, loadArtifactAbi(), wallet) as any));
+    await withNonceLock(botCtx.chain.name, wallet.address, () => viaAny(new Contract(C9, loadArtifactAbi(), wallet) as any));
 }
 
 // WR-24: the lock key must be the signer's address.
-declare const otherWallet: Wallet;
+declare const otherCtx: { chain: { name: string }; wallet: Wallet }; const otherWallet = otherCtx.wallet;
 export async function caseWrongKey(): Promise<void> {
-    await withNonceLock('eth', otherWallet.address, async () => {
+    await withNonceLock(botCtx.chain.name, otherWallet.address, async () => {
         await wallet.sendTransaction(tx); // CASE:wrong-key
     });
 }
@@ -3259,27 +3318,45 @@ async function payFrom(w: Wallet): Promise<void> {
     await w.sendTransaction(tx); // CASE:mapped-key-mismatch
 }
 export async function caseMappedMismatch(): Promise<void> {
-    await withNonceLock('eth', wallet.address, () => payFrom(otherWallet));
+    await withNonceLock(botCtx.chain.name, wallet.address, () => payFrom(otherWallet));
 }
 async function payFrom2(w: Wallet): Promise<void> {
     await w.sendTransaction(tx); // CASE:mapped-key-match
 }
 export async function caseMappedMatch(): Promise<void> {
-    await withNonceLock('eth', otherWallet.address, () => payFrom2(otherWallet));
+    await withNonceLock(otherCtx.chain.name, otherWallet.address, () => payFrom2(otherWallet));
 }
-async function approveFor(owner: { wallet: Wallet }, token: Contract): Promise<void> {
-    await withNonceLock('eth', owner.wallet.address, async () => {
+async function approveFor(owner: { chain: { name: string }; wallet: Wallet }, token: Contract): Promise<void> {
+    await withNonceLock(owner.chain.name, owner.wallet.address, async () => {
         await token.transfer(TO9, 1n); // CASE:contract-key-mapped
     });
 }
-export async function caseContractKeyMapped(ctx: { wallet: Wallet }): Promise<void> {
+export async function caseContractKeyMapped(ctx: { chain: { name: string }; wallet: Wallet }): Promise<void> {
     const t = new Contract(C9, ABI, ctx.wallet);
     await approveFor(ctx, t);
 }
-export async function caseContractKeyWrong(ctx: { wallet: Wallet }): Promise<void> {
+export async function caseContractKeyWrong(ctx: { chain: { name: string }; wallet: Wallet }): Promise<void> {
     const t = new Contract(C9, ABI, otherWallet);
-    await withNonceLock('eth', ctx.wallet.address, async () => {
+    await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
         await t.transfer(TO9, 1n); // CASE:contract-key-wrong
+    });
+}
+
+// Plan 24-31 (AUD-SCRIPTS-021, CR-28): both halves of the lock key must be the signer's, the chain too.
+declare const bscCtx: { chain: { name: string }; wallet: Wallet };
+export async function caseWrongChainLiteral(): Promise<void> {
+    await withNonceLock('eth', bscCtx.wallet.address, async () => {
+        await bscCtx.wallet.sendTransaction(tx); // CASE:wrong-chain-literal
+    });
+}
+export async function caseWrongChainCtx(): Promise<void> {
+    await withNonceLock(otherCtx.chain.name, bscCtx.wallet.address, async () => {
+        await bscCtx.wallet.sendTransaction(tx); // CASE:wrong-chain-ctx
+    });
+}
+export async function caseChainCtxMatch(ctx: { chain: { name: string }; wallet: Wallet }): Promise<void> {
+    await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
+        await ctx.wallet.sendTransaction(tx); // CASE:chain-ctx-match
     });
 }
 `;
@@ -3292,6 +3369,8 @@ interface Expect {
     excluded?: boolean;
     type_unresolved?: boolean;
     apiMatch?: RegExp;
+    /** Plan 24-31 (AUD-SCRIPTS-021): the site's reason must match (an unknown for the stated cause, not another). */
+    reasonMatch?: RegExp;
     named?: boolean;
 }
 
@@ -3355,6 +3434,10 @@ const EXPECT: Record<string, Expect> = {
     'mapped-key-match': { found: true, kind: 'tx-signing', lock: 'locked', evidence: 'transitive' },
     'contract-key-mapped': { found: true, kind: 'tx-signing', lock: 'locked', evidence: 'lexical' },
     'contract-key-wrong': { found: true, kind: 'tx-signing', lock: 'unknown' },
+    // Plan 24-31 (AUD-SCRIPTS-021, CR-28): the chain half of the lock key.
+    'wrong-chain-literal': { found: true, kind: 'tx-signing', lock: 'unknown', reasonMatch: /names its chain as the string literal 'eth'/ },
+    'wrong-chain-ctx': { found: true, kind: 'tx-signing', lock: 'unknown', reasonMatch: /the lock's chain otherCtx\.chain\.name is not traceable to the signer's context/ },
+    'chain-ctx-match': { found: true, kind: 'tx-signing', lock: 'locked', evidence: 'lexical' },
 };
 
 /** The repo's node_modules (scripts/ is one level below the repo root; trap 2). */
@@ -3397,6 +3480,7 @@ function analysisSelfTest(): { failed: number; total: number } {
                 if (exp.evidence !== undefined && s.lock_evidence !== exp.evidence) problems.push(`lock_evidence ${s.lock_evidence} != ${exp.evidence}`);
                 if (exp.type_unresolved !== undefined && s.type_unresolved !== exp.type_unresolved) problems.push(`type_unresolved ${s.type_unresolved} != ${exp.type_unresolved}`);
                 if (exp.apiMatch && !exp.apiMatch.test(s.api)) problems.push(`api ${s.api} !~ ${exp.apiMatch}`);
+                if (exp.reasonMatch && !exp.reasonMatch.test(s.reason ?? '')) problems.push(`reason ${JSON.stringify(s.reason)} !~ ${exp.reasonMatch}`);
             }
             const tag = exp.named ? 'plan case' : 'extra case';
             if (problems.length) {
