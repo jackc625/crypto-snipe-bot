@@ -104,6 +104,7 @@ function takeoverInputOf(t: { grant: NonceTakeoverGrant; payload: TakeoverPayloa
         priorHashes: t.payload.hashes,
         token,
         recordSigned: (hash, nonce, info) => t.payload.recordSigned(hash, nonce, info),
+        withdrawSigned: (hash) => t.payload.withdrawSigned(hash),
         settle: (r) => t.grant.settle(r),
     };
 }

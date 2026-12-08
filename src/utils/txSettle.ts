@@ -155,12 +155,21 @@ export interface TakeoverPayload {
   readonly ownerOp: string;
   /**
    * Call with the takeover transaction's hash after signing it and BEFORE any send: it reaches the
-   * lender's write-ahead record (onSigned, tagged takeover) synchronously; a throw means send nothing.
+   * lender's write-ahead record (onSigned, tagged takeover) synchronously. Plan 24-31 (AUD-EXIT-049): a lender
+   * that cannot record it is logged and alerted here and never throws to the taker (an anti-rug sell still goes).
    * `token` is the taker's token, named in the lender's alert. `lastTargetBlock` (a Flashbots bundle
    * transaction, AUD-TX-040): the last block it can land in; past it the hash no longer stops the lender's
    * own replacement ladder.
    */
   recordSigned(hash: string, nonce: number, info?: { token?: string; lastTargetBlock?: number }): void;
+  /**
+   * Plan 24-31 Task 1 (AUD-TX-053, 24-REVIEW.md WR-73; D-05, D-57): take back a hash recordSigned reported whose
+   * transaction certainly never reached the network (a simulation revert, an explicit relay or node refusal), so it
+   * no longer counts as a taker transaction that can still land and the lender's own replacement ladder (D-05) runs
+   * again. The lender's write-ahead record keeps the hash (tagged takeover; it never lands). Never called after a
+   * send that may have gone out.
+   */
+  withdrawSigned(hash: string): void;
 }
 
 const lentPayloads = new WeakSet<object>();
@@ -549,6 +558,22 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
     return { r, ceilings: { tipWei: c.tipWei, totalWei: c.totalWei }, knob: c.knob };
   };
 
+  /** AUD-EXIT-049: the lender's record of a taker's hash failed (logged each time, alerted once per settle). */
+  let takeoverRecordAlerted = false;
+  const takeoverRecordFailed = (takerOp: string, hash: string, n: number, err: unknown): void => {
+    sink.error(
+      { op: 'tx.takeover.record-failed', where: 'settle', chain: ctx.chain.name, wallet, nonce: n, hash, takerOp, lenderOp: ownerOp, leg, err },
+      `The ${what} at nonce ${n} (op ${ownerOp}) could not record the takeover transaction ${hash} of ${takerOp} in its write-ahead record; the takeover is sent anyway`,
+    );
+    if (takeoverRecordAlerted) return;
+    takeoverRecordAlerted = true;
+    alert(
+      `*[TAKEOVER NOT RECORDED]* ${ctx.chain.name}: the ${what}${opts.token ? ` of \`${opts.token}\`` : ''} at nonce ${n} (op ${ownerOp}) of wallet \`${wallet}\` could not record ` +
+        `the anti-rug transaction ${hash} (${takerOp}) that takes its nonce over (${err instanceof Error ? err.message : String(err)}). The anti-rug transaction is sent anyway. ` +
+        `If the bot restarts before this nonce settles, check the wallet's transaction at nonce ${n} by hand.`,
+    );
+  };
+
   const payloadFor = (takerOp: string, ceilings: BidCeilings): TakeoverPayload => {
     const p: TakeoverPayload = {
       chain: ctx.chain.name,
@@ -567,10 +592,25 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
       spender: opts.spender,
       ownerOp: ownerOp,
       recordSigned: (hash: string, n: number, info?: { token?: string; lastTargetBlock?: number }) => {
-        // Durable before broadcast (D-57): the lender's write-ahead record gets the tagged hash; a throw
-        // reaches the taker, which then sends nothing.
-        opts.onSigned?.(hash, n, { takeover: { by: takerOp } });
+        // D-57: the lender's write-ahead record gets the tagged hash before the taker's send. Plan 24-31 Task 1
+        // (AUD-EXIT-049, 24-REVIEW.md WR-66, WR-75, D-57): a lender that cannot record it (a busy or failing
+        // database) never stops the taker: an anti-rug sell must still go. The failure is logged and alerted
+        // (once per settle, never awaited) and the taker sends; its own exit attempt holds its hash.
+        try {
+          opts.onSigned?.(hash, n, { takeover: { by: takerOp } });
+        } catch (err) {
+          takeoverRecordFailed(takerOp, hash, n, err);
+        }
         takeoverHashes.push({ hash, by: takerOp, token: info?.token, ...(info?.lastTargetBlock !== undefined ? { lastTargetBlock: info.lastTargetBlock } : {}) });
+      },
+      withdrawSigned: (hash: string) => {
+        const i = takeoverHashes.findIndex((t) => t.hash.toLowerCase() === hash.toLowerCase());
+        if (i < 0) return;
+        const [gone] = takeoverHashes.splice(i, 1);
+        sink.warn(
+          { op: 'tx.takeover.withdrawn', chain: ctx.chain.name, wallet, nonce, hash: gone.hash, takerOp: gone.by, lenderOp: ownerOp, leg },
+          `The takeover transaction ${gone.hash} of ${gone.by} never reached the network (refused before any send): it no longer holds back this settle's own replacements`,
+        );
       },
     };
     lentPayloads.add(p);

@@ -615,6 +615,7 @@ function takeoverInput(t: ExitTakeover, token?: string): TakeoverInput {
         priorHashes: t.payload.hashes,
         token,
         recordSigned: (hash, nonce, info) => t.payload.recordSigned(hash, nonce, info),
+        withdrawSigned: (hash) => t.payload.withdrawSigned(hash),
         settle: (r) => t.grant.settle(r),
     };
 }
@@ -774,6 +775,7 @@ async function sendDueTakeover(
         priorHashes: due.grant.hashes,
         token,
         recordSigned: (hash, nonce, info) => due.grant.recordSigned(hash, nonce, info),
+        withdrawSigned: (hash) => due.grant.withdrawSigned(hash),
         // Not a lent grant: there is no lender to hand a result to.
         settle: () => undefined,
         stopOnLostRace: true,
@@ -1295,11 +1297,9 @@ async function executePublicFallbackSell(
     // Plan 24-28 slice 2 (AUD-API-032, the WR-39 window on the fallback): `beforeSend` runs synchronously after the
     // sell is signed and before anything of it is sent (on the takeover path too, through its onSigned); a throw there
     // (a dashboard sell whose budget ended during the body's own reads) broadcasts nothing.
-    const sellSigned = (a: AttemptSigned): void => {
-        // Plan 24-30 (D-600): a bloXroute nonce cancel is not this sell: recorded, never refused by beforeSend.
-        if (a.cancel !== true) beforeSend?.();
-        rec?.onSigned(a);
-    };
+    // Plan 24-30 (D-600): a bloXroute nonce cancel is not this sell: recorded, never refused by beforeSend. Plan 24-31
+    // (T-24-11213, D-635): nor is a D-57 taker's transaction tagged takeover (fallbackSellSignedHook).
+    const sellSigned = fallbackSellSignedHook(beforeSend, rec?.onSigned);
     const path = [tokenAddress, ctx.chain.wethAddress];
     const position: SellQuotePosition = { dex, tokenAddress, feeTier: null, ref };
 
@@ -1501,11 +1501,9 @@ async function executePublicFallbackSellV3(
 ): Promise<{ sent: true; hash: string } | { sent: false; cause: string }> {
     let slippagePct = fallbackSlippagePct(reason);
     // AUD-API-032: as the V2 fallback, `beforeSend` runs after the sell is signed and before anything of it is sent.
-    const sellSigned = (a: AttemptSigned): void => {
-        // Plan 24-30 (D-600): a bloXroute nonce cancel is not this sell: recorded, never refused by beforeSend.
-        if (a.cancel !== true) beforeSend?.();
-        rec?.onSigned(a);
-    };
+    // Plan 24-30 (D-600): a bloXroute nonce cancel is not this sell: recorded, never refused by beforeSend. Plan 24-31
+    // (T-24-11213, D-635): nor is a D-57 taker's transaction tagged takeover (fallbackSellSignedHook).
+    const sellSigned = fallbackSellSignedHook(beforeSend, rec?.onSigned);
     const position: SellQuotePosition = { dex, tokenAddress, feeTier, ref };
     const floorFor = async (amount: bigint, pct: number = slippagePct): Promise<{ ok: true; quote: bigint; floor: bigint } | { ok: false; cause: string }> => {
         const quote = await sellQuoteForFloor(ctx, position, amount);
@@ -3272,23 +3270,14 @@ async function fullSellLocked(
         // (2b) run inside the private sell's lock hold (submitPrivateSell's afterMiss): a buy or any other op of
         // the wallet that would sign at the nonce the missed attempt left free waits until the guard decided.
         let guard: { recon: ReconcileOutcome | null; held: bigint } | null = null;
-        const priv = await submitPrivateSell(ctx, sellBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason), (a) => {
-            // Plan 24-28 Task 2 (AUD-API-022, 24-REVIEW.md WR-39, D-06): a dashboard sell's budget is checked again
-            // right after the strategy signed the attempt and before anything of it is sent (the strategy's onSigned
-            // hook, inside this sell's wallet lock): the strategy's own reads after the build (nonce, fees) can
-            // outlast the budget, and a budget that ended there signs nothing that reaches the network (the throw
-            // stops the attempt before its send; the exit ends budget-expired).
-            // Plan 24-30 (AUD-TX-052, D-600): a bloXroute nonce cancel's transfer is recorded on the attempt, tagged;
-            // it is not this sell, so no budget check (it frees the nonce) and the sell is not marked signed by it.
-            if (a.cancel === true) {
-                pRec.onSigned(a);
-                return;
-            }
-            budget?.check();
-            pRec.onSigned(a);
-            markSigned();
-            budget?.markSellSigned();
-        }, (prior) => pRec.contest(prior), async (missed) => {
+        // Plan 24-28 Task 2 (AUD-API-022, 24-REVIEW.md WR-39, D-06): a dashboard sell's budget is checked again right
+        // after the strategy signed the attempt and before anything of it is sent (the strategy's onSigned hook, inside
+        // this sell's wallet lock): the strategy's own reads after the build (nonce, fees) can outlast the budget, and a
+        // budget that ended there signs nothing that reaches the network (the throw stops the attempt before its send;
+        // the exit ends budget-expired). Plan 24-30 (AUD-TX-052, D-600): a bloXroute nonce cancel's transfer is recorded
+        // on the attempt, tagged; it is not this sell, so no budget check and the sell is not marked signed by it. Plan
+        // 24-31 (T-24-11213, D-635): the same for a D-57 taker's transaction tagged takeover (privateSellSignedHook).
+        const priv = await submitPrivateSell(ctx, sellBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason), privateSellSignedHook({ onSigned: pRec.onSigned, markSigned, budget }), (prior) => pRec.contest(prior), async (missed) => {
             let recon: ReconcileOutcome | null = null;
             if (missed.lastSignedHash && missed.lastNonce != null) {
                 const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain);
@@ -3771,13 +3760,52 @@ async function fullSellLocked(
 // ---------------------------------------------------------------------------
 
 /** A signed transaction reported to an attempt (the strategies' SignedAttempt shape). */
-interface AttemptSigned {
+export interface AttemptSigned {
     hash: string;
     nonce: number;
     lastTargetBlock?: number;
     takeover?: { by: string };
     /** Plan 24-30 (AUD-TX-052, D-600): the bloXroute nonce cancel's 0-value transfer (never this attempt's sale). */
     cancel?: true;
+}
+
+/**
+ * Plan 24-31 Task 1 (T-24-11213, the D-635 backstop; D-48, D-57, D-600): the full private sell's onSigned hook
+ * (the strategy calls it after signing and before any send, inside the sell's wallet lock). A transaction of this
+ * sell is budget-checked first (a dashboard sell whose budget ended signs nothing that reaches the network), then
+ * recorded on the attempt, and the sell marked signed. Two transactions reported here are not this sell and are
+ * only recorded: the bloXroute nonce cancel's transfer (tagged cancel, D-600) and a D-57 taker's transaction on
+ * this sell's lent nonce (tagged takeover; only the lender's settle tags one, src/utils/txSettle.ts payloadFor):
+ * an expired budget of this sell never refuses another op's anti-rug transaction, and it does not mark this sell
+ * signed. No route reaches this hook with a takeover-tagged record while a budget is set (a budgeted exit's
+ * settles are on the never-lent anti-rug leg); this is the backstop, proven by test/realpath/exitTakeoverBackstop.test.ts.
+ */
+export function privateSellSignedHook(o: { onSigned: (a: AttemptSigned) => void; markSigned: () => void; budget?: ExitBudget }): (a: AttemptSigned) => void {
+    return (a) => {
+        if (a.cancel === true || a.takeover !== undefined) {
+            o.onSigned(a);
+            return;
+        }
+        o.budget?.check();
+        o.onSigned(a);
+        o.markSigned();
+        o.budget?.markSellSigned();
+    };
+}
+
+/**
+ * Plan 24-31 Task 1 (T-24-11213, the D-635 backstop; AUD-API-032, D-600): the public fallback sell's signed hook
+ * (its own signature, and its strategy's onSigned when it is itself a taker). `beforeSend` (a dashboard sell's
+ * budget check) runs for this sell's own transaction before anything of it is sent; a throw there sends nothing.
+ * A transaction that is not this sell is recorded with no beforeSend: the bloXroute nonce cancel (tagged cancel)
+ * and a D-57 taker's transaction tagged takeover (reached only through the fallback as a lender, whose settle
+ * reports through the attempt's onSettleSigned at HEAD; the backstop, proven by test/realpath/exitTakeoverBackstop.test.ts).
+ */
+export function fallbackSellSignedHook(beforeSend: (() => void) | undefined, onSigned: ((a: AttemptSigned) => void) | undefined): (a: AttemptSigned) => void {
+    return (a) => {
+        if (a.cancel !== true && a.takeover === undefined) beforeSend?.();
+        onSigned?.(a);
+    };
 }
 
 /** Seconds added to an attempt's own deadline bound for the window check (clock skew between the bot and the chain). */
@@ -3892,12 +3920,16 @@ export class ExitAttemptRecorder {
             // A partial take-profit sell sends nothing it could not record (a throw here stops the send). A
             // protective sell (stop-loss, trailing, urgency, anti-rug, its fallback) still goes: a sale the bot
             // cannot record is safer than a stop-loss or rug exit that does not run (D-122). A bloXroute nonce
-            // cancel (plan 24-30) is not a sale: it always goes, so the wallet's nonce is freed.
-            if (this.opts.failClosed && a.cancel !== true) throw err;
-            this.ctx.log.error({ err, token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, hash: a.hash, op: 'exit.attempt.write-failed' }, 'Exit attempt record could not be written; the sell is sent anyway (a protective exit)');
+            // cancel (plan 24-30) is not a sale: it always goes, so the wallet's nonce is freed. Plan 24-31 Task 1
+            // (AUD-EXIT-049, 24-REVIEW.md WR-66, D-57): neither is a D-57 taker's transaction tagged takeover (another
+            // op's sell or approval on this attempt's lent nonce, whose own attempt row holds its hash): a throw here
+            // would reach the taker's recordSigned and stop an anti-rug sell, so it is never refused by this record.
+            if (this.opts.failClosed && a.cancel !== true && a.takeover === undefined) throw err;
+            const whose = a.takeover !== undefined ? `the takeover transaction of ${a.takeover.by}` : a.cancel === true ? 'the nonce cancel' : 'the sell';
+            this.ctx.log.error({ err, token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, hash: a.hash, takeover: a.takeover ?? null, op: 'exit.attempt.write-failed' }, `Exit attempt record could not be written; ${whose} is sent anyway`);
             if (!this.alerted) {
                 this.alerted = true;
-                alertNoWait(this.ctx, `*[EXIT RECORD]* \`${this.tokenAddress}\` (${positionLabel(this.ref)}): the exit attempt record could not be written (${err instanceof Error ? err.message : String(err)}); the sell is sent anyway. If the bot restarts before it records the sale, check the wallet by hand.`);
+                alertNoWait(this.ctx, `*[EXIT RECORD]* \`${this.tokenAddress}\` (${positionLabel(this.ref)}): the exit attempt record could not be written (${err instanceof Error ? err.message : String(err)}); ${whose} is sent anyway. If the bot restarts before it records the sale, check the wallet by hand.`);
             }
         }
     }

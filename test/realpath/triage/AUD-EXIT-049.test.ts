@@ -56,6 +56,11 @@
 // into the taker's recordSigned: the private takeover sends nothing, its public fallback's takeover fails the same
 // way, and the anti-rug exit ends without a sale.
 //
+// Converted to fixedBug with the fix: ExitAttemptRecorder.record never rethrows a takeover-tagged record (logged
+// exit.attempt.write-failed, alerted once); the buy intent hooks (src/bot.ts takeoverAppendFailed), the settle's
+// payloadFor().recordSigned and bloxroute.ts cancelOnSigned catch a lender failure on a takeover record, log
+// tx.takeover.record-failed and alert once without awaiting it; the taker sends.
+//
 // Letters (a)-(d) are T-24-11213's direct hook cases in test/realpath/exitTakeoverBackstop.test.ts (D-635).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
@@ -65,7 +70,7 @@ import { MaxUint256 } from 'ethers';
 import { recordedLogs } from '../harness/capture';
 import { encodeResult, type HoldHandle, type Submitted } from '../harness/chain';
 import { holdDbWriteLock } from '../harness/dbWriteLock';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, stepFor, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade, installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
@@ -156,17 +161,15 @@ describe('AUD-EXIT-049: a D-57 takeover of a write-ahead or fail-closed lender s
         const uRouter = u.dex.routerAddress.toLowerCase();
         const soldOnLentNonce = sc.node.submitted.slice(d.from).some((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === uRouter && s.tx.nonce === lentNonce);
 
-        knownBug(ctx, 'AUD-EXIT-049', {
+        // closes-finding: AUD-EXIT-049
+        fixedBug(ctx, 'AUD-EXIT-049', {
             claim: 'partial-recorder-refuses-taker',
             correct: { soldOnLentNonce: true, exitResult: true, lenderRecordFailureLogged: true },
-            observed: { soldOnLentNonce: false, exitResult: false, lenderRecordFailureLogged: false },
             actual: {
                 soldOnLentNonce,
                 exitResult: d.result() === true,
                 lenderRecordFailureLogged: opEntries('exit.attempt.write-failed', fromDispatch).some((e) => e.takeover !== undefined && e.takeover !== null),
             },
-            expectedPlain: 'The anti-rug sell lent the partial take-profit\'s nonce is sent and sells; the partial\'s lost record of it is logged.',
-            actualPlain: 'The partial take-profit\'s record of the taker\'s hash fails and throws into the taker: the anti-rug sell sends nothing and the exit ends unsold.',
         });
     });
 
@@ -199,13 +202,11 @@ describe('AUD-EXIT-049: a D-57 takeover of a write-ahead or fail-closed lender s
         const tRouter = sc.dex.swapRouterAddress.toLowerCase();
         const soldOnLentNonce = sc.node.submitted.slice(d.from).some((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === tRouter && s.tx.nonce === lentNonce);
 
-        knownBug(ctx, 'AUD-EXIT-049', {
+        // closes-finding: AUD-EXIT-049
+        fixedBug(ctx, 'AUD-EXIT-049', {
             claim: 'snipe-intent-refuses-taker',
             correct: { soldOnLentNonce: true, exitResult: true, lenderRecordFailureLogged: true },
-            observed: { soldOnLentNonce: false, exitResult: false, lenderRecordFailureLogged: false },
             actual: { soldOnLentNonce, exitResult: d.result() === true, lenderRecordFailureLogged: opEntries('tx.takeover.record-failed', fromDispatch).length > 0 },
-            expectedPlain: 'The anti-rug sell lent the snipe\'s cancel nonce is sent and sells; the buy intent\'s lost record of it is logged.',
-            actualPlain: 'The buy intent\'s appendIntentHash of the taker\'s hash throws SQLITE_BUSY into the taker: the anti-rug sell sends nothing and the exit ends unsold.',
         });
     });
 
@@ -233,13 +234,11 @@ describe('AUD-EXIT-049: a D-57 takeover of a write-ahead or fail-closed lender s
         const tRouter = sc.dex.routerAddress.toLowerCase();
         const soldOnLentNonce = sc.node.submitted.slice(d.from).some((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === tRouter && s.tx.nonce === lentNonce);
 
-        knownBug(ctx, 'AUD-EXIT-049', {
+        // closes-finding: AUD-EXIT-049
+        fixedBug(ctx, 'AUD-EXIT-049', {
             claim: 'deliberate-intent-refuses-taker',
             correct: { soldOnLentNonce: true, exitResult: true, lenderRecordFailureLogged: true },
-            observed: { soldOnLentNonce: false, exitResult: false, lenderRecordFailureLogged: false },
             actual: { soldOnLentNonce, exitResult: d.result() === true, lenderRecordFailureLogged: opEntries('tx.takeover.record-failed', fromDispatch).length > 0 },
-            expectedPlain: 'The anti-rug sell lent the deliberate buy\'s public-leg nonce is sent and sells; the buy intent\'s lost record of it is logged.',
-            actualPlain: 'The deliberate buy\'s intentHook of the taker\'s hash throws SQLITE_BUSY into the taker: the anti-rug sell sends nothing and the exit ends unsold.',
         });
     });
 });

@@ -48,7 +48,9 @@ const log = logger.child({ module: 'mev-bloxroute' });
  * signed at the cancelled nonce to the send's write-ahead record (the buy intent, the exit attempt), as the
  * passthrough route bridges its settle:
  *   - a D-57 anti-rug transaction that takes the nonce over arrives tagged takeover and is forwarded tagged
- *     takeover, before it is broadcast; a throw reaches the taker, which then sends nothing (D-57 durability);
+ *     takeover, before it is broadcast. Plan 24-31 Task 1 (AUD-EXIT-049, 24-REVIEW.md WR-66, WR-75, D-57): a record
+ *     that cannot take it (a busy or failing database) is logged (tx.takeover.record-failed) and alerted once per
+ *     cancel, never thrown to the taker: the anti-rug transaction still goes;
  *   - every transaction the settle signs itself is the cancel's 0-value transfer to the wallet: forwarded tagged
  *     cancel, never as a plain buy or sell hash (a status-1 receipt of it is not a landed buy or a sale). A
  *     cancel that cannot be recorded is still sent (it frees the wallet's nonce; the record's chain-truth check
@@ -56,13 +58,31 @@ const log = logger.child({ module: 'mev-bloxroute' });
  */
 function cancelOnSigned(
   broadcast: BroadcastHandle | undefined,
-  nonce: number
+  nonce: number,
+  lenderOp: string
 ): ((hash: string, n: number, validity: { deadlineTs?: number; takeover?: { by: string } }) => void) | undefined {
   const record = broadcast?.onSigned;
   if (!record) return undefined;
+  let takeoverAlerted = false;
   return (hash, n, validity) => {
     if (validity.takeover) {
-      record({ hash, nonce: n, takeover: validity.takeover });
+      try {
+        record({ hash, nonce: n, takeover: validity.takeover });
+      } catch (err) {
+        log.error(
+          { op: 'tx.takeover.record-failed', where: 'bloxroute-cancel', nonce: n, hash, takerOp: validity.takeover.by, lenderOp, leg: broadcast?.leg ?? 'buy', err },
+          `The cancelled ${broadcast?.leg === 'buy' || broadcast?.leg === undefined ? 'buy' : 'sell'} at nonce ${n} could not record the takeover transaction ${hash} of ${validity.takeover.by}; the takeover is sent anyway`
+        );
+        const alert = broadcast?.finality?.alert;
+        if (!takeoverAlerted && alert) {
+          takeoverAlerted = true;
+          const msg =
+            `*[TAKEOVER NOT RECORDED]* the bloXroute ${broadcast?.leg === 'buy' || broadcast?.leg === undefined ? 'buy' : 'sell'}${broadcast?.token ? ` of \`${broadcast.token}\`` : ''} cancelled at nonce ${n} (op ${lenderOp}) could not record ` +
+            `the anti-rug transaction ${hash} (${validity.takeover.by}) that takes its nonce over (${err instanceof Error ? err.message : String(err)}). The anti-rug transaction is sent anyway. ` +
+            `If the bot restarts before this nonce settles, check the wallet's transaction at nonce ${n} by hand.`;
+          void (async () => alert(msg))().catch((alertErr: unknown) => log.warn({ op: 'tx.takeover.alert-failed', nonce: n, err: alertErr }, 'The takeover-not-recorded alert could not be sent'));
+        }
+      }
       return;
     }
     try {
@@ -291,12 +311,6 @@ export class BloxrouteMevStrategy implements MevStrategy {
       // D-12 (plan 24-10, AUD-DB-004): the signed hash is reported to the caller before the relay call
       // below, so a write-ahead record holds it before any send. A throw from the hook relays nothing.
       if (broadcast?.onSigned) broadcast.onSigned({ hash: signedTxHash, nonce: a.nonce });
-      if (tk !== null) {
-        // D-57: the takeover transaction's hash reaches the lender's write-ahead record before the relay
-        // call; a throw relays nothing and leaves the grant unsettled.
-        tk.recordSigned(signedTxHash, a.nonce, { token: tk.token });
-        log.warn({ op: 'tx.takeover.signed', route: 'bloxroute', nonce: a.nonce, hash: signedTxHash, cancelled: tk.priorHashes.map((hash) => ({ hash })), gasPrice: gasPrice.toString() }, 'Anti-rug takeover: signed on the settling nonce at the replacement bump, before the relay call');
-      }
 
       // D-SIMULATE-BEFORE-SUBMIT: simulate the exact populated tx before relaying
       // so a reverting tx is never escalated-and-resubmitted. For an opaque
@@ -311,6 +325,14 @@ export class BloxrouteMevStrategy implements MevStrategy {
           'Pre-submit simulation (provider.call) reverted — not relaying a reverting tx'
         );
         throw simErr;
+      }
+      if (tk !== null) {
+        // D-57: the takeover transaction's hash reaches the lender's write-ahead record before the relay
+        // call. Plan 24-31 Task 1 (AUD-TX-053, 24-REVIEW.md WR-73; D-05): only once its simulation passed (as
+        // the passthrough taker does), so a takeover that reverts there, and never reaches the relay, leaves no
+        // hash with the lender that would keep its replacement ladder closed.
+        tk.recordSigned(signedTxHash, a.nonce, { token: tk.token });
+        log.warn({ op: 'tx.takeover.signed', route: 'bloxroute', nonce: a.nonce, hash: signedTxHash, cancelled: tk.priorHashes.map((hash) => ({ hash })), gasPrice: gasPrice.toString() }, 'Anti-rug takeover: signed on the settling nonce at the replacement bump, before the relay call');
       }
 
       // Relay the signed tx. A relay timeout is the load-bearing hazard: it may
@@ -364,6 +386,8 @@ export class BloxrouteMevStrategy implements MevStrategy {
         if (relayErr instanceof Error && relayErr.message.startsWith('bloXroute error:')) {
           // AUD-TX-039: the relay refused this transaction outright, so it is not left open at its nonce.
           if (relayed.length > 0 && relayed[relayed.length - 1].hash === signedTxHash) relayed.pop();
+          // Plan 24-31 Task 1 (AUD-TX-053, WR-73; D-05): nor is a takeover's hash left with its lender.
+          if (tk !== null) tk.withdrawSigned(signedTxHash);
           throw relayErr;
         }
         log.warn(
@@ -453,7 +477,7 @@ export class BloxrouteMevStrategy implements MevStrategy {
         token: broadcast?.token,
         priorHashes: atNonce.slice(0, -1).map((r) => r.hash),
         replaceAtOnce: true,
-        onSigned: cancelOnSigned(broadcast, nonce),
+        onSigned: cancelOnSigned(broadcast, nonce, currentNonceLockScope(this.chain.name, wallet.address)?.op ?? 'unlocked'),
       }
     );
     const keepHandle = (hash: string): void => {

@@ -132,6 +132,12 @@ export interface TakeoverInput {
   token?: string;
   /** `lastTargetBlock`: a Flashbots bundle transaction's last target block (AUD-TX-040); unset for a public or relayed one. */
   recordSigned(hash: string, nonce: number, info?: { token?: string; lastTargetBlock?: number }): void;
+  /**
+   * Plan 24-31 Task 1 (AUD-TX-053, 24-REVIEW.md WR-73; D-05, D-57): take back a hash recorded through recordSigned
+   * whose transaction certainly never reached the network (a simulation revert or an explicit relay or node refusal),
+   * so it no longer keeps the lender's replacement ladder closed. Never call it after a send that may have gone out.
+   */
+  withdrawSigned(hash: string): void;
   settle(result: { status: 'taken'; hash: string } | { status: 'lost-race' }): void;
   /**
    * Plan 24-12 Task 12 (D-57, AC-40): set by an upgraded routine exit taking its OWN settling transaction

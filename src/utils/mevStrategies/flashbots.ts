@@ -495,6 +495,10 @@ export class FlashbotsMevStrategy implements MevStrategy {
           { op: 'flashbots.simulate.revert', attempt: a.attempt, err: simErr },
           'Pre-submit bundle simulation failed — not submitting a reverting tx'
         );
+        // Plan 24-31 Task 1 (AUD-TX-053, 24-REVIEW.md WR-73; D-05, D-57): a simulation refusal (or a failed
+        // simulate call) comes before sendBundle, so the takeover never reached the relay: its hash no longer
+        // holds back the lender's own replacement ladder.
+        if (tk !== null) tk.withdrawSigned(keccak256(signedBundle[0]));
         throw simErr;
       }
 
@@ -535,6 +539,11 @@ export class FlashbotsMevStrategy implements MevStrategy {
       }
 
       if ('error' in bundle) {
+        // Plan 24-31 Task 1 (AUD-TX-053, WR-73; D-05): the relay answered sendBundle with an explicit refusal, so the
+        // bundle is not live: a takeover's hash is taken back from its lender. Never after the non-timeout sendBundle
+        // throw above, the missing-hash guard or a fan-out throw below: the bundle may be live for its target block,
+        // and a withdrawn live hash would re-open the lender's replacement ladder against a live anti-rug bundle.
+        if (tk !== null) tk.withdrawSigned(keccak256(signedBundle[0]));
         throw new Error(`Flashbots error: ${bundle.error.message}`);
       }
 

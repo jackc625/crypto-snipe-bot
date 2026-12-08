@@ -417,6 +417,32 @@ function cappedBuyBuilder(ctx: ChainContext, txBuilder: () => Promise<Transactio
 }
 
 /**
+ * Plan 24-31 Task 1 (AUD-EXIT-049, 24-REVIEW.md WR-75; D-57, D-12): a buy intent could not append the hash of a D-57
+ * anti-rug transaction that takes its settling nonce over (a busy or failing database). That transaction is another
+ * op's, not this buy's, and its own exit attempt holds it: the failure is logged (tx.takeover.record-failed) and
+ * alerted once per buy (never awaited), and nothing is thrown, so the taker still sends. The intent's later chain-truth
+ * decision finds the wallet's transaction at its nonce without it; the alert names it for the operator.
+ */
+function takeoverAppendFailed(
+    ctx: ChainContext,
+    f: { intentId: number; lenderOp: string; token: string; hash: string; nonce: number; takerOp: string },
+    err: unknown,
+    once: { sent: boolean },
+): void {
+    ctx.log.error(
+        { op: 'tx.takeover.record-failed', where: 'buy-intent', intentId: f.intentId, lenderOp: f.lenderOp, takerOp: f.takerOp, token: f.token, hash: f.hash, nonce: f.nonce, err },
+        `Buy intent ${f.intentId} could not record the takeover transaction ${f.hash} of ${f.takerOp} at nonce ${f.nonce}; the takeover is sent anyway`,
+    );
+    if (once.sent) return;
+    once.sent = true;
+    sendCtxAlert(
+        ctx,
+        `*[TAKEOVER NOT RECORDED]* \`${f.token}\` on ${ctx.chain.name}: the buy (intent ${f.intentId}, op ${f.lenderOp}) could not record the anti-rug transaction ${f.hash} (${f.takerOp}) ` +
+            `that takes its nonce ${f.nonce} over (${err instanceof Error ? err.message : String(err)}). The anti-rug transaction is sent anyway. If the buy is later reported as a nonce used by another transaction, that transaction is this anti-rug one.`,
+    ).catch((e: unknown) => ctx.log.warn({ err: e, op: 'tx.takeover.alert-failed', intentId: f.intentId }, 'The takeover-not-recorded alert could not be sent'));
+}
+
+/**
  * The one snipe buy submit: under the wallet's nonce lock, the Stop/pause/shutdown check, the held-token
  * and risk re-checks, the D-12 write-ahead intent row, then the strategy's escalation.
  *
@@ -484,17 +510,27 @@ export async function submitBuyTx(
         // appended too, tagged takeover (it extends no window), before it is broadcast. Plan 24-30 Task 2
         // (AUD-TX-052, D-600): the bloXroute nonce cancel's own transfer is appended tagged cancel, never as a
         // buy hash (a status-1 receipt of it is not a landed buy).
+        // Plan 24-31 Task 1 (AUD-EXIT-049, 24-REVIEW.md WR-75, D-57): a takeover-tagged hash that cannot be appended is
+        // logged and alerted (takeoverAppendFailed), never thrown to the anti-rug taker; this buy's own hashes still throw.
+        const takeoverAlert = { sent: false };
         handle.onSigned = (a) => {
-            appendIntentHash.run(
-                id,
-                a.takeover !== undefined
-                    ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
-                    : a.cancel === true
-                      ? { hash: a.hash, nonce: a.nonce, cancel: true }
-                      : a.lastTargetBlock !== undefined
-                        ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
-                        : { hash: a.hash, nonce: a.nonce, deadlineTs: intent.deadlineTs },
-            );
+            const el = a.takeover !== undefined
+                ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
+                : a.cancel === true
+                  ? { hash: a.hash, nonce: a.nonce, cancel: true as const }
+                  : a.lastTargetBlock !== undefined
+                    ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
+                    : { hash: a.hash, nonce: a.nonce, deadlineTs: intent.deadlineTs };
+            if (a.takeover !== undefined) {
+                try {
+                    appendIntentHash.run(id, el);
+                    inFlightBuys.add(id);
+                } catch (err) {
+                    takeoverAppendFailed(ctx, { intentId: id, lenderOp: 'buy.snipe', token: intent.token, hash: a.hash, nonce: a.nonce, takerOp: a.takeover.by }, err, takeoverAlert);
+                }
+                return;
+            }
+            appendIntentHash.run(id, el);
             inFlightBuys.add(id);
         };
         try {
@@ -1527,19 +1563,30 @@ async function deliberateBuyBody(
     // swap deadline, then the public leg's), and the pair the intent records for a chain-truth recovery.
     let hookDeadline = privDeadline;
     const pairAddress = await resolveDeliberatePair(ctx, dex, targetToken, null);
+    // Plan 24-31 Task 1 (AUD-EXIT-049, 24-REVIEW.md WR-75, D-57): a takeover-tagged hash (an anti-rug op's transaction
+    // on this buy's lent nonce) that cannot be appended is logged and alerted, never thrown to the taker; this buy's own
+    // hashes still throw (a buy sends nothing it could not record, D-12).
+    const takeoverAlert = { sent: false };
     const intentHook = (a: SignedAttempt): void => {
         const id = run.intentId;
         if (id === null) throw new Error('executeDeliberateBuy: a transaction was signed before the intent row existed; nothing is sent');
-        appendIntentHash.run(
-            id,
-            a.takeover !== undefined
-                ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
-                : a.cancel === true
-                  ? { hash: a.hash, nonce: a.nonce, cancel: true }
-                  : a.lastTargetBlock !== undefined
-                    ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
-                    : { hash: a.hash, nonce: a.nonce, deadlineTs: hookDeadline },
-        );
+        const el = a.takeover !== undefined
+            ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
+            : a.cancel === true
+              ? { hash: a.hash, nonce: a.nonce, cancel: true as const }
+              : a.lastTargetBlock !== undefined
+                ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
+                : { hash: a.hash, nonce: a.nonce, deadlineTs: hookDeadline };
+        if (a.takeover !== undefined) {
+            try {
+                appendIntentHash.run(id, el);
+                inFlightBuys.add(id);
+            } catch (err) {
+                takeoverAppendFailed(ctx, { intentId: id, lenderOp: 'buy.deliberate', token: targetToken, hash: a.hash, nonce: a.nonce, takerOp: a.takeover.by }, err, takeoverAlert);
+            }
+            return;
+        }
+        appendIntentHash.run(id, el);
         inFlightBuys.add(id);
     };
     // AUD-TX-027 (OD-72, D-18): the private leg's gas limit is capped at the chain maxGasLimit; above it

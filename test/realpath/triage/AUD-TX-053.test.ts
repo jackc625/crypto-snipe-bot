@@ -17,13 +17,18 @@
 // blocks keep coming (the lender and any replacement of it held out of blocks). Correct (D-05): the lender's ladder
 // replaces its transaction or marks the wallet stuck with [WALLET STUCK]. Today neither happens.
 //
+// Converted to fixedBug with the fix: the takeover payload has withdrawSigned(hash), called only where the transaction
+// certainly did not reach the network (bloXroute's explicit relay refusal, passthrough's unambiguous node refusal,
+// Flashbots' simulation refusals and explicit 'error' answer); bloXroute records its hash only after its simulation
+// passed, as passthrough does, so a takeover that reverts there leaves nothing with the lender.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
 import { recordedAlerts } from '../harness/capture';
 import { encodeResult, revertReason } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
 import { TAKEOVER_WINDOW_MS, dispatchExit, driveWallet, heldT, heldU, routineFallbackOfU, senderOf } from './fixtures/AUD-TX-036-takeover';
 
@@ -65,13 +70,11 @@ describe('AUD-TX-053: a taker hash that never reached the network keeps the lend
         const replaced = lenderSends().filter((s) => !before.has(s.hash)).length > 0;
         const stuckAlerted = recordedAlerts().slice(alertFrom).some((a) => String(a.message).includes('WALLET STUCK'));
 
-        knownBug(ctx, 'AUD-TX-053', {
+        // closes-finding: AUD-TX-053
+        fixedBug(ctx, 'AUD-TX-053', {
             claim: 'reverted-taker-hash-closes-lender-ladder',
             correct: { ladderActed: true },
-            observed: { ladderActed: false },
             actual: { ladderActed: replaced || stuckAlerted },
-            expectedPlain: 'After a takeover that reverted at its simulation, the lender replaces its transaction when gas rises, or marks the wallet stuck and alerts.',
-            actualPlain: 'The reverted takeover\'s hash stays with the lender as one that can still land: no replacement, no stuck mark, no alert.',
         });
     });
 });

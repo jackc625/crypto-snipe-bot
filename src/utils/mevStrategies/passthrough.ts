@@ -241,7 +241,12 @@ export class PassthroughMevStrategy implements MevStrategy {
       try {
         tx = await sendProvider.broadcastTransaction(signedRaw);
       } catch (sendErr) {
-        if (!broadcastMayHaveLanded(sendErr)) throw sendErr;
+        if (!broadcastMayHaveLanded(sendErr)) {
+          // Plan 24-31 Task 1 (AUD-TX-053, 24-REVIEW.md WR-73; D-05, D-57): the node refused the takeover outright, so
+          // it never reached the pool: its hash no longer holds back the lender's own replacement ladder.
+          if (tk !== null) tk.withdrawSigned(signedHash);
+          throw sendErr;
+        }
         const signed = Transaction.from(signedRaw);
         tx = {
           hash: signedHash,
