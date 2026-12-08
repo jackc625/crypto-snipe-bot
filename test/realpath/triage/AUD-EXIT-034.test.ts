@@ -16,8 +16,10 @@
 // DEX (fixtures/AUD-TX-003-second-launch.ts) whose launch the bot's real listener snipes. A routine
 // stop-loss exit (executeFullSell, two private attempts) runs; every private sell bundle of the position
 // misses its blocks; every other bundle of the wallet (B's buy) lands, and every public transaction of
-// the wallet is mined in the next step. Right after the private escalation gives up
-// (exit.private.not-landed), B launches. The chain is driven until the exit returns, then two more
+// the wallet is mined in the next step. While the exit's last private attempt is out, B launches (plan
+// 24-31, AUD-EXIT-050, D-625: the guard no longer holds the lock for a second confirm window, so a buy
+// launched after the escalation gives up could sign after the fallback instead of on the freed nonce, as
+// AUD-EXIT-042's setup found, bcd6c462). The chain is driven until the exit returns, then two more
 // minutes. Correct: the public fallback sells the position, no failure is counted, and the private exit
 // attempt is resolved.
 //
@@ -61,7 +63,9 @@ describe('AUD-EXIT-034: a buy on the nonce freed during the no-double-sell guard
             () => (result = 'threw'),
         );
         const landIf = (s: { raw: string }): boolean => !isPositionSell(s.raw);
-        await driveChain(sc, { mode: 'land', landIf, until: () => opLogged('exit.private.not-landed', fromLog), what: 'the private escalation giving up' });
+        const privateSells = (): number => node.submitted.filter((s) => s.route === 'bundle' && isPositionSell(s.raw)).length;
+        await driveChain(sc, { mode: 'land', landIf, until: () => privateSells() === 2, what: "the exit's last private attempt sent" });
+        expect(opLogged('exit.private.not-landed', fromLog)).toBe(false);
         await b.fire();
         await driveChain(sc, { mode: 'land', landIf, until: () => result !== undefined, what: 'the exit returning' });
         const end = Date.now() + 120_000;
@@ -91,18 +95,11 @@ describe('AUD-EXIT-034: a buy on the nonce freed during the no-double-sell guard
         const outcome = JSON.parse(attemptRow.outcome_json) as { reason: string; hash?: string };
         const bMined = node.submitted.find((x) => bBuys().includes(x.hash) && node.isMined(x.hash))!;
         const fallback = sellsSince(sc, fromSubmit).find((x) => x.route === 'public' && node.succeeded(x.hash))!;
-        // Plan 24-31 (AUD-EXIT-050, D-625): the guard no longer holds the lock for a second confirm window, so which
-        // op signs first at the nonce the private attempt left free depends on whether B's buy queued before the guard
-        // released: B's buy (then the attempt is decided from B's buy, nonce-used-by-other, and the fallback signs at
-        // the next nonce), or the fallback itself (nonce-used-by-attempt, B's buy at a later nonce). Both are correct.
-        if (bMined.tx.nonce === attemptRow.nonce) {
-            expect(outcome.reason).toBe('nonce-used-by-other');
-            expect(outcome.hash?.toLowerCase()).toBe(bMined.hash.toLowerCase());
-            expect(fallback.tx.nonce).toBe(bMined.tx.nonce + 1);
-        } else {
-            expect(fallback.tx.nonce).toBe(attemptRow.nonce);
-            expect(outcome.reason).toBe('nonce-used-by-attempt');
-            expect(bMined.tx.nonce).toBeGreaterThan(fallback.tx.nonce);
-        }
+        // The buy-first case this finding is about: B's buy signed at the nonce the missed private attempt left free,
+        // the attempt is decided from B's buy (nonce-used-by-other), and the fallback signs at the next nonce.
+        expect(bMined.tx.nonce).toBe(attemptRow.nonce);
+        expect(outcome.reason).toBe('nonce-used-by-other');
+        expect(outcome.hash?.toLowerCase()).toBe(bMined.hash.toLowerCase());
+        expect(fallback.tx.nonce).toBe(bMined.tx.nonce + 1);
     });
 });
