@@ -286,8 +286,7 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
         });
     });
 
-    it('(b) a live legacy per-user lock: refused in the boot\'s second legacy folder and in db:upgrade\'s own; legacyPerUserLockDirs() names both homes and creates nothing', { timeout: TEST_TIMEOUT_MS }, async (ctx) => {
-        // The boot: a legacy holder in the second of its two legacy folders.
+    it('(b) a live legacy per-user lock in the second of the boot\'s two legacy folders refuses the boot, naming the file', { timeout: TEST_TIMEOUT_MS }, async (ctx) => {
         const c = newCase('b');
         const second = path.join(tempDir('legacy-b-2'), 'locks');
         const bootHolder = await startLockHolder(second, tempDir('home-b-holder1'), 'b-legacy-boot');
@@ -300,12 +299,14 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
             correct: { bootRefusal: 'PROCESS_LOCK_HELD', namesFile: true, bootStarted: false },
             actual: { bootRefusal: b.refusal?.code ?? null, namesFile: b.refusal?.message.includes(heldFile) ?? false, bootStarted: b.started },
         });
+    });
 
-        // db:upgrade: a legacy holder in the db-upgrade child's own legacy folder (under its homeOverride).
+    it('(b) a live legacy per-user lock in db:upgrade\'s own legacy folder (under its home) refuses the upgrade before any backup', { timeout: TEST_TIMEOUT_MS }, async (ctx) => {
+        const c = newCase('b2');
         const upgradeHome = tempDir('home-b-upgrade');
         const upgradeHolder = await startLockHolder(legacyDirUnder(upgradeHome), tempDir('home-b-holder2'), 'b-legacy-upgrade');
         const before = mainPlusWalHash(c.dbFile);
-        const u = await upgrade(c, upgradeHome, 'b');
+        const u = await upgrade(c, upgradeHome, 'b2');
         const after = mainPlusWalHash(c.dbFile);
         await upgradeHolder.kill();
         // closes-finding: AUD-SCRIPTS-020
@@ -314,8 +315,9 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
             correct: { upgradeRefusal: 'DB_UPGRADE_BOT_RUNNING', bytesUnchanged: true, backupFolders: 0 },
             actual: { upgradeRefusal: u.refusal?.includes('DB_UPGRADE_BOT_RUNNING') ? 'DB_UPGRADE_BOT_RUNNING' : (u.refusal ?? null), bytesUnchanged: after === before, backupFolders: backupFolders(c).length },
         });
+    });
 
-        // legacyPerUserLockDirs() in a child with a temp homeOverride: both folders, neither created.
+    it('(b) legacyPerUserLockDirs() in a child with a temp home names the 3b7f30c1 folder under that home and under the OS user\'s profile, and creates neither', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
         const dirsHome = tempDir('home-b-dirs');
         const firstExpected = legacyDirUnder(dirsHome);
         const firstBefore = fs.existsSync(firstExpected);
