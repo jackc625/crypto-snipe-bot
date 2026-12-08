@@ -787,6 +787,9 @@ export interface RelayHttpReply {
     readonly body: string;
 }
 
+/** Plan 24-31: the http answers of failNext faults (a batch is answered whole by one of them). */
+const FAULT_HTTP_REPLIES = new WeakSet<RelayHttpReply>();
+
 export function isRelayHttpReply(x: unknown): x is RelayHttpReply {
     return typeof x === 'object' && x !== null && (x as Record<symbol, unknown>)[RELAY_HTTP_REPLY] === true;
 }
@@ -996,9 +999,16 @@ export class FakeNode {
      * `after` arms the fault only while it returns true, so a fault cannot hit an earlier call.
      * Works for relay methods (eth_sendBundle, eth_callBundle, flashbots_getBundleStatsV2) too.
      * A fault that never fires fails the test in afterEach (assertAllFaultsFired).
+     * `http` (plan 24-31, additive) answers the call with a whole HTTP response instead of a JSON-RPC
+     * error, as a gateway in front of an RPC node does in an outage (a 502 with its HTML page): the
+     * client sees that status and body, and ethers throws its own SERVER_ERROR. An HTTP response
+     * carries a whole batch, so a call it takes inside a JSON-RPC batch answers that batch with it (the
+     * batch's other calls still reach the node and their answers are lost, as behind a gateway that
+     * fails on the way back). It cannot answer a WebSocket call (a harness error, a stray).
      */
     failNext(method: string, opts: FaultOptions = {}): FaultHandle {
-        const f = new Fault(method, normaliseMatch(method, opts), opts.times ?? 1, opts.error);
+        if (opts.http !== undefined && opts.error !== undefined) throw new Error(`failNext ${method}: give an http answer or a JSON-RPC error, not both`);
+        const f = new Fault(method, normaliseMatch(method, opts), opts.times ?? 1, opts.error, opts.http === undefined ? undefined : toRelayHttpReply({ http: opts.http }));
         this.faults.push(f);
         return f;
     }
@@ -1764,8 +1774,14 @@ export class FakeNode {
         }
         if (Array.isArray(parsed)) {
             const out: unknown[] = [];
+            let faultHttp: RelayHttpReply | undefined;
             for (const r of parsed) {
                 const one = await this.#one(r as JsonRpcRequest, connection, via);
+                if (isRelayHttpReply(one) && FAULT_HTTP_REPLIES.has(one)) {
+                    // A failNext http answer: the whole batch's HTTP response (the first one taken).
+                    faultHttp ??= one;
+                    continue;
+                }
                 if (isRelayHttpReply(one)) {
                     // One HTTP response carries one status: a harness error, never a node answer.
                     const rq = r as JsonRpcRequest;
@@ -1776,7 +1792,7 @@ export class FakeNode {
                 }
                 if (one !== undefined) out.push(one);
             }
-            return out;
+            return faultHttp ?? out;
         }
         return this.#one(parsed as JsonRpcRequest, connection, via);
     }
@@ -1800,7 +1816,11 @@ export class FakeNode {
             const fault = this.faults.find((f): f is Fault => f instanceof Fault && f.claims(op));
             const hold = fault ? undefined : this.faults.find((f): f is Hold => f instanceof Hold && f.claims(op));
             const parked = hold ? await hold.park() : undefined;
-            if (fault) outcome = { error: fault.error };
+            if (fault && fault.httpReply && via.endpoint === 'ws') throw new Error('a failNext http answer cannot answer a WebSocket call');
+            if (fault && fault.httpReply) {
+                httpReply = fault.httpReply;
+                outcome = { result: undefined };
+            } else if (fault) outcome = { error: fault.error };
             else if (parked) outcome = { error: parked };
             else {
                 const answered = await this.#dispatch(method, params, connection, via, entry, relayEntry);
@@ -2316,6 +2336,11 @@ export interface FaultOptions extends OperationMatch {
     times?: number;
     /** The JSON-RPC error returned (default code -32000 naming the injected fault). */
     error?: JsonRpcError;
+    /**
+     * Plan 24-31 (additive): answer with this whole HTTP response instead of a JSON-RPC error (the
+     * RelayHttpAnswer shape: status 200-599, the raw body text); see FakeNode.failNext.
+     */
+    http?: RelayHttpAnswer['http'];
 }
 
 export interface FaultHandle {
@@ -2421,15 +2446,19 @@ class Fault implements FaultHandle {
     readonly method: string;
     readonly times: number;
     readonly error: JsonRpcError;
+    /** Plan 24-31: the whole HTTP response this fault answers with, or undefined for a JSON-RPC error. */
+    readonly httpReply: RelayHttpReply | undefined;
     readonly #match: NormalisedMatch;
     #fired = 0;
 
-    constructor(method: string, match: NormalisedMatch, times: number, error: JsonRpcError | undefined) {
+    constructor(method: string, match: NormalisedMatch, times: number, error: JsonRpcError | undefined, httpReply?: RelayHttpReply) {
         if (!Number.isInteger(times) || times < 1) throw new Error(`failNext ${match.text}: times must be a positive integer, got ${times}`);
         this.method = method;
         this.times = times;
         this.#match = match;
         this.error = error ?? { code: -32000, message: `realpath harness: injected fault on ${method}` };
+        this.httpReply = httpReply;
+        if (httpReply) FAULT_HTTP_REPLIES.add(httpReply);
     }
 
     get fired(): number {
