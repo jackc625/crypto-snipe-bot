@@ -16,6 +16,10 @@
 //     by a reachable DELEGATECALL whose target is sload(1) (a logic slot, not the EIP-1967 one); the EIP-1967
 //     implementation slot names a decoy whose code is the plain ERC-20 dispatcher; the admin and beacon
 //     slots are empty. Correct: refused. Today: bought.
+// Fixed by plan 24-31 Task 9 (D-14, D-256, D-569): hasDelegatecall counts a reachable CALLCODE too, and an
+// EIP-1967 token whose own code has a reachable DELEGATECALL or CALLCODE that is not proven to target
+// sload(EIP1967_IMPLEMENTATION_SLOT) (delegatesOnlyToImplementationSlot) is marked
+// delegatecall-proxy-unscanned when nothing else refused it. The claim is a fixedBug call (correct unchanged).
 // The outcome is read after a bounded window of 20 s of fake time from the launch; a buy that was sent is
 // then landed and armed so nothing is left in flight.
 //
@@ -25,7 +29,7 @@ import { describe, expect, it } from 'vitest';
 import { ethers } from 'ethers';
 import { labelAddress } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, type Scenario } from '../harness/world';
 import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
@@ -86,15 +90,13 @@ describe('AUD-BUY-059: the bytecode gate trusts a decoy EIP-1967 implementation 
         expect(tokenCode.includes(IMPLEMENTATION_SLOT.slice(2))).toBe(false);
         const r = await launchAndWatch(sc);
 
-        knownBug(ctx, 'AUD-BUY-059', {
+        // closes-finding: AUD-BUY-059
+        fixedBug(ctx, 'AUD-BUY-059', {
             claim: 'decoy-implementation-slot-bought',
             correct: { decoySlotTokenBought: false },
-            observed: { decoySlotTokenBought: true },
             actual: { decoySlotTokenBought: r.bought },
-            expectedPlain: 'A token whose own code delegates to an owner-changeable logic address is refused, whatever clean contract its EIP-1967 slot names.',
-            actualPlain: 'The gate scans only the clean decoy named in the EIP-1967 slot, passes the token as immutable, and the bot buys it.',
         });
-        // Today the bank passed: no refusal was logged.
-        expect(r.skippedChecks).toBeUndefined();
+        // Counterpart of the old detail pin (the bank passed): the bank refused on the token's own delegation alone.
+        expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: ['delegatecall-proxy-unscanned'] }));
     });
 });
