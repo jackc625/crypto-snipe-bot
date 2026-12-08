@@ -33,7 +33,7 @@
     }
   ],
   "sibling_sites_checked": "The evaluation entry points are dispatchEvent (live, backfill and HTTP-poll logs), the retry rerun (retryRugEvent, which keeps the event open through r.inFlight), the awaiting-Burn Transfer rerun created by closeCompleteRugEvents (a retry, so it stays open) and the V3 grace timeout (handleV3BurnArrival blockHandler). Only dispatchEvent and the grace timeout run an evaluation with nothing keeping the event open.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -60,9 +60,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "block N+1 closes the rug event as handled-safe while its read is out; the timed-out evaluation is dropped and nothing is dispatched",
-    "test_id": "AUD-ANTIRUG-039"
+    "note": "a rug event stays open while an evaluation of it runs; a late unknown reopens a closed-safe event for its retry",
+    "test_id": "AUD-ANTIRUG-039",
+    "fix_commit": "4e87a768cd794e9099d86595fe9a404cec274b82"
   }
 }
