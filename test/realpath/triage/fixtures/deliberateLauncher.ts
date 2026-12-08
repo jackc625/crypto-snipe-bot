@@ -27,6 +27,16 @@
 // cannot be mined that way is a world fault: it is recorded, and withLauncher throws after the child
 // ended (never read as a claim value). The block cadence (2 s, faster than eth's 12 s) only shortens the
 // waits.
+//
+// Plan 24-31 Task 2 (D-636, AUD-SCRIPTS-020): the bot's boot refuses while another process has its
+// database open (src/main.ts runMain, refuseIfDatabaseOpenElsewhere), and this process's scenario graph
+// keeps the temp database open. withLauncher therefore closes the graph's connection before it starts
+// the child and loads the graph again on the same file once the child has ended (restartGraph: the
+// file, the node and the scenario stay), so the test reads what the child wrote through sc.graph as
+// before. Nothing in this process touches the database while the child runs. The launcher starts the
+// bot as its own child, which can still be releasing the database when the launcher has ended (a
+// force-kill), so the graph reopens only once the real exclusive-mode probe (openDatabaseExclusively)
+// opens the file, bounded in real time; a database still held then is a world fault.
 
 import * as fs from 'node:fs';
 import * as http from 'node:http';
@@ -37,8 +47,9 @@ import { REVERT_EMPTY, encodeResult, harnessState } from '../../harness/chain';
 import { serveLoopback, type Loopback } from '../../harness/loopback';
 import { serveThirdParty, type ThirdParty } from '../../fixtures/buyKillParent';
 import { withSentinelWalletMutex } from '../../harness/sentinelWalletMutex';
-import { createScenario, createTempDbFile, type Scenario } from '../../harness/world';
+import { createScenario, createTempDbFile, restartGraph, type Scenario } from '../../harness/world';
 import { killProcessTree, spawnRailedChildAsync } from '../../../rails/spawnRailedChild';
+import { openDatabaseExclusively } from '../../../../src/utils/processLock';
 
 const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const ENTRY = 'test/realpath/triage/fixtures/deliberateLauncherEntry.ts';
@@ -57,6 +68,24 @@ const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.set
 const REAL_DATE_NOW: () => number = Date.now;
 export const realNow = (): number => REAL_DATE_NOW();
 const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, ms));
+/** How long the bot process may take to release the database after the launcher ended (real time). */
+const DB_RELEASE_MS = 60_000;
+
+/** Wait until no other process has `file` open (the exclusive-mode probe opens it); false on timeout. */
+async function waitDbReleased(file: string, ms: number): Promise<{ released: boolean; last: string }> {
+    const end = REAL_DATE_NOW() + ms;
+    let last = '';
+    for (;;) {
+        try {
+            openDatabaseExclusively(file).close();
+            return { released: true, last };
+        } catch (e) {
+            last = e instanceof Error ? e.message : String(e);
+        }
+        if (REAL_DATE_NOW() >= end) return { released: false, last };
+        await realSleep(100);
+    }
+}
 
 export type ChildLine = Record<string, unknown> & { op?: string; msg?: string };
 
@@ -193,6 +222,8 @@ export async function withLauncher(
     const { node } = sc;
     const ledgerRunId = newCaseId(opts.label);
     let out = '';
+    // D-636: the boot refuses while this process holds the database open (see the file header).
+    sc.graph.dbModule.closeDb();
     await withSentinelWalletMutex(async () => {
         const child = spawnRailedChildAsync('node', [...TS_NODE, ENTRY, forwardPreload, LAUNCHER_CHAIN, sc.token, opts.amount], {
             envOverrides: {
@@ -278,6 +309,11 @@ export async function withLauncher(
             await lb.whenSocketsClosed();
         }
     });
+    // The child has ended: once the bot process has released the file, the graph opens it again for the
+    // test's reads (D-636).
+    const release = await waitDbReleased(file, DB_RELEASE_MS);
+    if (!release.released) w.worldErrors.push(`the bot process still held the database ${DB_RELEASE_MS} ms after the launcher ended (${release.last})`);
+    else await restartGraph(sc);
     if (w.worldErrors.length > 0) throw new Error(`launcher world fault (not a claim value): ${w.worldErrors.join('; ')}\noutput:\n${out.slice(-6000)}`);
     return { ledger: takeCaseLedger(ledgerRunId), out };
 }
