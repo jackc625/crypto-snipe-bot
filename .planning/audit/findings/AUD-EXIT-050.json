@@ -41,7 +41,7 @@
     }
   ],
   "sibling_sites_checked": "The buy mirror escalatePrivateBuy has no afterMiss guard under its lock; the partial take-profit runs no guard; the anti-rug exit's own guard is the same afterMiss (same fix). bloXroute and passthrough settle the nonce inside the strategy, so their guard reads are already decided at window 0.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -68,9 +68,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a missed private sell's guard reconciles a second full confirm window under the wallet lock; another position's anti-rug sell waits behind it",
-    "test_id": "AUD-EXIT-050"
+    "note": "a missed private sell's guard waits only until the last Flashbots target block has passed (bounded from existing settings), reconciles once with window 0 and releases the wallet lock: another position's anti-rug sell no longer waits a second confirm window",
+    "test_id": "AUD-EXIT-050",
+    "fix_commit": "1d8fa40d1dc7684508ee10f6f161ee7ab32455bc"
   }
 }
