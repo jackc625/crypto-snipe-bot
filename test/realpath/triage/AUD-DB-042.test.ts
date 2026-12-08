@@ -28,12 +28,17 @@
 // test/realpath/globalRejection.test.ts run that shutdown to its end). The process.exit spy (permitted by the AC-02 mock
 // gate) records any exit and returns.
 //
+// Fixed by plan 24-31 Task 10 (D-01, D-63, D-50): escalate, both process backstops and alertAntiRugNotArmed build the
+// error text through alertErrorText, which redacts it (redactText) and then bounds it to 300 characters; the notifier
+// bounds the whole alert (boundAlertText, 4000 characters) for Telegram and the dashboard broadcast. Both claims are
+// fixedBug calls (correct unchanged).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it, vi } from 'vitest';
 import { id } from 'ethers';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
@@ -84,16 +89,14 @@ describe('AUD-DB-042: escalation and BOT STOPPED alerts carry the raw ethers mes
             .slice(fromAlert)
             .map((a) => String(a.message))
             .find((m) => m.includes('EXIT MONITOR NOT RESUMED') && m.includes(`trade ${tradeId}`));
-        // The error is ethers' own SERVER_ERROR (its code and the request URL are in the text).
-        expect(sent).toContain('SERVER');
+        // The error is ethers' own SERVER_ERROR for the 502 (its message's start is in the text).
+        expect(sent).toContain('server response 502 Bad Gateway');
 
-        knownBug(ctx, 'AUD-DB-042', {
+        // closes-finding: AUD-DB-042
+        fixedBug(ctx, 'AUD-DB-042', {
             claim: 'escalate-alert-unbounded-with-key',
             correct: { underTelegramLimit: true, holdsKey: false },
-            observed: { underTelegramLimit: false, holdsKey: true },
             actual: alertFacts(sent),
-            expectedPlain: 'An escalation alert for an RPC outage is short enough for Telegram and never shows the RPC key.',
-            actualPlain: 'The alert carries the whole ethers error: over 4096 characters (Telegram refuses it) and the RPC URL with its key.',
         });
     });
 
@@ -133,14 +136,15 @@ describe('AUD-DB-042: escalation and BOT STOPPED alerts carry the raw ethers mes
             expect(opLogged('shutdown.controlled.begun', fromLog)).toBe(true);
             const sent = botStopped();
 
-            knownBug(ctx, 'AUD-DB-042', {
+            // closes-finding: AUD-DB-042
+            fixedBug(ctx, 'AUD-DB-042', {
                 claim: 'bot-stopped-alert-unbounded-with-key',
                 correct: { underTelegramLimit: true, holdsKey: false },
-                observed: { underTelegramLimit: false, holdsKey: true },
                 actual: alertFacts(sent),
-                expectedPlain: 'The BOT STOPPED alert for an RPC outage is short enough for Telegram and never shows the RPC key.',
-                actualPlain: 'The BOT STOPPED alert carries the whole ethers error: over 4096 characters (Telegram refuses it, the operator never learns the bot stopped) and the RPC URL with its key.',
             });
+            // The alert still names the stop, the unmonitored chain and the restart command.
+            expect(sent).toContain('Positions on eth are now UNMONITORED');
+            expect(sent).toContain('npm start');
         } finally {
             for (const l of process.listeners('SIGINT').filter((x) => !sigintBefore.includes(x))) process.removeListener('SIGINT', l);
             for (const l of process.listeners('SIGTERM').filter((x) => !sigtermBefore.includes(x))) process.removeListener('SIGTERM', l);

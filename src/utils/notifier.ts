@@ -88,13 +88,30 @@ function refuseUnderVitest(): void {
 // ---------------------------------------------------------------------------
 
 /**
+ * Plan 24-31 Task 10 (AUD-DB-042, CR-20): the most characters of an alert sent. Telegram refuses a
+ * sendMessage text over 4096 characters (HTTP 400 "message is too long"), as Markdown and again as plain
+ * text, so an over-long alert was lost; this leaves room for the ellipsis and the chain prefix.
+ */
+export const MAX_ALERT_TEXT = 4000;
+
+/**
+ * Plan 24-31 Task 10 (AUD-DB-042, CR-20): `text` cut to MAX_ALERT_TEXT characters with an ellipsis, the
+ * notifier's last line of defence after the bot's own bound on error text (alertErrorText). The
+ * dashboard broadcast carries the same bounded text as Telegram.
+ */
+export function boundAlertText(text: string): string {
+    return text.length > MAX_ALERT_TEXT ? `${text.slice(0, MAX_ALERT_TEXT)}…` : text;
+}
+
+/**
  * One Telegram sendMessage of `text` as legacy Markdown. Plan 24-25 Task 4 (AUD-DB-027, CR-02): Telegram
  * answers a text it cannot parse as Markdown (an unclosed `_`, `*`, backtick or `[`) with HTTP 400 "can't
  * parse entities", so that answer is followed by one resend of the same text with no parse_mode (plain
  * text): the alert always arrives, its formatting marks shown as written (was: only a warning logged and
  * the alert lost). Any other failure is logged as before; nothing throws.
  */
-async function postTelegram(text: string): Promise<void> {
+async function postTelegram(message: string): Promise<void> {
+    const text = boundAlertText(message);
     try {
         refuseUnderVitest();
         await axios.post(TELEGRAM_API, {
@@ -127,10 +144,10 @@ export async function sendTelegramAlert(message: string) {
 
     await postTelegram(message);
 
-    // Broadcast to dashboard WebSocket clients
+    // Broadcast to dashboard WebSocket clients (plan 24-31, AUD-DB-042: the same bounded text).
     broadcast('notification', {
         severity: 'info',
-        message: message,
+        message: boundAlertText(message),
         category: 'system',
         timestamp: Date.now(),
     });
@@ -156,10 +173,10 @@ export async function sendCtxAlert(ctx: ChainContext, message: string) {
         await postTelegram(`${ctx.chain.displayName} ${message}`);
     }
 
-    // Broadcast to dashboard WebSocket clients
+    // Broadcast to dashboard WebSocket clients (plan 24-31, AUD-DB-042: the same bounded text).
     broadcast('notification', {
         severity: inferSeverity(message),
-        message: message,
+        message: boundAlertText(message),
         chain: ctx.chain.name,
         category: inferCategory(message),
         timestamp: Date.now(),

@@ -49,6 +49,7 @@ import { isMutableTokenForChain } from "./utils/honeypot/bytecodeScan";
 // for any reason/revert string that flows into Telegram markdown + dashboard WS.
 import { sanitizeReason } from "./utils/honeypot/sanitize";
 import { escapeTelegramMarkdown } from "./utils/telegramMarkdown";
+import { redactText } from "./utils/redact";
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
 import { sendTelegramAlert } from "./utils/notifier";
@@ -1345,8 +1346,9 @@ function reportBuyRecordGaps(ctx: ChainContext, tradeId: number, txHash: string,
  * token and the chain (was: an error log line only). Not awaited (D-33).
  */
 function alertAntiRugNotArmed(ctx: ChainContext, tokenAddress: string, tradeId: number, err: unknown): void {
-    // Plan 24-25 Task 4 (AUD-DB-027, CR-02): the error text is escaped for the alert's legacy Markdown.
-    const reason = escapeTelegramMarkdown(err instanceof Error ? err.message : String(err));
+    // Plan 24-25 Task 4 (AUD-DB-027, CR-02): the error text is escaped for the alert's legacy Markdown;
+    // plan 24-31 (AUD-DB-042): redacted and bounded first (alertErrorText).
+    const reason = alertErrorText(err);
     void Promise.resolve()
         .then(() => sendCtxAlert(ctx, `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${tokenAddress.toLowerCase()} (trade ${tradeId}) has NO anti-rug protection: its LP baseline snapshot or registration failed (${reason}). The exit monitor still runs; check the position.`))
         .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
@@ -4552,13 +4554,22 @@ function errText(err: unknown): string {
     return (err instanceof Error ? err.message : String(err)).slice(0, 300);
 }
 
+/** The most characters of an error message an alert carries (plan 24-31, AUD-DB-042). */
+const ALERT_ERROR_TEXT_MAX = 300;
+
 /**
  * Error text for an alert. Plan 24-25 Task 4 (AUD-DB-027, CR-02): escaped for the alert's legacy
  * Markdown (escapeTelegramMarkdown), so a raw ethers message (`code=CALL_EXCEPTION`) never opens an
  * entity; the notifier also resends a refused alert as plain text.
+ * Plan 24-31 Task 10 (AUD-DB-042, CR-20; D-01, D-63, D-50): redacted first (redactText: every URL's
+ * path, query and userinfo masked, every configured secret value removed), then bounded to
+ * ALERT_ERROR_TEXT_MAX characters, then escaped. An ethers SERVER_ERROR's message carries the RPC URL
+ * with its key and the whole response body; before, the escalation and BOT STOPPED alerts sent it
+ * whole, over Telegram's 4096-character limit (lost) and with the key (to Telegram and every dashboard
+ * session). Every alert that embeds an error message's text goes through here.
  */
 function alertErrorText(err: unknown): string {
-    return escapeTelegramMarkdown(errText(err));
+    return escapeTelegramMarkdown(redactText(err instanceof Error ? err.message : String(err)).slice(0, ALERT_ERROR_TEXT_MAX));
 }
 
 function intentFeeTier(row: BuyIntentRow): number | null {
@@ -5057,8 +5068,9 @@ async function settleSnipeAfterError(ctx: ChainContext, o: SnipeErrorContext): P
  * (D-33: never await an alert before a money action); a failed send is logged.
  */
 function escalate(ctx: ChainContext, op: string, err: unknown, what: string, fields: Record<string, unknown> = {}): void {
-    // Plan 24-25 Task 4 (AUD-DB-027, CR-02): the error text is escaped for the alert's legacy Markdown.
-    const reason = escapeTelegramMarkdown(err instanceof Error ? err.message : String(err));
+    // Plan 24-25 Task 4 (AUD-DB-027, CR-02): the error text is escaped for the alert's legacy Markdown;
+    // plan 24-31 (AUD-DB-042, CR-20): redacted and bounded first (alertErrorText).
+    const reason = alertErrorText(err);
     ctx.log.error({ ...fields, err, op }, what);
     sendCtxAlert(ctx, `*${what}* -- ${reason} (log op ${op})`).catch((e: unknown) => {
         ctx.log.warn({ err: e, op: `${op}.alert-failed` }, 'The alert for an escalated failure could not be sent');
@@ -6148,8 +6160,9 @@ function onUnhandledRejection(reason: unknown): void {
     }
     const chains = (bootShutdown?.resources.contexts ?? []).map((c) => c.chain.name);
     const chainList = chains.length > 0 ? chains.join(', ') : 'every enabled chain';
-    // Plan 24-25 Task 4 (AUD-DB-027, CR-02): the error text is escaped for the alert's legacy Markdown.
-    const what = escapeTelegramMarkdown(reason instanceof Error ? reason.message : String(reason));
+    // Plan 24-25 Task 4 (AUD-DB-027, CR-02): the error text is escaped for the alert's legacy Markdown;
+    // plan 24-31 (AUD-DB-042, CR-20): redacted and bounded first (alertErrorText).
+    const what = alertErrorText(reason);
     log.error({ op: 'process.unhandled-rejection', err: reason, chains }, 'Unhandled rejection: alerting and starting the controlled shutdown');
     const alert = sendTelegramAlert(
         `*BOT STOPPED* after an unhandled error (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with npm start.`,
@@ -6180,8 +6193,9 @@ function onUncaughtException(err: unknown, origin: string): void {
     }
     const chains = (bootShutdown?.resources.contexts ?? []).map((c) => c.chain.name);
     const chainList = chains.length > 0 ? chains.join(', ') : 'every enabled chain';
-    // Plan 24-25 Task 4 (AUD-DB-027, CR-02): the error text is escaped for the alert's legacy Markdown.
-    const what = escapeTelegramMarkdown(err instanceof Error ? err.message : String(err));
+    // Plan 24-25 Task 4 (AUD-DB-027, CR-02): the error text is escaped for the alert's legacy Markdown;
+    // plan 24-31 (AUD-DB-042, CR-20): redacted and bounded first (alertErrorText).
+    const what = alertErrorText(err);
     log.error({ op: 'process.uncaught-exception', err, origin, chains }, 'Uncaught exception: alerting and starting the controlled shutdown');
     const alert = sendTelegramAlert(
         `*BOT STOPPED* after an uncaught exception (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with npm start.`,
