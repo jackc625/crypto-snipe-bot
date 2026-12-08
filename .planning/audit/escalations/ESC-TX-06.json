@@ -9,12 +9,13 @@
     "24-31-slice-4"
   ],
   "items": [
-    "AUD-TX-054"
+    "AUD-TX-054",
+    "AUD-TX-056"
   ],
   "resolved_items": [],
-  "summary": "S1 registered by the 24-31 slice 4 executor for the round-2 review critical CR-23 (24-REVIEW.md): once a settling nonce is consumed by a transaction the settle did not sign, src/utils/txSettle.ts settleUnderLock attributes its consumer with no time bound (an incomplete scan only logs and loops; a failed head read moves no counter), so the wallet lock is held while the RPC stays degraded and a queued anti-rug sell times out at NONCE_LOCK_PRIORITY_WAIT_MS. Graded S1 LOSS by the executor under the standing instruction. Not a new finding: plan 24-31 Task 6 names it and the operator ordered it fixed in 24-31 (D-623, kept by D-669); registered with its RED test (test/realpath/triage/AUD-TX-054.test.ts) and fixed in the same slice under D-04.",
+  "summary": "S1s registered by the 24-31 slice 4 executor for the round-2 review criticals CR-23 and CR-24 (24-REVIEW.md). CR-23 (AUD-TX-054): once a settling nonce is consumed by a transaction the settle did not sign, src/utils/txSettle.ts settleUnderLock attributes its consumer with no time bound (an incomplete scan only logs and loops; a failed head read moves no counter), so the wallet lock is held while the RPC stays degraded and a queued anti-rug sell times out at NONCE_LOCK_PRIORITY_WAIT_MS. CR-24 (AUD-TX-056): a Flashbots takeover attempt whose fan-out throws leaves the exit's broadcast handle with the takeover hash and no lender hashes, so the no-double-sell guard reads a lender that mines as landed-not-ours and skips the anti-rug public fallback. Both graded S1 LOSS by the executor under the standing instruction. Not new findings: plan 24-31 Task 6 names them and the operator ordered them fixed in 24-31 (D-623, kept by D-669); each registered with its RED test (test/realpath/triage/AUD-TX-054.test.ts, AUD-TX-056.test.ts) and fixed in the same slice (D-04; D-57, D-411).",
   "presented_at": "2026-12-07: the round-2 criticals list put to the operator by the execute-phase orchestrator after 24-31 slice 3 (D-669, 24-CONTEXT.md)",
-  "operator_response": "\"ONLY FIX THE 8 CRITICALS\" (CR-23 is one of the eight)",
+  "operator_response": "\"ONLY FIX THE 8 CRITICALS\" (CR-23 and CR-24 are two of the eight)",
   "operator_response_recorded_at": "2026-12-07",
   "operator_response_channel": "the operator's own words as recorded in 24-CONTEXT.md D-669 by the execute-phase orchestrator; relayed to the 24-31 slice 4 executor in its slice notes",
   "acknowledgement_evidence": "not required (operator_response holds the operator's own words, kept exactly as recorded). Recorded as operator decision D-669 (24-CONTEXT.md), refining D-623.",

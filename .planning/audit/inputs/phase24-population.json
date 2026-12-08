@@ -1473,6 +1473,13 @@
       "card": "OD-54",
       "wave": "D",
       "severity": "S1"
+    },
+    {
+      "id": "AUD-TX-056",
+      "ruling": "D-57",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S1"
     }
   ],
   "removals": []
