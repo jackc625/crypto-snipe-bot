@@ -70,6 +70,7 @@ describe('AUD-DB-034: db:upgrade and the database owner', () => {
                     cwd: repo,
                     withVitestEnv: false,
                     envOverrides: { DB_PATH: dbFile },
+                    homeOverride: tempFolder('db-034-home'),
                     ledgerRunId,
                     timeoutMs: CHILD_TIMEOUT_MS,
                 });

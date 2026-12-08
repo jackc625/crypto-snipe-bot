@@ -99,6 +99,7 @@ describe('AUD-SCRIPTS-016: db:upgrade and a legacy JSON rename that fails after 
                         cwd: repo,
                         withVitestEnv: false,
                         envOverrides: { DB_PATH: dbFile },
+                        homeOverride: tempFolder('scripts-016-home'),
                         ledgerRunId,
                         timeoutMs: CHILD_TIMEOUT_MS,
                     });

@@ -15,11 +15,24 @@
 // enabled, the token a valid address, the amount a positive decimal), and handed to startMultiChainBot
 // after the lock. It is never written to .env, config or the database, so a later plain start can never
 // buy. scripts/deliberate-buy.ts is a thin launcher of this command.
+//
+// Phase 24 plan 24-31 Task 2 (AUD-SCRIPTS-020, 24-REVIEW.md CR-27; operator ruling D-636): after the
+// machine-wide lock, and before the bot loads, the boot refuses while a bot of an older build holds its
+// per-user lock in either home folder the code can work out (refuseIfLegacyPerUserLockHeld) and while
+// any other process has the database open (refuseIfDatabaseOpenElsewhere, an exclusive-mode probe that
+// closes before the bot opens its own connection). The probe is here and not in src/utils/db.ts's open
+// because test/integration/dbGuards.test.ts holds a connection while that module opens the database and
+// expects it to open (D-54). The database path is bootDbPath(env): resolveDbPath's non-Vitest rule,
+// copied with Node built-ins only, because this file may load no repo module but the process lock.
+// Accepted side effect (D-636): the bot refuses to start while any other program, a database viewer
+// included, has the database open.
 
 import * as dotenv from 'dotenv';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { parseArgs } from 'node:util';
 import { computeAddress, getAddress, parseEther } from 'ethers';
-import { acquireProcessLock, defaultLockDir } from './utils/processLock';
+import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, refuseIfDatabaseOpenElsewhere, refuseIfLegacyPerUserLockHeld } from './utils/processLock';
 
 /** The deliberate-buy instruction parsed from the command line (the shape src/bot.ts DeliberateBuyInstruction takes). */
 export interface DeliberateBuyArgs {
@@ -94,11 +107,52 @@ function parseDeliberateFlags(argv: readonly string[]) {
     });
 }
 
+/** The repository root as src/utils/repoRoot.ts findRepoRoot finds it: the nearest package.json named crypto-snipe-bot above this file, real path. */
+function bootRepoRoot(): string {
+    let dir = path.dirname(path.resolve(__filename));
+    for (;;) {
+        const pkg = path.join(dir, 'package.json');
+        if (fs.existsSync(pkg)) {
+            let name: unknown;
+            try {
+                name = JSON.parse(fs.readFileSync(pkg, 'utf8')).name;
+            } catch {
+                name = undefined;
+            }
+            if (name === 'crypto-snipe-bot') return fs.realpathSync.native(dir);
+        }
+        const parent = path.dirname(dir);
+        if (parent === dir) throw new Error(`no package.json named crypto-snipe-bot above ${__filename}`);
+        dir = parent;
+    }
+}
+
+/**
+ * Plan 24-31 (D-636): the database the bot will open, by src/utils/dbPath.ts resolveDbPath's non-Vitest
+ * rule (DB_PATH unset or empty: <repo root>/data/bot.db; ':memory:' stays; anything else resolved
+ * against the repo root), with Node built-ins only (this file may load no repo module but the process
+ * lock). test/unit/mainArgs.test.ts pins it equal to resolveDbPath.
+ */
+export function bootDbPath(env: NodeJS.ProcessEnv): string {
+    const raw = env.DB_PATH;
+    const root = bootRepoRoot();
+    if (raw === undefined || raw === '') return path.join(root, 'data', 'bot.db');
+    if (raw === ':memory:') return raw;
+    return path.resolve(root, raw);
+}
+
 export interface RunMainOptions {
     env: NodeJS.ProcessEnv;
     lockDir: string;
     /**
-     * Starts the bot. Called synchronously, right after the lock is taken, before runMain returns.
+     * Plan 24-31 (D-636): the older build's per-user lock folders to read (the entry passes
+     * legacyPerUserLockDirs()). A parameter set only by tests, as lockDir is.
+     */
+    legacyLockDirs: readonly string[];
+    /** Plan 24-31 (D-636): the database to probe before the bot loads (the entry passes bootDbPath(env)). Set only by tests otherwise. */
+    dbPath: string;
+    /**
+     * Starts the bot. Called synchronously, right after the lock is taken and the D-636 checks passed, before runMain returns.
      * It may return the start's promise (startMultiChainBot does); runMain observes it.
      */
     startBot: () => unknown;
@@ -201,7 +255,8 @@ function walletAddress(env: NodeJS.ProcessEnv): string {
 }
 
 /**
- * Takes the lock for this wallet, then starts the bot. Any lock error propagates (NAC-07).
+ * Takes the lock for this wallet, refuses while an older build's per-user lock is held or another
+ * process has the database open (D-636), then starts the bot. Any lock or check error propagates (NAC-07).
  *
  * Phase 24 plan 24-06 (D-01, review L152@0b6e6a0): runMain owns the asynchronous start. startBot is
  * still called synchronously on the line after the lock (the lock-before-start order), through
@@ -213,6 +268,8 @@ export function runMain(opts: RunMainOptions): { lockFile: string; address: stri
     if (opts.env.VITEST) throw vitestSetError();
     const address = walletAddress(opts.env);
     const { lockFile } = acquireProcessLock(opts.lockDir, address);
+    refuseIfLegacyPerUserLockHeld(opts.legacyLockDirs, address);
+    refuseIfDatabaseOpenElsewhere(opts.dbPath);
     const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);
     return { lockFile, address, started };
 }
@@ -220,7 +277,7 @@ export function runMain(opts: RunMainOptions): { lockFile: string; address: stri
 function refusalText(err: unknown): string {
     const code = (err as { code?: unknown } | null | undefined)?.code;
     const message = err instanceof Error ? err.message : String(err);
-    if (code === 'PROCESS_LOCK_HELD' || code === 'PROCESS_LOCK_MECHANISM' || code === 'MAIN_NO_WALLET' || code === 'MAIN_VITEST_SET' || code === 'MAIN_BAD_ARGS') {
+    if (code === 'PROCESS_LOCK_HELD' || code === 'PROCESS_LOCK_MECHANISM' || code === 'DB_OPEN_ELSEWHERE' || code === 'MAIN_NO_WALLET' || code === 'MAIN_VITEST_SET' || code === 'MAIN_BAD_ARGS') {
         return `Refusing to start [${code}]: ${message}\n`;
     }
     // Anything else is a failure while loading the bot, where the stack is what diagnoses it.
@@ -237,6 +294,8 @@ if (require.main === module) {
         runMain({
             env,
             lockDir: defaultLockDir(),
+            legacyLockDirs: legacyPerUserLockDirs(),
+            dbPath: bootDbPath(env),
             startBot: () => {
                 // Loaded here, after the lock, so nothing stateful runs before it. Its promise is
                 // returned to runMain, which escalates a failed start (Phase 24 plan 24-06, D-01).

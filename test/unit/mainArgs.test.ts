@@ -3,10 +3,16 @@
 // parseMainArgs. A plain start has no instruction; `--deliberate-buy --chain --token --amount` is the
 // one-shot deliberate buy (never stored); anything else refuses with MAIN_BAD_ARGS before the lock.
 // Pure: it imports src/main.ts (which loads only the process lock module) and starts nothing.
+// Plan 24-31 Task 2 (D-636): bootDbPath, the database the boot probes, equals the path src/utils/db.ts
+// opens outside Vitest (resolveDbPath with the repo root findRepoRoot finds).
 
 import { describe, expect, it } from 'vitest';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { getAddress, parseEther } from 'ethers';
-import { parseMainArgs } from '../../src/main';
+import { bootDbPath, parseMainArgs } from '../../src/main';
+import { resolveDbPath } from '../../src/utils/dbPath';
+import { findRepoRoot } from '../../src/utils/repoRoot';
 
 const TOKEN = '0x12970e6868f88f6557b76120662c1b3e50a646bf';
 const ENV = { ENABLED_CHAINS: 'eth,base' } as NodeJS.ProcessEnv;
@@ -56,5 +62,19 @@ describe('src/main.ts parseMainArgs (D-24 deliberate-buy instruction)', () => {
         expect(r.code).toBe('MAIN_BAD_ARGS');
         expect(r.message).toMatch(re as RegExp);
         expect(r.message).toMatch(/Usage: npm start -- --deliberate-buy/);
+    });
+});
+
+describe('src/main.ts bootDbPath (D-636): the database the boot probes is the one the bot opens', () => {
+    it.each([
+        ['unset', undefined],
+        ['empty', ''],
+        ['data/bot.db', 'data/bot.db'],
+        ['a relative subfolder path', path.join('some', 'sub', 'folder', 'bot.db')],
+        ['an absolute temp path', path.join(os.tmpdir(), 'csb-main-args', 'bot.db')],
+        [':memory:', ':memory:'],
+    ])('DB_PATH %s: bootDbPath equals resolveDbPath outside Vitest', (_label, v) => {
+        const env = (v === undefined ? {} : { DB_PATH: v }) as NodeJS.ProcessEnv;
+        expect(bootDbPath(env)).toBe(resolveDbPath(v, findRepoRoot(), { vitest: false }));
     });
 });

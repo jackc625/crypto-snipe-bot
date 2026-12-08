@@ -48,6 +48,12 @@
 //   (d) open-during-backup-not-refused  a process that opens the database after db:upgrade's backup
 //       has begun must be refused (BUSY) while db:upgrade commits (exit 0, "upgraded").
 //
+// Fixed by plan 24-31 Task 2 (D-636): src/utils/processLock.ts legacyPerUserLockDirs,
+// refuseIfLegacyPerUserLockHeld, openDatabaseExclusively and refuseIfDatabaseOpenElsewhere; runMain
+// refuses after the machine-wide lock and before the bot loads, and db:upgrade upgrades on its
+// exclusive-mode connection, opened before the backup and held to the commit. Every claim above is a
+// fixedBug call (correct unchanged).
+//
 // Nothing here touches the network, data/, the machine's real lock files other than the sentinel
 // wallet's machine-wide one, or the operator's profile; every file is under the OS temp folder and
 // removed after the test.
@@ -62,7 +68,7 @@ import { migrateSchema } from '../../../src/utils/dbSchema';
 import { defaultLockDir } from '../../../src/utils/processLock';
 import { makeTempRepo } from '../../integration/fixtures/tempRepo';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
 import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, outputLines, TS_NODE_BIN } from './fixtures/childCase';
 
@@ -265,10 +271,10 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
         const afterBoot = mainPlusWalHash(c.dbFile);
         expect(holder.alive(), 'the database holder stayed alive through both runs').toBe(true);
         await holder.kill();
-        knownBug(ctx, 'AUD-SCRIPTS-020', {
+        // closes-finding: AUD-SCRIPTS-020
+        fixedBug(ctx, 'AUD-SCRIPTS-020', {
             claim: 'db-open-elsewhere-not-refused',
             correct: { upgradeRefusedNamingDb: true, upgradeBytesUnchanged: true, backupFolders: 0, bootRefusal: 'DB_OPEN_ELSEWHERE', bootStarted: false, bootBytesUnchanged: true },
-            observed: { upgradeRefusedNamingDb: false, upgradeBytesUnchanged: false, backupFolders: 1, bootRefusal: null, bootStarted: true, bootBytesUnchanged: true },
             actual: {
                 upgradeRefusedNamingDb: u.r.status === 1 && u.refusal !== undefined && u.refusal.includes('DB_UPGRADE_BOT_RUNNING') && u.refusal.includes(c.dbFile),
                 upgradeBytesUnchanged: afterUpgrade === before,
@@ -277,8 +283,6 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
                 bootStarted: b.started,
                 bootBytesUnchanged: afterBoot === bootBefore,
             },
-            expectedPlain: 'With another process holding the database open, npm run db:upgrade refuses before any backup and the bot refuses to start, the database untouched.',
-            actualPlain: 'db:upgrade backs up and upgrades the database under the idle holder, and the boot starts the bot beside it.',
         });
     });
 
@@ -290,13 +294,11 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
         const b = boot(tempDir('home-b-boot'), [path.join(tempDir('legacy-b-1'), 'locks'), second], c.dbFile, 'b');
         await bootHolder.kill();
         const heldFile = path.join(second, `${sentinelWalletAddress()}.lock`);
-        knownBug(ctx, 'AUD-SCRIPTS-020', {
+        // closes-finding: AUD-SCRIPTS-020
+        fixedBug(ctx, 'AUD-SCRIPTS-020', {
             claim: 'legacy-lock-second-home-not-refused',
             correct: { bootRefusal: 'PROCESS_LOCK_HELD', namesFile: true, bootStarted: false },
-            observed: { bootRefusal: null, namesFile: false, bootStarted: true },
             actual: { bootRefusal: b.refusal?.code ?? null, namesFile: b.refusal?.message.includes(heldFile) ?? false, bootStarted: b.started },
-            expectedPlain: 'A bot of the schema-7 build holding its per-user lock under another home refuses the new boot, naming the lock file.',
-            actualPlain: 'The new boot checks only the machine-wide lock and starts a second signer for the wallet.',
         });
 
         // db:upgrade: a legacy holder in the db-upgrade child's own legacy folder (under its homeOverride).
@@ -306,13 +308,11 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
         const u = await upgrade(c, upgradeHome, 'b');
         const after = mainPlusWalHash(c.dbFile);
         await upgradeHolder.kill();
-        knownBug(ctx, 'AUD-SCRIPTS-020', {
+        // closes-finding: AUD-SCRIPTS-020
+        fixedBug(ctx, 'AUD-SCRIPTS-020', {
             claim: 'legacy-lock-upgrade-home-not-refused',
             correct: { upgradeRefusal: 'DB_UPGRADE_BOT_RUNNING', bytesUnchanged: true, backupFolders: 0 },
-            observed: { upgradeRefusal: null, bytesUnchanged: false, backupFolders: 1 },
             actual: { upgradeRefusal: u.refusal?.includes('DB_UPGRADE_BOT_RUNNING') ? 'DB_UPGRADE_BOT_RUNNING' : (u.refusal ?? null), bytesUnchanged: after === before, backupFolders: backupFolders(c).length },
-            expectedPlain: 'A live per-user lock of the schema-7 build in db:upgrade\'s own legacy folder stops the upgrade before any backup.',
-            actualPlain: 'db:upgrade never reads the legacy folder: it backs up and upgrades under the old bot.',
         });
 
         // legacyPerUserLockDirs() in a child with a temp homeOverride: both folders, neither created.
@@ -324,18 +324,16 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
         onTestFailed(() => console.error(`[AUD-SCRIPTS-020 dirs] ${describeRun(r)}`));
         const line = outputLines(r).find((l) => l.startsWith('LEGACY_DIRS '));
         const dirs = line === undefined ? null : (JSON.parse(line.slice('LEGACY_DIRS '.length)) as string[]);
-        knownBug(ctx, 'AUD-SCRIPTS-020', {
+        // closes-finding: AUD-SCRIPTS-020
+        fixedBug(ctx, 'AUD-SCRIPTS-020', {
             claim: 'legacy-dirs-not-computed',
             correct: { dirs: [true, true], count: 2, createdFirst: false, createdSecond: false },
-            observed: { dirs: null, count: 0, createdFirst: false, createdSecond: false },
             actual: {
                 dirs: dirs === null ? null : [sameDir(dirs[0] ?? '', firstExpected), sameDir(dirs[1] ?? '', OS_USER_LEGACY_DIR)],
                 count: dirs?.length ?? 0,
                 createdFirst: !firstBefore && fs.existsSync(firstExpected),
                 createdSecond: !secondBefore && fs.existsSync(OS_USER_LEGACY_DIR),
             },
-            expectedPlain: 'The legacy folders are the schema-7 build\'s per-user folder under the home the process sees and under the OS user\'s own profile, computed without creating either.',
-            actualPlain: 'No code works out the schema-7 build\'s per-user lock folders.',
         });
     });
 
@@ -353,13 +351,11 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
         await lockHolder.kill();
         const u = await upgrade(c, upgradeHome, 'c');
         const after = boot(tempDir('home-c-boot2'), bootLegacy, c.dbFile, 'c-after');
-        knownBug(ctx, 'AUD-SCRIPTS-020', {
+        // closes-finding: AUD-SCRIPTS-020
+        fixedBug(ctx, 'AUD-SCRIPTS-020', {
             claim: 'killed-holders-block-or-boot-not-refused',
             correct: { bootRefusedWhileHeld: 'PROCESS_LOCK_HELD', heldBootStarted: false, upgradedAfterKill: true, bootStartedAfterKill: true },
-            observed: { bootRefusedWhileHeld: null, heldBootStarted: true, upgradedAfterKill: true, bootStartedAfterKill: true },
             actual: { bootRefusedWhileHeld: held.refusal?.code ?? null, heldBootStarted: held.started, upgradedAfterKill: u.r.status === 0 && u.upgraded, bootStartedAfterKill: after.started && after.refusal === null },
-            expectedPlain: 'While a database holder and a legacy holder live, the boot is refused; once both are force-killed, db:upgrade and the boot run with nothing to clean up.',
-            actualPlain: 'The boot starts while both holders are alive.',
         });
     });
 
@@ -411,13 +407,11 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
         expectRailedLoopbackOnly(ledgerRunId);
         const holderLine = holder === undefined ? 'NONE' : holderState(holder);
         if (holder !== undefined) await holder.kill();
-        knownBug(ctx, 'AUD-SCRIPTS-020', {
+        // closes-finding: AUD-SCRIPTS-020
+        fixedBug(ctx, 'AUD-SCRIPTS-020', {
             claim: 'open-during-backup-not-refused',
             correct: { paused: true, holder: 'BUSY', upgradeExit: 0, upgraded: true },
-            observed: { paused: true, holder: 'READY', upgradeExit: 0, upgraded: true },
             actual: { paused: run.paused, holder: holderLine, upgradeExit: run.r.status, upgraded: u.upgraded },
-            expectedPlain: 'From its exclusive open to its commit, db:upgrade keeps every other process out of the database: one started during the backup cannot read it.',
-            actualPlain: 'db:upgrade\'s connection sits idle between its backup and its upgrade transaction: a process opens and reads the database there, and the upgrade commits under it.',
         });
     });
 });

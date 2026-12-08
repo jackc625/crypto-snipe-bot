@@ -25,7 +25,7 @@
 
 import * as fs from 'fs';
 import { runMain } from '../../../../src/main';
-import * as processLock from '../../../../src/utils/processLock';
+import { legacyPerUserLockDirs } from '../../../../src/utils/processLock';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
@@ -45,10 +45,8 @@ function fail(err: unknown): never {
 const [mode, ...rest] = process.argv.slice(2);
 
 if (mode === 'dirs') {
-    const fn = (processLock as unknown as { legacyPerUserLockDirs?: () => string[] }).legacyPerUserLockDirs;
     try {
-        if (typeof fn !== 'function') throw new Error('src/utils/processLock.ts exports no legacyPerUserLockDirs');
-        say(`LEGACY_DIRS ${JSON.stringify(fn())}`);
+        say(`LEGACY_DIRS ${JSON.stringify(legacyPerUserLockDirs())}`);
     } catch (err) {
         say(`ERROR ${JSON.stringify(err instanceof Error ? err.message : String(err))}`);
         process.exit(2);

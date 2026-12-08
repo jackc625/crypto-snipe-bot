@@ -98,10 +98,15 @@ interface UpgradeRun {
 }
 
 function upgrade(c: Case, args: string[]): UpgradeRun {
+    // Plan 24-31 (D-636): db-upgrade.ts reads the older build's per-user lock folder under its home, so
+    // the child gets a temp home (removed after the case), never the operator's real profile.
+    const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'csb-dbupgrade-home-')));
+    tempDirs.push(home);
     const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', UPGRADE_CHILD, ...args], {
         cwd: c.repo,
         withVitestEnv: false,
         envOverrides: { DB_PATH: c.dbFile },
+        homeOverride: home,
         timeoutMs: CHILD_TIMEOUT_MS,
     });
     const out = `${r.stdout}\n${r.stderr}`;
@@ -177,7 +182,8 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
                 const u = upgrade(c, ['--backup-root', c.backupRoot]);
                 expect(u.r.status, u.out).toBe(1);
                 expect(u.out).toContain('DB_UPGRADE_BOT_RUNNING');
-                expect(u.out).toContain('another connection is writing');
+                // D-636: a writer holding a write transaction when db:upgrade starts is refused at the exclusive open; it no longer reaches takeExclusive.
+                expect(u.out).toContain('Another process has the database');
                 expect(mainPlusWal(c.dbFile)).toBe(before);
                 expect(fs.readdirSync(c.backupRoot), 'no backup was taken').toEqual([]);
             } finally {

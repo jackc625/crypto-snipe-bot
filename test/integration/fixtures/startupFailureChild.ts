@@ -6,7 +6,10 @@
 // spawnRailedChild with `-r ts-node/register/transpile-only` and withVitestEnv false (runMain
 // refuses a start whose env carries VITEST; the env passed here is its own object anyway).
 //
-// Args: <lockDir> <mode>
+// Args: <lockDir> <mode> <legacyLockDir> <dbPath>
+//   <legacyLockDir> and <dbPath> are runMain's older-build lock folder and the database it probes
+//   (plan 24-31, D-636): the test passes an empty temp folder and a file name in a temp folder that
+//   does not exist, so neither check refuses.
 //   async-reject   startBot returns a promise that rejects (as startMultiChainBot can);
 //   sync-throw     startBot throws synchronously;
 //   default-async  async-reject with no onStartupFailure, so runMain's default escalation runs.
@@ -31,8 +34,8 @@ function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
 }
 
-const [lockDir, mode] = process.argv.slice(2);
-if (!lockDir || !['async-reject', 'sync-throw', 'default-async'].includes(mode ?? '')) {
+const [lockDir, mode, legacyLockDir, dbPath] = process.argv.slice(2);
+if (!lockDir || !['async-reject', 'sync-throw', 'default-async'].includes(mode ?? '') || !legacyLockDir || !dbPath) {
     say(`ERROR bad arguments ${JSON.stringify(process.argv.slice(2))}`);
     process.exit(2);
 }
@@ -51,7 +54,7 @@ const injected = (err: unknown): void => {
     process.exit(7);
 };
 
-const opts = { env: { PRIVATE_KEY: KEY }, lockDir, startBot, ...(mode === 'default-async' ? {} : { onStartupFailure: injected }) };
+const opts = { env: { PRIVATE_KEY: KEY }, lockDir, legacyLockDirs: [legacyLockDir], dbPath, startBot, ...(mode === 'default-async' ? {} : { onStartupFailure: injected }) };
 const r = runMain(opts as Parameters<typeof runMain>[0]);
 say(`LOCKED ${r.lockFile}`);
 setTimeout(() => {

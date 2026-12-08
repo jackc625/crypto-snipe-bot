@@ -14,19 +14,39 @@
 //      repo root): that folder is what the backup copies, so a database elsewhere is refused.
 //   3. The file is probed read-only (the boot's own probe) and refused if missing, empty,
 //      uninitialised or newer than this build (the bot's own refusal texts).
-//   4. No bot may be using it: the machine-wide process lock for the configured wallet is taken
-//      (acquireProcessLock(defaultLockDir(), wallet), the lock the bot takes at start, D-07) and held
-//      for the whole run, and the database is opened and BEGIN EXCLUSIVE is taken (busy timeout
-//      2 s). A running bot (lock held) or any other writer (the exclusive lock refused) stops the
-//      script with DB_UPGRADE_BOT_RUNNING before any backup or write. The version and the pending
-//      legacy items are read inside that hold.
+//   4. No bot may be using it (D-07, D-636). In this order, each before any backup or write:
+//      - the machine-wide process lock for the configured wallet (acquireProcessLock(defaultLockDir(),
+//        wallet), the lock the bot takes at start, D-07), held for the whole run;
+//      - the per-user lock of a bot of an older build (the schema-7 build locked under its own home
+//        folder): refuseIfLegacyPerUserLockHeld(legacyPerUserLockDirs(), wallet) reads, never creates,
+//        that lock file in the two home folders the code can work out (src/utils/processLock.ts);
+//      - the database itself: openDatabaseExclusively(dbPath) opens this script's one connection in
+//        SQLite exclusive locking mode, and its first read is refused while any other process has the
+//        database open (a bot of any build, user or home folder, or a program such as a database viewer).
+//      A held lock or an open database stops the script with DB_UPGRADE_BOT_RUNNING: the database is not
+//      touched and no backup is taken. Then one line names the one case these checks cannot see, a bot
+//      of an older build started from another copy of the repo, on its own database, for this wallet
+//      (before db:upgrade the operator confirms that no bot of any version is running, D-636). From that
+//      first read until the close after the commit the connection holds the database's exclusive file
+//      lock (exclusive locking mode keeps it when a transaction ends), so no other process can open and
+//      read the database in between: a bot started during the backup fails its first read (SQLITE_BUSY)
+//      and never runs. BEGIN EXCLUSIVE is then taken, and the version and the pending legacy items are
+//      read inside that hold.
 //   5. Nothing pending (current schema, no legacy data): "nothing to upgrade", exit 0, no backup.
 //   6. A fresh backup: scripts/backup-state.ts --source <repo> --dest <backup root>, then --verify
 //      <the new dated folder>. A failed backup or verify stops the script with the database
-//      untouched (DB_UPGRADE_BACKUP_FAILED). On Windows a connection inside a transaction locks part
-//      of the -shm file, which the backup reads, so the hold is released while it copies (the
-//      connection stays open and idle) and taken again afterwards; the database's main file and
-//      -wal must then still equal the backup's manifest (DB_UPGRADE_CHANGED_SINCE_BACKUP otherwise).
+//      untouched (DB_UPGRADE_BACKUP_FAILED). The transaction's hold is released while it copies and
+//      taken again afterwards; in exclusive locking mode that ROLLBACK ends only the transaction, and the
+//      connection keeps the database's file lock through the backup (step 4). The backup still reads
+//      the files: backup-state.ts copies the raw bytes with plain fs reads and never opens them through
+//      SQLite, SQLite's Windows lock bytes sit at the 1 GiB offset, outside the bytes a copy reads, and
+//      in exclusive locking mode the WAL index lives in this process's memory, so the -shm byte-range
+//      lock that once made the release necessary is never taken. The database's main file and -wal
+//      must then still equal the backup's manifest (DB_UPGRADE_CHANGED_SINCE_BACKUP otherwise), the
+//      second proof. Their sha256 values are computed in a child process, so no descriptor of the
+//      database file is opened or closed in this process while the connection holds its lock (on Linux
+//      and macOS SQLite's locks are per-process fcntl locks, which any close() of any descriptor of the
+//      file drops).
 //   7. Inside that exclusive hold: migrateSchema and runLegacyDataUpgrade (src/utils/dbSchema.ts:
 //      the schema steps, then the legacy JSON import and the 'mainnet' -> 'eth' rewrite that used to
 //      run at every import) and the database owner claim for the configured wallet (D-08: written
@@ -53,15 +73,12 @@ import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import Database from 'better-sqlite3';
 import { computeAddress } from 'ethers';
 import { findRepoRoot } from '../src/utils/repoRoot';
 import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/utils/dbPath';
 import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/utils/dbSchema';
 import { runUpgradeTransaction, UpgradeBeginError } from '../src/utils/dbUpgrade';
-import { acquireProcessLock, defaultLockDir, ProcessLockError } from '../src/utils/processLock';
-
-const BUSY_TIMEOUT_MS = 2000;
+import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, openDatabaseExclusively, ProcessLockError, refuseIfLegacyPerUserLockHeld } from '../src/utils/processLock';
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
 class ChangedSinceBackupError extends Error {
@@ -120,24 +137,42 @@ function runBackupState(repoRoot: string, args: string[]): string {
     return r.stdout ?? '';
 }
 
-/** sha256 of a file's bytes, or null when it is absent or empty (backup-state lists an absent -wal as ABSENT). */
-function shaOrNull(file: string): string | null {
-    if (!fs.existsSync(file) || fs.statSync(file).size === 0) return null;
-    return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+// Prints a JSON array: per file argument, the sha256 of its bytes, or null when it is absent or empty.
+const SHA_CHILD_SCRIPT =
+    "const fs=require('fs'),c=require('crypto');" +
+    "process.stdout.write(JSON.stringify(process.argv.slice(1).map((f)=>{if(!fs.existsSync(f))return null;const b=fs.readFileSync(f);return b.length===0?null:c.createHash('sha256').update(b).digest('hex');})));";
+
+/**
+ * sha256 of each file's bytes, or null when it is absent or empty (backup-state lists an absent -wal as
+ * ABSENT), computed in a child process (process.execPath, as runBackupState runs its child): this
+ * process holds the database's exclusive lock on its one connection, and on Linux and macOS a close() of
+ * any other descriptor of the file in this process would drop SQLite's lock (D-636).
+ */
+function shaOrNullInChild(files: string[]): (string | null)[] {
+    const r = cp.spawnSync(process.execPath, ['-e', SHA_CHILD_SCRIPT, ...files], { encoding: 'utf8', env: process.env, windowsHide: true, maxBuffer: 1024 * 1024 });
+    if (r.error) throw new Error(`the hash child could not run: ${r.error.message}`);
+    if (r.status !== 0) throw new Error(`the hash child exited ${String(r.status)}: ${`${r.stdout ?? ''}${r.stderr ?? ''}`.trim()}`);
+    const out = JSON.parse(r.stdout) as unknown;
+    if (!Array.isArray(out) || out.length !== files.length || !out.every((x) => x === null || (typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)))) {
+        throw new Error(`the hash child printed ${JSON.stringify(r.stdout)}, not one sha256 or null per file`);
+    }
+    return out as (string | null)[];
 }
 
 /** The data/bot.db and data/bot.db-wal entries of the backup's manifest that no longer match the live files. */
 function changedSinceBackup(folder: string, dbPath: string): string[] {
     const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'MANIFEST.json'), 'utf8')) as { entries: Array<{ path: string; status: string; sha256: string | null }> };
     const out: string[] = [];
-    for (const [rel, file] of [['data/bot.db', dbPath], ['data/bot.db-wal', `${dbPath}-wal`]] as const) {
+    const pairs = [['data/bot.db', dbPath], ['data/bot.db-wal', `${dbPath}-wal`]] as const;
+    const hashes = shaOrNullInChild(pairs.map(([, file]) => file));
+    for (const [i, [rel]] of pairs.entries()) {
         const entry = manifest.entries.find((e) => e.path === rel);
         if (!entry) {
             out.push(`${rel} is not in the backup manifest`);
             continue;
         }
         const recorded = entry.status === 'PRESENT' ? entry.sha256 : null;
-        const now = shaOrNull(file);
+        const now = hashes[i];
         // An empty -wal holds no frame: the same as an absent one.
         const recordedEffective = rel === 'data/bot.db-wal' && entry.status === 'PRESENT' && recorded === EMPTY_SHA256 ? null : recorded;
         if (now !== recordedEffective) out.push(`${rel} differs from the backup (backup ${recordedEffective ?? 'absent'}, now ${now ?? 'absent'})`);
@@ -186,11 +221,24 @@ function main(): void {
         }
         throw err;
     }
-    // ... and an exclusive transaction on the database itself. This connection is never closed before
-    // the upgrade commits: closing the last connection of a WAL database checkpoints it (a write), so
-    // every refusal below ends the process with the connection still open (the OS releases it, and
-    // SQLite discards an uncommitted transaction), which leaves the main file and its -wal as they were.
-    const db = new Database(dbPath, { fileMustExist: true, timeout: BUSY_TIMEOUT_MS });
+    // ... no bot of an older build holding its per-user lock in either home folder the code can work
+    // out, and no other process with the database open (D-636): this script's one connection is opened
+    // in exclusive locking mode, and from its first read it keeps every other process out of the
+    // database until the close after the commit. It is never closed before the upgrade commits: closing
+    // the last connection of a WAL database checkpoints it (a write), so every refusal below ends the
+    // process with the connection still open (the OS releases it, and SQLite discards an uncommitted
+    // transaction), which leaves the main file and its -wal as they were.
+    let db: ReturnType<typeof openDatabaseExclusively>;
+    try {
+        refuseIfLegacyPerUserLockHeld(legacyPerUserLockDirs(), wallet);
+        db = openDatabaseExclusively(dbPath);
+    } catch (err) {
+        if (err instanceof ProcessLockError && (err.code === 'PROCESS_LOCK_HELD' || err.code === 'DB_OPEN_ELSEWHERE')) {
+            refuse('DB_UPGRADE_BOT_RUNNING', `${err.message} The database was not touched and no backup was taken.`);
+        }
+        throw err;
+    }
+    say('Not checked: a bot of an older build started from another copy of the repo, on its own database, for this wallet; make sure none is running.');
     const rollBack = (): void => {
         if (!db.inTransaction) return;
         try {
@@ -199,6 +247,9 @@ function main(): void {
             // the process ends next; SQLite discards an uncommitted transaction when its handle goes
         }
     };
+    // While the exclusive-mode connection holds its file lock no other process can even read the
+    // database, so this busy refusal (and the UpgradeBeginError one after the backup) has no route from
+    // another process; both stay as fail-closed code (a busy BEGIN still refuses, never fails open).
     const takeExclusive = (when: string): void => {
         try {
             db.exec('BEGIN EXCLUSIVE');
@@ -210,13 +261,13 @@ function main(): void {
         }
     };
 
-    // 4b. Prove no other writer now, and read what is pending, inside the exclusive hold.
+    // 4b. Read what is pending inside the exclusive hold.
     takeExclusive('before the backup');
     const from = db.pragma('user_version', { simple: true }) as number;
     const pending = pendingLegacyItems(db, source);
-    // The backup reads the raw files: on Windows a connection inside a transaction locks a byte range of
-    // the -shm file, so the hold is released (the connection stays open and idle) while backup-state.ts
-    // copies, and taken again before any write; step 6 proves nothing changed in between.
+    // The transaction ends while backup-state.ts copies the raw files and is taken again before any
+    // write; in exclusive locking mode the connection keeps the database's file lock throughout, so no
+    // other process reads or writes in between (step 6 re-checks the bytes as a second proof).
     rollBack();
     if (from === CURRENT_SCHEMA_VERSION && pending.length === 0) {
         say(`nothing to upgrade: ${dbPath} is at schema ${from} with no legacy data`);

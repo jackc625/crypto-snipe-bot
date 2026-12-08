@@ -42,6 +42,14 @@ afterAll(() => {
     for (const d of tempDirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
+/**
+ * Plan 24-31 (D-636): runMain's older-build lock folders (a temp folder) and the database it probes (a
+ * path in a temp folder where no file exists, so the probe has nothing to open).
+ */
+function bootChecks(): { legacyLockDirs: string[]; dbPath: string } {
+    return { legacyLockDirs: [tempDir()], dbPath: path.join(tempDir(), 'absent.db') };
+}
+
 function failure(fn: () => unknown): Error & { code?: string } {
     try {
         fn();
@@ -108,9 +116,9 @@ describe('SAFE-04 boot entry', () => {
                 const startBot = (): void => {
                     started += 1;
                 };
-                expect(failure(() => runMain({ env: { PRIVATE_KEY: KEY }, lockDir, startBot })).code).toBe('PROCESS_LOCK_HELD');
+                expect(failure(() => runMain({ env: { PRIVATE_KEY: KEY }, lockDir, ...bootChecks(), startBot })).code).toBe('PROCESS_LOCK_HELD');
                 // new ethers.Wallet accepts a key without 0x; the lock must key the same wallet.
-                expect(failure(() => runMain({ env: { PRIVATE_KEY: KEY.slice(2) }, lockDir, startBot })).code).toBe('PROCESS_LOCK_HELD');
+                expect(failure(() => runMain({ env: { PRIVATE_KEY: KEY.slice(2) }, lockDir, ...bootChecks(), startBot })).code).toBe('PROCESS_LOCK_HELD');
                 expect(started).toBe(0);
             } finally {
                 killProcessTree(pid);
@@ -132,6 +140,7 @@ describe('SAFE-04 boot entry', () => {
             runMain({
                 env: { PRIVATE_KEY: KEY },
                 lockDir: notAFolder,
+                ...bootChecks(),
                 startBot: () => {
                     started += 1;
                 },
@@ -148,6 +157,7 @@ describe('SAFE-04 boot entry', () => {
             runMain({
                 env: { PRIVATE_KEY: KEY, VITEST: 'true' },
                 lockDir,
+                ...bootChecks(),
                 startBot: () => {
                     started += 1;
                 },
@@ -186,6 +196,7 @@ describe('SAFE-04 boot entry', () => {
                 runMain({
                     env,
                     lockDir: dir,
+                    ...bootChecks(),
                     startBot: () => {
                         started += 1;
                     },
@@ -302,6 +313,7 @@ describe('SAFE-04 boot entry', () => {
             const result = runMain({
                 env: { PRIVATE_KEY: KEY },
                 lockDir,
+                ...bootChecks(),
                 startBot: () => {
                     calls += 1;
                     // A real second process proves the lock is already held at this moment.

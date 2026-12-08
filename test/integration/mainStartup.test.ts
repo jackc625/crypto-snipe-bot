@@ -37,7 +37,10 @@ afterAll(() => {
 function run(mode: 'async-reject' | 'sync-throw' | 'default-async'): CliResult {
     const lockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-main-startup-'));
     lockDirs.push(lockDir);
-    return spawnRailedChild(process.execPath, ['-r', 'ts-node/register/transpile-only', FIXTURE, lockDir, mode], { timeoutMs: CHILD_TIMEOUT_MS, withVitestEnv: false });
+    // Plan 24-31 (D-636): runMain's older-build lock folder and the database it probes (a file name that does not exist).
+    const checksDir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-main-startup-checks-'));
+    lockDirs.push(checksDir);
+    return spawnRailedChild(process.execPath, ['-r', 'ts-node/register/transpile-only', FIXTURE, lockDir, mode, checksDir, path.join(checksDir, 'absent.db')], { timeoutMs: CHILD_TIMEOUT_MS, withVitestEnv: false });
 }
 
 function describeRun(r: CliResult): string {

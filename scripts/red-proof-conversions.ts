@@ -392,7 +392,8 @@ const ENTRY_TEST_4 = `${MAIN_ENTRY_SUITE} > (4) the boot entry imports nothing s
 const ENTRY_TEST_4_BASE = `${MAIN_ENTRY_SUITE} > (4) src/main.ts imports nothing stateful and loads the bot only inside startBot, after the lock`;
 const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement is the direct-entry guard and require.main refuses`;
 const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only fs and path; neither boot file calls console`;
-const MAIN_LOCK_IMPORT = "import { acquireProcessLock, defaultLockDir } from './utils/processLock';";
+// Plan 24-31 Task 2 (D-636): the boot entry also imports the older-build lock check and the database probe.
+const MAIN_LOCK_IMPORT = "import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, refuseIfDatabaseOpenElsewhere, refuseIfLegacyPerUserLockHeld } from './utils/processLock';";
 const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): MutantRow => ({ group: 'cli-entry', project: 'unit', testFile: MAIN_ENTRY_TEST, ...row });
 const CLI_ENTRY_MUTANTS: MutantRow[] = [
     ...(['./config', './utils/db', './bot'] as const).map((spec) =>
@@ -416,9 +417,11 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         file: 'src/main.ts',
         // Plan 24-06 (D-01): runMain starts the bot through observeStart on the line after the lock;
         // the mutation is unchanged, the start moved before the lock acquisition.
+        // Plan 24-31 Task 2 (D-636): the lock is now followed by the older-build lock check and the
+        // database probe; the start moves above all three.
         edits: [{
-            find: '    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);',
-            replace: '    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);\n    const { lockFile } = acquireProcessLock(opts.lockDir, address);',
+            find: '    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    refuseIfLegacyPerUserLockHeld(opts.legacyLockDirs, address);\n    refuseIfDatabaseOpenElsewhere(opts.dbPath);\n    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);',
+            replace: '    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);\n    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    refuseIfLegacyPerUserLockHeld(opts.legacyLockDirs, address);\n    refuseIfDatabaseOpenElsewhere(opts.dbPath);',
         }],
         reach: 'vite',
         expected: [ENTRY_TEST_1],
