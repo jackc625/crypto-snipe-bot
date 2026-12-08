@@ -1,0 +1,68 @@
+{
+  "id": "AUD-ANTIRUG-040",
+  "title": "Backfill and HTTP-poll chunk ends count as new blocks toward the rug event retry bound, so a restart backfill whose rug evaluation fails closes the event unevaluated within seconds, before one real block has passed",
+  "kind": "finding",
+  "area": "src",
+  "slice": "ANTIRUG",
+  "severity": "S1",
+  "capital_impact": "LOSS",
+  "classes": [],
+  "files": [
+    "src/anti-rug/detector.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2160@257a5c39484d157dcda691ac5fa00d059934aced",
+      "note": "runBackfill calls closeCompleteRugEvents(ctx, to + 1) after each chunk (24-REVIEW.md CR-26)"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2323@257a5c39484d157dcda691ac5fa00d059934aced",
+      "note": "the HTTP poller calls closeCompleteRugEvents(ctx, to + 1) after each chunk"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:561-590@257a5c39484d157dcda691ac5fa00d059934aced",
+      "note": "retryRugEvent counts every block above lastBlock as a new block (blocksSeen += 1) and closes the event closed-unevaluated with [ANTI-RUG EVALUATION FAILED] once blocksSeen > retryBlocks"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-ANTIRUG-040.test.ts (24-31 slice 6, Node 22.16.0, the realpath harness)",
+      "note": "ETH V2 position across a restart: a 95 percent pull and 300 empty blocks while down (about 30 chunks of 10), the evaluator's getReserves reads failing while the resume runs: the event is closed unevaluated during the backfill with the alert, no block mined, and no anti-rug dispatch within 60 s after (knownBug backfill-chunks-exhaust-retry)"
+    }
+  ],
+  "sibling_sites_checked": "closeCompleteRugEvents has three callers: the rug-event ticker (real heads from the HTTP provider's block poll), runBackfill's chunk close and the HTTP poller's chunk close; only the two chunk closes pass blocks that are not new heads. The escape retry window (onEscapeBlock, D-453) counts only the ticker's blocks.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, capital LOSS, graded by the 24-31 slice 6 executor under the operator standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; the same effect as AUD-ANTIRUG-029 (S1). Effect: a rug found by a restart backfill or the HTTP poller's catch-up whose evaluation hits RPC errors is closed unevaluated in seconds and not acted on, although D-40 promises retryBlocks blocks of retries. Condition: a downtime of more than retryBlocks chunks (250 blocks, about 50 minutes on ETH) and RPC errors on the rug's evaluation during the replay.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-ANTIRUG-029",
+    "AUD-ANTIRUG-039"
+  ],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": "ESC-ANTIRUG-08",
+  "od_ref": "OD-47",
+  "recommendation": "Fix in plan 24-31 Task 13 under D-120 (D-40): a replay mode, closeCompleteRugEvents(ctx, block, { replay: true }) from the backfill and poller chunk closes, which closes complete events and may start an owed rerun but never increments blocksSeen and never sets the retry's lastBlock; only real heads from the ticker count",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md CR-26)",
+    "claude (24-31 executor, slice 6)"
+  ],
+  "found_date": "2026-12-08",
+  "audited_sha": "257a5c39484d157dcda691ac5fa00d059934aced",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "replayed backfill chunk ends use up the retry window: the rug event is closed unevaluated during the backfill and nothing is dispatched",
+    "test_id": "AUD-ANTIRUG-040"
+  }
+}
