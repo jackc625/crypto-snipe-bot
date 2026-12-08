@@ -11,10 +11,12 @@
 // bought and armed by the running bot, its router allowance in place, and a second token B on the chain's
 // other V2 DEX (fixtures/AUD-TX-003-second-launch.ts). A routine stop-loss exit runs through
 // executeFullSell with a give-up signal of its caller (as the exit worker's watchdog and the anti-rug
-// dispatch pass theirs, opts.signal), and every bundle of the wallet misses its blocks. Right after the
-// private escalation gives up (exit.private.not-landed), B launches and the bot's real listener snipes it:
-// its buy queues for the wallet lock behind the exit's guard and takes the lock when the private sell's hold
-// ends, so the exit's public fallback queues behind it. Once the buy's first bundle is sent, the caller gives
+// dispatch pass theirs, opts.signal), and every bundle of the wallet misses its blocks. While the exit's last
+// private attempt is out, B launches and the bot's real listener snipes it: its buy queues for the wallet lock
+// behind the exit's private sell and takes the lock when the private sell's hold (its guard included) ends, so
+// the exit's public fallback queues behind it. (Plan 24-31, AUD-EXIT-050, D-625: the guard no longer holds the
+// lock for a confirm window, so B now launches before the escalation gives up rather than right after it; a buy
+// launched after it could come after the fallback.) Once the buy's first bundle is sent, the caller gives
 // the exit up (the signal aborts): the fallback's queued acquisition ends NONCE_LOCK_ABORTED, after the
 // private sells were signed. Correct: one counted failure, named 'lock-wait-ended'.
 //
@@ -34,6 +36,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue } from '../harness/world';
 import { driveChain, exitStatusOf, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
+import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
 import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 
@@ -56,7 +59,10 @@ describe('AUD-EXIT-042: a lock wait that ends after a signature is counted as ex
             (v) => (result = v),
             () => (result = 'threw'),
         );
-        await driveChain(sc, { mode: 'miss', until: () => opLogged('exit.private.not-landed', fromLog), what: 'the private escalation giving up' });
+        const router = sellRouterOf(sc);
+        const privateSells = (): number => node.submitted.filter((s) => s.route === 'bundle' && decodeSellRaw(s.raw, router, sc.token) !== null).length;
+        await driveChain(sc, { mode: 'miss', until: () => privateSells() === 2, what: "the exit's last private attempt sent" });
+        expect(opLogged('exit.private.not-landed', fromLog)).toBe(false);
         await b.fire();
         await driveChain(sc, { mode: 'miss', until: () => bBuys().length > 0, what: "B's first buy bundle" });
         giveUp.abort();
