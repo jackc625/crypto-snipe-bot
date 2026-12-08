@@ -50,7 +50,7 @@
     }
   ],
   "sibling_sites_checked": "Every process that opens the live database or takes the wallet lock: src/main.ts runMain (the boot), scripts/db-upgrade.ts (the upgrade), src/utils/db.ts (the bot's own open, after the boot's checks; test/integration/dbGuards.test.ts bootHeld holds a connection while it opens, which is why the probe goes in runMain), scripts/preflight.ts and pause/resume (read-only or no database, no lock by design), scripts/backup-state.ts (raw fs reads, no SQLite). Only the boot and db:upgrade must exclude a running bot; both are fixed here.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -79,9 +79,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a process holding the database open idle, a live legacy per-user lock under another home and a process opening the database during the backup are not refused: db:upgrade commits under them and the boot starts",
-    "test_id": "AUD-SCRIPTS-020"
+    "note": "db:upgrade and the boot refuse while another process has the database open (exclusive-mode open) or a schema-7 bot holds its per-user lock in either home folder; db:upgrade holds its exclusive connection from before the backup to the commit",
+    "test_id": "AUD-SCRIPTS-020",
+    "fix_commit": "4c401619be184d17d829fadf137488359f24d605"
   }
 }
