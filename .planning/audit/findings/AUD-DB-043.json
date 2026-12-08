@@ -31,7 +31,7 @@
     }
   ],
   "sibling_sites_checked": "The other writers of db_meta.owner_wallet: src/utils/db.ts claimOrCheckDbOwner (the bot's start: reads the owner back and refuses DB_REFUSED_OTHER_WALLET or DB_REFUSED_NO_OWNER_RECORD) and schema step 8 (creates the row unclaimed). R9 (scripts/check-real-db-migration.ts) passes no owner, which AUD-SCRIPTS-025 covers.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -58,9 +58,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a schema-7 database owned by another wallet is upgraded and reported upgraded; the owner claim's outcome is never read back",
-    "test_id": "AUD-DB-043"
+    "note": "the owner claim is read back inside the upgrade transaction: another wallet's database refuses DB_REFUSED_OTHER_WALLET naming both wallets, a missing row refuses, both rolled back; the summary names the owner",
+    "test_id": "AUD-DB-043",
+    "fix_commit": "be109e10bc0d0e8cf3db86c6e17de53cb0649b76"
   }
 }
