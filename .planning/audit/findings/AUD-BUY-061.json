@@ -34,7 +34,7 @@
     }
   ],
   "sibling_sites_checked": "The other deferred registrations are the resume Step 3 and the Step 3b re-baselines (src/bot.ts resumeAntiRugPosition, rebaselineAtRestart), which run before armResumedChain subscribes; the chain-arm retry (alertAndRetryResumedChainArm) re-subscribes the whole registry. Only the per-position retry can register deferred after the arm took its address snapshot.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -61,9 +61,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a resumed position registered on a retry while the arm was backfilling is never in the live rug-log subscription; a later liquidity pull on it is not read",
-    "test_id": "AUD-BUY-061"
+    "note": "a deferred retry registration waits for the chain's running resume arm and then refreshes the live rug-log subscription, reported armed late with its alert",
+    "test_id": "AUD-BUY-061",
+    "fix_commit": "97ed73a4ed2460bdf565cfdd76e8cbbe5fc4c03f"
   }
 }
