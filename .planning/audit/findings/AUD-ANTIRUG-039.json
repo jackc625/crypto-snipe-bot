@@ -1,0 +1,68 @@
+{
+  "id": "AUD-ANTIRUG-039",
+  "title": "A rug event whose first evaluation is still awaiting its reads when the next block reaches the ticker is closed as handled-safe, and the evaluation's later unknown cannot reopen it, so a slow failing read loses the rug",
+  "kind": "finding",
+  "area": "src",
+  "slice": "ANTIRUG",
+  "severity": "S1",
+  "capital_impact": "LOSS",
+  "classes": [],
+  "files": [
+    "src/anti-rug/detector.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:504-519@d0d857f38b8df51a97667a7e20ebc986a15be263",
+      "note": "closeCompleteRugEvents closes every open event below the head that has no retry as closed-safe, including one whose first evaluation is still running (24-REVIEW.md CR-25)"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:430-432@d0d857f38b8df51a97667a7e20ebc986a15be263",
+      "note": "markUnknown returns unless the event is open, so the unknown of an evaluation that ends after the close creates no retry and no alert"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:3445-3450@d0d857f38b8df51a97667a7e20ebc986a15be263",
+      "note": "the V3 grace timeout deletes the pending Burn before it awaits evaluateV3MultiSignal outside markInFlight"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-ANTIRUG-039.test.ts (24-31 slice 6, Node 22.16.0, the realpath harness)",
+      "note": "ETH V2 position, ticker installed by an earlier 1 percent event; a 95 percent pull whose getReserves read is held until the 15 s transport timeout, block N+1 mined while it is out: the event is logged closed-safe and no anti-rug dispatch within 60 s (knownBug event-closed-safe-while-evaluating)"
+    }
+  ],
+  "sibling_sites_checked": "The evaluation entry points are dispatchEvent (live, backfill and HTTP-poll logs), the retry rerun (retryRugEvent, which keeps the event open through r.inFlight), the awaiting-Burn Transfer rerun created by closeCompleteRugEvents (a retry, so it stays open) and the V3 grace timeout (handleV3BurnArrival blockHandler). Only dispatchEvent and the grace timeout run an evaluation with nothing keeping the event open.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, capital LOSS, graded by the 24-31 slice 6 executor under the operator standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; the same effect as AUD-ANTIRUG-029 (S1), which this regresses through timing. Effect: a rug whose evaluation read is slow and then fails is never acted on, with no alert, and the checkpoint moves past it. Condition: one slow failing RPC read while the next block reaches the ticker (on BSC, Base and Arbitrum a slow read crosses a block routinely).",
+  "duplicate_of": null,
+  "related": [
+    "AUD-ANTIRUG-029",
+    "AUD-ANTIRUG-030"
+  ],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": "ESC-ANTIRUG-07",
+  "od_ref": "OD-47",
+  "recommendation": "Fix in plan 24-31 Task 13 under D-120 (D-40): count evaluations in flight per event, around the shim call in dispatchEvent and the V3 grace-timeout evaluation (wrapped in markInFlight with the Burn's block); closeCompleteRugEvents skips an event with an evaluation in flight; markUnknown treats closed-safe like open (reopens it and creates the retry)",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md CR-25)",
+    "claude (24-31 executor, slice 6)"
+  ],
+  "found_date": "2026-12-08",
+  "audited_sha": "d0d857f38b8df51a97667a7e20ebc986a15be263",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "block N+1 closes the rug event as handled-safe while its read is out; the timed-out evaluation is dropped and nothing is dispatched",
+    "test_id": "AUD-ANTIRUG-039"
+  }
+}
