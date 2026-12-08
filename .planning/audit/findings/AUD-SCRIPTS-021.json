@@ -33,7 +33,7 @@
     }
   ],
   "sibling_sites_checked": "Every withNonceLock call in src/ passes ctx.chain.name beside ctx.wallet.address (14 calls; none in scripts/), so nothing is wrong at runtime today; the census self-test fixtures all pass the literal 'eth'. The lock key's other reader, tieWalk, carries only the wallet key.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -58,9 +58,10 @@
   "owner_phase": "24",
   "found_phase": "24",
   "triage": {
-    "outcome": "confirmed",
+    "outcome": "fixed",
     "phase": "24",
-    "note": "a lock naming the wrong chain (a literal, or another context's chain) reads locked with its key tied and the census gate passes",
-    "test_id": "AUD-SCRIPTS-021"
+    "note": "the census ties the lock's chain to the signer's context as well as its key, and refuses a string-literal chain",
+    "test_id": "AUD-SCRIPTS-021",
+    "fix_commit": "7730c155cdd92d2094853f5ae6e60147aca3e6dc"
   }
 }
