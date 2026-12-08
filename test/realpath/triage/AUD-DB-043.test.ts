@@ -118,3 +118,78 @@ describe('AUD-DB-043: db:upgrade and a database another wallet owns', () => {
         });
     });
 });
+
+// Nyquist plain cases (phase 24 validation, plan 24-31 D-652): the upgrade summary's `owner:` field, printed on
+// every upgrade, names the wallet the database ends up owned by and whether this run claimed it. Same child and
+// temp folders as the case above; the database is at schema 7 and its db_meta owner is either unclaimed (NULL) or
+// already the sentinel wallet the script runs as.
+async function upgradeSummaryLine(tag: string, initialOwner: string | null): Promise<{ summary: string | undefined; r: CliResult; owner: string | null }> {
+    const root = tempFolder(tag);
+    const repo = path.join(root, 'repo');
+    const backupRoot = path.join(root, 'backups');
+    fs.mkdirSync(repo);
+    fs.mkdirSync(backupRoot);
+    makeTempRepo(repo);
+    const dbFile = path.join(repo, 'data', 'bot.db');
+    const setup = new Database(dbFile);
+    try {
+        setup.pragma('journal_mode = WAL');
+        migrateSchema(setup);
+        setup.prepare('UPDATE db_meta SET owner_wallet = ? WHERE id = 1').run(initialOwner);
+        setup.pragma('user_version = 7');
+        setup.pragma('wal_checkpoint(TRUNCATE)');
+    } finally {
+        setup.close();
+    }
+    for (const s of ['-wal', '-shm']) fs.rmSync(`${dbFile}${s}`, { force: true });
+    let run: CliResult | undefined;
+    const ledgerRunId = newCaseId(tag);
+    await withSentinelWalletMutex(async () => {
+        try {
+            run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', UPGRADE_CHILD, '--backup-root', backupRoot], {
+                cwd: repo,
+                withVitestEnv: false,
+                envOverrides: { DB_PATH: dbFile },
+                homeOverride: tempFolder(`${tag}-home`),
+                ledgerRunId,
+                timeoutMs: CHILD_TIMEOUT_MS,
+            });
+        } finally {
+            for (const f of [`${sentinelWalletAddress()}.lock`, `${sentinelWalletAddress()}.lock-journal`]) fs.rmSync(path.join(defaultLockDir(), f), { force: true });
+        }
+    });
+    const r = run!;
+    expect(`${r.stdout}
+${r.stderr}`).not.toContain('FIXTURE_SETUP_ERROR');
+    expectRailedLoopbackOnly(ledgerRunId);
+    const check = new Database(dbFile, { readonly: true });
+    let owner: string | null;
+    try {
+        owner = (check.prepare('SELECT owner_wallet FROM db_meta WHERE id = 1').get() as { owner_wallet: string | null }).owner_wallet;
+    } finally {
+        check.close();
+    }
+    return { summary: outputLines(r).find((l) => l.startsWith('upgraded 7 → ')), r, owner };
+}
+
+describe('AUD-DB-043 plain cases: the upgrade summary names the owner', () => {
+    it('summary-owner-claimed: upgrading an unclaimed database prints owner: <this wallet> (claimed) and leaves it owned by that wallet', { timeout: TEST_TIMEOUT_MS }, async () => {
+        const wallet = sentinelWalletAddress().toLowerCase();
+        const { summary, r, owner } = await upgradeSummaryLine('db-043-claimed', null);
+        onTestFailed(() => console.error(`[AUD-DB-043 claimed] ${describeRun(r)}`));
+        expect(r.status).toBe(0);
+        expect(summary).toBeDefined();
+        expect(summary!.endsWith(`; owner: ${wallet} (claimed)`)).toBe(true);
+        expect(owner).toBe(wallet);
+    });
+
+    it('summary-owner-already: upgrading a database this wallet already owns prints owner: <this wallet> (already)', { timeout: TEST_TIMEOUT_MS }, async () => {
+        const wallet = sentinelWalletAddress().toLowerCase();
+        const { summary, r, owner } = await upgradeSummaryLine('db-043-already', wallet);
+        onTestFailed(() => console.error(`[AUD-DB-043 already] ${describeRun(r)}`));
+        expect(r.status).toBe(0);
+        expect(summary).toBeDefined();
+        expect(summary!.endsWith(`; owner: ${wallet} (already)`)).toBe(true);
+        expect(owner).toBe(wallet);
+    });
+});
