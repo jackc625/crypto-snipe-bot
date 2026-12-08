@@ -1,0 +1,66 @@
+{
+  "id": "AUD-DB-043",
+  "title": "db:upgrade never reads back its owner claim: a database another wallet owns, or one whose db_meta row is missing, is upgraded and reported \"upgraded\", and the operator learns only at the bot's start",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/utils/dbUpgrade.ts",
+    "scripts/db-upgrade.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/dbUpgrade.ts:81-85@02169aafafd743de4b024d0e3f146a13b12628c5",
+      "note": "`UPDATE db_meta SET owner_wallet = ? WHERE id = 1 AND owner_wallet IS NULL` writes nothing for a database another wallet owns or one with no db_meta row, and nothing reads the owner back (24-REVIEW.md IN-76)"
+    },
+    {
+      "type": "code",
+      "ref": "scripts/db-upgrade.ts:335-339@02169aafafd743de4b024d0e3f146a13b12628c5",
+      "note": "the summary line prints `upgraded <from> → <to>` in every case, with no word on the owner"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-DB-043.test.ts (24-31 slice 2, Node 22.16.0, at 02169aaf)",
+      "note": "the real script in a railed child on a schema-7 temp database owned by another wallet: exit 0, the upgraded line, the database upgraded to the current schema and still owned by the other wallet (knownBug other-wallet-database-reported-upgraded)"
+    }
+  ],
+  "sibling_sites_checked": "The other writers of db_meta.owner_wallet: src/utils/db.ts claimOrCheckDbOwner (the bot's start: reads the owner back and refuses DB_REFUSED_OTHER_WALLET or DB_REFUSED_NO_OWNER_RECORD) and schema step 8 (creates the row unclaimed). R9 (scripts/check-real-db-migration.ts) passes no owner, which AUD-SCRIPTS-025 covers.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 24-31 slice 2 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623. Effect: the operator is told an upgrade succeeded on a database the bot will then refuse to start on; it fails closed (the bot's own owner check refuses), so nothing is bought or sold on it. Condition: db:upgrade run on a database another wallet already claimed, or one whose db_meta row is missing.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-DB-034",
+    "AUD-SCRIPTS-020",
+    "AUD-SCRIPTS-025"
+  ],
+  "tags": [
+    "phase-24",
+    "code-review-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-74",
+  "recommendation": "Fix in plan 24-31 Task 2 under D-120 (D-08, D-54, D-623): read owner_wallet back inside the upgrade transaction; another wallet refuses (rolled back) with DB_REFUSED_OTHER_WALLET naming both wallets, a missing row refuses, and the summary line prints `owner: <wallet> (claimed | already)`",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, slice R5, reviewer ID IN-02; 24-REVIEW.md IN-76)",
+    "claude (24-31 executor, slice 2)"
+  ],
+  "found_date": "2026-12-07",
+  "audited_sha": "02169aafafd743de4b024d0e3f146a13b12628c5",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "a schema-7 database owned by another wallet is upgraded and reported upgraded; the owner claim's outcome is never read back",
+    "test_id": "AUD-DB-043"
+  }
+}
