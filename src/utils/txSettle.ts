@@ -342,6 +342,11 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
   /** tx.stuck.antirug-blocked: the last alert per waiting eligible op (at most once per 10 x the bound each). */
   const blockedAlertAt = new Map<string, number>();
   let emptyScans = 0;
+  /**
+   * Plan 24-31 (AUD-TX-054, CR-23; D-04): when a check first saw latest > nonce. From then the nonce is decided and only
+   * its attribution remains, bounded by PUBLIC_TX_WAIT_MS (boundMs) from this moment: time counts, not passes.
+   */
+  let consumedSeenAt: number | null = null;
   /** The hashes signed at this nonce, for log lines (each element under a named hash field). */
   const signedList = (): Array<{ hash: string }> => hashes.map((hash) => ({ hash }));
   const eligibleWaiter = (): string | undefined => (lendable && scope !== null ? scope.priorityWaiterOps().find(isTakeoverEligibleOp) : undefined);
@@ -443,12 +448,15 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
    * AUD-TX-042 (WR-27, D-04): 'incomplete' when a block read failed and nothing was found in the blocks
    * that were read: the scan decides nothing (the missed block may hold our own copy), so it is never
    * counted as an empty scan. With no start block (its read failed at the send) it reads back
-   * MAX_SCAN_BLOCKS from the head, not 3.
+   * MAX_SCAN_BLOCKS from the head, not 3. Plan 24-31 (AUD-TX-054, CR-23): newest first, it still reads on past a
+   * failed block read to the older blocks (a lagging tip block must not hide an older readable one that holds the
+   * consumer), and checks the attribution deadline before each read: past it, the pass ends 'incomplete'.
    */
-  const findConsumer = async (head: number): Promise<{ kind: 'found'; hash: string; ours: boolean } | { kind: 'none' } | { kind: 'incomplete'; failedReads: number }> => {
+  const findConsumer = async (head: number, deadline: number): Promise<{ kind: 'found'; hash: string; ours: boolean } | { kind: 'none' } | { kind: 'incomplete'; failedReads: number; deadlineHit: boolean }> => {
     const from = startBlock === null ? Math.max(0, head - MAX_SCAN_BLOCKS) : Math.max(0, startBlock - 3, head - MAX_SCAN_BLOCKS);
     let failedReads = 0;
     for (let n = head; n >= from; n--) {
+      if (Date.now() >= deadline) return { kind: 'incomplete', failedReads, deadlineHit: true };
       const block = await bounded(sink, `block ${n}`, () => ctx.httpProvider.getBlock(n, true));
       if (!block) {
         failedReads += 1;
@@ -460,7 +468,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
         return { kind: 'found', hash: tx.hash, ours };
       }
     }
-    return failedReads > 0 ? { kind: 'incomplete', failedReads } : { kind: 'none' };
+    return failedReads > 0 ? { kind: 'incomplete', failedReads, deadlineHit: false } : { kind: 'none' };
   };
 
   /** Sign and send one same-nonce replacement at `bid`; true once it was broadcast. */
@@ -672,13 +680,32 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
         await sleep(pollMs);
         continue;
       }
-      if (latest !== undefined && latest > nonce) {
+      // Plan 24-31 (AUD-TX-054, CR-23; D-04): a nonce seen consumed stays decided through a failed nonce read (a
+      // consumed nonce is never lent or replaced on a missing read); a read at or below it (a reorg) starts over.
+      if (latest !== undefined && latest <= nonce) consumedSeenAt = null;
+      const consumed = latest !== undefined ? latest > nonce : consumedSeenAt !== null;
+      if (consumed) {
+        if (consumedSeenAt === null) consumedSeenAt = Date.now();
+        const seenAt = consumedSeenAt;
+        const deadline = seenAt + boundMs;
+        // Past the deadline, whatever the head read or the last pass returned: the nonce is decided and its consumer
+        // could not be attributed in time. Callers treat a null hash as before (a buy intent or exit attempt is
+        // decided later from chain truth outside the lock, D-599); the lock is released.
+        const unattributed = (): Promise<SettleOutcome> => {
+          sink.warn(
+            { op: 'tx.settle.nonce-consumed', chain: ctx.chain.name, wallet, nonce, hash: null, attribution: 'incomplete', consumedForMs: Date.now() - seenAt, signed: signedList() },
+            `Nonce ${nonce} was consumed, and the transaction at it could not be attributed within ${Math.round(boundMs / 1000)} s (PUBLIC_TX_WAIT_MS) of first seeing it consumed; releasing the lock`,
+          );
+          return finish({ kind: 'nonce-consumed', nonce, hash: null, receipt: null });
+        };
+        if (Date.now() >= deadline) return unattributed();
         const head = await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber());
-        const scan = head === undefined ? null : await findConsumer(head);
+        const scan = head === undefined ? null : await findConsumer(head, deadline);
         const found = scan !== null && scan.kind === 'found' ? scan : null;
         if (scan !== null && scan.kind === 'incomplete') {
-          // AUD-TX-042: a block could not be read, so this scan proves nothing; the lock is kept and the next check scans again.
-          sink.warn({ op: 'tx.settle.scan-incomplete', chain: ctx.chain.name, wallet, nonce, head, failedReads: scan.failedReads, signed: signedList() }, `Nonce ${nonce} was consumed, but ${scan.failedReads} block read(s) of the scan failed; scanning again at the next check with the lock held`);
+          // AUD-TX-042: a block could not be read (or the deadline ended the pass), so this scan proves nothing; the
+          // lock is kept and the next check scans again, until the attribution deadline.
+          sink.warn({ op: 'tx.settle.scan-incomplete', chain: ctx.chain.name, wallet, nonce, head, failedReads: scan.failedReads, deadlineHit: scan.deadlineHit, signed: signedList() }, `Nonce ${nonce} was consumed, but ${scan.failedReads} block read(s) of the scan failed${scan.deadlineHit ? ' and the attribution deadline ended it' : ''}; scanning again at the next check with the lock held`);
         } else if (found) {
           const r = await bounded(sink, `receipt ${found.hash}`, () => ctx.httpProvider.getTransactionReceipt(found.hash));
           const taken = takeoverHashes.find((t) => t.hash.toLowerCase() === found.hash.toLowerCase());
@@ -703,6 +730,7 @@ export async function settleUnderLock(sent: SentTransaction, signer: Wallet, ctx
             return finish({ kind: 'nonce-consumed', nonce, hash: null, receipt: null });
           }
         }
+        if (Date.now() >= deadline) return unattributed();
       } else if (eligibleWaiter() !== undefined || upgraded()) {
         // D-57 / D-58 (b): a takeover-eligible op waits (or this routine exit was upgraded): below the
         // routine ceiling or at it, no further replacement of ours is signed.

@@ -21,12 +21,16 @@
 // returns nonce-consumed with no hash within PUBLIC_TX_WAIT_MS + 2 x RPC_TIMEOUT_MS of the consumer mining, and
 // the queued anti-rug sell takes the wallet lock before its NONCE_LOCK_PRIORITY_WAIT_MS bound.
 //
+// Converted to fixedBug with the fix: the settle records when a check first saw latest > nonce and, past that
+// moment plus PUBLIC_TX_WAIT_MS, returns nonce-consumed with no hash (attribution 'incomplete'), whatever the head
+// read or the last pass returned; findConsumer checks that deadline before each block read.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { Interface, MaxUint256, toQuantity, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
 
@@ -125,7 +129,7 @@ const BOUND_MS = (): number => Number(process.env.PUBLIC_TX_WAIT_MS) + 2 * Numbe
 const PRIORITY_WAIT_MS = (): number => Number(process.env.NONCE_LOCK_PRIORITY_WAIT_MS);
 
 describe('AUD-TX-054: a consumed nonce whose consumer cannot be attributed holds the wallet lock without bound', () => {
-    it('failed-block-read-holds-lock: the read of the consumer\'s block fails at every pass; the settle never returns and the queued anti-rug sell times out', { timeout: 120_000 }, async (ctx) => {
+    it('failed-block-read-holds-lock: the read of the consumer\'s block fails at every pass; the settle returns nonce-consumed within the bound and the queued anti-rug sell takes the lock', { timeout: 120_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
         // A chain long enough that a pass with no start block reads its full MAX_SCAN_BLOCKS + 1 blocks.
         for (let i = 0; i < 300; i++) sc.node.mine({ include: [] });
@@ -161,12 +165,10 @@ describe('AUD-TX-054: a consumed nonce whose consumer cannot be attributed holds
         const v = run.value() as { kind?: string; hash?: string | null } | undefined;
         const settledAt = run.settledAt();
         const acquiredAt = antiRug.acquiredAt();
-        knownBug(ctx, 'AUD-TX-054', {
+        // closes-finding: AUD-TX-054
+        fixedBug(ctx, 'AUD-TX-054', {
             claim: 'failed-block-read-holds-lock',
-            expectedPlain: 'Within PUBLIC_TX_WAIT_MS plus two RPC bounds of the consumer mining, the settle returns nonce-consumed with no hash and releases the lock; the queued anti-rug sell takes it',
-            actualPlain: 'The settle scans again every 3 s and never returns, holding the wallet lock; the queued anti-rug sell times out at NONCE_LOCK_PRIORITY_WAIT_MS',
             correct: { settled: true, kind: 'nonce-consumed', hash: null, withinBound: true, antiRugAcquired: true, antiRugBeforeItsBound: true },
-            observed: { settled: false, kind: null, hash: null, withinBound: false, antiRugAcquired: false, antiRugBeforeItsBound: false },
             actual: {
                 settled: run.done(),
                 kind: v?.kind ?? null,
@@ -176,9 +178,11 @@ describe('AUD-TX-054: a consumed nonce whose consumer cannot be attributed holds
                 antiRugBeforeItsBound: acquiredAt !== null && acquiredAt - antiRug.queuedAt < PRIORITY_WAIT_MS(),
             },
         });
+        // It ended at the attribution deadline, not through a found consumer or MAX_EMPTY_SCANS.
+        expect(opEntries('tx.settle.nonce-consumed').map((e) => e.attribution)).toEqual(['incomplete']);
     });
 
-    it('failed-head-read-holds-lock: every head read fails after the nonce was consumed; the settle never returns and the queued anti-rug sell times out', { timeout: 120_000 }, async (ctx) => {
+    it('failed-head-read-holds-lock: every head read fails after the nonce was consumed; the settle returns nonce-consumed within the bound and the queued anti-rug sell takes the lock', { timeout: 120_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
         const run = await sendApproval(sc);
         run.start();
@@ -199,12 +203,10 @@ describe('AUD-TX-054: a consumed nonce whose consumer cannot be attributed holds
         const v = run.value() as { kind?: string; hash?: string | null } | undefined;
         const settledAt = run.settledAt();
         const acquiredAt = antiRug.acquiredAt();
-        knownBug(ctx, 'AUD-TX-054', {
+        // closes-finding: AUD-TX-054
+        fixedBug(ctx, 'AUD-TX-054', {
             claim: 'failed-head-read-holds-lock',
-            expectedPlain: 'Within PUBLIC_TX_WAIT_MS plus two RPC bounds of the consumer mining, the settle returns nonce-consumed with no hash and releases the lock; the queued anti-rug sell takes it',
-            actualPlain: 'With no head the scan never runs and no counter moves: the settle never returns, holding the wallet lock; the queued anti-rug sell times out at NONCE_LOCK_PRIORITY_WAIT_MS',
             correct: { settled: true, kind: 'nonce-consumed', hash: null, withinBound: true, antiRugAcquired: true, antiRugBeforeItsBound: true },
-            observed: { settled: false, kind: null, hash: null, withinBound: false, antiRugAcquired: false, antiRugBeforeItsBound: false },
             actual: {
                 settled: run.done(),
                 kind: v?.kind ?? null,
@@ -214,5 +216,7 @@ describe('AUD-TX-054: a consumed nonce whose consumer cannot be attributed holds
                 antiRugBeforeItsBound: acquiredAt !== null && acquiredAt - antiRug.queuedAt < PRIORITY_WAIT_MS(),
             },
         });
+        // It ended at the attribution deadline, not through a found consumer or MAX_EMPTY_SCANS.
+        expect(opEntries('tx.settle.nonce-consumed').map((e) => e.attribution)).toEqual(['incomplete']);
     });
 });
